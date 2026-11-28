@@ -18,7 +18,8 @@ Live facts were read on 2026-11-24 with read-only SQL through the Supabase conne
 | Schema drift | 68 live tables match the active migrations exactly. The generated TypeScript types lack 10 of them (`va_quotes`, `service_areas`, all `jobber_*` and `ghl_private_credentials`) and the 26 Jobber columns on `bookings`. Three Jobber pg_cron jobs defined in a migration never got scheduled. About 75 tables named in code don't exist (legacy paths). | **Live** table list compared with the migrations and types |
 | Business location and clock | Houston Bay Area, Texas: 103 active ZIP codes (77001–77099 and 77520–77523), America/Chicago, closed Sundays, arrival windows from 8 AM to 4 PM | **Live** settings rows |
 | Volume | 20 customers (11 are test records), 51 recurring clients, 11 payroll contractors and 12 directory subcontractors (the 11 contractors overlap by id, plus 1 directory-only entry), 5 bookings, 1 assignment. Zero rows in orders, payroll jobs, agreements, quality, opt-outs and files. | **Live** exact counts |
-| Who runs scheduling today | **Not Instant Shine.** No booking is in the future. All 5 bookings are past and none was completed. The 51 recurring clients were loaded once on 2026-04-24 and have no next-visit dates. Nothing in Instant Shine generates recurring visits. The live schedule is kept elsewhere. | **Live** data plus code |
+| Instant Shine in use again (2026-11-28) | Since the first snapshot: a new customer and a paid internal deep clean for 2026-11-26 ($324.01, exactly the list price less the 20% welcome discount); emails now deliver (booking created, payment requested, day-before and day-of), while texts still all fail; two cleaners added. **Instant Shine is a live sender again**, so the workflow plan below treats it as one. | **Live**, second read-only snapshot |
+| Who runs scheduling today | **Mostly not Instant Shine.** No booking is in the future. All 5 bookings are past and none was completed. The 51 recurring clients were loaded once on 2026-04-24 and have no next-visit dates. Nothing in Instant Shine generates recurring visits. The live schedule is kept elsewhere. | **Live** data plus code |
 | Messaging | Three active crons send visit reminders, retries and photo links. Every reminder since September failed. The last delivered message was one booking confirmation on 2026-09-02. HighLevel is connected (`token_ok`, auto confirmations and balance reminders on). | **Live** `cron.job`, logs and HighLevel config |
 | Jobber | Disconnected and never connected: no credentials, status `disconnected` | **Live** |
 | Payments | A Stripe account whose id ends `…KugxYY6ADi`, taken from PaymentIntent ids. It isn't any Stripe account connected to this workspace (Divine Acquisition, Novara, Vistrial), so it is presumably the business's own. Deposits are 50%, and the balance is charged off-session when staff mark a visit complete. No subscriptions are in use. | **Live** ids plus code |
@@ -107,7 +108,14 @@ vendor relationship, not the cleaning business, and are excluded. Divine Acquisi
 Run the dry run again with
 `INSTANT_SHINE_SNAPSHOT=<file outside the repo> INSTANT_SHINE_TODAY=<YYYY-MM-DD> npx vitest run convex/lib/migration/sources/instantShine/dryrun`.
 
-**Money at snapshot:** 5 bookings, $1,050.79 booked in total.
+**Delta between the two snapshots (2026-11-24 → 2026-11-28):** 3 new (2 cleaners, 1 customer), 0 changed,
+0 gone, 122 unchanged; the new paid booking waits for the Owner because its date passed without being marked
+complete. `delta.ts` compares any two exports this way, and the review panel shows the result when a newer
+export is loaded over a staged one: nothing is staged twice, owner edits in Selestial are kept, and a record that
+left Instant Shine is listed, never deleted. Re-run with `INSTANT_SHINE_SNAPSHOT=<newer> INSTANT_SHINE_PREVIOUS=<older>
+npx vitest run convex/lib/migration/sources/instantShine/delta.dryrun`.
+
+**Money at the first snapshot:** 5 bookings, $1,050.79 booked in total.
 - 1 has a deposit paid: a $230.87 deep clean on 2026-09-02, $58.00 deposit captured in Stripe, $172.87 balance
   never recorded as collected. The Owner decides whether the visit happened.
 - 4 are unpaid checkouts totalling $819.92.
@@ -143,7 +151,7 @@ Recommend restricting these RLS policies in Instant Shine now, independent of th
 | Customer records | Instant Shine and her real scheduling tool | Both. Selestial holds the imported copy; edits are made in one place, agreed per customer. | Selestial |
 | Schedule and crews | Her real scheduling tool (not Instant Shine) | That tool. Selestial's imported visits stay held. | Selestial, per released visit |
 | Recurring generation | Nothing automatic | Nothing in Selestial until plans are confirmed and released | Selestial |
-| Reminders and photo links | Instant Shine crons (currently failing) | Instant Shine only, for its own visits | Selestial; switch the crons off first |
+| Reminders and photo links | Instant Shine crons (emails deliver again since 2026-11-25; texts fail) | Instant Shine only, for its own visits | Selestial; switch the crons off first |
 | Customer messages | HighLevel (auto confirmations and balance reminders) | HighLevel only | Selestial texting once set up; switch HighLevel automations off first |
 | Payments | Instant Shine's Stripe account | Instant Shine's Stripe only | Selestial only after a verified payments connection; never both |
 | Online booking | Instant Shine `/book` | Instant Shine | Selestial booking page |
@@ -165,8 +173,9 @@ Recommend restricting these RLS policies in Instant Shine now, independent of th
 5. **Settings:** the Owner applies the ZIP codes and hours (after adding the missing ZIP codes) and the crew pay
    rule.
 6. **Import:** the Owner or a Manager starts the import. Records stay held, and nothing is sent or charged.
-7. **Delta:** just before release, take another export and stage it. Known records link by id instead of
-   duplicating, and new or changed records appear for review. A record deleted in the source is not deleted
+7. **Delta:** just before release, take another export and load it over the staged one. The panel lists what is
+   new, changed and gone since the last export; staging it links known records by id instead of duplicating, and
+   new records appear for review. For a changed record the Selestial copy is kept and the Owner decides. A record deleted in the source is not deleted
    here; it's listed in the report for the Owner.
 8. **Release, by workflow (Owner only):** Team, then Visits, then Plans, each separately. Releasing the
    schedule does not switch on messaging, booking intake or payments.

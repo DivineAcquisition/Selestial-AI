@@ -385,6 +385,7 @@ import type * as lib_migration_rules from "../lib/migration/rules.js";
 import type * as lib_migration_sources from "../lib/migration/sources.js";
 import type * as lib_migration_sources_instantShine_adapt from "../lib/migration/sources/instantShine/adapt.js";
 import type * as lib_migration_sources_instantShine_catalog from "../lib/migration/sources/instantShine/catalog.js";
+import type * as lib_migration_sources_instantShine_delta from "../lib/migration/sources/instantShine/delta.js";
 import type * as lib_migration_sources_instantShine_fixtures from "../lib/migration/sources/instantShine/fixtures.js";
 import type * as lib_migration_sources_instantShine_pay from "../lib/migration/sources/instantShine/pay.js";
 import type * as lib_migration_sources_instantShine_pricing from "../lib/migration/sources/instantShine/pricing.js";
@@ -1077,6 +1078,7 @@ declare const fullApi: ApiFromModules<{
   "lib/migration/sources": typeof lib_migration_sources;
   "lib/migration/sources/instantShine/adapt": typeof lib_migration_sources_instantShine_adapt;
   "lib/migration/sources/instantShine/catalog": typeof lib_migration_sources_instantShine_catalog;
+  "lib/migration/sources/instantShine/delta": typeof lib_migration_sources_instantShine_delta;
   "lib/migration/sources/instantShine/fixtures": typeof lib_migration_sources_instantShine_fixtures;
   "lib/migration/sources/instantShine/pay": typeof lib_migration_sources_instantShine_pay;
   "lib/migration/sources/instantShine/pricing": typeof lib_migration_sources_instantShine_pricing;

@@ -46,7 +46,19 @@ export type Adapted = {
   };
   links: { kind: string; count: number; what: string }[];
   flags: { placeholderContacts: number; sharedPhones: number; sharedEmails: number; outOfArea: number; heldBack: { ref: string; label: string; why: string }[] };
+  /** Per staged row: a hash of exactly what was staged, its kind and a label. A later export is compared against these. */
+  fingerprints: Record<string, { kind: Kind; hash: string; label: string }>;
 };
+
+/** FNV-1a, 32-bit, as hex: small, pure and stable across runs and browsers. Not a security hash. */
+export function fingerprint(cells: string[]): string {
+  let h = 0x811c9dc5;
+  for (const ch of JSON.stringify(cells)) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
 
 // ── Small helpers ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -404,6 +416,10 @@ export function adaptInstantShine(snapshot: Snapshot, options: { instance?: stri
     .map((kind) => ({ kind, name: FILE_NAMES[kind], header: HEADERS[kind], rows: staged[kind].map((s) => ({ sourceId: s.sourceId, cells: HEADERS[kind].map((key) => s.values[key] ?? "") })) }));
 
   // Reconciliation: every source row has exactly one outcome per table it came from.
+  const labelOf = (kind: Kind, values: Record<string, string>) => values.name || [values.firstName, values.lastName].filter(Boolean).join(" ") || values.customerName || values.line1 || kind;
+  const fingerprints: Adapted["fingerprints"] = {};
+  for (const file of files) for (const [i, row] of file.rows.entries()) fingerprints[row.sourceId] = { kind: file.kind, hash: fingerprint(row.cells), label: `${labelOf(file.kind, staged[file.kind][i].values)}${file.kind === "bookings" || file.kind === "history" ? ` (${staged[file.kind][i].values.date ?? ""})` : ""}`.slice(0, 120) };
+
   const reconciliation = Object.entries(tables)
     .map(([table, list]) => {
       const mine = records.filter((r) => r.table === table);
@@ -434,6 +450,7 @@ export function adaptInstantShine(snapshot: Snapshot, options: { instance?: stri
     config,
     finance: { visits: finance, totals: [...totals.values()].sort((a, b) => a.paymentStatus.localeCompare(b.paymentStatus)) },
     links,
+    fingerprints,
     flags: { placeholderContacts, sharedPhones: [...phoneCount.values()].filter((n) => n > 1).length, sharedEmails: [...emailCount.values()].filter((n) => n > 1).length, outOfArea, heldBack },
   };
 }

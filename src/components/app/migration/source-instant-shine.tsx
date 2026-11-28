@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import { adaptInstantShine, type Adapted, type Outcome, type Snapshot } from "../../../../convex/lib/migration/sources/instantShine/adapt";
 import { CATALOG_BY_TABLE, FAMILY_WORDS, type Family } from "../../../../convex/lib/migration/sources/instantShine/catalog";
+import { compareExports, type DeltaEntry } from "../../../../convex/lib/migration/sources/instantShine/delta";
 
 type Report = Omit<Adapted, "files"> & { files: { kind: string; name: string; rows: number }[] };
 
@@ -109,6 +110,17 @@ export function InstantShinePanel() {
       setProgress("Staged. Review each record in the steps below; nothing is imported until you start the import.");
     });
 
+  // A newer export over the one already staged: what changed in Instant Shine since then.
+  const delta = useMemo(() => {
+    if (!adapted || !saved) return null;
+    try {
+      const previous = JSON.parse(saved.report) as Partial<Report>;
+      return previous.fingerprints ? compareExports({ fingerprints: previous.fingerprints }, adapted) : null;
+    } catch {
+      return null;
+    }
+  }, [adapted, saved]);
+
   const families = useMemo(() => {
     if (!report) return [];
     const by = new Map<Family, { outcomes: Partial<Record<Outcome, number>>; total: number; reasons: Map<string, number> }>();
@@ -166,6 +178,22 @@ export function InstantShinePanel() {
             <Stat icon={CircleAlertIcon} value={pending} words={pending === 1 ? "waits for your decision" : "wait for your decision"} />
             <Stat icon={Clock} value={report.records.filter((r) => r.outcome === "archived" || r.outcome === "retained").length} words="kept as history or left in Instant Shine" />
           </div>
+
+          {delta && delta.added.length + delta.changed.length + delta.removed.length ? (
+            <article className="grid gap-3 rounded-xl border border-warning/40 bg-warning/5 p-4" aria-labelledby="since-last">
+              <h3 id="since-last" className="text-sm font-semibold text-strong">
+                Since your last export
+              </h3>
+              <p className="-mt-2 text-xs text-muted-foreground">Staging this export adds nothing twice. What you already have in Selestial is kept as it is, including your own edits; you decide record by record whether to take Instant Shine&apos;s version. Nothing is deleted because it left Instant Shine.</p>
+              <div className="grid gap-3 md:grid-cols-3">
+                <DeltaList title="New in Instant Shine" rows={delta.added} />
+                <DeltaList title="Changed in Instant Shine" rows={delta.changed} />
+                <DeltaList title="No longer in Instant Shine" rows={delta.removed} />
+              </div>
+            </article>
+          ) : delta ? (
+            <p className="rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground">Nothing changed in Instant Shine since your last export.</p>
+          ) : null}
 
           <div className="grid gap-3 md:grid-cols-2">
             {families.map(([family, entry]) => (
@@ -311,6 +339,31 @@ export function InstantShinePanel() {
         <p className="text-sm text-muted-foreground">No export loaded yet.</p>
       )}
     </section>
+  );
+}
+
+const KIND_WORDS: Record<string, string> = { customers: "Customer", properties: "Address", cleaners: "Cleaner", recurring: "Recurring service", bookings: "Visit", history: "Past visit" };
+
+function DeltaList({ title, rows }: { title: string; rows: DeltaEntry[] }) {
+  return (
+    <div className="grid content-start gap-1">
+      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        {title} · {rows.length}
+      </p>
+      {rows.length ? (
+        <ul className="grid gap-1 text-sm">
+          {rows.slice(0, 12).map((r) => (
+            <li key={r.sourceId}>
+              <span className="text-muted-foreground">{KIND_WORDS[r.kind] ?? r.kind}: </span>
+              <span className="text-strong">{r.label}</span>
+            </li>
+          ))}
+          {rows.length > 12 ? <li className="text-xs text-muted-foreground">and {rows.length - 12} more</li> : null}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">None</p>
+      )}
+    </div>
   );
 }
 
