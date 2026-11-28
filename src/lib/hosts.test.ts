@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { decide, HOST_ROLES, HOST_SETTINGS, hostMap, hostName, indexable, parseOrigin, publicOrigin, roleOfHost, roleOfPath, type HostMap } from "./hosts";
+import { decide, HOST_ROLES, HOST_SETTINGS, hostMap, hostName, hrefFor, indexable, parseOrigin, publicOrigin, roleOfHost, roleOfPath, type HostMap } from "./hosts";
 
 const SETTINGS = {
   NEXT_PUBLIC_SITE_ORIGIN: "https://www.example.test",
@@ -271,5 +271,65 @@ describe("requests that are not page loads", () => {
   it("still work on the right host", () => {
     expect(decide({ host: "www.example.test", pathname: "/", method: "POST" }, FULL)).toEqual(serves(false));
     expect(decide({ host: "app.example.test", pathname: "/app/settings", method: "POST" }, FULL)).toEqual(serves(true));
+  });
+});
+
+describe("the founding host", () => {
+  const WITH = hostMap({ ...SETTINGS, FOUNDING_ORIGIN: "https://access.example.test" });
+  const at = (pathname: string, search = "", method = "GET") => decide({ host: "access.example.test", pathname, search, method }, WITH);
+  const missing = { kind: "not_found", message: "Not found." };
+
+  it("shows the founding page at its root, indexable, and keeps one address for it", () => {
+    expect(at("/")).toEqual({ kind: "rewrite", to: "/founding", noindex: false });
+    expect(at("/", "", "POST")).toEqual({ kind: "rewrite", to: "/founding", noindex: false });
+    expect(at("/founding", "?utm_source=x")).toEqual(goesTo("https://access.example.test/?utm_source=x"));
+    expect(at("/founding/og.png")).toEqual(serves(false));
+    expect(at("/api/founding/status")).toEqual(serves(false));
+    expect(at("/robots.txt")).toEqual(serves(false));
+    expect(indexable("access.example.test", WITH)).toBe(true);
+  });
+
+  it("serves no other page and forwards nowhere", () => {
+    for (const path of ["/signup", "/login", "/app", "/app/founding", "/terms", "/privacy", "/book-a-call", "/agents", "/staff/operations", "/c/abc", "/b/juniper", "/n/x", "/auth/callback"]) {
+      expect(at(path)).toEqual(missing);
+      expect(at(path, "", "POST")).toEqual(missing);
+    }
+  });
+
+  it("is never reached from the main site or the other hosts", () => {
+    expect(get("www.example.test", "/", WITH)).toEqual(serves(false));
+    for (const host of ["www.example.test", "app.example.test", "admin.example.test", "link.example.test"]) {
+      expect(get(host, "/founding", WITH)).toEqual(missing);
+      expect(get(host, "/api/founding/status", WITH)).toEqual(missing);
+    }
+  });
+
+  it("serves the Recruiter offer at /recruiter on the same access host", () => {
+    expect(at("/recruiter")).toEqual(serves(false));
+    expect(at("/recruiter", "?utm_source=x")).toEqual(serves(false));
+    expect(at("/recruiter/opengraph-image")).toEqual(serves(false));
+    // The root still shows Founding Access.
+    expect(at("/")).toEqual({ kind: "rewrite", to: "/founding", noindex: false });
+  });
+
+  it("does not serve the Recruiter offer on other configured hosts", () => {
+    for (const host of ["www.example.test", "app.example.test", "admin.example.test", "link.example.test"]) {
+      expect(get(host, "/recruiter", WITH)).toEqual(missing);
+    }
+  });
+
+  it("links from the founding page straight to the host that serves each page", () => {
+    expect(hrefFor("/signup?next=%2Fapp%2Ffounding%3Fclaim%3Dabc", WITH)).toBe("https://app.example.test/signup?next=%2Fapp%2Ffounding%3Fclaim%3Dabc");
+    expect(hrefFor("/login?next=%2Fapp", WITH)).toBe("https://app.example.test/login?next=%2Fapp");
+    expect(hrefFor("/terms", WITH)).toBe("https://www.example.test/terms");
+    expect(hrefFor("/book-a-call", WITH)).toBe("https://www.example.test/book-a-call");
+    expect(hrefFor("#offer", WITH)).toBe("#offer");
+    expect(hrefFor("/founding/og.png", WITH)).toBe("/founding/og.png");
+    expect(hrefFor("/terms", {})).toBe("/terms");
+  });
+
+  it("serves the page on previews and on the main site until the host is set", () => {
+    expect(get("www.example.test", "/founding")).toEqual(serves(false));
+    expect(decide({ host: "selestial-git-branch.vercel.app", pathname: "/founding" }, WITH)).toEqual(serves(false));
   });
 });

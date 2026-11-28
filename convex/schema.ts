@@ -10,7 +10,8 @@ import { calendarTables } from "./lib/calendar/schema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
 import { aiTables } from "./lib/ai/schema";
-import { billingTables } from "./lib/billing/schema";
+import { billingTables, cancellationTables } from "./lib/billing/schema";
+import { demoTables } from "./lib/demo/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
 import { bookingTables } from "./lib/booking/schema";
 import { chatTables } from "./lib/chat/schema";
@@ -42,6 +43,7 @@ import { quickbooksTables } from "./lib/quickbooks/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
+import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
 import { noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
@@ -110,6 +112,7 @@ export const aboutValidator = v.union(
   v.object({ table: v.literal("retentionCases"), id: v.id("retentionCases") }),
   v.object({ table: v.literal("qualityCases"), id: v.id("qualityCases") }),
   v.object({ table: v.literal("qualityReviews"), id: v.id("qualityReviews") }),
+  v.object({ table: v.literal("careRequests"), id: v.id("careRequests") }),
 );
 
 /**
@@ -161,6 +164,9 @@ export const proposalValidator = v.union(
   v.object({ kind: v.literal("quality_request"), requestId: v.id("qualityRequests"), stamp: v.string() }),
   /** Adopt one improvement Quality proposed: the change named, carried out by the record's owner. */
   v.object({ kind: v.literal("quality_improvement"), improvementId: v.id("qualityImprovements") }),
+  // Care (convex/lib/clientCare/approvals.ts carries it out).
+  /** Carry out one step Care prepared on a request, exactly as prepared, if the request and its records have not moved on since. */
+  v.object({ kind: v.literal("care_action"), stepId: v.id("careSteps"), stamp: v.string() }),
 );
 
 /** How Dispatch works for this company. Every value is the owner's, with a default in code. */
@@ -260,6 +266,48 @@ export default defineSchema({
     lastRequestedAt: v.number(),
   }).index("by_email", ["email"]),
 
+  /**
+   * Selestial Founding Access (convex/founding.ts, convex/lib/founding/offer.ts). One row per offer id: the
+   * shared enrollment window, set once by staff when the campaign is activated and never by a visitor.
+   */
+  foundingCampaigns: defineTable({
+    offerId: v.string(),
+    offerVersion: v.string(),
+    status: v.union(v.literal("draft"), v.literal("open"), v.literal("closed")),
+    enrollmentStartsAt: v.optional(v.number()),
+    enrollmentEndsAt: v.optional(v.number()),
+    displayTimezone: v.string(),
+    activatedBy: v.optional(v.id("staff")),
+    closedAt: v.optional(v.number()),
+    closedBy: v.optional(v.id("staff")),
+    closeReason: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_offer", ["offerId"]),
+
+  /**
+   * One founding claim started from the Founding Access page: the business answers, carried into the
+   * workspace so the Owner never types them twice. A claim is NOT a founding customer: that is decided by
+   * billing alone (earlyOffers claimed, from Autumn's record). `claimKey` is random, carries no personal
+   * data, and binds to the first signed-in person who opens it.
+   */
+  foundingClaims: defineTable({
+    claimKey: v.string(),
+    offerId: v.string(),
+    offerVersion: v.string(),
+    companyName: v.string(),
+    currentSoftware: v.string(),
+    teamSize: v.string(),
+    priority: v.string(),
+    attribution: v.optional(v.object({ source: v.optional(v.string()), medium: v.optional(v.string()), campaign: v.optional(v.string()) })),
+    userId: v.optional(v.string()),
+    companyId: v.optional(v.id("companies")),
+    attachedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_key", ["claimKey"])
+    .index("by_company", ["companyId"])
+    .index("by_user", ["userId"]),
+
   rateLimits: defineTable({ key: v.string(), windowStart: v.number(), count: v.number() }).index("by_key", ["key"]),
 
   // ── Companies and the people in them ───────────────────────────────────────────────────────────
@@ -280,6 +328,8 @@ export default defineSchema({
     retention: v.optional(retentionSettingsValidator),
     /** How Quality works for this company: request timing and limits, link length, what it may read (convex/lib/quality/settings.ts). */
     quality: v.optional(qualitySettingsValidator),
+    /** How Care works for this company: request types, policy, tone, escalation and response times (convex/lib/clientCare/settings.ts). */
+    clientCare: v.optional(careSettingsValidator),
     /** The Sales Playbook: voice, what the agent handles, approved answers, follow-up timing, deposits and quote terms (convex/lib/sales/settings.ts). */
     sales: v.optional(salesSettingsValidator),
     /** Where the company works, when appointments may be, and its services (convex/lib/settings/business.ts). */
@@ -320,13 +370,20 @@ export default defineSchema({
      * and "scale" are the retired, staff-set values: they grant nothing and are cleared by
      * billing.clearLegacyPlans.
      */
-    plan: v.optional(v.union(v.literal("operate"), v.literal("expand"), v.literal("growth"), v.literal("scale"))),
+    plan: v.optional(v.union(v.literal("operate"), v.literal("expand"), v.literal("recruiter"), v.literal("growth"), v.literal("scale"))),
     /**
      * Agents a company has beyond its plan, and why. Today only Quality, for a company that claimed an
      * early-user place: kept for good, also after its 12 months at $199 (the Owner's decision of November 23,
      * 2026). It still needs an active plan; written only by billing sync (lib/billing/earlyOffer.ts).
      */
     agentBonuses: v.optional(v.array(v.object({ agent: v.literal("quality"), reason: v.literal("early_user"), since: v.number() }))),
+    /**
+     * Set only by Selestial staff for a test, demo or staff company. It is left out of every public count
+     * (the Founding Access "companies have joined" figure) whatever its billing record says.
+     */
+    excludeFromCounts: v.optional(v.boolean()),
+    /** The business answers from a Founding Access claim (foundingClaims), kept for setup to start from. */
+    foundingProfile: v.optional(v.object({ currentSoftware: v.string(), teamSize: v.string(), priority: v.string(), offerVersion: v.string() })),
     /** The Owner's named pay tiers (Finance › Team Pay). A job keeps the share that applied when it was worked. */
     payTiers: v.optional(v.array(payTierValidator)),
     /** AI features the Owner switched off. Absent means on, within the plan's allowances. */
@@ -710,6 +767,10 @@ export default defineSchema({
     decidedAt: v.optional(v.number()),
     /** What the person changed, or why they skipped it. */
     note: v.optional(v.string()),
+    /** The reason the person picked from the list offered for this proposal (convex/lib/approvalReasons.ts). */
+    reasonCode: v.optional(v.string()),
+    /** Reasons the agent wrote for this one proposal, offered before the list for its kind. */
+    suggestedReasons: v.optional(v.object({ skip: v.array(v.object({ code: v.string(), label: v.string() })), change: v.array(v.object({ code: v.string(), label: v.string() })) })),
     /** Whether an approved proposal was carried out, checked again at that moment, and why not if not. */
     carriedOut: v.optional(v.object({ ok: v.boolean(), detail: v.string(), at: v.number() })),
     createdAt: v.number(),
@@ -717,6 +778,24 @@ export default defineSchema({
     .index("by_company_status_decideBy", ["companyId", "status", "decideBy"])
     .index("by_company_task", ["companyId", "taskId"])
     .index("by_status_decideBy", ["status", "decideBy"]),
+
+  /**
+   * A standing rule a person kept from a reason they gave on an approval, so the agent stops proposing
+   * the same thing. Removing it lets the agent propose it again; nothing else changes.
+   */
+  approvalRules: defineTable({
+    companyId: v.id("companies"),
+    kind: v.literal("avoid_cleaner_for_customer"),
+    cleanerId: v.id("cleaners"),
+    customerId: v.id("customers"),
+    /** The reason's words, as the person picked them, with any detail they added. */
+    why: v.string(),
+    approvalId: v.optional(v.id("approvals")),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+  })
+    .index("by_company_customer", ["companyId", "customerId"])
+    .index("by_company_created", ["companyId", "createdAt"]),
 
   // ── Dispatch: messages, links, coverage and the service itself ─────────────────────────────────
   /**
@@ -790,6 +869,8 @@ export default defineSchema({
       v.literal("quality_reminder"),
       // Selestial, to a member of the company: a notification (convex/lib/notify).
       v.literal("member_notice"),
+      // Care, to a client: an answer, a question, a confirmation or an update about their request (convex/lib/clientCare/outbox.ts).
+      v.literal("client_care_reply"),
     ),
     /** Absent means a text. */
     channel: v.optional(v.union(v.literal("sms"), v.literal("email"))),
@@ -815,6 +896,9 @@ export default defineSchema({
     retentionActionId: v.optional(v.id("retentionActions")),
     /** Quality messages: the request the message carries. Its link is made at the moment of sending. */
     qualityRequestId: v.optional(v.id("qualityRequests")),
+    /** Care messages: the request and the step the message carries out, checked again at the moment of sending. */
+    careRequestId: v.optional(v.id("careRequests")),
+    careStepId: v.optional(v.id("careSteps")),
     /** A message in a Sales conversation: the opportunity it belongs to. */
     opportunityId: v.optional(v.id("salesOpportunities")),
     /** Finance messages: the customer and the invoice whose pay link the message carries as "{link}". */
@@ -902,6 +986,7 @@ export default defineSchema({
     .index("by_company_invoice", ["companyId", "invoiceId"])
     .index("by_company_cleaner", ["companyId", "cleanerId", "queuedAt"])
     .index("by_company_customer", ["companyId", "customerId", "queuedAt"])
+    .index("by_company_care_request", ["companyId", "careRequestId", "queuedAt"])
     .index("by_company_opportunity", ["companyId", "opportunityId", "queuedAt"])
     .index("by_company_member", ["companyId", "memberId", "queuedAt"])
     .index("by_provider_message", ["provider", "providerMessageId"])
@@ -1116,6 +1201,8 @@ export default defineSchema({
   // ── The AI layer: usage, model settings, Creative Studio, generation allowances, search index ──
   ...aiTables,
   ...billingTables,
+  ...cancellationTables,
+  ...demoTables,
   ...messagingTables,
   // Services & Pricing (convex/lib/services/schema.ts).
   ...servicesTables,
@@ -1135,6 +1222,8 @@ export default defineSchema({
   ...retentionTables,
   // ── Quality: standards, reviews, cases, findings, requests, corrections, improvements, runs, communications (convex/lib/quality/schema.ts) ─
   ...qualityTables,
+  // ── Care: requests, the messages it read, their history, its steps and its runs (convex/lib/clientCare/schema.ts) ─
+  ...clientCareTables,
   // ── Migration: tutorials for moving in, and records brought from another system (convex/lib/tutorials, lib/migration) ─
   ...tutorialTables,
   // ── Operations: incidents, their history, and when each monitoring check last ran (convex/lib/operations) ─

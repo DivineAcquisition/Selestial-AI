@@ -1,9 +1,10 @@
 /**
  * Where optional tracking may run at all, whatever the visitor chose. Only the public marketing pages.
  * Never: the signed-in workspace, sign-in and account recovery, invitations, the cleaner and applicant
- * task pages, the privacy and security request forms, or any address carrying a token.
+ * task pages, the privacy and security request forms, or any address carrying a token. /demo/confirmed keeps
+ * its confirmation key in the fragment, which tools are never told (pageForTools passes the path only).
  */
-const ALLOWED_EXACT = new Set(["/", "/security", "/security/subprocessors", "/privacy", "/terms", "/eula", "/cookies", "/messaging", "/book-a-call"]);
+const ALLOWED_EXACT = new Set(["/", "/security", "/security/subprocessors", "/privacy", "/terms", "/eula", "/cookies", "/messaging", "/book-a-call", "/founding", "/demo/confirmed"]);
 
 /** Query parameters that may carry a secret. An address with any of them is never tracked. */
 const SECRET_PARAMS = /(^|[?&])(token|t|code|key|secret|ticket|__clerk[^=]*|invite|sig|signature)=/i;

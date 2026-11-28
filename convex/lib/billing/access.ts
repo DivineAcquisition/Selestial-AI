@@ -29,7 +29,7 @@ export function customerIdFor(companyId: Id<"companies">): string {
 
 /** The company's verified plan: what billing sync last copied from Autumn. Retired staff-set values grant nothing. */
 export function verifiedPlan(company: Pick<Doc<"companies">, "plan">): PlanId | null {
-  return company.plan === "operate" || company.plan === "expand" ? company.plan : null;
+  return company.plan === "operate" || company.plan === "expand" || company.plan === "recruiter" ? company.plan : null;
 }
 
 export type BillingState =

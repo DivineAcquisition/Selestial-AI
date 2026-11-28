@@ -1,0 +1,105 @@
+/**
+ * Demo bookings made through Selestial's Cal.com calendar (convex/demoBookings.ts), and the booked-demo
+ * introductory Recruiter offer (convex/recruiterOffer.ts). docs/sales/demo-confirmed.md has the design.
+ */
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+
+import { envValidator } from "../billing/schema";
+import { literals } from "../statuses";
+import { DEMO_FOCUS } from "./booking";
+
+export const demoFocusValidator = literals(DEMO_FOCUS);
+
+export const demoTables = {
+  /**
+   * One Cal.com booking, as Cal.com's signed webhook reported it. A row the browser announced (the embed's
+   * "booking successful" event) and the webhook hasn't confirmed yet is `pending` and shows no details. A
+   * reschedule is a new booking: the old row becomes `rescheduled` and points at the new one.
+   */
+  demoBookings: defineTable({
+    uid: v.string(),
+    status: v.union(v.literal("pending"), v.literal("requested"), v.literal("accepted"), v.literal("cancelled"), v.literal("rescheduled")),
+    title: v.optional(v.string()),
+    startTime: v.optional(v.number()),
+    endTime: v.optional(v.number()),
+    /** The attendee's time zone as Cal.com recorded it, else the host's. */
+    timeZone: v.optional(v.string()),
+    hostName: v.optional(v.string()),
+    /** Where the meeting is, in words ("Google Meet", a phone number, an address). */
+    location: v.optional(v.string()),
+    /** A join link, only when Cal.com gave an http(s) one. */
+    meetingUrl: v.optional(v.string()),
+    /** For Selestial's team only: never shown on the public page, never sent to analytics. */
+    attendeeName: v.optional(v.string()),
+    attendeeEmail: v.optional(v.string()),
+    rescheduledTo: v.optional(v.string()),
+    rescheduledFrom: v.optional(v.string()),
+    /** "What would you most like Selestial to help with?" One answer per booking chain, changeable. */
+    focus: v.optional(demoFocusValidator),
+    focusSource: v.optional(v.union(v.literal("booking"), v.literal("page"))),
+    focusAt: v.optional(v.number()),
+    /** The company the booking was linked to by its Owner, through the confirmation page's handoff. */
+    companyId: v.optional(v.id("companies")),
+    linkedBy: v.optional(v.string()),
+    linkedAt: v.optional(v.number()),
+    /** Set by Selestial staff who ran the call: the only source of "attended". */
+    attended: v.optional(v.boolean()),
+    attendedBy: v.optional(v.id("staff")),
+    attendedAt: v.optional(v.number()),
+    attribution: v.optional(v.object({ source: v.optional(v.string()), medium: v.optional(v.string()), campaign: v.optional(v.string()) })),
+    /** Webhook deliveries already applied, so a repeat changes nothing. */
+    events: v.array(v.string()),
+    firstSeenAt: v.number(),
+    verifiedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_uid", ["uid"])
+    .index("by_company", ["companyId"])
+    .index("by_first_seen", ["firstSeenAt"]),
+
+  /**
+   * Opaque keys to a booking, stored only as hashes. `confirm`: the confirmation page's link (kept in the URL
+   * fragment, so it never reaches a server log, a referrer or analytics). `handoff`: a short-lived key that
+   * carries the booking through sign-up into /app/recruiter-start.
+   */
+  demoBookingKeys: defineTable({
+    hash: v.string(),
+    kind: v.union(v.literal("confirm"), v.literal("handoff")),
+    /** The booking the key was issued for. Reschedules are followed from here to the current booking. */
+    uid: v.string(),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+  }).index("by_hash", ["hash"]),
+
+  /**
+   * The booked-demo introductory Recruiter price, one row per company that ever reserved or held it, kept after
+   * cancellation so the introductory month is redeemed once. Like earlyOffers: `reserved` while its checkout
+   * is open, `claimed` once Autumn's record shows "recruiter_intro" active (the first payment succeeded),
+   * `ended` once it moved to $39 or was cancelled, `released` if the checkout failed or was abandoned.
+   */
+  recruiterIntros: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    state: v.union(v.literal("reserved"), v.literal("claimed"), v.literal("ended"), v.literal("released")),
+    bookingUid: v.optional(v.string()),
+    intentId: v.optional(v.id("billingIntents")),
+    offerVersion: v.string(),
+    reservedAt: v.number(),
+    reservedUntil: v.number(),
+    claimedAt: v.optional(v.number()),
+    /** The move to "recruiter" ($39) at the end of the first paid period: asked of Autumn, then seen on its record. */
+    switchRequestedAt: v.optional(v.number()),
+    switchConfirmedAt: v.optional(v.number()),
+    switchAttempts: v.optional(v.number()),
+    switchNextAt: v.optional(v.number()),
+    switchProblem: v.optional(v.string()),
+    endedAt: v.optional(v.number()),
+    endReason: v.optional(v.union(v.literal("moved_to_full_price"), v.literal("cancelled"))),
+    releasedAt: v.optional(v.number()),
+    releaseReason: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_company_env", ["companyId", "env"])
+    .index("by_env_state", ["env", "state"]),
+};

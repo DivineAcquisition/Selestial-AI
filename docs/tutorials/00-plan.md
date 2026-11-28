@@ -74,6 +74,19 @@ Help articles read November 20, 2026. "Interface" means followed in a real demo 
 - Nothing was published by this change. Publication state lives in each deployment's `tutorialSettings`;
   the staff readiness panel reads it from the deployment, not the repository.
 
+## First owner video (November 26, 2026)
+
+`setup-company`, "Set up your company", ships published. The first time an Owner opens setup or the
+workspace, the tutorial dialog opens with the video paused. Closing it is remembered on that device.
+It is also listed under Moving your records (`/app/help`). The files are served from
+`public/tutorials/setup-company/v1/`. Staff can withdraw it at /staff/tutorials. The player keeps
+its controls under the picture, so captions are not covered.
+
+`setup-services`, "Build your services and pricing", is the second published guide. It is offered on
+Services & Pricing and under Moving your records. Its files are in `public/tutorials/setup-services/v1/`.
+The ElevenLabs quota was spent, so this narration is a temporary US English voice, not Eric. Re-narrate
+it with `tutorials/scripts/narrate.mjs` when that account has room again; the pictures stay the same.
+
 ## Still needed
 
 1. **Recording access.** Share a folder through Remote Control (Claude desktop app › Settings › Claude Code ›

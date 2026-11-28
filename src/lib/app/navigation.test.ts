@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { AGENT_PROFILES, DEPARTMENTS as BACKEND_DEPARTMENTS } from "../../../convex/lib/departments";
 import { AGENTS as BACKEND_AGENTS } from "../../../convex/lib/statuses";
-import { AGENT_IDS, AGREEMENT_PAGES, BOOKING_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SETUP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, LANDING_PATH, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
+import { AGENT_IDS, AGREEMENT_PAGES, BOOKING_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, LANDING_PATH, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
 import {
   activeFor,
   agentsIn,
@@ -54,16 +54,18 @@ const hasPage = (concrete: string) => PAGES.some((pattern) => served(concrete, p
 const SPEC: Record<string, Record<string, string[]>> = {
   Growth: {
     Marketing: ["Campaigns", "Content & Creative", "Promotions", "Lead Sources", "Performance", "Playbook"],
-    Sales: ["Pipeline", "Quotes & Proposals", "Follow-ups", "Conversations", "Booking Forms", "Playbook"],
+    // Internal Booking got its own tab on November 24, 2026, between Pipeline and Quotes & Proposals.
+    Sales: ["Pipeline", "Internal Booking", "Quotes & Proposals", "Follow-ups", "Conversations", "Booking Forms", "Playbook"],
     Retention: ["Needs Attention", "Recovery", "Continuity & Renewals", "Re-engagement", "Playbook"],
   },
   Operations: {
     Dispatch: ["Dispatch Board", "Schedule", "Offers & Coverage", "Live Jobs", "Action Links", "Playbook"],
     Quality: ["Reviews", "Cases", "Corrections", "Standards", "Insights", "Playbook"],
-    "Care": ["Conversations", "Customer Setup", "Service Requests", "Rescheduling & Cancellations", "Playbook"],
+    // Care, live from November 25, 2026: its Overview is the agent's page, and Care Setup is its playbook.
+    "Care": ["Requests", "Follow-ups", "Care Setup"],
   },
   Team: {
-    Recruiter: ["Applicants", "Interviews", "Hiring setup"],
+    Recruiter: ["Applicants", "Interviews", "Application forms", "Hiring setup"],
   },
 };
 
@@ -125,13 +127,13 @@ describe("the navigation definition", () => {
   it("keeps the rules every agent's tabs follow", () => {
     for (const agent of AGENTS) {
       // The agent's setup is last (Recruiter's Playbook is its Hiring setup), and conversation with the agent is never a sidebar tab.
-      expect(agent.tabs.at(-1), agent.id).toMatchObject(agent.id === "recruiter" ? { id: "hiring-setup", label: "Hiring setup" } : { id: "playbook", label: "Playbook" });
+      expect(agent.tabs.at(-1), agent.id).toMatchObject(agent.id === "recruiter" ? { id: "hiring-setup", label: "Hiring setup" } : agent.id === "customer-care" ? { id: "care-setup", label: "Care Setup" } : { id: "playbook", label: "Playbook" });
       expect(agent.tabs.filter((tab) => /chat|ask/i.test(tab.label)), agent.id).toEqual([]);
       expect(agent.responsibility.length, agent.id).toBeGreaterThan(10);
     }
     // The two pairs of similar names stay with their owners.
     const owner = (label: string) => AGENTS.filter((agent) => agent.tabs.some((tab) => tab.label === label)).map((agent) => agent.id);
-    expect(owner("Customer Setup")).toEqual(["customer-care"]);
+    expect(owner("Care Setup")).toEqual(["customer-care"]);
     expect(owner("Offers & Coverage")).toEqual(["dispatch"]);
     // Availability is the shared Cleaners record, not any agent's tab.
     expect(owner("Availability")).toEqual([]);
@@ -186,7 +188,7 @@ describe("what is available today", () => {
       .filter((row) => row.destination.availability.status === "live" || (row.destination.availability.status === "planned" && row.destination.availability.notice))
       .map((row) => row.destination.path);
     for (const pattern of APP_PAGES) {
-      const known = live.includes(pattern) || EXISTING_ROUTES.some((route) => route.pattern === pattern) || SETTINGS_PAGES.some((page) => page.path === pattern) || CHAT_PAGES.some((page) => page.path === pattern) || AGREEMENT_PAGES.some((page) => page.path === pattern) || SERVICES_PAGES.some((page) => page.path === pattern) || FINANCE_PAGES.some((page) => page.path === pattern) || CLEANER_PAGES.some((page) => page.path === pattern) || BOOKING_PAGES.some((page) => page.path === pattern) || CLIENT_PAGES.some((page) => page.path === pattern) || SALES_PAGES.some((page) => page.path === pattern) || SETUP_PAGES.some((page) => page.path === pattern) || INTEGRATION_PAGES.some((page) => page.path === pattern);
+      const known = live.includes(pattern) || EXISTING_ROUTES.some((route) => route.pattern === pattern) || SETTINGS_PAGES.some((page) => page.path === pattern) || CHAT_PAGES.some((page) => page.path === pattern) || AGREEMENT_PAGES.some((page) => page.path === pattern) || SERVICES_PAGES.some((page) => page.path === pattern) || FINANCE_PAGES.some((page) => page.path === pattern) || CLEANER_PAGES.some((page) => page.path === pattern) || BOOKING_PAGES.some((page) => page.path === pattern) || RECRUITER_PAGES.some((page) => page.path === pattern) || CLIENT_PAGES.some((page) => page.path === pattern) || SALES_PAGES.some((page) => page.path === pattern) || SETUP_PAGES.some((page) => page.path === pattern) || INTEGRATION_PAGES.some((page) => page.path === pattern);
       expect(known, `${pattern} is a page that the navigation does not account for`).toBe(true);
     }
     for (const route of EXISTING_ROUTES) expect(APP_PAGES, route.pattern).toContain(route.pattern);
@@ -216,7 +218,7 @@ describe("what is available today", () => {
       for (const backendAgent of department.agents) expect(AGENTS.find((agent) => agent.backendAgent === backendAgent)?.department, backendAgent).toBe(department.id);
     }
     expect(BACKEND_DEPARTMENTS.flatMap((row) => row.agents).sort()).toEqual([...BACKEND_AGENTS].sort());
-    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["sales", "retention", "dispatch", "quality", "recruiter"]);
+    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
     // Beneath an agent that is not released, the sidebar lists only tabs that open a real page, never a row
     // of links to the same coming-soon page. A released agent lists every tab.
     for (const agent of AGENTS) {
@@ -225,7 +227,6 @@ describe("what is available today", () => {
       else for (const tab of listed) expect(hrefFor(tab), `${agent.id}.${tab.id}`).not.toBeNull();
     }
     expect(disclosedTabs(AGENTS.find((agent) => agent.id === "marketing")!).map((tab) => tab.id)).toEqual(["content-creative"]);
-    for (const id of ["customer-care"]) expect(disclosedTabs(AGENTS.find((agent) => agent.id === id)!), id).toEqual([]);
     // The plan carries no numbers or states of its own: badges get their values from the record.
     expect(JSON.stringify({ AGENTS, NAV_ITEMS })).not.toMatch(/"count"|"badge"|"status":"(working|active)"/);
   });
@@ -367,6 +368,30 @@ describe("navigation behavior", () => {
     expect(linkTo("quality.cases")).toBe("/app/agents/quality/cases");
     expect(linkTo("quality.playbook")).toBe("/app/agents/quality/playbook");
     expect(linkTo("nothing")).toBeNull();
+  });
+
+  it("places the shared Sales workspace under the tab its draft belongs to, never by its address alone", () => {
+    expect(linkTo("sales.internal-booking")).toBe("/app/agents/sales/internal-booking");
+    expect(activeFor("/app/agents/sales/internal-booking")).toEqual({ item: null, agent: "sales", tab: "internal-booking", department: "growth" });
+    expect(breadcrumbsFor("/app/agents/sales/internal-booking")).toEqual([
+      { label: "Growth", href: null },
+      { label: "Sales", href: "/app/agents/sales" },
+      { label: "Internal Booking", href: "/app/agents/sales/internal-booking" },
+    ]);
+    // The workspace address alone is just Sales: "book" in the address does not make it Internal Booking.
+    const workspace = "/app/agents/sales/book/k57abc123";
+    expect(activeFor(workspace)).toMatchObject({ agent: "sales", tab: null });
+    // The draft's mode says which tab, and switching the mode moves the highlight with it.
+    expect(activeFor(workspace, { agent: "sales", tab: SALES_WORKSPACE_TAB.booking })).toMatchObject({ agent: "sales", tab: "internal-booking" });
+    expect(activeFor(workspace, { agent: "sales", tab: SALES_WORKSPACE_TAB.proposal })).toMatchObject({ agent: "sales", tab: "quotes-proposals" });
+    expect(breadcrumbsFor(`${workspace}?from=quotes`, { agent: "sales", tab: "quotes-proposals" }).map((crumb) => crumb.label)).toEqual(["Growth", "Sales", "Quotes & Proposals"]);
+    expect(activeFor("/app/agents/sales/new?mode=booking", { agent: "sales", tab: "internal-booking" })).toMatchObject({ tab: "internal-booking" });
+    // A hint never overrides a page's own place, another agent's page, or names a tab that does not exist.
+    expect(activeFor("/app/agents/sales/pipeline", { agent: "sales", tab: "internal-booking" })).toMatchObject({ tab: "pipeline" });
+    expect(activeFor("/app/agents/dispatch", { agent: "sales", tab: "internal-booking" })).toMatchObject({ agent: "dispatch", tab: null });
+    expect(activeFor("/app/clients", { agent: "sales", tab: "internal-booking" })).toMatchObject({ item: "customers", agent: null });
+    expect(activeFor(workspace, { agent: "sales", tab: "no-such-tab" })).toMatchObject({ agent: "sales", tab: null });
+    expect(activeFor(workspace, null)).toMatchObject({ agent: "sales", tab: null });
   });
 
   it("puts what needs a person ahead of a general working indicator", () => {

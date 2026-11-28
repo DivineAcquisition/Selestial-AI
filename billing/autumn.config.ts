@@ -15,7 +15,7 @@
  */
 import { atmn, feature, plan } from "atmn";
 
-import { AGENT_CATALOG, AGENT_IDS, AUTUMN, EARLY_OFFER, PLAN_FEATURES, PLANS, type PlanId } from "../convex/lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, AUTUMN, EARLY_OFFER, PLAN_FEATURES, PLANS, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
 
 function required(name: string): number {
   const value = Number(process.env[name]);
@@ -66,6 +66,19 @@ const operateEarly = subscription("operate", operateCredits, { planId: AUTUMN.ea
 
 // Every plan in use stays listed: operate and expand carry existing subscriptions, and push deletes what is missing.
 const plans = [subscription("operate", operateCredits), operateEarly, subscription("expand", expandCredits)];
+
+/**
+ * Recruiter on its own ($39 a month) and its booked-demo introductory price ($29 for the first month, then moved
+ * to "recruiter" by convex/recruiterOffer.ts): same group, so buying Operate later replaces it, and the same
+ * items (the Recruiter agent and a monthly credit allowance), so the move changes only the price. Built only
+ * when SELESTIAL_RECRUITER_CREDITS is set: no Recruiter allowance is approved, and this file never invents one.
+ * Careful: once pushed, both must stay listed (push deletes plans that are missing).
+ */
+if (process.env.SELESTIAL_RECRUITER_CREDITS) {
+  const recruiterCredits = required("SELESTIAL_RECRUITER_CREDITS");
+  plans.push(subscription("recruiter", recruiterCredits));
+  plans.push(subscription("recruiter", recruiterCredits, { planId: AUTUMN.recruiterIntroPlan, name: "Recruiter (introductory month)", monthlyCents: RECRUITER_INTRO.firstMonthCents }));
+}
 if (topUpPrice !== null && topUpUnits !== null) {
   // A prepaid, one-off add-on: it adds credits and nothing else.
   plans.push(plan({ planId: AUTUMN.topUpPlan, versionSlug: "v1", active: true, name: "Credit top-up", addOn: true, items: [{ featureId: credits.featureId, price: { amount: topUpPrice, billingUnits: topUpUnits, interval: "one_off", billingMethod: "prepaid" } }] }));

@@ -22,8 +22,8 @@ export type DepartmentId = (typeof DEPARTMENT_IDS)[number];
 export const AGENT_IDS = ["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
-/** The agents the Convex backend knows today (convex/lib/statuses.ts). The other four have no record yet. */
-export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality";
+/** The agents the Convex backend knows today (convex/lib/statuses.ts). Marketing has no record yet. */
+export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care";
 
 export type Role = "owner" | "manager" | "office";
 
@@ -257,35 +257,46 @@ export const AGREEMENT_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agreements/[id]`, label: "Agreement", purpose: "One agreement: its document, parties, terms, versions, review and signatures, and activity." },
 ];
 
+/** Which Sales tab the shared workspace belongs to, by what the draft is for. */
+export const SALES_WORKSPACE_TAB = { booking: "internal-booking", proposal: "quotes-proposals" } as const;
+
 /** Pages inside Services & Pricing. The first four are its tabs; the rest are reached from them. They have no sidebar entry of their own. */
 /** Company setup: a full-screen guided start for the Owner, outside the sidebar. Reached at company creation and from Home. */
 export const SETUP_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/setup`, label: "Set up your company", purpose: "The Owner confirms the company's details, chooses what Selestial helps with first, and opens the workspace." },
+  { path: `${APP_ROOT}/setup`, label: "Set up your company", purpose: "The Owner chooses one outcome, confirms a few essentials, adds only the context that outcome needs, builds the workspace with one action, and reviews the first useful result before opening the workspace." },
   { path: `${APP_ROOT}/setup/business`, label: "Your business setup", purpose: "What Selestial prepared from the Owner's answers: service drafts with suggested prices, booking forms, agreements and job standards, each with its status, what is missing and the next step. The answers it used can be changed here." },
+  { path: `${APP_ROOT}/recruiter-start`, label: "Start Recruiter", purpose: "An Owner arriving from a booked demo's confirmation page links the booking to the company, then sees whether the $29 introductory Recruiter month is available, being paid or active, pays through the same purchase as Plan & Usage, and goes on to Recruiter's hiring setup." },
+  { path: `${APP_ROOT}/founding`, label: "Founding Access", purpose: "An Owner arriving from the Founding Access page links their claim to the company, sees whether founding access is claimed, processing, ready to pay or needs attention, and pays through the same purchase as Plan & Usage." },
   { path: `${APP_ROOT}/first-work`, label: "Your first work", purpose: "Where setup lands: what is prepared, what waits for a decision, what agents sent, and one next step." },
   { path: `${APP_ROOT}/migration`, label: "Bring your business to Selestial", purpose: "Owners and Managers move customers, properties and upcoming work in from another system or a spreadsheet, review every record, and release the schedule when ready. Opened from setup, Settings, Clients and Home." },
   { path: `${APP_ROOT}/texting`, label: "Set up business texting", purpose: "The Owner gets the company its own number and texting registration, step by step, and follows it to ready. Opened from settings, agent pages and setup." },
   { path: `${APP_ROOT}/help`, label: "Moving your records", purpose: "A searchable directory of the published migration tutorials: exporting from Jobber, Housecall Pro or BookingKoala, preparing spreadsheets and checking imports. Opened from setup and import screens." },
 ];
 
-/** Pages inside Sales that are not tabs: the booking and proposal workspace and its entry point. */
+/**
+ * Pages inside Sales that are not tabs: the booking and proposal workspace and its entry point. One
+ * workspace serves both kinds of work, so the address alone does not say which tab it belongs to: a booking
+ * draft belongs to Internal Booking and a proposal draft to Quotes & Proposals (SALES_WORKSPACE_TAB), and
+ * the page tells the sidebar which (navigation-helpers.ts, `owner`).
+ */
 export const SALES_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/agents/sales/new`, label: "New booking or proposal", purpose: "Starts a workspace draft from Sales, a customer or Dispatch, with what they know filled in." },
-  { path: `${APP_ROOT}/agents/sales/book/[draftId]`, label: "Booking workspace", purpose: "Book one-time or recurring service, or prepare a commercial, office or short-term rental proposal." },
+  { path: `${APP_ROOT}/agents/sales/new`, label: "New booking or proposal", purpose: "Starts a workspace draft from Internal Booking, Quotes & Proposals, a customer, Calendar or Dispatch, with what they know filled in." },
+  { path: `${APP_ROOT}/agents/sales/book/[draftId]`, label: "Booking workspace", purpose: "Book one-time or recurring service (under Internal Booking), or prepare a commercial, office or short-term rental proposal (under Quotes & Proposals)." },
   { path: `${APP_ROOT}/agents/sales/setups/[setupId]`, label: "Service setup", purpose: "After a proposal is accepted: the agreement, billing, and each site's access and start." },
   { path: `${APP_ROOT}/agents/sales/plans/[planId]`, label: "Recurring plan", purpose: "One recurring plan: upcoming visits, staffing, billing, agreement, exceptions and history, and changes to a visit or the series." },
 ];
 
 export const SERVICES_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/services/studio`, label: "Pricing Studio", purpose: "Test example jobs against live or draft services: price, time, crew, costs and what remains." },
-  { path: `${APP_ROOT}/services/research`, label: "Research & Insights", purpose: "Research briefs: what was found, what is comparable, what is uncertain, with every source." },
+  { path: `${APP_ROOT}/services/studio`, label: "Compare example jobs", purpose: "Test example jobs against live or draft services: price, time, crew, costs and what remains." },
+  { path: `${APP_ROOT}/services/research`, label: "Market research", purpose: "Research briefs: what was found, what is comparable, what is uncertain, with every source." },
   { path: `${APP_ROOT}/services/research/[id]`, label: "Research brief", purpose: "One brief, its findings labeled by kind, and its sources." },
-  { path: `${APP_ROOT}/services/changes`, label: "Changes", purpose: "Every change waiting for review, scheduled or published, and the history of each service." },
+  { path: `${APP_ROOT}/services/changes`, label: "Review history", purpose: "Every change waiting for review, scheduled or published, and the history of each service." },
   { path: `${APP_ROOT}/services/changes/[id]`, label: "Change", purpose: "One change: what it changes, prices before and after, evidence, specialists' checks, approval." },
-  { path: `${APP_ROOT}/services/new`, label: "New service", purpose: "Build with Selestial, use a template, import existing pricing, or add a service." },
+  { path: `${APP_ROOT}/services/new`, label: "New service", purpose: "Describe a service to Selestial, use a template, import prices, or create one manually." },
+  { path: `${APP_ROOT}/services/review`, label: "Review services", purpose: "Several drafts reviewed together, each published or submitted on its own for the version shown." },
   { path: `${APP_ROOT}/services/setup`, label: "Pricing setup", purpose: "What the company told setup: areas, team, costs, margin and strategy." },
   { path: `${APP_ROOT}/services/imports/[id]`, label: "Import review", purpose: "Rows read from a spreadsheet or pasted text, each reviewed before it becomes a draft." },
-  { path: `${APP_ROOT}/services/[id]`, label: "Service", purpose: "One service: the guided builder for its draft, its live version and its history." },
+  { path: `${APP_ROOT}/services/[id]`, label: "Service", purpose: "One service: its workspace (editor, customer preview, Selestial, Review & publish), its live version and its history." },
 ];
 
 /** Pages inside Finance, reached from it. They have no sidebar entry of their own. */
@@ -296,6 +307,11 @@ export const FINANCE_PAGES: readonly { path: string; label: string; purpose: str
 /** Pages inside Sales › Booking Forms. The list links to each experience's builder. */
 export const BOOKING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/sales/booking-forms/[id]`, label: "Booking experience", purpose: "One booking experience: its live preview, its words, look and behavior, test bookings, versions and publishing." },
+];
+
+/** Pages inside Recruiter's Application forms. Application forms lists them. */
+export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];
 
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
@@ -342,7 +358,7 @@ export type AgentNav = {
   workflow: "built" | "planned";
   /** The page the agent's name opens. */
   overview: Destination;
-  /** The nested work tabs, in order. Playbook is always last. Chat is never a tab. */
+  /** The nested work tabs, in order. The agent's setup (Playbook, Hiring setup, Care Setup) is always last. Chat is never a tab. */
   tabs: readonly WorkTab[];
 };
 
@@ -371,7 +387,7 @@ function agent(spec: { id: AgentId; label: string; department: DepartmentId; res
  * Cleaners workspace holds the shared record. Its old pages lead to Recruiter and Dispatch.
  *
  * Two pairs of names are close on purpose and must stay distinct:
- * - Customer Setup (Care) is about customers. Onboarding & Readiness (Recruiter) is about cleaners.
+ * - Care Setup (Care) is how Care works for clients. Hiring setup (Recruiter) is about cleaners.
  * - Offers & Agreements (Recruiter) is about hiring. Offers & Coverage (Dispatch) is about job assignments.
  */
 export const AGENTS: readonly AgentNav[] = [
@@ -401,6 +417,9 @@ export const AGENTS: readonly AgentNav[] = [
     overview: LIVE,
     tabs: [
       ["pipeline", "Pipeline", LIVE],
+      // Its own tab from November 24, 2026: starting and resuming bookings is separate from reviewing quotes
+      // and preparing proposals. Both open the same workspace (SALES_PAGES), which says which tab it belongs to.
+      ["internal-booking", "Internal Booking", LIVE],
       ["quotes-proposals", "Quotes & Proposals", LIVE],
       ["follow-ups", "Follow-ups", LIVE],
       // Texts and emails only. The address keeps its first name so links already shared still open.
@@ -465,16 +484,19 @@ export const AGENTS: readonly AgentNav[] = [
   }),
   agent({
     id: "customer-care",
+    // Shown as Care from November 25, 2026 (docs/care/00-architecture.md). The id is unchanged.
     label: "Care",
     department: "operations",
-    responsibility: "Handles customer communications, setup, requests, and scheduling changes.",
-    backendAgent: null,
+    responsibility: "Understands each client request, coordinates the action needed with the agent that owns it, and keeps the client informed until it is resolved.",
+    backendAgent: "customer-care",
+    workflow: "built",
+    overview: LIVE,
+    // The owner's structure of November 25, 2026: Overview (the agent's page), then its work. The shared Inbox stays the
+    // conversations' home; Requests is a view over them and their records, never a second inbox.
     tabs: [
-      ["conversations", "Conversations"],
-      ["customer-setup", "Customer Setup"],
-      ["service-requests", "Service Requests"],
-      ["rescheduling-cancellations", "Rescheduling & Cancellations"],
-      ["playbook", "Playbook"],
+      ["requests", "Requests", LIVE],
+      ["follow-ups", "Follow-ups", LIVE],
+      ["care-setup", "Care Setup", LIVE],
     ],
   }),
 
@@ -487,11 +509,13 @@ export const AGENTS: readonly AgentNav[] = [
     backendAgent: "recruiter",
     workflow: "built",
     overview: LIVE,
-    // Four tabs (November 23, 2026): Overview, Applicants, Interviews, Hiring setup. Screening, offers and
-    // onboarding are views of Applicants; roles and the Playbook are in Hiring setup. Old addresses redirect.
+    // Five tabs (November 26, 2026): Overview, Applicants, Interviews, Application forms, Hiring setup.
+    // Screening, offers and onboarding are views of Applicants; roles and the Playbook are in Hiring setup.
+    // Old addresses redirect.
     tabs: [
       ["applicants", "Applicants", LIVE],
       ["interviews", "Interviews", LIVE],
+      ["forms", "Application forms", LIVE],
       ["hiring-setup", "Hiring setup", LIVE],
     ],
   }),

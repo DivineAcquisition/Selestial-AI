@@ -42,6 +42,13 @@ export const PUBLIC_QUERY_FILES = [
   "convex/notifications.ts",
   // A company's published texting pages (privacy, texting terms, sign-up): only the page's own words and the company's public name.
   "convex/textingPublic.ts",
+  // A company's public application pages: its public name and brand, and the roles it opened to anyone, as the Owner wrote them.
+  "convex/applyPublic.ts",
+  // Founding Access: the shared enrollment window and aggregate counts only, never a company or person.
+  "convex/founding.ts",
+  // A demo booking's confirmation page: only for a valid link key, only that booking's appointment, links,
+  // call-preparation answer and Recruiter offer state. Never the attendee's name or email.
+  "convex/demoBookings.ts",
 ] as const;
 
 /** A `publicQuery` anywhere except the reviewed files is a violation. */

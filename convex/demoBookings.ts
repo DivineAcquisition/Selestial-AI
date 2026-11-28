@@ -1,0 +1,288 @@
+/**
+ * Selestial demo bookings from the Cal.com calendar, and the confirmation page that follows one
+ * (/demo/confirmed; docs/sales/demo-confirmed.md).
+ *
+ *   - Cal.com's signed webhook (/webhooks/cal) is the only source of a booking's details and status.
+ *   - When the calendar on /book-a-call reports a booking, Selestial's web server asks `confirm` for an
+ *     opaque link key. The page lives at /demo/confirmed#<key>: the key sits in the URL fragment, which no
+ *     server, referrer or analytics tool ever receives. Until the webhook has arrived the page says it is
+ *     confirming and shows no details; a booking the webhook never confirms is reported as unconfirmed.
+ *   - The page reads through `view` (a public query that answers only for a valid key) and writes through the
+ *     web server (`saveFocus`, `handoff`), which holds PUBLIC_FORM_SECRET and rate-limits by visitor.
+ */
+import { v } from "convex/values";
+
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { accountFor, billingState } from "./lib/billing/access";
+import { AUTUMN } from "./lib/billing/catalog";
+import { publicQuery, serverMutation, staffMutation, staffQuery } from "./lib/builders";
+import { CONFIRM_KEY_LIFE_MS, DEMO_FOCUS, DEMO_FOCUS_WORDS, HANDOFF_KEY_LIFE_MS, keyHash, manageLinks, newKey, phaseOf, type CalEvent, type DemoFocus } from "./lib/demo/booking";
+import { demoFocusValidator } from "./lib/demo/schema";
+import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intro";
+import { recordEvent } from "./lib/events";
+import { allow } from "./lib/rateLimit";
+import { recruiterProgress, recruiterTerms } from "./recruiterOffer";
+
+const HOUR = 3_600_000;
+const UID = /^[A-Za-z0-9_-]{6,120}$/;
+
+async function rowFor(ctx: QueryCtx | MutationCtx, uid: string): Promise<Doc<"demoBookings"> | null> {
+  return ctx.db
+    .query("demoBookings")
+    .withIndex("by_uid", (q) => q.eq("uid", uid))
+    .unique();
+}
+
+/** The booking a key was issued for, followed through reschedules to the booking that is current. */
+async function current(ctx: QueryCtx | MutationCtx, uid: string): Promise<{ row: Doc<"demoBookings">; moved: boolean } | null> {
+  let row = await rowFor(ctx, uid);
+  let moved = false;
+  for (let hop = 0; row?.rescheduledTo && hop < 10; hop += 1) {
+    const next = await rowFor(ctx, row.rescheduledTo);
+    if (!next) break;
+    row = next;
+    moved = true;
+  }
+  return row ? { row, moved } : null;
+}
+
+async function keyFor(ctx: QueryCtx | MutationCtx, key: string, kind: "confirm" | "handoff", now: number): Promise<Doc<"demoBookingKeys"> | "expired" | null> {
+  const text = key.trim();
+  if (!text || text.length > 80) return null;
+  const row = await ctx.db
+    .query("demoBookingKeys")
+    .withIndex("by_hash", (q) => q.eq("hash", keyHash(text)))
+    .unique();
+  if (!row || row.kind !== kind) return null;
+  return row.expiresAt < now ? "expired" : row;
+}
+
+// ── Cal.com's webhook ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A verified Cal.com webhook (convex/http.ts). Applied once per delivery. A reschedule makes the new booking
+ * current and marks the old one; a cancellation marks the booking. Deliveries can arrive in any order: a
+ * reschedule seen before the original booking still links the two, and an older delivery never turns a
+ * cancelled booking back into a confirmed one.
+ */
+export const webhookReceived = internalMutation({
+  args: { event: v.any() },
+  handler: async (ctx, args) => {
+    const event = args.event as CalEvent;
+    const now = Date.now();
+    const facts = {
+      ...(event.title ? { title: event.title } : {}),
+      ...(event.startTime !== null ? { startTime: event.startTime } : {}),
+      ...(event.endTime !== null ? { endTime: event.endTime } : {}),
+      ...(event.timeZone ? { timeZone: event.timeZone } : {}),
+      ...(event.hostName ? { hostName: event.hostName } : {}),
+      ...(event.location ? { location: event.location } : {}),
+      ...(event.meetingUrl ? { meetingUrl: event.meetingUrl } : {}),
+      ...(event.attendeeName ? { attendeeName: event.attendeeName } : {}),
+      ...(event.attendeeEmail ? { attendeeEmail: event.attendeeEmail.toLowerCase() } : {}),
+    };
+    let row = await rowFor(ctx, event.uid);
+    if (row?.events.includes(event.key)) return;
+    const status: Doc<"demoBookings">["status"] = event.trigger === "cancelled" || event.trigger === "rejected" ? "cancelled" : event.trigger === "requested" ? "requested" : "accepted";
+    // A booking that was cancelled or replaced stays so: only its own facts are refreshed.
+    const keep = row && (row.status === "cancelled" || row.status === "rescheduled") && status !== "cancelled";
+    const fields = { ...facts, ...(keep ? {} : { status }), ...(status !== "cancelled" && !keep ? { verifiedAt: row?.verifiedAt ?? now } : {}), updatedAt: now };
+    if (row) {
+      await ctx.db.patch(row._id, { ...fields, events: [...row.events, event.key].slice(-30), ...(row.focus === undefined && event.focus ? { focus: event.focus, focusSource: "booking" as const, focusAt: now } : {}) });
+    } else {
+      const id = await ctx.db.insert("demoBookings", { uid: event.uid, status, ...facts, ...(status !== "cancelled" ? { verifiedAt: now } : {}), events: [event.key], firstSeenAt: now, updatedAt: now, ...(event.focus ? { focus: event.focus, focusSource: "booking" as const, focusAt: now } : {}) });
+      row = await ctx.db.get(id);
+    }
+    if (event.trigger === "rescheduled" && event.rescheduleUid && event.rescheduleUid !== event.uid) {
+      const old = await rowFor(ctx, event.rescheduleUid);
+      const carried = { ...(old?.companyId ? { companyId: old.companyId, linkedBy: old.linkedBy, linkedAt: old.linkedAt } : {}), ...(old?.focus && !row?.focus ? { focus: old.focus, focusSource: old.focusSource, focusAt: old.focusAt } : {}), ...(old?.attribution ? { attribution: old.attribution } : {}) };
+      if (old) await ctx.db.patch(old._id, { status: "rescheduled", rescheduledTo: event.uid, updatedAt: now });
+      else await ctx.db.insert("demoBookings", { uid: event.rescheduleUid, status: "rescheduled", rescheduledTo: event.uid, events: [], firstSeenAt: now, updatedAt: now });
+      if (row) await ctx.db.patch(row._id, { rescheduledFrom: event.rescheduleUid, ...carried });
+    }
+  },
+});
+
+// ── The confirmation link ────────────────────────────────────────────────────────────────────────
+
+export type ConfirmResult = { status: "ok"; key: string } | { status: "invalid" } | { status: "limited" };
+
+/**
+ * The calendar on /book-a-call reported a booking: a link key for its confirmation page. The booking id comes
+ * from the browser, so it proves nothing by itself: the page shows details only once Cal.com's signed webhook
+ * has confirmed that booking, and an id the webhook never confirms shows nothing at all.
+ */
+export const confirm = serverMutation({
+  args: { uid: v.string(), visitorKey: v.string(), attribution: v.optional(v.object({ source: v.optional(v.string()), medium: v.optional(v.string()), campaign: v.optional(v.string()) })) },
+  handler: async (ctx, args): Promise<ConfirmResult> => {
+    const uid = args.uid.trim();
+    if (!UID.test(uid)) return { status: "invalid" };
+    if (!(await allow(ctx, `demo-confirm:${args.visitorKey.slice(0, 64)}`, 10, HOUR)) || !(await allow(ctx, "demo-confirm:all", 600, HOUR))) return { status: "limited" };
+    const now = Date.now();
+    const plain = (value?: string) => (value && /^[\w.-]{1,80}$/.test(value) ? value : undefined);
+    const attribution = args.attribution ? { source: plain(args.attribution.source), medium: plain(args.attribution.medium), campaign: plain(args.attribution.campaign) } : undefined;
+    const row = await rowFor(ctx, uid);
+    if (!row) await ctx.db.insert("demoBookings", { uid, status: "pending", events: [], firstSeenAt: now, updatedAt: now, ...(attribution ? { attribution } : {}) });
+    else if (!row.attribution && attribution) await ctx.db.patch(row._id, { attribution, updatedAt: now });
+    const key = newKey();
+    await ctx.db.insert("demoBookingKeys", { hash: keyHash(key), kind: "confirm", uid, createdAt: now, expiresAt: now + CONFIRM_KEY_LIFE_MS });
+    return { status: "ok", key };
+  },
+});
+
+/** The Recruiter offer as the confirmation page shows it, decided on the server from the booking and its company. */
+async function offerView(ctx: QueryCtx, row: Doc<"demoBookings">, now: number) {
+  const billing = billingState();
+  const terms = recruiterTerms();
+  if (!row.companyId || !billing.connected) {
+    // Not linked to a company yet: whether the offer can be bought is decided after sign-in.
+    const open = recruiterCheckoutOn() && billing.connected;
+    return { state: row.status === "cancelled" ? ("booking_cancelled" as const) : open ? ("available" as const) : ("closed" as const), terms, progress: null };
+  }
+  const account = await accountFor(ctx, row.companyId, billing.env);
+  if (account?.plan === "recruiter" || account?.plan === "operate" || account?.plan === "expand") {
+    const intro = await introFor(ctx, row.companyId, billing.env);
+    return { state: account.plan === "recruiter" ? (intro && (intro.state === "claimed" || intro.state === "ended") ? ("purchased" as const) : ("subscribed" as const)) : ("included" as const), terms, progress: await recruiterProgress(ctx, row.companyId) };
+  }
+  const intro = await introFor(ctx, row.companyId, billing.env);
+  if (intro?.state === "reserved" && intro.reservedUntil > now) return { state: "processing" as const, terms, progress: null };
+  if (account?.autumnPlanId === AUTUMN.recruiterIntroPlan) return { state: "purchased" as const, terms, progress: await recruiterProgress(ctx, row.companyId) };
+  const verdict = await introEligibility(ctx, { companyId: row.companyId, env: billing.env, account, now });
+  const state = verdict.kind === "eligible" ? ("available" as const) : verdict.kind === "booking_cancelled" ? ("booking_cancelled" as const) : verdict.kind === "closed" ? ("closed" as const) : ("unavailable" as const);
+  return { state, terms, progress: null };
+}
+
+/**
+ * The confirmation page. Answers only for a valid key, and only with what that booking's own page shows: the
+ * appointment (once verified), its management links, the call-preparation answer, and the Recruiter offer's
+ * state. Never the attendee's name or email.
+ */
+export const view = publicQuery({
+  args: { key: v.string() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const key = await keyFor(ctx, args.key, "confirm", now);
+    if (key === null) return { state: "invalid" as const };
+    if (key === "expired") return { state: "expired" as const };
+    const found = await current(ctx, key.uid);
+    if (!found) return { state: "invalid" as const };
+    const { row, moved } = found;
+    const phase = phaseOf({ status: row.status, firstSeenAt: row.firstSeenAt, endTime: row.endTime }, now);
+    if (phase === "confirming") return { state: "confirming" as const };
+    if (phase === "unconfirmed") return { state: "unconfirmed" as const };
+    const verified = phase === "confirmed" || phase === "requested";
+    return {
+      state: phase,
+      rescheduled: moved,
+      booking: {
+        title: row.title ?? "Selestial demo",
+        startTime: row.startTime ?? null,
+        endTime: row.endTime ?? null,
+        timeZone: row.timeZone ?? null,
+        host: row.hostName ?? null,
+        location: row.location ?? null,
+        // A join link is the appointment's own, shown only while the appointment is on.
+        meetingUrl: verified ? (row.meetingUrl ?? null) : null,
+        links: verified ? manageLinks(row.uid) : null,
+      },
+      focus: row.focus ?? null,
+      offer: await offerView(ctx, row, now),
+    };
+  },
+});
+
+// ── What the page writes ─────────────────────────────────────────────────────────────────────────
+
+export type SaveFocusResult = { status: "saved"; focus: DemoFocus } | { status: "invalid" } | { status: "limited" };
+
+/** "What would you most like Selestial to help with?": one answer per booking, changeable, never duplicated. */
+export const saveFocus = serverMutation({
+  args: { key: v.string(), focus: demoFocusValidator, visitorKey: v.string() },
+  handler: async (ctx, args): Promise<SaveFocusResult> => {
+    if (!(await allow(ctx, `demo-focus:${args.visitorKey.slice(0, 64)}`, 30, HOUR))) return { status: "limited" };
+    const now = Date.now();
+    const key = await keyFor(ctx, args.key, "confirm", now);
+    if (!key || key === "expired") return { status: "invalid" };
+    const found = await current(ctx, key.uid);
+    if (!found || found.row.status === "pending") return { status: "invalid" };
+    if (found.row.focus !== args.focus) await ctx.db.patch(found.row._id, { focus: args.focus, focusSource: "page", focusAt: now, updatedAt: now });
+    return { status: "saved", focus: args.focus };
+  },
+});
+
+export type HandoffResult = { status: "ok"; handoff: string } | { status: "invalid" } | { status: "limited" };
+
+/**
+ * A short-lived key that carries this booking through sign-up into /app/recruiter-start, so the confirmation
+ * link itself never travels. Only for a verified booking that is still on.
+ */
+export const handoff = serverMutation({
+  args: { key: v.string(), visitorKey: v.string() },
+  handler: async (ctx, args): Promise<HandoffResult> => {
+    if (!(await allow(ctx, `demo-handoff:${args.visitorKey.slice(0, 64)}`, 20, HOUR))) return { status: "limited" };
+    const now = Date.now();
+    const key = await keyFor(ctx, args.key, "confirm", now);
+    if (!key || key === "expired") return { status: "invalid" };
+    const found = await current(ctx, key.uid);
+    if (!found || (found.row.status !== "accepted" && found.row.status !== "requested")) return { status: "invalid" };
+    const handoffKey = newKey();
+    await ctx.db.insert("demoBookingKeys", { hash: keyHash(handoffKey), kind: "handoff", uid: found.row.uid, createdAt: now, expiresAt: now + HANDOFF_KEY_LIFE_MS });
+    return { status: "ok", handoff: handoffKey };
+  },
+});
+
+// ── Selestial staff ──────────────────────────────────────────────────────────────────────────────
+
+/** Staff › Setup funnel: upcoming and recent demos with what the person wants to cover, for whoever runs the call. */
+export const staffList = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const rows = (
+      await ctx.db
+        .query("demoBookings")
+        .withIndex("by_first_seen", (q) => q.gte("firstSeenAt", now - 60 * 86_400_000))
+        .order("desc")
+        .take(200)
+    ).filter((row) => row.status !== "rescheduled" && row.status !== "pending");
+    const billing = billingState();
+    const out = [];
+    for (const row of rows.slice(0, 100)) {
+      const company = row.companyId ? await ctx.db.get(row.companyId) : null;
+      const intro = row.companyId && billing.connected ? await introFor(ctx, row.companyId, billing.env) : null;
+      out.push({
+        id: row._id,
+        status: row.status,
+        startTime: row.startTime ?? null,
+        timeZone: row.timeZone ?? null,
+        title: row.title ?? null,
+        attendee: row.attendeeName ?? null,
+        email: row.attendeeEmail ?? null,
+        focus: row.focus ? DEMO_FOCUS_WORDS[row.focus] : null,
+        focusSource: row.focusSource ?? null,
+        company: company?.name ?? null,
+        recruiterIntro: intro?.state ?? null,
+        attended: row.attended ?? null,
+        rescheduled: row.rescheduledFrom !== undefined,
+        /** The call's time has come: attendance can be recorded. */
+        past: row.startTime !== undefined && row.startTime < now,
+        source: row.attribution?.source ?? null,
+      });
+    }
+    return { rows: out, focusOptions: DEMO_FOCUS.map((code) => ({ code, label: DEMO_FOCUS_WORDS[code] })) };
+  },
+});
+
+/** The person who ran the call records whether it happened. The only source of "attended". */
+export const markAttended = staffMutation({
+  args: { bookingId: v.id("demoBookings"), attended: v.boolean() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.bookingId);
+    if (!row) return null;
+    const now = Date.now();
+    await ctx.db.patch(row._id, { attended: args.attended, attendedBy: ctx.staff._id, attendedAt: now, updatedAt: now });
+    if (row.companyId) await recordEvent(ctx, { companyId: row.companyId, type: args.attended ? "demo.attended" : "demo.no_show", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { source: "host" } });
+    return null;
+  },
+});

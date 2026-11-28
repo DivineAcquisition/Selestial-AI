@@ -8,6 +8,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { needsOneByOne, reasonsFor, type DecisionReasons } from "./lib/approvalReasons";
 import { companyQuery, type MemberAccess } from "./lib/builders";
 import { agentVerdict } from "./lib/billing/access";
 import { AGENT_PROFILES, departmentOf, DEPARTMENTS } from "./lib/departments";
@@ -306,6 +307,10 @@ export type Decision = {
   carriesOut: boolean;
   /** The agent's work so far on the visit this is about, step by step. Empty when it is not about a visit. */
   run: RunStep[];
+  /** The reasons offered for skipping or taking over a proposal. Null for a task a person must decide. */
+  reasons: DecisionReasons | null;
+  /** Prices, refunds above the limit and hiring outcomes: decided one at a time, never in bulk. */
+  oneByOne: boolean;
 };
 
 async function runFor(ctx: Ctx, agent: Agent, about: Doc<"tasks">["about"], asOf: number): Promise<RunStep[]> {
@@ -340,6 +345,8 @@ export const decisions = companyQuery({
         canDecide: true,
         carriesOut: Boolean(approval.proposal),
         run: await runFor(ctx, approval.agent, approval.about, args.asOf),
+        reasons: reasonsFor(approval),
+        oneByOne: needsOneByOne(approval),
       });
     }
     for (const task of tasks) {
@@ -358,6 +365,8 @@ export const decisions = companyQuery({
         canDecide: true,
         carriesOut: false,
         run: await runFor(ctx, task.agent, task.about, args.asOf),
+        reasons: null,
+        oneByOne: false,
       });
     }
     return items.sort((a, b) => a.deadline - b.deadline);
@@ -404,6 +413,9 @@ export const sidebar = companyQuery({
     const [qDecision, qContext, qInvestigating, qUnderway, qVerifying] = await Promise.all([qualityStage("needs_decision"), qualityStage("needs_context"), qualityStage("investigating"), qualityStage("action_underway"), qualityStage("verifying")]);
     const qReviews = await ctx.db.query("qualityReviews").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "needs_decision")).take(200);
     const qOpen = [...qDecision, ...qContext, ...qInvestigating, ...qUnderway, ...qVerifying];
+    const careStatus = async (status: "new" | "in_progress" | "waiting_customer" | "waiting_team" | "waiting_owner") => ctx.db.query("careRequests").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).take(200);
+    const [cNew, cProgress, cClient, cTeam, cOwner] = await Promise.all([careStatus("new"), careStatus("in_progress"), careStatus("waiting_customer"), careStatus("waiting_team"), careStatus("waiting_owner")]);
+    const cOpen = [...cNew, ...cProgress, ...cClient, ...cTeam, ...cOwner];
     return {
       /** Approvals and handed-over tasks waiting on this person. */
       decisions: approvals.length + tasks.length,
@@ -453,6 +465,17 @@ export const sidebar = companyQuery({
         underway: qInvestigating.length + qUnderway.length + qVerifying.length,
         /** Cases waiting on evidence or an account. */
         waiting: qContext.length,
+      },
+      care: {
+        paused: ctx.company.pausedAgents.includes("customer-care"),
+        /** Urgent requests nobody has taken. */
+        urgent: cOpen.filter((row) => row.urgency === "urgent" && row.owner.kind !== "member").length,
+        /** Requests waiting on a person. */
+        withYou: cOwner.length,
+        /** Requests whose promised update time has passed. */
+        overdue: cOpen.filter((row) => row.promised && row.promised.by < args.asOf).length,
+        underway: cNew.length + cProgress.length,
+        waiting: cClient.length + cTeam.length,
       },
     };
   },

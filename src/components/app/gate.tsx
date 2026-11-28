@@ -2,6 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { ConvexProviderWithAuth, useConvexAuth, useMutation, useQuery } from "convex/react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -22,16 +23,23 @@ import { NotificationBell } from "@/components/app/activation/bell";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
+import { DocumentNotice } from "@/components/app/document-notice";
 import { clearSupportSession, readSupportSession, supportClient } from "@/components/app/support/client";
 import { Notice, SubmitButton, TextField } from "@/components/auth/fields";
 import { AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
 import { UserMenu, useSignOut } from "@/components/auth/user-menu";
 import { Sidebar, SidebarStateProvider, type BusinessOption } from "@/components/app/sidebar";
+import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { convexUrl } from "@/lib/app/config";
+import { tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 import { LANDING_PATH, SETUP_PAGES } from "@/lib/app/navigation";
+import { detectedTimeZone } from "@/lib/app/timezones";
+import { ReturnToSetup } from "@/components/app/setup/return-bar";
+import { TimeZonePicker, zoneHint } from "@/components/app/setup/time-zone";
+import { allowedDuringSetup, isSetupPage } from "../../../convex/lib/setup/routes";
 import { AUTH, withNext } from "@/lib/auth/routes";
 
 import { api } from "../../../convex/_generated/api";
@@ -41,6 +49,27 @@ import { Checkbox } from "@/components/ui/selection";
 
 const STORED = "selestial.company";
 const SETUP_PATH = SETUP_PAGES[0].path;
+
+/** Sign out on the company form. The local tutorial demo has no sign-in service to call. */
+function LeaveAccount() {
+  if (tutorialDemoEnabled()) {
+    return (
+      <Link href="/" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+        Sign out
+      </Link>
+    );
+  }
+  return <ClerkLeaveAccount />;
+}
+
+function ClerkLeaveAccount() {
+  const signOut = useSignOut();
+  return (
+    <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => void signOut()}>
+      Sign out
+    </button>
+  );
+}
 
 function Loading() {
   return (
@@ -71,16 +100,21 @@ function Onboarding() {
   const create = useMutation(api.companies.create);
   const join = useMutation(api.members.join);
   const [name, setName] = useState("");
+  // A Founding Access claim on its way in (/app/founding?claim=...) already named the company: start from it.
+  const [claimKey] = useState(() => (typeof window !== "undefined" && window.location.pathname === "/app/founding" ? new URLSearchParams(window.location.search).get("claim") : null));
+  const claimed = useQuery(api.founding.claimPreview, claimKey ? { claimKey } : "skip");
+  const [touched, setTouched] = useState(false);
+  // Shown from the claim until the person types their own.
+  const companyName = touched ? name : name || claimed?.companyName || "";
   const [agreed, setAgreed] = useState(false);
   const terms = currentVersion("terms");
-  // Starts at the zone this browser reports. Nothing is assumed when it reports none.
-  const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "");
+  // Starts at the zone this browser reports, for the owner to confirm. Nothing is assumed when it reports none.
+  const [timezone, setTimezone] = useState(() => detectedTimeZone() ?? "");
   const { busy, error, run } = useRun();
   // One key for this setup. If the request is sent twice (a double click, a retry after a dropped
   // connection), the record makes one company, not two.
   const [setupKey] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`));
   const { events, note } = useEvents();
-  const signOut = useSignOut();
   const hasInvitations = Boolean(invitations && invitations.length > 0);
   const steps: TraceStep[] = [
     { key: "account", label: "Sign in", detail: "Your session is confirmed.", state: "done" },
@@ -95,11 +129,7 @@ function Onboarding() {
       lead="You set the standards. Your team starts on review: nothing reaches a customer or a cleaner until you approve it."
       steps={steps}
       events={events}
-      below={
-        <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => void signOut()}>
-          Sign out
-        </button>
-      }
+      below={<LeaveAccount />}
     >
       {hasInvitations ? (
         <div className="mb-6 grid gap-2">
@@ -135,13 +165,21 @@ function Onboarding() {
           if (busy) return;
           note("Creating your company");
           void run(async () => {
-            await create({ name, timezone, setupKey, acceptTerms: terms.id });
+            await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id });
             note("Company created");
           });
         }}
       >
-        <TextField label="Company name" name="organization" value={name} onChange={(event) => setName(event.target.value)} required maxLength={160} autoComplete="organization" autoFocus={!hasInvitations} />
-        <TextField label="Time zone" name="timezone" value={timezone} onChange={(event) => setTimezone(event.target.value)} required autoComplete="off" hint="The IANA name of your zone, such as America/Chicago. Schedules, availability and deadlines are shown on this clock." />
+        <TextField label="Company name" name="organization" value={companyName} onChange={(event) => { setTouched(true); setName(event.target.value); }} required maxLength={160} autoComplete="organization" autoFocus={!hasInvitations} />
+        <div className="grid gap-1.5">
+          <label htmlFor="company-timezone" className="text-sm font-medium text-[#211a35]">
+            Time zone
+          </label>
+          <TimeZonePicker id="company-timezone" value={timezone} onChange={setTimezone} describedBy="company-timezone-hint" />
+          <p id="company-timezone-hint" className="text-xs text-[#667085]">
+            {zoneHint(timezone)}
+          </p>
+        </div>
         <label className="flex items-start gap-2.5 text-sm text-[#3d3654]">
           <Checkbox checked={agreed} onCheckedChange={(checked) => setAgreed(checked)} required className="mt-0.5 shrink-0" />
           <span>
@@ -157,7 +195,7 @@ function Onboarding() {
           </span>
         </label>
         {error ? <Notice tone="error">{error}</Notice> : null}
-        <SubmitButton busy={busy} busyLabel="Creating your company" disabled={name.trim() === "" || timezone.trim() === "" || !agreed}>
+        <SubmitButton busy={busy} busyLabel="Creating your company" disabled={companyName.trim() === "" || timezone.trim() === "" || !agreed}>
           Create company
         </SubmitButton>
       </form>
@@ -196,26 +234,52 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
   const setup = useQuery(api.setup.state, { companyId });
   const router = useRouter();
   const pathname = usePathname();
-  const inSetup = pathname === SETUP_PATH || pathname.startsWith(`${SETUP_PATH}/`);
+  // The Founding Access claim page is part of setup: it links the claim before setup starts, so it is
+  // shown full screen, like setup, and an Owner in setup is not sent away from it (and its claim) first.
+  const onFounding = pathname === "/app/founding";
+  // The Recruiter start (from a booked demo) is the same: shown full screen for a new company, which it then
+  // takes straight to Recruiter instead of the full-platform setup (convex/recruiterOffer.ts linkBooking).
+  const onRecruiterStart = pathname === "/app/recruiter-start";
+  const inSetup = isSetupPage(pathname) || ((onFounding || onRecruiterStart) && setup?.required === true);
   // Only an Owner who has not yet opened the workspace is taken to setup. Staff and older companies never are.
-  const sendToSetup = setup?.required === true && !inSetup;
+  // Pages setup itself sends them to (integrations and their OAuth returns, imports, drafts, approvals,
+  // billing) stay reachable, with a bar back to setup; every other page still returns them to setup
+  // (lib/setup/routes.ts). Sign-in, company and role checks are unchanged on every page.
+  const handoff = setup?.required === true && !inSetup && allowedDuringSetup(pathname);
+  const sendToSetup = setup?.required === true && !inSetup && !handoff;
   useEffect(() => {
     if (sendToSetup) router.replace(SETUP_PATH);
   }, [sendToSetup, router]);
   if (company === undefined || setup === undefined || sendToSetup) return <Loading />;
   // Setup is its own full screen: no sidebar, dock or chat until the owner opens the workspace.
-  const banner = support ? <SupportBanner session={support.session} onExit={support.onExit} /> : role === "owner" ? <PaymentWarning companyId={companyId} /> : undefined;
+  const own = support ? (
+    <SupportBanner session={support.session} onExit={support.onExit} />
+  ) : (
+    <>
+      {role === "owner" ? <PaymentWarning companyId={companyId} /> : null}
+      <DocumentNotice companyId={companyId} />
+    </>
+  );
+  const banner = handoff && !support ? (
+    <>
+      <ReturnToSetup />
+      {own}
+    </>
+  ) : (
+    own
+  );
   if (inSetup) {
     return (
       <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role }}>
         {banner ? <div className="sticky top-0 z-header">{banner}</div> : null}
-        <TutorialHost>{children}</TutorialHost>
+        <TutorialHost welcome>{children}</TutorialHost>
       </CompanyProvider>
     );
   }
   return (
     <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role }}>
-      <TutorialHost>
+      <TutorialHost welcome={!support}>
+      <NavOwnerProvider>
       <ChatProvider userId={userId} companyId={companyId}>
         <DetailProvider>
           <SidebarStateProvider userId={userId} companyId={companyId}>
@@ -236,6 +300,7 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
           </SidebarStateProvider>
         </DetailProvider>
       </ChatProvider>
+      </NavOwnerProvider>
       </TutorialHost>
     </CompanyProvider>
   );
@@ -354,11 +419,20 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   return <Companies userId={userId}>{children}</Companies>;
 }
 
+/** The local tutorial demo is already accepted by the record: there is no sign-in service in that process. */
+function DemoSignedIn({ children }: { children: React.ReactNode }) {
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  if (isLoading) return <Loading />;
+  if (!isAuthenticated) return <NotSetUp title="The tutorial demo could not sign in" body="The local demo token server is not running, so this workspace cannot open." />;
+  return <Companies userId="tutorial-jordan">{children}</Companies>;
+}
+
 /** Everything under /app passes through here: set up, signed in, accepted by the record, and inside a company. */
 export function AppGate({ children }: { children: React.ReactNode }) {
   const missing = missingSetup();
   if (missing.length > 0) {
     return <NotSetUp title="We’ll be right back" body="Selestial isn’t available right now. Please try again in a few minutes." />;
   }
+  if (tutorialDemoEnabled()) return <DemoSignedIn>{children}</DemoSignedIn>;
   return <SignedIn>{children}</SignedIn>;
 }

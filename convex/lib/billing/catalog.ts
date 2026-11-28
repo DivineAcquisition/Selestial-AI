@@ -10,7 +10,7 @@
  */
 import { AGENT_PROFILES } from "../departments";
 
-export const PLAN_IDS = ["operate", "expand"] as const;
+export const PLAN_IDS = ["operate", "expand", "recruiter"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
 /**
@@ -32,7 +32,14 @@ export const AUTUMN = {
   messaging: "messaging_balance",
   /** One-off purchase of messaging funds, priced $0.0001 per unit, bought in any validated quantity. */
   messagingTopUpPlan: "messaging_top_up",
-  plans: { operate: "operate", expand: "expand" } as Record<PlanId, string>,
+  plans: { operate: "operate", expand: "expand", recruiter: "recruiter" } as Record<PlanId, string>,
+  /**
+   * The booked-demo introductory price of Recruiter: its own Autumn plan, $29 for the first month, same group
+   * and items as "recruiter". The app reads it as Recruiter for every entitlement; only the price differs. A
+   * company is moved to "recruiter" ($39) at the end of its first paid period (convex/recruiterOffer.ts),
+   * exactly as operate_early moves to operate.
+   */
+  recruiterIntroPlan: "recruiter_intro",
   /**
    * The early-user Operate price (the Owner's approval of November 22, 2026): its own Autumn plan, $199 a
    * month, same group and items as Operate. The app reads it as Operate for every entitlement; only the
@@ -42,6 +49,18 @@ export const AUTUMN = {
 } as const;
 
 /** The early-user offer: the first 25 companies whose first plan payment succeeds pay $199 a month for 12 months (raised from 15 by the Owner on November 22, 2026). */
+/**
+ * The booked-demo introductory Recruiter offer: $29 for the first month, then $39 a month, for companies with a
+ * verified Selestial demo booking that never had Recruiter before. One introductory redemption per company.
+ */
+export const RECRUITER_INTRO = { firstMonthCents: 29_00, plan: "recruiter" as PlanId, offerId: "recruiter-demo-intro", version: "2026-11-28.1" } as const;
+
+/** Plans that open the whole platform. Recruiter is a single-agent plan: Recruiter and nothing else. */
+export const FULL_PLANS = ["operate", "expand"] as const satisfies readonly PlanId[];
+export function isFullPlan(plan: PlanId | null): boolean {
+  return plan !== null && (FULL_PLANS as readonly PlanId[]).includes(plan);
+}
+
 export const EARLY_OFFER = { places: 25, monthlyCents: 199_00, months: 12, plan: "operate" as PlanId } as const;
 
 export const AGENT_IDS = ["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care"] as const;
@@ -60,11 +79,12 @@ export const RETIRED_AGENT_NAMES: Record<(typeof RETIRED_AGENT_IDS)[number], str
 export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth" | "operations" | "team"; plans: readonly PlanId[] }> = {
   sales: { name: "Sales", department: "growth", plans: ["operate", "expand"] },
   retention: { name: "Retention", department: "growth", plans: ["operate", "expand"] },
-  recruiter: { name: "Recruiter", department: "team", plans: ["operate", "expand"] },
+  recruiter: { name: "Recruiter", department: "team", plans: ["operate", "expand", "recruiter"] },
   dispatch: { name: "Dispatch", department: "operations", plans: ["operate", "expand"] },
   marketing: { name: "Marketing", department: "growth", plans: ["expand"] },
   quality: { name: "Quality", department: "operations", plans: ["expand"] },
-  "customer-care": { name: "Care", department: "operations", plans: ["expand"] },
+  // Every plan, by the Owner's decision of November 25, 2026 (docs/care/00-architecture.md): it is the front door for clients' requests.
+  "customer-care": { name: "Care", department: "operations", plans: ["operate", "expand"] },
 };
 
 /**
@@ -74,7 +94,8 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
  *   recruiter   released: the hiring inbox, invitations, applicant pages, screening, interviews, offers
  *               and onboarding through readiness approval run end to end, with its own screens under Team › Recruiter.
  *   sales, retention   released: each follows its own built flag in lib/departments.
- *   marketing, quality, customer-care   not released: no workflow.
+ *   quality, customer-care   released: each follows its own built flag in lib/departments.
+ *   marketing   not released: no workflow.
  *
  * Quality's photo and video review and Marketing's creative requests run in Chat today, but those agents
  * are not released, so (the owner's decision of November 16, 2026) nobody gets them until they are.
@@ -87,7 +108,8 @@ const RELEASED: Record<AgentId, boolean> = {
   marketing: false,
   // Released with its workflows. Plan access is unchanged: the catalog above still puts Quality on Expand only.
   quality: AGENT_PROFILES.quality.built,
-  "customer-care": false,
+  // Released with its workflows on November 25, 2026 (docs/care/00-architecture.md).
+  "customer-care": AGENT_PROFILES["customer-care"].built,
 };
 
 export function agentReleased(agent: AgentId): boolean {
@@ -114,6 +136,12 @@ export const PLANS: Record<PlanId, { name: string; monthlyCents: number; positio
     monthlyCents: 299_00,
     positioning: "Run your essential cleaning operations with four AI agents.",
     summary: "Keep sales, hiring, dispatch, and retention moving from one workspace.",
+  },
+  recruiter: {
+    name: "Recruiter",
+    monthlyCents: 39_00,
+    positioning: "Recruiter on its own: applicants, screening, interviews, offers and onboarding.",
+    summary: "Recruiter-only access. Other agents, Company Chat and platform features need Operate.",
   },
   expand: {
     name: "Expand",
@@ -155,12 +183,14 @@ export function planIncludesFeature(plan: PlanId | null, feature: PlanFeature): 
 /** The app's plan for an Autumn plan id. The early-user price is Operate in every respect but its price. */
 export function planIdFromAutumn(planId: string | null | undefined): PlanId | null {
   if (planId === AUTUMN.earlyPlan) return EARLY_OFFER.plan;
+  if (planId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.plan;
   return (PLAN_IDS as readonly string[]).includes(planId ?? "") ? (planId as PlanId) : null;
 }
 
 /** What Autumn's plan id charges a month, in cents: $199 for the early-user price, otherwise the plan's price. */
 export function monthlyCentsOf(autumnPlanId: string | null | undefined): number | null {
   if (autumnPlanId === AUTUMN.earlyPlan) return EARLY_OFFER.monthlyCents;
+  if (autumnPlanId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.firstMonthCents;
   const plan = planIdFromAutumn(autumnPlanId);
   return plan ? PLANS[plan].monthlyCents : null;
 }

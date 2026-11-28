@@ -1,0 +1,266 @@
+/**
+ * The booked-demo introductory Recruiter offer, inside the workspace (/app/recruiter-start): link the verified
+ * booking to the company, show what this company can do, start the $29 checkout through the existing billing
+ * intent, and keep the month-one move to $39 running. The rule is convex/lib/demo/intro.ts; the design is
+ * docs/sales/demo-confirmed.md.
+ */
+import { v } from "convex/values";
+
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { startIntent } from "./billing";
+import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
+import { attach, attachBody } from "./lib/billing/autumn";
+import { AUTUMN, PLANS, RECRUITER_INTRO } from "./lib/billing/catalog";
+import { syncAccount } from "./lib/billing/reserve";
+import { companyQuery, ownerMutation } from "./lib/builders";
+import { userError } from "./lib/errors";
+import { byMember, recordEvent } from "./lib/events";
+import { DEMO_FOCUS_WORDS, keyHash } from "./lib/demo/booking";
+import { introEligibility, introFor, linkedBooking, recruiterCheckoutOn, recruiterCredits, releaseIntro, type IntroVerdict } from "./lib/demo/intro";
+import { appOrigin } from "./lib/invitations";
+import { rateCardAt } from "./lib/messagingBilling/rates";
+import { setupOf } from "./setup";
+
+const HOUR = 3_600_000;
+const SWITCH_BACKOFF = [1, 3, 6].map((hours) => hours * HOUR);
+const SWITCH_VERIFY_MS = 6 * HOUR;
+
+/** What Recruiter costs and includes, from the catalog and configuration only. Shown before anyone pays. */
+export function recruiterTerms() {
+  return {
+    firstMonthCents: RECRUITER_INTRO.firstMonthCents,
+    monthlyCents: PLANS.recruiter.monthlyCents,
+    /** Selestial Credits included each month, or null when no allowance is configured (checkout stays closed). */
+    credits: recruiterCredits(),
+    /** The messaging rates in force (units of $0.0001), charged from the prepaid balance, apart from the plan. */
+    messaging: rateCardAt(Date.now()).rates,
+  };
+}
+
+// ── Linking the booking ──────────────────────────────────────────────────────────────────────────
+
+/** The booking a sign-up handoff key names, followed through reschedules. Null for an unknown or expired key. */
+async function bookingForHandoff(ctx: QueryCtx | MutationCtx, handoff: string, now: number): Promise<Doc<"demoBookings">[] | null> {
+  const key = await ctx.db
+    .query("demoBookingKeys")
+    .withIndex("by_hash", (q) => q.eq("hash", keyHash(handoff.trim())))
+    .unique();
+  if (!key || key.kind !== "handoff" || key.expiresAt < now) return null;
+  const chain: Doc<"demoBookings">[] = [];
+  let uid: string | undefined = key.uid;
+  for (let hop = 0; uid && hop < 10; hop += 1) {
+    const row: Doc<"demoBookings"> | null = await ctx.db
+      .query("demoBookings")
+      .withIndex("by_uid", (q) => q.eq("uid", uid!))
+      .unique();
+    if (!row) break;
+    chain.push(row);
+    uid = row.rescheduledTo;
+  }
+  return chain.length ? chain : null;
+}
+
+/**
+ * Links the verified booking to this company. The handoff key (made from the confirmation link, valid two
+ * hours) is the proof: an email address that happens to match is never enough. A booking already linked to a
+ * different company stays with it.
+ */
+export const linkBooking = ownerMutation({
+  args: { handoff: v.string() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const chain = await bookingForHandoff(ctx, args.handoff, now);
+    if (!chain) return { status: "expired" as const };
+    const other = chain.find((row) => row.companyId && row.companyId !== ctx.companyId);
+    if (other) return { status: "linked_elsewhere" as const };
+    for (const row of chain) if (!row.companyId) await ctx.db.patch(row._id, { companyId: ctx.companyId, linkedBy: ctx.member.userId ?? String(ctx.member._id), linkedAt: now, updatedAt: now });
+    // A company made for Recruiter goes straight to Recruiter: the full-platform setup (services, pricing,
+    // dispatch, booking pages) is never forced on it. It stays available from the workspace.
+    const setup = await setupOf(ctx, ctx.companyId);
+    if (setup && setup.status === "in_progress") {
+      await ctx.db.patch(setup._id, { status: "entered", milestones: { ...setup.milestones, enteredAt: now }, revision: setup.revision + 1, updatedAt: now });
+      await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.workspace_entered", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { via: "recruiter_offer" } });
+    }
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "demo.booking_linked", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { bookings: chain.length } });
+    return { status: "linked" as const };
+  },
+});
+
+// ── What the page shows ──────────────────────────────────────────────────────────────────────────
+
+export type RecruiterProgress = { kind: "not_started" } | { kind: "started" } | { kind: "ready"; applications: number };
+
+/** How far Recruiter's own setup has come, from the company's real records only. */
+export async function recruiterProgress(ctx: QueryCtx, companyId: Id<"companies">): Promise<RecruiterProgress> {
+  const needs = await ctx.db
+    .query("hiringNeeds")
+    .withIndex("by_company_status", (q) => q.eq("companyId", companyId))
+    .take(50);
+  if (!needs.length) return { kind: "not_started" };
+  if (!needs.some((need) => need.status === "open")) return { kind: "started" };
+  const applications = await ctx.db
+    .query("applications")
+    .withIndex("by_company_stage", (q) => q.eq("companyId", companyId))
+    .take(500);
+  return { kind: "ready", applications: applications.length };
+}
+
+/** /app/recruiter-start: everything the page decides from, worked out on the server. */
+export const state = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const billing = billingState();
+    const now = Date.now();
+    const env = billing.connected ? billing.env : null;
+    const account = env ? await accountFor(ctx, ctx.companyId, env) : null;
+    const booking = await linkedBooking(ctx, ctx.companyId);
+    const verdict: IntroVerdict = env ? await introEligibility(ctx, { companyId: ctx.companyId, env, account, now }) : { kind: "closed" };
+    const intro = env ? await introFor(ctx, ctx.companyId, env) : null;
+    const intents = await ctx.db
+      .query("billingIntents")
+      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 24 * HOUR))
+      .order("desc")
+      .take(10);
+    const open = intents.find((row) => row.offer === "recruiter_intro" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    const onRecruiter = account?.plan === "recruiter";
+    return {
+      role: ctx.role,
+      connected: billing.connected,
+      plan: account?.plan ?? null,
+      /** Recruiter is paid and active on Autumn's record. */
+      active: onRecruiter,
+      introMonth: account?.autumnPlanId === AUTUMN.recruiterIntroPlan,
+      eligibility: verdict.kind,
+      /** A purchase is under way: shown as processing, never as "buy again". */
+      processing: !onRecruiter && (open !== undefined || (intro?.state === "reserved" && intro.reservedUntil > now)),
+      openIntentId: open?._id ?? null,
+      booking: booking ? { status: booking.status, startTime: booking.startTime ?? null, focus: booking.focus ? DEMO_FOCUS_WORDS[booking.focus] : null } : null,
+      terms: recruiterTerms(),
+      checkoutOpen: recruiterCheckoutOn(),
+      renewsAt: account?.subscription.periodEnd ?? null,
+      progress: onRecruiter || account?.plan === "operate" || account?.plan === "expand" ? await recruiterProgress(ctx, ctx.companyId) : null,
+    };
+  },
+});
+
+// ── Starting the purchase ────────────────────────────────────────────────────────────────────────
+
+const REFUSALS: Record<Exclude<IntroVerdict["kind"], "eligible">, string> = {
+  closed: "Online checkout for Recruiter isn't open yet. Your demo is still booked.",
+  included: "Recruiter is already included in your plan.",
+  subscribed: "Recruiter is already active for this company.",
+  used: "This company has already used the introductory month.",
+  not_new: "The introductory month is for companies new to Recruiter.",
+  no_booking: "The introductory month comes with a booked Selestial demo. Open the link from your booking confirmation to connect it.",
+  booking_cancelled: "Your demo booking was cancelled, so the introductory month isn't available. Book a new time to get it.",
+  booking_unconfirmed: "We're still confirming your booking with the calendar. Try again in a minute.",
+};
+
+/**
+ * Starts the $29 purchase, Owner only, as the existing billing intent: Autumn previews the exact charge
+ * (taxes included where they apply), the Owner confirms, and the introductory month is reserved then.
+ * A second click while one is open returns the same purchase.
+ */
+export const start = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    const billing = billingState();
+    if (!billing.connected) throw userError("Billing isn’t available yet.", "limit");
+    const now = Date.now();
+    const open = (
+      await ctx.db
+        .query("billingIntents")
+        .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * 60_000))
+        .order("desc")
+        .take(10)
+    ).find((row) => row.offer === "recruiter_intro" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    if (open) return open._id;
+    const account = await accountFor(ctx, ctx.companyId, billing.env);
+    const verdict = await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now });
+    if (verdict.kind !== "eligible") throw userError(REFUSALS[verdict.kind]);
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "demo.recruiter_checkout_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { offer: RECRUITER_INTRO.offerId, version: RECRUITER_INTRO.version } });
+    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", offer: "recruiter_intro" });
+  },
+});
+
+// ── The month-one move to $39, and abandoned checkouts ───────────────────────────────────────────
+
+/** Hourly (convex/crons.ts). Each step is idempotent. */
+export const sweep = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    for (const env of ["sandbox", "production"] as const) {
+      for (const row of await ctx.db
+        .query("recruiterIntros")
+        .withIndex("by_env_state", (q) => q.eq("env", env).eq("state", "reserved"))
+        .take(200)) {
+        if (row.reservedUntil <= now && (await releaseIntro(ctx, row, "The payment was not completed in time, so the introductory month was not used.", now))) {
+          await recordEvent(ctx, { companyId: row.companyId, type: "billing.recruiter_intro_released", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { reason: "expired" } });
+        }
+      }
+      for (const row of await ctx.db
+        .query("recruiterIntros")
+        .withIndex("by_env_state", (q) => q.eq("env", env).eq("state", "claimed"))
+        .take(200)) {
+        if (row.switchConfirmedAt || (row.switchNextAt ?? 0) > now) continue;
+        const account = await accountFor(ctx, row.companyId, env);
+        if (!account || account.autumnPlanId !== AUTUMN.recruiterIntroPlan || account.subscription.endsAt !== null) continue;
+        await ctx.db.patch(row._id, { switchRequestedAt: row.switchRequestedAt ?? now, switchNextAt: now + SWITCH_VERIFY_MS, updatedAt: now });
+        await ctx.scheduler.runAfter(0, internal.recruiterOffer.scheduleSwitch, { introId: row._id });
+      }
+    }
+  },
+});
+
+export const switchContext = internalQuery({
+  args: { introId: v.id("recruiterIntros") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.introId);
+    if (!row || row.state !== "claimed" || row.switchConfirmedAt) return null;
+    const state = billingState();
+    if (!state.connected || state.env !== row.env) return null;
+    return { companyId: row.companyId, customerId: customerIdFor(row.companyId), attempts: row.switchAttempts ?? 0 };
+  },
+});
+
+/**
+ * Asks Autumn to move the company from "recruiter_intro" to "recruiter" at the end of the first paid month.
+ * $39 costs more, so without `plan_schedule: "end_of_cycle"` Autumn would charge the difference now. The same
+ * call, and the same caveat, as the early-user move (convex/earlyOffer.ts scheduleSwitch).
+ */
+export const scheduleSwitch = internalAction({
+  args: { introId: v.id("recruiterIntros") },
+  handler: async (ctx, args): Promise<void> => {
+    const target = await ctx.runQuery(internal.recruiterOffer.switchContext, args);
+    if (!target) return;
+    const body = attachBody({ customerId: target.customerId, planId: AUTUMN.plans.recruiter, successUrl: `${appOrigin() ?? "https://app.selestial.io"}/app/settings/billing`, schedule: "end_of_cycle" });
+    const answer = await attach(body, `recruiter-switch:${args.introId}:${target.attempts}`);
+    if ((answer.kind === "ok" && !answer.data.payment_url) || answer.kind === "replayed") {
+      await ctx.runMutation(internal.recruiterOffer.switchAnswered, { introId: args.introId, outcome: "sent" });
+      await syncAccount(ctx, target.companyId);
+      return;
+    }
+    const problem = answer.kind === "ok" ? "Autumn asked for a payment page instead of scheduling the move." : answer.kind === "refused" || answer.kind === "unavailable" ? answer.message : "Autumn did not confirm the move.";
+    await ctx.runMutation(internal.recruiterOffer.switchAnswered, { introId: args.introId, outcome: answer.kind === "refused" || answer.kind === "ok" ? "refused" : "unavailable", problem });
+  },
+});
+
+export const switchAnswered = internalMutation({
+  args: { introId: v.id("recruiterIntros"), outcome: v.union(v.literal("sent"), v.literal("refused"), v.literal("unavailable")), problem: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.introId);
+    if (!row || row.state !== "claimed") return;
+    const now = Date.now();
+    if (args.outcome === "sent") {
+      await ctx.db.patch(row._id, { switchProblem: undefined, switchNextAt: now + SWITCH_VERIFY_MS, updatedAt: now });
+      await recordEvent(ctx, { companyId: row.companyId, type: "billing.recruiter_intro_switch_requested", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId } });
+      return;
+    }
+    const attempts = (row.switchAttempts ?? 0) + (args.outcome === "refused" ? 1 : 0);
+    await ctx.db.patch(row._id, { switchAttempts: attempts, switchProblem: (args.problem ?? "Autumn could not be reached.").slice(0, 300), switchNextAt: now + (args.outcome === "refused" ? (SWITCH_BACKOFF[attempts - 1] ?? 6 * HOUR) : HOUR), updatedAt: now });
+    await recordEvent(ctx, { companyId: row.companyId, type: "billing.recruiter_intro_switch_failed", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { outcome: args.outcome, attempts } });
+  },
+});

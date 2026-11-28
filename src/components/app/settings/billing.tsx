@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AiFeatures } from "@/components/app/billing/ai-features";
+import { CancelFlowDialog, usd } from "@/components/app/billing/cancel-flow";
 import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/components/app/billing/early-offer";
 import { MessagingTab, ThreeBalances } from "@/components/app/billing/messaging";
 import { UsageDashboard } from "@/components/app/billing/usage";
@@ -69,7 +70,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {!data.connected || tabOf(params) === "plan" ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected && !!data.account} /> : null}
+      {!data.connected || tabOf(params) === "plan" ? <Comparison catalog={data.catalog} current={data.plan === "recruiter" ? null : data.plan} canBuy={data.connected && !!data.account} /> : null}
       {!data.connected ? (
         <Guard>
           <AiFeatures />
@@ -144,12 +145,12 @@ function ConnectedView({ data }: { data: Connected }) {
 
 function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billingIntents">) => void }) {
   const { companyId } = useCompany();
-  const cancel = useMutation(api.billing.cancelPlan);
   const resume = useMutation(api.billing.resumePlan);
   const change = useMutation(api.billing.startPlanChange);
   const { busy, error, run } = useRun();
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const offer = useQuery(api.earlyOffer.mine, { companyId });
+  const retention = useQuery(api.cancellation.status, { companyId });
   const account = data.account;
   const plan = account?.plan ?? null;
   const sub = account?.subscription;
@@ -186,6 +187,7 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
                 {earlyMove ? ` Operate's full price starts ${day(sub?.scheduledAt ?? sub?.periodEnd)}.` : sub?.scheduledPlan ? ` Changes to ${sub.scheduledPlan === "operate" ? "Operate" : "Expand"} on ${day(sub.scheduledAt ?? sub.periodEnd)}.` : ""}
               </p>
               <EarlyPriceLine offer={offer} />
+              <RetentionLine status={retention} />
             </div>
           )}
           {working.length > 0 ? (
@@ -222,29 +224,49 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
               Move to Operate at renewal
             </Button>
           ) : null}
-          {sub?.endsAt || (sub?.scheduledPlan && !earlyMove) ? (
-            <Button size="sm" variant="outline" loading={busy} onClick={() => void run(async () => onIntent(await resume({ companyId })))}>
-              {sub?.endsAt ? "Keep this plan" : "Keep the current plan"}
+          {sub?.endsAt ? (
+            <Button size="sm" variant="default" loading={busy} onClick={() => void run(async () => onIntent(await resume({ companyId })))}>
+              Reactivate subscription
             </Button>
-          ) : confirmCancel ? (
-            <>
-              <Button size="sm" variant="destructive-outline" loading={busy} onClick={() => void run(async () => onIntent(await cancel({ companyId })))}>
-                Confirm: end at {day(sub?.periodEnd)}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirmCancel(false)}>
-                Not now
-              </Button>
-            </>
+          ) : sub?.scheduledPlan && !earlyMove ? (
+            <Button size="sm" variant="outline" loading={busy} onClick={() => void run(async () => onIntent(await resume({ companyId })))}>
+              Keep the current plan
+            </Button>
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => setConfirmCancel(true)}>
-              Cancel plan
+            <Button size="sm" variant="ghost" onClick={() => setCancelOpen(true)}>
+              Cancel subscription
             </Button>
           )}
         </div>
       ) : null}
-      {confirmCancel ? <p className="mt-2 text-xs text-muted-foreground">The plan stays active until {day(sub?.periodEnd)} and does not renew. Records, completed work, signed agreements and cleaner links are kept. After that date, agents and AI work stop until a plan is chosen again; purchased credits cannot be used without a plan.</p> : null}
+      {sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Renewal is off. You can use Selestial until {day(sub.endsAt)}. Reactivating before then keeps your plan as it is, with nothing charged until your normal renewal.</p> : null}
+      <CancelFlowDialog open={cancelOpen} onClose={() => setCancelOpen(false)} />
       <FormError message={error} />
     </HeroCard>
+  );
+}
+
+/** The retention discount in force, and the next subscription payment. Plain words: no coupon or provider terms. */
+function RetentionLine({ status }: { status: ReturnType<typeof useQuery<typeof api.cancellation.status>> }) {
+  if (!status) return null;
+  const { offer, next } = status;
+  return (
+    <>
+      {offer ? (
+        <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 rounded-lg bg-brand-500/[0.07] px-3 py-1.5 text-sm text-strong">
+          <span className="font-medium text-brand-600">{offer.percent}% off your subscription</span>
+          <span className="text-muted-foreground">
+            {offer.state === "applied" ? `${offer.renewalsLeft} discounted ${offer.renewalsLeft === 1 ? "payment" : "payments"} left, then ${usd(offer.resumesCents)} a month from ${day(offer.resumesAt)}.` : "Being confirmed with billing."}
+          </span>
+        </p>
+      ) : null}
+      {next ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Next subscription payment: <span className="font-medium text-strong">{usd(next.cents)}</span> on {day(next.at)}
+          {next.discounted ? " (discounted)" : ""}, plus tax if applicable. Usage is billed separately.
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -329,7 +351,7 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
   const offer = useQuery(api.earlyOffer.mine, canBuy && !current ? { companyId } : "skip");
   return (
     <Panel title="Plans">
-      <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : "One plan, with four agents that work today."}</p>
+      <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : "One plan, with five agents that work today."}</p>
       {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
       <div className={catalog.plans.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid max-w-2xl gap-4"}>
         {catalog.plans.map((plan) => {
@@ -403,7 +425,10 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
                 {buying ? (
                   <div className="mt-auto grid gap-3 pt-1">
                     <EarlyOfferNote offer={offer} />
-                    <Button className="w-full" size="lg" variant="gradient" loading={busy} onClick={() => void run(async () => setIntentId(await change({ companyId, plan: plan.id })))}>
+                    <Button className="w-full" size="lg" variant="gradient" loading={busy} onClick={() => {
+                      const id = plan.id;
+                      if (id !== "recruiter") void run(async () => setIntentId(await change({ companyId, plan: id })));
+                    }}>
                       Choose {plan.name}
                     </Button>
                     <p className="text-center text-xs text-muted-foreground">You&rsquo;ll see the exact charge before you pay.</p>
@@ -464,7 +489,7 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
 }
 
 /** A purchase or change in progress: Autumn's price and date, the Owner's confirmation, then the payment page if one is needed. */
-function IntentDialog({ intentId, onClose }: { intentId: Id<"billingIntents">; onClose: () => void }) {
+export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingIntents">; onClose: () => void }) {
   const { companyId } = useCompany();
   const intent = useQuery(api.billing.intent, { companyId, intentId });
   const confirm = useMutation(api.billing.confirmIntent);
@@ -479,7 +504,7 @@ function IntentDialog({ intentId, onClose }: { intentId: Id<"billingIntents">; o
   if (intent === undefined) return null;
   if (intent === null) return null;
   const preview = intent.preview;
-  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}` : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
+  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? "Start Recruiter: $29 for your first month" : "Start Recruiter") : `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
   return (
     <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4">
       <h3 className="text-base font-semibold text-strong">{what}</h3>

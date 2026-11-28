@@ -13,9 +13,11 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, AUTUMN, BOTH_PLANS_INCLUDE, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, AUTUMN, BOTH_PLANS_INCLUDE, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
 import { eligibility, offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
+import { remaining as remainingRenewals } from "./lib/billing/retention";
+import { introFor, onRecruiterSynced, releaseIntro, reserveIntro } from "./lib/demo/intro";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
@@ -24,6 +26,7 @@ import { companyQuery, ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin } from "./lib/invitations";
+import { notifyMembers } from "./lib/notify/route";
 import { allow } from "./lib/rateLimit";
 import { openPlanCancelledWork } from "./lib/texting/offboarding";
 
@@ -59,7 +62,10 @@ export const planCheck = internalQuery({
     const execution = (await ctx.db.get(args.executionId))!;
     const company = (await ctx.db.get(execution.companyId))!;
     if (execution.agent === "chat" || execution.agent === "studio" || execution.agent === "services") {
-      if (!verifiedPlan(company)) return { ok: false as const, block: "plan" as const, message: "AI work needs an active plan." };
+      const plan = verifiedPlan(company);
+      if (!plan) return { ok: false as const, block: "plan" as const, message: "AI work needs an active plan." };
+      // Recruiter is a single-agent plan: Company Chat, Creative Studio and research need Operate.
+      if (!isFullPlan(plan)) return { ok: false as const, block: "plan" as const, message: "This isn't part of the Recruiter plan. Recruiter's own work runs as usual; Operate includes the rest." };
     } else if (execution.agent === "team-coordinator") {
       // Retired and never released: nothing new runs under its name.
       return { ok: false as const, block: "not_released" as const, message: "Team Coordinator was retired. Its work is Recruiter's and Dispatch's." };
@@ -224,9 +230,10 @@ export const storeAccount = internalMutation({
   handler: async (ctx, args) => {
     const projection = JSON.parse(args.projection) as Projection;
     const rawInvoices = JSON.parse(args.invoices) as RawInvoice[];
-    const invoices = rawInvoices.slice(0, 24).map((row) => ({ id: row.id, status: row.status, cents: Math.round(Number(row.total) * 100), currency: row.currency, createdAt: row.created_at, url: row.hosted_invoice_url ?? null }));
+    const invoices = rawInvoices.slice(0, 24).map((row) => ({ id: row.id, status: row.status, cents: Math.round(Number(row.total) * 100), currency: row.currency, createdAt: row.created_at, url: row.hosted_invoice_url ?? null, planIds: (row.plan_ids ?? []).slice(0, 10) }));
     const now = Date.now();
     let account = await accountFor(ctx, args.companyId, args.env);
+    const before = account ? { plan: account.plan, endsAt: account.subscription.endsAt } : null;
     const ledger = args.ledger ? (JSON.parse(args.ledger) as Doc<"billingAccounts">["ledger"]) : undefined;
     const fields = { plan: projection.plan, autumnPlanId: projection.autumnPlanId ?? null, subscription: projection.subscription, credits: projection.credits, syncedAt: now, syncProblem: undefined, ...(projection.messaging ? { messaging: { ...projection.messaging, at: now } } : {}), ...(invoices.length ? { invoices } : {}), ...(ledger ? { ledger } : {}) };
     if (account) await ctx.db.patch(account._id, fields);
@@ -249,15 +256,68 @@ export const storeAccount = internalMutation({
     if (projection.subscription.pastDue) await notify(ctx, account, "past_due", "The last payment for this plan did not go through. Update the payment method in Plan & usage to keep the plan.");
     await usageAlerts(ctx, account);
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
+    if (billingState().connected) await subscriptionNotices(ctx, args.companyId, args.env, before, projection, now);
     // The early-user offer: a place is claimed only here, once Autumn shows the $199 plan paid and active.
     if (billingState().connected) {
       const offer = await onAccountSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
       if (offer) await recordEvent(ctx, { companyId: args.companyId, type: `billing.early_offer_${offer}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
+      // Founding Access: the Owner hears once that the claim is verified. The notice is kept once by its key,
+      // so a duplicate or out-of-order webhook that re-runs this sends nothing twice.
+      if (offer === "claimed") {
+        const row = await offerFor(ctx, args.companyId, args.env);
+        if (row) await notifyMembers(ctx, { companyId: args.companyId, event: "founding_claimed", ref: row._id, key: "claimed", now });
+      }
+    }
+    // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $29 plan paid and active.
+    if (billingState().connected) {
+      const intro = await onRecruiterSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
+      if (intro) await recordEvent(ctx, { companyId: args.companyId, type: `billing.recruiter_intro_${intro}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
     }
     // Funds arrived (a purchase paid on Stripe's page, an automatic top-up): messages that waited are checked again and sent.
     if (projection.messaging && projection.messaging.remaining > 0) await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: args.companyId });
   },
 });
+
+/** Whether an accepted retention offer still has discounted renewals to come (convex/cancellation.ts). */
+export async function discountRunning(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, env: Doc<"billingIntents">["env"], now: number): Promise<boolean> {
+  const rows = await ctx.db
+    .query("retentionOffers")
+    .withIndex("by_company_accepted", (q) => q.eq("companyId", companyId))
+    .order("desc")
+    .take(5);
+  return rows.some((row) => row.env === env && row.state !== "failed" && remainingRenewals(row.renewals, now).length > 0);
+}
+
+/**
+ * The Owner's confirmations of a cancellation, a reactivation and the end of access, sent only when Autumn's
+ * record itself shows the change (never because a button was pressed). Each is keyed by the date it is about,
+ * so a duplicate or out-of-order webhook that re-runs this sync sends nothing twice. Out-of-order events can't
+ * reverse anything here: the record read back from Autumn is the current one, whatever the event said.
+ */
+async function subscriptionNotices(ctx: MutationCtx, companyId: Id<"companies">, env: Doc<"billingIntents">["env"], before: { plan: Projection["plan"]; endsAt: number | null } | null, projection: Projection, now: number) {
+  if (!before) return;
+  const endsAt = projection.subscription.endsAt;
+  const ref = companyId as string;
+  if (projection.plan && before.plan && before.endsAt === null && endsAt !== null) {
+    await notifyMembers(ctx, { companyId, event: "plan_subscription", ref, key: `cancel_scheduled:${endsAt}`, facts: { kind: "cancel_scheduled", endsAt, env }, now });
+    await recordEvent(ctx, { companyId, type: "billing.cancel_scheduled", actor: { kind: "system" }, subject: { table: "companies", id: companyId }, data: { endsAt, source: "autumn" } });
+  }
+  if (projection.plan && before.plan && before.endsAt !== null && endsAt === null) {
+    await notifyMembers(ctx, { companyId, event: "plan_subscription", ref, key: `reactivated:${before.endsAt}`, facts: { kind: "reactivated", periodEnd: projection.subscription.periodEnd, env }, now });
+    await recordEvent(ctx, { companyId, type: "billing.reactivated", actor: { kind: "system" }, subject: { table: "companies", id: companyId }, data: { source: "autumn" } });
+  }
+  if (!projection.plan && before.plan) {
+    // A plan canceled for being unpaid already told the Owner (plan_access "canceled"): not told twice.
+    const unpaid = (
+      await ctx.db
+        .query("billingDunning")
+        .withIndex("by_company_resolved", (q) => q.eq("companyId", companyId).gte("resolvedAt", now - 2 * 86_400_000))
+        .take(10)
+    ).some((row) => row.resolution === "canceled");
+    if (unpaid) return;
+    await notifyMembers(ctx, { companyId, event: "plan_subscription", ref, key: `ended:${before.endsAt ?? Math.floor(now / 86_400_000)}`, facts: { kind: "ended", endedAt: before.endsAt ?? now, env }, now });
+  }
+}
 
 /** A payment page stays open for a day at most; a purchase older than that is not waiting on one. */
 const PAYMENT_WINDOW = 24 * 60 * MINUTE;
@@ -402,11 +462,11 @@ export function topUpPacks(): number[] {
     .slice(0, 4);
 }
 
-export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" }) {
+export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro"; flowId?: Id<"cancelFlows"> }) {
   const state = connectedOrRefuse();
   if (!(await allow(ctx, `billing:${ctx.companyId}`, 20, 10 * MINUTE))) throw userError("That is a lot of billing requests in a few minutes. Wait a moment and try again.", "limit");
   const now = Date.now();
-  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}) });
+  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}) });
   await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${fields.kind}_started`, actor: byMember(ctx), subject: { table: "billingIntents", id: intentId }, data: { planId: fields.planId ?? null, quantity: fields.quantity ?? null } });
   await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId });
   return intentId;
@@ -420,6 +480,8 @@ export const startPlanChange = ownerMutation({
     if (account?.plan === args.plan && !account.subscription.scheduledPlan) throw userError(`This company is already on ${PLANS[args.plan].name}.`);
     // A plan that is not on sale can only be kept (undoing a scheduled move away from it), never newly bought.
     if (!planOnSale(args.plan) && account?.plan !== args.plan) throw userError(`${PLANS[args.plan].name} isn't open to new companies yet. Your plan is ${PLANS.operate.name}.`);
+    // A retention discount is tied to the current plan's price: changing plan while it runs would end it unseen.
+    if (account?.plan && (await discountRunning(ctx, ctx.companyId, state.env, Date.now()))) throw userError("Your subscription discount applies to your current plan until its last discounted payment. You can change plans after that, or write to support@selestial.io.");
     // A first Operate purchase is previewed at the early-user price while a place is open (convex/lib/billing/earlyOffer.ts).
     // Nothing is reserved yet: that happens when the Owner confirms.
     const early = args.plan === "operate" && !account?.plan && (await eligibility(ctx, ctx.companyId, state.env, account, Date.now())).eligible;
@@ -456,6 +518,15 @@ export const confirmIntent = ownerMutation({
         return null;
       }
     }
+    if (intent.offer === "recruiter_intro") {
+      // The one point where the introductory month is decided for this purchase: reserved, or refused before
+      // anything is charged (used already, another checkout open, or the booking was cancelled meanwhile).
+      const account = await accountFor(ctx, ctx.companyId, intent.env);
+      if (!(await reserveIntro(ctx, { companyId: ctx.companyId, env: intent.env, intentId: intent._id, account, now: Date.now() }))) {
+        await ctx.db.patch(intent._id, { stage: "failed", problem: "The $29 introductory month isn't available for this company any more, so nothing was charged. Open the page again to see what's available.", updatedAt: Date.now() });
+        return null;
+      }
+    }
     await ctx.db.patch(intent._id, { stage: "submitting", updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${intent.kind}_confirmed`, actor: byMember(ctx), subject: { table: "billingIntents", id: intent._id }, data: { dueNowCents: intent.preview?.dueNowCents ?? null } });
     await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id });
@@ -463,28 +534,62 @@ export const confirmIntent = ownerMutation({
   },
 });
 
+/**
+ * A cancel or keep already on its way for this company: a second click, a second tab or the flow and the
+ * plain button together get the same request back instead of sending Autumn another one.
+ */
+async function inFlightChange(ctx: MutationCtx & { companyId: Id<"companies"> }, env: Doc<"billingIntents">["env"]) {
+  const now = Date.now();
+  return (
+    await ctx.db
+      .query("billingIntents")
+      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * MINUTE))
+      .order("desc")
+      .take(10)
+  ).find((row) => row.env === env && (row.kind === "cancel" || row.kind === "uncancel") && row.stage === "submitting");
+}
+
+/**
+ * Ends the plan at the end of the paid period (Autumn's cancel_end_of_cycle): paid access continues until
+ * then. From the cancellation flow, `flowId` links the request to the Owner's answers for the report.
+ */
 export const cancelPlan = ownerMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { flowId: v.optional(v.id("cancelFlows")) },
+  handler: async (ctx, args) => {
     const state = connectedOrRefuse();
     const account = await accountFor(ctx, ctx.companyId, state.env);
+    const pending = await inFlightChange(ctx, state.env);
+    if (pending?.kind === "cancel") return pending._id;
+    if (pending) throw userError("A change to this plan is still being confirmed. Try again in a moment.");
     if (!account?.plan) throw userError("There is no active plan to cancel.");
     if (account.subscription.endsAt) throw userError("This plan is already set to end.");
+    let flowId: Id<"cancelFlows"> | undefined;
+    if (args.flowId) {
+      const flow = await ctx.db.get(args.flowId);
+      if (!flow || flow.companyId !== ctx.companyId) throw userError("That cancellation wasn't found. Close this and start again.", "not_found");
+      flowId = flow._id;
+      await ctx.db.patch(flow._id, { outcome: "cancel_requested", updatedAt: Date.now() });
+    }
     // Autumn's own plan id: the early-user price is its own plan ("operate_early").
-    return startIntent(ctx, { kind: "cancel", planId: account.autumnPlanId ?? account.plan, stage: "submitting" });
+    return startIntent(ctx, { kind: "cancel", planId: account.autumnPlanId ?? account.plan, stage: "submitting", flowId });
   },
 });
 
-/** Keeps a plan that was set to end, or drops a scheduled plan change. */
+/** Keeps a plan that was set to end (Reactivate subscription), or drops a scheduled plan change. No charge: the plan simply renews as before. */
 export const resumePlan = ownerMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { flowId: v.optional(v.id("cancelFlows")) },
+  handler: async (ctx, args) => {
     const state = connectedOrRefuse();
     const account = await accountFor(ctx, ctx.companyId, state.env);
+    const pending = await inFlightChange(ctx, state.env);
+    if (pending?.kind === "uncancel") return pending._id;
+    if (pending) throw userError("A change to this plan is still being confirmed. Try again in a moment.");
     if (!account?.plan || (!account.subscription.endsAt && !account.subscription.scheduledPlan)) throw userError("Nothing is scheduled to change.");
     // The move to the full price after the early-user year is part of the offer the company accepted; it is not undone here.
+    if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.recruiterIntroPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.recruiter) throw userError("The move to Recruiter's regular $39 a month after your introductory month is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
     if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.earlyPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.operate) throw userError("The move to the full Operate price at the end of your early-user year is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
-    return startIntent(ctx, { kind: "uncancel", planId: account.autumnPlanId ?? account.plan, stage: "submitting" });
+    const flow = args.flowId ? await ctx.db.get(args.flowId) : null;
+    return startIntent(ctx, { kind: "uncancel", planId: account.autumnPlanId ?? account.plan, stage: "submitting", flowId: flow && flow.companyId === ctx.companyId ? flow._id : undefined });
   },
 });
 
@@ -565,9 +670,18 @@ export const intentAnswered = internalMutation({
     if (!intent) return;
     await ctx.db.patch(intent._id, { stage: args.stage, preview: args.preview ? JSON.parse(args.preview) : intent.preview, url: args.url, problem: args.problem?.slice(0, 300), updatedAt: Date.now() });
     // A $199 purchase that was refused or never reached billing gives its reserved place back at once.
+    if (args.stage === "failed" && intent.offer === "recruiter_intro") {
+      const intro = await introFor(ctx, intent.companyId, intent.env);
+      if (intro?.intentId === intent._id) await releaseIntro(ctx, intro, "The purchase did not go through, so the introductory month was not used.", Date.now());
+    }
     if (args.stage === "failed" && intent.offer === "early") {
       const offer = await offerFor(ctx, intent.companyId, intent.env);
       if (offer?.intentId === intent._id) await releasePlace(ctx, offer, "The purchase did not go through, so the place was given back.", "system", Date.now());
+    }
+    // The flow's own record of how it ended: canceled once Autumn accepted it; a failure leaves it open to try again.
+    if (intent.flowId && intent.kind === "cancel") {
+      const flow = await ctx.db.get(intent.flowId);
+      if (flow) await ctx.db.patch(flow._id, { outcome: args.stage === "done" ? "canceled" : args.stage === "failed" ? undefined : flow.outcome, updatedAt: Date.now() });
     }
     if (args.stage === "done" || args.stage === "failed") await recordEvent(ctx, { companyId: intent.companyId, type: `billing.${intent.kind}_${args.stage}`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null } });
   },
@@ -612,7 +726,7 @@ export const runIntent = internalAction({
     }
 
     // The early-user price is Autumn's own plan; the intent still names the app's plan (Operate).
-    const target = intent.offer === "early" ? AUTUMN.earlyPlan : intent.planId!;
+    const target = intent.offer === "early" ? AUTUMN.earlyPlan : intent.offer === "recruiter_intro" ? AUTUMN.recruiterIntroPlan : intent.planId!;
     const downgrade = intent.kind === "plan_change" && plan === "expand" && intent.planId === "operate";
     const topUp = intent.kind === "top_up" || intent.kind === "messaging_top_up";
     const body = attachBody({ customerId, planId: target, successUrl: returnUrl, quantity: topUp ? intent.quantity : undefined, featureId: intent.kind === "messaging_top_up" ? AUTUMN.messaging : undefined, schedule: intent.kind === "plan_change" ? (downgrade ? "end_of_cycle" : "immediate") : undefined });

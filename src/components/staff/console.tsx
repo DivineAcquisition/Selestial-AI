@@ -772,7 +772,7 @@ function ClaimRow({ claim, canEdit }: { claim: Claim; canEdit: boolean }) {
 export function Companies() {
   const [search, setSearch] = useState("");
   const found = useQuery(api.requests.findCompanies, { search });
-  const [picked, setPicked] = useState<{ id: Id<"companies">; name: string; plan: "operate" | "expand" | "growth" | "scale" } | null>(null);
+  const [picked, setPicked] = useState<{ id: Id<"companies">; name: string; plan: "operate" | "expand" | "recruiter" | "growth" | "scale" } | null>(null);
   return (
     <>
       <PageHeader title="Companies" lead="Confirm a carrier registration after checking it with the texting provider, suspend a company's sending, or open its workspace in an Admin Support Session. Outside a session, staff see names only." />
@@ -795,7 +795,7 @@ export function Companies() {
   );
 }
 
-function CompanyActions({ company }: { company: { id: Id<"companies">; name: string; plan: "operate" | "expand" | "growth" | "scale" } }) {
+function CompanyActions({ company }: { company: { id: Id<"companies">; name: string; plan: "operate" | "expand" | "recruiter" | "growth" | "scale" } }) {
   const setRegistration = useMutation(api.compliance.setRegistration);
   const setSuspended = useMutation(api.compliance.setSuspended);
   const { busy, error, run } = useRun();

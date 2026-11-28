@@ -1,0 +1,90 @@
+"use client";
+
+/**
+ * Staff › Setup funnel: Selestial demo bookings (convex/demoBookings.ts staffList). For whoever runs the call:
+ * when it is, what the person most wants help with, whether they started Recruiter, and a place to record
+ * whether the call happened (the only source of "attended").
+ */
+import { useMutation, useQuery } from "convex/react";
+
+import { Panel } from "@/components/app/shell";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+
+import { api } from "../../../convex/_generated/api";
+
+const STATUS: Record<string, string> = { accepted: "Booked", requested: "Waiting for host", cancelled: "Cancelled" };
+const INTRO: Record<string, string> = { reserved: "Checkout open", claimed: "Paid $29 month", ended: "Intro ended", released: "Checkout abandoned" };
+
+function when(at: number | null, timeZone: string | null): string {
+  if (at === null) return "—";
+  try {
+    return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", ...(timeZone ? { timeZone, timeZoneName: "short" } : {}) }).format(new Date(at));
+  } catch {
+    return new Date(at).toLocaleString();
+  }
+}
+
+export function DemoBookingsPanel() {
+  const data = useQuery(api.demoBookings.staffList, {});
+  const mark = useMutation(api.demoBookings.markAttended);
+  if (data === undefined) return <Skeleton className="h-40 rounded-2xl" />;
+  return (
+    <Panel title="Demo bookings">
+      {data.rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No demos booked in the last 60 days. Bookings appear once Cal.com’s webhook confirms them.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[46rem] text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="py-1.5 font-medium">When</th>
+                <th className="py-1.5 font-medium">Who</th>
+                <th className="py-1.5 font-medium">Wants help with</th>
+                <th className="py-1.5 font-medium">Recruiter</th>
+                <th className="py-1.5 font-medium">Attended</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row) => (
+                <tr key={row.id} className="border-t border-border align-top">
+                  <td className="py-2">
+                    {when(row.startTime, row.timeZone)}
+                    <span className="block text-xs text-muted-foreground">
+                      {STATUS[row.status] ?? row.status}
+                      {row.rescheduled ? " · rescheduled" : ""}
+                      {row.source ? ` · ${row.source}` : ""}
+                    </span>
+                  </td>
+                  <td className="py-2">
+                    {row.attendee ?? "—"}
+                    <span className="block text-xs text-muted-foreground">{row.email ?? ""}{row.company ? ` · ${row.company}` : ""}</span>
+                  </td>
+                  <td className="py-2">
+                    {row.focus ?? <span className="text-muted-foreground">Not answered</span>}
+                    {row.focusSource === "booking" ? <span className="block text-xs text-muted-foreground">From the booking form</span> : null}
+                  </td>
+                  <td className="py-2">{row.recruiterIntro ? INTRO[row.recruiterIntro] : <span className="text-muted-foreground">—</span>}</td>
+                  <td className="py-2">
+                    {row.status === "accepted" && row.past ? (
+                      <span className="flex gap-1">
+                        <Button size="xs" variant={row.attended === true ? "secondary" : "ghost"} onClick={() => void mark({ bookingId: row.id, attended: true })}>
+                          Attended
+                        </Button>
+                        <Button size="xs" variant={row.attended === false ? "secondary" : "ghost"} onClick={() => void mark({ bookingId: row.id, attended: false })}>
+                          No-show
+                        </Button>
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">{row.attended === null ? "—" : row.attended ? "Attended" : "No-show"}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}

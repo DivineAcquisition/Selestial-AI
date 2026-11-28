@@ -17,7 +17,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { accountFor, agentVerdict, featureVerdict, pricing, verifiedPlan } from "./access";
-import type { AgentId, PlanFeature } from "./catalog";
+import { isFullPlan, type AgentId, type PlanFeature } from "./catalog";
 import type { Task, Variant } from "./rateCards";
 import type { Block } from "./schema";
 
@@ -41,6 +41,7 @@ export const HOLD_MS: Record<Task, number> = {
   research_brief: 15 * MINUTE,
   sales_message_reading: 5 * MINUTE,
   hiring_reply_draft: 5 * MINUTE,
+  care_message_reading: 5 * MINUTE,
 };
 
 export type Opened = { ok: true; executionId: Id<"aiExecutions">; credits: number; repeated: boolean } | { ok: false; block: Block; message: string };
@@ -84,6 +85,7 @@ export async function openExecution(
     if (verdict && !verdict.ok && (verdict.block !== "plan" || knowsPlan)) return verdict;
   }
   if (input.agent === "chat" && knowsPlan && verifiedPlan(input.company) === null) return { ok: false, block: "plan", message: "Company Chat needs an active plan." };
+  if ((input.agent === "chat" || input.agent === "studio" || input.agent === "services") && knowsPlan && verifiedPlan(input.company) !== null && !isFullPlan(verifiedPlan(input.company))) return { ok: false, block: "plan", message: "This isn't part of the Recruiter plan. Operate includes Company Chat and the rest of the platform." };
 
   const controls = account?.controls;
   // Hard limits first: nothing over them runs, approved or not.
