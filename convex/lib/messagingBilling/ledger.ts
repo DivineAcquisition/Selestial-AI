@@ -13,11 +13,11 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { internal } from "../../_generated/api";
 import { localParts } from "../availability";
 import { accountFor, billingState, verifiedPlan } from "../billing/access";
-import { AGENT_CATALOG } from "../billing/catalog";
+import { AGENT_CATALOG, isFullPlan } from "../billing/catalog";
 import type { AutumnEnv } from "../billing/autumn";
 import { recordEvent } from "../events";
 import { localDay } from "../chat/localDay";
-import { billingClassOf } from "./classify";
+import { billingClassOf, RECRUITING_PURPOSES } from "./classify";
 import { formatUnits, UNITS_PER_DOLLAR } from "./money";
 import { KIND_WORDS, priceOf, rateCardAt, type MessagingKind } from "./rates";
 import { smsRoute } from "./routes";
@@ -143,6 +143,8 @@ export async function planOutbound(ctx: Ctx, message: Message, input: { body: st
   if (!state.connected) return { kind: "hold", reason: "billing_unavailable", words: "Messaging billing isn't connected yet, so this message is waiting. Nothing was charged." };
   const company = (await ctx.db.get(message.companyId))!;
   if (!verifiedPlan(company)) return { kind: "refuse", code: "no_plan", words: "Sending business messages needs an active plan. Unused messaging funds stay on the account." };
+  // The Recruiter plan covers recruiting messages only: to applicants and new cleaners in onboarding.
+  if (!isFullPlan(verifiedPlan(company)) && !RECRUITING_PURPOSES.has(message.purpose)) return { kind: "refuse", code: "no_plan", words: "This message isn't part of the Recruiter plan. Recruiting messages send as usual; Operate includes the rest." };
 
   // Agent-written texts use plain punctuation, so a curly quote never doubles the price. A person's words are sent as written.
   let body = input.body;

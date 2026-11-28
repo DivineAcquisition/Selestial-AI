@@ -11,6 +11,7 @@ import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "
 import { googleTables } from "./lib/google/schema";
 import { aiTables } from "./lib/ai/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
+import { demoTables } from "./lib/demo/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
 import { bookingTables } from "./lib/booking/schema";
 import { chatTables } from "./lib/chat/schema";
@@ -369,7 +370,7 @@ export default defineSchema({
      * and "scale" are the retired, staff-set values: they grant nothing and are cleared by
      * billing.clearLegacyPlans.
      */
-    plan: v.optional(v.union(v.literal("operate"), v.literal("expand"), v.literal("growth"), v.literal("scale"))),
+    plan: v.optional(v.union(v.literal("operate"), v.literal("expand"), v.literal("recruiter"), v.literal("growth"), v.literal("scale"))),
     /**
      * Agents a company has beyond its plan, and why. Today only Quality, for a company that claimed an
      * early-user place: kept for good, also after its 12 months at $199 (the Owner's decision of November 23,
@@ -1196,6 +1197,7 @@ export default defineSchema({
   ...aiTables,
   ...billingTables,
   ...cancellationTables,
+  ...demoTables,
   ...messagingTables,
   // Services & Pricing (convex/lib/services/schema.ts).
   ...servicesTables,

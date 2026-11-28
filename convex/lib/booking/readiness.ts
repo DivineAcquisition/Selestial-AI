@@ -7,6 +7,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { verifiedPlan } from "../billing/access";
+import { isFullPlan } from "../billing/catalog";
 import { onlinePaymentState } from "../finance/provider";
 import { businessSettingsOf } from "../settings/business";
 import { publishedCatalog } from "../services/store";
@@ -46,7 +47,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   const block = (message: string, fix: Fix, field?: string) => items.push({ severity: "blocker", message, fix, field });
   const warn = (message: string, fix: Fix, field?: string) => items.push({ severity: "warning", message, fix, field });
 
-  if (!verifiedPlan(company)) block("Booking pages need an active plan.", "billing");
+  if (!isFullPlan(verifiedPlan(company))) block(verifiedPlan(company) ? "Booking pages aren't part of the Recruiter plan. They need Operate." : "Booking pages need an active plan.", "billing");
   if (!settings.handle) block("Choose your booking address in the booking rules (for example /b/bright-homes).", "booking_rules", "handle");
 
   const shown = def.services.offered.filter((s) => !s.hidden);

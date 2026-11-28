@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
+import { confirmBooking } from "@/app/demo/confirmed/actions";
 import { BOOK_CALL_CAL, BOOK_CALL_PAGE } from "@/lib/marketing/content";
 
 type CalApi = ((...args: unknown[]) => void) & { loaded?: boolean; ns: Record<string, (...args: unknown[]) => void>; q: unknown[]; config?: Record<string, unknown> };
@@ -52,6 +54,8 @@ export function CalEmbed() {
   const id = `cal-inline-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [confirmProblem, setConfirmProblem] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     const { namespace, calLink, origin, brand } = BOOK_CALL_CAL;
@@ -62,6 +66,24 @@ export function CalEmbed() {
     const ns = Cal.ns[namespace];
     ns("inline", { elementOrSelector: `#${id}`, config: { layout: "month_view", useSlotsViewOnSmallScreen: "true", theme: "light" }, calLink });
     ns("ui", { theme: "light", cssVarsPerTheme: { light: { "cal-brand": brand } }, hideEventTypeDetails: false, layout: "month_view" });
+    // A booking went through: open its confirmation page (/demo/confirmed). The booking id from the embed
+    // proves nothing by itself; the page shows details only once Cal.com's signed webhook confirms it.
+    let handled = false;
+    ns("on", {
+      action: "bookingSuccessfulV2",
+      callback: (event: { detail?: { data?: { uid?: unknown } } }) => {
+        const uid = event?.detail?.data?.uid;
+        if (handled || typeof uid !== "string") return;
+        handled = true;
+        const params = new URLSearchParams(window.location.search);
+        void confirmBooking(uid, { source: params.get("utm_source") ?? undefined, medium: params.get("utm_medium") ?? undefined, campaign: params.get("utm_campaign") ?? undefined })
+          .then((result) => {
+            if (result.status === "ok") router.push(`/demo/confirmed#${result.key}`);
+            else setConfirmProblem(true);
+          })
+          .catch(() => setConfirmProblem(true));
+      },
+    });
 
     // The calendar is an iframe Cal.com adds to the box. Watch for it, and admit failure after a while.
     const box = document.getElementById(id);
@@ -83,11 +105,16 @@ export function CalEmbed() {
       observer.disconnect();
       window.clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, router]);
 
   const direct = `https://cal.com/${BOOK_CALL_CAL.calLink}`;
   return (
     <div className="relative">
+      {confirmProblem ? (
+        <p role="status" className="border-b border-border bg-[#eee8ff] px-4 py-3 text-center text-sm text-strong">
+          Your booking went through: the calendar is emailing your confirmation. We couldn’t open your confirmation page just now.
+        </p>
+      ) : null}
       {!ready ? (
         <div role="status" className="absolute inset-x-0 top-0 grid place-items-center gap-2 px-4 py-16 text-center text-sm text-muted-foreground">
           {failed ? (

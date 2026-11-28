@@ -10,7 +10,9 @@ export type RecruiterEvent =
   | "recruiter_page_viewed"
   | "recruiter_cta_selected"
   | "recruiter_workflow_step_selected"
-  | "recruiter_faq_opened";
+  | "recruiter_faq_opened"
+  | "recruiter_video_started"
+  | "recruiter_video_completed";
 
 type Win = Window & { va?: (...args: unknown[]) => void; gtag?: (...args: unknown[]) => void };
 

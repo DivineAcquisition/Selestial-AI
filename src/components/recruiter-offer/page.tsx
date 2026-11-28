@@ -30,6 +30,7 @@ import { HeroWorkspace } from "./hero-workspace";
 import { PermissionsPanel } from "./permissions-panel";
 import { RecruiterDesk } from "./recruiter-desk";
 import { RecruiterNav } from "./nav";
+import { RecruiterVideo } from "./video";
 import { RecruiterStickyCta } from "./sticky-cta";
 import { WorkflowPreview } from "./workflow";
 
@@ -353,6 +354,14 @@ export function RecruiterOfferPage() {
       <RecruiterNav ctaHref={ctaHref} signInHref={signInHref} />
       <main id="content">
         <Hero ctaHref={ctaHref} />
+        <section id="watch" aria-labelledby="watch-title" className={cn(gutter, "scroll-mt-24 bg-[#f8f9fc] pb-16 sm:pb-24")}>
+          <div className="mx-auto max-w-4xl">
+            <h2 id="watch-title" className="sr-only">
+              Watch Recruiter work
+            </h2>
+            <RecruiterVideo />
+          </div>
+        </section>
         <Problem />
         <Workflow />
         <Included />

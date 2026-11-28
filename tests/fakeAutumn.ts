@@ -4,7 +4,7 @@
  * "allowed fail-open", or an Idempotency-Key replay (409). Nothing reaches the network.
  */
 /** Autumn's plan ids: operate_early is the $199 early-user price of Operate, its own plan in the same group. */
-type PlanId = "operate" | "expand" | "operate_early";
+type PlanId = "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro";
 type Lock = { customerId: string; credits: number; expiresAt: number; finalized: "confirm" | "release" | null; properties: Record<string, unknown>; feature?: string };
 type Customer = {
   id: string;
@@ -28,8 +28,8 @@ type Customer = {
 
 export type Outage = "none" | "network" | "server" | "degraded";
 
-export const GRANTS: Record<PlanId, number> = { operate: 1000, expand: 2000, operate_early: 1000 };
-export const PRICES: Record<PlanId, number> = { operate: 299, expand: 499, operate_early: 199 };
+export const GRANTS: Record<PlanId, number> = { operate: 1000, expand: 2000, operate_early: 1000, recruiter: 300, recruiter_intro: 300 };
+export const PRICES: Record<PlanId, number> = { operate: 299, expand: 499, operate_early: 199, recruiter: 39, recruiter_intro: 29 };
 
 export function fakeAutumn() {
   const state = {

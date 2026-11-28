@@ -70,7 +70,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {!data.connected || tabOf(params) === "plan" ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected && !!data.account} /> : null}
+      {!data.connected || tabOf(params) === "plan" ? <Comparison catalog={data.catalog} current={data.plan === "recruiter" ? null : data.plan} canBuy={data.connected && !!data.account} /> : null}
       {!data.connected ? (
         <Guard>
           <AiFeatures />
@@ -425,7 +425,10 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
                 {buying ? (
                   <div className="mt-auto grid gap-3 pt-1">
                     <EarlyOfferNote offer={offer} />
-                    <Button className="w-full" size="lg" variant="gradient" loading={busy} onClick={() => void run(async () => setIntentId(await change({ companyId, plan: plan.id })))}>
+                    <Button className="w-full" size="lg" variant="gradient" loading={busy} onClick={() => {
+                      const id = plan.id;
+                      if (id !== "recruiter") void run(async () => setIntentId(await change({ companyId, plan: id })));
+                    }}>
                       Choose {plan.name}
                     </Button>
                     <p className="text-center text-xs text-muted-foreground">You&rsquo;ll see the exact charge before you pay.</p>
@@ -501,7 +504,7 @@ export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingInten
   if (intent === undefined) return null;
   if (intent === null) return null;
   const preview = intent.preview;
-  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}` : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
+  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? "Start Recruiter: $29 for your first month" : "Start Recruiter") : `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
   return (
     <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4">
       <h3 className="text-base font-semibold text-strong">{what}</h3>

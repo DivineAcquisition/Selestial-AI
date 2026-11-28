@@ -142,6 +142,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("billingAccounts", "Selestial's billing record for the company: the plan, Autumn customer id and balances. Selestial's own accounting."),
   keep("billingDunning", "Unpaid Selestial invoices and what happened to each: Selestial's own accounting."),
   keep("billingIntents", "Purchases the company started with Selestial. The short-lived payment address is removed.", { personal: ["url", "problem"] }),
+  keep("recruiterIntros", "The booked-demo introductory Recruiter month: when it was reserved, paid and ended. Selestial's own billing record, and what keeps it to once per company. No personal data.", { personal: ["switchProblem", "releaseReason"] }),
+  del("demoBookings", "The company's own Selestial demo bookings (who booked, when, and what they wanted to cover). Selestial's sales record of a person, not needed once the company is gone."),
   keep("retentionOffers", "Retention discounts the company accepted on its Selestial plan, and the invoices they applied to: Selestial's own billing record, and what keeps an offer to once in 12 months.", { personal: ["problem"] }),
   del("cancelFlows", "The Owner's answers when considering cancelling (reasons and notes). Feedback for Selestial, not needed once the company is gone."),
   keep("billingWebhooks", "Autumn and Stripe deliveries to Selestial about the company's plan: Selestial's own accounting.", { uncounted: true }),

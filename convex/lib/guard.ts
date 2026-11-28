@@ -46,6 +46,9 @@ export const PUBLIC_QUERY_FILES = [
   "convex/applyPublic.ts",
   // Founding Access: the shared enrollment window and aggregate counts only, never a company or person.
   "convex/founding.ts",
+  // A demo booking's confirmation page: only for a valid link key, only that booking's appointment, links,
+  // call-preparation answer and Recruiter offer state. Never the attendee's name or email.
+  "convex/demoBookings.ts",
 ] as const;
 
 /** A `publicQuery` anywhere except the reviewed files is a violation. */

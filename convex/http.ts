@@ -6,6 +6,7 @@
  * POST /webhooks/telnyx         delivery reports for texts, texts coming in, and 10DLC registration updates. Needs TELNYX_PUBLIC_KEY.
  * POST /webhooks/quo/<id>       a company's own Quo account: replies, delivery updates, registration changes, signed with that connection's secret.
  * POST /webhooks/autumn         plan, purchase and balance changes from Autumn. Needs AUTUMN_WEBHOOK_SECRET.
+ * POST /webhooks/cal            Selestial's own demo bookings from Cal.com. Needs CAL_WEBHOOK_SECRET.
  * GET  /oauth/google/callback   where Google sends an Owner back after they allowed access: the company's
  *                               Google connection (convex/google.ts) or a Gmail hiring inbox, told apart by the state.
  * GET  /oauth/highlevel/callback  where HighLevel sends an Owner back after installing Selestial's app (Quality reads it).
@@ -26,6 +27,7 @@ import { qualityFileRequestValid } from "./lib/quality/fileLinks";
 
 import { internal } from "./_generated/api";
 import { retentionInvoiceOf } from "./lib/billing/retention";
+import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
@@ -152,6 +154,28 @@ http.route({
         invoiceUrl: str(data.invoice?.hosted_invoice_url),
         reason: str(data.reason),
       });
+    },
+  }),
+});
+
+/**
+ * Cal.com, the calendar Selestial's demos are booked on (/book-a-call). Needs CAL_WEBHOOK_SECRET, the secret of
+ * the webhook set on that event type (BOOKING_CREATED, BOOKING_REQUESTED, BOOKING_RESCHEDULED,
+ * BOOKING_CANCELLED, BOOKING_REJECTED). Only a delivery signed with it is read; it is the only source of a demo
+ * booking's details (convex/demoBookings.ts).
+ */
+http.route({
+  path: "/webhooks/cal",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async (request, body) => {
+      const secret = process.env.CAL_WEBHOOK_SECRET?.trim();
+      if (!secret) return false;
+      return verifyCalSignature({ secret, header: request.headers.get("x-cal-signature-256"), body });
+    },
+    handler: async (ctx, body) => {
+      const event = parseCalEvent(body);
+      if (event) await ctx.runMutation(internal.demoBookings.webhookReceived, { event });
     },
   }),
 });

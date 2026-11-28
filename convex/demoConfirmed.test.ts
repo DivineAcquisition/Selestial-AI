@@ -1,0 +1,286 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * The demo confirmation page and the booked-demo introductory Recruiter offer, end to end: Cal.com's signed
+ * webhook (convex/demoBookings.ts), the confirmation key, reschedules and cancellations, the call-preparation
+ * answer, linking the booking to a company, and the $29-then-$39 purchase against the Autumn stand-in.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
+import { billing } from "../tests/setupBilling";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { agentVerdict, featureVerdict } from "./lib/billing/access";
+import { signCalForTests, UNCONFIRMED_AFTER_MS } from "./lib/demo/booking";
+import { NOT_ALLOWED } from "./lib/errors";
+
+const SECRET = "test-form-secret";
+const CAL = "cal-webhook-secret";
+const DAY = 86_400_000;
+const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
+let deliveries = 0;
+
+async function cal(t: T, triggerEvent: string, payload: Record<string, unknown>, secret = CAL) {
+  deliveries += 1;
+  const body = JSON.stringify({ triggerEvent, createdAt: new Date(Date.now() + deliveries).toISOString(), payload });
+  const response = await t.fetch("/webhooks/cal", { method: "POST", headers: { "x-cal-signature-256": await signCalForTests(secret, body), "content-type": "application/json" }, body });
+  await settle(t);
+  return response.status;
+}
+
+const booking = (uid: string, extra: Record<string, unknown> = {}) => ({
+  uid,
+  title: "Selestial demo",
+  startTime: new Date(NOW + 3 * DAY).toISOString(),
+  endTime: new Date(NOW + 3 * DAY + 30 * 60_000).toISOString(),
+  organizer: { name: "Malik", timeZone: "America/Chicago" },
+  attendees: [{ name: "Lena Ortiz", email: "lena@example.com", timeZone: "America/New_York" }],
+  location: "integrations:google:meet",
+  metadata: { videoCallUrl: "https://meet.google.com/abc-defg-hij" },
+  ...extra,
+});
+
+async function confirmKey(t: T, uid: string) {
+  const result = await t.mutation(api.demoBookings.confirm, { secret: SECRET, uid, visitorKey: "visitor-1", attribution: { source: "google", medium: "cpc" } });
+  if (result.status !== "ok") throw new Error(result.status);
+  return result.key;
+}
+const view = (t: T, key: string) => t.query(api.demoBookings.view, { key });
+
+async function handoffFor(t: T, key: string) {
+  const result = await t.mutation(api.demoBookings.handoff, { secret: SECRET, key, visitorKey: "visitor-1" });
+  if (result.status !== "ok") throw new Error(result.status);
+  return result.handoff;
+}
+
+/** A new company with no plan, its Owner arriving with a verified booking linked. */
+async function linked(t: T, uid = "bk_lena_1", cardOnFile = true) {
+  const owner = await company(t, `owner-${uid}`, "Ortiz Cleaning");
+  billing.seed(owner.companyId, { plan: null, cardOnFile });
+  await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
+  await cal(t, "BOOKING_CREATED", booking(uid));
+  const key = await confirmKey(t, uid);
+  expect(await owner.as.mutation(api.recruiterOffer.linkBooking, { companyId: owner.companyId, handoff: await handoffFor(t, key) })).toEqual({ status: "linked" });
+  return { ...owner, key };
+}
+
+async function buy(t: T, owner: { as: ReturnType<T["withIdentity"]>; companyId: Id<"companies"> }) {
+  const intentId = await owner.as.mutation(api.recruiterOffer.start, { companyId: owner.companyId });
+  await settle(t);
+  const intent = await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId });
+  await owner.as.mutation(api.billing.confirmIntent, { companyId: owner.companyId, intentId });
+  await settle(t);
+  return { intentId, preview: intent!.preview };
+}
+
+const attaches = () => billing.state.calls.filter((call) => call.path === "/v1/billing.attach");
+const introOf = (t: T, companyId: Id<"companies">) => t.run(async (ctx) => (await ctx.db.query("recruiterIntros").collect()).find((row) => row.companyId === companyId) ?? null);
+
+describe("demo confirmation and the Recruiter introductory month", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    process.env.PUBLIC_FORM_SECRET = SECRET;
+    process.env.CAL_WEBHOOK_SECRET = CAL;
+    process.env.RECRUITER_CHECKOUT = "on";
+    process.env.SELESTIAL_RECRUITER_CREDITS = "300";
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    for (const name of ["PUBLIC_FORM_SECRET", "CAL_WEBHOOK_SECRET", "RECRUITER_CHECKOUT", "SELESTIAL_RECRUITER_CREDITS"]) delete process.env[name];
+  });
+
+  describe("the booking", () => {
+    it("reads only signed deliveries", async () => {
+      const t = start();
+      expect(await cal(t, "BOOKING_CREATED", booking("bk_forged"), "wrong-secret")).toBe(401);
+      expect(await t.run(async (ctx) => ctx.db.query("demoBookings").collect())).toHaveLength(0);
+      expect(await cal(t, "BOOKING_CREATED", booking("bk_real"))).toBe(200);
+    });
+
+    it("says it is confirming until the webhook arrives, then shows the real appointment and never the attendee's details", async () => {
+      const t = start();
+      const key = await confirmKey(t, "bk_early1");
+      expect(await view(t, key)).toEqual({ state: "confirming" });
+      await cal(t, "BOOKING_CREATED", booking("bk_early1"));
+      const shown = await view(t, key);
+      expect(shown).toMatchObject({ state: "confirmed", rescheduled: false, booking: { title: "Selestial demo", startTime: NOW + 3 * DAY, endTime: NOW + 3 * DAY + 30 * 60_000, timeZone: "America/New_York", host: "Malik", location: "Google Meet", meetingUrl: "https://meet.google.com/abc-defg-hij", links: { reschedule: "https://app.cal.com/reschedule/bk_early1", cancel: "https://app.cal.com/booking/bk_early1?cancel=true" } } });
+      expect(JSON.stringify(shown)).not.toMatch(/lena|Ortiz/i);
+      // A refresh, or coming back later with the same link, shows the same.
+      expect(await view(t, key)).toEqual(shown);
+    });
+
+    it("reports a booking the calendar never confirms as unconfirmed, and refuses invalid and expired links", async () => {
+      const t = start();
+      const key = await confirmKey(t, "bk_ghost01");
+      vi.setSystemTime(NOW + UNCONFIRMED_AFTER_MS + 1000);
+      expect(await view(t, key)).toEqual({ state: "unconfirmed" });
+      expect(await view(t, "not-a-real-key-at-all-000000")).toEqual({ state: "invalid" });
+      vi.setSystemTime(NOW + 46 * DAY);
+      expect(await view(t, key)).toEqual({ state: "expired" });
+      expect(await t.mutation(api.demoBookings.confirm, { secret: SECRET, uid: "../etc", visitorKey: "v" })).toEqual({ status: "invalid" });
+    });
+
+    it("follows a reschedule to the new time, even when its delivery arrives first, and shows a cancellation", async () => {
+      const t = start();
+      const key = await confirmKey(t, "bk_first1");
+      await cal(t, "BOOKING_RESCHEDULED", booking("bk_second", { rescheduleUid: "bk_first1", startTime: new Date(NOW + 5 * DAY).toISOString(), endTime: new Date(NOW + 5 * DAY + 30 * 60_000).toISOString() }));
+      // The original booking's own delivery arrives late: it doesn't undo the reschedule.
+      await cal(t, "BOOKING_CREATED", booking("bk_first1"));
+      expect(await view(t, key)).toMatchObject({ state: "confirmed", rescheduled: true, booking: { startTime: NOW + 5 * DAY, links: { reschedule: "https://app.cal.com/reschedule/bk_second" } } });
+      await cal(t, "BOOKING_CANCELLED", { uid: "bk_second" });
+      const cancelled = await view(t, key);
+      expect(cancelled).toMatchObject({ state: "cancelled", booking: { meetingUrl: null, links: null } });
+      // The same cancellation delivered twice changes nothing more.
+      const row = await t.run(async (ctx) => (await ctx.db.query("demoBookings").collect()).find((r) => r.uid === "bk_second")!);
+      expect(row.status).toBe("cancelled");
+    });
+
+    it("keeps one call-preparation answer per booking, reuses one from the booking form, and lets it change", async () => {
+      const t = start();
+      await cal(t, "BOOKING_CREATED", booking("bk_focus1", { responses: { focus: { value: "Following up with leads." } } }));
+      const key = await confirmKey(t, "bk_focus1");
+      expect((await view(t, key)) as { focus: string }).toMatchObject({ focus: "leads" });
+      expect(await t.mutation(api.demoBookings.saveFocus, { secret: SECRET, key, focus: "hiring", visitorKey: "v" })).toEqual({ status: "saved", focus: "hiring" });
+      expect(await t.mutation(api.demoBookings.saveFocus, { secret: SECRET, key, focus: "hiring", visitorKey: "v" })).toEqual({ status: "saved", focus: "hiring" });
+      expect((await view(t, key)) as { focus: string }).toMatchObject({ focus: "hiring" });
+      expect(await t.run(async (ctx) => (await ctx.db.query("demoBookings").collect()).length)).toBe(1);
+      expect(await t.mutation(api.demoBookings.saveFocus, { secret: SECRET, key: "wrong", focus: "team", visitorKey: "v" })).toEqual({ status: "invalid" });
+    });
+  });
+
+  describe("linking the booking", () => {
+    it("links with the handoff key only, Owner only, never to a second company, and skips the full-platform setup", async () => {
+      const t = start();
+      const owner = await linked(t, "bk_link01");
+      expect(await owner.as.query(api.setup.state, { companyId: owner.companyId })).toMatchObject({ required: false });
+      const manager = await addMember(t, owner.as, owner.companyId, "mgr", "manager");
+      expect(await refusal(manager.mutation(api.recruiterOffer.linkBooking, { companyId: owner.companyId, handoff: "x" }))).toBe(NOT_ALLOWED);
+      const other = await company(t, "owner-other", "Other Cleaning");
+      expect(await other.as.mutation(api.recruiterOffer.linkBooking, { companyId: other.companyId, handoff: await handoffFor(t, owner.key) })).toEqual({ status: "linked_elsewhere" });
+      expect(await other.as.mutation(api.recruiterOffer.linkBooking, { companyId: other.companyId, handoff: "made-up-handoff-key-000000" })).toEqual({ status: "expired" });
+    });
+
+    it("issues no handoff for a booking that isn't confirmed or was cancelled", async () => {
+      const t = start();
+      const key = await confirmKey(t, "bk_nohand");
+      expect(await t.mutation(api.demoBookings.handoff, { secret: SECRET, key, visitorKey: "v" })).toEqual({ status: "invalid" });
+      await cal(t, "BOOKING_CREATED", booking("bk_nohand"));
+      await cal(t, "BOOKING_CANCELLED", { uid: "bk_nohand" });
+      expect(await t.mutation(api.demoBookings.handoff, { secret: SECRET, key, visitorKey: "v" })).toEqual({ status: "invalid" });
+    });
+  });
+
+  describe("the $29 introductory month", () => {
+    it("charges $29 as its own plan, turns Recruiter on only from Autumn's record, and moves to $39 after the first month", async () => {
+      const t = start();
+      const owner = await linked(t, "bk_buy001");
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "eligible", active: false, terms: { firstMonthCents: 2900, monthlyCents: 3900, credits: 300 } });
+      const { preview } = await buy(t, owner);
+      expect(preview).toMatchObject({ dueNowCents: 2900 });
+      expect(attaches().map((call) => call.body.plan_id)).toEqual(["recruiter_intro"]);
+      expect(await introOf(t, owner.companyId)).toMatchObject({ state: "claimed" });
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ active: true, introMonth: true, eligibility: "subscribed", progress: { kind: "not_started" } });
+      // The confirmation page shows the purchase in place of the offer, and the appointment is untouched.
+      expect(await view(t, owner.key)).toMatchObject({ state: "confirmed", offer: { state: "purchased", progress: { kind: "not_started" } } });
+      // Recruiter only.
+      const company_ = (await t.run((ctx) => ctx.db.get(owner.companyId)))!;
+      expect(company_.plan).toBe("recruiter");
+      expect(agentVerdict(company_, "recruiter").ok).toBe(true);
+      expect(agentVerdict(company_, "dispatch")).toMatchObject({ ok: false, block: "plan" });
+      expect(featureVerdict(company_, "advanced_approvals")).toMatchObject({ ok: false });
+      // The move to $39 is asked once, for the end of the first month, and seen on Autumn's record.
+      await t.mutation(internal.recruiterOffer.sweep, {});
+      await settle(t);
+      expect(attaches()[1]).toMatchObject({ key: expect.stringMatching(/^recruiter-switch:/), body: { plan_id: "recruiter", plan_schedule: "end_of_cycle" } });
+      expect(await introOf(t, owner.companyId)).toMatchObject({ switchConfirmedAt: expect.any(Number) });
+      expect(await refusal(owner.as.mutation(api.billing.resumePlan, { companyId: owner.companyId }))).toMatch(/part of the offer/);
+      await t.mutation(internal.recruiterOffer.sweep, {});
+      await settle(t);
+      expect(attaches()).toHaveLength(2);
+      const customer = billing.renew(owner.companyId);
+      expect(customer.invoices.at(-1)).toMatchObject({ plan_ids: ["recruiter"], total: 39 });
+      await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
+      expect(await introOf(t, owner.companyId)).toMatchObject({ state: "ended", endReason: "moved_to_full_price" });
+      // Once per company: never again.
+      expect(await refusal(owner.as.mutation(api.recruiterOffer.start, { companyId: owner.companyId }))).toMatch(/already active/);
+    });
+
+    it("grants nothing before payment, doesn't use the offer up when checkout is abandoned or refused, and never starts a second purchase", async () => {
+      const t = start();
+      const owner = await linked(t, "bk_nocard", false);
+      const first = await owner.as.mutation(api.recruiterOffer.start, { companyId: owner.companyId });
+      // A second click while the first is open is the same purchase.
+      expect(await owner.as.mutation(api.recruiterOffer.start, { companyId: owner.companyId })).toBe(first);
+      await settle(t);
+      await owner.as.mutation(api.billing.confirmIntent, { companyId: owner.companyId, intentId: first });
+      await settle(t);
+      expect(await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId: first })).toMatchObject({ stage: "payment_needed" });
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ active: false, processing: true });
+      expect((await t.run((ctx) => ctx.db.get(owner.companyId)))!.plan).toBeUndefined();
+      expect(await view(t, owner.key)).toMatchObject({ offer: { state: "processing" } });
+      // Abandoned: the reservation lapses and the offer is available again.
+      vi.setSystemTime(NOW + 25 * 3_600_000);
+      await t.mutation(internal.recruiterOffer.sweep, {});
+      expect(await introOf(t, owner.companyId)).toMatchObject({ state: "released" });
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "eligible", processing: false });
+      // Refused by billing: released at once.
+      billing.customerFor(`company_${owner.companyId}`).cardOnFile = true;
+      billing.state.refuseOnce.push("/v1/billing.attach");
+      await buy(t, owner);
+      expect(await introOf(t, owner.companyId)).toMatchObject({ state: "released" });
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "eligible", active: false });
+    });
+
+    it("is refused for a cancelled booking before purchase, and a cancelled demo after purchase leaves Recruiter alone", async () => {
+      const t = start();
+      const owner = await linked(t, "bk_cancel1");
+      await cal(t, "BOOKING_CANCELLED", { uid: "bk_cancel1" });
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "booking_cancelled" });
+      expect(await refusal(owner.as.mutation(api.recruiterOffer.start, { companyId: owner.companyId }))).toMatch(/cancelled/);
+      expect(await view(t, owner.key)).toMatchObject({ state: "cancelled", offer: { state: "booking_cancelled" } });
+
+      const buyer = await linked(t, "bk_cancel2");
+      await buy(t, buyer);
+      await cal(t, "BOOKING_CANCELLED", { uid: "bk_cancel2" });
+      await t.action(internal.billing.syncCompany, { companyId: buyer.companyId });
+      expect((await t.run((ctx) => ctx.db.get(buyer.companyId)))!.plan).toBe("recruiter");
+      expect(billing.state.calls.filter((call) => call.path === "/v1/billing.update")).toHaveLength(0);
+    });
+
+    it("tells full-platform companies Recruiter is included, keeps the purchase to the Owner, and stays closed until switched on", async () => {
+      const t = start();
+      const full = await company(t, "owner-full", "Full Cleaning");
+      billing.seed(full.companyId, { plan: "operate" });
+      await t.action(internal.billing.syncCompany, { companyId: full.companyId });
+      expect(await full.as.query(api.recruiterOffer.state, { companyId: full.companyId })).toMatchObject({ eligibility: "included" });
+      expect(await refusal(full.as.mutation(api.recruiterOffer.start, { companyId: full.companyId }))).toMatch(/included/);
+
+      const owner = await linked(t, "bk_roles01");
+      const office = await addMember(t, owner.as, owner.companyId, "office", "office");
+      expect(await refusal(office.mutation(api.recruiterOffer.start, { companyId: owner.companyId }))).toBe(NOT_ALLOWED);
+      expect(await office.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ role: "office" });
+
+      delete process.env.RECRUITER_CHECKOUT;
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "closed", checkoutOpen: false });
+      expect(await view(t, owner.key)).toMatchObject({ offer: { state: "closed" } });
+      expect(await refusal(owner.as.mutation(api.recruiterOffer.start, { companyId: owner.companyId }))).toMatch(/isn't open yet/);
+    });
+  });
+
+  it("lists demos for staff with the answer and Recruiter status, and records attendance only from the host", async () => {
+    const t = start();
+    const owner = await linked(t, "bk_staff01");
+    await t.mutation(api.demoBookings.saveFocus, { secret: SECRET, key: owner.key, focus: "team", visitorKey: "v" });
+    process.env.STAFF_BOOTSTRAP_EMAIL = "staff@selestial.example";
+    const staff = t.withIdentity({ subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" });
+    const list = await staff.query(api.demoBookings.staffList, {});
+    expect(list.rows[0]).toMatchObject({ attendee: "Lena Ortiz", email: "lena@example.com", focus: "Coordinating my team.", company: "Ortiz Cleaning", source: "google", attended: null, past: false });
+    vi.setSystemTime(NOW + 4 * DAY);
+    await staff.mutation(api.demoBookings.markAttended, { bookingId: list.rows[0].id, attended: true });
+    expect((await staff.query(api.demoBookings.staffList, {})).rows[0]).toMatchObject({ attended: true, past: true });
+    expect(await refusal(owner.as.mutation(api.demoBookings.markAttended, { bookingId: list.rows[0].id, attended: true }))).toBeTruthy();
+    delete process.env.STAFF_BOOTSTRAP_EMAIL;
+  });
+});

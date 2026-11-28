@@ -52,6 +52,12 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
     response.headers.set("cache-control", "private, no-store");
     response.headers.set("referrer-policy", "same-origin");
   }
+  // A demo confirmation page is one person's booking: never cached, never indexed, and it sends no referrer.
+  if (under(pathname, "/demo/confirmed")) {
+    response.headers.set("cache-control", "private, no-store");
+    response.headers.set("referrer-policy", "no-referrer");
+    response.headers.set("x-robots-tag", NOINDEX);
+  }
   return response;
 }
 

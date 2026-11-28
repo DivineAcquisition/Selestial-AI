@@ -237,7 +237,10 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
   // The Founding Access claim page is part of setup: it links the claim before setup starts, so it is
   // shown full screen, like setup, and an Owner in setup is not sent away from it (and its claim) first.
   const onFounding = pathname === "/app/founding";
-  const inSetup = isSetupPage(pathname) || (onFounding && setup?.required === true);
+  // The Recruiter start (from a booked demo) is the same: shown full screen for a new company, which it then
+  // takes straight to Recruiter instead of the full-platform setup (convex/recruiterOffer.ts linkBooking).
+  const onRecruiterStart = pathname === "/app/recruiter-start";
+  const inSetup = isSetupPage(pathname) || ((onFounding || onRecruiterStart) && setup?.required === true);
   // Only an Owner who has not yet opened the workspace is taken to setup. Staff and older companies never are.
   // Pages setup itself sends them to (integrations and their OAuth returns, imports, drafts, approvals,
   // billing) stay reachable, with a bar back to setup; every other page still returns them to setup

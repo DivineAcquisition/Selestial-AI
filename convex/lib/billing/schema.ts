@@ -118,7 +118,7 @@ export const billingTables = {
     /** Balance changes other than usage, as Autumn's ledger lists them: monthly grants, top-ups, plan changes, adjustments. */
     ledger: v.optional(v.array(v.object({ id: v.string(), at: v.number(), kind: v.string(), label: v.string(), change: v.union(v.number(), v.null()), after: v.union(v.number(), v.null()) }))),
     /** Recent invoices as Autumn lists them. Amounts in cents. */
-    invoices: v.array(v.object({ id: v.string(), status: v.string(), cents: v.number(), currency: v.string(), createdAt: v.number(), url: v.union(v.string(), v.null()) })),
+    invoices: v.array(v.object({ id: v.string(), status: v.string(), cents: v.number(), currency: v.string(), createdAt: v.number(), url: v.union(v.string(), v.null()), /** Autumn's plan ids on the invoice. Missing on rows stored before they were kept. */ planIds: v.optional(v.array(v.string())) })),
     syncedAt: v.number(),
     syncProblem: v.optional(v.string()),
     /** Stripe's customer under Autumn's, once the server found and checked it (convex/retention.ts). Never from a request. */
@@ -270,7 +270,7 @@ export const billingTables = {
      * Autumn's "operate_early" plan. Set when the preview is asked for; cleared if no place can be reserved
      * when the Owner confirms, and the purchase is previewed again at the full price.
      */
-    offer: v.optional(v.literal("early")),
+    offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"))),
     /** The cancellation flow a cancel or uncancel was asked from (convex/retention.ts), for the report. */
     flowId: v.optional(v.id("cancelFlows")),
     createdAt: v.number(),

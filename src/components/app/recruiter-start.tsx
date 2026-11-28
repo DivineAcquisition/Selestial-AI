@@ -1,0 +1,211 @@
+"use client";
+
+/**
+ * /app/recruiter-start: the booked-demo introductory Recruiter offer inside the workspace (convex/recruiterOffer.ts).
+ *
+ * Arrives from the demo confirmation page with ?handoff=<key>, through account creation or sign-in. The key
+ * links the verified booking to this company (Owner only) and leaves the address bar at once. Everything shown
+ * is decided on the server: whether the $29 month is available, whether a purchase is still being confirmed,
+ * and whether Recruiter is active. The purchase is the existing billing dialog (IntentDialog): Autumn shows the
+ * exact charge, taxes included where they apply, before anything is paid.
+ */
+import { useMutation, useQuery } from "convex/react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { useCompany } from "@/components/app/company";
+import { FormError, messageOf, useRun } from "@/components/app/form";
+import { IntentDialog } from "@/components/app/settings/billing";
+import { Logo } from "@/components/brand/logo";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { trackDemo, trackOnce } from "@/lib/demo/analytics";
+
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+
+const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
+const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+const WHY_NOT: Record<string, { title: string; body: string }> = {
+  closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Your demo is still booked, and we’ll talk about Recruiter on the call." },
+  used: { title: "This company has already used the introductory month", body: "The $29 first month is once per company." },
+  not_new: { title: "The introductory month is for companies new to Recruiter", body: "This company has had Recruiter before, so the $29 first month doesn’t apply." },
+  no_booking: { title: "We couldn’t find your demo booking", body: "The $29 first month comes with a booked Selestial demo. Open the link from your booking confirmation page to connect it." },
+  booking_cancelled: { title: "Your demo booking was cancelled", body: "The $29 first month comes with an active demo booking. Book a new time to get it." },
+  booking_unconfirmed: { title: "We’re still confirming your booking", body: "The calendar hasn’t confirmed your booking to us yet. This page updates on its own." },
+};
+
+export function RecruiterStart() {
+  const { companyId, name, role } = useCompany();
+  const router = useRouter();
+  const owner = role === "owner";
+  const link = useMutation(api.recruiterOffer.linkBooking);
+  const start = useMutation(api.recruiterOffer.start);
+  const refresh = useMutation(api.billing.refresh);
+  const state = useQuery(api.recruiterOffer.state, { companyId });
+  const setup = useQuery(api.setup.state, { companyId });
+  const { busy, error, run } = useRun();
+  const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
+  const [linkProblem, setLinkProblem] = useState<string | null>(null);
+  const linked = useRef(false);
+
+  useEffect(() => {
+    if (!owner || linked.current) return;
+    const handoff = new URLSearchParams(window.location.search).get("handoff");
+    if (!handoff) return;
+    linked.current = true;
+    link({ companyId, handoff })
+      .then((result) => {
+        if (result.status === "expired") setLinkProblem("That link from your confirmation page has expired. Open your confirmation page again and choose Start Recruiter.");
+        if (result.status === "linked_elsewhere") setLinkProblem("That booking is already connected to another company.");
+      })
+      .catch((caught: unknown) => setLinkProblem(messageOf(caught)))
+      // The key has done its job: it leaves the address bar and the history.
+      .finally(() => router.replace("/app/recruiter-start"));
+  }, [owner, companyId, link, router]);
+
+  useEffect(() => {
+    if (state?.active && state.introMonth) trackOnce("recruiter_purchase_verified", `company-${companyId}`, { offer: "demo-intro" });
+    if (state?.progress?.kind === "ready") trackOnce("recruiter_onboarding_completed", `company-${companyId}`);
+  }, [state?.active, state?.introMonth, state?.progress?.kind, companyId]);
+
+  const fullScreen = setup?.required === true;
+  return (
+    <div className={fullScreen ? "min-h-screen bg-[#f8f9fc]" : undefined}>
+      {fullScreen ? (
+        <header className="border-b border-border bg-white px-5 py-4 sm:px-8">
+          <div className="mx-auto flex max-w-3xl items-center justify-between">
+            <Logo />
+            <span className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Recruiter</span>
+          </div>
+        </header>
+      ) : null}
+      <main className="mx-auto grid max-w-3xl gap-6 px-5 py-10 sm:px-8">
+        <div className="flex items-center gap-4">
+          <Image src="/agents/recruiter.webp" alt="Recruiter" width={128} height={128} className="size-14 rounded-full ring-2 ring-[#eee8ff]" />
+          <div>
+            <p className="text-sm text-muted-foreground">Recruiter for</p>
+            <h1 className="font-heading text-3xl tracking-tight text-strong">{name}</h1>
+          </div>
+        </div>
+        {linkProblem ? (
+          <p role="alert" className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-strong">
+            {linkProblem}
+          </p>
+        ) : null}
+        {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
+        {!state ? <Skeleton className="h-48 rounded-2xl" /> : <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />}
+        <FormError message={error} />
+      </main>
+    </div>
+  );
+}
+
+type State = NonNullable<ReturnType<typeof useQuery<typeof api.recruiterOffer.state>>>;
+
+function Card({ title, children, tone = "plain" }: { title: string; children: React.ReactNode; tone?: "plain" | "accent" }) {
+  return (
+    <section role="status" aria-live="polite" className={tone === "accent" ? "rounded-2xl border border-[#e2d9ff] bg-white p-6 shadow-[0_24px_60px_-44px_rgba(81,38,199,0.55)]" : "rounded-2xl border border-border bg-white p-6"}>
+      <h2 className="font-heading text-xl tracking-tight text-strong">{title}</h2>
+      <div className="mt-2 grid gap-3 text-[15px] leading-relaxed text-muted-foreground">{children}</div>
+    </section>
+  );
+}
+
+const cta = "inline-flex h-11 items-center justify-center rounded-[10px] bg-[#6838ef] px-5 text-[15px] font-medium text-white transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+const secondary = "inline-flex h-11 items-center justify-center rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+
+function Ready({ state }: { state: State }) {
+  const progress = state.progress;
+  if (progress?.kind === "ready")
+    return (
+      <div className="flex flex-wrap gap-3">
+        <Link href={progress.applications === 0 ? "/app/agents/recruiter/forms" : "/app/agents/recruiter/applicants"} className={cta}>
+          {progress.applications === 0 ? "Share your application form" : `Review ${progress.applications} ${progress.applications === 1 ? "application" : "applications"}`}
+        </Link>
+        <Link href="/app/agents/recruiter" className={secondary}>
+          Open Recruiter
+        </Link>
+      </div>
+    );
+  return (
+    <div>
+      <Link href="/app/agents/recruiter/hiring-setup" className={cta} onClick={() => trackDemo("recruiter_onboarding_started")}>
+        {progress?.kind === "started" ? "Continue setup" : "Set up my Recruiter"}
+      </Link>
+    </div>
+  );
+}
+
+function Body({ state, owner, busy, onStart, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onContinue: () => void; onRefresh: () => void }) {
+  if (state.plan === "operate" || state.plan === "expand")
+    return (
+      <Card title="Recruiter is included in your plan">
+        <p>There’s nothing to buy. Recruiter is part of {state.plan === "operate" ? "Operate" : "Expand"}.</p>
+        <Ready state={state} />
+      </Card>
+    );
+  if (state.active)
+    return (
+      <Card title={state.progress?.kind === "ready" ? "Your Recruiter is set up" : "Your Recruiter is ready to set up."} tone="accent">
+        <p>{state.progress?.kind === "ready" ? (state.progress.applications === 0 ? "Next: share your application form so applicants start arriving." : "Your applicants are waiting in Recruiter.") : "Tell us about your next hire so we can make your demo more relevant."}</p>
+        {state.introMonth && state.renewsAt ? <p className="text-sm">Your first month is {usd(state.terms.firstMonthCents)}. From {day(state.renewsAt)}, Recruiter is {usd(state.terms.monthlyCents)} a month until you cancel.</p> : null}
+        {state.booking?.focus ? <p className="text-sm">For your demo, you told us you’d most like help with: {state.booking.focus.toLowerCase()}</p> : null}
+        <Ready state={state} />
+      </Card>
+    );
+  if (state.processing)
+    return (
+      <Card title="Your payment is being confirmed">
+        <p>There’s no need to buy again. Recruiter turns on as soon as billing confirms the payment; this page updates by itself.</p>
+        <div className="flex flex-wrap gap-3">
+          {state.openIntentId ? (
+            <Button variant="default" onClick={onContinue}>
+              Continue the purchase
+            </Button>
+          ) : null}
+          {owner ? (
+            <Button variant="outline" loading={busy} onClick={onRefresh}>
+              I’ve paid, check again
+            </Button>
+          ) : null}
+        </div>
+      </Card>
+    );
+  if (!owner)
+    return (
+      <Card title="Only the company Owner can start Recruiter">
+        <p>Subscriptions are managed by the Owner. Ask them to open this page, or to start Recruiter from Plan &amp; Usage.</p>
+      </Card>
+    );
+  if (state.eligibility !== "eligible") {
+    const why = WHY_NOT[state.eligibility] ?? { title: "The introductory month isn’t available", body: "Nothing has been charged." };
+    return (
+      <Card title={why.title}>
+        <p>{why.body}</p>
+      </Card>
+    );
+  }
+  return (
+    <Card title={`Start Recruiter for ${usd(state.terms.firstMonthCents)}`} tone="accent">
+      <p>
+        {usd(state.terms.firstMonthCents)} for your first month, then {usd(state.terms.monthlyCents)}/month. Recurring subscription. You’ll see the exact charge, including any tax, before you pay.
+      </p>
+      <ul className="grid gap-1.5 text-sm">
+        <li>Recruiter only: other agents, Company Chat and the rest of the platform come with Operate.</li>
+        <li>{state.terms.credits ? `${state.terms.credits.toLocaleString("en-US")} Selestial Credits a month for Recruiter’s AI work.` : "A monthly allowance of Selestial Credits."}</li>
+        <li>Texts and email are charged separately from a prepaid messaging balance.</li>
+        <li>Cancel any time in Plan &amp; Usage; access continues to the end of the month you paid for.</li>
+      </ul>
+      <p className="text-sm text-strong">Optional. Your demo stays confirmed whether you purchase or not.</p>
+      <div>
+        <Button className="h-11 px-5 text-[15px]" variant="default" loading={busy} onClick={onStart}>
+          Start Recruiter for {usd(state.terms.firstMonthCents)}
+        </Button>
+      </div>
+    </Card>
+  );
+}

@@ -17,6 +17,25 @@ type Purpose = Doc<"messages">["purpose"];
 
 const INCLUDED: ReadonlySet<Purpose> = new Set<Purpose>(["compliance_reply", "verification_code", "operator_alert", "member_notice", "texting_test"]);
 
+/**
+ * Messages that are Recruiter's work: to applicants (invitations, follow-ups, questions, interviews, offers,
+ * declines, replies) and to new cleaners finishing onboarding. The only business messages the Recruiter plan
+ * sends; everything else needs Operate (convex/lib/messagingBilling/ledger.ts).
+ */
+export const RECRUITING_PURPOSES: ReadonlySet<Purpose> = new Set<Purpose>([
+  "application_invitation",
+  "application_follow_up",
+  "information_request",
+  "interview_invitation",
+  "interview_confirmation",
+  "interview_reminder",
+  "hiring_offer",
+  "application_decline",
+  "applicant_reply",
+  "portal_invitation",
+  "onboarding_reminder",
+]);
+
 export type BillingClass = "included" | "metered";
 
 export function billingClassOf(purpose: Purpose): BillingClass {
