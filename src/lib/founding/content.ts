@@ -34,7 +34,30 @@ export const HERO = {
   secondary: "See how it works",
   priceLine: `${FOUNDING_PRICE}/month for your first ${FOUNDING_MONTHS} months`,
   priceThen: `then ${RENEWAL_PRICE}/month. Paid monthly, no trial. Cancel anytime.`,
-  visualCaption: "The Selestial workspace after setup starts: agents preparing a booking page and follow-ups for the owner to review. Demonstration data.",
+  visualCaption: "Illustration of a day in Selestial: each agent’s lane, what it is doing and what waits for you. Demonstration data.",
+};
+
+/**
+ * The hero's agent desk (src/components/founding/agent-desk.tsx). Each step is work the product supports
+ * today: booking-page inquiries and quotes from pricing rules (Sales), an approval above the owner's limit,
+ * text-link job offers (Dispatch), hiring-inbox screening (Recruiter) and post-visit feedback (Retention).
+ * Names and figures are made up, and the panel is labelled as demonstration data.
+ */
+export const DESK = {
+  label: "Example of Selestial's agents at work, with demonstration data",
+  title: "Your agents are working",
+  demo: "Demonstration data",
+  waiting: "1 decision is waiting for you",
+  clear: "Nothing is waiting on you",
+  caption: "An example workflow: Sales answers an inquiry and prepares a quote, you approve a discount above your limit, Dispatch fills the visit, Recruiter screens applicants and Retention schedules feedback.",
+  steps: [
+    { id: "inquiry", agent: "sales", title: "New inquiry from your booking page", detail: "3 bed, 2 bath deep clean · Friday", done: "Details collected, quote next" },
+    { id: "quote", agent: "sales", title: "Quote from your pricing rules", detail: "Deep clean, oven included · $285", done: "Sent · customer asked for 15% off" },
+    { id: "approval", agent: "owner", title: "Discount above your 10% limit", detail: "Approve, change or decline", done: "Approved by you · booked Fri 9:00" },
+    { id: "dispatch", agent: "dispatch", title: "Friday 9:00 needs a cleaner", detail: "Offer sent to Maria R. by text link", done: "Maria accepted the job" },
+    { id: "recruit", agent: "recruiter", title: "2 applicants in your hiring inbox", detail: "Checking your requirements", done: "Interview times offered" },
+    { id: "feedback", agent: "retention", title: "After Friday’s visit", detail: "Planning the customer follow-up", done: "Feedback request scheduled" },
+  ] as const,
 };
 
 export const STATUS = {
@@ -87,21 +110,21 @@ export const AGENTS_SECTION = {
     },
   ],
   bonus: { name: "Quality", line: "Founding customers also get Quality, which reviews finished visits’ photos and checklists and flags what was missed. It stays on your plan after the founding months." },
-  notIncluded: "Marketing and Care are planned and not available yet. No plan or purchase makes them available sooner.",
+  notIncluded: "Marketing is planned and not available yet. No plan or purchase makes it available sooner.",
 };
 
 export const WALKTHROUGH = {
   id: "how-it-works",
   eyebrow: "See the work happen",
   headline: "From a new inquiry to a covered visit.",
-  lead: "Real Selestial screens, shown with demonstration data.",
-  label: "Demonstration data",
+  lead: "An illustrated example of a workflow Selestial supports today, with demonstration data.",
+  label: "Illustration · demonstration data",
   steps: [
-    { n: "1", title: "An inquiry arrives", body: "A customer picks a clean on your booking page, priced from your own services.", image: "/founding/step-inquiry.webp", w: 440, h: 720, alt: "A Selestial booking page offering a Deep Clean at $299 and a Standard Clean at $179 for one property." },
-    { n: "2", title: "A booking is prepared", body: "The visit is confirmed with its date, arrival window and scope, and the customer gets one confirmation.", image: "/founding/step-booking.webp", w: 768, h: 585, alt: "A booking confirmation showing date, arrival window, service, location and reference." },
-    { n: "3", title: "Dispatch coordinates coverage", body: "Dispatch offers the job to a cleaner, who accepts or declines from a link in a text.", image: "/founding/step-dispatch.webp", w: 780, h: 1060, alt: "A cleaner's job offer page with time, length, area, estimated pay and Accept and Decline buttons." },
-    { n: "4", title: "The owner sees the outcome", body: "Each booking’s state is kept apart, so you can see what’s confirmed, still in progress or waiting.", image: "/founding/step-owner.webp", w: 1440, h: 360, alt: "The owner's recent bookings list with confirmed and in-progress bookings." },
-  ],
+    { n: "1", title: "An inquiry arrives", body: "A customer asks for a clean by text or email, and Sales replies with a quote from your own pricing rules.", visual: "inquiry", alt: "Illustration: a customer asks for a deep clean on Friday and Sales replies with a quote from the company’s pricing rules." },
+    { n: "2", title: "A booking is prepared", body: "The visit is confirmed with its date, arrival window and scope, and the customer gets one confirmation.", visual: "booking", alt: "Illustration: a confirmed booking with its date, arrival window, service and scope." },
+    { n: "3", title: "Dispatch coordinates coverage", body: "Dispatch offers the job to a cleaner, who accepts or declines from a link in a text.", visual: "dispatch", alt: "Illustration: Dispatch offers the visit to the usual cleaner, who accepts, with the next option held in reserve." },
+    { n: "4", title: "The owner sees the outcome", body: "Each booking’s state is kept apart, so you can see what’s confirmed, still in progress or waiting.", visual: "outcome", alt: "Illustration: the owner’s summary showing the visit booked and covered, the approval recorded and a follow-up scheduled." },
+  ] as const,
 };
 
 export const SETUP = {
@@ -125,7 +148,7 @@ export const SETUP = {
   },
   limits:
     "Not everything moves over. Payment methods, card details and customer subscriptions stay with your current provider, and other record types aren’t imported yet. Imported visits and plans stay on hold until you release them, so you can keep using your current software while you review the move.",
-  imageCaption: "Bring your business to Selestial: every imported record is reviewed before anything goes live. Demonstration data.",
+  imageCaption: "Illustration of a guided import: files read, records checked, and nothing live until you release it. Demonstration data.",
 };
 
 export const OFFER = {
@@ -138,7 +161,7 @@ export const OFFER = {
   duration: `for your first ${FOUNDING_MONTHS} monthly billing periods`,
   renewal: `Then ${RENEWAL_PRICE}/month, the standard Operate price. We email you and show a notice in the app about 30 days before it changes. You don’t need to do anything.`,
   groups: [
-    { title: "Included agents", items: ["Sales, Dispatch, Recruiter and Retention", "Quality, as a founding benefit, kept after your founding months while you have a plan"] },
+    { title: "Included agents", items: ["Sales, Dispatch, Recruiter, Retention and Care", "Quality, as a founding benefit, kept after your founding months while you have a plan"] },
     { title: "AI credits", items: ["A monthly allowance of Selestial Credits for AI work, reset each billing period", "Your allowance and what each task costs are shown in Plan & Usage. If credits run out, new AI work pauses until the next reset; schedules, records and cleaner links keep working. Nothing is bought automatically"] },
     {
       title: "Texts and email",
@@ -191,7 +214,7 @@ export const FAQ = {
     "Selestial is developing, and founding customers’ feedback helps decide what we improve and build next. We’ll be clear about what works today and what doesn’t yet.",
   items: [
     { q: "Who is Founding Access for?", a: "Owners and operators of residential, commercial and short-term rental cleaning companies in the US who want to start early, get hands-on help setting up, and tell us what to improve." },
-    { q: "What can I use today?", a: "Sales, Dispatch, Recruiter and Retention, plus Quality for founding customers. You also get booking pages priced from your services, clients and properties, cleaners, services and pricing, finance, Company Chat, approvals and agreements. Marketing and Care aren’t available yet. Connecting a Gmail inbox for Recruiter is done with our team during setup." },
+    { q: "What can I use today?", a: "Sales, Dispatch, Recruiter, Retention and Care, plus Quality for founding customers. You also get booking pages priced from your services, clients and properties, cleaners, services and pricing, finance, Company Chat, approvals and agreements. Marketing isn’t available yet. Connecting a Gmail inbox for Recruiter is done with our team during setup." },
     { q: "What does joining early mean?", a: `You start on the founding price, get help setting up, and talk directly with the people building Selestial. Founding places go to the first ${CAPACITY} companies whose first payment goes through while enrollment is open.` },
     { q: "Can I keep my current software during setup?", a: "Yes. Imported visits and recurring plans stay on hold until you release them, so nothing is booked twice while you review. Customer payments and subscriptions stay with your current provider." },
     { q: "What can you help migrate?", a: "Customers, properties, recurring plans and upcoming bookings, from CSV exports of Jobber, Housecall Pro, BookingKoala or a spreadsheet. Payment methods, card details, subscriptions and other record types aren’t imported. You review every record before anything goes live." },
@@ -213,7 +236,7 @@ export const FINAL = {
     { href: "#offer", label: "Founding offer terms" },
   ],
   support: `Questions? ${SUPPORT_EMAIL}`,
-  note: "Product screens on this page show demonstration data.",
+  note: "Product illustrations on this page show demonstration data.",
 };
 
 export const HEADER = { signIn: "Sign in" };

@@ -11,7 +11,7 @@
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { ArrowRight, BookOpen, Check, ChevronDown, Download, ExternalLink, FileText, Flag, LifeBuoy, Upload } from "@/components/icons";
@@ -52,10 +52,12 @@ export function useTutorials(): Tutorials {
   return value;
 }
 
-/** The same, or null outside a TutorialHost (a page rendered on its own): a help card then shows nothing. */
+/** The same, or null outside a TutorialHost (a page rendered on its own, a component test): a help card then shows nothing. */
 export function useOptionalTutorials(): Tutorials | null {
   return useContext(TutorialsContext);
 }
+
+export const useTutorialsOptional = useOptionalTutorials;
 
 export const SUPPORT_EMAIL = "support@selestial.io";
 
@@ -77,14 +79,15 @@ export function lengthWords(seconds: number): string {
 }
 
 /** Whether a tutorial is one of Selestial's own setup guides, rather than a migration tutorial. */
-export const isSetupGuide = (tutorial: Pick<Tutorial, "platform">) => tutorial.platform === "selestial";
+/** One of the six setup guides: each has its place in the series (catalog.ts and setup.ts). */
+export const isSetupGuide = (tutorial: Pick<Tutorial, "order">) => tutorial.order !== undefined;
 
 export function formatDay(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
-export function TutorialHost({ children }: { children: React.ReactNode }) {
+export function TutorialHost({ children, welcome = false }: { children: React.ReactNode; welcome?: boolean }) {
   const { companyId } = useCompany();
   const published = useQuery(api.tutorials.published, { companyId }) as PublishedTutorial[] | undefined;
   const send = useMutation(api.tutorials.track);
@@ -118,6 +121,7 @@ export function TutorialHost({ children }: { children: React.ReactNode }) {
   return (
     <TutorialsContext.Provider value={value}>
       {children}
+      {welcome ? <WelcomeOnce /> : null}
       <Dialog
         open={isOpen}
         onOpenChange={(next) => {
@@ -161,6 +165,44 @@ export function TutorialHost({ children }: { children: React.ReactNode }) {
       </Dialog>
     </TutorialsContext.Provider>
   );
+}
+
+const WELCOME_ID = "setup-company";
+/**
+ * Media version 1 of "Set up your company" was recorded from the earlier, longer setup screens. It is not
+ * opened by itself over the new setup; once a recording of the current setup (storyboard version 2) is
+ * published as media version 2, the welcome opens it again. It stays available from Help meanwhile.
+ */
+const WELCOME_MIN_MEDIA_VERSION = 2;
+
+/**
+ * The first time an Owner opens the workspace, the company-setup video opens in the tutorial dialog.
+ * It does not play until they press play. Closing it is remembered on this device, per company.
+ */
+function WelcomeOnce() {
+  const { companyId, role } = useCompany();
+  const { published, open } = useTutorials();
+  useEffect(() => {
+    if (role !== "owner" || !published) return;
+    const tutorial = published.find((row) => row.id === WELCOME_ID && row.media);
+    if (!tutorial?.media || tutorial.media.version < WELCOME_MIN_MEDIA_VERSION) return;
+    const key = `selestial:welcome-tutorial:${companyId}:${tutorial.id}:v${tutorial.media.version}`;
+    try {
+      if (window.localStorage.getItem(key) === "1") return;
+    } catch {
+      // Private mode still shows it; it simply comes back next visit.
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(key, "1");
+      } catch {
+        // Shown for this visit only.
+      }
+      open(tutorial.id, "welcome");
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [role, published, companyId, open]);
+  return null;
 }
 
 /** Opened for a tutorial that is not published (or was unpublished meanwhile): say so and offer the way forward. */

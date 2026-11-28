@@ -3192,7 +3192,7 @@ textarea.bk-input {
   }
 }
 
-/* Tutorial captions (src/components/app/tutorials/player.tsx): readable in a small dialog, on a phone and full screen. */
+/* Tutorial captions: readable in the dialog, on a phone, and in full screen. They sit on the picture, above the control bar. */
 .tutorial-video::cue {
   font-size: clamp(14px, 2.4vw, 20px);
   line-height: 1.35;

@@ -17,10 +17,9 @@ import { notFound } from "./lib/errors";
 import { userError } from "./lib/errors";
 import { allow } from "./lib/rateLimit";
 import { optionalText } from "./lib/text";
-import { TUTORIALS, tutorialById, WRITTEN_CRITERIA, WRITTEN_MAX_AGE_DAYS, type Media, type State, type Tutorial } from "./lib/tutorials/catalog";
+import { SETUP_SERIES, TUTORIALS, tutorialById, WRITTEN_CRITERIA, WRITTEN_MAX_AGE_DAYS, type Media, type State, type Tutorial } from "./lib/tutorials/catalog";
 import { activeConfig } from "./lib/texting/case";
 import { businessSettingsOf } from "./lib/settings/business";
-import { SETUP_TUTORIALS } from "./lib/tutorials/setup";
 import { mediaValidator, placementValidator, stateValidator, tutorialEventValidator, TUTORIAL_EVENTS } from "./lib/tutorials/schema";
 
 type Settings = Doc<"tutorialSettings">;
@@ -89,7 +88,7 @@ export const setupStatus = companyQuery({
       "setup-communication": inboxes.some((row) => row.status === "connected" && row.provider !== "mock") || texting?.status === "active" || quo?.status === "ready",
       "setup-agents": Boolean(activation),
     };
-    return SETUP_TUTORIALS.map((tutorial) => ({ id: tutorial.id, done: done[tutorial.id] ?? false }));
+    return SETUP_SERIES.map((tutorial) => ({ id: tutorial.id, done: done[tutorial.id] ?? false }));
   },
 });
 

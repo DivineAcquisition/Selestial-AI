@@ -280,6 +280,47 @@ async function qualityCase(ctx: MutationCtx, company: Doc<"companies">, event: "
 }
 
 /**
+ * A Care request that needs a person. Read now: a request someone already took, decided or closed sends
+ * nothing. The client's words and any access details never go in the email: the request holds them.
+ */
+async function careRequest(ctx: MutationCtx, company: Doc<"companies">, event: "care_urgent" | "care_attention", ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("careRequests", ref) : null;
+  const row = id ? await ctx.db.get(id) : null;
+  if (!row || row.companyId !== company._id) return { problem: "The request no longer exists." };
+  if (row.status === "resolved" || row.status === "closed_no_action") return { problem: "The request was closed before this notice went." };
+  if (row.owner.kind === "member") return { problem: "A person took the request before this notice went." };
+  const customer = await ctx.db.get(row.customerId);
+  const path = `/app/agents/customer-care/requests?request=${encodeURIComponent(row._id)}`;
+  if (event === "care_urgent") {
+    return alertEmail({
+      ...c,
+      eyebrow: "Care",
+      subject: "A client's request is urgent",
+      heading: "An urgent client request",
+      body: `${customer?.name ?? "A client"} wrote to the company about something that may be serious. Care acknowledged it without admitting anything or promising anything, and passed it to you.`,
+      tone: "danger",
+      note: "Open the request to read what they wrote and decide what happens next.",
+      facts: [{ label: "Client", value: customer?.name ?? "A client" }],
+      button: { label: "Open the request", path },
+      because: "urgent operations alerts are on",
+    });
+  }
+  if (row.status !== "waiting_owner" && str(facts, "kind") !== "message_failed") return { problem: "The request no longer needs a person." };
+  return alertEmail({
+    ...c,
+    eyebrow: "Care",
+    subject: str(facts, "kind") === "message_failed" ? "A message to a client didn't go" : "A client's request needs you",
+    heading: str(facts, "kind") === "message_failed" ? "A client wasn't told" : "A client request needs a person",
+    // Anything the client wrote is quoted on the request; the email says only that it exists.
+    body: `${customer?.name ?? "A client"}: ${(row.blocker ?? row.waiting?.reason ?? row.summary).replace(/"[^"]*"/g, "(see the request)").slice(0, 400)}`,
+    tone: "warning",
+    facts: [{ label: "Request", value: row.summary.replace(/:\s*".*$/, "").slice(0, 120) }],
+    button: { label: "Open the request", path },
+    because: "urgent operations alerts are on",
+  });
+}
+
+/**
  * A customer case that needs a person, or how one ended. Read now: a case someone already dealt with
  * sends nothing. The customer's own words are never put in the email; the case holds them.
  */
@@ -563,11 +604,16 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "quality_serious":
     case "quality_attention":
       return qualityCase(ctx, company, notice.event, notice.ref, facts, c);
+    case "care_urgent":
+    case "care_attention":
+      return careRequest(ctx, company, notice.event, notice.ref, facts, c);
     case "texting_progress":
     case "texting_attention":
       return textingNotice(ctx, company, notice.ref, facts, c);
     case "plan_price_change":
       return planPriceChange(ctx, company, notice.ref, c);
+    case "plan_subscription":
+      return planSubscription(ctx, company, notice.ref, facts, c);
     case "founding_claimed":
       return foundingClaimed(ctx, company, notice.ref, c);
     case "plan_access":
@@ -839,6 +885,81 @@ async function foundingClaimed(ctx: MutationCtx, company: Doc<"companies">, ref:
     ],
     button: { label: "Start setup", path: "/app/founding" },
   });
+}
+
+/**
+ * The subscription itself (convex/cancellation.ts, convex/billing.ts subscriptionNotices): a retention
+ * discount applied, a cancellation scheduled, a reactivation, access ended. Each is checked against the
+ * record as it is when it goes, so a cancellation taken back in between sends no cancellation email.
+ */
+async function planSubscription(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const kind = str(facts, "kind");
+  const base = { ...c, eyebrow: "Billing", essential: true, because: "you're the Owner, and the subscription is part of your account" };
+  const button = { label: "Open Plan & Usage", path: "/app/settings/billing" };
+  if (kind === "offer_applied") {
+    const id = ref ? ctx.db.normalizeId("retentionOffers", ref) : null;
+    const row = id ? await ctx.db.get(id) : null;
+    if (!row || row.companyId !== company._id || row.state !== "applied") return { problem: "The discount is no longer on record as applied." };
+    const first = row.renewals[0];
+    const pay = (cents: number) => money(cents, row.currency);
+    return alertEmail({
+      ...base,
+      tone: "info",
+      subject: row.renewals.length === 1 ? `Your ${row.percent}% discount is on your next Selestial payment` : `Your ${row.percent}% discount is on your next ${row.renewals.length} Selestial payments`,
+      heading: `${row.percent}% off ${row.renewals.length === 1 ? "your next payment" : `your next ${row.renewals.length} payments`}`,
+      body: `Thanks for staying with Selestial. Your subscription stays active, and ${row.renewals.length === 1 ? `your next payment on ${dateOnly(first.at, c.timezone)} is ${pay(first.totalCents)} instead of ${pay(first.baseCents)}` : `each of your next ${row.renewals.length} monthly payments is ${row.percent}% off`}. Your normal price of ${pay(row.resumesCents)} a month resumes on ${dateOnly(row.resumesAt, c.timezone)}.`,
+      note: "The discount applies to your subscription only. SMS, email, credits and other usage charges are unchanged. Taxes, if applicable, are additional.",
+      facts: [...row.renewals.map((r) => ({ label: dateOnly(r.at, c.timezone), value: `${pay(r.totalCents)} (saves ${pay(r.discountCents)})` })), { label: "From then", value: `${pay(row.resumesCents)} a month` }],
+      button,
+    });
+  }
+  const account = await ctx.db
+    .query("billingAccounts")
+    .withIndex("by_company_env", (q) => q.eq("companyId", company._id).eq("env", (str(facts, "env") ?? "production") as "sandbox" | "production"))
+    .unique();
+  if (kind === "cancel_scheduled") {
+    const endsAt = account?.subscription.endsAt ?? null;
+    if (!account?.plan || endsAt === null) return { problem: "The subscription was reactivated before this notice went." };
+    const date = dateOnly(endsAt, c.timezone);
+    return alertEmail({
+      ...base,
+      tone: "info",
+      subject: `Your Selestial subscription is canceled. Access continues until ${date}`,
+      heading: "Your subscription is canceled",
+      body: `It won't renew. You can keep using Selestial until ${date}, and your agents keep working until then. After that, agents stop and no new messages are sent from Selestial.`,
+      note: "Changed your mind? Reactivate any time before that date in Plan & Usage. Nothing is charged until your normal renewal.",
+      facts: [
+        { label: "Access until", value: date },
+        { label: "Renewal", value: "Off" },
+      ],
+      button: { label: "Reactivate subscription", path: "/app/settings/billing" },
+    });
+  }
+  if (kind === "reactivated") {
+    if (!account?.plan || account.subscription.endsAt !== null) return { problem: "The subscription is set to end again, so this notice wasn't sent." };
+    const renews = account.subscription.periodEnd;
+    return alertEmail({
+      ...base,
+      tone: "info",
+      subject: "Your Selestial subscription is reactivated",
+      heading: "Your subscription is reactivated",
+      body: `It renews as usual${renews ? ` on ${dateOnly(renews, c.timezone)}` : ""}. Nothing was charged for reactivating, and your agents carry on.`,
+      button,
+    });
+  }
+  if (kind === "ended") {
+    if (account?.plan) return { problem: "The company has an active plan again." };
+    return alertEmail({
+      ...base,
+      tone: "info",
+      subject: "Your Selestial subscription has ended",
+      heading: "Your subscription has ended",
+      body: "Your agents have stopped and Selestial no longer sends messages for your business. Your records are still in your workspace: you can sign in, export or delete them from Settings.",
+      note: "Choose a plan in Plan & Usage to start again. Nothing that was scheduled before is sent again on its own.",
+      button,
+    });
+  }
+  return { problem: "Unknown subscription notice." };
 }
 
 const EARLY_OFFER_CENTS = EARLY_OFFER.monthlyCents;

@@ -65,6 +65,7 @@ crons.interval("billing settles and recovers AI work", { minutes: 5 }, internal.
 crons.interval("unpaid plans: reminder before cancel, cancel after 30 days locked", { hours: 1 }, internal.billingLock.sweep, {});
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $299 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
+crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});
 crons.interval("messaging charges settle and recover", { minutes: 5 }, internal.messagingBilling.sweep, {});
 crons.interval("texting number monthly fees", { hours: 6 }, internal.texting.chargeNumbers, {});
 // Telnyx callbacks can be lost: a registration the carriers are working on is checked if it has been quiet for six hours.
@@ -106,7 +107,10 @@ crons.interval("quality keeps its work moving", { minutes: 10 }, internal.qualit
 crons.interval("quality reads the connected phone platform", { minutes: 10 }, internal.qualityComms.sweep, {});
 crons.interval("retention reconciles and follows through", { minutes: 10 }, internal.retentionWork.sweep, {});
 // Only inboxes connected for Care & Retention, and only where the Owner turned reading on.
-crons.interval("retention reads customer replies in care inboxes", { minutes: 10 }, internal.retentionInbox.sweep, {});
+// The Care & Retention inbox is read for Care since November 25, 2026 (docs/care/00-architecture.md).
+crons.interval("client care reads customer replies in care inboxes", { minutes: 10 }, internal.retentionInbox.sweep, {});
+// Care: runs whose worker died, requests due a follow-up or a promised update.
+crons.interval("client care keeps its requests moving", { minutes: 5 }, internal.clientCareWork.sweep, {});
 
 // Activation: steps whose worker never reported back are retried or failed, running batches get their next
 // tick, and blocked first work is checked again. Each step is re-checked before it runs; nothing runs twice.

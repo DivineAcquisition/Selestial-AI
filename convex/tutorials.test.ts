@@ -11,7 +11,7 @@ import { company, refusal, start } from "../tests/harness";
 import { ADMIN, staffSetup } from "../tests/trustHarness";
 import { api } from "./_generated/api";
 import { NOT_FOUND } from "./lib/errors";
-import { matches, PLACEMENTS, TUTORIALS, tutorialById } from "./lib/tutorials/catalog";
+import { matches, PLACEMENTS, SETUP_SERIES, TUTORIALS, tutorialById } from "./lib/tutorials/catalog";
 import { SETUP_TUTORIALS } from "./lib/tutorials/setup";
 
 const MEDIA = { version: 2, video: "https://media.example/t/v2.mp4", poster: "https://media.example/t/v2.jpg", captions: "https://media.example/t/v2.vtt", durationSeconds: 84 };
@@ -55,7 +55,8 @@ describe("Tutorial publication", () => {
     const t = start();
     const { admin } = await staffSetup(t);
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
-    expect(await as.query(api.tutorials.published, { companyId })).toEqual([]);
+    // The company-setup video ships published. Nothing else does until staff publish it.
+    expect((await as.query(api.tutorials.published, { companyId })).map((row) => row.id)).toEqual(["setup-company", "setup-services"]);
 
     // Jobber's steps are from its help center but not yet followed in an account.
     await expect(admin.mutation(api.tutorials.setState, { tutorialId: "jobber-export-clients", state: "published" })).rejects.toThrow(/real account/);
@@ -63,8 +64,9 @@ describe("Tutorial publication", () => {
     // Verified in Selestial itself, with no video yet: published as written steps, never as an empty player.
     await admin.mutation(api.tutorials.setState, { tutorialId: "spreadsheet-prepare-clients", state: "published" });
     const shown = await as.query(api.tutorials.published, { companyId });
-    expect(shown.map((row) => row.id)).toEqual(["spreadsheet-prepare-clients"]);
-    expect(shown[0].media).toBeNull();
+    expect(shown.map((row) => row.id)).toEqual(["setup-company", "setup-services", "spreadsheet-prepare-clients"]);
+    expect(shown.find((row) => row.id === "spreadsheet-prepare-clients")?.media).toBeNull();
+    expect(shown.find((row) => row.id === "setup-company")?.media?.video).toMatch(/^\//);
 
     // With media and no reviewed transcript, a video is not published.
     await admin.mutation(api.tutorials.setState, { tutorialId: "spreadsheet-prepare-clients", state: "draft" });
@@ -88,17 +90,17 @@ describe("Tutorial publication", () => {
     expect(Object.keys(events[0]).sort()).toEqual(["_creationTime", "_id", "at", "companyId", "kind", "placement", "tutorialId"]);
 
     await as.mutation(api.tutorials.reportOutdated, { companyId, tutorialId: "spreadsheet-prepare-clients", placement: "import.clients.upload", note: "The download menu moved." });
-    expect((await as.query(api.tutorials.published, { companyId }))[0].reported).toBe(true);
+    expect((await as.query(api.tutorials.published, { companyId })).find((row) => row.id === "spreadsheet-prepare-clients")?.reported).toBe(true);
     const list = await admin.query(api.tutorials.staffList, {});
     const row = list.find((item) => item.id === "spreadsheet-prepare-clients")!;
     expect(row.reports).toHaveLength(1);
 
     // Needs update takes it away from owners until it is reviewed again.
     await admin.mutation(api.tutorials.setState, { tutorialId: row.id, state: "needs_update" });
-    expect(await as.query(api.tutorials.published, { companyId })).toEqual([]);
+    expect((await as.query(api.tutorials.published, { companyId })).map((item) => item.id)).toEqual(["setup-company", "setup-services"]);
     await admin.mutation(api.tutorials.resolveReport, { reportId: row.reports[0].id });
     await admin.mutation(api.tutorials.setState, { tutorialId: row.id, state: "published" });
-    expect((await as.query(api.tutorials.published, { companyId }))[0].reported).toBe(false);
+    expect((await as.query(api.tutorials.published, { companyId })).find((item) => item.id === "spreadsheet-prepare-clients")?.reported).toBe(false);
 
     const metrics = await admin.query(api.tutorials.metrics, { days: 30 });
     expect(metrics.tutorials.find((item) => item.id === row.id)?.counts).toMatchObject({ opened: 1, reported_outdated: 1 });
@@ -114,22 +116,32 @@ describe("Setup guides", () => {
   });
 
   it("are six ordered guides, each beside its task, with a next step inside the app", () => {
-    expect(SETUP_TUTORIALS.map((tutorial) => tutorial.order)).toEqual([1, 2, 3, 4, 5, 6]);
-    for (const tutorial of SETUP_TUTORIALS) {
-      expect(tutorial.platform, tutorial.id).toBe("selestial");
-      expect(TUTORIALS.some((row) => row.id === tutorial.id)).toBe(true);
-      // Offered beside the task and in both getting-started lists.
-      expect(tutorial.placements, tutorial.id).toEqual(expect.arrayContaining(["help", "home.getting_started"]));
-      expect(tutorial.placements.length, tutorial.id).toBeGreaterThan(2);
+    expect(SETUP_SERIES.map((tutorial) => [tutorial.order, tutorial.id])).toEqual([
+      [1, "setup-company"],
+      [2, "setup-services"],
+      [3, "setup-clients"],
+      [4, "setup-cleaners"],
+      [5, "setup-communication"],
+      [6, "setup-agents"],
+    ]);
+    for (const tutorial of SETUP_SERIES) {
+      expect(tutorial.short, tutorial.id).toBeTruthy();
       // The next step is a screen in Selestial, never a page elsewhere.
       expect(tutorial.action.kind === "open" && tutorial.action.href.startsWith("/app"), tutorial.id).toBe(true);
-      // A release never publishes one: staff do, after review.
-      expect(tutorial.defaultState, tutorial.id).toBe("draft");
       // A video's words are its transcript: no transcript without the steps having been followed and recorded.
       if (tutorial.transcript) expect(tutorial.interfaceVerifiedOn, tutorial.id).toBeTruthy();
     }
+    // Guides 3 to 6 (setup.ts): beside the task and in both getting-started lists, published only by staff.
+    expect(SETUP_TUTORIALS.map((tutorial) => tutorial.order)).toEqual([3, 4, 5, 6]);
+    for (const tutorial of SETUP_TUTORIALS) {
+      expect(tutorial.platform, tutorial.id).toBe("selestial");
+      expect(TUTORIALS.some((row) => row.id === tutorial.id)).toBe(true);
+      expect(tutorial.placements, tutorial.id).toEqual(expect.arrayContaining(["help", "home.getting_started"]));
+      expect(tutorial.placements.length, tutorial.id).toBeGreaterThan(2);
+      expect(tutorial.defaultState, tutorial.id).toBe("draft");
+    }
     // Whatever system the owner came from, a setup guide fits.
-    expect(matches(tutorialById("setup-company")!, "setup.flow", "jobber")).toBe(true);
+    expect(matches(tutorialById("setup-agents")!, "agents.controls", "jobber")).toBe(true);
   });
 
   it("say a task is done only from the company's records, never from watching", async () => {
@@ -142,7 +154,7 @@ describe("Setup guides", () => {
     // Watching the whole video changes nothing.
     await admin.mutation(api.tutorials.setMedia, { tutorialId: "setup-company", media: MEDIA });
     await admin.mutation(api.tutorials.setState, { tutorialId: "setup-company", state: "published" });
-    for (const kind of ["opened", "play_started", "play_completed", "action_selected"] as const) await as.mutation(api.tutorials.track, { companyId, tutorialId: "setup-company", kind, placement: "settings.business" });
+    for (const kind of ["opened", "play_started", "play_completed", "action_selected"] as const) await as.mutation(api.tutorials.track, { companyId, tutorialId: "setup-company", kind, placement: "welcome" });
     expect((await done())["setup-company"]).toBe(false);
 
     // Saving a service area does.
@@ -158,7 +170,7 @@ describe("Setup guides", () => {
 
   it("are recorded and reviewed, and reach owners with their video once staff publish them", async () => {
     // Every guide was followed in the app and its narration reviewed: both are required to publish a video.
-    for (const tutorial of SETUP_TUTORIALS) {
+    for (const tutorial of SETUP_SERIES) {
       expect(tutorial.interfaceVerifiedOn, tutorial.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(tutorial.transcript?.length ?? 0, tutorial.id).toBeGreaterThan(200);
     }
@@ -168,7 +180,9 @@ describe("Setup guides", () => {
     await admin.mutation(api.tutorials.setMedia, { tutorialId: "setup-agents", media: { ...MEDIA, transcript: "https://media.example/t/v2.txt" } });
     await admin.mutation(api.tutorials.setState, { tutorialId: "setup-agents", state: "published" });
     const shown = await as.query(api.tutorials.published, { companyId });
-    expect(shown.map((row) => [row.id, row.guide, row.media?.transcript])).toEqual([["setup-agents", "walkthrough", "https://media.example/t/v2.txt"]]);
+    expect(shown.filter((row) => row.id === "setup-agents").map((row) => [row.id, row.guide, row.media?.transcript])).toEqual([["setup-agents", "walkthrough", "https://media.example/t/v2.txt"]]);
+    // Guides 3 to 5 are still drafts, so they are not shown.
+    expect(shown.some((row) => ["setup-clients", "setup-cleaners", "setup-communication"].includes(row.id))).toBe(false);
     // A transcript address must be https or on Selestial's own site.
     await expect(admin.mutation(api.tutorials.setMedia, { tutorialId: "setup-company", media: { ...MEDIA, transcript: "ftp://media.example/t.txt" } })).rejects.toThrow(/https/);
   });

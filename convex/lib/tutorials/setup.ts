@@ -1,7 +1,8 @@
 /**
- * The setup guides: six short narrated walkthroughs of Selestial's own screens for a new owner, each beside the
- * task it teaches and in the getting-started collections (Home and Help & tutorials). They share the catalog's
- * types, publication state, player and analytics with the migration tutorials (catalog.ts).
+ * Setup guides 3 to 6: short narrated walkthroughs of Selestial's own screens for a new owner, each beside the
+ * task it teaches and in the getting-started collections (Home and Help & tutorials). Guides 1 and 2, Set up
+ * your company and Build your services and pricing, are in catalog.ts with their own media. All six share the
+ * catalog's types, publication state, player and analytics with the migration tutorials.
  *
  * Each guide is recorded from the real application in the local demo environment, with the fictional company
  * Juniper Cleaning Co. (tutorials/SETUP-SERIES.md). `interfaceVerifiedOn` is the day its steps were followed and
@@ -17,73 +18,6 @@ import type { Tutorial } from "./catalog";
 const IN_PRODUCT = (title: string, url: string) => [{ title: `Selestial: ${title}`, url }];
 
 export const SETUP_TUTORIALS: Tutorial[] = [
-  {
-    id: "setup-company",
-    platform: "selestial",
-    task: "setup_company",
-    order: 1,
-    title: "Set up your company",
-    short: "set up your company",
-    purpose: "Your company name, time zone, the areas you serve and when customers can book, so everything Selestial prepares fits how you work.",
-    prerequisites: ["A Selestial account. Whoever creates the company is its Owner."],
-    role: "The Owner.",
-    plan: null,
-    steps: [
-      "Enter your company name and time zone, accept the terms, and choose Create company.",
-      "Under How would you like to start?, choose Enter details myself (or have Selestial read your website), then Continue.",
-      "In The basics, add where you're based, the areas you serve in your own words, and who you clean for. Nothing is priced or published from these answers.",
-      "In Your team, say how your cleaners work with you (employees, contractors or subcontractor companies) and about how many there are.",
-      "Pick what you'd like help with first. Setup saves as you go: Save and exit opens your workspace, and you can come back to finish.",
-      "In Settings › Company profile, add the ZIP codes you serve. New bookings are then only accepted inside them. (Setup's optional \"Your services, costs and hours\" step can take them too.)",
-      "Under Booking hours, choose Only during the hours below to set when customers can book, then Save changes. Each cleaner's own availability still applies.",
-    ],
-    format: "Your company's basics, service area and booking hours, saved in Selestial.",
-    limitations: [
-      "The areas you type during setup are kept in your words. Only the ZIP codes you add as ZIP codes limit bookings.",
-      "Bookings already made are not changed when you add ZIP codes or set booking hours.",
-    ],
-    sources: IN_PRODUCT("Company profile", "/app/settings/business"),
-    docsCheckedOn: "2026-11-24",
-    interfaceVerifiedOn: "2026-11-24",
-    contentVersion: 1,
-    defaultState: "draft",
-    placements: ["setup.flow", "settings.business", "home.getting_started", "help"],
-    action: { kind: "open", label: "Open Company profile", href: "/app/settings/business" },
-    transcript: "Let's set up your company, so everything Selestial prepares fits the way you actually work.\n\nStart with your company name and time zone. Schedules, availability and deadlines all run on this clock.\n\nChoose how to begin. Selestial can read your website or your records, but entering the details yourself is a few short questions.\n\nAdd where you're based and the areas you serve, in your own words. Then choose who you clean for. These shape the services and booking pages Selestial drafts for you. Nothing is priced or published yet.\n\nNext, how your cleaners work with you, and roughly how many. Employees and contractors get different onboarding and pay rules later on.\n\nThen pick what you'd like help with first. You can add the others any time, and setup saves as you go, so you can finish the rest later.\n\nTwo settings change real bookings, so they live in Settings, under Company profile. Add the ZIP codes you serve, and new bookings are only accepted inside them. Then set your booking hours. Each cleaner's own availability still applies.\n\nThat's your company set up. Next, build your services and pricing, so customers and your agents work from real prices.",
-    media: null,
-  },
-  {
-    id: "setup-services",
-    platform: "selestial",
-    task: "setup_services",
-    order: 2,
-    title: "Build your services and pricing",
-    short: "set up your services",
-    purpose: "One service with real prices, reviewed and published, so it can be booked, quoted and sold.",
-    prerequisites: ["Your company is created."],
-    role: "The Owner publishes. Managers can draft and submit for review.",
-    plan: null,
-    steps: [
-      "Open Services & Pricing and choose Set up with Selestial. It drafts your services from your setup answers. (Or import your price list, or create a service manually.)",
-      "Each draft starts on example prices, marked clearly. Open one.",
-      "In Price, replace the example amounts with your own. \"A usual job\" shows the total as you type.",
-      "In Booking & team, check how many cleaners a visit needs and how long it should run.",
-      "Choose Review & publish: check the example prices and what publishing does.",
-      "Switch on \"These prices are right for my market\", say why you're making the change, and choose Publish, then Publish again to confirm.",
-      "The service is live: new quotes and visits use it. Publishing a service doesn't add it to a booking form.",
-    ],
-    format: "A published service in Services & Pricing.",
-    limitations: ["Pricing research during Pricing setup uses Selestial credits; this guide doesn't use it.", "Publishing a new price doesn't reprice existing recurring clients."],
-    sources: IN_PRODUCT("Services & Pricing", "/app/services"),
-    docsCheckedOn: "2026-11-24",
-    interfaceVerifiedOn: "2026-11-24",
-    contentVersion: 1,
-    defaultState: "draft",
-    placements: ["services.home", "home.getting_started", "help"],
-    action: { kind: "open", label: "Set up services", href: "/app/services" },
-    transcript: "Let's build your first service, so customers and your agents quote real prices.\n\nIn Services and Pricing, choose Set up with Selestial. It drafts your services from what you told it during setup. Nothing goes live until you publish it.\n\nEach draft starts on example prices, marked clearly. Open one, and Selestial lists exactly what only you can confirm before it can be published. Close it to make the prices yours.\n\nThis one is priced by bedrooms and bathrooms. Replace the example amounts with your own, and the usual job updates as you type.\n\nTime and Team says how many cleaners a visit needs and how long it should run. Dispatch uses this when it staffs the job.\n\nReview and publish shows prices for example homes, and what publishing does. Booked visits keep their price, and a service isn't added to a booking form by publishing it.\n\nConfirm the prices are right for your market, say why you're making the change, then publish.\n\nIt's live, as version one. From now on, new quotes and new visits use it. Visits already booked keep the price they were booked with.\n\nNext, bring in your clients and the work you already have booked.",
-    media: null,
-  },
   {
     id: "setup-clients",
     platform: "selestial",

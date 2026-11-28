@@ -9,6 +9,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { agentValidator } from "./statuses";
 import { NOTICE_EVENT_TYPES, noticesForEvent } from "./notify/fromEvents";
+import { closeHandoff, HANDOFF_CONNECTED } from "./setup/handoff";
 import { ACTIVATION_WAKE_TYPES, wakeActivation } from "./activation/wake";
 
 export const actorValidator = v.union(
@@ -54,6 +55,7 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("dataExports"), id: v.id("dataExports") }),
   v.object({ table: v.literal("deletionRecords"), id: v.id("deletionRecords") }),
   v.object({ table: v.literal("hiringNeeds"), id: v.id("hiringNeeds") }),
+  v.object({ table: v.literal("applicationForms"), id: v.id("applicationForms") }),
   v.object({ table: v.literal("applicants"), id: v.id("applicants") }),
   v.object({ table: v.literal("applications"), id: v.id("applications") }),
   v.object({ table: v.literal("mailboxConnections"), id: v.id("mailboxConnections") }),
@@ -153,6 +155,9 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("serviceSetups"), id: v.id("serviceSetups") }),
   // Retention (convex/lib/retention/schema.ts).
   v.object({ table: v.literal("retentionCases"), id: v.id("retentionCases") }),
+  // Care (convex/lib/clientCare/schema.ts).
+  v.object({ table: v.literal("careRequests"), id: v.id("careRequests") }),
+  v.object({ table: v.literal("careSteps"), id: v.id("careSteps") }),
   v.object({ table: v.literal("retentionSignals"), id: v.id("retentionSignals") }),
   v.object({ table: v.literal("retentionActions"), id: v.id("retentionActions") }),
   v.object({ table: v.literal("retentionFeedback"), id: v.id("retentionFeedback") }),
@@ -160,6 +165,8 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("servicePlans"), id: v.id("servicePlans") }),
   // Guided cleaner onboarding (convex/lib/cleaners/onboarding.ts).
   v.object({ table: v.literal("onboardingConfigs"), id: v.id("onboardingConfigs") }),
+  v.object({ table: v.literal("cancelFlows"), id: v.id("cancelFlows") }),
+  v.object({ table: v.literal("retentionOffers"), id: v.id("retentionOffers") }),
 );
 export type Subject = typeof subjectValidator.type;
 
@@ -187,5 +194,10 @@ export async function recordEvent(
   if (NOTICE_EVENT_TYPES.has(event.type)) await noticesForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // A change that may unblock the Owner's first agent work (an inbox connected, records imported) re-checks it.
   if (ACTIVATION_WAKE_TYPES.has(event.type)) await wakeActivation(ctx, event.companyId);
+  // A connection setup sent the owner to make has landed: the handoff is complete (lib/setup/handoff.ts).
+  if (HANDOFF_CONNECTED.has(event.type)) {
+    const closed = await closeHandoff(ctx, event.companyId);
+    if (closed) await recordEvent(ctx, { companyId: event.companyId, type: "setup.handoff_completed", actor: event.actor, subject: { table: "companies", id: event.companyId }, data: { ...closed, via: event.type } });
+  }
   return id;
 }

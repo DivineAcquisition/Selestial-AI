@@ -2,10 +2,17 @@
 
 **"A busy owner can watch one short video beside the task, then finish that task in the real app."**
 
-Status, November 24, 2026: all six guides are recorded from the real application, narrated with ElevenLabs
-(stock voice Eric; "Selestial" said like "celestial", confirmed by the Owner), assembled, and verified in the app
-from every placement. Nothing is published: the files are uploaded to Vercel Blob and staff publish each guide at
-/staff/tutorials after review (see Still needed). How to reproduce everything: `tutorials/SETUP-SERIES.md`.
+Status, November 28, 2026: main now ships its own **Set up your company** and **Build your services and pricing**
+(catalog.ts, published, with their videos in `public/tutorials/`). The Owner chose to keep those two as guides 1 and
+2, unchanged apart from their place in the series (`order`, `short`). This branch adds guides 3 to 6 (`setup.ts`),
+recorded from the real application, narrated with ElevenLabs (stock voice Eric; "Selestial" said like "celestial",
+confirmed by the Owner) and verified in the app. They stay drafts: their files go to Vercel Blob and staff publish
+each one at /staff/tutorials after review (see Still needed). This branch's own recordings of guides 1 and 2 were
+dropped in favour of main's. How to reproduce everything: `tutorials/SETUP-SERIES.md`.
+
+Before publishing guide 6, re-check it against main's reworked onboarding (commit 2132759: choose an outcome, then one
+"Build my workspace" action). It was recorded with Home's "Review and start" and "Start my agents", which still
+exist in `activation/home.tsx`, but a company that finished the new setup may reach its agents another way.
 
 ## What was there before
 
@@ -22,7 +29,7 @@ The setup guides reuse all of it. There is no second registry, player or storage
 | Part | Where |
 |---|---|
 | Six guides in the catalog (platform `selestial`, tasks `setup_*`, order, short name, placements, next action, written steps, transcript) | `convex/lib/tutorials/setup.ts`, joined into `TUTORIALS` in `catalog.ts` |
-| Placements beside each task | setup's first step, Settings › Company profile, Services & Pricing, Clients & Properties, Bring your business to Selestial, Cleaners, Settings › Email & texting, Connected apps, Set up business texting, Settings › Agent permissions |
+| Placements beside each task (guides 3 to 6; guides 1 and 2 keep main's: the welcome dialog and Services & Pricing) | Clients & Properties, Bring your business to Selestial, Cleaners, Settings › Email & texting, Connected apps, Set up business texting, Settings › Agent permissions |
 | "Need a hand? Watch how to … · 1 min 18 sec" card (real length from the media; nothing when not published; "Read how to …" when published without video) | `src/components/app/tutorials/setup-help.tsx` (`SetupHelpCard`) |
 | Getting started: the six in order, each with its real length and "Done"/"To do" read from records (`tutorials.setupStatus`). On Home for Owners and Managers (closable, gone once every published guide's task is done) and at the top of Help & tutorials | `GettingStarted`, `screens/overview.tsx`, `/app/help` |
 | Help & tutorials in the account menu (the help page had no link) | `src/components/auth/user-menu.tsx` |
@@ -54,8 +61,8 @@ fictional, emails are example.com, phones 555-01xx, the EIN is the IRS's own exa
 
 | Guide | Narration | Video | Target | Notes |
 |---|---|---|---|---|
-| 1 Set up your company | 1,151 characters | 81.0 s | 60–90 s | |
-| 2 Build your services and pricing | 1,121 | 87.9 s | 90–150 s | Publishing at 2×, labelled |
+| 1 Set up your company | main's | 78.4 s | 60–90 s | From main; not this branch's recording |
+| 2 Build your services and pricing | main's | 39.5 s | 90–150 s | From main; not this branch's recording |
 | 3 Bring in your clients and upcoming work | 1,284 | 104.0 s | 90–150 s | Organize at 1.3×, new client at 1.5×, visit form at 2×, all labelled |
 | 4 Get your cleaners ready | 854 | 75.1 s | 90–150 s | Add cleaner and pay at 1.6×, Make active at 1.5×, labelled |
 | 5 Connect your email and phone | 1,111 | 83.0 s | 90–150 s | Business details at 2×, labelled |

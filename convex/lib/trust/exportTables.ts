@@ -37,6 +37,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "tasks", index: "by_company_status_due" },
   { table: "permissions", index: "by_company_action" },
   { table: "approvals", index: "by_company_status_decideBy" },
+  { table: "approvalRules", index: "by_company_created" },
   // Agent Controls (convex/lib/controls/schema.ts): every settings change with the policy before and after, and the daily allowance ledger.
   { table: "controlChanges", index: "by_company_revision" },
   { table: "allowanceDays", index: "by_company_action_day" },
@@ -81,6 +82,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "aiExecutions", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a credit hold." },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
+  { table: "cancelFlows", index: "by_company_started", omit: ["facts"], why: "Billing provider details read for the offer, not the company's own data." },
+  { table: "retentionOffers", index: "by_company_accepted" },
   { table: "foundingClaims", index: "by_company", omit: ["claimKey", "userId"], why: "A random link key and the sign-in service's internal id." },
   { table: "billingIntents", index: "by_company_created", omit: ["url"], why: "A short-lived payment or portal address." },
   { table: "agentAccessRequests", index: "by_company_last" },
@@ -90,6 +93,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "recruiterFindings", index: "by_company_updated" },
   { table: "inboxRuns", index: "by_company_started" },
   { table: "formSessions", index: "by_company_application" },
+  { table: "applicationForms", index: "by_company_updated" },
+  { table: "applicationFormVersions", index: "by_company_form_version" },
   { table: "applicantAttachments", index: "by_company_application", omit: ["storageId", "clientKey"], why: "Internal file references. The files themselves are not in the file." },
   { table: "screenings", index: "by_company_application" },
   { table: "hiringDecisions", index: "by_company_application" },
@@ -182,6 +187,12 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "retentionFeedback", index: "by_company_customer" },
   { table: "retentionLinks", index: "by_company_customer", omit: ["publicId"], why: "Half of a customer link." },
   { table: "retentionRuns", index: "by_company_kind", omit: ["payload"], why: "A customer's text held only until it is read; the conversation keeps it." },
+  // Care (convex/lib/clientCare/schema.ts). Sealed access details never leave: they are only for the property's restricted field.
+  { table: "careRequests", index: "by_company_status" },
+  { table: "careEntries", index: "by_company_request" },
+  { table: "careMessages", index: "by_company_customer", omit: ["sealed"], why: "New access details, sealed until written to the property." },
+  { table: "careSteps", index: "by_company_key", omit: ["payload.sealed"], why: "New access details, sealed until written to the property." },
+  { table: "careRuns", index: "by_company_key" },
   // Quality (convex/lib/quality/schema.ts).
   { table: "qualityStandards", index: "by_company_status" },
   { table: "qualityReviews", index: "by_company_status" },

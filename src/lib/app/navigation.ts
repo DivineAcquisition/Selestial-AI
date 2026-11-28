@@ -22,8 +22,8 @@ export type DepartmentId = (typeof DEPARTMENT_IDS)[number];
 export const AGENT_IDS = ["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
-/** The agents the Convex backend knows today (convex/lib/statuses.ts). The other four have no record yet. */
-export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality";
+/** The agents the Convex backend knows today (convex/lib/statuses.ts). Marketing has no record yet. */
+export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care";
 
 export type Role = "owner" | "manager" | "office";
 
@@ -263,7 +263,7 @@ export const SALES_WORKSPACE_TAB = { booking: "internal-booking", proposal: "quo
 /** Pages inside Services & Pricing. The first four are its tabs; the rest are reached from them. They have no sidebar entry of their own. */
 /** Company setup: a full-screen guided start for the Owner, outside the sidebar. Reached at company creation and from Home. */
 export const SETUP_PAGES: readonly { path: string; label: string; purpose: string }[] = [
-  { path: `${APP_ROOT}/setup`, label: "Set up your company", purpose: "The Owner confirms the company's details, chooses what Selestial helps with first, and opens the workspace." },
+  { path: `${APP_ROOT}/setup`, label: "Set up your company", purpose: "The Owner chooses one outcome, confirms a few essentials, adds only the context that outcome needs, builds the workspace with one action, and reviews the first useful result before opening the workspace." },
   { path: `${APP_ROOT}/setup/business`, label: "Your business setup", purpose: "What Selestial prepared from the Owner's answers: service drafts with suggested prices, booking forms, agreements and job standards, each with its status, what is missing and the next step. The answers it used can be changed here." },
   { path: `${APP_ROOT}/founding`, label: "Founding Access", purpose: "An Owner arriving from the Founding Access page links their claim to the company, sees whether founding access is claimed, processing, ready to pay or needs attention, and pays through the same purchase as Plan & Usage." },
   { path: `${APP_ROOT}/first-work`, label: "Your first work", purpose: "Where setup lands: what is prepared, what waits for a decision, what agents sent, and one next step." },
@@ -306,6 +306,11 @@ export const FINANCE_PAGES: readonly { path: string; label: string; purpose: str
 /** Pages inside Sales › Booking Forms. The list links to each experience's builder. */
 export const BOOKING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/sales/booking-forms/[id]`, label: "Booking experience", purpose: "One booking experience: its live preview, its words, look and behavior, test bookings, versions and publishing." },
+];
+
+/** Pages inside Recruiter's Application forms. Application forms lists them. */
+export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];
 
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
@@ -352,7 +357,7 @@ export type AgentNav = {
   workflow: "built" | "planned";
   /** The page the agent's name opens. */
   overview: Destination;
-  /** The nested work tabs, in order. Playbook is always last. Chat is never a tab. */
+  /** The nested work tabs, in order. The agent's setup (Playbook, Hiring setup, Care Setup) is always last. Chat is never a tab. */
   tabs: readonly WorkTab[];
 };
 
@@ -381,7 +386,7 @@ function agent(spec: { id: AgentId; label: string; department: DepartmentId; res
  * Cleaners workspace holds the shared record. Its old pages lead to Recruiter and Dispatch.
  *
  * Two pairs of names are close on purpose and must stay distinct:
- * - Customer Setup (Care) is about customers. Onboarding & Readiness (Recruiter) is about cleaners.
+ * - Care Setup (Care) is how Care works for clients. Hiring setup (Recruiter) is about cleaners.
  * - Offers & Agreements (Recruiter) is about hiring. Offers & Coverage (Dispatch) is about job assignments.
  */
 export const AGENTS: readonly AgentNav[] = [
@@ -478,16 +483,19 @@ export const AGENTS: readonly AgentNav[] = [
   }),
   agent({
     id: "customer-care",
+    // Shown as Care from November 25, 2026 (docs/care/00-architecture.md). The id is unchanged.
     label: "Care",
     department: "operations",
-    responsibility: "Handles customer communications, setup, requests, and scheduling changes.",
-    backendAgent: null,
+    responsibility: "Understands each client request, coordinates the action needed with the agent that owns it, and keeps the client informed until it is resolved.",
+    backendAgent: "customer-care",
+    workflow: "built",
+    overview: LIVE,
+    // The owner's structure of November 25, 2026: Overview (the agent's page), then its work. The shared Inbox stays the
+    // conversations' home; Requests is a view over them and their records, never a second inbox.
     tabs: [
-      ["conversations", "Conversations"],
-      ["customer-setup", "Customer Setup"],
-      ["service-requests", "Service Requests"],
-      ["rescheduling-cancellations", "Rescheduling & Cancellations"],
-      ["playbook", "Playbook"],
+      ["requests", "Requests", LIVE],
+      ["follow-ups", "Follow-ups", LIVE],
+      ["care-setup", "Care Setup", LIVE],
     ],
   }),
 
@@ -500,11 +508,13 @@ export const AGENTS: readonly AgentNav[] = [
     backendAgent: "recruiter",
     workflow: "built",
     overview: LIVE,
-    // Four tabs (November 23, 2026): Overview, Applicants, Interviews, Hiring setup. Screening, offers and
-    // onboarding are views of Applicants; roles and the Playbook are in Hiring setup. Old addresses redirect.
+    // Five tabs (November 26, 2026): Overview, Applicants, Interviews, Application forms, Hiring setup.
+    // Screening, offers and onboarding are views of Applicants; roles and the Playbook are in Hiring setup.
+    // Old addresses redirect.
     tabs: [
       ["applicants", "Applicants", LIVE],
       ["interviews", "Interviews", LIVE],
+      ["forms", "Application forms", LIVE],
       ["hiring-setup", "Hiring setup", LIVE],
     ],
   }),
