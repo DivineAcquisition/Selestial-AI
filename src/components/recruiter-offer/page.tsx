@@ -5,6 +5,7 @@ import { CookiePreferencesLink } from "@/components/consent/banner";
 import { Logo } from "@/components/brand/logo";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { hostMap, hrefFor } from "@/lib/hosts";
+import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 import {
   CONTROL,
   CTA_LABELS,
@@ -73,38 +74,47 @@ function ModeNote({ className, inverse = false }: { className?: string; inverse?
   return <p className={cn("text-sm", inverse ? "text-white/80" : "text-muted-foreground", className)}>{note}</p>;
 }
 
-function Hero({ ctaHref }: { ctaHref: string }) {
+/**
+ * The hero, top to bottom: the headline, the Recruiter video, a button to book a call, then Recruiter's desk
+ * working through an applicant. One column, so the video is the first thing under the headline on every screen.
+ */
+function Hero({ bookHref }: { bookHref: string }) {
   const [before] = HERO.headline.split(HERO.highlight);
   return (
-    <section id="recruiter-hero" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-[#f8f9fc] pt-32 pb-20 sm:-mt-[76px] sm:pt-36 sm:pb-28")}>
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_50%_at_85%_10%,rgba(104,56,239,0.12),transparent_70%)]" />
-      <div className={cn(shell, "grid items-center gap-12 lg:grid-cols-[1fr_1.05fr] lg:gap-14")}>
-        <div className="max-w-xl">
-          <p className="inline-flex items-center gap-2 rounded-full border border-[#e2d9ff] bg-white px-3 py-1 text-[11px] font-semibold tracking-[0.16em] text-[#5126c7] uppercase">
-            <span aria-hidden className="size-1.5 rounded-full bg-[#6838ef]" />
-            {HERO.eyebrow}
-          </p>
-          <h1 className="mt-6 font-heading text-[40px] leading-[1.03] tracking-[-0.03em] text-strong text-balance sm:text-[56px]">
-            {before}
-            <span className="text-[#6838ef]">{HERO.highlight}</span>
-          </h1>
-          <p className="mt-6 text-[16px] leading-relaxed text-muted-foreground sm:text-lg">{HERO.supporting}</p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <RecruiterCta href={ctaHref} position="hero" />
-            <a href="#how-it-works" className="inline-flex h-12 items-center justify-center gap-2 rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
-              {HERO.secondary}
-              <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M8 3v10M4 9l4 4 4-4" />
-              </svg>
-            </a>
-          </div>
-          <p className="mt-5 text-sm text-strong">
-            <span className="font-heading text-lg">{RECRUITER_PRICE}</span>
-            <span className="text-muted-foreground">/month · {HERO.reassurance}</span>
-          </p>
-          <ModeNote className="mt-2" />
+    <section id="recruiter-hero" aria-labelledby="recruiter-hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-[#f8f9fc] pt-32 pb-20 sm:-mt-[76px] sm:pt-36 sm:pb-28")}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_45%_at_50%_0%,rgba(104,56,239,0.12),transparent_70%)]" />
+      <div className={cn(shell, "flex flex-col items-center text-center")}>
+        <p className="inline-flex items-center gap-2 rounded-full border border-[#e2d9ff] bg-white px-3 py-1 text-[11px] font-semibold tracking-[0.16em] text-[#5126c7] uppercase">
+          <span aria-hidden className="size-1.5 rounded-full bg-[#6838ef]" />
+          {HERO.eyebrow}
+        </p>
+        <h1 id="recruiter-hero-title" className="mt-6 max-w-3xl font-heading text-[40px] leading-[1.03] tracking-[-0.03em] text-strong text-balance sm:text-[56px]">
+          {before}
+          <span className="text-[#6838ef]">{HERO.highlight}</span>
+        </h1>
+
+        <div className="mt-10 w-full max-w-4xl">
+          <RecruiterVideo />
         </div>
-        <RecruiterDesk />
+
+        <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
+          <RecruiterCta href={bookHref} position="hero" label="Book a call" />
+          <a href="#how-it-works" className="inline-flex h-12 items-center justify-center gap-2 rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+            {HERO.secondary}
+            <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M8 3v10M4 9l4 4 4-4" />
+            </svg>
+          </a>
+        </div>
+        <p className="mt-6 max-w-2xl text-[16px] leading-relaxed text-muted-foreground sm:text-lg">{HERO.supporting}</p>
+        <p className="mt-4 text-sm text-strong">
+          <span className="font-heading text-lg">{RECRUITER_PRICE}</span>
+          <span className="text-muted-foreground">/month · {HERO.reassurance}</span>
+        </p>
+
+        <div className="mt-12 w-full max-w-3xl text-left">
+          <RecruiterDesk />
+        </div>
       </div>
     </section>
   );
@@ -344,6 +354,8 @@ export function RecruiterOfferPage() {
   const hosts = hostMap(process.env);
   // Each link points at the host that serves it (the access host serves only its own pages).
   const ctaHref = hrefFor(RECRUITER_CTA.path, hosts);
+  // The hero's button always books a call, whatever mode the other actions are in.
+  const bookHref = hrefFor(BOOK_CALL_PATH, hosts);
   const signInHref = hrefFor(`/login?next=${encodeURIComponent("/app/agents/recruiter")}`, hosts);
   const links = FOOTER.links.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
   return (
@@ -353,15 +365,7 @@ export function RecruiterOfferPage() {
       </a>
       <RecruiterNav ctaHref={ctaHref} signInHref={signInHref} />
       <main id="content">
-        <Hero ctaHref={ctaHref} />
-        <section id="watch" aria-labelledby="watch-title" className={cn(gutter, "scroll-mt-24 bg-[#f8f9fc] pb-16 sm:pb-24")}>
-          <div className="mx-auto max-w-4xl">
-            <h2 id="watch-title" className="sr-only">
-              Watch Recruiter work
-            </h2>
-            <RecruiterVideo />
-          </div>
-        </section>
+        <Hero bookHref={bookHref} />
         <Problem />
         <Workflow />
         <Included />
