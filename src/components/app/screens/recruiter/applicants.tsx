@@ -144,7 +144,7 @@ export function ApplicantsScreen() {
         {tabs}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {layoutToggle}
-          <div className="mb-4 grid grid-cols-[9rem_11rem_11rem] items-center gap-2">
+          <div className="mb-4 grid grid-cols-1 items-center gap-2 sm:grid-cols-[9rem_11rem_11rem]">
             <TextInput aria-label="Search applicants" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} className="h-9" />
             <Select density="compact" value={roleFilter} onValueChange={(next) => setRoleFilter(next ?? "")} options={roles.map((value) => ({ value, label: value }))} emptyLabel="Any role" placeholder="Any role" aria-label="Filter by role" />
             <Select density="compact" value={sourceFilter} onValueChange={(next) => setSourceFilter(next ?? "")} options={sources.map((value) => ({ value, label: SOURCE_WORDS[value] }))} emptyLabel="Any source" placeholder="Any source" aria-label="Filter by source" />
@@ -429,7 +429,7 @@ function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicatio
           ) : (
             <ol className="grid gap-2">
               {detail.conversation.map((row, index) => (
-                <li key={index} className={cn("max-w-[85%] rounded-2xl px-3 py-2 text-sm", row.direction === "out" ? "ml-auto bg-brand-500/10" : "bg-muted")}>
+                <li key={index} className={cn("min-w-0 max-w-[85%] rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere]", row.direction === "out" ? "ml-auto bg-brand-500/10" : "bg-muted")}>
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     {row.direction === "out" ? (row.channel === "sms" ? <MessageSquareText className="size-3.5" aria-hidden /> : <Mail className="size-3.5" aria-hidden />) : <Mail className="size-3.5" aria-hidden />}
                     {row.direction === "out" ? `${PURPOSE_WORDS[row.purpose] ?? "Message"} · ${STATUS_WORDS[row.status] ?? row.status}` : `${MESSAGE_KIND[row.classification] ?? "Email"}`} · {whenLabel(row.at, now, timezone)}

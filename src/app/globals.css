@@ -366,6 +366,21 @@
     @apply border-border outline-ring/50;
   }
 
+  /*
+   * A one-column grid has an implicit "auto" column, which grows to the widest thing inside it (a
+   * row of steps, a long line) and pushes everything past the edge of its card. Every grid that doesn't
+   * name its own columns gets a column that can shrink instead. Any grid-cols utility overrides this
+   * (it sits in the base layer, with no specificity), and side-by-side auto-flow grids are left alone.
+   */
+  :where(.grid:not([class*="grid-flow-col"]):not([class*="grid-flow-dense"])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Text people and emails wrote (long links, tracking URLs, unbroken strings) wraps instead of pushing past its card. */
+  :where(.whitespace-pre-line, .whitespace-pre-wrap) {
+    overflow-wrap: anywhere;
+  }
+
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
