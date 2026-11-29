@@ -128,3 +128,55 @@ export const COOKIES: DocumentText = {
     },
   ],
 };
+
+const ATTRIBUTION_ROW = [
+  "Campaign attribution",
+  FACTS.product,
+  "Analytics or Advertising",
+  "selestial_attr, kept for 90 days, on selestial.io and its subdomains",
+  "Remembers which campaign link brought you here (its utm_ and placement values), so we know which ads lead to customers. The ad click id (fbclid) is kept only if you allow Advertising.",
+];
+
+/**
+ * Version of November 29, 2026 (the Owner's approval of that date): lists the campaign attribution cookie and
+ * says what is sent to Meta from Selestial's servers when Advertising is allowed (docs/marketing/meta-conversions.md).
+ * Every other word is the 2026-11-16 text, which stays published as it was.
+ */
+export const COOKIES_2026_11_29: DocumentText = {
+  ...COOKIES,
+  versionId: "cookies-2026-11-29",
+  sections: COOKIES.sections.flatMap((section) => {
+    if (section.id === "cookie-list") {
+      const updated = {
+        ...section,
+        blocks: section.blocks.map((block) => ("table" in block && block.table ? { ...block, table: { ...block.table, rows: [...block.table.rows, ATTRIBUTION_ROW] } } : block)),
+      };
+      return [
+        updated,
+        {
+          id: "server-events",
+          heading: "Measurement from our servers",
+          blocks: [
+            {
+              p: `If you allow Advertising and then create a ${FACTS.product} account, open a checkout or pay for your first plan, we also tell Meta about it from our servers, so we can see which ads lead to customers.`,
+            },
+            {
+              list: [
+                "What happened: an account was created, a checkout was opened, or a first payment was made, with its amount and currency.",
+                "Your email address, hashed so it can't be read, and an id for your company, hashed the same way.",
+                "Meta's own cookies from your browser (_fbp, _fbc) and your browser type.",
+              ],
+            },
+            {
+              p: "We never send names, messages, applicant, cleaner or customer information, documents, or anything from inside your workspace. If you don't allow Advertising, or your browser sends a Global Privacy Control signal, nothing is sent from our servers either.",
+            },
+          ],
+        },
+      ];
+    }
+    if (section.id === "where-tools-never-run") {
+      return [{ ...section, blocks: [...section.blocks, { p: "Our own campaign cookie keeps only the campaign values listed above and the path of the page you arrived on. It never keeps a code, an email address or anything else from the rest of the address." }] }];
+    }
+    return [section];
+  }),
+};

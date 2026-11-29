@@ -222,13 +222,9 @@ Variables on `stoic-gazelle-731`. It is never typed into chat, code, docs or log
 
 ## Before switching on (owner)
 
-1. **Cookies and Tracking page.** Publish a new version (Staff › Trust) that adds this row:
-   "Campaign attribution · Selestial · Analytics or Advertising · `selestial_attr`, kept for 90 days ·
-   Remembers which campaign brought you here so we know which ads lead to customers; the ad click id is kept
-   only if you allow advertising."
-   Also add one line: "When you allow advertising and then sign up or subscribe, we also tell Meta about that
-   from our servers, using a hashed email address and Meta's own cookies."
-   The privacy notice may need the same sentence (counsel).
+1. **Cookies and Tracking page.** Done: version `cookies-2026-11-29` (owner-approved November 29, 2026) lists
+   `selestial_attr` and adds a "Measurement from our servers" section. The Privacy Notice may need the same
+   sentence about server-side sharing with Meta (counsel).
 2. **Meta Events Manager**, on the dataset:
    - turn **off** Automatic advanced matching;
    - turn **off** automatic event setup (Event Setup Tool) and any "track button clicks" or "track URL" events;
