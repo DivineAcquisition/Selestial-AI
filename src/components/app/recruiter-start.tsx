@@ -154,7 +154,7 @@ function Ready({ state }: { state: State }) {
     );
   return (
     <div>
-      <Link href="/app/agents/recruiter/hiring-setup" className={cta} onClick={() => trackDemo("recruiter_onboarding_started")}>
+      <Link href="/app/agents/recruiter/setup" className={cta} onClick={() => trackDemo("recruiter_onboarding_started")}>
         {progress?.kind === "started" ? "Continue setup" : "Set up my Recruiter"}
       </Link>
     </div>

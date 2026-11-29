@@ -44,7 +44,7 @@ export default async function DemoConfirmedPage({ searchParams }: { searchParams
         rebook: hrefFor(BOOK_CALL_PATH, hosts),
         privacy: hrefFor("/privacy", hosts),
         terms: hrefFor("/terms", hosts),
-        recruiterSetup: hrefFor("/app/agents/recruiter/hiring-setup", hosts),
+        recruiterSetup: hrefFor("/app/agents/recruiter/setup", hosts),
         recruiterHome: hrefFor("/app/agents/recruiter", hosts),
         recruiterApplicants: hrefFor("/app/agents/recruiter/applicants", hosts),
         recruiterForms: hrefFor("/app/agents/recruiter/forms", hosts),
