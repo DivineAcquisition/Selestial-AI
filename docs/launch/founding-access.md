@@ -95,7 +95,8 @@ onboarding are measured server-side (`founding:funnel`, event log), because the 
 `src/lib/hosts.ts` has a `founding` role read from `FOUNDING_ORIGIN` (`https://access.selestial.io`). That host
 serves the founding page and nothing else: `/` shows `/founding` (indexable), `/founding` redirects to `/`, and
 `/founding/*` assets, `/api/founding/status` and the shared files (robots, icons, `/.well-known`, `/__clerk`) are
-served. Every other path is a plain 404; nothing is forwarded to another host. The page's own links (sign in,
+served. Every other path is a plain 404, including `/recruiter` and the sign-in returns (`/oauth/*`); nothing
+is forwarded to another host. The standalone Recruiter offer lives on the public site (`www.selestial.io/recruiter`). The page's own links (sign in,
 sign up with the claim in `next`, legal pages, book a call) are written as absolute links to `APP_ORIGIN` and
 `NEXT_PUBLIC_SITE_ORIGIN` (`hrefFor`), and a saved claim redirects straight to `APP_ORIGIN/signup?next=...`.
 

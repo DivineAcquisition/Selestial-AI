@@ -59,7 +59,7 @@ function Hero() {
             <span aria-hidden className="size-1.5 rounded-full bg-[#6838ef]" />
             {HERO.eyebrow}
           </p>
-          <h1 className="mt-6 font-heading text-[40px] leading-[1.02] tracking-[-0.03em] text-strong text-balance sm:text-[58px]">
+          <h1 className="mt-6 font-heading font-semibold text-[40px] leading-[1.02] tracking-[-0.03em] text-strong text-balance sm:text-[58px]">
             {HERO.headline.replace(HIGHLIGHT, "")}
             <span className="bg-gradient-to-r from-[#8e6df6] via-[#6838ef] to-[#3f1d9e] bg-clip-text text-transparent">{HIGHLIGHT}</span>
           </h1>
