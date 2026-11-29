@@ -1,10 +1,10 @@
 {
   "tutorial": "setup-agents",
-  "version": 2,
+  "version": 3,
   "title": "Put your agents to work",
   "voice": "default",
   "mark": false,
-  "sampleData": "Juniper Cleaning Co. after tutorial 1 (seed.mjs company). Activation is started for real in the demo backend; it uses no AI credits and sends nothing. The result shown is the role draft Recruiter actually produced.",
+  "sampleData": "Juniper Cleaning Co. after tutorial 1 (seed.mjs company). Activation is started for real in the demo backend; it uses no AI credits and sends nothing. The result shown is the role draft Recruiter actually produced. From version 3: the company is built through the new setup (outcome Find and onboard cleaners, then Build my workspace), so Home shows the agents' first work.",
   "scenes": [
     {
       "id": "title",
@@ -70,35 +70,61 @@
     },
     {
       "id": "start",
-      "narration": "On Home, choose Review and start, and pick what to focus on first. Here, hiring. Each task says what you'll get, what it's allowed to do, and what it reads.",
+      "narration": "Your agents start when you choose Build my workspace, at the end of setup. They work in the background, within the permissions you set, and their work shows on Home.",
       "capture": {
         "kind": "playwright",
         "start": "/app",
         "actions": [
           {
+            "do": "scroll",
+            "target": "#agents-working"
+          },
+          {
+            "do": "scroll",
+            "y": -40
+          },
+          {
             "do": "highlight",
-            "target": "text=Start my first agent tasks",
-            "ms": 1400
+            "target": "#agents-working-title",
+            "note": "Started by Build my workspace",
+            "ms": 2600
+          },
+          {
+            "do": "highlight",
+            "target": "#agents-working article >> nth=0",
+            "note": "Grouped by agent",
+            "ms": 2400
+          },
+          {
+            "do": "pause",
+            "ms": 600
+          }
+        ]
+      },
+      "minSeconds": 9
+    },
+    {
+      "id": "run",
+      "narration": "Each task shows where it stands, and when it's waiting, exactly what for. Details shows what it read, what it did, and what it cost.",
+      "capture": {
+        "kind": "playwright",
+        "start": "/app",
+        "actions": [
+          {
+            "do": "scroll",
+            "target": "#agents-working"
+          },
+          {
+            "do": "highlight",
+            "target": "text=Ready for review >> visible=true >> nth=0",
+            "note": "Where it stands",
+            "ms": 2200
           },
           {
             "do": "click",
             "target": {
               "role": "button",
-              "name": "/Review and start/"
-            }
-          },
-          {
-            "do": "waitFor",
-            "target": {
-              "role": "dialog"
-            },
-            "cut": true
-          },
-          {
-            "do": "click",
-            "target": {
-              "role": "radio",
-              "name": "/Hire cleaners/"
+              "name": "Details: inputs, actions, outputs and cost"
             }
           },
           {
@@ -106,80 +132,12 @@
             "ms": 900
           },
           {
-            "do": "scroll",
-            "target": "[role=dialog] >> text=Draft your hiring role and application"
-          },
-          {
-            "do": "highlight",
-            "target": "[role=dialog] >> text=You'll get >> nth=0 >> xpath=../..",
-            "note": "What it makes, may do and reads",
-            "ms": 2800
-          }
-        ]
-      },
-      "minSeconds": 10
-    },
-    {
-      "id": "run",
-      "narration": "Choose Start my agents. They work in the background, within the permissions you set. Each task shows where it is, and when it's waiting, exactly what for.",
-      "capture": {
-        "kind": "playwright",
-        "start": "/app",
-        "actions": [
-          {
-            "do": "click",
-            "target": {
-              "role": "button",
-              "name": "/Review and start/"
-            }
-          },
-          {
-            "do": "waitFor",
-            "target": {
-              "role": "dialog"
-            },
-            "cut": true
-          },
-          {
-            "do": "click",
-            "target": {
-              "role": "radio",
-              "name": "/Hire cleaners/"
-            }
-          },
-          {
-            "do": "highlight",
-            "target": {
-              "role": "button",
-              "name": "Start my agents"
-            },
-            "ms": 1000
-          },
-          {
-            "do": "click",
-            "target": {
-              "role": "button",
-              "name": "Start my agents"
-            }
-          },
-          {
-            "do": "waitFor",
-            "target": "text=Ready for review >> visible=true",
-            "timeout": 60000
-          },
-          {
             "do": "pause",
-            "ms": 800
-          },
-          {
-            "do": "highlight",
-            "target": "text=Waiting for connection >> visible=true >> nth=0",
-            "note": "Says what it's waiting for",
-            "ms": 2400
+            "ms": 2200
           }
         ]
       },
-      "minSeconds": 10
+      "minSeconds": 8
     },
     {
       "id": "result",

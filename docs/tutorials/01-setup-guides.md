@@ -10,9 +10,22 @@ confirmed by the Owner) and verified in the app. They stay drafts: their files g
 each one at /staff/tutorials after review (see Still needed). This branch's own recordings of guides 1 and 2 were
 dropped in favour of main's. How to reproduce everything: `tutorials/SETUP-SERIES.md`.
 
-Before publishing guide 6, re-check it against main's reworked onboarding (commit 2132759: choose an outcome, then one
-"Build my workspace" action). It was recorded with Home's "Review and start" and "Start my agents", which still
-exist in `activation/home.tsx`, but a company that finished the new setup may reach its agents another way.
+**Guide 6 re-checked against the new onboarding (November 29).** A fresh owner was taken through the new setup
+in the local demo (outcome Find and onboard cleaners, essentials, context, Build my workspace) and then to Home.
+- No longer true: a new owner never sees Home's "Start my first agent tasks" / "Review and start" / "Start my
+  agents". That card is hidden while setup is unfinished, and Build my workspace starts the agents' first work.
+  The card only comes back for an Owner with no batch, or as "Start another round" two weeks after one settles.
+  "Waiting for connection" no longer appears either: Build leaves out tasks that could only start blocked.
+- Still true: Agent permissions (Review first, Ask me first, Act and notify me, Act automatically, Blocked:),
+  Recruiter's draft role on Home (Left pay unset, Ready for review), the hiring setup page (Draft, not
+  published; Pay not approved yet), Approvals and the bell.
+- Changed: the written steps and transcript (contentVersion 2), and the storyboard's start and run scenes
+  (version 3): agents start with Build my workspace; Home groups their work by agent, and Details shows what
+  each task read, did and cost. All five app scenes were captured against the new flow without a failure.
+- Not done: the two changed lines (about 300 characters) need narrating once the voice has characters again,
+  then the guide is assembled as version 3. Until then its video does not exist; it stays a draft. The seed
+  script's `company` step still uses the old setup; the demo company for version 3 was built through the setup
+  screens instead.
 
 ## What was there before
 
