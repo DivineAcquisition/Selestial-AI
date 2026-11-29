@@ -34,6 +34,7 @@ import { salesSettingsValidator } from "./lib/sales/agentSchema";
 import { salesTables } from "./lib/sales/schema";
 import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
+import { acquisitionTables } from "./lib/acquisition/schema";
 import { configureTables } from "./lib/configure/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
@@ -240,6 +241,8 @@ export default defineSchema({
   ...caseTables,
   ...trustTables,
   ...platformTables,
+  // ── Selestial's own acquisition records and Meta delivery (convex/lib/acquisition/schema.ts) ─────────
+  ...acquisitionTables,
 
   // ── Public site ────────────────────────────────────────────────────────────────────────────────
   earlyAccessRequests: defineTable({

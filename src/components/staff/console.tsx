@@ -92,6 +92,7 @@ const NAV = [
   { href: "/staff/sms", label: "Texting operations" },
   { href: "/staff/messaging", label: "Messaging money" },
   { href: "/staff/unpaid", label: "Unpaid plans" },
+  { href: "/staff/tracking", label: "Tracking" },
   { href: "/staff/agent-requests", label: "Agent requests" },
   { href: "/staff/people", label: "Staff" },
   { href: "/staff/ai", label: "AI models" },

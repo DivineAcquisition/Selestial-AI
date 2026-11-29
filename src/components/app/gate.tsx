@@ -34,6 +34,7 @@ import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { convexUrl } from "@/lib/app/config";
+import { journeyArgs } from "@/lib/attribution/browser";
 import { tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 import { LANDING_PATH, SETUP_PAGES } from "@/lib/app/navigation";
 import { detectedTimeZone } from "@/lib/app/timezones";
@@ -165,7 +166,7 @@ function Onboarding() {
           if (busy) return;
           note("Creating your company");
           void run(async () => {
-            await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id });
+            await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id, journey: journeyArgs() });
             note("Company created");
           });
         }}

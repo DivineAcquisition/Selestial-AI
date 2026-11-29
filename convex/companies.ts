@@ -1,5 +1,8 @@
 import { v } from "convex/values";
 
+import { recordRegistration } from "./acquisition";
+import { journeyArg } from "./lib/acquisition/journey";
+
 import { internal } from "./_generated/api";
 
 import { companyQuery, ownerMutation, signedInMutation, signedInQuery } from "./lib/builders";
@@ -36,7 +39,7 @@ function setupKey(value: string | undefined): string | undefined {
  * connection) gets the company they already made and nothing new is created.
  */
 export const create = signedInMutation({
-  args: { name: v.string(), timezone: v.string(), setupKey: v.optional(v.string()), acceptTerms: v.optional(v.string()) },
+  args: { name: v.string(), timezone: v.string(), setupKey: v.optional(v.string()), acceptTerms: v.optional(v.string()), /** Campaign attribution and the advertising choice from the browser (src/lib/attribution/browser.ts). */ journey: v.optional(journeyArg) },
   handler: async (ctx, args) => {
     const key = setupKey(args.setupKey);
     if (key !== undefined) {
@@ -61,6 +64,8 @@ export const create = signedInMutation({
     });
     const memberId = await ctx.db.insert("members", { companyId, userId: ctx.userId, userIssuer: ctx.issuer, email: ctx.email, name: ctx.name, role: "owner", status: "active", createdAt: now });
     await recordEvent(ctx, { companyId, type: "company.created", actor: { kind: "member", memberId }, subject: { table: "companies", id: companyId } });
+    // Selestial's own acquisition record, and CompleteRegistration for a person's first company (convex/acquisition.ts).
+    await recordRegistration(ctx, { companyId, memberId, userId: ctx.userId, journey: args.journey, now });
     // In the same transaction as the company, so a company never exists without the acceptance it was made with.
     if (args.acceptTerms !== undefined) await acceptTerms(ctx, { companyId, documentId: args.acceptTerms, memberId, userId: ctx.userId });
     // A new company starts in setup. Companies made before setup existed have no row and are never sent through it.
