@@ -20,7 +20,7 @@ import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
 import { recordEvent, type Actor } from "../events";
 import { openTask, liveTaskByKey, setTaskState } from "../taskState";
-import { channelsFor, queueCleanerMessage } from "./outbox";
+import { preferredContactChannel, queueCleanerMessage } from "./outbox";
 import { issuePortalLink } from "./portal";
 import { cleanerReadiness } from "./records";
 import { journeyOf } from "./guided";
@@ -188,13 +188,13 @@ async function recentRoutine(ctx: MutationCtx, followUp: Doc<"followUps">, since
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** Sends the reminder: a link scoped to the topic, and one message on the first channel that can reach them. */
-async function send(ctx: MutationCtx, company: Doc<"companies">, cleaner: Doc<"cleaners">, followUp: Doc<"followUps">, need: NonNullable<Need>, now: number): Promise<void> {
+async function send(ctx: MutationCtx, company: Doc<"companies">, cleaner: Doc<"cleaners">, followUp: Doc<"followUps">, need: NonNullable<Need>, now: number): Promise<{ ok: boolean; detail: string }> {
   const settings = cleanersSettings(company);
-  const channel = channelsFor(cleaner, settings.followUpChannels)[0];
+  const channel = await preferredContactChannel(ctx, cleaner, settings.followUpChannels);
   if (!channel) {
     await finish(ctx, followUp, "not_sent", "There is no phone number or email on file to reach them.");
     await note(ctx, followUp, "could not send a reminder: there is no way to reach them on file");
-    return;
+    return { ok: false, detail: "There is no phone number or email on file to reach them." };
   }
   const actor: Actor = { kind: "agent", agent: followUp.agent };
   const link = await issuePortalLink(ctx, { companyId: company._id, holder: { cleanerId: cleaner._id }, purpose: LINK_PURPOSE[followUp.topic], expiresAt: now + 7 * DAY, followUpId: followUp._id, issuedBy: { kind: "agent", agent: followUp.agent }, actor });
@@ -224,10 +224,11 @@ async function send(ctx: MutationCtx, company: Doc<"companies">, cleaner: Doc<"c
   if (message.status === "not_sent") {
     await finish(ctx, followUp, "not_sent", message.problem ?? "It could not be sent.");
     await note(ctx, followUp, `could not send a reminder: ${message.problem ?? "it could not be sent"}`);
-    return;
+    return { ok: false, detail: message.problem ?? "The reminder could not be sent." };
   }
   await ctx.db.patch(followUp._id, { status: "sent", attempt, lastSentAt: now, messageId: message._id, linkId: link?._id, channel, dueAt: now + settings.reminderEveryHours * HOUR, summary: need.summary, updatedAt: now });
   await note(ctx, followUp, `${message.status === "held" ? "prepared" : "sent"} reminder ${attempt} by ${channel === "sms" ? "text" : "email"}: ${need.summary}`);
+  return { ok: true, detail: message.status === "held" ? "Prepared. Waiting for sending hours." : "Queued for sending." };
 }
 
 /** Hands a follow-up that ran out of reminders to a person. Nothing about the cleaner changes. */
@@ -319,7 +320,7 @@ export async function runFollowUp(ctx: MutationCtx, followUpId: Id<"followUps">,
           action: TOPIC_ACTION[followUp.topic],
           summary: `Send ${cleaner.name} ${ASKS[followUp.topic].approval}`,
           reason: need.summary,
-          authorizes: `One ${channelsFor(cleaner, settings.followUpChannels)[0] === "email" ? "email" : "text"} to ${cleaner.name} with a link to do it. It is checked again before it goes.`,
+          authorizes: `One ${(await preferredContactChannel(ctx, cleaner, settings.followUpChannels)) === "email" ? "email" : "text"} to ${cleaner.name} with a link to do it. It is checked again before it goes.`,
           ifWaiting: "Nothing is sent. The reminder stays prepared until you decide or it expires.",
           decideBy: now + 2 * DAY,
           proposal: { kind: "send_cleaner_follow_up", followUpId: followUp._id },
@@ -331,13 +332,13 @@ export async function runFollowUp(ctx: MutationCtx, followUpId: Id<"followUps">,
       return { ok: true, detail: "Waiting for a person to approve." };
     }
   }
-  await send(ctx, company, cleaner, followUp, need, now);
-  if (!options.approved) {
+  const sent = await send(ctx, company, cleaner, followUp, need, now);
+  if (sent.ok && !options.approved) {
     const authority = await authorityFor(ctx, company._id, TOPIC_ACTION[followUp.topic]);
     const action = TOPIC_ACTION[followUp.topic];
     if (authority.kind === "level") await reportAction(ctx, { companyId: company._id, agent: action.startsWith("recruiter.") ? "recruiter" : "dispatch", action, level: authority.level, subject: { table: "cleaners", id: cleaner._id }, ref: `${followUp._id}:${followUp.attempt ?? 0}`, stage: "queued", kind: followUp.topic, data: { cleanerId: cleaner._id } });
   }
-  return { ok: true, detail: "Sent." };
+  return sent;
 }
 
 /** A person decided the proposal in Approvals. Approving runs every check again before anything goes. */

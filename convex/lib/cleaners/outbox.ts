@@ -19,6 +19,8 @@ import { isEmail } from "../text";
 import { followUpBlocker } from "./followUps";
 import { portalLinkState, portalTokenFor } from "./portal";
 import { startingState } from "../messaging/planning";
+import { authorityFor } from "../authority";
+import { currentPermission } from "../compliance/permissions";
 
 export type CleanerPurpose = "portal_invitation" | "onboarding_reminder" | "availability_check" | "idle_check_in" | "verification_code";
 
@@ -50,6 +52,19 @@ async function byKey(ctx: MutationCtx, companyId: Id<"companies">, dedupeKey: st
 /** The channels this person can be reached on, in the company's order of preference. */
 export function channelsFor(cleaner: Pick<Doc<"cleaners">, "phone" | "email">, preference: ("sms" | "email")[]): ("sms" | "email")[] {
   return preference.filter((channel) => (channel === "sms" ? sendablePhone(cleaner.phone) !== null : Boolean(cleaner.email && isEmail(cleaner.email))));
+}
+
+/** Prefer a configured channel with work-message consent. Do not switch channels after a suppression or
+ * provider refusal; the sending policy checks the selected channel again. With no consent, keep the
+ * first usable channel so its policy refusal is visible instead of claiming that a message was sent.
+ */
+export async function preferredContactChannel(ctx: QueryCtx | MutationCtx, cleaner: Doc<"cleaners">, preference: ("sms" | "email")[]): Promise<"sms" | "email" | undefined> {
+  const channels = channelsFor(cleaner, preference);
+  for (const channel of channels) {
+    const consent = await currentPermission(ctx, cleaner.companyId, { kind: "cleaner", id: cleaner._id }, channel, "operational");
+    if (consent?.status === "granted" && consent.source !== "import") return channel;
+  }
+  return channels[0];
 }
 
 /**
@@ -124,6 +139,10 @@ export async function queueCleanerMessage(ctx: MutationCtx, planned: PlannedClea
  * follow-up still needed. Returns the words for why not, or the body with its link in place.
  */
 export async function cleanerMessageAtSend(ctx: MutationCtx, message: Doc<"messages">, siteLink: (token: string) => string): Promise<{ ok: true; body: string } | { ok: false; problem: string }> {
+  if (message.purpose === "portal_invitation" && message.agent === "recruiter") {
+    const authority = await authorityFor(ctx, message.companyId, "recruiter.onboarding_reminder");
+    if (authority.kind !== "level" || (authority.level !== "execute" && authority.level !== "execute_and_report")) return { ok: false, problem: "Recruiter's permission to send onboarding links changed. A person can send the link from Recruiter." };
+  }
   let body = message.body;
   if (message.portalLinkId) {
     const link = await ctx.db.get(message.portalLinkId);
@@ -134,6 +153,7 @@ export async function cleanerMessageAtSend(ctx: MutationCtx, message: Doc<"messa
   if (message.cleanerId) {
     const cleaner = await ctx.db.get(message.cleanerId);
     if (!cleaner || cleaner.status === "ended") return { ok: false, problem: "The engagement ended before the message went out." };
+    if (message.purpose === "portal_invitation" && message.agent === "recruiter" && (cleaner.rehireRestriction || cleaner.status === "paused" || cleaner.status === "suspended")) return { ok: false, problem: "This worker's engagement needs a person's review before onboarding messages continue." };
   }
   if (message.followUpId) {
     const blocker = await followUpBlocker(ctx, message.followUpId);

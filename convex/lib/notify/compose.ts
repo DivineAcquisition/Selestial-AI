@@ -427,9 +427,9 @@ async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: str
   return alertEmail({
     ...c,
     eyebrow: "Team",
-    subject: `${cleaner.name}'s onboarding is complete`,
-    heading: `${cleaner.name}'s onboarding is complete`,
-    body: `Required onboarding items have been reviewed. Dispatch can now consider ${cleaner.name} for visits that match their availability, skills, and service area.`,
+    subject: `${cleaner.name} is approved as ready for work`,
+    heading: `${cleaner.name} is approved as ready for work`,
+    body: `The Owner approved readiness for work. Dispatch can now consider ${cleaner.name} for visits that match their availability, skills, and service area. Payment and optional onboarding steps keep their own status on the record.`,
     tone: "info",
     note: "Being ready doesn't guarantee work: Dispatch still checks each visit.",
     button: { label: "Open their record", path: `/app/cleaners/${encodeURIComponent(cleaner._id)}` },
