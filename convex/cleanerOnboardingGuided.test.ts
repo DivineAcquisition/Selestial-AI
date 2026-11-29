@@ -7,11 +7,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, readyMessaging, refusal, start, withLinkSecret, type T } from "../tests/harness";
+import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, refusal, start, withLinkSecret, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockOutbox } from "./lib/messaging/provider";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
+import { ANSWERS, indeedApplication, MONDAY_10AM, setup as hiringSetup, submitted, tokenFor } from "../tests/recruiterHarness";
 
 const DAY = 24 * 60 * 60 * 1000;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -26,6 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env.TAX_ID_KEY;
   delete process.env.MESSAGING_PROVIDER;
+  delete process.env.EMAIL_PROVIDER;
   vi.useRealTimers();
 });
 
@@ -36,6 +38,26 @@ async function setup(phone = "+15125550101") {
   return { t, as, companyId, cleanerId };
 }
 type S = Awaited<ReturnType<typeof setup>>;
+
+/** Same worker as the portal scenarios, but created by a real approved offer rather than workforce.add. */
+async function recruitedSetup() {
+  vi.setSystemTime(MONDAY_10AM);
+  process.env.EMAIL_PROVIDER = "mock";
+  const hiring = await hiringSetup();
+  // The standalone Recruiter plan must cover the entire journey, including the shared cleaner record.
+  await hiring.t.run((ctx) => ctx.db.patch(hiring.companyId, { plan: "recruiter" }));
+  const { applicationId } = await submitted(hiring, { ...ANSWERS, fullName: "Rosa Diaz", email: "rosa@example.com", phone: "15125550101" }, indeedApplication({ text: "Rosa Diaz applied to House Cleaner.\nEmail: rosa@example.com\nPhone: (512) 555-0101\nApplication ID: GUIDED-1" }));
+  await hiring.as.mutation(api.hiringNeeds.setCompensation, { companyId: hiring.companyId, needId: hiring.needId, pay: { kind: "share", shareBps: 4500 } });
+  await hiring.as.mutation(api.applications.decide, { companyId: hiring.companyId, applicationId, decision: "offer" });
+  const offerId = await hiring.as.mutation(api.hiringOffers.draft, { companyId: hiring.companyId, applicationId, startConditions: "After onboarding is complete.", expectations: "Two weekdays and busy Saturdays." });
+  await hiring.as.mutation(api.hiringOffers.requestSend, { companyId: hiring.companyId, offerId });
+  await hiring.approveAll();
+  const accepted = await hiring.t.mutation(api.applicantPages.acceptOffer, { token: tokenFor("rosa@example.com", "hiring-offer") });
+  expect(accepted.onboardingUrl).toBeTruthy();
+  const [handoff] = await hiring.as.query(api.onboarding.queue, { companyId: hiring.companyId });
+  const link = (await hiring.t.run((ctx) => ctx.db.query("portalLinks").collect())).find((row) => row.cleanerId === handoff.cleanerId)!;
+  return { ...hiring, cleanerId: handoff.cleanerId, applicationId, handoffId: handoff.handoffId, token: tokenOf(accepted.onboardingUrl!), linkId: link._id };
+}
 
 async function portalFor(s: S) {
   const { linkId } = (await s.as.mutation(api.portalAccess.invite, { companyId: s.companyId, cleanerId: s.cleanerId })) as { linkId: Id<"portalLinks"> };
@@ -68,12 +90,11 @@ const view = (s: S, token: string) => s.t.query(api.cleanerOnboarding.view, { to
 const stepStates = async (s: S, token: string) => Object.fromEntries((await view(s, token))!.journey.steps.map((step) => [step.id, step.state]));
 
 describe("the guided cleaner onboarding", () => {
-  it("takes an invited cleaner through every step without uploading a file, and the office and Dispatch agree", async () => {
+  it("takes an applicant through an approved offer and every onboarding step to owner-approved readiness", async () => {
     await withLinkSecret(async () => {
       vi.useFakeTimers();
-      const s = await setup();
-      await readyMessaging(s.t, s.companyId);
-      const { token, linkId } = await portalFor(s);
+      const s = await recruitedSetup();
+      const { token, linkId } = s;
 
       // The invitation opens one guided sequence: numbered steps, no upload, no tax-form step.
       let v = (await view(s, token))!;
@@ -196,7 +217,9 @@ describe("the guided cleaner onboarding", () => {
       office = await s.as.query(api.onboardingSetup.forCleaner, { companyId: s.companyId, cleanerId: s.cleanerId, asOf: Date.now() });
       expect(office.journey.steps.map((step) => [step.id, step.state])).toEqual(v.journey.steps.map((step) => [step.id, step.state]));
       expect(office.supplies?.missing).toEqual(["Vacuum with attachments", "Floor scrubber or buffer"]);
-      await s.as.mutation(api.cleanerProfile.setEngagementStatus, { companyId: s.companyId, cleanerId: s.cleanerId, status: "ready" });
+      expect(await refusal(s.as.mutation(api.cleanerProfile.setEngagementStatus, { companyId: s.companyId, cleanerId: s.cleanerId, status: "ready" }))).toContain("Approve readiness there");
+      await s.as.mutation(api.onboarding.approve, { companyId: s.companyId, handoffId: s.handoffId });
+      expect(await s.detail(s.applicationId)).toMatchObject({ stage: "closed", closure: { reason: "hired" } });
       expect((await view(s, token))!.journey.state).toBe("ready");
       profile = await s.as.query(api.cleanerProfile.profile, { companyId: s.companyId, cleanerId: s.cleanerId, asOf: Date.now() });
       expect(profile.readiness).toMatchObject({ state: "ready", eligible: true, payoutReady: true });
@@ -210,7 +233,7 @@ describe("the guided cleaner onboarding", () => {
       const doc = (await s.t.run((ctx) => ctx.db.query("taxDocuments").first()))!;
       expect(doc.tinSealed).not.toContain("6789");
     });
-  });
+  }, 20_000);
 
   it("keeps progress across reopening, and a republished guide is asked again only when the Owner decides", async () => {
     await withLinkSecret(async () => {

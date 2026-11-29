@@ -7,7 +7,7 @@ import { v } from "convex/values";
 
 import { owned } from "./lib/access";
 import { managerMutation, managerQuery } from "./lib/builders";
-import { channelsFor, cleanerMessages, queueCleanerMessage } from "./lib/cleaners/outbox";
+import { channelsFor, cleanerMessages, preferredContactChannel, queueCleanerMessage } from "./lib/cleaners/outbox";
 import { cleanerLinks, issuePortalLink, portalLinksConfigured, portalLinkState, portalTokenFor, portalUrl, revokePortalLink, subcontractorLinks } from "./lib/cleaners/portal";
 import { cleanersSettings, DAY } from "./lib/cleaners/settings";
 import { MESSAGE_STATE_WORDS, PURPOSE_WORDS } from "./lib/cleaners/words";
@@ -77,7 +77,7 @@ export const invite = managerMutation({
     }
     for (const link of live) await revokePortalLink(ctx, link, "A new invitation replaced it.", byMember(ctx));
     const settings = cleanersSettings(ctx.company);
-    const channel = args.channel ?? channelsFor(cleaner, settings.followUpChannels)[0];
+    const channel = args.channel ?? await preferredContactChannel(ctx, cleaner, settings.followUpChannels);
     if (!channel) throw userError("There is no mobile number or email on file. Add one, or copy the link after inviting.");
     const link = await issuePortalLink(ctx, { companyId: ctx.companyId, holder: { cleanerId: cleaner._id }, purpose: "portal", expiresAt: now + settings.portalLinkDays * DAY, issuedBy: { kind: "member", memberId: ctx.member._id }, actor: byMember(ctx) });
     const first = cleaner.name.trim().split(/\s+/)[0];

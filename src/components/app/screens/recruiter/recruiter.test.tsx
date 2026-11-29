@@ -185,6 +185,11 @@ function fill() {
     rows: [{ applicationId: "a5", applicant: "Ava Chen", role: "House Cleaner", stage: "offer_sent", approvedTerms: { engagement: "contractor", pay: "$22.00 an hour", approvedAt: T }, offers: [{ offerId: "o1", status: "sent", pay: "$22.00 an hour", terms: { role: "House Cleaner", engagement: "contractor", pay: { kind: "hourly", hourlyCents: 2200 }, startConditions: "After one shadow shift", expectations: "Three days a week" }, approvalId: null, sentAt: T, expiresAt: T + 5 * DAY, respondedAt: null, agreement: { status: "not_started" } }], handoff: null, nextAction: { by: "applicant", what: "Answer the offer" } }],
     signing: null,
   };
+  data["portalAccess:access"] = {
+    configured: true, channels: ["email"],
+    links: [{ linkId: "pl1", purpose: "portal", label: "Portal", state: "active", issuedAt: T, expiresAt: T + 30 * DAY, revokeReason: null, lastActionAt: null, by: "Recruiter" }],
+    messages: [{ messageId: "pm1", what: "Portal invitation", channel: "email", status: "not_sent", words: "Not sent", problem: "Email permission is needed.", at: T }],
+  };
   data["onboarding:queue"] = [
     { handoffId: "h1", applicationId: "a6", applicant: "Noah Kim", role: "House Cleaner", approvedTerms: { payWords: "$22.00 an hour", role: "House Cleaner", engagement: "contractor", pay: { kind: "hourly", hourlyCents: 2200 }, startConditions: "", expectations: "" }, information: [], requirements: [{ key: "agreement", label: "Agreement signed", status: "done" }, { key: "background", label: "Background check recorded", status: "outstanding" }, { key: "availability", label: "Availability confirmed", status: "done" }], responsible: "Owner A", nextAction: "Record the background check", dueAt: T + 3 * DAY, status: "open", cleanerId: "cl1", workerStatus: "onboarding", dispatchReady: false,
       readiness: {
@@ -280,6 +285,7 @@ describe("Recruiter's screens", () => {
     keep("onboarding-readiness", onboarding);
     for (const text of ["Noah Kim", "Not ready yet", "Background check recorded", "Received", "Approved", "Confirmed by Owner A", "On their record", "Add it on their record in Cleaners", "Still needed before work: Background check recorded (received), Service areas (missing)."]) expect(onboarding, text).toContain(text);
     expect(onboarding).not.toContain("Approve readiness</button>");
+    for (const text of ["Portal and messages", "Send a new link", "Copy link", "Email permission is needed."]) expect(onboarding).toContain(text);
     for (const text of ["House Cleaner", "1/3", "$22 an hour", "Deep-Clean Specialist", "Paused", "Required: "]) expect(needs, text).toContain(text);
   });
 

@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { ProgressRing } from "./shared";
+import { PortalAccessCard } from "@/components/app/cleaners/onboarding-review";
 
 type Row = NonNullable<ReturnType<typeof useQuery<typeof api.onboarding.queue>>>[number];
 type Item = NonNullable<Row["readiness"]>["items"][number];
@@ -130,6 +131,7 @@ function Onboarding({ row }: { row: Row }) {
         </Badge>
       </div>
 
+      {row.workerStatus ? <div className="mt-4"><PortalAccessCard profile={{ cleanerId: row.cleanerId, status: row.workerStatus }} /></div> : null}
       <ul className="mt-3 grid gap-1.5" aria-label="Onboarding checklist">
         {items.map((item) => {
           const fromHandoff = row.requirements.find((req) => req.key === item.key);

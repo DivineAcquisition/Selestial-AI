@@ -323,10 +323,10 @@ export const hiringOffer = applicantQuery({
 export const acceptOffer = applicantMutation({
   purpose: "hiring-offer",
   action: "accept_offer",
-  args: {},
-  handler: async (ctx) => {
+  args: { onboardingEmailConsent: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
     if (!(await liveOffer(ctx, ctx.application))) throw userError("This offer is no longer open.");
-    return answerOffer(ctx, ctx.application, true, asApplicant(ctx));
+    return answerOffer(ctx, ctx.application, true, asApplicant(ctx), { onboardingEmailConsent: args.onboardingEmailConsent });
   },
 });
 

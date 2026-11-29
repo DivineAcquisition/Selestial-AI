@@ -5,6 +5,8 @@ import { useState } from "react";
 
 import { api } from "../../../convex/_generated/api";
 import { Action, Card, Loading, Notice, Page, Problem, problemWords, Row } from "@/components/cleaner/shell";
+import { Checkbox } from "@/components/ui/selection";
+import { ONBOARDING_EMAIL_CONSENT } from "../../../convex/lib/recruiter/consentWords";
 
 const CLOSED = {
   declined: { title: "You declined this offer", body: "Thank you for letting us know." },
@@ -20,6 +22,8 @@ export function HiringOfferPage({ token }: { token: string }) {
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
   const [confirm, setConfirm] = useState<"accept" | "decline" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [onboardingUrl, setOnboardingUrl] = useState<string | null>(null);
+  const [onboardingEmailConsent, setOnboardingEmailConsent] = useState(false);
 
   if (data === undefined) return <Loading what="your offer" />;
   const terms = data.terms;
@@ -34,7 +38,8 @@ export function HiringOfferPage({ token }: { token: string }) {
     setBusy(kind);
     setProblem(null);
     try {
-      await (kind === "accept" ? accept({ token }) : decline({ token }));
+      const result = await (kind === "accept" ? accept({ token, onboardingEmailConsent }) : decline({ token }));
+      if (kind === "accept") setOnboardingUrl(result.onboardingUrl ?? null);
     } catch (error) {
       setProblem(problemWords(error));
     } finally {
@@ -47,11 +52,16 @@ export function HiringOfferPage({ token }: { token: string }) {
     <Page company={data.company} title={terms ? `Offer: ${terms.role}` : "Offer"}>
       {data.state === "accepted" ? (
         <Notice tone="good" title="You accepted this offer" testId="state-accepted">
-          {data.company} will contact you about the next steps: the agreement, documents, training and setup. You are not scheduled for any work until those are complete.
+          {onboardingUrl ? "Your onboarding is ready. Continue with your agreement, details and setup. Your progress is saved as you go." : `${data.company} will help you with your onboarding link. Check your email or contact the hiring team if you need it again.`} You are not scheduled for work until the team approves your readiness.
         </Notice>
       ) : (
         <p className="text-sm text-muted-foreground">{data.firstName ? `Hi ${data.firstName}. ` : ""}Here is {data.company}&apos;s offer. Read it, then accept or decline below.</p>
       )}
+      {data.state === "accepted" && onboardingUrl ? (
+        <a href={onboardingUrl} referrerPolicy="no-referrer" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground" data-testid="continue-onboarding">
+          Continue onboarding
+        </a>
+      ) : null}
       {terms ? (
         <Card title="The terms">
           <Row label="Role">{terms.role}</Row>
@@ -67,6 +77,12 @@ export function HiringOfferPage({ token }: { token: string }) {
         confirm ? (
           <div className="flex flex-col gap-2 rounded-2xl border border-border p-4">
             <p className="text-sm font-medium">{confirm === "accept" ? "Accept this offer?" : "Decline this offer?"}</p>
+            {confirm === "accept" ? (
+              <label className="flex items-start gap-3 py-2 text-sm text-muted-foreground">
+                <Checkbox checked={onboardingEmailConsent} onCheckedChange={setOnboardingEmailConsent} disabled={busy !== null} />
+                <span>{ONBOARDING_EMAIL_CONSENT}</span>
+              </label>
+            ) : null}
             <div className="flex gap-2">
               <Action kind="secondary" disabled={busy !== null} onPress={() => setConfirm(null)}>Go back</Action>
               <Action kind={confirm === "accept" ? "primary" : "danger"} busy={busy === confirm} disabled={busy !== null} onPress={() => void act(confirm)} testId={`confirm-${confirm}`}>

@@ -198,7 +198,7 @@ function SubmitForDialog({ profile, row, onClose }: { profile: Profile; row: Req
 const LINK_STATE = { active: { label: "Active", variant: "success" }, expired: { label: "Expired", variant: "outline" }, revoked: { label: "Ended", variant: "outline" } } as const;
 const MESSAGE_TONE: Record<string, string> = { delivered: "text-success-foreground", sent: "text-strong", queued: "text-muted-foreground", held: "text-warning-foreground", sending: "text-muted-foreground", failed: "text-destructive-foreground", not_sent: "text-destructive-foreground", unconfirmed: "text-warning-foreground" };
 
-export function PortalAccessCard({ profile }: { profile: Profile }) {
+export function PortalAccessCard({ profile }: { profile: Pick<Profile, "cleanerId" | "status"> }) {
   const { companyId, role, timezone } = useCompany();
   const now = useNow();
   const data = useQuery(api.portalAccess.access, canManage(role) ? { companyId, cleanerId: profile.cleanerId } : "skip");
@@ -244,7 +244,8 @@ export function PortalAccessCard({ profile }: { profile: Profile }) {
                 onClick={() =>
                   void run(async () => {
                     const { url } = await reveal({ companyId, linkId: live.linkId });
-                    await navigator.clipboard?.writeText(url);
+                    if (!navigator.clipboard) throw new Error("Copying is unavailable in this browser. Open Selestial in a secure browser and try again.");
+                    await navigator.clipboard.writeText(url);
                     setCopied(live.linkId);
                     window.setTimeout(() => setCopied(null), 2500);
                   })

@@ -804,6 +804,8 @@ export const recruiterTables = {
   /** What onboarding has to finish before a person may mark the new worker ready. */
   onboardingHandoffs: defineTable({
     companyId: v.id("companies"),
+    /** The continuation issued for this new hire; never a raw bearer token. Older handoffs have none. */
+    portalLinkId: v.optional(v.id("portalLinks")),
     applicationId: v.id("applications"),
     applicantId: v.id("applicants"),
     needId: v.id("hiringNeeds"),

@@ -116,7 +116,7 @@ export const ACTIONS: readonly ActionDef[] = [
   action("recruiter.interview_reminder", "recruiter", "Remind an applicant of their booked interview", "execute"),
   action("recruiter.answer_questions", "recruiter", "Answer an applicant's routine question from the role's approved details and the Hiring FAQ", "execute"),
   action("recruiter.send_offer", "recruiter", "Send a hiring offer on terms the Owner approved", "propose", { ceiling: "propose" }),
-  action("recruiter.onboarding_reminder", "recruiter", "Remind a new cleaner about onboarding steps they still need to finish", "execute"),
+  action("recruiter.onboarding_reminder", "recruiter", "Send onboarding links and remind new cleaners about unfinished steps", "execute"),
   action("recruiter.urgent_outreach", "recruiter", "Contact existing applicants about an urgent staffing need", "propose", { ceiling: "propose" }),
 ];
 

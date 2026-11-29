@@ -12,6 +12,7 @@ import { handOff } from "./lib/dispatch/handoffs";
 import { mockEmails } from "./lib/messaging/email";
 import { mockCalendar } from "./lib/recruiter/calendar";
 import { TOOL_NAMES } from "./lib/recruiter/tools";
+import { createHandoff } from "./lib/recruiter/handoff";
 
 const MARIA = "maria.lopez@example.test";
 /** Wednesday at 2:00 PM in Chicago, two days after "now". */
@@ -256,7 +257,7 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
       expect(page).toMatchObject({ state: "open", terms: { role: "House Cleaner", workerType: "Independent contractor", pay: "45% of each job's price", startConditions: "After onboarding is complete." } });
     }
     expect((await s.detail(applicationId)).stage).toBe("offer_sent");
-    expect(await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken })).toEqual({ status: "accepted" });
+    expect(await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken })).toMatchObject({ status: "accepted", onboardingUrl: expect.stringContaining("/c/portal/") });
     // Accepting twice, or declining afterwards, is refused: the link is spent.
     expect(await refusal(s.t.mutation(api.applicantPages.declineOffer, { token: offerToken }))).toBe("This link is no longer active.");
 
@@ -303,6 +304,103 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     expect((await s.as.query(api.onboarding.queue, { companyId: s.companyId, status: "complete" }))[0].dispatchReady).toBe(true);
   });
 
+  it("gives a new hire their own onboarding journey immediately, without bypassing messaging permission", async () => {
+    const s = await setup();
+    const { offerToken } = await offered(s);
+    const result = await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken });
+    const token = result.onboardingUrl!.split("/c/portal/")[1];
+    expect(await s.t.query(api.cleanerOnboarding.view, { token, asOf: Date.now() })).toMatchObject({ company: { name: "Alpha Cleaning" }, journey: { state: "in_progress" } });
+    expect(await s.t.query(api.applicantPages.hiringOffer, { token: offerToken })).not.toHaveProperty("onboardingUrl");
+    expect(await refusal(s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken }))).toBe("This link is no longer active.");
+    await flush(s.t);
+    const messages = await s.t.run((ctx) => ctx.db.query("messages").collect());
+    expect(messages.filter((row) => row.purpose === "portal_invitation")).toHaveLength(0);
+    const followUps = await s.t.run((ctx) => ctx.db.query("followUps").collect());
+    expect(followUps).toEqual([expect.objectContaining({ topic: "onboarding", status: "scheduled" })]);
+    expect(followUps[0].dueAt).toBeGreaterThanOrEqual(MONDAY_10AM + DAY);
+  });
+
+  it("sends one onboarding invitation when authorized and records delivery separately from acceptance", async () => {
+    const s = await setup();
+    await s.allow("recruiter.onboarding_reminder", "execute");
+    const { applicationId, offerId, offerToken } = await offered(s);
+    const result = await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken, onboardingEmailConsent: true });
+    await flush(s.t);
+    const [message] = (await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "portal_invitation");
+    expect(message.problem).toBeUndefined();
+    expect(message).toMatchObject({ channel: "email", agent: "recruiter", status: "delivered", to: MARIA });
+    expect(emailsTo(MARIA).at(-1)!.text).toContain(result.onboardingUrl);
+    await s.t.run(async (ctx) => createHandoff(ctx as MutationCtx, (await ctx.db.get(applicationId))!, (await ctx.db.get(offerId))!, { kind: "agent", agent: "recruiter" }));
+    expect((await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "portal_invitation")).toHaveLength(1);
+    expect((await s.t.run((ctx) => ctx.db.query("portalLinks").collect()))).toHaveLength(1);
+  });
+
+  it("rechecks automatic onboarding permission before a queued message leaves", async () => {
+    const s = await setup();
+    await s.allow("recruiter.onboarding_reminder", "execute");
+    const { offerToken } = await offered(s);
+    await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken, onboardingEmailConsent: true });
+    await s.allow("recruiter.onboarding_reminder", "off");
+    await flush(s.t);
+    const [message] = (await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "portal_invitation");
+    expect(message).toMatchObject({ status: "not_sent", problem: expect.stringContaining("permission") });
+    expect(emailsTo(MARIA).some((row) => row.subject === "Your next steps with Alpha Cleaning")).toBe(false);
+  });
+
+  it("uses consented email for reminders and manual invitations even when SMS is the company's default", async () => {
+    const s = await setup();
+    const { offerToken } = await offered(s);
+    await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken, onboardingEmailConsent: true });
+    const [handoff] = await s.as.query(api.onboarding.queue, { companyId: s.companyId });
+    const permissions = await s.t.run((ctx) => ctx.db.query("contactPermissions").collect());
+    expect(permissions.filter((row) => row.recipient.id === handoff.cleanerId)).toEqual([expect.objectContaining({ channel: "email", category: "operational", status: "granted", recordedBy: { kind: "recipient" }, disclosureText: expect.stringContaining("This is optional") })]);
+    await s.as.mutation(api.portalAccess.invite, { companyId: s.companyId, cleanerId: handoff.cleanerId });
+    await flush(s.t);
+    expect((await s.t.run((ctx) => ctx.db.query("messages").collect())).find((row) => row.purpose === "portal_invitation")).toMatchObject({ channel: "email", status: "delivered" });
+    await s.allow("recruiter.onboarding_reminder", "execute");
+    await later(s.t, 49 * HOUR);
+    await s.t.mutation(internal.cleanerFollowUps.sweep, {});
+    await flush(s.t);
+    const reminders = (await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.purpose === "onboarding_reminder");
+    expect(reminders).toEqual([expect.objectContaining({ channel: "email", status: "delivered" })]);
+  });
+
+  it("reports a refused onboarding reminder honestly when the hire has not agreed to messages", async () => {
+    const s = await setup();
+    const { offerToken } = await offered(s);
+    await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken, onboardingEmailConsent: false });
+    const [handoff] = await s.as.query(api.onboarding.queue, { companyId: s.companyId });
+    expect(await s.as.mutation(api.cleanerFollowUps.sendNow, { companyId: s.companyId, cleanerId: handoff.cleanerId, topic: "onboarding" })).toMatchObject({ ok: false, detail: expect.stringContaining("permission") });
+    expect((await s.t.run((ctx) => ctx.db.query("contactPermissions").collect())).filter((row) => row.recipient.id === handoff.cleanerId)).toEqual([]);
+  });
+
+  it("does not reveal a returning worker's existing portal from applicant-supplied matching details", async () => {
+    const s = await setup();
+    const { cleanerId } = await s.as.mutation(api.workforce.add, { companyId: s.companyId, person: { name: "Maria Lopez", email: MARIA, engagement: "contractor" } });
+    await s.as.mutation(api.portalAccess.invite, { companyId: s.companyId, cleanerId, channel: "email" });
+    const { offerToken } = await offered(s);
+    const result = await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken });
+    expect(result).toEqual({ status: "accepted", onboardingUrl: null });
+    const [handoff] = await s.as.query(api.onboarding.queue, { companyId: s.companyId });
+    expect(handoff.cleanerId).toBe(cleanerId);
+    expect(await s.t.run((ctx) => ctx.db.query("portalLinks").collect())).toHaveLength(1);
+  });
+
+  it("approves work readiness without falsely completing payment-only or optional steps", async () => {
+    const s = await setup();
+    const { offerToken } = await offered(s);
+    await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken });
+    let [handoff] = await s.as.query(api.onboarding.queue, { companyId: s.companyId });
+    for (const key of ["agreement", "contact", "job_day", "policies"]) await s.as.mutation(api.onboarding.record, { companyId: s.companyId, handoffId: handoff.handoffId, requirement: key, done: true });
+    await s.as.mutation(api.availability.setWeek, { companyId: s.companyId, cleanerId: handoff.cleanerId, windows: [{ weekday: 2, startMinute: 480, endMinute: 1020 }] });
+    [handoff] = await s.as.query(api.onboarding.queue, { companyId: s.companyId });
+    expect(handoff.readiness).toMatchObject({ canApprove: true, stillNeeded: [] });
+    expect(await s.as.mutation(api.onboarding.approve, { companyId: s.companyId, handoffId: handoff.handoffId })).toMatchObject({ changed: true });
+    const profile = await s.as.query(api.cleanerProfile.profile, { companyId: s.companyId, cleanerId: handoff.cleanerId, asOf: Date.now() });
+    expect(profile.readiness).toMatchObject({ eligible: true, payoutReady: false });
+    expect(profile.requirements.find((row) => row.key === "tax_form")!.met).toBe(false);
+  });
+
   it("Recruiter presents the new worker for readiness approval, and approving once hands them to Dispatch", async () => {
     const s = await setup();
     const { offerToken } = await offered(s);
@@ -332,7 +430,7 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     expect(current.readiness).toMatchObject({ canApprove: true, stillNeeded: [] });
     // Only an Owner approves.
     expect(await refusal(manager.mutation(api.onboarding.approve, { companyId: s.companyId, handoffId: handoff.handoffId }))).toBe("Not allowed.");
-    expect(await s.as.mutation(api.onboarding.approve, { companyId: s.companyId, handoffId: handoff.handoffId })).toMatchObject({ changed: true, detail: expect.stringContaining("Maria Lopez's onboarding is complete") });
+    expect(await s.as.mutation(api.onboarding.approve, { companyId: s.companyId, handoffId: handoff.handoffId })).toMatchObject({ changed: true, detail: expect.stringContaining("Maria Lopez is approved as ready for work") });
     // Approving again changes nothing, opens nothing and notifies nobody twice.
     expect(await s.as.mutation(api.onboarding.approve, { companyId: s.companyId, handoffId: handoff.handoffId })).toMatchObject({ changed: false });
     const [done] = await s.as.query(api.onboarding.queue, { companyId: s.companyId, status: "complete" });

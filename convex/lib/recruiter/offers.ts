@@ -12,6 +12,7 @@ import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { isActive, setNextAction, setStage, settleTask } from "./applications";
 import { createHandoff } from "./handoff";
+import { onboardingContinuation } from "./onboardingAccess";
 import { issueApplicantLink, revokeApplicationLinks } from "./links";
 import { queueApplicantMessage } from "./outbox";
 import { DAY, HOUR, recruiterSettings } from "./settings";
@@ -127,8 +128,8 @@ export async function afterOfferDecision(ctx: MutationCtx, approval: Doc<"approv
   return null;
 }
 
-/** The applicant answered the offer on its page. Acceptance creates the onboarding handoff and nothing more. */
-export async function answerOffer(ctx: MutationCtx, application: Doc<"applications">, accept: boolean, actor: Actor): Promise<{ status: "accepted" | "declined" }> {
+/** Acceptance starts onboarding; it never signs an agreement or authorizes work. */
+export async function answerOffer(ctx: MutationCtx, application: Doc<"applications">, accept: boolean, actor: Actor, options: { onboardingEmailConsent?: boolean } = {}): Promise<{ status: "accepted" | "declined"; onboardingUrl?: string | null }> {
   const offer = await liveOffer(ctx, application);
   if (!offer || offer.status !== "sent" || application.stage !== "offer_sent") throw userError("This offer is no longer open.");
   if (offer.expiresAt && Date.now() >= offer.expiresAt) throw userError("This offer has expired.");
@@ -140,6 +141,7 @@ export async function answerOffer(ctx: MutationCtx, application: Doc<"applicatio
     return { status: "declined" };
   }
   const accepted = await setStage(ctx, application, "accepted", actor, { nextAction: { what: "Start onboarding", by: "recruiter", dueAt: Date.now() + DAY } });
-  await createHandoff(ctx, accepted, (await ctx.db.get(offer._id))!, actor);
-  return { status: "accepted" };
+  const handoffId = await createHandoff(ctx, accepted, (await ctx.db.get(offer._id))!, actor, options);
+  const handoff = handoffId ? await ctx.db.get(handoffId) : null;
+  return { status: "accepted", onboardingUrl: handoff ? await onboardingContinuation(ctx, handoff) : null };
 }
