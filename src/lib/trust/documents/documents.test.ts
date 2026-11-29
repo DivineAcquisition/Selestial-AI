@@ -44,6 +44,18 @@ describe("the public documents", () => {
     expect(all).toContain("the Terms of Service apply");
   });
 
+  it("publishes the cookie page that lists the campaign cookie and the server-side Meta events", () => {
+    const cookies = textFor("cookies");
+    expect(cookies.versionId).toBe("cookies-2026-11-29");
+    expect(inForce(versionById("cookies-2026-11-29")!, [])).toBe(true);
+    const all = JSON.stringify(cookies.sections);
+    expect(all).toContain("selestial_attr, kept for 90 days");
+    expect(all).toContain("Measurement from our servers");
+    expect(all).toContain("nothing is sent from our servers either");
+    // The earlier version's text is unchanged.
+    expect(JSON.stringify(DOCUMENT_TEXTS["cookies-2026-11-16"].sections)).not.toContain("selestial_attr");
+  });
+
   it("puts the owner-approved EULA in force, until staff withdraw it, and leaves other versions to staff", () => {
     const eula = versionById("eula-2026-11-24")!;
     const terms = versionById("terms-2026-11-16")!;
