@@ -1,5 +1,5 @@
 /**
- * The standalone Recruiter offer page (access host, /recruiter). Every claim here was checked against
+ * The standalone Recruiter offer page (public site, /recruiter). Every claim here was checked against
  * the product on November 28, 2026:
  *
  *   Intake       a connected Gmail hiring inbox or label (convex/recruiterMailbox.ts, lib/recruiter/boundary.ts)

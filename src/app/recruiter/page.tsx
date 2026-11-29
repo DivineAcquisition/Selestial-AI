@@ -8,9 +8,9 @@ import { trackingTools } from "@/lib/consent/tools";
 import { hostMap, RECRUITER_OFFER_PATH } from "@/lib/hosts";
 import { META, RECRUITER_INDEXABLE } from "@/lib/recruiter-offer/content";
 
-/** The access host's /recruiter when the host is set (src/lib/hosts.ts); otherwise this path. */
+/** The public site's /recruiter when its host is set (src/lib/hosts.ts); otherwise this path. */
 function canonical(): string {
-  const origin = hostMap(process.env).founding;
+  const origin = hostMap(process.env).public;
   return origin ? `${origin}${RECRUITER_OFFER_PATH}` : RECRUITER_OFFER_PATH;
 }
 
@@ -36,7 +36,7 @@ export default function Recruiter() {
       <RecruiterOfferPage />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>
-        <Trackers tools={tools} />
+        <Trackers tools={tools} offer="recruiter" />
       </Suspense>
     </>
   );

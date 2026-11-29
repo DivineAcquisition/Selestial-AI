@@ -122,14 +122,14 @@ export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: s
 
 export function Panel({ title, action, children, className, flush }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cn("rounded-2xl border border-border bg-card", className)}>
+    <section className={cn("min-w-0 rounded-2xl border border-border bg-card", className)}>
       {title || action ? (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
           {title ? <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2> : <span />}
           {action}
         </header>
       ) : null}
-      <div className={flush ? "" : "p-4 sm:p-5"}>{children}</div>
+      <div className={cn("min-w-0 [overflow-wrap:anywhere]", flush ? "" : "p-4 sm:p-5")}>{children}</div>
     </section>
   );
 }

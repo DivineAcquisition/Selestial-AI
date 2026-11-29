@@ -11,6 +11,7 @@ import { agentValidator } from "./statuses";
 import { NOTICE_EVENT_TYPES, noticesForEvent } from "./notify/fromEvents";
 import { closeHandoff, HANDOFF_CONNECTED } from "./setup/handoff";
 import { ACTIVATION_WAKE_TYPES, wakeActivation } from "./activation/wake";
+import { noteRecruiterActivated } from "./acquisition/journey";
 
 export const actorValidator = v.union(
   v.object({ kind: v.literal("member"), memberId: v.id("members") }),
@@ -192,6 +193,8 @@ export async function recordEvent(
   });
   // A few events tell the people who run the company by email (convex/lib/notify/fromEvents.ts).
   if (NOTICE_EVENT_TYPES.has(event.type)) await noticesForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
+  // A hiring role open for applications: Recruiter activation, once, internal only (convex/lib/acquisition/journey.ts).
+  if (event.type === "hiring_need.public_apply_on") await noteRecruiterActivated(ctx, event.companyId);
   // A change that may unblock the Owner's first agent work (an inbox connected, records imported) re-checks it.
   if (ACTIVATION_WAKE_TYPES.has(event.type)) await wakeActivation(ctx, event.companyId);
   // A connection setup sent the owner to make has landed: the handoff is complete (lib/setup/handoff.ts).

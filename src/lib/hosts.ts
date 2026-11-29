@@ -22,8 +22,8 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
   link: "LINK_ORIGIN",
   admin: "ADMIN_ORIGIN",
   /**
-   * The access host for Selestial's focused offer pages, for example https://access.selestial.io. Its root
-   * shows Founding Access (/founding); /recruiter is the standalone Recruiter offer. It serves nothing else.
+   * The access host, for example https://access.selestial.io. It serves the Founding Access page (/founding,
+   * shown at its root) and that page's live status, and nothing else. No other host leads to it.
    */
   founding: "FOUNDING_ORIGIN",
   docs: "DOCS_ORIGIN",
@@ -42,7 +42,7 @@ const UNBUILT_MESSAGE: Record<string, string> = {
 /** The page the founding host shows at its root (the address bar keeps "/"). */
 export const FOUNDING_PATH = "/founding";
 
-/** The standalone Recruiter offer, served on the same access host at its own path. */
+/** The standalone Recruiter offer, served on the public site. */
 export const RECRUITER_OFFER_PATH = "/recruiter";
 
 /** Where the staff host opens: the Operations workspace. */
@@ -126,8 +126,6 @@ export function roleOfPath(pathname: string): PathRole {
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
   // Founding Access: the page and its live status. The claim itself continues on the workspace host.
   if (under(path, FOUNDING_PATH) || under(path, "/api/founding")) return "founding";
-  // The standalone Recruiter offer lives on the same access host, at its own path.
-  if (under(path, RECRUITER_OFFER_PATH)) return "founding";
   // The Selestial staff console. Sign-in stays on the workspace host, which staff share with everyone.
   if (under(path, "/staff")) return "admin";
   if (under(path, "/app") || isAuthPath(path)) return "app";
@@ -157,6 +155,8 @@ export function decide(request: HostRequest, map: HostMap): Decision {
   const path = roleOfPath(request.pathname);
   // The founding page is a public marketing page: indexable on its own host.
   const noindex = role !== "public" && role !== "founding";
+  // The access host never takes a sign-in return: those belong to the workspace host.
+  if (role === "founding" && under(request.pathname, "/oauth")) return { kind: "not_found", message: "Not found." };
   if (path === "shared") return { kind: "next", noindex };
 
   if (UNBUILT_ROLES.includes(role)) return { kind: "not_found", message: UNBUILT_MESSAGE[role] };

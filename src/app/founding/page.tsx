@@ -42,7 +42,7 @@ export default async function Founding() {
       <FoundingPage />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>
-        <Trackers tools={tools} />
+        <Trackers tools={tools} offer="platform" />
       </Suspense>
     </FoundingStatusProvider>
   );

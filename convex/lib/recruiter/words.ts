@@ -10,7 +10,8 @@ import type { Source } from "./schema";
 
 const SOURCE_WORDS: Partial<Record<Source, string>> = { indeed: "Indeed", ziprecruiter: "ZipRecruiter" };
 
-type Parts = { company: string; fromName: string; name?: string; role: string };
+type Words = { subject: string; body: string };
+type Parts = { company: string; fromName: string; name?: string; role: string; templates?: { followUp?: Words; interviewInvite?: Words } };
 
 const greeting = (name: string | undefined) => {
   const first = firstName(name);
@@ -48,6 +49,7 @@ export function resumeEmail(parts: Parts): { subject: string; body: string } {
 }
 
 export function followUpEmail(parts: Parts): { subject: string; body: string } {
+  if (parts.templates?.followUp) return customInvitationEmail(parts, parts.templates.followUp);
   return {
     subject: `Reminder: your ${parts.role} application at ${parts.company}`,
     body: `${greeting(parts.name)}\n\nYour application for the ${parts.role} position at ${parts.company} is not finished yet. You can pick up where you left off:\n{link}\n\nIf you have any questions, reply to this email.\n\n${footer(parts)}`,
@@ -66,6 +68,7 @@ export function informationEmail(parts: Parts & { question: string }): { subject
 }
 
 export function interviewInvitationEmail(parts: Parts): { subject: string; body: string } {
+  if (parts.templates?.interviewInvite) return customInvitationEmail(parts, parts.templates.interviewInvite);
   return {
     subject: `Choose a time to talk about your ${parts.role} application at ${parts.company}`,
     body: `${greeting(parts.name)}\n\nWe would like to talk with you about your application for the ${parts.role} position at ${parts.company}. Please choose a time that works for you:\n{link}\n\nIf none of the times work, reply to this email.\n\n${footer(parts)}`,
@@ -142,5 +145,5 @@ export function replyEmail(parts: Parts & { text: string; subject?: string }): {
 }
 
 export function partsFor(company: Doc<"companies">, fromName: string, applicant: Doc<"applicants">, role: string): Parts {
-  return { company: company.name, fromName, name: applicant.name, role };
+  return { company: company.name, fromName, name: applicant.name, role, templates: company.recruiter?.templates };
 }

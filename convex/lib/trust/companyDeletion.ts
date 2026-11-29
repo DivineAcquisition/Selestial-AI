@@ -153,6 +153,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("messagingAttention", "Selestial staff's review of the company's messaging balance.", { personal: ["detail", "note"] }),
   keep("aiUsage", "AI usage counted against the plan, kept for billing reconciliation with the AI providers.", { personal: ["raw"] }),
   del("foundingClaims", "Business answers from a Founding Access claim (booking tool, team size, first priority), used to start setup. Billing keeps its own record of the founding price in earlyOffers."),
+  del("acquisitionJourneys", "Where the company came from (campaign parameters), the advertising choice that came with it, Meta's browser cookies and the browser's user agent. Only used for Selestial's own advertising measurement."),
+  keep("revenueEvents", "Selestial's own record of each plan payment, renewal, top-up, refund and cancellation, by kind and amount: accounting. No personal data, and the campaign labels kept with a first payment name a campaign, never a person."),
+  keep("metaEvents", "Which conversion events Selestial sent to Meta, when, and Meta's answer. Holds no email, browser data or personal text: what was sent is rebuilt from acquisitionJourneys at the moment of sending."),
   keep("earlyOffers", "The introductory $199 plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data.", { personal: ["switchProblem"] }),
   keep("chatUsage", "Monthly AI chat usage counted against the plan. Numbers only."),
   keep("mediaAllowances", "Monthly image and video usage counted against the plan. Numbers only."),
@@ -215,6 +218,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("replyReadings", "How cleaners' replies were read."),
   del("toolRuns", "Agent tool calls."),
   del("hiringNeeds", "Open roles."),
+  del("recruiterSetups", "Recruiter setup workspaces."),
+  del("recruiterSetupChanges", "Changes made through the Recruiter setup workspace."),
   del("mailboxConnections", "Connected inboxes, disconnected and revoked first."),
   // Quo (convex/quo.ts): the company's own phone account. What was sent is kept in messages.
   del("quoConnections", "The connected Quo account: its sealed API key and webhook secret, and which numbers agents may use."),
@@ -227,6 +232,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("migrationRuns", "Each import run and its counts."),
   del("migrationLinks", "Which record each imported row became, kept for undo."),
   del("importedHistory", "Past visits imported from a previous system, for reference only; they were never invoiced here."),
+  del("migrationSourceReports", "A source export's migration report."),
   keep("openingBalances", "Amounts customers already owed when the company moved to Selestial: part of the record of money owed. Notes are removed.", { personal: ["notes"], counsel: true }),
   // Agent Controls (convex/lib/controls): settings and their history.
   del("controlChanges", "Changes the company made to agent settings."),

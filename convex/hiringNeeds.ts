@@ -15,6 +15,7 @@ import { assertJobRelated } from "./lib/recruiter/fairness";
 import { normalizeSlug, slugify } from "./lib/booking/settings";
 import { fieldsFor, formFields, SCREENABLE } from "./lib/recruiter/form";
 import { formForNeed } from "./lib/recruiter/forms";
+import { roleBlockers } from "./lib/recruiter/setup";
 import { routeApplication } from "./lib/recruiter/invitations";
 import { compensationValidator, criterionValidator, needStatusValidator, questionValidator, type Criterion, type Question } from "./lib/recruiter/schema";
 import { cents, instant, optionalText, tags, text } from "./lib/text";
@@ -218,7 +219,7 @@ export const update = ownerMutation({
   args: { needId: v.id("hiringNeeds"), ...needFields },
   handler: async (ctx, args) => {
     const need = await owned(ctx, args.needId);
-    await ctx.db.patch(need._id, checkedNeed(args));
+    await ctx.db.patch(need._id, { ...checkedNeed(args), rev: (need.rev ?? 0) + 1 });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.changed", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id } });
     return null;
   },
@@ -246,6 +247,11 @@ export const setStatus = ownerMutation({
     if (need.status === args.status) return null;
     // A draft is only ever made by preparation; a published role is never turned back into one.
     if (args.status === "draft") throw userError("A role that has been opened can be paused or closed, not turned back into a draft.");
+    // A role the setup workspace started may still be missing what an applicant needs to see.
+    if (args.status === "open" && need.status === "draft") {
+      const missing = roleBlockers(need);
+      if (missing.length) throw userError(`This role isn't ready to open: ${missing.join(" ")}`);
+    }
     await ctx.db.patch(need._id, { status: args.status });
     await recordEvent(ctx, { companyId: ctx.companyId, type: `hiring_need.${args.status === "open" ? "opened" : args.status}`, actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { from: need.status } });
     if (args.status === "open") {

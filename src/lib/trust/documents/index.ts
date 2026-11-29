@@ -3,7 +3,7 @@
  * it is published: a change is a new file entry under a new id, added to convex/lib/trust/documents.ts.
  */
 import { currentVersion, type DocumentKind } from "../../../../convex/lib/trust/documents";
-import { COOKIES } from "./cookies";
+import { COOKIES, COOKIES_2026_11_29 } from "./cookies";
 import { EULA } from "./eula";
 import { MESSAGING } from "./messaging";
 import { PRIVACY, PRIVACY_2026_11_27 } from "./privacy";
@@ -12,7 +12,7 @@ import { TERMS } from "./terms";
 import type { DocumentText } from "./types";
 
 export const DOCUMENT_TEXTS: Record<string, DocumentText> = Object.fromEntries(
-  [TERMS, PRIVACY, PRIVACY_2026_11_27, COOKIES, MESSAGING, SECURITY, EULA].map((text) => [text.versionId, text]),
+  [TERMS, PRIVACY, PRIVACY_2026_11_27, COOKIES, COOKIES_2026_11_29, MESSAGING, SECURITY, EULA].map((text) => [text.versionId, text]),
 );
 
 /** The text of the version in force for a kind. Throws if a listed version has no text, which is a build mistake. */

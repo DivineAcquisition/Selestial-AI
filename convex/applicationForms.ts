@@ -147,7 +147,7 @@ export const get = companyQuery({
 
 // ── Changing ─────────────────────────────────────────────────────────────────────────────────────
 
-async function insertForm(ctx: MutationCtx & MemberAccess, input: { name: string; template: string; draft: FormDefinition; isDefault?: boolean; from?: Id<"applicationForms"> }): Promise<Id<"applicationForms">> {
+export async function insertForm(ctx: MutationCtx & MemberAccess, input: { name: string; template: string; draft: FormDefinition; isDefault?: boolean; from?: Id<"applicationForms"> }): Promise<Id<"applicationForms">> {
   const existing = await companyForms(ctx, ctx.companyId);
   if (existing.filter((form) => form.archivedAt === undefined).length >= MAX_FORMS) throw userError(`A company can keep up to ${MAX_FORMS} application forms. Archive one first.`);
   const name = input.name.trim().slice(0, 80);
@@ -203,7 +203,7 @@ export const rename = managerMutation({
   },
 });
 
-async function writeDraft(ctx: MutationCtx & MemberAccess, form: Doc<"applicationForms">, definition: FormDefinition, expectedRevision: number, force?: boolean) {
+export async function writeDraft(ctx: MutationCtx & MemberAccess, form: Doc<"applicationForms">, definition: FormDefinition, expectedRevision: number, force?: boolean) {
   if (form.archivedAt !== undefined) throw userError("Restore this form before changing it.");
   if (form.draftRevision !== expectedRevision && !force) return { ok: false as const, conflict: { savedBy: form.draftSavedBy, savedAt: form.draftSavedAt, revision: form.draftRevision } };
   const draft = normalizeForm(definition);
@@ -220,7 +220,7 @@ export const saveDraft = managerMutation({
   handler: async (ctx, args) => writeDraft(ctx, await owned(ctx, args.formId), args.definition, args.expectedRevision, args.force),
 });
 
-async function publishDefinition(ctx: MutationCtx & MemberAccess, form: Doc<"applicationForms">, definition: FormDefinition, note: string | undefined, restoredFrom?: number) {
+export async function publishDefinition(ctx: MutationCtx & MemberAccess, form: Doc<"applicationForms">, definition: FormDefinition, note: string | undefined, restoredFrom?: number) {
   const def = normalizeForm(definition);
   const latest = await ctx.db
     .query("applicationFormVersions")

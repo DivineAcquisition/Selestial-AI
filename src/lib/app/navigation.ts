@@ -311,6 +311,7 @@ export const BOOKING_PAGES: readonly { path: string; label: string; purpose: str
 
 /** Pages inside Recruiter's Application forms. Application forms lists them. */
 export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/recruiter/setup`, label: "Set up with Recruiter", purpose: "Talk to Recruiter beside a live preview of the real hiring role, application, messages and controls: answer short questions, edit directly, see what changed, and publish deliberately. Also where the setup is maintained afterward." },
   { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];
 

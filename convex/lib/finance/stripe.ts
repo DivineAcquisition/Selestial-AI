@@ -126,8 +126,32 @@ export function getPlatformCustomer(customerId: string) {
  * paid or voided (convex/billingLock.ts). Only its id, status and customer are used.
  */
 export function getPlatformInvoice(invoiceId: string) {
-  return call<{ id: string; status?: string | null; customer?: string | { id?: string } | null }>("GET", `/v1/invoices/${encodeURIComponent(invoiceId)}`, {});
+  return call<RawPlatformInvoice>("GET", `/v1/invoices/${encodeURIComponent(invoiceId)}`, {});
 }
+
+/**
+ * The invoice fields read back from Stripe. Acquisition reporting (convex/acquisition.ts) uses the amount
+ * actually paid, its currency, the tax on it and Stripe's reason for the invoice. Field names differ between
+ * Stripe API versions (`tax` became `total_taxes`, `subscription` moved under `parent`), so both are optional.
+ */
+export type RawPlatformInvoice = {
+  id: string;
+  status?: string | null;
+  customer?: string | { id?: string } | null;
+  billing_reason?: string | null;
+  subscription?: string | { id?: string } | null;
+  parent?: { subscription_details?: { subscription?: string | null; metadata?: Record<string, string> | null } | null } | null;
+  amount_paid?: number | null;
+  currency?: string | null;
+  tax?: number | null;
+  total_taxes?: { amount?: number | null }[] | null;
+  livemode?: boolean;
+  created?: number;
+  status_transitions?: { paid_at?: number | null } | null;
+  metadata?: Record<string, string> | null;
+  subscription_details?: { metadata?: Record<string, string> | null } | null;
+  lines?: { data?: { metadata?: Record<string, string> | null }[] } | null;
+};
 
 // ── Selestial's own subscriptions: retention discounts (docs/billing/05-cancellation.md) ─────────────
 

@@ -73,6 +73,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "agreementAcceptances", index: "by_company_at" },
   // Recruiter (convex/lib/recruiter/schema.ts).
   { table: "hiringNeeds", index: "by_company_status" },
+  { table: "recruiterSetups", index: "by_company_member" },
+  { table: "recruiterSetupChanges", index: "by_company_setup_at" },
   { table: "applicants", index: "by_company_email" },
   { table: "applications", index: "by_company_stage" },
   { table: "mailboxConnections", index: "by_company", omit: ["cursor"], why: "The mail provider's internal read position." },
@@ -82,6 +84,10 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "aiExecutions", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a credit hold." },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
+  // Selestial's own acquisition records (convex/lib/acquisition/schema.ts).
+  { table: "acquisitionJourneys", index: "by_company" },
+  { table: "revenueEvents", index: "by_company" },
+  { table: "metaEvents", index: "by_company", omit: ["traceId"], why: "Meta's internal reference for a delivery." },
   { table: "cancelFlows", index: "by_company_started", omit: ["facts"], why: "Billing provider details read for the offer, not the company's own data." },
   { table: "retentionOffers", index: "by_company_accepted" },
   { table: "recruiterIntros", index: "by_company_env" },
@@ -289,6 +295,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "migrationLinks", index: "by_company_source_kind_external" },
   { table: "importedHistory", index: "by_company_customer_day" },
   { table: "openingBalances", index: "by_company_customer" },
+  { table: "migrationSourceReports", index: "by_company" },
 ];
 
 /** Company tables kept out of the export, and why. */
