@@ -56,6 +56,7 @@ export function HiringSetupScreen() {
           </h2>
           <Discovery />
           <HiringInboxPanel />
+          <JobBoardForwarding />
           <RecentReads />
         </section>
         <section id="communication" aria-labelledby="communication-title" className="scroll-mt-20">
@@ -79,6 +80,62 @@ export function HiringSetupScreen() {
         </section>
       </div>
     </>
+  );
+}
+
+const BOARD_NAMES = { indeed: "Indeed", ziprecruiter: "ZipRecruiter" } as const;
+
+/**
+ * Indeed and ZipRecruiter often hide an applicant's address behind their own forwarding address. Recruiter
+ * writes through it only once the Owner has confirmed it reaches applicants. Confirming lets every waiting
+ * application from that board go ahead; taking it back stops new writing through it.
+ */
+function JobBoardForwarding() {
+  const { companyId, role } = useCompany();
+  const playbook = useQuery(api.recruiter.playbook, { companyId });
+  const inboxes = useQuery(api.inboxes.list, { companyId });
+  const confirm = useMutation(api.recruiter.confirmRelay);
+  const readNow = useMutation(api.recruiter.readInboxNow);
+  const { busy, error, run } = useRun();
+  const [note, setNote] = useState<string | null>(null);
+  if (!playbook) return <Skeleton className="h-28 rounded-2xl" />;
+  const verified = playbook.settings.verifiedRelays as string[];
+  const hiring = (inboxes?.inboxes ?? []).filter((row) => row.status === "connected" && row.purposes.some((purpose) => purpose.id === "hiring"));
+  return (
+    <Panel title="Job board forwarding">
+      <div className="grid gap-3 text-sm">
+        <p className="text-muted-foreground">Some job boards only give a forwarding address instead of the applicant&apos;s own. Confirm a board once you&apos;ve checked that a message to its forwarding address reaches the applicant. Until then, Recruiter asks you for the applicant&apos;s own address.</p>
+        <ul className="grid gap-2">
+          {(Object.keys(BOARD_NAMES) as (keyof typeof BOARD_NAMES)[]).map((board) => {
+            const on = verified.includes(board);
+            return (
+              <li key={board} className="flex flex-wrap items-center gap-2 rounded-xl border border-border px-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium text-strong">{BOARD_NAMES[board]}</span> <span className="text-xs text-muted-foreground">{on ? "· confirmed: Recruiter writes through its forwarding address" : "· not confirmed: Recruiter asks you for the applicant's own address"}</span>
+                </span>
+                {role === "owner" ? (
+                  <Button size="xs" variant={on ? "ghost" : "outline"} loading={busy} onClick={() => void run(async () => { const result = await confirm({ companyId, source: board, confirmed: !on }); setNote(on ? `${BOARD_NAMES[board]} forwarding is no longer confirmed.` : `${BOARD_NAMES[board]} forwarding confirmed. ${result.updated} waiting application${result.updated === 1 ? "" : "s"} can go ahead.`); })}>
+                    {on ? "Take back" : "It reaches applicants"}
+                  </Button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        {hiring.length ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <span className="text-xs text-muted-foreground">Don&apos;t want to wait for the next scheduled read?</span>
+            {hiring.map((inbox) => (
+              <Button key={inbox.id} size="xs" variant="outline" loading={busy} onClick={() => void run(async () => { await readNow({ companyId, connectionId: inbox.id }); setNote(`Reading ${inbox.address} now. New applications appear in Applicants as they're filed.`); })}>
+                Check {inbox.address} now
+              </Button>
+            ))}
+          </div>
+        ) : null}
+        {note ? <p role="status" className="text-xs text-muted-foreground">{note}</p> : null}
+        <FormError message={error} />
+      </div>
+    </Panel>
   );
 }
 

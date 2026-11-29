@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
@@ -124,16 +125,86 @@ function RoleCard({ need }: { need: Need }) {
           </Badge>
         ))}
       </div>
+      {role === "owner" && need.status !== "closed" ? <PayApproval need={need} /> : null}
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <Button size="xs" variant="outline" render={<Link href={`/app/agents/recruiter/applicants`} />}>
           Applicants
         </Button>
+        {role === "owner" && need.status !== "closed" ? <EditWithRecruiter needId={need._id as Id<"hiringNeeds">} /> : null}
         {role === "owner" ? (
           <Select value={need.status} onValueChange={(next) => void run(() => setStatus({ companyId, needId: need._id as Id<"hiringNeeds">, status: (next ?? "") as Need["status"] }))} options={[...(need.status === "draft" ? [{ value: "draft", label: "Draft" }] : []), { value: "open", label: need.status === "draft" ? "Open to applicants" : "Open" }, { value: "paused", label: "Paused" }, { value: "closed", label: "Closed" }]} className="h-8 w-auto" disabled={busy} aria-label="Status" searchable="auto" />
         ) : null}
       </div>
       <FormError message={error} />
     </section>
+  );
+}
+
+/**
+ * The Owner approves the role's pay. It is the only pay an offer for this role can carry, so a role has to
+ * have it before anyone can be made an offer. Changing it later doesn't change an offer already accepted.
+ */
+function PayApproval({ need }: { need: Need }) {
+  const { companyId } = useCompany();
+  const setCompensation = useMutation(api.hiringNeeds.setCompensation);
+  const { busy, error, run } = useRun();
+  const [editing, setEditing] = useState(!need.compensation);
+  const [amount, setAmount] = useState("");
+  const contractor = need.engagement === "contractor";
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Approved pay:</span> <span className="text-strong">{payWords(need)}</span>
+        <Button size="xs" variant="ghost" onClick={() => setEditing(true)}>
+          Change
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="grid gap-1.5 rounded-xl border border-warning/40 bg-warning/5 p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = Number(amount);
+        if (!(value > 0)) return;
+        void run(async () => {
+          await setCompensation({ companyId, needId: need._id as Id<"hiringNeeds">, pay: contractor ? { kind: "share", shareBps: Math.round(value * 100) } : { kind: "hourly", hourlyCents: Math.round(value * 100) } });
+          setEditing(false);
+          setAmount("");
+        });
+      }}
+    >
+      <p className="text-xs text-muted-foreground">{need.compensation ? "Change the approved pay. Offers already accepted keep theirs." : "No pay approved yet. No offer can be made for this role until you approve it."}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          {contractor ? "Share of each job (%)" : "Hourly rate ($)"}
+          <TextInput type="number" min={0} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className="w-32" />
+        </label>
+        <Button type="submit" size="sm" variant="primary" disabled={!(Number(amount) > 0)} loading={busy}>
+          Approve pay
+        </Button>
+        {need.compensation ? (
+          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        ) : null}
+      </div>
+      <FormError message={error} />
+    </form>
+  );
+}
+
+/** Opens this role in the Recruiter setup workspace, where its details, application and messages are edited. */
+function EditWithRecruiter({ needId }: { needId: Id<"hiringNeeds"> }) {
+  const { companyId } = useCompany();
+  const open = useMutation(api.recruiterSetup.open);
+  const router = useRouter();
+  const { busy, run } = useRun();
+  return (
+    <Button size="xs" variant="outline" loading={busy} onClick={() => void run(async () => { await open({ companyId, needId }); router.push("/app/agents/recruiter/setup"); })}>
+      Edit with Recruiter
+    </Button>
   );
 }
 
