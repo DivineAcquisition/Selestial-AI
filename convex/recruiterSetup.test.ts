@@ -320,10 +320,30 @@ describe("Recruiter setup workspace", () => {
       expect(setup.application!.sections.flatMap((s) => s.fields).map((f) => f.label)).toContain("Can you work Saturdays?");
       expect(setup.changes.map((c) => c.via)).toEqual(["chat", "chat"]);
       // The model is told this is the setup workspace and is offered the setup tools, and nothing outside Recruiter.
-      expect(mockChat.seen[0].system).toContain("Recruiter beside the hiring setup workspace");
+      expect(mockChat.seen[0].system).toContain("You are Recruiter, talking with the Owner in the hiring setup workspace");
       expect(mockChat.seen[0].tools).toEqual(expect.arrayContaining(["save_role_draft", "edit_application", "publish_application"]));
       expect(mockChat.seen[0].tools).not.toContain("list_sales_opportunities");
       expect(mockChat.seen[0].tools).not.toContain("request_dispatch_offer");
+    });
+
+    it("opens like a conversation: Recruiter asks one question with tappable answers, and the owner answers in the chat", async () => {
+      const w = await owner();
+      mockChat.script = [
+        { toolCalls: [{ name: "recruiter_setup_state", input: {} }] },
+        { toolCalls: [{ name: "ask_followup", input: { question: "What kind of cleaner do you need?", options: ["Residential cleaner", "Commercial or office cleaner", "STR turnover cleaner", "Another role"] } }] },
+        { toolCalls: [{ name: "save_role_draft", input: { kind: "residential" } }] },
+        { text: "Saved a Residential Cleaner draft. How many people do you need?" },
+      ];
+      const id = await ask(w, "I'd like to start a new hiring role.");
+      const first = await thread(w, id);
+      const choices = first.messages.flatMap((m) => m.parts).find((part) => part.kind === "choices");
+      expect(choices).toMatchObject({ question: "What kind of cleaner do you need?", options: expect.arrayContaining(["Residential cleaner", "Another role"]) });
+      expect(mockChat.seen[0].system).toContain("one short question at a time");
+      expect(mockChat.seen[0].system).toContain("Do not choose contractor or employee");
+      // Tapping a choice is just the next message in the same conversation.
+      await ask(w, "Residential cleaner", id);
+      expect((await workspace(w)).role).toMatchObject({ title: "Residential Cleaner", status: "draft" });
+      expect((await workspace(w)).conversationId).toBe(id);
     });
 
     it("never overwrites a manual edit made after the request, and a retry is not a duplicate", async () => {

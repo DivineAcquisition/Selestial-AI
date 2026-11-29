@@ -194,7 +194,8 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
   const open = useMutation(api.recruiterSetup.open);
   const send = useMutation(api.chat.send);
   const stop = useMutation(api.chat.stop);
-  const [mode, setMode] = useState<"choose" | "new" | "paste" | "existing">("choose");
+  const [mode, setMode] = useState<"choose" | "paste" | "existing">("choose");
+  const [form, setForm] = useState(false);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [started, setStarted] = useState<string | null>(null);
   const online = useOnline();
@@ -205,7 +206,7 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
   const thread = useQuery(api.chat.thread, conversationId ? { companyId, conversationId } : "skip");
   const live = thread?.run?.status === "running" || thread?.run?.status === "queued";
   const role = setup?.role;
-  const step = mode === "choose" && !role ? null : nextStep(setup, skipped);
+  const step = form && !live && (role || conversationId) ? nextStep(setup, skipped) : null;
   const bottom = useRef<HTMLDivElement>(null);
 
   // A changed question or a new answer brings the latest into view without stealing focus.
@@ -242,7 +243,7 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
 
           {!resumed && mode === "choose" ? (
             <div className="grid gap-2 sm:pl-12" role="group" aria-label="How would you like to start?">
-              <Choice onClick={() => setMode("new")} icon={<Plus className="size-4" aria-hidden />} title="Start a new hiring role" hint="Answer a couple of quick questions" />
+              <Choice onClick={() => void run(async () => { await submit("I'd like to start a new hiring role."); return { ok: true }; })} icon={<Plus className="size-4" aria-hidden />} title="Start a new hiring role" hint="Answer a couple of quick questions" />
               <Choice onClick={() => setMode("paste")} icon={<FileText className="size-4" aria-hidden />} title="Use an existing job description" hint="Paste it or attach a file" />
               {data.existing.length ? <Choice onClick={() => setMode("existing")} icon={<Hand className="size-4" aria-hidden />} title="Continue an existing setup" hint={`${data.existing.length} role${data.existing.length === 1 ? "" : "s"} already saved`} /> : null}
               {data.known.serviceArea || data.known.postalCodes.length ? <p className="px-1 text-xs text-muted-foreground">I have your company name ({company}) and service area. We can use those or change them for this role.</p> : null}
@@ -258,7 +259,7 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
           {mode === "existing" && !resumed ? (
             <div className="grid gap-2 sm:pl-12" role="group" aria-label="Existing roles">
               {data.existing.map((row) => (
-                <Choice key={row.needId} title={row.title} hint={row.status === "draft" ? "Draft" : row.status === "open" ? "Open" : "Paused"} onClick={() => void run(async () => { await open({ companyId, needId: row.needId }); return { ok: true }; })} />
+                <Choice key={row.needId} title={row.title} hint={row.status === "draft" ? "Draft" : row.status === "open" ? "Open" : "Paused"} onClick={() => void run(async () => { await open({ companyId, needId: row.needId }); await submit(`Let's continue with the ${row.title} role.`); return { ok: true }; })} />
               ))}
               <Button size="xs" variant="ghost" className="justify-self-start" onClick={() => setMode("choose")}>
                 Back
@@ -272,12 +273,17 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
           {setup ? <ChangeBar setup={setup} /> : null}
           {preview}
 
+          {(role || conversationId) && !live ? (
+            <div className="sm:pl-12">
+              <button type="button" aria-pressed={form} onClick={() => setForm((on) => !on)} className="text-xs font-medium text-brand-300 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                {form ? "Hide the quick-answer form" : "Prefer buttons and fields? Use the quick-answer form"}
+              </button>
+            </div>
+          ) : null}
           {step ? (
             <div className="sm:pl-12">
               <GuidedQuestion key={step} step={step} setup={setup} known={data.known} owner={data.owner} skip={(id: StepId) => setSkipped((prev) => new Set(prev).add(id))} />
             </div>
-          ) : role && role.status === "draft" && nextStep(setup, new Set()) === null ? (
-            <Bubble>That covers the role. Look over the application and messages on the right, then publish when you&apos;re ready.</Bubble>
           ) : null}
           <div ref={bottom} />
         </div>

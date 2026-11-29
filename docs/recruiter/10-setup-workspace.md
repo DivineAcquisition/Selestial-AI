@@ -25,6 +25,14 @@ The workspace's own controls (`convex/recruiterSetup.ts`) and Company Chat's set
 the same way. Changes made in Hiring setup or the form builder show up in the workspace (it only reads records).
 `recruiterSetups` points at the role and form; `recruiterSetupChanges` records what each change touched.
 
+## Chat first
+
+The conversation is the main way in. Recruiter opens with its welcome, your choices ("Start a new hiring role", a pasted
+job description, "Continue an existing setup") are sent as chat messages, and the model interviews you one short
+question at a time (`conversationFocus` in `lib/chat/business.ts`), calling `ask_followup` for tappable answers and
+saving each answer to the real records as it goes. The button-and-field "quick-answer form" (`guided.tsx`) is an
+optional fallback behind a link, for anyone who prefers it or when the model is unavailable.
+
 ## Rules it keeps
 
 - **Preparing is not publishing.** Drafts, wording and timing are saved as asked. `publish_application` is a
