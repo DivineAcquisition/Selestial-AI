@@ -169,7 +169,9 @@ export function RecruiterSetupScreen() {
         <h1 className="truncate font-heading text-base tracking-tight text-strong">Recruiter</h1>
         <p className="truncate text-xs text-muted-foreground">{setup?.role?.title || "No hiring role yet"}{setup ? ` · ${savedWords(setup.updatedAt)}` : ""}</p>
       </div>
-      <StatusBadge status={status} label={roleItem?.words} />
+      <span className={desktop ? "" : "hidden sm:inline-flex"}>
+        <StatusBadge status={status} label={roleItem?.words} />
+      </span>
       {hasPreview && !desktop ? (
         <Button size="sm" variant="outline" onClick={() => setSheet(true)}>
           <Eye aria-hidden /> Preview

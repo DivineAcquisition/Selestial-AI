@@ -78,24 +78,25 @@ conversation, direct editing, visible progress), not any detail.
 
 ## Known limits
 
-- Not run against the live Claude API or a signed-in browser. The conversation column and split layout are
-  covered by typecheck, lint and component tests of the pieces, not screenshots of the assembled page.
+- Not run against the live Claude API or a signed-in browser. The assembled layout (welcome, desktop split, phone)
+  was rendered with fixture data and screenshotted with the built styles, with the chat thread and composer
+  stubbed.
 - File attachments use Company Chat's existing upload and text extraction; a file it can't read is reported by the
-  conversation ("Could not be read"), and the owner can paste the text instead.
-- Chat edits to a role that is already open are refused with an explanation; the Owner changes a live role in the
-  preview, where the editor says the role is live and the Save click is the confirmation (`confirmPublished`).
-  There is no separate chat approval for that yet, and no impact preview beyond the warning text.
+  conversation, and the owner can paste the text instead.
+- A role that is already open changes from chat only through `update_published_role`, which shows the change and
+  its effect and waits for the Owner's approval. In the preview the editor warns the role is live and Save confirms.
 - Message wording covers the application invitation, the unfinished-application reminder and the interview
   invitation. Other messages stay standard.
-- Sending days and hours are read-only here; they're edited in Hiring setup.
+- Credit warnings: the composer says each answer uses a credit and warns when five or fewer answers remain this
+  month; the billing check still refuses work that can't be paid for. There is no per-answer price quote.
 - Gmail connection is the existing flow (linked, not embedded).
 
 ## Verification
 
-`convex/recruiterSetup.test.ts` (16): blank-account draft with missing parts, idempotent open/save, suggestions
+`convex/recruiterSetup.test.ts` (18): blank-account draft with missing parts, idempotent open/save, suggestions
 and imported provenance, stale manual edit, application ops and requirement conflicts, stale form edit, message
 wording and what the sender uses, weekends-only impact, deliberate publish (not ready, stale review, no Gmail,
 published versions kept), undo, per-action modes, Owner-only / tenant / plan gates, pay, and the chat path through
 the scripted model (same records, late answer refused, publish waits for approval, Recruiter tools only).
-`src/components/app/recruiter-setup/recruiter-setup.test.tsx` (9): previews, source labels, next question order,
+`src/components/app/recruiter-setup/recruiter-setup.test.tsx` (9) and `layout.test.tsx` (4): previews, assembled layouts, source labels, next question order,
 suggestions and "Decide later", availability words. The full suite (200+ files) passed before the final UI edits.

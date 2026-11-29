@@ -220,7 +220,7 @@ export const saveMessage = ownerMutation({
 });
 
 export const saveTiming = ownerMutation({
-  args: { followUpHours: v.optional(v.array(v.number())), maxFollowUps: v.optional(v.number()) },
+  args: { followUpHours: v.optional(v.array(v.number())), maxFollowUps: v.optional(v.number()), sendFromMinute: v.optional(v.number()), sendUntilMinute: v.optional(v.number()), sendDays: v.optional(v.array(v.number())) },
   handler: async (ctx, args) => {
     assertRecruiter(ctx.company);
     const result = await savePreferences(asSetup(ctx), await ensureSetup(asSetup(ctx)), args, VIA);

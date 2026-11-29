@@ -9,8 +9,8 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import { agentVerdict } from "../billing/access";
-import { criteriaConflicts, conflictWords, LEVEL_NAMES, ROLE_KIND_KEYS } from "../recruiter/setup";
-import { activeOf, ensureSetup, messagePreviews, publishSetup, publicLink, readiness, saveApplication, savePreferences, saveRole, saveTemplate, setRoleOpen, staleChat, workspaceRevision, type RoleInput, type SetupCtx } from "../recruiter/setupWork";
+import { availabilityImpact, criteriaConflicts, conflictWords, LEVEL_NAMES, ROLE_KIND_KEYS } from "../recruiter/setup";
+import { activeOf, ensureSetup, messagePreviews, publishSetup, publicLink, readiness, saveApplication, savePreferences, saveRole, saveTemplate, setRoleOpen, staleChat, workspaceRevision, wordingOf, type RoleInput, type SetupCtx } from "../recruiter/setupWork";
 import { recruiterSettings } from "../recruiter/settings";
 import { stableHash } from "./fields";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
@@ -261,6 +261,39 @@ export const RECRUITER_SETUP_TOOLS: ChatTool[] = [
       const { need } = await activeOf(ctx, (await ctx.db.get(setup._id))!);
       const link = await publicLink(ctx, ctx.company, need);
       return { status: "done", summary: `Published the application (version ${result.version}) and opened the role`, data: { version: result.version, publicLink: link.url, linkNote: link.why }, link: LINK };
+    },
+  },
+  {
+    name: "update_published_role",
+    label: "Updating the open role",
+    description:
+      "Change a role that is already open for applicants (title, location, availability, responsibilities, openings, experience, equipment). The Owner approves the exact change and its effect first. Applicants already in progress keep the application version they started on; nothing is emailed. Use save_role_draft instead while the role is still a draft.",
+    kind: "write",
+    minimumRole: "owner",
+    specialist: "recruiter",
+    confirm: true,
+    input: { type: "object", properties: { title: TEXT("The role title.", 120), location: TEXT("Location.", 200), requiredAvailability: TEXT("Availability.", 1000), responsibilities: TEXT("Responsibilities.", 4000), experience: TEXT("Experience.", 1000), equipment: TEXT("Equipment.", 1000), openings: { type: "number", optional: true, integer: true, min: 1, max: 500 } } },
+    preview: async (ctx, args) => {
+      const blocked = await guard(ctx);
+      if (blocked) return refused(blocked);
+      const setup = await setupOf(ctx);
+      const { need, form } = await activeOf(ctx, setup);
+      if (!need) return refused("There's no role yet.");
+      if (need.status === "draft") return refused("The role is still a draft. Use the draft tool.");
+      if (need.status === "closed") return refused("This role is closed.");
+      const labels: Record<string, string> = { title: "Role", location: "Location", requiredAvailability: "Availability", responsibilities: "Responsibilities", experience: "Experience", equipment: "Equipment", openings: "Openings" };
+      const lines = Object.entries(args).filter(([, value]) => value !== undefined).map(([key, value]) => `${labels[key] ?? key}: ${String((need as Record<string, unknown>)[key] ?? "(empty)").slice(0, 80)} → ${String(value).slice(0, 120)}`);
+      if (lines.length === 0) return refused("Nothing to change.");
+      const impact = args.requiredAvailability ? availabilityImpact(String(args.requiredAvailability), wordingOf(ctx.company, need, form), recruiterSettings(ctx.company).sendDays) : [];
+      return { status: "needs_approval", preview: { summary: `Change the open role "${need.title}"`, lines: [...lines, ...impact, "Applicants already in progress keep the application version they started on. Nothing is emailed."], bindsTo: stableHash({ rev: need.rev ?? 0, args }) } };
+    },
+    run: async (ctx, args) => {
+      const blocked = await guard(ctx);
+      if (blocked) return refused(blocked);
+      const setup = await setupOf(ctx);
+      const result = await saveRole(asSetup(ctx), setup, args as RoleInput, via(ctx), { published: true });
+      if (!result.ok) return refused(result.why);
+      return { status: "done", summary: `Updated the open role: ${result.summary.join(", ")}`, data: { saved: result.summary, impact: result.impact }, link: LINK };
     },
   },
   {

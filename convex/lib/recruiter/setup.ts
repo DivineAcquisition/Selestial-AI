@@ -292,3 +292,14 @@ export const hoursWords = (hours: number) => (hours % 24 === 0 ? `${hours / 24} 
 
 /** The mode names Selestial uses everywhere. */
 export const LEVEL_NAMES: Record<string, string> = { off: "Off", propose: "Ask me first", execute_and_report: "Act and notify me", execute: "Act automatically" };
+
+/** Sending window: minutes into the company's day and the weekdays (0 is Sunday). */
+export function checkedWindow(input: { sendFromMinute?: number; sendUntilMinute?: number; sendDays?: number[] }, current: { sendFromMinute: number; sendUntilMinute: number; sendDays: number[] }) {
+  const sendFromMinute = input.sendFromMinute ?? current.sendFromMinute;
+  const sendUntilMinute = input.sendUntilMinute ?? current.sendUntilMinute;
+  const sendDays = [...new Set(input.sendDays ?? current.sendDays)].sort();
+  if (![sendFromMinute, sendUntilMinute].every((m) => Number.isInteger(m) && m >= 0 && m <= 1440)) throw userError("Sending hours must be times of day.");
+  if (sendFromMinute >= sendUntilMinute) throw userError("Sending must start before it ends.");
+  if (sendDays.length === 0 || sendDays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw userError("Choose at least one day to send on.");
+  return { sendFromMinute, sendUntilMinute, sendDays };
+}

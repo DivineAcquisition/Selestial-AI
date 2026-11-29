@@ -184,6 +184,16 @@ describe("Recruiter setup workspace", () => {
     expect(bounds).toMatchObject({ ok: false });
   });
 
+  it("sending hours and days are editable and checked", async () => {
+    const w = await owner();
+    await filledRole(w);
+    expect(await w.as.mutation(api.recruiterSetup.saveTiming, { companyId: w.companyId, sendFromMinute: 600, sendUntilMinute: 1020, sendDays: [6, 0] })).toMatchObject({ ok: true });
+    const s = (await workspace(w)).messages.settings;
+    expect([s.sendFromMinute, s.sendUntilMinute, s.sendDays]).toEqual([600, 1020, [0, 6]]);
+    expect(await w.as.mutation(api.recruiterSetup.saveTiming, { companyId: w.companyId, sendFromMinute: 1000, sendUntilMinute: 900 })).toMatchObject({ ok: false });
+    expect(await w.as.mutation(api.recruiterSetup.saveTiming, { companyId: w.companyId, sendDays: [] })).toMatchObject({ ok: false });
+  });
+
   it("changing to weekends-only names what else is affected", async () => {
     const w = await owner();
     await filledRole(w);
@@ -331,6 +341,24 @@ describe("Recruiter setup workspace", () => {
       const steps = Object.values((await thread(w, id)).steps) as { tool: string; status: string; summary: string | null }[];
       expect(steps[0]).toMatchObject({ tool: "save_role_draft", status: "refused" });
       expect((await workspace(w)).role!.parts.find((p) => p.key === "location")!.value).toContain("Dallas");
+    });
+
+    it("changing an open role from chat shows the effect and waits for approval", async () => {
+      const w = await owner();
+      await filledRole(w);
+      await w.as.mutation(api.recruiterSetup.editApplication, { companyId: w.companyId, ops: [{ op: "shorten" }] });
+      const ready = await workspace(w);
+      await w.as.mutation(api.recruiterSetup.publish, { companyId: w.companyId, expectedRevision: ready.revision });
+      mockChat.script = [{ toolCalls: [{ name: "save_role_draft", input: { title: "x" } }] }, { toolCalls: [{ name: "update_published_role", input: { requiredAvailability: "Weekends only" } }] }, { text: "Waiting for you." }];
+      const id = await ask(w, "Make it weekends only");
+      const steps = Object.values((await thread(w, id)).steps) as { tool: string; status: string; stepId: string; preview: { lines: string[] } | null }[];
+      expect(steps[0]).toMatchObject({ tool: "save_role_draft", status: "refused" });
+      expect(steps[1].status).toBe("awaiting_approval");
+      expect(steps[1].preview!.lines.join(" ")).toContain("Weekends only");
+      expect((await workspace(w)).role!.parts.find((p) => p.key === "requiredAvailability")!.value).toBe("Weekdays, some Saturdays");
+      await w.as.mutation(api.chat.decideStep, { companyId: w.companyId, stepId: steps[1].stepId, approve: true });
+      await settle(w.t);
+      expect((await workspace(w)).role!.parts.find((p) => p.key === "requiredAvailability")!.value).toBe("Weekends only");
     });
 
     it("publishing from chat waits for the owner's approval of the exact preview", async () => {

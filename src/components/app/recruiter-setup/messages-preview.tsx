@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { Info, PenLine, RotateCcw, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/selection";
+import { ChoiceChips, SegmentedControl } from "@/components/ui/selection";
 
 import { api } from "../../../../convex/_generated/api";
 import { control } from "./role-preview";
@@ -90,11 +90,14 @@ function Timing({ setup }: { setup: Setup }) {
   const settings = setup.messages.settings;
   const [count, setCount] = useState(String(settings.maxFollowUps));
   const [days, setDays] = useState(String(Math.max(1, Math.round((settings.followUpHours[0] ?? 48) / 24))));
+  const [from, setFrom] = useState(String(Math.floor(settings.sendFromMinute / 60)));
+  const [until, setUntil] = useState(String(Math.floor(settings.sendUntilMinute / 60)));
+  const [sendDays, setSendDays] = useState<string[]>(settings.sendDays.map(String));
   const apply = () => {
     const n = Number(count);
     const first = Math.max(1, Math.round(Number(days) || 2)) * 24;
     const hours = n === 0 ? settings.followUpHours : Array.from({ length: n }, (_, i) => first + i * 72);
-    return run(() => save({ companyId, followUpHours: hours.length ? hours : [first], maxFollowUps: n }));
+    return run(() => save({ companyId, followUpHours: hours.length ? hours : [first], maxFollowUps: n, sendFromMinute: Number(from) * 60, sendUntilMinute: Number(until) * 60, sendDays: sendDays.map(Number) }));
   };
   return (
     <div className="grid gap-2 rounded-xl border border-border bg-card p-4">
@@ -118,9 +121,22 @@ function Timing({ setup }: { setup: Setup }) {
           Save timing
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Messages go out between {Math.floor(settings.sendFromMinute / 60)}:00 and {Math.floor(settings.sendUntilMinute / 60)}:00 on the days set in Hiring setup. Whether Recruiter sends by itself is in Recruiter controls.
-      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          Send from
+          <select className={control} value={from} onChange={(event) => setFrom(event.target.value)}>
+            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${h % 12 || 12}:00 ${h < 12 ? "am" : "pm"}`}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          Until
+          <select className={control} value={until} onChange={(event) => setUntil(event.target.value)}>
+            {Array.from({ length: 24 }, (_, h) => h + 1).map((h) => <option key={h} value={h}>{`${h % 12 || 12}:00 ${h % 24 < 12 ? "am" : "pm"}`}</option>)}
+          </select>
+        </label>
+      </div>
+      <ChoiceChips aria-label="Days Recruiter may send" density="compact" value={sendDays} onValueChange={setSendDays} options={["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, i) => ({ value: String(i), label }))} />
+      <p className="text-xs text-muted-foreground">Messages only go out inside these hours and days. Whether Recruiter sends by itself is in Recruiter controls.</p>
       <Problem problem={problem} />
     </div>
   );

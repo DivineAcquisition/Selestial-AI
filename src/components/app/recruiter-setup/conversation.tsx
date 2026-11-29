@@ -198,6 +198,8 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [started, setStarted] = useState<string | null>(null);
   const online = useOnline();
+  const usage = useQuery(api.chat.usage, { companyId });
+  const left = usage && usage.cap !== null ? usage.cap - usage.answers : null;
   const { problem, run } = useSaving();
   const conversationId = started ?? setup?.conversationId ?? null;
   const thread = useQuery(api.chat.thread, conversationId ? { companyId, conversationId } : "skip");
@@ -297,6 +299,11 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
             onSend={onSend}
             onStop={() => (conversationId ? stop({ companyId, conversationId }).then(() => undefined) : Promise.resolve())}
           />
+          {left !== null && left <= 5 ? (
+            <p role="status" className="rounded-lg border border-warning/40 bg-warning/8 px-3 py-1.5 text-xs text-warning-foreground">
+              {left <= 0 ? "You've used this month's answers, so Recruiter can't answer until it resets. Your controls and previews still work." : `Only ${left} answer${left === 1 ? "" : "s"} left this month. Each one uses a credit.`}
+            </p>
+          ) : null}
           <p className="px-1 text-[11px] text-muted-foreground">Each answer from Recruiter uses one credit under your plan. A retry of a failed answer isn&apos;t charged again.</p>
         </div>
       </div>

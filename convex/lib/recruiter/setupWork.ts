@@ -23,7 +23,7 @@ import { assertJobRelated } from "./fairness";
 import type { Criterion } from "./schema";
 import { routeApplication } from "./invitations";
 import { recruiterSettings } from "./settings";
-import { applyFormOps, availabilityImpact, checkedFollowUps, checkedWording, criteriaConflicts, conflictWords, describeRoleChange, roleBlockers, ROLE_KINDS, snapshotOf, toFriendly, type FormOp, type RoleKind, type Wording } from "./setup";
+import { applyFormOps, availabilityImpact, checkedFollowUps, checkedWindow, checkedWording, criteriaConflicts, conflictWords, describeRoleChange, roleBlockers, ROLE_KINDS, snapshotOf, toFriendly, type FormOp, type RoleKind, type Wording } from "./setup";
 import { customInvitationEmail, followUpEmail, interviewInvitationEmail, invitationEmail } from "./words";
 import { canonical } from "../services/store";
 
@@ -345,7 +345,7 @@ export async function saveTemplate(ctx: SetupCtx, setup: Doc<"recruiterSetups">,
 }
 
 /** Reminder timing. Hours after the invitation for each reminder, and how many Recruiter may send. Sending permission is separate and unchanged. */
-export async function savePreferences(ctx: SetupCtx, setup: Doc<"recruiterSetups">, input: { followUpHours?: number[]; maxFollowUps?: number }, via: Via): Promise<{ ok: true; summary: string[]; changeId: Id<"recruiterSetupChanges"> } | { ok: false; why: string }> {
+export async function savePreferences(ctx: SetupCtx, setup: Doc<"recruiterSetups">, input: { followUpHours?: number[]; maxFollowUps?: number; sendFromMinute?: number; sendUntilMinute?: number; sendDays?: number[] }, via: Via): Promise<{ ok: true; summary: string[]; changeId: Id<"recruiterSetupChanges"> } | { ok: false; why: string }> {
   const { need, form } = await activeOf(ctx, setup);
   const fromRev = workspaceRevision(setup, need, form);
   try {
@@ -353,10 +353,12 @@ export async function savePreferences(ctx: SetupCtx, setup: Doc<"recruiterSetups
     const hours = input.followUpHours ?? current.followUpHours;
     const max = input.maxFollowUps ?? (input.followUpHours ? Math.min(current.maxFollowUps, hours.length) : current.maxFollowUps);
     const checked = checkedFollowUps(hours, max);
-    await ctx.db.patch(ctx.company._id, { recruiter: { ...(ctx.company.recruiter ?? {}), ...checked } });
+    const window = input.sendFromMinute !== undefined || input.sendUntilMinute !== undefined || input.sendDays !== undefined ? checkedWindow(input, current) : null;
+    await ctx.db.patch(ctx.company._id, { recruiter: { ...(ctx.company.recruiter ?? {}), ...checked, ...(window ?? {}) } });
     await recordEvent(ctx, { companyId: ctx.company._id, type: "company.recruiter_settings_changed", actor: actorOf(ctx), subject: { table: "companies", id: ctx.company._id }, data: { followUps: checked.maxFollowUps, via: via.via } });
     await bump(ctx, (await ctx.db.get(setup._id))!);
     const summary = [checked.maxFollowUps === 0 ? "Recruiter won't send reminders" : `Up to ${checked.maxFollowUps} reminder${checked.maxFollowUps === 1 ? "" : "s"}, ${checked.followUpHours.slice(0, checked.maxFollowUps).map((h) => `${h} h`).join(", ")} after the invitation`];
+    if (window) summary.push(`Sends ${Math.floor(window.sendFromMinute / 60)}:00 to ${Math.floor(window.sendUntilMinute / 60)}:00 on ${window.sendDays.length} day${window.sendDays.length === 1 ? "" : "s"} a week`);
     const changeId = await record(ctx, (await ctx.db.get(setup._id))!, via, { kind: "preferences", summary, needId: need?._id, formId: form?._id, fromRev });
     return { ok: true, summary, changeId };
   } catch (error) {
