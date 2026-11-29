@@ -19,11 +19,14 @@
  *                (lib/recruiter/interviews.ts).
  *   Onboarding   offers, agreements and a readiness checklist a person approves (lib/recruiter/settings.ts).
  *
- * BILLING: the $39 standalone plan is NOT in the billing catalog (billing/autumn.config.ts,
- * convex/lib/billing/catalog.ts), and no Recruiter-only checkout or onboarding exists. Until it does, the
- * page runs in "inquiry" mode: its actions open the working booking page, are labelled as a request, and
- * the page is kept out of search. Switching is one change to RECRUITER_CTA below.
+ * BILLING: Recruiter is its own plan ($39/month, convex/lib/billing/catalog.ts) with a Recruiter-only entry,
+ * /app/recruiter-start (convex/recruiterOffer.ts), which checks everything on the server: account creation or
+ * sign-in, then the exact charge in the existing purchase dialog, then Recruiter's hiring setup. The page runs
+ * in "checkout" mode (the Owner's decision of November 28, 2026: people can start straight from this page).
+ * Until RECRUITER_CHECKOUT=on and a credit allowance are set on the backend, that page says plainly that
+ * checkout isn't open yet and charges nothing.
  */
+import { AUTH, withNext } from "@/lib/auth/routes";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 
 export const RECRUITER_PRICE = "$39";
@@ -43,7 +46,7 @@ export type RecruiterCta =
   | { mode: "checkout"; path: `/${string}` };
 
 // `as`, not an annotation: the mode stays the union type, so code reading it works for either mode.
-export const RECRUITER_CTA = { mode: "inquiry", path: BOOK_CALL_PATH } as RecruiterCta;
+export const RECRUITER_CTA = { mode: "checkout", path: withNext(AUTH.signup, "/app/recruiter-start") as `/${string}` } as RecruiterCta;
 
 /** Labels for each mode. The page never shows a purchase label while checkout is closed. */
 export const CTA_LABELS = {
@@ -53,8 +56,8 @@ export const CTA_LABELS = {
     note: "Online checkout for Recruiter isn’t open yet. Book a short call and the Selestial team will set up access with you.",
   },
   checkout: {
-    primary: `Get Recruiter — ${RECRUITER_PRICE_LINE}`,
-    compact: "Get Recruiter",
+    primary: `Start Recruiter — ${RECRUITER_PRICE_LINE}`,
+    compact: "Start Recruiter",
     note: "",
   },
 } as const;

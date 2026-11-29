@@ -48,10 +48,22 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 | `SELESTIAL_RECRUITER_CREDITS` | Convex **and** `billing/` push | The Recruiter monthly allowance. **Not approved yet**: no value is invented; until set, the plans aren't pushed and checkout stays closed. |
 | `RECRUITER_CHECKOUT=on` | Convex | Opens the $29 checkout. Off by default; turn on only after both plans exist in Autumn (`cd billing && npx atmn push`). |
 
-Cal.com setup: on the demo event type, add a webhook to `https://<deployment>.convex.site/webhooks/cal` with
-a secret, for Booking Created, Requested, Rescheduled, Cancelled and Rejected. No redirect is needed: the embed
-event opens the page. Optional: a booking question whose answers are exactly the five call-prep options; the
-page then starts from the answer given.
+Cal.com setup, on the demo event type (no Cal.com API involved):
+
+1. **Redirect on booking** (Advanced): `https://<public site>/demo/confirmed`. Cal.com adds `uid`, the
+   attendee's name and email to that address; the server turns `uid` into a confirmation key and redirects to
+   `/demo/confirmed#<key>` before anything renders, dropping the rest. The embed's own booking event does the
+   same, whichever arrives first.
+2. **Webhook** (Webhooks tab): `https://stoic-gazelle-731.convex.site/webhooks/cal`, a secret equal to
+   `CAL_WEBHOOK_SECRET` on the production backend, for Booking Created, Requested, Rescheduled, Cancelled and
+   Rejected. The redirect only says a booking id; the signed webhook is what confirms it. Without the webhook
+   the page shows "confirming", then "We couldn't confirm this booking yet".
+3. Optional: a booking question whose answers are exactly the five call-prep options; the page then starts
+   from the answer given.
+
+The Recruiter landing page (/recruiter) also sells Recruiter directly: its buttons say "Start Recruiter — $39/month"
+and lead through sign-up to /app/recruiter-start, which offers the $29 month when a verified booking is linked
+and $39 otherwise (`recruiterOffer.startRegular`). The hero keeps "Book a call" beside it.
 
 ## The videos
 

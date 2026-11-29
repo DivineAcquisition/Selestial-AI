@@ -33,7 +33,7 @@ const WHY_NOT: Record<string, { title: string; body: string }> = {
   closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Your demo is still booked, and we’ll talk about Recruiter on the call." },
   used: { title: "This company has already used the introductory month", body: "The $29 first month is once per company." },
   not_new: { title: "The introductory month is for companies new to Recruiter", body: "This company has had Recruiter before, so the $29 first month doesn’t apply." },
-  no_booking: { title: "We couldn’t find your demo booking", body: "The $29 first month comes with a booked Selestial demo. Open the link from your booking confirmation page to connect it." },
+  no_booking: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Book a short call and the Selestial team will set up Recruiter with you." },
   booking_cancelled: { title: "Your demo booking was cancelled", body: "The $29 first month comes with an active demo booking. Book a new time to get it." },
   booking_unconfirmed: { title: "We’re still confirming your booking", body: "The calendar hasn’t confirmed your booking to us yet. This page updates on its own." },
 };
@@ -44,6 +44,8 @@ export function RecruiterStart() {
   const owner = role === "owner";
   const link = useMutation(api.recruiterOffer.linkBooking);
   const start = useMutation(api.recruiterOffer.start);
+  const startRegular = useMutation(api.recruiterOffer.startRegular);
+  const enter = useMutation(api.recruiterOffer.enter);
   const refresh = useMutation(api.billing.refresh);
   const state = useQuery(api.recruiterOffer.state, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
@@ -51,6 +53,14 @@ export function RecruiterStart() {
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const linked = useRef(false);
+
+  // Came here for Recruiter: the full-platform setup isn't forced on this company.
+  const entered = useRef(false);
+  useEffect(() => {
+    if (!owner || entered.current) return;
+    entered.current = true;
+    void enter({ companyId }).catch(() => undefined);
+  }, [owner, companyId, enter]);
 
   useEffect(() => {
     if (!owner || linked.current) return;
@@ -97,7 +107,7 @@ export function RecruiterStart() {
           </p>
         ) : null}
         {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
-        {!state ? <Skeleton className="h-48 rounded-2xl" /> : <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />}
+        {!state ? <Skeleton className="h-48 rounded-2xl" /> : <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />}
         <FormError message={error} />
       </main>
     </div>
@@ -105,6 +115,17 @@ export function RecruiterStart() {
 }
 
 type State = NonNullable<ReturnType<typeof useQuery<typeof api.recruiterOffer.state>>>;
+
+function Terms({ state }: { state: State }) {
+  return (
+    <ul className="grid gap-1.5 text-sm">
+      <li>Recruiter only: other agents, Company Chat and the rest of the platform come with Operate.</li>
+      <li>{state.terms.credits ? `${state.terms.credits.toLocaleString("en-US")} Selestial Credits a month for Recruiter’s AI work.` : "A monthly allowance of Selestial Credits."}</li>
+      <li>Texts and email are charged separately from a prepaid messaging balance.</li>
+      <li>Cancel any time in Plan &amp; Usage; access continues to the end of the month you paid for.</li>
+    </ul>
+  );
+}
 
 function Card({ title, children, tone = "plain" }: { title: string; children: React.ReactNode; tone?: "plain" | "accent" }) {
   return (
@@ -140,7 +161,7 @@ function Ready({ state }: { state: State }) {
   );
 }
 
-function Body({ state, owner, busy, onStart, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onContinue: () => void; onRefresh: () => void }) {
+function Body({ state, owner, busy, onStart, onStartRegular, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void; onContinue: () => void; onRefresh: () => void }) {
   if (state.plan === "operate" || state.plan === "expand")
     return (
       <Card title="Recruiter is included in your plan">
@@ -181,6 +202,19 @@ function Body({ state, owner, busy, onStart, onContinue, onRefresh }: { state: S
         <p>Subscriptions are managed by the Owner. Ask them to open this page, or to start Recruiter from Plan &amp; Usage.</p>
       </Card>
     );
+  if (state.eligibility !== "eligible" && state.regular)
+    return (
+      <Card title={`Start Recruiter — ${usd(state.terms.monthlyCents)}/month`} tone="accent">
+        {state.eligibility === "booking_cancelled" ? <p className="text-sm">The $29 first month comes with an active demo booking, and yours was cancelled. You can still start Recruiter at its regular price.</p> : null}
+        <p>Recurring monthly subscription. You’ll see the exact charge, including any tax, before you pay.</p>
+        <Terms state={state} />
+        <div>
+          <Button className="h-11 px-5 text-[15px]" variant="default" loading={busy} onClick={onStartRegular}>
+            Start Recruiter — {usd(state.terms.monthlyCents)}/month
+          </Button>
+        </div>
+      </Card>
+    );
   if (state.eligibility !== "eligible") {
     const why = WHY_NOT[state.eligibility] ?? { title: "The introductory month isn’t available", body: "Nothing has been charged." };
     return (
@@ -194,12 +228,7 @@ function Body({ state, owner, busy, onStart, onContinue, onRefresh }: { state: S
       <p>
         {usd(state.terms.firstMonthCents)} for your first month, then {usd(state.terms.monthlyCents)}/month. Recurring subscription. You’ll see the exact charge, including any tax, before you pay.
       </p>
-      <ul className="grid gap-1.5 text-sm">
-        <li>Recruiter only: other agents, Company Chat and the rest of the platform come with Operate.</li>
-        <li>{state.terms.credits ? `${state.terms.credits.toLocaleString("en-US")} Selestial Credits a month for Recruiter’s AI work.` : "A monthly allowance of Selestial Credits."}</li>
-        <li>Texts and email are charged separately from a prepaid messaging balance.</li>
-        <li>Cancel any time in Plan &amp; Usage; access continues to the end of the month you paid for.</li>
-      </ul>
+      <Terms state={state} />
       <p className="text-sm text-strong">Optional. Your demo stays confirmed whether you purchase or not.</p>
       <div>
         <Button className="h-11 px-5 text-[15px]" variant="default" loading={busy} onClick={onStart}>

@@ -25,6 +25,8 @@ const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60
 const STYLES = {
   primary:
     "inline-flex h-12 items-center justify-center rounded-[10px] bg-[#6838ef] px-6 text-[15px] font-semibold text-white shadow-[0_12px_30px_-14px_rgba(104,56,239,0.9)] transition-colors hover:bg-[#5126c7]",
+  secondary:
+    "inline-flex h-12 items-center justify-center rounded-[10px] border border-border bg-white px-6 text-[15px] font-semibold text-strong transition-colors hover:bg-[#f8f9fc]",
   compact: "inline-flex h-10 items-center justify-center rounded-xl bg-[#6838ef] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#5126c7]",
   inverse:
     "inline-flex h-12 items-center justify-center rounded-[10px] bg-white px-6 text-[15px] font-semibold text-[#5126c7] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#f3efff]",

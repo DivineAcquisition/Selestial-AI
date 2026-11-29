@@ -36,6 +36,8 @@ type Verified = Extract<View, { state: "confirmed" | "cancelled" | "requested" |
 
 export const SUPPORT_EMAIL = "support@selestial.io";
 const KEY_STORE = "selestial.demo.confirmation";
+/** Not a key: the booking went through (Cal.com redirected here) but its page couldn't be made. */
+const BOOKED_WITHOUT_PAGE = "booked";
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 
 /** Reads the key from the fragment (or this tab's memory of it) and takes it out of the address bar. */
@@ -43,6 +45,13 @@ function useConfirmationKey(): string | null | undefined {
   const [key, setKey] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     const fromHash = window.location.hash.replace(/^#/, "").trim();
+    // Cal.com redirected here after a booking, but no confirmation page could be made for it just now.
+    if (fromHash === "booked") {
+      window.history.replaceState(null, "", window.location.pathname);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after mount
+      setKey(BOOKED_WITHOUT_PAGE);
+      return;
+    }
     let found: string | null = /^[a-z0-9]{20,80}$/i.test(fromHash) ? fromHash : null;
     try {
       if (found) window.sessionStorage.setItem(KEY_STORE, found);
@@ -51,7 +60,6 @@ function useConfirmationKey(): string | null | undefined {
       // Storage refused: the key in this load still works.
     }
     if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the key exists only in the browser, read once after mount
     setKey(found);
   }, []);
   return key;
@@ -100,7 +108,8 @@ export function DemoConfirmed({ links }: { links: DemoLinks }) {
 
 function Body({ links }: { links: DemoLinks }) {
   const key = useConfirmationKey();
-  const view = useQuery(api.demoBookings.view, key ? { key } : "skip");
+  const view = useQuery(api.demoBookings.view, key && key !== BOOKED_WITHOUT_PAGE ? { key } : "skip");
+  if (key === BOOKED_WITHOUT_PAGE) return <Notice title="Your booking went through" body="The calendar is emailing your confirmation, with the links to change or cancel it. We couldn’t open your confirmation page just now." links={links} support />;
   if (key === undefined || (key && view === undefined)) return <Loading />;
   if (!key || !view || view.state === "invalid") return <Notice title="We couldn’t find this booking" body="This confirmation link isn’t valid. Use the link from your booking, or book a time below." links={links} rebook />;
   if (view.state === "expired") return <Notice title="This confirmation link has expired" body="Your booking itself isn’t affected: your confirmation email from the calendar has the details and the links to change it." links={links} />;

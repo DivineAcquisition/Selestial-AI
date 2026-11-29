@@ -63,6 +63,26 @@ async function bookingForHandoff(ctx: QueryCtx | MutationCtx, handoff: string, n
 }
 
 /**
+ * A company that came for Recruiter goes straight to Recruiter: the full-platform setup (services, pricing,
+ * dispatch, booking pages) is never forced on it. It stays available from the workspace.
+ */
+async function enterForRecruiter(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, now: number) {
+  const setup = await setupOf(ctx, ctx.companyId);
+  if (!setup || setup.status !== "in_progress") return;
+  await ctx.db.patch(setup._id, { status: "entered", milestones: { ...setup.milestones, enteredAt: now }, revision: setup.revision + 1, updatedAt: now });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.workspace_entered", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { via: "recruiter" } });
+}
+
+/** /app/recruiter-start opened by its Owner (from the landing page or a booked demo): skip the full-platform setup. */
+export const enter = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    await enterForRecruiter(ctx, Date.now());
+    return null;
+  },
+});
+
+/**
  * Links the verified booking to this company. The handoff key (made from the confirmation link, valid two
  * hours) is the proof: an email address that happens to match is never enough. A booking already linked to a
  * different company stays with it.
@@ -76,13 +96,7 @@ export const linkBooking = ownerMutation({
     const other = chain.find((row) => row.companyId && row.companyId !== ctx.companyId);
     if (other) return { status: "linked_elsewhere" as const };
     for (const row of chain) if (!row.companyId) await ctx.db.patch(row._id, { companyId: ctx.companyId, linkedBy: ctx.member.userId ?? String(ctx.member._id), linkedAt: now, updatedAt: now });
-    // A company made for Recruiter goes straight to Recruiter: the full-platform setup (services, pricing,
-    // dispatch, booking pages) is never forced on it. It stays available from the workspace.
-    const setup = await setupOf(ctx, ctx.companyId);
-    if (setup && setup.status === "in_progress") {
-      await ctx.db.patch(setup._id, { status: "entered", milestones: { ...setup.milestones, enteredAt: now }, revision: setup.revision + 1, updatedAt: now });
-      await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.workspace_entered", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { via: "recruiter_offer" } });
-    }
+    await enterForRecruiter(ctx, now);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "demo.booking_linked", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { bookings: chain.length } });
     return { status: "linked" as const };
   },
@@ -123,7 +137,7 @@ export const state = companyQuery({
       .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 24 * HOUR))
       .order("desc")
       .take(10);
-    const open = intents.find((row) => row.offer === "recruiter_intro" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    const open = intents.find((row) => (row.offer === "recruiter_intro" || (row.kind === "plan_change" && row.planId === "recruiter")) && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
     const onRecruiter = account?.plan === "recruiter";
     return {
       role: ctx.role,
@@ -139,6 +153,8 @@ export const state = companyQuery({
       booking: booking ? { status: booking.status, startTime: booking.startTime ?? null, focus: booking.focus ? DEMO_FOCUS_WORDS[booking.focus] : null } : null,
       terms: recruiterTerms(),
       checkoutOpen: recruiterCheckoutOn(),
+      /** Recruiter at its regular $39 a month, for anyone without the introductory month (started from the landing page). */
+      regular: billing.connected && recruiterCheckoutOn() && !onRecruiter && account?.plan !== "operate" && account?.plan !== "expand" && verdict.kind !== "eligible",
       renewsAt: account?.subscription.periodEnd ?? null,
       progress: onRecruiter || account?.plan === "operate" || account?.plan === "expand" ? await recruiterProgress(ctx, ctx.companyId) : null,
     };
@@ -182,6 +198,35 @@ export const start = ownerMutation({
     if (verdict.kind !== "eligible") throw userError(REFUSALS[verdict.kind]);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "demo.recruiter_checkout_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { offer: RECRUITER_INTRO.offerId, version: RECRUITER_INTRO.version } });
     return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", offer: "recruiter_intro" });
+  },
+});
+
+/**
+ * Starts Recruiter at its regular $39 a month, Owner only: for someone starting straight from the landing page
+ * (no booked demo, or the introductory month doesn't apply). The same billing intent and dialog as every plan.
+ */
+export const startRegular = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    const billing = billingState();
+    if (!billing.connected) throw userError("Billing isn’t available yet.", "limit");
+    if (!recruiterCheckoutOn()) throw userError(REFUSALS.closed);
+    const now = Date.now();
+    const open = (
+      await ctx.db
+        .query("billingIntents")
+        .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * 60_000))
+        .order("desc")
+        .take(10)
+    ).find((row) => row.kind === "plan_change" && row.planId === "recruiter" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    if (open) return open._id;
+    const account = await accountFor(ctx, ctx.companyId, billing.env);
+    if (account?.plan === "operate" || account?.plan === "expand") throw userError(REFUSALS.included);
+    if (account?.plan === "recruiter") throw userError(REFUSALS.subscribed);
+    // Someone who can still get the $29 month is never charged $39 for it by mistake.
+    if ((await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now })).kind === "eligible") throw userError("Your booked demo comes with Recruiter's $29 first month. Start it from the button for $29.");
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.checkout_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { price: "regular" } });
+    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing" });
   },
 });
 

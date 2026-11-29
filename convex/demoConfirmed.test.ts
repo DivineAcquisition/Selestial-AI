@@ -269,6 +269,34 @@ describe("demo confirmation and the Recruiter introductory month", () => {
     });
   });
 
+  describe("starting from the landing page at $39", () => {
+    it("lets an Owner with no booking start Recruiter at $39, skips the full setup, and never charges $39 to someone who can get $29", async () => {
+      const t = start();
+      const owner = await company(t, "owner-direct", "Direct Cleaning");
+      billing.seed(owner.companyId, { plan: null, cardOnFile: true });
+      await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
+      expect(await owner.as.query(api.setup.state, { companyId: owner.companyId })).toMatchObject({ required: true });
+      await owner.as.mutation(api.recruiterOffer.enter, { companyId: owner.companyId });
+      expect(await owner.as.query(api.setup.state, { companyId: owner.companyId })).toMatchObject({ required: false });
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "no_booking", regular: true });
+      const intentId = await owner.as.mutation(api.recruiterOffer.startRegular, { companyId: owner.companyId });
+      expect(await owner.as.mutation(api.recruiterOffer.startRegular, { companyId: owner.companyId })).toBe(intentId);
+      await settle(t);
+      expect((await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId }))!.preview).toMatchObject({ dueNowCents: 3900 });
+      await owner.as.mutation(api.billing.confirmIntent, { companyId: owner.companyId, intentId });
+      await settle(t);
+      expect(attaches().map((call) => call.body.plan_id)).toEqual(["recruiter"]);
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ active: true, introMonth: false, regular: false });
+      expect(await introOf(t, owner.companyId)).toBeNull();
+
+      const booked = await linked(t, "bk_regular1");
+      expect(await booked.as.query(api.recruiterOffer.state, { companyId: booked.companyId })).toMatchObject({ eligibility: "eligible", regular: false });
+      expect(await refusal(booked.as.mutation(api.recruiterOffer.startRegular, { companyId: booked.companyId }))).toMatch(/\$29 first month/);
+      delete process.env.RECRUITER_CHECKOUT;
+      expect(await refusal(owner.as.mutation(api.recruiterOffer.startRegular, { companyId: owner.companyId }))).toMatch(/isn't open yet/);
+    });
+  });
+
   it("lists demos for staff with the answer and Recruiter status, and records attendance only from the host", async () => {
     const t = start();
     const owner = await linked(t, "bk_staff01");

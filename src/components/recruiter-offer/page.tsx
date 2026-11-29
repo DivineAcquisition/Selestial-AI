@@ -78,7 +78,7 @@ function ModeNote({ className, inverse = false }: { className?: string; inverse?
  * The hero, top to bottom: the headline, the Recruiter video, a button to book a call, then Recruiter's desk
  * working through an applicant. One column, so the video is the first thing under the headline on every screen.
  */
-function Hero({ bookHref }: { bookHref: string }) {
+function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
   const [before] = HERO.headline.split(HERO.highlight);
   return (
     <section id="recruiter-hero" aria-labelledby="recruiter-hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-[#f8f9fc] pt-32 pb-20 sm:-mt-[76px] sm:pt-36 sm:pb-28")}>
@@ -88,7 +88,7 @@ function Hero({ bookHref }: { bookHref: string }) {
           <span aria-hidden className="size-1.5 rounded-full bg-[#6838ef]" />
           {HERO.eyebrow}
         </p>
-        <h1 id="recruiter-hero-title" className="mt-6 max-w-3xl font-heading text-[40px] leading-[1.03] tracking-[-0.03em] text-strong text-balance sm:text-[56px]">
+        <h1 id="recruiter-hero-title" className="mt-6 max-w-3xl font-heading font-semibold text-[40px] leading-[1.03] tracking-[-0.03em] text-strong text-balance sm:text-[56px]">
           {before}
           <span className="text-[#6838ef]">{HERO.highlight}</span>
         </h1>
@@ -98,13 +98,8 @@ function Hero({ bookHref }: { bookHref: string }) {
         </div>
 
         <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
-          <RecruiterCta href={bookHref} position="hero" label="Book a call" />
-          <a href="#how-it-works" className="inline-flex h-12 items-center justify-center gap-2 rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
-            {HERO.secondary}
-            <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M8 3v10M4 9l4 4 4-4" />
-            </svg>
-          </a>
+          <RecruiterCta href={bookHref} position="hero-book" label="Book a call" />
+          <RecruiterCta href={ctaHref} position="hero" variant="secondary" />
         </div>
         <p className="mt-6 max-w-2xl text-[16px] leading-relaxed text-muted-foreground sm:text-lg">{HERO.supporting}</p>
         <p className="mt-4 text-sm text-strong">
@@ -365,7 +360,7 @@ export function RecruiterOfferPage() {
       </a>
       <RecruiterNav ctaHref={ctaHref} signInHref={signInHref} />
       <main id="content">
-        <Hero bookHref={bookHref} />
+        <Hero bookHref={bookHref} ctaHref={ctaHref} />
         <Problem />
         <Workflow />
         <Included />
