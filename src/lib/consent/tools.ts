@@ -5,7 +5,8 @@
  * tag in the page source: the loader adds each script only after the choice allows it.
  *
  * Settings (Vercel, Production): NEXT_PUBLIC_VERCEL_ANALYTICS=1, NEXT_PUBLIC_GA4_ID, NEXT_PUBLIC_GOOGLE_ADS_ID,
- * NEXT_PUBLIC_META_PIXEL_ID. They are public by nature (they appear in the browser), not secrets.
+ * NEXT_PUBLIC_META_PIXEL_ID. They are public by nature (they appear in the browser), not secrets. The Meta Conversions API
+ * token is a secret and lives only on Convex (docs/marketing/meta-conversions.md).
  */
 import type { OptionalCategory } from "./model";
 

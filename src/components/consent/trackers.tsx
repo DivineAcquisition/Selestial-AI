@@ -4,13 +4,29 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
 import { useConsent } from "@/components/consent/store";
+import { rememberCampaign } from "@/lib/attribution/browser";
 import { allowed } from "@/lib/consent/model";
 import { pageForTools, trackingAllowedOn } from "@/lib/consent/pages";
 import type { TrackingTool } from "@/lib/consent/tools";
+import { trackPixel } from "@/lib/meta/pixel";
 
 type Win = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void; fbq?: ((...args: unknown[]) => void) & { queue?: unknown[]; loaded?: boolean; version?: string; push?: unknown; callMethod?: unknown }; _fbq?: unknown; va?: (...args: unknown[]) => void; vaq?: unknown[] };
 
 const loaded = new Set<string>();
+
+/**
+ * Each route change is one page view: the count moves only when the path changes, so a re-render, a consent
+ * change or Strict Mode's second effect on the same path never repeats it, and coming back to a page counts again.
+ */
+let lastPath: string | null = null;
+let views = 0;
+function viewKey(pathname: string): string {
+  if (pathname !== lastPath) {
+    lastPath = pathname;
+    views += 1;
+  }
+  return `${views}:${pathname}`;
+}
 
 function addScript(key: string, src: string) {
   if (loaded.has(key) || document.querySelector(`script[data-tool="${key}"]`)) return;
@@ -33,7 +49,7 @@ function gtag(win: Win, ...args: unknown[]) {
  * Before any of that, no script tag exists, so nothing can set a cookie or send a request.
  * Pages are reported by path only: no query string, no fragment.
  */
-export function Trackers({ tools }: { tools: TrackingTool[] }) {
+export function Trackers({ tools, offer }: { tools: TrackingTool[]; /** The product this page offers, for ViewContent. */ offer?: "recruiter" | "platform" }) {
   const snap = useConsent();
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -72,11 +88,29 @@ export function Trackers({ tools }: { tools: TrackingTool[] }) {
         win.fbq = fbq;
         win._fbq = fbq;
         addScript(tool.key, "https://connect.facebook.net/en_US/fbevents.js");
+        // Manual-only mode: no automatic button-click or page-metadata collection, so the Pixel can't pick up
+        // what someone types into a form. Automatic advanced matching is switched off in Events Manager too
+        // (docs/marketing/meta-conversions.md).
+        fbq("set", "autoConfig", false, tool.id);
         fbq("init", tool.id);
-        fbq("track", "PageView");
+      }
+      if (tool.key === "meta-pixel") {
+        // One PageView per page: a client-side route change to a new path counts, a re-render or a query change doesn't.
+        const key = viewKey(pathname);
+        trackPixel("PageView", { once: key });
+        if (offer) trackPixel("ViewContent", { once: `${key}:${offer}`, data: { content_type: "product", content_ids: [offer], content_name: offer } });
       }
     }
-  }, [snap, pathname, search, tools]);
+  }, [snap, pathname, search, tools, offer]);
+
+  // Campaign attribution (src/lib/attribution/browser.ts): kept only while the visitor's choice allows it.
+  useEffect(() => {
+    if (!snap.ready) return;
+    const now = Date.now();
+    const analytics = allowed("analytics", snap.choice, snap.gpc, now);
+    const advertising = allowed("advertising", snap.choice, snap.gpc, now);
+    rememberCampaign({ pathname, search, analytics, advertising, trackable: trackingAllowedOn(pathname, search) });
+  }, [snap, pathname, search]);
 
   return null;
 }

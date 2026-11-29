@@ -8,6 +8,8 @@
  */
 import { v } from "convex/values";
 
+import { recordCheckoutOpened, recordPlanEnded } from "./acquisition";
+
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -250,6 +252,8 @@ export const storeAccount = internalMutation({
       // The plan ended while a texting number is still set up: a work item for Selestial staff, so the number and
       // its fees are not forgotten. It releases nothing; only the Owner's own request can (convex/lib/texting/offboarding.ts).
       if (!projection.plan && verifiedPlan(company)) await openPlanCancelledWork(ctx, company._id, "owner_cancelled");
+      // Kept in Selestial's own acquisition records as a cancellation, apart from any purchase.
+      if (!projection.plan && verifiedPlan(company)) await recordPlanEnded(ctx, company._id, args.env, verifiedPlan(company), now);
     }
     const low = account.controls.lowBalance;
     if (low !== undefined && projection.credits && projection.credits.remaining > 0 && projection.credits.remaining < low) await notify(ctx, account, "low_balance", `Fewer than ${low.toLocaleString("en-US")} credits are left. AI work pauses at zero; buy a top-up or wait for the monthly reset.`);
@@ -669,6 +673,8 @@ export const intentAnswered = internalMutation({
     const intent = await ctx.db.get(args.intentId);
     if (!intent) return;
     await ctx.db.patch(intent._id, { stage: args.stage, preview: args.preview ? JSON.parse(args.preview) : intent.preview, url: args.url, problem: args.problem?.slice(0, 300), updatedAt: Date.now() });
+    // A real payment page was opened for a plan: InitiateCheckout (convex/acquisition.ts), once per purchase attempt.
+    if (args.stage === "payment_needed" && args.url && intent.stage !== "payment_needed") await recordCheckoutOpened(ctx, intent);
     // A $199 purchase that was refused or never reached billing gives its reserved place back at once.
     if (args.stage === "failed" && intent.offer === "recruiter_intro") {
       const intro = await introFor(ctx, intent.companyId, intent.env);

@@ -20,6 +20,7 @@ import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
+import { journeyArgs } from "@/lib/attribution/browser";
 
 import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 
@@ -493,6 +494,7 @@ export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingInten
   const { companyId } = useCompany();
   const intent = useQuery(api.billing.intent, { companyId, intentId });
   const confirm = useMutation(api.billing.confirmIntent);
+  const noteJourney = useMutation(api.acquisition.noteJourney);
   const dismiss = useMutation(api.billing.dismissIntent);
   const offer = useQuery(api.earlyOffer.mine, { companyId });
   const { busy, error, run } = useRun();
@@ -526,7 +528,11 @@ export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingInten
           {preview.lostAgents.length || preview.lostFeatures.length ? <p className="text-strong">At that date the company loses: {[...preview.lostAgents, ...preview.lostFeatures].join(", ")}. Records, completed work, signed agreements and portal data are kept. Work already started before then finishes; new work for these stops.</p> : null}
           {intent.kind === "plan_change" && intent.planId === "expand" ? <p className="text-xs text-muted-foreground">Credits used so far this month still count after the upgrade: the new allowance is Expand&apos;s, less what was already used.</p> : null}
           <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="primary" loading={busy} onClick={() => void run(() => confirm({ companyId, intentId }))}>
+            <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => {
+              // Campaign attribution and the advertising choice, refreshed as the plan checkout opens (convex/acquisition.ts). Never blocks paying.
+              if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch(() => undefined);
+              await confirm({ companyId, intentId });
+            })}>
               Confirm and pay
             </Button>
             <Button size="sm" variant="ghost" onClick={close}>
