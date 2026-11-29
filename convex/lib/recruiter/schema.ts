@@ -217,6 +217,17 @@ export const recruiterSettingsValidator = v.object({
    * With a role's approved details, the only things a drafted reply may say (lib/recruiter/drafting.ts).
    */
   hiringFaq: v.optional(v.string()),
+  /**
+   * The Owner's own words for two messages Recruiter sends (setup workspace). "{first_name}", "{role}" and
+   * "{company}" are filled in and "{link}" is kept for the sender; the footer saying who is writing and how
+   * to stop is always added. Unset: Recruiter's standard wording (lib/recruiter/words.ts).
+   */
+  templates: v.optional(
+    v.object({
+      followUp: v.optional(v.object({ subject: v.string(), body: v.string() })),
+      interviewInvite: v.optional(v.object({ subject: v.string(), body: v.string() })),
+    }),
+  ),
 });
 
 export const offerTermsValidator = v.object({
@@ -278,6 +289,49 @@ export const preparedValidator = v.object({
 // ── Tables ───────────────────────────────────────────────────────────────────────────────────────
 
 export const recruiterTables = {
+  /**
+   * One member's Recruiter setup workspace: the chat beside it and the role and form it is working on.
+   * It holds no hiring data of its own; the role, form and settings are the real records.
+   */
+  recruiterSetups: defineTable({
+    companyId: v.id("companies"),
+    createdBy: v.id("members"),
+    conversationId: v.optional(v.id("conversations")),
+    needId: v.optional(v.id("hiringNeeds")),
+    formId: v.optional(v.id("applicationForms")),
+    /** Made by "Use an existing job description", for the "Based on" disclosure. */
+    sourceNote: v.optional(v.string()),
+    /** Counts changes the workspace itself made (words, timing), so a late answer can tell something moved. */
+    rev: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_member", ["companyId", "createdBy"]),
+
+  /** What a setup change touched and how to put a role back. Kept so a person sees what changed and can undo a draft change honestly. */
+  recruiterSetupChanges: defineTable({
+    companyId: v.id("companies"),
+    setupId: v.id("recruiterSetups"),
+    kind: v.union(v.literal("role"), v.literal("application"), v.literal("messages"), v.literal("preferences"), v.literal("publish")),
+    via: v.union(v.literal("chat"), v.literal("controls")),
+    actor: v.id("members"),
+    needId: v.optional(v.id("hiringNeeds")),
+    formId: v.optional(v.id("applicationForms")),
+    /** Plain-language lines: what changed. */
+    summary: v.array(v.string()),
+    /** Records and words the change touches beyond itself, such as a reminder that mentions weekdays. */
+    impact: v.array(v.string()),
+    /** The role's parts before the change, as JSON, for undo. Roles only. */
+    before: v.optional(v.string()),
+    fromRev: v.optional(v.number()),
+    toRev: v.optional(v.number()),
+    conversationId: v.optional(v.id("conversations")),
+    runId: v.optional(v.id("chatRuns")),
+    undoneAt: v.optional(v.number()),
+    at: v.number(),
+  })
+    .index("by_company_setup_at", ["companyId", "setupId", "at"])
+    .index("by_run", ["runId"]),
+
   /**
    * One read of one hiring inbox: when it started and finished, what it filed and opened, and how it ended.
    * partial: it stopped at its page limit with mail still waiting; the next run carries on from there.
@@ -358,6 +412,12 @@ export const recruiterTables = {
     criteria: v.array(criterionValidator),
     interviewProcess: v.optional(v.string()),
     status: needStatusValidator,
+    /** Counts saves of the role, so a stale screen or a late chat answer cannot overwrite a newer edit. Absent means zero. */
+    rev: v.optional(v.number()),
+    /** Where each part of a role came from (setup workspace). A part with no entry came from the Owner's own screens. */
+    provenance: v.optional(v.array(v.object({ field: v.string(), source: v.union(v.literal("owner"), v.literal("company"), v.literal("imported"), v.literal("suggested")), note: v.optional(v.string()) }))),
+    /** Wording Recruiter suggested and the Owner has not accepted. Nothing here is on the role until it is accepted. */
+    suggestions: v.optional(v.array(v.object({ field: v.union(v.literal("responsibilities"), v.literal("requiredSkills"), v.literal("experience")), text: v.string(), note: v.optional(v.string()) }))),
     /** The company's application form for this role. Absent: the company's default form, or the original short form. */
     formId: v.optional(v.id("applicationForms")),
     /** The role's address on the company's public application page, /apply/<handle>/<slug>. */

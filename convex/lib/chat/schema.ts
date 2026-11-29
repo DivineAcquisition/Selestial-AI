@@ -122,6 +122,8 @@ export const chatTables = {
         v.object({ kind: v.literal("sales_draft"), draftId: v.id("salesDrafts") }),
         /** Selestial beside one service in Services & Pricing: it edits that service's draft only. */
         v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }),
+        /** Recruiter beside the hiring setup workspace: it works on that setup's role and form only. */
+        v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }),
       ),
     ),
     modelKey: v.optional(v.string()),

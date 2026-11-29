@@ -118,7 +118,8 @@ async function startRun(ctx: MutationCtx & MemberAccess, conversation: Doc<"conv
   const opened = await openExecution(ctx, {
     company: ctx.company,
     key: `chat:${userMessageId}:${retryOf ?? "first"}`,
-    agent: "chat",
+    // The setup workspace is Recruiter's own work, so it is priced and allowed as Recruiter's: it works on the Recruiter plan and never needs Company Chat.
+    agent: conversation.origin?.kind === "recruiter_setup" ? "recruiter" : "chat",
     task: option.cost === "Higher cost" ? "chat_response_advanced" : "chat_response_standard",
     units: 1,
     autonomous: false,
@@ -191,7 +192,7 @@ export const send = companyMutation({
     model: v.optional(v.string()),
     /** Where a new conversation started (Research & Insights). Kept for every reply; ignored for an existing one. */
     /** Where the chat was opened: Research & Insights, or a booking or proposal draft in the Sales workspace. */
-    origin: v.optional(v.union(v.object({ kind: v.literal("research") }), v.object({ kind: v.literal("sales_draft"), draftId: v.id("salesDrafts") }), v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }))),
+    origin: v.optional(v.union(v.object({ kind: v.literal("research") }), v.object({ kind: v.literal("sales_draft"), draftId: v.id("salesDrafts") }), v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }), v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }))),
     /** From a service workspace: the draft revision on screen when the person asked (see chatMessages.draftRevision). */
     draftRevision: v.optional(v.number()),
   },
@@ -230,8 +231,14 @@ export const send = companyMutation({
       if (args.origin?.kind === "research") origin = { kind: "research", question: words.slice(0, 500) };
       if (args.origin?.kind === "sales_draft") origin = { kind: "sales_draft", draftId: (await owned(ctx, args.origin.draftId))._id };
       if (args.origin?.kind === "service_draft") origin = { kind: "service_draft", serviceId: (await owned(ctx, args.origin.serviceId))._id };
+      if (args.origin?.kind === "recruiter_setup") {
+        const setup = await owned(ctx, args.origin.setupId);
+        if (setup.createdBy !== ctx.member._id) throw userError("Not found.");
+        origin = { kind: "recruiter_setup", setupId: setup._id };
+      }
       const id = await ctx.db.insert("conversations", { companyId: ctx.companyId, createdBy: ctx.member._id, title, titleSource: "generated", visibility: "private", state: "idle", searchText: searchTextFor(title, [words]), shelf: "active", messageCount: 0, modelKey, ...(origin ? { origin } : {}), createdAt: now, updatedAt: now });
       conversation = (await ctx.db.get(id))!;
+      if (origin?.kind === "recruiter_setup") await ctx.db.patch(origin.setupId, { conversationId: id, updatedAt: now });
     } else {
       const asked = conversation.searchText.length < 3500 ? `${conversation.searchText} \n${words}`.slice(0, 4000) : conversation.searchText;
       await ctx.db.patch(conversation._id, { searchText: asked, shelf: "active", archivedAt: undefined, modelKey });
@@ -248,7 +255,7 @@ export const send = companyMutation({
       text: words,
       contextRefs: context.length ? context : undefined,
       page,
-      ...(conversation.origin?.kind === "service_draft" && args.draftRevision !== undefined && Number.isSafeInteger(args.draftRevision) && args.draftRevision >= 0 ? { draftRevision: args.draftRevision } : {}),
+      ...((conversation.origin?.kind === "service_draft" || conversation.origin?.kind === "recruiter_setup") && args.draftRevision !== undefined && Number.isSafeInteger(args.draftRevision) && args.draftRevision >= 0 ? { draftRevision: args.draftRevision } : {}),
       attachments: attachments.length ? attachments : undefined,
       clientKey,
       createdAt: now,

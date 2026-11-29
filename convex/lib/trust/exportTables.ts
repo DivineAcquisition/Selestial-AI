@@ -73,6 +73,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "agreementAcceptances", index: "by_company_at" },
   // Recruiter (convex/lib/recruiter/schema.ts).
   { table: "hiringNeeds", index: "by_company_status" },
+  { table: "recruiterSetups", index: "by_company_member" },
+  { table: "recruiterSetupChanges", index: "by_company_setup_at" },
   { table: "applicants", index: "by_company_email" },
   { table: "applications", index: "by_company_stage" },
   { table: "mailboxConnections", index: "by_company", omit: ["cursor"], why: "The mail provider's internal read position." },

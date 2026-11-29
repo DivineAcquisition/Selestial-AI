@@ -215,6 +215,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("replyReadings", "How cleaners' replies were read."),
   del("toolRuns", "Agent tool calls."),
   del("hiringNeeds", "Open roles."),
+  del("recruiterSetups", "Recruiter setup workspaces."),
+  del("recruiterSetupChanges", "Changes made through the Recruiter setup workspace."),
   del("mailboxConnections", "Connected inboxes, disconnected and revoked first."),
   // Quo (convex/quo.ts): the company's own phone account. What was sent is kept in messages.
   del("quoConnections", "The connected Quo account: its sealed API key and webhook secret, and which numbers agents may use."),

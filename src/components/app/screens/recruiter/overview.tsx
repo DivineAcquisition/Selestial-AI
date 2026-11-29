@@ -73,6 +73,7 @@ export function RecruiterOverviewScreen() {
   const findings = useQuery(api.recruiterFindings.list, { companyId, outcomesSince: now ? now - 7 * 86_400_000 : 0 });
   const runs = useQuery(api.recruiter.inboxRuns, role === "office" ? "skip" : { companyId });
   const requests = useQuery(api.recruiter.staffingRequests, { companyId });
+  const roles = useQuery(api.hiringNeeds.list, role === "owner" ? { companyId } : "skip");
   const pauseAgent = useMutation(api.companies.pauseAgent);
   const resumeAgent = useMutation(api.companies.resumeAgent);
   const { busy, error, run } = useRun();
@@ -83,10 +84,17 @@ export function RecruiterOverviewScreen() {
       lead="Finds hiring conversations, explains them, prepares the next message, and tracks what happened."
       actions={
         role === "owner" && overview ? (
+          <>
+            {roles ? (
+              <Button variant="primary" size="sm" render={<Link href="/app/agents/recruiter/setup" />}>
+                {roles.length === 0 ? "Set up with Recruiter" : "Talk to Recruiter"}
+              </Button>
+            ) : null}
           <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "recruiter" }))}>
             {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
             {overview.paused ? "Resume Recruiter" : "Pause Recruiter"}
           </Button>
+          </>
         ) : null
       }
     />
