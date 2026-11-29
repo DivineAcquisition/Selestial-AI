@@ -352,7 +352,7 @@ function Footer({ ctaHref, signInHref, links }: { ctaHref: string; signInHref: s
 /** Selestial Recruiter, the standalone offer: one focused page, one primary action. */
 export function RecruiterOfferPage() {
   const hosts = hostMap(process.env);
-  // Each link points at the host that serves it (the access host serves only its own pages).
+  // Each link points at the host that serves it (sign-in and the workspace live on the app host).
   const ctaHref = hrefFor(RECRUITER_CTA.path, hosts);
   // The hero's button always books a call, whatever mode the other actions are in.
   const bookHref = hrefFor(BOOK_CALL_PATH, hosts);

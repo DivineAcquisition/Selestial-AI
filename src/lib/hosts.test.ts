@@ -304,18 +304,19 @@ describe("the founding host", () => {
     }
   });
 
-  it("serves the Recruiter offer at /recruiter on the same access host", () => {
-    expect(at("/recruiter")).toEqual(serves(false));
-    expect(at("/recruiter", "?utm_source=x")).toEqual(serves(false));
-    expect(at("/recruiter/opengraph-image")).toEqual(serves(false));
+  it("does not serve the Recruiter offer, or anything else, on the access host", () => {
+    for (const path of ["/recruiter", "/recruiter/opengraph-image", "/demo/confirmed", "/pricing", "/integrations", "/security", "/eula", "/oauth/google/callback", "/oauth/quickbooks/callback"]) {
+      expect(at(path)).toEqual(missing);
+    }
     // The root still shows Founding Access.
     expect(at("/")).toEqual({ kind: "rewrite", to: "/founding", noindex: false });
   });
 
-  it("does not serve the Recruiter offer on other configured hosts", () => {
-    for (const host of ["www.example.test", "app.example.test", "admin.example.test", "link.example.test"]) {
-      expect(get(host, "/recruiter", WITH)).toEqual(missing);
-    }
+  it("serves the Recruiter offer on the public site", () => {
+    expect(get("www.example.test", "/recruiter", WITH)).toEqual(serves(false));
+    expect(get("www.example.test", "/recruiter", WITH, "?utm_source=x")).toEqual(serves(false));
+    expect(get("app.example.test", "/recruiter", WITH)).toEqual(goesTo("https://www.example.test/recruiter"));
+    expect(roleOfPath("/recruiter")).toBe("public");
   });
 
   it("links from the founding page straight to the host that serves each page", () => {
