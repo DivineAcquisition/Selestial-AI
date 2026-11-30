@@ -516,7 +516,10 @@ export const reevaluate = internalMutation({
     let woke = 0;
     for (const task of blocked) {
       const gate = regate(task.template as TemplateId, snapshot);
-      if (gate && gate.state === task.state) continue;
+      // A connection can still be blocked but need a different repair (for example,
+      // an existing inbox now needs reconnection). Keep the owner's next action current.
+      if (gate && gate.state === task.state && gate.statusLine === task.statusLine
+        && JSON.stringify(gate.blocker) === JSON.stringify(task.blocker)) continue;
       const now = Date.now();
       if (gate) {
         await ctx.db.patch(task._id, { state: gate.state, statusLine: gate.statusLine, blocker: gate.blocker, updatedAt: now });
