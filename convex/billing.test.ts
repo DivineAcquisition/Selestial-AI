@@ -45,6 +45,7 @@ const sync = (t: T, companyId: Id<"companies">) => t.action(internal.billing.syn
 
 describe("billing", () => {
   beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Billing tests must use mocked providers; live network is disabled."); }));
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     process.env.CHAT_MODEL = "mock";
@@ -52,6 +53,7 @@ describe("billing", () => {
     mockChat.seen = [];
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
     delete process.env.CHAT_MODEL;
   });
