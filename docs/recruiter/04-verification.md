@@ -105,5 +105,7 @@ Controls added so each step has a screen (before this, the server could do them 
 | Remove an offered interview time | Interviews, the time in the agenda |
 
 Still not exercised against real providers: Gmail, Resend, Claude, calendars and e-signature run against
-stand-ins here (see `05-assumptions.md`). Dispatch's urgent-hire outreach (`recruiter.prepareUrgentOutreach`)
-still has no screen of its own.
+stand-ins here (see `05-assumptions.md`). Dispatch's urgent-hire outreach has its own screen,
+**Recruiter › Staffing requests** (`/app/agents/recruiter/staffing`), reached from the Recruiter overview's
+"Staffing requests from Dispatch" panel: each request, who is in the pipeline and what each still needs, who
+has already been asked, and availability outreach that waits in Approvals.

@@ -290,7 +290,15 @@ export const urgentRequest = managerQuery({
   args: { taskId: v.id("tasks") },
   handler: async (ctx, args) => {
     const task = await owned(ctx, args.taskId);
-    return { title: task.title, dueAt: task.dueAt, ...(await urgentCandidates(ctx, task)) };
+    // What has already been asked for each applicant under this request, so nobody is asked twice by accident.
+    const approvals = await ctx.db
+      .query("approvals")
+      .withIndex("by_company_task", (q) => q.eq("companyId", ctx.companyId).eq("taskId", task._id))
+      .take(200);
+    const outreach: Record<string, string> = {};
+    for (const row of approvals) if (row.proposal?.kind === "urgent_outreach") outreach[row.proposal.applicationId] = row.status;
+    const kind = task.key?.startsWith("recruiter.staffing_gap:") ? ("staffing_gap" as const) : ("urgent_hire" as const);
+    return { title: task.title, kind, status: task.status, what: task.nextAction ?? task.openQuestion ?? null, dueAt: task.dueAt, outreach, ...(await urgentCandidates(ctx, task)) };
   },
 });
 

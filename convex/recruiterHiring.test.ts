@@ -382,7 +382,12 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     expect(mockEmails).toHaveLength(before);
     const [approval] = await s.approvals();
     expect(approval).toMatchObject({ action: "recruiter.urgent_outreach", taskId });
+    // The screen shows who has already been asked, so nobody is asked twice by accident.
+    expect(await s.as.query(api.recruiter.urgentRequest, { companyId: s.companyId, taskId })).toMatchObject({ kind: "urgent_hire", outreach: { [maria.applicationId]: "pending" } });
+    expect(await s.as.mutation(api.recruiter.prepareUrgentOutreach, { companyId: s.companyId, taskId, applicationIds: [maria.applicationId] })).toEqual([expect.objectContaining({ ok: true, detail: "Already waiting for approval." })]);
+    expect(await s.approvals()).toHaveLength(1);
     await s.approveAll();
+    expect((await s.as.query(api.recruiter.urgentRequest, { companyId: s.companyId, taskId })).outreach[maria.applicationId]).toBe("approved");
     const sent = emailsTo(MARIA).at(-1)!;
     expect(sent.text).toContain("This is not an offer of work. The usual application and onboarding steps still apply.");
     // Nothing moved: the applicant is still in screening, nobody was hired, and no worker exists to be dispatched.
