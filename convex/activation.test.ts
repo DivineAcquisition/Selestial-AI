@@ -39,8 +39,9 @@ describe("Activation", () => {
   let undo: () => void;
   beforeEach(() => {
     undo = agentTestEnv();
+    vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Activation tests must use mocked providers; live network is disabled."); }));
   });
-  afterEach(() => undo());
+  afterEach(() => { undo(); vi.unstubAllGlobals(); });
 
   it("starts once, keeps working with the page closed, makes real drafts, and links every notice to them", async () => {
     const s = await agentSetup();
@@ -189,6 +190,50 @@ describe("Activation", () => {
     expect(after.settings.answers).toMatchObject([{ topic: "Service area", answer: "We serve Austin, Round Rock and Pflugerville." }]);
     await as.mutation(api.salesInquiries.savePlaybook, { companyId, expectedRevision: after.settings.revision, settings: { voice: { tone: "direct" } } as never });
     expect((await as.query(api.salesInquiries.playbook, { companyId })).settings.proposedAnswers).toHaveLength(2);
+  });
+
+  it("refreshes the next action when the reason changes within the same blocked state", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await confirmSetup(as, companyId, "recruiter");
+    const { activationId } = await as.mutation(api.activation.start, { companyId, source: "setup" });
+    const before = (await byTemplate(t, activationId))["recruiter.applicant_review"];
+    expect(before.state).toBe("waiting_connection");
+    expect(before.blocker?.words).toContain("Connect your hiring inbox");
+    await t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!;
+      await ctx.db.insert("mailboxConnections", { companyId, provider: "mock", address: "jobs@alpha.example", sources: [], processFrom: Date.now(), status: "expired", failures: 1, purposes: ["hiring"], createdBy: owner._id, createdAt: Date.now() });
+    });
+    await t.mutation(internal.activation.reevaluate, { companyId });
+    const after = (await byTemplate(t, activationId))["recruiter.applicant_review"];
+    expect(after.state).toBe("waiting_connection");
+    expect(after.blocker?.words).toContain("Reconnect it");
+    expect(after.attempts).toBe(before.attempts);
+    expect(after.outputs).toEqual(before.outputs);
+    expect(after.steps).toEqual(before.steps);
+    await t.mutation(internal.activation.reevaluate, { companyId });
+    expect((await byTemplate(t, activationId))["recruiter.applicant_review"]).toEqual(after);
+  });
+
+  it("wakes waiting onboarding when an existing inbox is enabled for hiring", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await confirmSetup(as, companyId, "recruiter");
+    const { activationId } = await as.mutation(api.activation.start, { companyId, source: "setup" });
+    const connectionId = await t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!;
+      return ctx.db.insert("mailboxConnections", { companyId, provider: "mock", address: "jobs@alpha.example", sources: [], processFrom: Date.now(), status: "connected", failures: 0, purposes: ["sales"], createdBy: owner._id, createdAt: Date.now() });
+    });
+    const wakeups = () => t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === "activation:reevaluate"));
+    const before = (await wakeups()).length;
+    await as.mutation(api.inboxes.update, { companyId, connectionId, purposes: ["sales", "hiring"] });
+    expect((await wakeups()).length).toBe(before + 1);
+    await t.mutation(internal.activation.reevaluate, { companyId });
+    const resumed = (await byTemplate(t, activationId))["recruiter.applicant_review"];
+    expect(resumed.state).toBe("queued");
+    expect(resumed.blocker).toBeUndefined();
+    await t.mutation(internal.activation.reevaluate, { companyId });
+    expect((await byTemplate(t, activationId))["recruiter.applicant_review"]).toEqual(resumed);
   });
 
   it("drafts a hiring role without publishing it, and waits for the hiring inbox with the exact next step", async () => {

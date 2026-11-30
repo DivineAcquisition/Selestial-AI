@@ -9,6 +9,9 @@ import type { MutationCtx } from "../../_generated/server";
 
 export const ACTIVATION_WAKE_TYPES = new Set([
   "mailbox.connected",
+  "mailbox.updated",
+  "mailbox.disconnected",
+  "mailbox.sync_failed",
   "clients.imported",
   "customer.created",
   "opportunity.created",

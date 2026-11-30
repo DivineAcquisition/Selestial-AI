@@ -72,11 +72,13 @@ const companyRow = (t: T, companyId: Id<"companies">) => t.run((ctx) => ctx.db.g
 
 describe("an unpaid plan", () => {
   beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Billing tests must use mocked providers; live network is disabled."); }));
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     process.env.STRIPE_BILLING_WEBHOOK_SECRET = SECRET;
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
     delete process.env.STRIPE_BILLING_WEBHOOK_SECRET;
     delete process.env.STRIPE_SECRET_KEY;
