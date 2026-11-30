@@ -36,7 +36,7 @@ export default function Recruiter() {
       <RecruiterOfferPage />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>
-        <Trackers tools={tools} />
+        <Trackers tools={tools} offer="recruiter" />
       </Suspense>
     </>
   );

@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as acquisition from "../acquisition.js";
 import type * as activation from "../activation.js";
 import type * as agentAccess from "../agentAccess.js";
 import type * as agreementFiles from "../agreementFiles.js";
@@ -110,6 +111,9 @@ import type * as invitations from "../invitations.js";
 import type * as jobs from "../jobs.js";
 import type * as knowledge from "../knowledge.js";
 import type * as lib_access from "../lib/access.js";
+import type * as lib_acquisition_classify from "../lib/acquisition/classify.js";
+import type * as lib_acquisition_journey from "../lib/acquisition/journey.js";
+import type * as lib_acquisition_schema from "../lib/acquisition/schema.js";
 import type * as lib_activation_notices from "../lib/activation/notices.js";
 import type * as lib_activation_plan from "../lib/activation/plan.js";
 import type * as lib_activation_snapshot from "../lib/activation/snapshot.js";
@@ -150,6 +154,7 @@ import type * as lib_ai_usage from "../lib/ai/usage.js";
 import type * as lib_approvalQueue from "../lib/approvalQueue.js";
 import type * as lib_approvalReasons from "../lib/approvalReasons.js";
 import type * as lib_assessment from "../lib/assessment.js";
+import type * as lib_attribution_model from "../lib/attribution/model.js";
 import type * as lib_authority from "../lib/authority.js";
 import type * as lib_availability from "../lib/availability.js";
 import type * as lib_billing_access from "../lib/billing/access.js";
@@ -379,6 +384,7 @@ import type * as lib_messagingBilling_rates from "../lib/messagingBilling/rates.
 import type * as lib_messagingBilling_routes from "../lib/messagingBilling/routes.js";
 import type * as lib_messagingBilling_segments from "../lib/messagingBilling/segments.js";
 import type * as lib_messagingBilling_wording from "../lib/messagingBilling/wording.js";
+import type * as lib_meta_capi from "../lib/meta/capi.js";
 import type * as lib_migration_analyze from "../lib/migration/analyze.js";
 import type * as lib_migration_records from "../lib/migration/records.js";
 import type * as lib_migration_rules from "../lib/migration/rules.js";
@@ -608,6 +614,7 @@ import type * as messagingBilling from "../messagingBilling.js";
 import type * as messagingFunds from "../messagingFunds.js";
 import type * as messagingNotices from "../messagingNotices.js";
 import type * as messagingUsage from "../messagingUsage.js";
+import type * as metaConversions from "../metaConversions.js";
 import type * as migration from "../migration.js";
 import type * as migrationImports from "../migrationImports.js";
 import type * as migrationSources from "../migrationSources.js";
@@ -705,6 +712,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  acquisition: typeof acquisition;
   activation: typeof activation;
   agentAccess: typeof agentAccess;
   agreementFiles: typeof agreementFiles;
@@ -807,6 +815,9 @@ declare const fullApi: ApiFromModules<{
   jobs: typeof jobs;
   knowledge: typeof knowledge;
   "lib/access": typeof lib_access;
+  "lib/acquisition/classify": typeof lib_acquisition_classify;
+  "lib/acquisition/journey": typeof lib_acquisition_journey;
+  "lib/acquisition/schema": typeof lib_acquisition_schema;
   "lib/activation/notices": typeof lib_activation_notices;
   "lib/activation/plan": typeof lib_activation_plan;
   "lib/activation/snapshot": typeof lib_activation_snapshot;
@@ -847,6 +858,7 @@ declare const fullApi: ApiFromModules<{
   "lib/approvalQueue": typeof lib_approvalQueue;
   "lib/approvalReasons": typeof lib_approvalReasons;
   "lib/assessment": typeof lib_assessment;
+  "lib/attribution/model": typeof lib_attribution_model;
   "lib/authority": typeof lib_authority;
   "lib/availability": typeof lib_availability;
   "lib/billing/access": typeof lib_billing_access;
@@ -1076,6 +1088,7 @@ declare const fullApi: ApiFromModules<{
   "lib/messagingBilling/routes": typeof lib_messagingBilling_routes;
   "lib/messagingBilling/segments": typeof lib_messagingBilling_segments;
   "lib/messagingBilling/wording": typeof lib_messagingBilling_wording;
+  "lib/meta/capi": typeof lib_meta_capi;
   "lib/migration/analyze": typeof lib_migration_analyze;
   "lib/migration/records": typeof lib_migration_records;
   "lib/migration/rules": typeof lib_migration_rules;
@@ -1305,6 +1318,7 @@ declare const fullApi: ApiFromModules<{
   messagingFunds: typeof messagingFunds;
   messagingNotices: typeof messagingNotices;
   messagingUsage: typeof messagingUsage;
+  metaConversions: typeof metaConversions;
   migration: typeof migration;
   migrationImports: typeof migrationImports;
   migrationSources: typeof migrationSources;

@@ -66,7 +66,7 @@ no outside legal review. That is recorded on each publication row.
   stays off under GPC unless chosen with the signal on.
 - Tools: Vercel Analytics (analytics), Google Analytics 4 (analytics), Google Ads conversions and Meta
   Pixel (advertising). Each loads only when its ID is set (`NEXT_PUBLIC_VERCEL_ANALYTICS`,
-  `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID`, `NEXT_PUBLIC_META_PIXEL_ID`). None is set today.
+  `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID`, `NEXT_PUBLIC_META_PIXEL_ID`). None is set today. Selestial's own Meta measurement (Pixel on allowed public pages, Conversions API from the backend under the same advertising choice) is described in docs/marketing/meta-conversions.md.
 - Tools run only on the public marketing pages (`src/lib/consent/pages.ts`). Never in the workspace,
   sign-in, request forms, task links (`/c/...`), invitations, or any address carrying a token. They are
   told the path only, never the query string.

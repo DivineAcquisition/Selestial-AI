@@ -203,10 +203,12 @@ http.route({
       if (retained) await ctx.runMutation(internal.cancellation.invoiceEvent, retained);
       const invoiceEvent = parseInvoiceEvent(body);
       if (invoiceEvent) {
+        // A paid invoice is also looked at for acquisition: read back from Stripe, classified, recorded once (convex/acquisition.ts).
+        if (invoiceEvent.type === "invoice.paid") await ctx.runMutation(internal.acquisition.invoicePaidSeen, { eventId: invoiceEvent.eventId, invoiceId: invoiceEvent.invoiceId, stripeCustomerId: invoiceEvent.stripeCustomerId, customerHint: invoiceEvent.customerHint });
         await ctx.runAction(internal.billingLock.received, { event: invoiceEvent });
         return;
       }
-      let parsed: { id?: unknown; type?: unknown; data?: { object?: { invoice?: unknown; amount_refunded?: unknown } } } = {};
+      let parsed: { id?: unknown; type?: unknown; created?: unknown; data?: { object?: { invoice?: unknown; amount_refunded?: unknown; currency?: unknown } } } = {};
       try {
         parsed = JSON.parse(body) as typeof parsed;
       } catch {
@@ -214,6 +216,8 @@ http.route({
       }
       const object = parsed.data?.object;
       if (parsed.type !== "charge.refunded" || typeof parsed.id !== "string" || typeof object?.invoice !== "string" || typeof object.amount_refunded !== "number") return;
+      // Refunds stay visible in acquisition records, against the payment they refund (convex/acquisition.ts).
+      await ctx.runMutation(internal.acquisition.refundSeen, { eventId: parsed.id.slice(0, 100), invoiceId: object.invoice.slice(0, 100), refundedCents: object.amount_refunded, currency: typeof object.currency === "string" ? object.currency : "usd", at: typeof parsed.created === "number" ? parsed.created * 1000 : Date.now() });
       await ctx.runMutation(internal.messagingFunds.paymentEventReceived, { invoiceId: object.invoice.slice(0, 100), eventId: parsed.id.slice(0, 100), kind: "refund", cents: Math.round(object.amount_refunded) });
     },
   }),
