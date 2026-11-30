@@ -11,6 +11,7 @@ let search = "";
 vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
+  useConvex: () => ({ query: async () => null }),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/recruiter", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
 

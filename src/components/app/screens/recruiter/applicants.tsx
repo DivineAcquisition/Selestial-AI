@@ -24,6 +24,7 @@ import { OffersScreen } from "./offers";
 import { OnboardingScreen } from "./onboarding";
 import { ScreeningScreen } from "./screening";
 import { CLOSURE_WORDS, CriteriaList, EvidenceTrace, JourneyTimeline, PipelineFlow, RECOMMENDATION, SOURCE_WORDS, STAGE_WORDS, STEPS, stepOf, WhoActs, type ApplicationDetail, type ApplicationRow, type TraceStep } from "./shared";
+import { ContactFix, FileLink, MoreActions, RoleFix } from "./applicant-actions";
 import { EmailInput } from "@/components/ui/fields";
 import { SendApplicationDialog } from "@/components/app/recruiter-forms/send-dialog";
 import { PipelineBoard } from "./board";
@@ -391,6 +392,8 @@ function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicatio
           </span>
         </div>
         <PreparedStep applicationId={applicationId} fallback={detail.nextAction ? `${detail.nextAction.what}${detail.nextAction.dueAt ? ` · ${until(detail.nextAction.dueAt, now).text}` : ""}` : null} />
+        {manager && !detail.detailsRemoved ? <ContactFix detail={detail} /> : null}
+        {manager && !detail.detailsRemoved ? <RoleFix detail={detail} /> : null}
         <JourneyTimeline stage={detail.stage} times={detail.completion} />
 
         <section>
@@ -414,8 +417,8 @@ function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicatio
             <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Files</h3>
             <ul className="grid gap-1 text-sm">
               {detail.attachments.map((file) => (
-                <li key={file.attachmentId} className="flex items-center gap-2">
-                  <Paperclip className="size-4 text-muted-foreground" aria-hidden /> {file.fileName} <span className="text-xs text-muted-foreground">· {file.kind} · not verified</span>
+                <li key={file.attachmentId} className="flex min-w-0 items-center gap-2">
+                  {manager ? <FileLink attachmentId={file.attachmentId} fileName={file.fileName} /> : <><Paperclip className="size-4 text-muted-foreground" aria-hidden /> {file.fileName}</>} <span className="text-xs text-muted-foreground">· {file.kind} · not verified</span>
                 </li>
               ))}
             </ul>
@@ -498,6 +501,7 @@ function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicatio
             </div>
           </section>
         ) : null}
+        {manager && !detail.detailsRemoved ? <MoreActions detail={detail} doNotContact={Boolean(detail.applicant?.doNotContact)} /> : null}
         <FormError message={error} />
       </div>
     </Panel>

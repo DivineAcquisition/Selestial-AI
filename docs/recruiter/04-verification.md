@@ -76,3 +76,34 @@ It is not part of `npm test`: it needs a running backend and a browser.
 - The inbox run and the scheduled sweeps left running on a schedule; they were called directly.
 - Accessibility beyond labels and button semantics; other languages; very slow connections.
 - The owner-facing screens, which are not built.
+
+## Front to end (November 30, 2026)
+
+`convex/recruiterEndToEnd.test.ts` drives one applicant from the job board's first email to a worker Dispatch
+can consider, using only what a person or the applicant can do from a screen or a link. No step writes to the
+database directly, so a missing control anywhere in the chain fails it.
+
+1. An Indeed applicant behind a forwarding address. The Owner confirms Indeed's forwarding once
+   (`recruiter.confirmRelay`), the waiting application goes ahead, the invitation goes, the applicant applies,
+   and from then on Recruiter writes to the address they gave on the form. Then interview (time offered, picked,
+   feedback), pay approved, offer approved and accepted, onboarding items recorded, availability, readiness
+   approved: worker `ready`, Dispatch-ready, application closed as hired.
+2. An application with no usable address and a role Recruiter couldn't match. A person gives the address
+   (`applications.resolveContact`) and the role (`applications.assignRole`), and the same chain runs to a hire.
+3. Taking back a board's forwarding stops new writing through it and never replaces an address a person entered.
+
+Controls added so each step has a screen (before this, the server could do them but no screen called them):
+
+| Step | Where |
+|---|---|
+| Give the applicant's own address; pick between two; confirm a board's forwarding | Applicant panel, "Recruiter needs a way to reach this person" |
+| Match an application to a role | Applicant panel, "Which role is this for?" |
+| Open an applicant's file | Applicant panel, Files |
+| Copy their application, interview or offer link; record a withdrawal; do not contact; remove personal details | Applicant panel, More |
+| Confirm or take back Indeed / ZipRecruiter forwarding; read the inbox now | Hiring setup, Hiring inbox, "Job board forwarding" |
+| Approve or change a role's pay (needed before any offer); edit a role | Hiring setup, Open roles: "Approve pay", "Edit with Recruiter" |
+| Remove an offered interview time | Interviews, the time in the agenda |
+
+Still not exercised against real providers: Gmail, Resend, Claude, calendars and e-signature run against
+stand-ins here (see `05-assumptions.md`). Dispatch's urgent-hire outreach (`recruiter.prepareUrgentOutreach`)
+still has no screen of its own.

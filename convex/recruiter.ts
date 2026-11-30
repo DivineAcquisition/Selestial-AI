@@ -18,14 +18,14 @@ import { messagingProvider } from "./lib/messaging/provider";
 import { calendarProvider } from "./lib/recruiter/calendar";
 import { automate } from "./lib/recruiter/act";
 import { reminderSweep } from "./lib/recruiter/interviews";
-import { followUpSweep } from "./lib/recruiter/invitations";
+import { followUpSweep, routeApplication } from "./lib/recruiter/invitations";
 import { googleApp } from "./lib/recruiter/gmail";
 import { connectorFor } from "./lib/recruiter/mailbox";
 import { hiringModel } from "./lib/recruiter/model";
 import { redactDue } from "./lib/recruiter/retention";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { discoveryOf } from "./lib/recruiter/boundary";
-import { recruiterSettingsValidator, sourceValidator, type Stage } from "./lib/recruiter/schema";
+import { ACTIVE_STAGES, recruiterSettingsValidator, sourceValidator, type Stage } from "./lib/recruiter/schema";
 
 const discoveryValidator = v.union(v.literal("hiring_inbox"), v.literal("label"), v.literal("search"));
 import { DAY, HOUR, recruiterSettings } from "./lib/recruiter/settings";
@@ -364,5 +364,38 @@ export const summaries = internalMutation({
       await notifyMembers(ctx, { companyId: entry.companyId, event: "recruiter_activity", ref: entry.companyId, key: `summary:${bucket}`, facts: { kind: "summary", applied: entry.applied.size, asked: entry.asked.size, ready: entry.ready.size } });
     }
     return byCompany.size;
+  },
+});
+
+/**
+ * The Owner says a job board's forwarding address does (or no longer does) reach applicants for this company.
+ * Open applications from that board that were waiting on exactly this are read again: their contact becomes
+ * the forwarding address (or goes back to unconfirmed) and Recruiter carries on from there under the usual
+ * rules. An address a person entered is never replaced.
+ */
+export const confirmRelay = ownerMutation({
+  args: { source: sourceValidator, confirmed: v.boolean() },
+  handler: async (ctx, args) => {
+    if (args.source !== "indeed" && args.source !== "ziprecruiter") throw userError("Only Indeed and ZipRecruiter forward mail through their own addresses.");
+    const current = recruiterSettings(ctx.company).verifiedRelays;
+    const verifiedRelays = args.confirmed ? [...new Set([...current, args.source])] : current.filter((source) => source !== args.source);
+    await ctx.db.patch(ctx.companyId, { recruiter: { ...(ctx.company.recruiter ?? {}), verifiedRelays } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "company.recruiter_settings_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { relay: args.source, confirmed: args.confirmed } });
+    let updated = 0;
+    const from = args.confirmed ? "relay_unverified" : "relay";
+    const to = args.confirmed ? "relay" : "relay_unverified";
+    for (const stage of ACTIVE_STAGES) {
+      const rows = await ctx.db
+        .query("applications")
+        .withIndex("by_company_stage", (q) => q.eq("companyId", ctx.companyId).eq("stage", stage))
+        .take(500);
+      for (const application of rows) {
+        if (application.source !== args.source || application.contact.status !== from || application.contact.resolvedBy) continue;
+        await ctx.db.patch(application._id, { contact: { ...application.contact, status: to } });
+        updated += 1;
+        if (args.confirmed) await routeApplication(ctx, application._id);
+      }
+    }
+    return { updated };
   },
 });

@@ -31,9 +31,11 @@ const COLUMNS: { id: string; label: string; statuses: Interview["status"][] }[] 
 
 /** Interviews: who is at which step, the days ahead, the times applicants can pick, and feedback. */
 export function InterviewsScreen() {
-  const { companyId, timezone } = useCompany();
+  const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const board = useQuery(api.interviews.board, { companyId });
+  const removeSlot = useMutation(api.interviews.removeSlot);
+  const canRemove = role !== "office";
   if (!board) {
     return (
       <>
@@ -44,7 +46,7 @@ export function InterviewsScreen() {
   }
   const upcoming = board.interviews.filter((row) => row.status === "confirmed" && row.startsAt && row.startsAt >= now - 3_600_000).sort((a, b) => a.startsAt! - b.startsAt!);
   const openSlots = board.slots.filter((slot) => slot.status === "open" && slot.startsAt > now).sort((a, b) => a.startsAt - b.startsAt);
-  const days = new Map<string, { at: number; items: { at: number; kind: "interview" | "slot"; label: string; sub: string }[] }>();
+  const days = new Map<string, { at: number; items: { at: number; kind: "interview" | "slot"; label: string; sub: string; slotId?: Id<"interviewSlots"> }[] }>();
   for (const row of upcoming) {
     const key = dayName(row.startsAt!, timezone);
     const entry = days.get(key) ?? { at: row.startsAt!, items: [] };
@@ -54,7 +56,7 @@ export function InterviewsScreen() {
   for (const slot of openSlots.slice(0, 40)) {
     const key = dayName(slot.startsAt, timezone);
     const entry = days.get(key) ?? { at: slot.startsAt, items: [] };
-    entry.items.push({ at: slot.startsAt, kind: "slot", label: "Open time", sub: "Applicants can pick it" });
+    entry.items.push({ at: slot.startsAt, kind: "slot", label: "Open time", sub: "Applicants can pick it", slotId: slot.slotId as Id<"interviewSlots"> });
     days.set(key, entry);
   }
   const agenda = [...days.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 7);
@@ -112,6 +114,11 @@ export function InterviewsScreen() {
                             <div className={cn("rounded-xl px-3 py-2 text-sm", item.kind === "interview" ? "bg-brand-500/10" : "border border-dashed border-border")}>
                               <span className="font-medium tabular-nums text-strong">{clock(item.at, timezone)}</span> <span className="text-strong">{item.label}</span>
                               <span className="block text-xs text-muted-foreground">{item.sub}</span>
+                              {item.slotId && canRemove ? (
+                                <button type="button" onClick={() => void removeSlot({ companyId, slotId: item.slotId! }).catch(() => undefined)} className="mt-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                                  Remove this time
+                                </button>
+                              ) : null}
                             </div>
                           </li>
                         ))}
