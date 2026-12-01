@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, refusal, start, type T } from "../tests/harness";
+import { addMember, company, drainScheduled, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { conversionEligibility, parseLeadForm } from "./googleAds";
@@ -61,7 +61,8 @@ describe("connecting Google", () => {
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
     t = start();
   });
-  afterEach(() => {
+  afterEach(async () => {
+    await drainScheduled(t);
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -225,7 +226,8 @@ describe("tenant isolation", () => {
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
     t = start();
   });
-  afterEach(() => {
+  afterEach(async () => {
+    await drainScheduled(t);
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -306,7 +308,8 @@ describe("approvals before anything public or paid", () => {
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
     t = start();
   });
-  afterEach(() => {
+  afterEach(async () => {
+    await drainScheduled(t);
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -350,6 +353,12 @@ describe("calendar changes made in Google", () => {
   let t: T;
   beforeEach(() => {
     t = start();
+    // Anything this describe's background work asks Google for is answered "not faked", never sent.
+    fakeGoogleApi({});
+  });
+  afterEach(async () => {
+    await drainScheduled(t);
+    vi.unstubAllGlobals();
   });
 
   it("ignores a notification without the channel's own token, and asks a person once per change", async () => {
@@ -439,7 +448,8 @@ describe("a backend that is not production never writes to a Google account", ()
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
     t = start();
   });
-  afterEach(() => {
+  afterEach(async () => {
+    await drainScheduled(t);
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });

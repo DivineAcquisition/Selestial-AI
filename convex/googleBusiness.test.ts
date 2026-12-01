@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, start, type T } from "../tests/harness";
+import { company, drainScheduled, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { draftFor } from "./googleBusiness";
@@ -54,7 +54,8 @@ describe("Google Business Profile", () => {
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
     t = start();
   });
-  afterEach(() => {
+  afterEach(async () => {
+    await drainScheduled(t);
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.useRealTimers();

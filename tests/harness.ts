@@ -12,6 +12,16 @@ export function start() {
 }
 export type T = ReturnType<typeof start>;
 
+/**
+ * Lets background work a test scheduled (runAfter(0) and the like) finish while the test's fakes are still in
+ * place. Call it in afterEach before vi.unstubAllGlobals(): otherwise a job that starts after the fake is
+ * removed would reach for the real provider (tests/networkGuard.ts refuses it and fails the test).
+ */
+export async function drainScheduled(t: T) {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await t.finishInProgressScheduledFunctions();
+}
+
 /** A signed-in person, as the session token will describe them once Clerk is connected. */
 export function person(subject: string, extra: Record<string, string | boolean> = {}) {
   const email = `${subject}@example.com`;
