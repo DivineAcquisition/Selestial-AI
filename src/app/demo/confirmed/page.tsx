@@ -21,7 +21,7 @@ import { confirmBooking } from "./actions";
  * /demo/confirmed?ghl_contact=<contact id>, Cal.com as ?uid=<booking>&email=…&attendeeName=… . The server turns
  * that id into a confirmation key and redirects to /demo/confirmed#<key> before anything renders, so names and
  * emails leave the address at once (and never reach the browser's history or any analytics). The booking itself
- * is confirmed only by the calendar's webhook (GHL_WEBHOOK_SECRET / CAL_WEBHOOK_SECRET).
+ * is confirmed only by the calendar's webhook (/webhooks/ghl with the secret made in Staff › Setup funnel, or Cal.com's).
  */
 export const metadata: Metadata = {
   title: "Your call with Selestial",

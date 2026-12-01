@@ -21,7 +21,7 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
    redirects to `/demo/confirmed#<key>`, dropping the rest of the address.
 2. **Proof.** The id in the address proves nothing. Only the calendar's webhook confirms a booking:
    - **GoHighLevel:** a workflow's Custom Webhook action posts to `/webhooks/ghl` with the header
-     `x-selestial-secret` equal to `GHL_WEBHOOK_SECRET` (setup below). One row per GHL contact: a new booking or
+     `x-selestial-secret` carrying the secret made in Staff › Setup funnel (setup below). One row per GHL contact: a new booking or
      a reschedule updates its time; cancelling an *older* appointment changes nothing; cancelling the current one
      cancels it; booking again brings it back.
    - **Cal.com:** its **signed webhook** (`/webhooks/cal`, `CAL_WEBHOOK_SECRET`).
@@ -58,7 +58,7 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 
 | Setting | Where | Purpose |
 |---|---|---|
-| `GHL_WEBHOOK_SECRET` | Convex | The shared secret the GHL workflow sends in `x-selestial-secret`. At least 16 characters; make one with `openssl rand -hex 24`. Without it every GHL delivery is refused and nobody gets the $29 month. |
+| GHL webhook secret | **In the app**, not a Convex setting: Staff › Setup funnel › GoHighLevel booking webhook (admins) | The backend generates it (48 hex characters), stores only a hash (`ghlWebhookSecrets`) and shows it once to paste into GHL. "Replace secret" makes a new one; the old one keeps working for an hour ("End it now" stops it at once). With no secret every GHL delivery is refused and nobody gets the $29 month. |
 | `CAL_WEBHOOK_SECRET` | Convex | The secret of the Cal.com webhook. Without it every delivery is refused and pages stay "confirming". |
 | `PUBLIC_FORM_SECRET` | Vercel + Convex | Already used: the page's server actions. |
 | `SELESTIAL_RECRUITER_CREDITS` | Convex **and** `billing/` push | The Recruiter monthly allowance. **Not approved yet**: no value is invented; until set, the plans aren't pushed and checkout stays closed. |
@@ -79,7 +79,8 @@ GoHighLevel setup (the sub-account that owns the demo calendar; no GHL API or ap
    calendar), plus **Appointment Status** (same calendar) for cancellations and reschedules. Action **Custom
    Webhook**:
    - Method `POST`, URL `https://stoic-gazelle-731.convex.site/webhooks/ghl`.
-   - Header `x-selestial-secret` = the value of `GHL_WEBHOOK_SECRET` on the production backend.
+   - Header `x-selestial-secret` = the secret from Staff › Setup funnel › GoHighLevel booking webhook › Create secret
+     (shown once; the panel also shows the webhook URL to copy).
    - Content type JSON, body (pick each `{{…}}` from GHL's merge-field picker; names can differ by account):
      ```json
      {

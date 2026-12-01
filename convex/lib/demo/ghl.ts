@@ -5,8 +5,10 @@
  * How a GHL booking reaches Selestial, and how sure we are of it:
  *   - GHL has no signed calendar webhook for a sub-account's own workflows. A workflow on "Customer Booked
  *     Appointment" (and "Appointment Status" for changes) runs a Custom Webhook action that POSTs to
- *     /webhooks/ghl with the header `x-selestial-secret: <GHL_WEBHOOK_SECRET>`. Only a delivery carrying that
- *     secret is read. The secret is ours, set in both places by the Owner; GHL never generates it.
+ *     /webhooks/ghl with the header `x-selestial-secret: <secret>`. Only a delivery carrying the current secret
+ *     (or the one it replaced, for an hour) is read. A Selestial admin creates and rotates the secret in
+ *     Staff › Setup funnel; the backend generates it, shows it once, and keeps only its hash
+ *     (convex/demoBookings.ts, table ghlWebhookSecrets).
  *   - The body is the one the Owner writes in that action with GHL's merge fields (the template is in
  *     docs/sales/demo-confirmed.md). GHL's standard Webhook action body (contact_id, calendar.startTime,
  *     calendar.selectedTimezone, calendar.appointmentId, calendar.appoinmentStatus…) is read too. Neither
@@ -15,6 +17,7 @@
  *     carries `{{contact.id}}`, which is what links the visitor's page to the workflow's delivery. One row per
  *     contact: a later booking or a reschedule updates it; a cancellation of an older appointment doesn't.
  */
+import { sha256 } from "../agreements/hash";
 import { focusFromResponses, locationWords, type DemoFocus } from "./booking";
 
 /** The prefix of a booking id made from a GHL contact id, so it never collides with a Cal.com uid. */
@@ -29,15 +32,25 @@ export function ghlUid(contactId: string | null | undefined): string | null {
 
 export const isGhlUid = (uid: string) => uid.startsWith(GHL_PREFIX);
 
-/** True when the delivery carries this backend's shared secret. Compared in constant time. */
-export function verifyGhlSecret(input: { secret: string; header: string | null }): boolean {
-  const expected = input.secret.trim();
-  const given = input.header?.trim() ?? "";
-  if (expected.length < 16 || given.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i += 1) diff |= expected.charCodeAt(i) ^ given.charCodeAt(i);
-  return diff === 0;
+/** How long a replaced secret keeps working, so GHL can be updated without losing a booking in between. */
+export const GHL_SECRET_GRACE_MS = 60 * 60_000;
+
+/** A new shared secret: 48 hex characters (letters and digits only, safe in any header field). */
+export function newGhlSecret(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+/** The only form a secret is stored in. A header value that isn't plausibly a secret is never hashed. */
+export function ghlSecretHash(presented: string | null): string | null {
+  const text = presented?.trim() ?? "";
+  if (text.length < 16 || text.length > 200) return null;
+  return sha256(`selestial.ghl-webhook.v1:${text}`);
+}
+
+/** The last four characters, so staff can tell which secret GHL holds without seeing it. */
+export const ghlSecretHint = (secret: string) => secret.slice(-4);
 
 export type GhlEvent = {
   /** Unique per delivery as far as the body allows: the status, the appointment and its start. */

@@ -4,17 +4,25 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ghlTime, ghlUid, parseGhlEvent, verifyGhlSecret, zonedInstant } from "./ghl";
+import { ghlSecretHash, ghlSecretHint, ghlTime, ghlUid, newGhlSecret, parseGhlEvent, zonedInstant } from "./ghl";
 
 describe("the shared secret", () => {
-  it("accepts only the exact secret, and never a short or missing one", () => {
-    const secret = "s3cret-for-ghl-webhooks-0001";
-    expect(verifyGhlSecret({ secret, header: secret })).toBe(true);
-    expect(verifyGhlSecret({ secret, header: ` ${secret} ` })).toBe(true);
-    expect(verifyGhlSecret({ secret, header: `${secret}x` })).toBe(false);
-    expect(verifyGhlSecret({ secret, header: "s3cret-for-ghl-webhooks-0002" })).toBe(false);
-    expect(verifyGhlSecret({ secret, header: null })).toBe(false);
-    expect(verifyGhlSecret({ secret: "short", header: "short" })).toBe(false);
+  it("is 48 random hex characters, stored only as a hash, with a four-character hint", () => {
+    const secret = newGhlSecret();
+    expect(secret).toMatch(/^[0-9a-f]{48}$/);
+    expect(newGhlSecret()).not.toBe(secret);
+    const hash = ghlSecretHash(secret)!;
+    expect(hash).not.toContain(secret);
+    expect(ghlSecretHash(` ${secret} `)).toBe(hash);
+    expect(ghlSecretHash(`${secret}x`)).not.toBe(hash);
+    expect(ghlSecretHint(secret)).toBe(secret.slice(-4));
+  });
+
+  it("never hashes a missing, short or oversized header", () => {
+    expect(ghlSecretHash(null)).toBeNull();
+    expect(ghlSecretHash("")).toBeNull();
+    expect(ghlSecretHash("short")).toBeNull();
+    expect(ghlSecretHash("x".repeat(201))).toBeNull();
   });
 });
 

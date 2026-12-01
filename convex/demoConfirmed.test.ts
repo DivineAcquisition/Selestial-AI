@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, NOW, person, refusal, start, staffWith, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -17,7 +17,6 @@ import { NOT_ALLOWED } from "./lib/errors";
 
 const SECRET = "test-form-secret";
 const CAL = "cal-webhook-secret";
-const GHL = "ghl-webhook-secret-0001";
 const DAY = 86_400_000;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 let deliveries = 0;
@@ -42,8 +41,23 @@ const booking = (uid: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-async function ghl(t: T, body: Record<string, unknown>, secret = GHL) {
-  const response = await t.fetch("/webhooks/ghl", { method: "POST", headers: { "x-selestial-secret": secret, "content-type": "application/json" }, body: JSON.stringify(body) });
+/** An admin creates the GHL webhook secret, as Staff › Setup funnel does; the value comes back once. */
+async function ghlAdmin(t: T) {
+  await staffWith(t, { subject: "staff-ghl", email: "staff-ghl@example.com", name: "Ops" }, []);
+  return t.withIdentity(person("staff-ghl"));
+}
+const secrets = new WeakMap<T, string>();
+async function ghlSecretFor(t: T) {
+  const known = secrets.get(t);
+  if (known) return known;
+  const { secret } = await (await ghlAdmin(t)).mutation(api.demoBookings.rotateGhlSecret, {});
+  secrets.set(t, secret);
+  return secret;
+}
+
+async function ghl(t: T, body: Record<string, unknown>, secret?: string) {
+  const header = secret ?? (await ghlSecretFor(t));
+  const response = await t.fetch("/webhooks/ghl", { method: "POST", headers: { "x-selestial-secret": header, "content-type": "application/json" }, body: JSON.stringify(body) });
   await settle(t);
   return response.status;
 }
@@ -104,13 +118,12 @@ describe("demo confirmation and the Recruiter introductory month", () => {
     vi.setSystemTime(NOW);
     process.env.PUBLIC_FORM_SECRET = SECRET;
     process.env.CAL_WEBHOOK_SECRET = CAL;
-    process.env.GHL_WEBHOOK_SECRET = GHL;
     process.env.RECRUITER_CHECKOUT = "on";
     process.env.SELESTIAL_RECRUITER_CREDITS = "300";
   });
   afterEach(() => {
     vi.useRealTimers();
-    for (const name of ["PUBLIC_FORM_SECRET", "CAL_WEBHOOK_SECRET", "GHL_WEBHOOK_SECRET", "RECRUITER_CHECKOUT", "SELESTIAL_RECRUITER_CREDITS"]) delete process.env[name];
+    for (const name of ["PUBLIC_FORM_SECRET", "CAL_WEBHOOK_SECRET", "RECRUITER_CHECKOUT", "SELESTIAL_RECRUITER_CREDITS"]) delete process.env[name];
   });
 
   describe("the booking", () => {
@@ -173,11 +186,50 @@ describe("demo confirmation and the Recruiter introductory month", () => {
   });
 
   describe("a booking from the GoHighLevel calendar", () => {
-    it("reads only deliveries carrying the shared secret", async () => {
+    it("reads only deliveries carrying the secret an admin made, which is stored only as a hash and shown once", async () => {
       const t = start();
+      // No secret made yet: every delivery is refused.
+      expect(await ghl(t, ghlBooking("Lena0Contact01"), "a-secret-nobody-created-0001")).toBe(401);
+      const secret = await ghlSecretFor(t);
+      expect(secret).toMatch(/^[0-9a-f]{48}$/);
       expect(await ghl(t, ghlBooking("Lena0Contact01"), "wrong-secret-wrong-0001")).toBe(401);
+      expect(await ghl(t, ghlBooking("Lena0Contact01"), "")).toBe(401);
       expect(await t.run(async (ctx) => ctx.db.query("demoBookings").collect())).toHaveLength(0);
       expect(await ghl(t, ghlBooking("Lena0Contact01"))).toBe(200);
+      const stored = await t.run(async (ctx) => ctx.db.query("ghlWebhookSecrets").collect());
+      expect(JSON.stringify(stored)).not.toContain(secret);
+      const admin = t.withIdentity(person("staff-ghl"));
+      const status = await admin.query(api.demoBookings.ghlSecretStatus, {});
+      expect(status).toMatchObject({ current: { hint: secret.slice(-4), createdBy: "Ops", lastUsedAt: expect.any(Number) }, previous: null });
+      expect(JSON.stringify(status)).not.toContain(secret);
+    });
+
+    it("keeps a replaced secret working for an hour unless an admin ends it, and lets only admins manage it", async () => {
+      const t = start();
+      const first = await ghlSecretFor(t);
+      const admin = t.withIdentity(person("staff-ghl"));
+      const { secret: second } = await admin.mutation(api.demoBookings.rotateGhlSecret, {});
+      expect(second).not.toBe(first);
+      expect(await ghl(t, ghlBooking("Lena0Contact01"), first)).toBe(200);
+      expect(await ghl(t, ghlBooking("Lena0Contact02"), second)).toBe(200);
+      expect(await admin.query(api.demoBookings.ghlSecretStatus, {})).toMatchObject({ current: { hint: second.slice(-4) }, previous: { hint: first.slice(-4), endsAt: expect.closeTo(NOW + 3_600_000, -2) } });
+      vi.setSystemTime(NOW + 3_600_000 + 1000);
+      expect(await ghl(t, ghlBooking("Lena0Contact03"), first)).toBe(401);
+      expect(await ghl(t, ghlBooking("Lena0Contact03"), second)).toBe(200);
+      // Ending the grace at once.
+      const { secret: third } = await admin.mutation(api.demoBookings.rotateGhlSecret, {});
+      await admin.mutation(api.demoBookings.endPreviousGhlSecret, {});
+      expect(await ghl(t, ghlBooking("Lena0Contact04"), second)).toBe(401);
+      expect(await ghl(t, ghlBooking("Lena0Contact04"), third)).toBe(200);
+      // A company Owner, or a non-admin staff member, can't see or change it.
+      const owner = await company(t, "owner-not-staff", "Ortiz Cleaning");
+      expect(await refusal(owner.as.mutation(api.demoBookings.rotateGhlSecret, {}))).toBeTruthy();
+      await t.run(async (ctx) => {
+        await ctx.db.insert("staff", { userId: "staff-support", email: "support@example.com", name: "Support", role: "support", status: "active", addedAt: NOW, addedBy: "console" });
+      });
+      const support = t.withIdentity(person("staff-support"));
+      expect(await refusal(support.mutation(api.demoBookings.rotateGhlSecret, {}))).toBeTruthy();
+      expect(await refusal(support.query(api.demoBookings.ghlSecretStatus, {}))).toBeTruthy();
     });
 
     it("confirms the page the calendar's redirect opened, with no Cal.com links and never the attendee's details", async () => {

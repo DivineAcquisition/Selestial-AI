@@ -61,6 +61,24 @@ export const demoTables = {
     .index("by_first_seen", ["firstSeenAt"]),
 
   /**
+   * The shared secret GoHighLevel's workflow sends to /webhooks/ghl (convex/lib/demo/ghl.ts), stored only as a
+   * hash. The newest row without `retiredAt` is current. Rotating sets the old one's `retiredAt` an hour ahead
+   * (it keeps working until then, unless an admin ends it at once); rows are kept as the record of who
+   * created which secret when.
+   */
+  ghlWebhookSecrets: defineTable({
+    hash: v.string(),
+    /** The secret's last four characters, to tell which one GHL holds. */
+    hint: v.string(),
+    createdAt: v.number(),
+    createdBy: v.id("staff"),
+    retiredAt: v.optional(v.number()),
+    lastUsedAt: v.optional(v.number()),
+  })
+    .index("by_hash", ["hash"])
+    .index("by_created", ["createdAt"]),
+
+  /**
    * Opaque keys to a booking, stored only as hashes. `confirm`: the confirmation page's link (kept in the URL
    * fragment, so it never reaches a server log, a referrer or analytics). `handoff`: a short-lived key that
    * carries the booking through sign-up into /app/recruiter-start.
