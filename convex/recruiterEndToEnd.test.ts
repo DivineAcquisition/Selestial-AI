@@ -40,9 +40,13 @@ async function hireAndOnboard(s: Setup, applicationId: Id<"applications">, addre
 
   // The applicant reads the offer from their email and accepts it. That alone makes nobody ready for work.
   const offerToken = tokenFor(address, "hiring-offer");
-  expect(await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken })).toEqual({ status: "accepted" });
+  // Accepting hands back the new hire's own onboarding link (PR #177), so they can carry on from the same screen.
+  const accepted = await s.t.mutation(api.applicantPages.acceptOffer, { token: offerToken });
+  expect(accepted).toMatchObject({ status: "accepted", onboardingUrl: expect.stringContaining("/c/portal/") });
   const [handoff] = await s.as.query(api.onboarding.queue, { companyId: s.companyId });
   expect(handoff.workerStatus).toBe("onboarding");
+  const portalToken = accepted.onboardingUrl!.split("/c/portal/")[1];
+  expect(await s.t.query(api.cleanerOnboarding.view, { token: portalToken, asOf: Date.now() })).toMatchObject({ journey: { state: "in_progress" } });
 
   // Onboarding: each item recorded by the person the template names, availability on the record, then the Owner approves.
   const manager = await s.manager();
