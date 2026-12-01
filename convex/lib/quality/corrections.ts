@@ -18,7 +18,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { notifyMembers } from "../notify/route";
-import { correctionCost, correctionSlots, prepareAction, submitAction } from "../retention/actions";
+import { actionsOf, correctionCost, correctionSlots, prepareAction, submitAction } from "../retention/actions";
 import { addEntry as addRetentionEntry } from "../retention/cases";
 import { targetedMinutes } from "../retention/recovery";
 import { episodeForQuality } from "../retention/quality";
@@ -111,6 +111,20 @@ export async function proposeCorrection(ctx: MutationCtx, company: Doc<"companie
   });
   // The remedy on Retention's episode: Retention arranges it, the Owner sets pay and books it, Dispatch staffs it.
   const episode = await episodeForQuality(ctx, { company, job, qualityCaseId: row._id, summary: findings[0].statement, areas: input.areas, category: "quality_miss", actor: input.actor });
+  // Retention may already be arranging a correction visit for the same report (from the customer's own words). One
+  // miss gets one visit: Quality's scope and acceptance criteria join that one instead of booking a second
+  // (platform review P2-014).
+  const already = await liveCorrectionVisit(ctx, episode);
+  if (already) {
+    await ctx.db.patch(id, { retentionCaseId: episode._id, retentionActionId: already._id });
+    await addRetentionEntry(ctx, episode, { kind: "handoff", text: `Quality's scope for the correction already being arranged: ${input.scope}, ${minutes} minutes, ${input.areas.join(", ") || "the reported work"}. ${criteria}`, source: { table: "qualityCases", id: row._id, label: "Quality case" }, actor: input.actor });
+    if (!row.retentionCaseId) await ctx.db.patch(row._id, { retentionCaseId: episode._id });
+    await addEntry(ctx, row, { kind: "handoff", text: "Retention is already arranging a correction visit for this report, so no second visit was prepared. Quality's scope and acceptance criteria were added to it, and Quality verifies the work once it is done.", source: { table: "retentionActions", id: already._id, label: "Remedy on Retention's case" }, actor: input.actor });
+    await recordEvent(ctx, { companyId: company._id, type: "quality_correction.proposed", actor: input.actor, subject: { table: "qualityCorrections", id }, data: { scope: input.scope, minutes, joined: true } });
+    await moveCase(ctx, (await ctx.db.get(row._id))!, { stage: "action_underway", doing: "A correction is with Retention and the Owner. Quality verifies the work once it is done.", clearNeeds: true }, input.actor);
+    await syncCorrection(ctx, (await ctx.db.get(id))!);
+    return (await ctx.db.get(id))!;
+  }
   const slots = await correctionSlots(ctx, company, { minutes, crew: 1, like: job.startsAt });
   const slot = input.timeSensitive ? slots.find((s) => s.endsAt <= input.timeSensitive!.by) ?? slots[0] : slots[0];
   const action = await prepareAction(ctx, episode, {
@@ -133,6 +147,18 @@ export async function proposeCorrection(ctx: MutationCtx, company: Doc<"companie
   await recordEvent(ctx, { companyId: company._id, type: "quality_correction.proposed", actor: input.actor, subject: { table: "qualityCorrections", id }, data: { scope: input.scope, minutes } });
   await moveCase(ctx, (await ctx.db.get(row._id))!, { stage: "action_underway", doing: "A correction is with Retention and the Owner. Quality verifies the work once it is done.", clearNeeds: true }, input.actor);
   return (await ctx.db.get(id))!;
+}
+
+/** A correction visit on this Retention case that is still going ahead: prepared, waiting, booked or done, and not cancelled. */
+async function liveCorrectionVisit(ctx: MutationCtx, episode: Doc<"retentionCases">): Promise<Doc<"retentionActions"> | null> {
+  for (const action of await actionsOf(ctx, episode)) {
+    if (action.kind !== "correction_visit") continue;
+    if (action.status === "declined" || action.status === "failed" || action.status === "cancelled" || action.status === "blocked") continue;
+    const job = action.visit?.jobId ? await ctx.db.get(action.visit.jobId) : null;
+    if (job?.status === "cancelled") continue;
+    return action;
+  }
+  return null;
 }
 
 /** Reads back where the correction stands from the records that hold it. Returns true if anything changed. */
@@ -167,6 +193,12 @@ export async function syncCorrection(ctx: MutationCtx, correction: Correction): 
     await ctx.db.patch(correction._id, { state, correctionJobId: jobId, result, updatedAt: Date.now() });
     const row = await ctx.db.get(correction.caseId);
     if (row) await addEntry(ctx, row, { kind: "handoff", text: `Correction: ${CORRECTION_WORDS[state]}${result && result !== correction.result ? `. ${result}` : "."}`, source: jobId ? { table: "jobs", id: jobId, label: "Correction visit" } : undefined, actor: SYSTEM });
+    // With its only correction cancelled, the case has nothing left to verify: it goes back to a person instead of
+    // waiting for a verification that can't come (platform review P2-018).
+    if (row && state === "cancelled" && row.stage === "action_underway") {
+      const others = (await correctionsOf(ctx, row)).filter((c) => c._id !== correction._id && c.state !== "cancelled" && c.state !== "verification_failed");
+      if (!others.length) await moveCase(ctx, row, { stage: "needs_decision", needs: `The correction was cancelled${result ? `: ${result.replace(/\.$/, "")}` : ""}. Decide whether to arrange another correction or close the case.`, doing: "Waiting for a person to decide what happens next." }, SYSTEM);
+    }
   }
   const customerChanged = await syncCustomer(ctx, (await ctx.db.get(correction._id))!);
   return changed || customerChanged;

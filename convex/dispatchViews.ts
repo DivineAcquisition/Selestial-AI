@@ -397,6 +397,11 @@ async function linkRows(ctx: Ctx, links: Doc<"actionLinks">[]) {
   return out;
 }
 
+/** A text as a non-owner may read it: the pay amount an offer states is left out. */
+function withoutPay(body: string): string {
+  return body.replace(/Est\. pay \$[0-9,]+(?:\.[0-9]{2})?\.?/g, "Est. pay (shown to the Owner).");
+}
+
 /** Action Links: every link issued, newest first, with its recipient, texts, last action, deadline and next step. */
 export const actionLinks = companyQuery({
   args: { limit: v.optional(v.number()) },
@@ -427,7 +432,8 @@ export const jobRecord = companyQuery({
       job: await jobRow(ctx, job),
       links: await linkRows(ctx, links),
       /** Every text about this job, including ones with no link. The body is shown with the link left out. */
-      messages: messages.map((row) => ({ messageId: row._id, purpose: row.purpose, cleanerId: row.cleanerId ?? null, assignmentId: row.assignmentId ?? null, body: row.body, status: row.status, problem: row.problem ?? null, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null })),
+      // What a cleaner is paid is the Owner's to see, in the texts as on the crew rows (platform review P2-022).
+      messages: messages.map((row) => ({ messageId: row._id, purpose: row.purpose, cleanerId: row.cleanerId ?? null, assignmentId: row.assignmentId ?? null, body: ctx.role === "owner" ? row.body : withoutPay(row.body), status: row.status, problem: row.problem ?? null, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null })),
     };
   },
 });

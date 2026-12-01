@@ -360,12 +360,16 @@ export async function afterFollowUpExpiry(ctx: MutationCtx, approval: Doc<"appro
   if (followUp && followUp.status === "awaiting_approval") await finish(ctx, followUp, "stopped", "Nobody decided in time, so it was not sent.");
 }
 
-/** Every company's follow-ups: open the ones that are needed, and run the ones that are due. */
-export async function sweep(ctx: MutationCtx, now: number): Promise<{ opened: number; ran: number }> {
+/**
+ * Every company's follow-ups: open the ones that are needed, and run the ones that are due. Companies are read a
+ * page at a time (`cursor`); the caller runs later pages as their own steps, so every company is reached (platform
+ * review P5-003: it used to stop at the first 500). Due follow-ups run once per sweep, on its first page.
+ */
+export async function sweep(ctx: MutationCtx, now: number, cursor: string | null = null): Promise<{ opened: number; ran: number; next: string | null }> {
   let opened = 0;
   let ran = 0;
-  const companies = await ctx.db.query("companies").take(500);
-  for (const company of companies) {
+  const page = await ctx.db.query("companies").paginate({ cursor, numItems: 10 });
+  for (const company of page.page) {
     if (company.suspendedAt !== undefined) continue;
     for (const status of ["onboarding", "ready"] as const) {
       const cleaners = await ctx.db
@@ -381,6 +385,8 @@ export async function sweep(ctx: MutationCtx, now: number): Promise<{ opened: nu
       }
     }
   }
+  const next = page.isDone ? null : page.continueCursor;
+  if (cursor) return { opened, ran, next };
   for (const status of ["scheduled", "sent"] as const) {
     const due = await ctx.db
       .query("followUps")
@@ -391,5 +397,5 @@ export async function sweep(ctx: MutationCtx, now: number): Promise<{ opened: nu
       ran += 1;
     }
   }
-  return { opened, ran };
+  return { opened, ran, next };
 }

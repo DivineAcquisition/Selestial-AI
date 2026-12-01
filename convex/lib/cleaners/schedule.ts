@@ -6,11 +6,10 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { localParts, type Span } from "../availability";
-import { addLocalDays, clock, dayName, startOfLocalDay } from "../time";
+import { addLocalDays, atLocalMinute, clock, dayName, startOfLocalDay } from "../time";
 import { conflictsOf, type Absence, type Commitment } from "./attention";
 
 type Ctx = QueryCtx | MutationCtx;
-const MINUTE = 60_000;
 
 export function jobLabel(job: Pick<Doc<"jobs">, "serviceType" | "startsAt">, customer: string | null, timezone: string): string {
   return `${job.serviceType} for ${customer ?? "a customer"}, ${dayName(job.startsAt, timezone)} ${clock(job.startsAt, timezone)}`;
@@ -53,7 +52,8 @@ export function daySpan(date: string, timezone: string): Span {
 export function exceptionSpan(row: Pick<Doc<"availabilityExceptions">, "date" | "startMinute" | "endMinute">, timezone: string): Span {
   const day = daySpan(row.date, timezone);
   if (row.startMinute === undefined || row.endMinute === undefined) return day;
-  return { startsAt: day.startsAt + row.startMinute * MINUTE, endsAt: day.startsAt + row.endMinute * MINUTE };
+  // On the clock, so 9 to 12 is 9 to 12 on the day the clocks change too (platform review P2-026).
+  return { startsAt: atLocalMinute(day.startsAt, row.startMinute, timezone), endsAt: atLocalMinute(day.startsAt, row.endMinute, timezone) };
 }
 
 export type TimeFacts = { absences: Absence[]; extraAvailable: Span[] };

@@ -237,6 +237,8 @@ describe("erasing a cleaner", () => {
     expect(await refusal(s.as.mutation(api.dataRights.eraseCleaner, { companyId: s.companyId, cleanerId: lena, confirm: "ERASE" }))).toContain("Cancel the job or release the cleaner");
 
     await s.as.mutation(api.jobs.cancel, { companyId: s.companyId, jobId: a.jobId, reason: "Customer cancelled" });
+    // Cancelling tells her she is no longer on the visit (platform review P2-020); that text is still waiting too.
+    expect((await s.t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.cleanerId === lena && row.purpose === "assignment_ended" && row.status === "queued")).toHaveLength(1);
     // Something still waiting to go to her, and a link that is somehow still open, to show both are closed.
     const { waiting, openLink } = await s.t.run(async (ctx) => {
       const waiting = await ctx.db.insert("messages", { companyId: s.companyId, purpose: "reminder", cleanerId: lena, to: "+15550101010", body: "Reminder: {link}", dedupeKey: "test-waiting", status: "queued", attempts: 0, queuedAt: Date.now() });
@@ -277,7 +279,8 @@ describe("erasing a cleaner", () => {
     expect(record._id).toBe(result.deletionRecordId);
     const steps = Object.fromEntries(record.steps.map((step) => [step.step, step]));
     expect(steps["Photos"].detail).toContain("1 photo");
-    expect(steps["Queued messages"].detail).toContain("1 waiting message");
+    // The reminder waiting to go, and the "no longer assigned" text from the cancellation.
+    expect(steps["Queued messages"].detail).toContain("2 waiting messages");
     expect(steps["Action links"].detail).toContain("1 link");
     expect(steps["Assignments and pay"].state).toBe("kept");
     expect(steps["Opt-out records"].state).toBe("kept");

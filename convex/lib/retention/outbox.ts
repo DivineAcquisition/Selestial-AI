@@ -210,6 +210,11 @@ export async function careClaim(ctx: MutationCtx, message: Doc<"messages">): Pro
       .withIndex("by_company_retention_action", (q) => q.eq("companyId", message.companyId).eq("retentionActionId", action._id))
       .first();
     if (!request || requestLinkState(request, Date.now()) !== "active") return { problem: "Quality's question was closed before the message went out." };
+    // Once Quality's case is serious, only the Owner decides who is asked what, whoever wrote the question
+    // (platform review P2-015: a question held for quiet hours still went out the next morning).
+    const qualityCase = request.caseId ? await ctx.db.get(request.caseId) : null;
+    if (qualityCase?.serious) return { problem: "Quality's case became a serious concern before this went out. The Owner decides who is asked what, so it was not sent." };
+    if (qualityCase?.stage === "closed") return { problem: "Quality's case was closed before the message went out." };
     const url = await requestUrl(request);
     if (!url) return { problem: "Links aren't set up, so there was no link to send." };
     body = body.replaceAll("{qualityLink}", url);

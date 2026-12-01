@@ -67,11 +67,17 @@ export async function issueBookingInvoice(ctx: MutationCtx, booking: Doc<"bookin
   return invoice;
 }
 
-/** Whether what the booking asked for up front has been paid, from the invoice's recorded payments only. */
+/**
+ * Whether what the booking asked for up front has been paid, from the invoice's recorded payments only. Money given
+ * back doesn't count as kept, and a credit lowers what is owed (platform review P3-003: a refunded deposit still
+ * confirmed the booking, and a credited pay-in-full booking could never confirm).
+ */
 export function paidUpFront(booking: Doc<"bookings">, invoice: Doc<"invoices"> | null): boolean {
   const policy = booking.requirements.payment.policy;
   if (policy !== "deposit" && policy !== "full") return true;
   if (!invoice || invoice.status === "void") return false;
-  const needed = policy === "full" ? invoice.totals.totalCents : (invoice.depositCents ?? invoice.totals.totalCents);
-  return invoice.totals.paidCents >= needed;
+  const owed = Math.max(0, invoice.totals.totalCents - invoice.totals.creditedCents);
+  const needed = policy === "full" ? owed : Math.min(invoice.depositCents ?? owed, owed);
+  const kept = invoice.totals.paidCents - invoice.totals.refundedCents;
+  return kept >= needed;
 }

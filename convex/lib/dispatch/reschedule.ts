@@ -14,6 +14,8 @@ import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { endAssignment } from "./assignmentState";
 import { jobAssignments, jobHistory } from "./facts";
 import { offerProblem, personRules, placeOffer, type OfferRequest } from "./offers";
+import { payFor } from "./pay";
+import { crewPayOf } from "./policy";
 import { dispatchSettings } from "./settings";
 import { endedSms, withdrawnSms } from "./sms";
 import { afterReschedule, jobApprovals } from "./workflow";
@@ -73,11 +75,11 @@ export async function planMove(ctx: QueryCtx | MutationCtx, company: Doc<"compan
     const cleaner = names.get(row.cleanerId) ?? null;
     let reason: string | null = cleaner ? null : "This cleaner's record is gone.";
     if (cleaner && problems.length === 0) {
-      const request: OfferRequest = { company, job: moved, cleaner, respondBy, payCents: row.payCents, rules: personRules(false) };
+      const request: OfferRequest = { company, job: moved, cleaner, respondBy, payCents: payAfterMove(cleaner, row, job, moved, company), rules: personRules(false) };
       reason = await offerProblem(ctx, request, { assignments: ended, history });
       if (!reason) requests.set(row._id, request);
     }
-    crew.push({ assignmentId: row._id, cleanerId: row.cleanerId, name: cleaner?.name ?? "A cleaner", role: row.role ?? null, payCents: row.payCents, outcome: reason ? "place_reopens" : "asked_again", reason, respondBy: reason ? null : respondBy });
+    crew.push({ assignmentId: row._id, cleanerId: row.cleanerId, name: cleaner?.name ?? "A cleaner", role: row.role ?? null, payCents: requests.get(row._id)?.payCents ?? row.payCents, outcome: reason ? "place_reopens" : "asked_again", reason, respondBy: reason ? null : respondBy });
   }
   const required = Math.max(1, job.requiredCrew ?? 1);
   return {
@@ -95,6 +97,16 @@ export async function planMove(ctx: QueryCtx | MutationCtx, company: Doc<"compan
     },
     requests,
   };
+}
+
+/**
+ * The pay a cleaner is asked again at. An hourly cleaner is paid for the visit's new length (platform review P2-023:
+ * a visit made twice as long was offered at the old pay). Any other pay stays what they accepted.
+ */
+function payAfterMove(cleaner: Doc<"cleaners">, row: Doc<"assignments">, job: Doc<"jobs">, moved: Doc<"jobs">, company: Doc<"companies">): number {
+  if (cleaner.pay?.kind !== "hourly" || moved.endsAt - moved.startsAt === job.endsAt - job.startsAt) return row.payCents;
+  const pay = payFor(cleaner, moved, { rule: crewPayOf(company), role: row.role ?? "lead" });
+  return pay.ok ? pay.payCents : row.payCents;
 }
 
 /**

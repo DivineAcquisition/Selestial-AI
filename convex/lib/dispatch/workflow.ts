@@ -281,7 +281,10 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   const same = { sameStatus: true };
   const short = crew === 1 ? "" : ` ${staff.accepted} of ${crew} places are accepted.`;
 
-  if (job.status === "in_progress") {
+  // A crew visit that lost a cleaner is still covered after the rest of the crew checks in, until it would end
+  // (platform review P2-024: the cover offer could no longer be accepted, and the visit ran a cleaner short).
+  const coverStillWanted = requests.some((row) => row.status === "open" || row.status === "unresolved") && now < job.endsAt;
+  if (job.status === "in_progress" && !coverStillWanted) {
     const question = crew === 1 ? "This visit is underway and has no cleaner on it. Decide what to do." : `This visit is underway and is short ${staff.open} of ${crew} cleaners. Decide what to do.`;
     await setTaskState(ctx, task, "needs_decision", { openQuestion: question, dueAt: job.startsAt }, DISPATCH, same);
     return "underway";

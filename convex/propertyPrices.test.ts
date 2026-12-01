@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, JOB_END, JOB_START, NOW, refusal, start } from "../tests/harness";
+import { addMember, company, JOB_END, JOB_START, NOW, refusal, runSteps, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { blankSpec, type Spec } from "./lib/services/spec";
@@ -57,6 +57,29 @@ describe("A property's own price", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("reminds about a price however many undated prices the company has before it (platform review P5-003)", async () => {
+    const { t, as, companyId } = await setup();
+    const { serviceId } = await publishNew(as, companyId, readySpec());
+    const home = await place(as, companyId);
+    const open = await as.mutation(api.propertyPrices.propose, { companyId, serviceId, propertyId: home.propertyId, baseCents: 18500, laborMinutes: null, until: null, reason: "Large open-plan home." });
+    await approve(as, companyId, open.changeId);
+    // 500 more prices with no review or end date, then one that ends on March 20.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...price } = (await ctx.db.query("propertyPrices").collect())[0];
+      void _id;
+      void _creationTime;
+      for (let i = 0; i < 500; i += 1) await ctx.db.insert("propertyPrices", price);
+    });
+    const other = await place(as, companyId, "40 Oak Ave");
+    const ending = await as.mutation(api.propertyPrices.propose, { companyId, serviceId, propertyId: other.propertyId, baseCents: 15000, laborMinutes: null, until: { kind: "end", date: "2027-03-20" }, reason: "Spring offer agreed with the customer." });
+    await approve(as, companyId, ending.changeId);
+    vi.setSystemTime(Date.UTC(2027, 2, 6, 18, 0));
+    await t.mutation(internal.propertyPrices.sweep, {});
+    await runSteps(t, { "propertyPrices:sweep": internal.propertyPrices.sweep, "propertyPrices:sweepCompany": internal.propertyPrices.sweepCompany });
+    const tasks = await as.query(api.tasks.list, { companyId, status: "open" });
+    expect(tasks.filter((row) => row.key?.startsWith("property-price:")).map((row) => row.about)).toEqual([{ table: "properties", id: other.propertyId }]);
   });
 
   it("prices a visit only once the Owner approves it, and replaces only the base", async () => {

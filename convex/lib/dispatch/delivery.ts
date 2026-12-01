@@ -12,7 +12,8 @@ import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { coverJob } from "./workflow";
 
 const SYSTEM: Actor = { kind: "system" };
-const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
 
 /**
  * The provider never took the message, or nobody knows whether it did. A text held for quiet hours has
@@ -118,9 +119,32 @@ export async function afterMessageFailed(ctx: MutationCtx, message: Doc<"message
   await contactHandoff(ctx, message, what);
 }
 
+/**
+ * An offer's answer window runs from when its text actually went. While the text waits for quiet hours to end, or
+ * when it went later than the offer was made, the deadline moves so the cleaner gets the whole window, up to the
+ * visit's start (platform review P2-021: overnight, each held offer expired in turn, every cleaner was recorded as
+ * unreachable, and by morning nobody had been texted and nobody was left to ask). Returns true if it moved.
+ */
+async function windowStillOpen(ctx: MutationCtx, assignment: Doc<"assignments">, message: Doc<"messages"> | null): Promise<boolean> {
+  if (!message) return false;
+  const job = await ctx.db.get(assignment.jobId);
+  if (!job) return false;
+  const now = Date.now();
+  const window = Math.max(assignment.respondBy - assignment.offeredAt, 15 * MINUTE);
+  let until: number | null = null;
+  if (message.status === "held" && message.refusal === "quiet_hours") until = now + window;
+  else if (message.sentAt !== undefined && message.sentAt + window > now + MINUTE) until = message.sentAt + window;
+  if (until === null) return false;
+  until = Math.min(until, job.status === "in_progress" ? job.endsAt : job.startsAt);
+  if (until <= now + MINUTE) return false;
+  await ctx.db.patch(assignment._id, { respondBy: until });
+  return true;
+}
+
 /** An offer's deadline passed. If its text never reached the cleaner, that is not their silence. */
 export async function expireOffer(ctx: MutationCtx, assignment: Doc<"assignments">) {
   const message = await messageByKey(ctx, assignment.companyId, `offer:${assignment._id}`);
+  if (await windowStillOpen(ctx, assignment, message)) return;
   if (message && blockedForEveryone(message)) {
     // Nothing was wrong with this cleaner: the company's texts were not going out at all. Ending the offer as
     // undelivered would rule the cleaner out and move to the next one, and so on through the whole team, leaving

@@ -30,6 +30,8 @@ import { retentionSettings } from "./settings";
 import type { Diagnosis } from "./schema";
 
 type Case = Doc<"retentionCases">;
+/** A rating at or below this is never read as a satisfied customer. */
+const LOW_RATING = 2;
 
 const first = (name: string) => name.trim().split(/\s+/)[0] || name;
 /** What went wrong, without the lead-in the approvals queue adds. */
@@ -335,15 +337,20 @@ export async function recordFeedback(ctx: MutationCtx, company: Doc<"companies">
   const rating = input.rating !== undefined && Number.isInteger(input.rating) && input.rating >= 1 && input.rating <= 5 ? input.rating : undefined;
   const comment = input.comment?.trim().slice(0, 2000) || undefined;
   const issue = input.issue && input.issue.description.trim() ? { description: input.issue.description.trim().slice(0, 2000), areas: cleanAreas([...input.issue.areas, ...areasIn(input.issue.description)]), wantsDifferentCleaner: input.issue.wantsDifferentCleaner } : undefined;
-  // Words that describe a serious concern are an issue even when the customer did not tick the box.
+  // Words that describe a serious concern are an issue even when the customer did not tick the box. So are the
+  // words under a low rating: "the bathroom was still dirty" with 1 star is a customer describing what went wrong
+  // (platform review P2-016: it was closed as "reported no issue").
   const serious = !issue && comment ? seriousReason(comment) : null;
-  const effective = issue ?? (serious && comment ? { description: comment, areas: areasIn(comment), wantsDifferentCleaner: false } : undefined);
+  const low = rating !== undefined && rating <= LOW_RATING;
+  const effective = issue ?? ((serious || low) && comment ? { description: comment, areas: areasIn(comment), wantsDifferentCleaner: false } : undefined);
   const feedbackId = await ctx.db.insert("retentionFeedback", { companyId: company._id, customerId: customer._id, propertyId: job.propertyId, jobId: job._id, linkId: input.link?._id, source: input.source, rating, comment, issue: effective, clientKey: input.clientKey, recordedBy: input.recordedBy, submittedAt: Date.now() });
   await recordEvent(ctx, { companyId: company._id, type: "retention_feedback.received", actor: input.actor, subject: { table: "retentionFeedback", id: feedbackId }, data: { hasIssue: effective !== undefined, source: input.source } });
 
-  // The follow-through that asked, if there was one.
+  // The follow-through that asked, if there was one: the automatic one, or one a person started for this visit
+  // (platform review P2-017: an answer to a person's request was later recorded as "no response").
   const asked = await caseByKey(ctx, company._id, `follow:${customer._id}`);
-  const followThrough = asked && asked.status !== "closed" && asked.jobId === job._id ? asked : null;
+  const byPerson = await caseByKey(ctx, company._id, `feedback:${job._id}`);
+  const followThrough = asked && asked.status !== "closed" && asked.jobId === job._id ? asked : byPerson && byPerson.status !== "closed" ? byPerson : null;
   let caseId: Id<"retentionCases"> | null = null;
   if (effective) {
     const opened = await openRecovery(ctx, company, { customer, property, job, words: effective.description, areas: effective.areas, origin: input.source === "staff" ? "staff" : "feedback", wantsDifferentCleaner: effective.wantsDifferentCleaner, fromCaseId: followThrough?._id, actor: input.actor });
@@ -355,6 +362,11 @@ export async function recordFeedback(ctx: MutationCtx, company: Doc<"companies">
     }
     // A repeat on the service that followed a correction changes what that earlier case can claim.
     await noteRepeatAfterCorrection(ctx, company, job, effective.areas);
+  } else if (followThrough && low) {
+    // A low rating with nothing said: not a satisfied customer. A person asks what went wrong.
+    await addEntry(ctx, followThrough, { kind: "evidence", basis: "customer_stated", text: `The customer rated the service ${rating} of 5 and said nothing more.`, source: { table: "retentionFeedback", id: feedbackId, label: "Feedback" }, actor: input.actor });
+    await moveCase(ctx, followThrough, { status: "needs_attention", needs: `The customer rated the service ${rating} of 5 without saying why. Ask them what went wrong before anything else is offered.`, doing: "Waiting for a person to ask the customer what went wrong." }, SYSTEM);
+    caseId = followThrough._id;
   } else if (followThrough) {
     await addEntry(ctx, followThrough, { kind: "verification", basis: "customer_stated", text: `The customer gave feedback${rating !== undefined ? ` (${rating} of 5)` : ""} and described no issue.`, quote: comment, source: { table: "retentionFeedback", id: feedbackId, label: "Feedback" }, actor: input.actor });
     await closeCase(ctx, followThrough, "feedback_no_issue", SYSTEM);
@@ -362,7 +374,7 @@ export async function recordFeedback(ctx: MutationCtx, company: Doc<"companies">
   }
   if (caseId) await ctx.db.patch(feedbackId, { caseId });
   // A service the customer says went well is when a recurring plan is worth offering, through Sales.
-  if (!effective) await offerRecurring(ctx, company, { customer, property, job, rating, feedbackId });
+  if (!effective && !low) await offerRecurring(ctx, company, { customer, property, job, rating, feedbackId });
   return { feedbackId, caseId, repeated: false };
 }
 

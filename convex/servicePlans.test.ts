@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchJob, NOW, refusal, start } from "../tests/harness";
+import { addMember, company, dispatchJob, NOW, placeholderCompanies, refusal, runSteps, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { blankSpec, defaultModifiers, type Spec } from "./lib/services/spec";
@@ -65,6 +65,28 @@ describe("Service plans", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("books every company's plans, past the first 500 companies and past one step's worth of plans (platform review P5-003)", async () => {
+    const t = start();
+    await placeholderCompanies(t, 505);
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const { planId } = await weekly(as, companyId);
+    // More plans than one step holds: copies of the plan, made after it, with nothing booked yet.
+    const last = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...plan } = (await ctx.db.get(planId))!;
+      void _id;
+      void _creationTime;
+      let id = planId;
+      for (let i = 0; i < 100; i += 1) id = await ctx.db.insert("servicePlans", { ...plan, startTime: `${String(6 + (i % 12)).padStart(2, "0")}:${i % 2 ? "30" : "00"}` });
+      return id;
+    });
+    const before = (await booked(t, planId)).length;
+    vi.setSystemTime(NOW + 7 * DAY);
+    await t.mutation(internal.servicePlans.bookAll, {});
+    await runSteps(t, { "servicePlans:bookAll": internal.servicePlans.bookAll, "servicePlans:bookCompany": internal.servicePlans.bookCompany });
+    expect((await booked(t, planId)).length).toBe(before + 1);
+    expect((await booked(t, last)).length).toBeGreaterThan(0);
   });
 
   it("books a weekly plan four weeks ahead at its agreed price, the first visit priced as a first visit", async () => {

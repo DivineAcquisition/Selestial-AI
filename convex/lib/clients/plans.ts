@@ -13,8 +13,10 @@ import { addDays } from "../agreements/store";
 import { recordEvent, type Actor } from "../events";
 import { createVisit } from "../jobs/visits";
 import { localInstant } from "../sales/cadence";
-import { scheduleDates } from "../services/engine";
-import { dayOf } from "../services/propertyPrices";
+import { dayNumber, dayString, quote, scheduleDates, type QuoteInput } from "../services/engine";
+import { dayOf, engineInput, priceInForce } from "../services/propertyPrices";
+import type { Schedule } from "../services/spec";
+import { publishedSpec } from "../services/store";
 import { liveTaskByKey, openTask } from "../taskState";
 import { refreshClient } from "./directory";
 
@@ -34,14 +36,29 @@ export function instantOn(day: string, time: string, timezone: string): number {
 /** The days of a recurring plan's series from `from` through `through`, without skipped, paused or ended days. */
 export function seriesDays(plan: Pick<Doc<"servicePlans">, "cadence" | "startsOn" | "skipped" | "pausedFrom" | "pausedUntil" | "endsOn" | "state">, from: string, through: string): string[] {
   if (!plan.cadence) return [];
-  const months = Math.min(36, Math.max(1, monthsBetween(plan.startsOn, through) + 1));
-  return scheduleDates(plan.cadence, plan.startsOn, months).filter((day) => {
+  // Worked out from a start near `from`, on the plan's own days, so a plan keeps booking however long it has run
+  // (platform review P3-004: the schedule was read from the plan's first day and stopped 36 months after it).
+  const anchor = anchorNear(plan.cadence, plan.startsOn, from);
+  const months = Math.min(36, Math.max(1, monthsBetween(anchor.start, through) + 1));
+  return scheduleDates(plan.cadence, anchor.start, months, anchor.daysOfMonth).filter((day) => {
     if (day < from || day > through) return false;
     if (plan.skipped.includes(day)) return false;
     if (plan.endsOn && day >= plan.endsOn) return false;
     if (plan.pausedFrom && day >= plan.pausedFrom && (!plan.pausedUntil || day < plan.pausedUntil)) return false;
     return true;
   });
+}
+
+/** A day on the plan's own schedule at or shortly before `from` (or its first day), and its days of the month. */
+function anchorNear(cadence: Schedule, startsOn: string, from: string): { start: string; daysOfMonth?: number[] } {
+  const first = dayNumber(startsOn);
+  const target = dayNumber(from);
+  if (first === null || target === null || target <= first) return { start: startsOn };
+  const step = cadence === "every_7_days" ? 7 : cadence === "every_14_days" ? 14 : cadence === "every_28_days" ? 28 : 0;
+  if (step) return { start: dayString(first + Math.floor((target - first) / step) * step) };
+  // Monthly schedules keep the days the plan started on, read from its first day.
+  const startDay = Number(startsOn.slice(8, 10));
+  return { start: `${from.slice(0, 7)}-01`, daysOfMonth: cadence === "twice_per_month" ? [startDay, ((startDay + 13) % 28) + 1] : [startDay] };
 }
 
 function monthsBetween(a: string, b: string): number {
@@ -57,6 +74,42 @@ export async function upcomingPlanVisits(ctx: QueryCtx, plan: Doc<"servicePlans"
     .withIndex("by_company_plan", (q) => q.eq("companyId", plan.companyId).eq("planId", plan._id))
     .take(400);
   return rows.filter((job) => job.status === "scheduled" && (job.planDate ?? "") >= fromDay).sort((a, b) => a.startsAt - b.startsAt);
+}
+
+/**
+ * The price and length of one of the plan's visits: the plan's agreed terms, unless they were worked out with the
+ * property's own price and that price ended before this day. Then the day is priced as any visit would be, from the
+ * service's live version and whatever price the property has that day (platform review P3-006: an offer that ended
+ * kept pricing the plan's visits).
+ */
+async function visitTerms(ctx: MutationCtx, plan: Doc<"servicePlans">, service: Doc<"services">, day: string, first: boolean): Promise<{ priceCents: number | null; durationMinutes: number }> {
+  const agreed = { priceCents: first && plan.firstVisit?.priceCents != null ? plan.firstVisit.priceCents : plan.priceCents, durationMinutes: first && plan.firstVisit ? plan.firstVisit.durationMinutes : plan.durationMinutes };
+  const prices = await ctx.db
+    .query("propertyPrices")
+    .withIndex("by_company_property_service", (q) => q.eq("companyId", plan.companyId).eq("propertyId", plan.propertyId).eq("serviceId", plan.serviceId))
+    .take(50);
+  // A price the plan was priced with: approved before the plan, still in force then, and ending on or after its first day.
+  const endedBefore = prices.some((row) => row.until?.kind === "end" && row.until.date < day && row.until.date >= plan.startsOn && row.approvedAt <= plan.createdAt && (row.endedAt === undefined || row.endedAt > plan.createdAt));
+  if (!endedBefore) return agreed;
+  const live = await publishedSpec(ctx, service);
+  if (!live) return agreed;
+  const own = await priceInForce(ctx, plan.companyId, plan.propertyId, plan.serviceId, day);
+  const input: QuoteInput = { ...(JSON.parse(plan.quoteInput) as QuoteInput), ...(plan.cadence ? { schedule: plan.cadence } : {}), ...(own ? { propertyPrice: engineInput(own) } : {}) };
+  delete input.dayFullnessPercent;
+  const priced = quote(live.spec, { ...input, firstVisit: first });
+  if (priced.outcome === "incomplete" || priced.outcome === "walkthrough" || priced.totalCents === null) return agreed;
+  return { priceCents: priced.totalCents, durationMinutes: Math.max(15, priced.time.elapsedMinutes) };
+}
+
+/**
+ * A client cancelled one of the plan's visits (not a pause, end or series change): the plan remembers the day as
+ * skipped, so a later resume or series change never books it again and sends a crew (platform review P3-007).
+ */
+export async function rememberCancelledDay(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
+  if (!job.planId || !job.planDate) return;
+  const plan = await ctx.db.get(job.planId);
+  if (!plan || plan.skipped.includes(job.planDate)) return;
+  await ctx.db.patch(plan._id, { skipped: [...plan.skipped, job.planDate].sort(), revision: plan.revision + 1, updatedAt: Date.now() });
 }
 
 /**
@@ -78,15 +131,16 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
     .withIndex("by_company_plan", (q) => q.eq("companyId", plan.companyId).eq("planId", plan._id))
     .take(400);
   const bookedDays = new Set(existing.filter((job) => job.status !== "cancelled" || job.skipped).map((job) => job.planDate));
-  let isFirst = existing.length === 0;
+  // Visits that were cancelled don't count: a client who never had a visit still gets the first visit's price and
+  // length (platform review P3-005).
+  let isFirst = existing.every((job) => job.status === "cancelled");
   let booked = 0;
   const problems: string[] = [];
   const scoped = { ...ctx, company, companyId: company._id };
   for (const day of seriesDays(plan, from, through)) {
     if (bookedDays.has(day)) continue;
     const startsAt = instantOn(day, plan.startTime, company.timezone);
-    const duration = isFirst && plan.firstVisit ? plan.firstVisit.durationMinutes : plan.durationMinutes;
-    const price = isFirst && plan.firstVisit?.priceCents != null ? plan.firstVisit.priceCents : plan.priceCents;
+    const { durationMinutes: duration, priceCents: price } = await visitTerms(ctx, plan, service, day, isFirst);
     try {
       await createVisit(
         scoped,

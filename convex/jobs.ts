@@ -19,6 +19,7 @@ import { queueMessage } from "./lib/messaging/outbox";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
 import { coverJob } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
+import { rememberCancelledDay } from "./lib/clients/plans";
 import { cancelVisit, createVisit, createVisitArgs } from "./lib/jobs/visits";
 import { byMember, recordEvent } from "./lib/events";
 import { enqueueRun } from "./lib/retention/runs";
@@ -321,6 +322,7 @@ export const cancel = companyMutation({
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
     await cancelVisit(ctx, job, text(args.reason, "The reason", 500), byMember(ctx));
+    await rememberCancelledDay(ctx, job);
     return null;
   },
 });

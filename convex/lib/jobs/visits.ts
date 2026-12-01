@@ -9,7 +9,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { owned } from "../access";
 import { refreshClient, visitBooked } from "../clients/directory";
-import { endAssignment } from "../dispatch/assignmentState";
+import { endAssignment, tellCleanerEnded } from "../dispatch/assignmentState";
 import { applyTemplate } from "../dispatch/templates";
 import { coverJob } from "../dispatch/workflow";
 import { userError } from "../errors";
@@ -192,6 +192,7 @@ export async function cancelVisit(ctx: MutationCtx & { companyId: Id<"companies"
   for (const assignment of assignments) {
     if (!ACTIVE_ASSIGNMENT.includes(assignment.status)) continue;
     await endAssignment(ctx, assignment, "cancelled", actor, { endReason: skipped ? "The visit was skipped." : "The job was cancelled.", endCause: "job_cancelled", data: { cause: "job_cancelled" } });
+    await tellCleanerEnded(ctx, assignment, actor);
   }
   await coverJob(ctx, job._id);
   await refreshClient(ctx, job.customerId);
