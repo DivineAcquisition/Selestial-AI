@@ -115,13 +115,8 @@ export const claim = internalMutation({
       if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${answer.words}`);
       await ctx.db.patch(message._id, { status: "not_sent", problem: answer.words, refusal: answer.code });
       await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: answer.code } });
-      if (message.assignmentId && (message.purpose === "offer" || message.purpose === "backup_offer")) {
-        const intent = await intentOf(ctx, message);
-        await ctx.scheduler.runAfter(0, internal.dispatchOps.offerTextRefused, { messageId: message._id, byAgent: intent.agent !== undefined });
-      }
-      if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "not_sent", problem: answer.words });
-      if (message.qualityRequestId) await afterQualityMessage(ctx, { ...message, status: "not_sent", problem: answer.words });
-      if (message.careRequestId) await afterCareReply(ctx, { ...message, status: "not_sent", problem: answer.words });
+      // Including Sales and Recruiter: a quote or applicant message refused here was otherwise still shown as sent.
+      await afterNotSent(ctx, message, answer.words);
       return null;
     }
     // Lanes and throughput (lib/messaging/throughput.ts): over the company's or the number's share, the text stays
@@ -331,7 +326,8 @@ export const claim = internalMutation({
       if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${billed.words}`);
       await ctx.db.patch(message._id, { status: "not_sent", problem: billed.words, refusal: billed.code });
       await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: billed.code } });
-      if (message.assignmentId && (message.purpose === "offer" || message.purpose === "backup_offer")) await ctx.scheduler.runAfter(0, internal.dispatchOps.offerTextRefused, { messageId: message._id, byAgent: sendIntent.agent !== undefined });
+      // Every workflow that sent it hears it won't go (Sales, Recruiter, Care, Retention, Quality, Dispatch), not only offers.
+      await afterNotSent(ctx, message, billed.words);
       return null;
     }
     if (billed.kind === "hold" && message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${billed.words}`);

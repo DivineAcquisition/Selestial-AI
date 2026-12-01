@@ -28,7 +28,7 @@ async function levelOf(ctx: Ctx, companyId: Id<"companies">, action: string): Pr
 }
 
 /** Whether the plan is known yet. Before billing's first sync it isn't, and the agents' own billing decides. */
-async function planVerdicts(ctx: Ctx, company: Doc<"companies">): Promise<Snapshot["plan"]> {
+export async function planVerdicts(ctx: Ctx, company: Doc<"companies">): Promise<Snapshot["plan"]> {
   const state = billingState();
   const account = state.connected ? await accountFor(ctx, company._id, state.env) : null;
   const knows = account !== null || verifiedPlan(company) !== null;

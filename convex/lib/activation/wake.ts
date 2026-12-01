@@ -40,4 +40,11 @@ export async function wakeActivation(ctx: MutationCtx, companyId: Id<"companies"
       return;
     }
   }
+  // Work the plan left out keeps up with plan changes too (only its words: it is never started from here).
+  const offPlan = await ctx.db
+    .query("activationTasks")
+    .withIndex("by_company_state", (q) => q.eq("companyId", companyId).eq("state", "unavailable"))
+    .order("desc")
+    .take(20);
+  if (offPlan.some((task) => task.blocker?.kind === "plan")) await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId });
 }

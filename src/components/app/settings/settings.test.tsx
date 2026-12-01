@@ -350,6 +350,36 @@ describe("the Messaging tab", () => {
     search = "";
   });
 
+  it("shows a Recruiter subscriber only Recruiter as theirs, and an upgrade that starts now rather than at renewal", () => {
+    search = "tab=plan";
+    const agent = (id: string, name: string, recruiter: boolean) => ({ agent: id, name, department: "growth", released: true, operate: true, expand: true, recruiter, here: recruiter });
+    data["billing:planAndUsage"] = {
+      ...plan,
+      plan: "recruiter",
+      catalog: {
+        plans: [
+          { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true },
+          { id: "recruiter", name: "Recruiter", monthlyCents: 3900, positioning: "", summary: "Recruiter-only access.", onSale: false },
+        ],
+        bothInclude: [],
+        agents: [agent("sales", "Sales", false), agent("recruiter", "Recruiter", true), agent("dispatch", "Dispatch", false)],
+        features: [],
+      },
+      account: { ...plan.account, plan: "recruiter" },
+    };
+    const html = render();
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("Recruiter working for you");
+    expect(text).not.toMatch(/Sales, Recruiter, Dispatch working for you/);
+    expect(text).toContain("Upgrade to Operate");
+    expect(text).not.toContain("Move to Operate at renewal");
+    expect(text).toContain("prorated");
+    // The Recruiter card lists Recruiter alone; Operate's card lists all three.
+    expect(text).toContain("1 agents working today");
+    expect(text).toContain("3 agents working today");
+    search = "";
+  });
+
   it("shows the plan, AI credits and messaging balance as three separate things on the Plan tab", () => {
     search = "tab=plan";
     data["billing:planAndUsage"] = plan;

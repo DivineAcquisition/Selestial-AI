@@ -876,7 +876,7 @@ export const planAndUsage = ownerQuery({
       // Plans on sale, plus the one this company is on (a plan no longer sold is kept, never offered).
       plans: PLAN_IDS.filter((id) => planOnSale(id) || id === plan).map((id) => ({ id, name: PLANS[id].name, monthlyCents: PLANS[id].monthlyCents, positioning: PLANS[id].positioning, summary: PLANS[id].summary, onSale: planOnSale(id) })),
       bothInclude: [...BOTH_PLANS_INCLUDE],
-      agents: AGENT_IDS.map((agent) => ({ agent, name: AGENT_CATALOG[agent].name, department: AGENT_CATALOG[agent].department, released: agentReleased(agent), operate: planIncludesAgent("operate", agent), expand: planIncludesAgent("expand", agent), here: agentVerdict(ctx.company, agent).ok })),
+      agents: AGENT_IDS.map((agent) => ({ agent, name: AGENT_CATALOG[agent].name, department: AGENT_CATALOG[agent].department, released: agentReleased(agent), operate: planIncludesAgent("operate", agent), expand: planIncludesAgent("expand", agent), recruiter: planIncludesAgent("recruiter", agent), here: agentVerdict(ctx.company, agent).ok })),
       features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).map((feature) => ({ feature, name: PLAN_FEATURES[feature].name, built: PLAN_FEATURES[feature].built, expandOnly: !planIncludesFeature("operate", feature), here: plan ? planIncludesFeature(plan, feature) && PLAN_FEATURES[feature].built : false })),
     };
     if (!state.connected) return { connected: false as const, message: state.message, plan, catalog };

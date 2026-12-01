@@ -28,8 +28,8 @@ import { notFound, userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
 import { kindFor, noticeInApp } from "./lib/activation/notices";
 import { FOCUS, MAX_TASKS, NOT_BUILT, planFor, regate, STATE_WORDS, type TemplateId } from "./lib/activation/plan";
-import { BLOCKED_STATES, FINAL_STATES, type Output, type TaskState } from "./lib/activation/schema";
-import { contextOf, snapshotOf } from "./lib/activation/snapshot";
+import { BLOCKED_STATES, FINAL_STATES, type Blocker, type Output, type TaskState } from "./lib/activation/schema";
+import { contextOf, planVerdicts, snapshotOf } from "./lib/activation/snapshot";
 import { accessFor, runStep, type Result } from "./lib/activation/work";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notifyMembers } from "./lib/notify/route";
@@ -48,6 +48,30 @@ export const LEASE_MS = 2 * MINUTE;
 /** The first-result email waits this long, so results finishing close together go in one email. */
 const FIRST_RESULT_DELAY_MS = 2 * MINUTE;
 const SYSTEM: Actor = { kind: "system" };
+
+/**
+ * Work the Owner asked for that their plan did not include when it was planned (state "unavailable", blocked
+ * by the plan). A plan change never starts it by itself: what the Owner wanted then may not be what they want
+ * after an upgrade, so the task only says it is now included and waits for the Owner to start it (retry).
+ */
+function blockedByPlan(task: Pick<Doc<"activationTasks">, "state" | "blocker">): boolean {
+  return task.state === "unavailable" && task.blocker?.kind === "plan";
+}
+
+/** What a plan-blocked task says once the company's verified plan includes its agent. */
+function nowIncluded(task: Pick<Doc<"activationTasks">, "agent" | "activationId">): { statusLine: string; blocker: Blocker } {
+  const name = AGENT_PROFILES[task.agent].name;
+  return {
+    statusLine: `${name} is on your plan now. This hasn't started: start it when you're ready.`,
+    blocker: { kind: "plan", words: `${name} joined your plan after this work was planned, so nothing has run yet. Start it when you want ${name} to do it.`, action: { label: "Start this work", href: `/app?activation=${task.activationId}` } },
+  };
+}
+
+/** Blockers compared by content, not by the order a stored object's fields come back in. */
+function sameBlocker(a: Blocker | undefined, b: Blocker | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.kind === b.kind && a.words === b.words && a.action.label === b.action.label && a.action.href === b.action.href;
+}
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -508,18 +532,26 @@ export const reevaluate = internalMutation({
     const activation = await latest(ctx, args.companyId);
     const company = await ctx.db.get(args.companyId);
     if (!activation || !company || activation.status === "canceled") return null;
-    const blocked = (await tasksOf(ctx, activation._id)).filter((t) => BLOCKED_STATES.includes(t.state));
-    if (!blocked.length) return null;
+    const tasks = await tasksOf(ctx, activation._id);
+    const blocked = tasks.filter((t) => BLOCKED_STATES.includes(t.state));
+    const offPlan = tasks.filter(blockedByPlan);
+    if (!blocked.length && !offPlan.length) return null;
     const starter = await ctx.db.get(activation.startedBy);
     if (!starter || starter.status !== "active" || roleOf(starter.role) !== "owner") return null;
     const snapshot = await snapshotOf(ctx, company, Date.now());
+    // Work the plan left out: only its words follow the plan. It is never queued from here (blockedByPlan).
+    for (const task of offPlan) {
+      const plan = snapshot.plan[task.agent];
+      const next = plan.ok ? nowIncluded(task) : regate(task.template as TemplateId, snapshot);
+      if (!next || next.statusLine === task.statusLine && sameBlocker(next.blocker, task.blocker)) continue;
+      await ctx.db.patch(task._id, { statusLine: next.statusLine, blocker: next.blocker, updatedAt: Date.now() });
+    }
     let woke = 0;
     for (const task of blocked) {
       const gate = regate(task.template as TemplateId, snapshot);
       // A connection can still be blocked but need a different repair (for example,
       // an existing inbox now needs reconnection). Keep the owner's next action current.
-      if (gate && gate.state === task.state && gate.statusLine === task.statusLine
-        && JSON.stringify(gate.blocker) === JSON.stringify(task.blocker)) continue;
+      if (gate && gate.state === task.state && gate.statusLine === task.statusLine && sameBlocker(gate.blocker, task.blocker)) continue;
       const now = Date.now();
       if (gate) {
         await ctx.db.patch(task._id, { state: gate.state, statusLine: gate.statusLine, blocker: gate.blocker, updatedAt: now });
@@ -599,8 +631,27 @@ export async function retryTask(ctx: MutationCtx & { companyId: Id<"companies"> 
   if (!task || task.companyId !== ctx.companyId) notFound();
   const activation = await ctx.db.get(task.activationId);
   if (!activation || activation.status === "canceled") throw userError("This work was canceled. Start your agents again from Home.");
-  if (task.state !== "failed" && !BLOCKED_STATES.includes(task.state)) throw userError(task.state === "working" || task.state === "queued" ? "It's already going." : "This task already finished. Its results are kept.");
   const now = Date.now();
+  if (blockedByPlan(task)) {
+    // The Owner starts work that was planned before their plan included it: re-checked against the verified
+    // plan and today's records, so it either goes, or waits for the one thing it still needs.
+    const company = (await ctx.db.get(task.companyId))!;
+    const snapshot = await snapshotOf(ctx, company, now);
+    const plan = snapshot.plan[task.agent];
+    if (!plan.ok) throw userError(plan.words || `${AGENT_PROFILES[task.agent].name} isn't on your plan.`);
+    const gate = regate(task.template as TemplateId, snapshot);
+    const words = bySupport ? "Selestial Support started it after it joined the plan." : `You started it after ${AGENT_PROFILES[task.agent].name} joined your plan.`;
+    if (gate) {
+      await ctx.db.patch(task._id, { state: gate.state, statusLine: gate.statusLine, blocker: gate.blocker, finishedAt: undefined, attempts: 0, steps: [...task.steps, { at: now, words, kind: "info" as const }, { at: now, words: gate.blocker.words, kind: "waiting" as const }].slice(-40), updatedAt: now });
+      if (gate.state === "waiting_info" || gate.state === "waiting_connection") await noticeTask(ctx, activation, (await ctx.db.get(task._id))!);
+      return;
+    }
+    await ctx.db.patch(task._id, { state: "queued", attempts: 0, blocker: undefined, nextRunAt: now, finishedAt: undefined, statusLine: "Queued at your request.", steps: [...task.steps, { at: now, words, kind: "info" as const }].slice(-40), updatedAt: now });
+    if (activation.status !== "running") await ctx.db.patch(activation._id, { status: "running", finishedAt: undefined, updatedAt: now });
+    await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
+    return;
+  }
+  if (task.state !== "failed" && !BLOCKED_STATES.includes(task.state)) throw userError(task.state === "working" || task.state === "queued" ? "It's already going." : "This task already finished. Its results are kept.");
   await ctx.db.patch(task._id, { state: "queued", attempts: 0, blocker: undefined, nextRunAt: now, finishedAt: undefined, statusLine: bySupport ? "Queued again by Selestial Support." : "Queued again at your request.", steps: [...task.steps, { at: now, words: bySupport ? "Selestial Support tried it again." : "You asked to try it again.", kind: "info" as const }].slice(-40), updatedAt: now });
   if (activation.status !== "running") await ctx.db.patch(activation._id, { status: "running", finishedAt: undefined, updatedAt: now });
   await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
@@ -620,6 +671,8 @@ export const current = companyQuery({
       .first();
     if (!activation) return { activation: null, canStart: isOwner(ctx.role), focus: setup?.priority ?? null };
     const tasks = (await tasksOf(ctx, activation._id)).sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt);
+    const plan = tasks.some(blockedByPlan) ? await planVerdicts(ctx, ctx.company) : null;
+    const startable = (t: Doc<"activationTasks">) => isOwner(ctx.role) && activation.status !== "canceled" && blockedByPlan(t) && plan !== null && plan[t.agent].ok;
     const approvals = [];
     for (const id of [...new Set(tasks.flatMap((t) => t.approvals))].slice(0, 20)) {
       const row = await ctx.db.get(id);
@@ -653,6 +706,8 @@ export const current = companyQuery({
           steps: t.steps.filter((s) => s.kind !== "info" || t.steps.length < 6).slice(-4),
           outputs: t.outputs,
           blocker: t.blocker ?? null,
+          /** Planned while the plan left its agent out, and the plan includes it now: the Owner may start it. */
+          canStart: startable(t),
           updatedAt: t.updatedAt,
         })),
         approvals,
@@ -705,6 +760,7 @@ export const task = companyQuery({
       attempts: row.attempts,
       lastError: row.lastError ?? null,
       canRetry: isOwner(ctx.role) && (row.state === "failed" || BLOCKED_STATES.includes(row.state)) && activation.status !== "canceled",
+      canStart: isOwner(ctx.role) && activation.status !== "canceled" && blockedByPlan(row) && (await planVerdicts(ctx, ctx.company))[row.agent].ok,
       next: row.blocker ? row.blocker.words : row.state === "ready_for_review" ? "Review what it made. Nothing is published or sent until you decide." : row.state === "completed" ? "Nothing: this is done. The agent's routine keeps working from here." : row.statusLine,
       startedAt: row.createdAt,
       finishedAt: row.finishedAt ?? null,

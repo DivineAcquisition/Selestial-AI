@@ -71,7 +71,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {!data.connected || tabOf(params) === "plan" ? <Comparison catalog={data.catalog} current={data.plan === "recruiter" ? null : data.plan} canBuy={data.connected && !!data.account} /> : null}
+      {!data.connected || tabOf(params) === "plan" ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected && !!data.account} /> : null}
       {!data.connected ? (
         <Guard>
           <AiFeatures />
@@ -144,6 +144,14 @@ function ConnectedView({ data }: { data: Connected }) {
   );
 }
 
+type CatalogAgent = Data["catalog"]["agents"][number];
+/** Whether a plan includes an agent, from the server's catalog. Recruiter is a single-agent plan, not a smaller Operate. */
+function includedIn(row: CatalogAgent, plan: string): boolean {
+  if (plan === "expand") return row.expand;
+  if (plan === "recruiter") return row.recruiter;
+  return row.operate;
+}
+
 function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billingIntents">) => void }) {
   const { companyId } = useCompany();
   const resume = useMutation(api.billing.resumePlan);
@@ -160,7 +168,7 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
   const earlyMove = !!early && sub?.scheduledAutumnPlanId === "operate";
   const name = plan ? data.catalog.plans.find((row) => row.id === plan)! : null;
   const credits = account?.credits ?? null;
-  const onPlan = plan ? data.catalog.agents.filter((row) => (plan === "expand" ? row.expand : row.operate)) : [];
+  const onPlan = plan ? data.catalog.agents.filter((row) => includedIn(row, plan)) : [];
   const working = onPlan.filter((row) => row.released);
   const later = onPlan.filter((row) => !row.released);
   return (
@@ -221,8 +229,9 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
       {plan ? (
         <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
           {plan === "operate" ? null : !sub?.scheduledPlan ? (
-            <Button size="sm" variant="outline" loading={busy} onClick={() => void run(async () => onIntent(await change({ companyId, plan: "operate" })))}>
-              Move to Operate at renewal
+            // From Recruiter the move is an upgrade that starts now (prorated by billing); from Expand it waits for renewal.
+            <Button size="sm" variant={plan === "recruiter" ? "default" : "outline"} loading={busy} onClick={() => void run(async () => onIntent(await change({ companyId, plan: "operate" })))}>
+              {plan === "recruiter" ? "Upgrade to Operate" : "Move to Operate at renewal"}
             </Button>
           ) : null}
           {sub?.endsAt ? (
@@ -240,6 +249,7 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
           )}
         </div>
       ) : null}
+      {plan === "recruiter" && !sub?.scheduledPlan && !sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Upgrading replaces Recruiter with Operate on the same subscription. Before anything is charged you see what is due today, prorated for the rest of this month, and the new monthly price. If you don&apos;t finish, Recruiter keeps working as it is.</p> : null}
       {sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Renewal is off. You can use Selestial until {day(sub.endsAt)}. Reactivating before then keeps your plan as it is, with nothing charged until your normal renewal.</p> : null}
       <CancelFlowDialog open={cancelOpen} onClose={() => setCancelOpen(false)} />
       <FormError message={error} />
@@ -343,7 +353,9 @@ function Billing({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billi
   );
 }
 
-function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; current: "operate" | "expand" | null; canBuy: boolean }) {
+function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; current: "operate" | "expand" | "recruiter" | null; canBuy: boolean }) {
+  // Recruiter on its own can buy Operate: an upgrade of the same subscription, not a second one.
+  const upgrading = current === "recruiter";
   const { companyId } = useCompany();
   const change = useMutation(api.billing.startPlanChange);
   const { busy, error, run } = useRun();
@@ -357,8 +369,8 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
       <div className={catalog.plans.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid max-w-2xl gap-4"}>
         {catalog.plans.map((plan) => {
           const mine = current === plan.id;
-          const buying = canBuy && !current && plan.onSale;
-          const agents = catalog.agents.filter((row) => (plan.id === "expand" ? row.expand : row.operate));
+          const buying = canBuy && (!current || upgrading) && plan.onSale && plan.id !== current;
+          const agents = catalog.agents.filter((row) => includedIn(row, plan.id));
           const working = agents.filter((row) => row.released);
           const later = agents.filter((row) => !row.released);
           return (
@@ -430,9 +442,9 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
                       const id = plan.id;
                       if (id !== "recruiter") void run(async () => setIntentId(await change({ companyId, plan: id })));
                     }}>
-                      Choose {plan.name}
+                      {upgrading ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
                     </Button>
-                    <p className="text-center text-xs text-muted-foreground">You&rsquo;ll see the exact charge before you pay.</p>
+                    <p className="text-center text-xs text-muted-foreground">{upgrading ? "You’ll see what is due today, prorated, and the new monthly price before you pay." : "You’ll see the exact charge before you pay."}</p>
                   </div>
                 ) : null}
               </div>
@@ -462,7 +474,7 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
               </td>
               {catalog.plans.map((plan) => (
                 <td key={plan.id} className="py-1.5 text-muted-foreground">
-                  {(plan.id === "expand" ? row.expand : row.operate) ? (row.released ? "Included" : "Included when released") : "—"}
+                  {includedIn(row, plan.id) ? (row.released ? "Included" : "Included when released") : "—"}
                 </td>
               ))}
             </tr>

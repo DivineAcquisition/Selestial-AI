@@ -133,11 +133,21 @@ type HomeTask = NonNullable<NonNullable<ReturnType<typeof useQuery<typeof api.ac
 
 function TaskCard({ task, onOpen }: { task: HomeTask; onOpen: () => void }) {
   const now = useNow() ?? 0;
+  const { companyId } = useCompany();
+  const retry = useMutation(api.activation.retry);
+  const [starting, setStarting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   return (
     <li className={cn("grid gap-2 rounded-lg border bg-card p-3", task.state === "working" ? "border-info/40" : task.state === "ready_for_review" ? "border-warning/40" : "border-border")}>
       <div className="flex flex-wrap items-start gap-2">
         <p className="min-w-0 flex-1 text-sm font-medium text-strong">{task.title}</p>
-        <StateBadge state={task.state as TaskState} />
+        {task.canStart ? (
+          <Badge variant="outline" size="sm">
+            Ready to start
+          </Badge>
+        ) : (
+          <StateBadge state={task.state as TaskState} />
+        )}
       </div>
       <p className="text-sm text-strong" aria-live={task.state === "working" ? "polite" : undefined}>
         {task.statusLine}
@@ -171,9 +181,28 @@ function TaskCard({ task, onOpen }: { task: HomeTask; onOpen: () => void }) {
       {task.blocker ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border px-2.5 py-2 text-xs text-strong">
           <span className="min-w-0 flex-1">{task.blocker.words}</span>
-          <Button size="xs" variant="outline" render={<Link href={task.blocker.action.href} />}>
-            {task.blocker.action.label}
-          </Button>
+          {task.canStart ? (
+            // Work planned before the plan included its agent: it runs only when the Owner says so.
+            <Button
+              size="xs"
+              variant="default"
+              loading={starting}
+              onClick={() => {
+                setStarting(true);
+                void retry({ companyId, taskId: task.id as Id<"activationTasks"> })
+                  .then(() => setProblem(null))
+                  .catch((caught) => setProblem(messageOf(caught)))
+                  .finally(() => setStarting(false));
+              }}
+            >
+              {task.blocker.action.label}
+            </Button>
+          ) : (
+            <Button size="xs" variant="outline" render={<Link href={task.blocker.action.href} />}>
+              {task.blocker.action.label}
+            </Button>
+          )}
+          {problem ? <p role="alert" className="basis-full text-destructive-foreground">{problem}</p> : null}
         </div>
       ) : null}
       <button type="button" onClick={onOpen} className="justify-self-start text-xs font-medium text-muted-foreground underline-offset-4 hover:text-strong hover:underline">
@@ -260,7 +289,7 @@ function TaskDetail({ taskId, onClose }: { taskId: Id<"activationTasks"> | null;
             <p className="text-strong">{task.next}</p>
             {task.lastError ? <p className="text-xs text-muted-foreground">Last problem: {task.lastError}</p> : null}
           </Section>
-          {task.canRetry ? (
+          {task.canRetry || task.canStart ? (
             <div>
               <Button
                 variant="outline"
@@ -271,7 +300,7 @@ function TaskDetail({ taskId, onClose }: { taskId: Id<"activationTasks"> | null;
                     .catch((caught) => setError(messageOf(caught)))
                 }
               >
-                Try again
+                {task.canStart ? "Start this work" : "Try again"}
               </Button>
               {error ? <p className="mt-1 text-xs text-destructive-foreground">{error}</p> : null}
             </div>

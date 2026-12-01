@@ -132,10 +132,14 @@ export type OutboundPlan =
  * charge recorded and a hold to ask Autumn for.
  */
 export async function planOutbound(ctx: Ctx, message: Message, input: { body: string; viaGmail: boolean; viaQuo?: boolean; agent?: string; memberId?: Id<"members">; origin?: string }): Promise<OutboundPlan> {
+  if (billingClassOf(message.purpose) === "included") return { kind: "free" };
+  // What the plan covers is a question of access, not of price: it is decided before anything about charging,
+  // so it holds with metering off and for messages that go through the company's own Gmail or Quo.
+  const planned = verifiedPlan((await ctx.db.get(message.companyId))!);
+  if (planned && !isFullPlan(planned) && !RECRUITING_PURPOSES.has(message.purpose)) return { kind: "refuse", code: "no_plan", words: "This message isn't part of the Recruiter plan. Recruiting messages send as usual; Operate includes the rest." };
   if (!meteringOn()) return { kind: "free" };
   // A text through the company's own Quo account is paid for in Quo, not from Selestial's messaging balance.
   if (input.viaQuo) return { kind: "free" };
-  if (billingClassOf(message.purpose) === "included") return { kind: "free" };
   const channel = message.channel ?? "sms";
   if (channel === "email" && input.viaGmail) return { kind: "free" };
 
