@@ -15,6 +15,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { CONNECTION_STATUS } from "../google/schema";
 import type { InboxPurpose } from "../recruiter/schema";
 import type { Agent } from "../statuses";
 
@@ -104,8 +105,17 @@ export async function gmailInboxOn(ctx: Ctx, email: string, except?: Id<"mailbox
   return rows.some((row) => row._id !== except && row.provider === "gmail" && row.status !== "disconnected");
 }
 
-/** Whether ending Google's grant for this address would also end another connection: another inbox, or one of the company's Google tools. */
+/** Google tool connections that may still hold a grant: everything but disconnected. */
+const GOOGLE_LIVE_STATUSES = CONNECTION_STATUS.filter((status) => status !== "disconnected");
+
+/**
+ * Whether ending Google's grant for this address would also end another connection: another inbox, or a Google
+ * tool, in ANY company. Revoking ends the account's whole grant to Selestial's Google app, so a Drive or Calendar
+ * connection another company made with the same Google account would stop too (platform review P4-001). The
+ * other revoke paths already look across companies (google.ts accountInUse, recruiterMailbox.ts discardPending).
+ */
 export async function sharesGoogleGrant(ctx: Ctx, companyId: Id<"companies">, address: string, except?: Id<"mailboxConnections">): Promise<boolean> {
+  void companyId;
   const email = address.trim().toLowerCase();
   const sameAddress = (
     await ctx.db
@@ -113,11 +123,13 @@ export async function sharesGoogleGrant(ctx: Ctx, companyId: Id<"companies">, ad
       .withIndex("by_address", (q) => q.eq("address", email))
       .take(50)
   ).some((other) => other._id !== except && other.status !== "disconnected");
-  const google = (
-    await ctx.db
+  if (sameAddress) return true;
+  for (const status of GOOGLE_LIVE_STATUSES) {
+    const rows = await ctx.db
       .query("googleConnections")
-      .withIndex("by_company", (q) => q.eq("companyId", companyId))
-      .take(20)
-  ).some((connection) => connection.status !== "disconnected" && connection.email.trim().toLowerCase() === email);
-  return sameAddress || google;
+      .withIndex("by_status", (q) => q.eq("status", status))
+      .take(5000);
+    if (rows.some((connection) => connection.email.trim().toLowerCase() === email)) return true;
+  }
+  return false;
 }

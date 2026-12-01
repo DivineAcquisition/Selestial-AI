@@ -634,6 +634,9 @@ export const syncRefund = internalAction({
 
 // ── Webhooks ─────────────────────────────────────────────────────────────────────────────────────
 
+/** Stripe's dispute outcomes: nothing after one of these changes the result. */
+const FINAL_DISPUTE_STATUSES: ReadonlySet<string> = new Set(["won", "lost", "warning_closed", "prevented"]);
+
 /**
  * A verified Connect event. Recorded once by its id, so a repeat changes nothing; then the object it
  * names is read back from Stripe. Events for accounts Selestial doesn't know are ignored.
@@ -686,7 +689,11 @@ export const webhookReceived = internalMutation({
 
     if (event.objectType === "dispute" && payment) {
       const now = Date.now();
-      await ctx.db.patch(payment._id, { dispute: { status: event.disputeStatus ?? "needs_response", amountCents: event.amount ?? payment.amountCents, at: now }, updatedAt: now });
+      // Stripe may deliver a dispute's events out of order: a late "under_review" must never undo a final
+      // "won" or "lost" the company already sees (platform review P4-003).
+      const next = event.disputeStatus ?? "needs_response";
+      const settled = payment.dispute && FINAL_DISPUTE_STATUSES.has(payment.dispute.status);
+      if (!settled || FINAL_DISPUTE_STATUSES.has(next)) await ctx.db.patch(payment._id, { dispute: { status: next, amountCents: event.amount ?? payment.amountCents, at: now }, updatedAt: now });
       if (event.type === "charge.dispute.created") await recordEvent(ctx, { companyId: payment.companyId, type: "payment.disputed", actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: event.amount ?? payment.amountCents } });
       return { handled: true };
     }

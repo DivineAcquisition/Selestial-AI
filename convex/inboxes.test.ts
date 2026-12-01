@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeGoogle } from "../tests/fakeGoogle";
-import { refusal } from "../tests/harness";
+import { company, refusal } from "../tests/harness";
 import { confirmGmail, flush, HOUR, indeedApplication, MONDAY_10AM, recruiterTestEnv, setup, type Setup } from "../tests/recruiterHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -222,6 +222,22 @@ describe("disconnecting", () => {
     await flush(s.t);
     expect(google.state.revoked).toEqual([]);
     expect((await s.as.query(api.inboxes.list, { companyId: s.companyId })).inboxes.find((i) => i.id === connectionId)?.grant).toBe("kept_shared");
+  });
+
+  it("keeps Google's grant when ANOTHER company's Google tool uses the same account (platform review P4-001)", async () => {
+    const s = await setup();
+    const { connectionId } = await connectShared(s, ["hiring"]);
+    // A second company, on the same backend, connected Google Drive with the same Google account.
+    const other = await company(s.t, "owner-b", "Beta Cleaning");
+    expect(other.companyId).not.toBe(s.companyId);
+    await s.t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === other.companyId)!;
+      await ctx.db.insert("googleConnections", { companyId: other.companyId, feature: "drive", googleSub: "sub-1", email: "hiring@alpha-cleaning.test", status: "connected", grantedScopes: [], connectedBy: member._id, connectedAt: Date.now() });
+    });
+    expect(await s.as.mutation(api.inboxes.disconnect, { companyId: s.companyId, connectionId })).toEqual({ grant: "kept_shared" });
+    await flush(s.t);
+    // Nothing was revoked at Google: the other company's Drive keeps working.
+    expect(google.state.revoked).toEqual([]);
   });
 
   it("disconnecting a Google tool on the same Google account leaves the grant, so the inbox keeps working", async () => {

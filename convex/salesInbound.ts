@@ -31,14 +31,36 @@ const DAY = 24 * HOUR;
 type Received = { from?: unknown; to?: unknown; received_for?: unknown; subject?: unknown; text?: unknown; html?: unknown; headers?: unknown; authentication?: unknown; created_at?: unknown };
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((row): row is string => typeof row === "string").slice(0, 20) : []);
 
-/** Fetches one received email from the email service and hands it to `receive`. A failure is thrown, so the service's notice is retried. */
+/** Waits between tries to fetch a received email after a temporary failure: about two hours in all. */
+const FETCH_RETRY_MS = [1, 5, 15, 30, 60].map((minutes) => minutes * 60_000);
+
+/**
+ * Fetches one received email from the email service and hands it to `receive`. The webhook has already been
+ * answered when this runs, so the service will not send its notice again: a temporary failure (no answer, 429,
+ * 5xx) is tried again here on a schedule, never dropped (platform review P4-005).
+ */
 export const fetch = internalAction({
-  args: { emailId: v.string() },
+  args: { emailId: v.string(), attempt: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ taken: boolean; why: string }> => {
     const apiKey = process.env.RESEND_API_KEY?.trim();
     if (!apiKey || !/^[A-Za-z0-9-]{8,64}$/.test(args.emailId)) return { taken: false, why: "not_configured" };
-    const response = await globalThis.fetch(`https://api.resend.com/emails/receiving/${args.emailId}`, { headers: { Authorization: `Bearer ${apiKey}` } });
+    const attempt = args.attempt ?? 0;
+    const later = async (why: string): Promise<{ taken: boolean; why: string }> => {
+      if (attempt >= FETCH_RETRY_MS.length) {
+        console.error(`A received email could not be fetched after ${attempt + 1} tries (${why}); it was not filed.`, { emailId: args.emailId });
+        return { taken: false, why: "gave_up" };
+      }
+      await ctx.scheduler.runAfter(FETCH_RETRY_MS[attempt], internal.salesInbound.fetch, { emailId: args.emailId, attempt: attempt + 1 });
+      return { taken: false, why: "retrying" };
+    };
+    let response: Response;
+    try {
+      response = await globalThis.fetch(`https://api.resend.com/emails/receiving/${args.emailId}`, { headers: { Authorization: `Bearer ${apiKey}` } });
+    } catch {
+      return later("no answer");
+    }
     if (response.status === 404) return { taken: false, why: "gone" };
+    if (response.status === 429 || response.status >= 500) return later(`answered ${response.status}`);
     if (!response.ok) throw new Error(`The email service answered ${response.status} for a received email.`);
     const email = (await response.json()) as Received;
     const headers: Record<string, string> = {};
