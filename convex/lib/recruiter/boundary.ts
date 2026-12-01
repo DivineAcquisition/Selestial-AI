@@ -50,9 +50,9 @@ export type Known = {
   applicant: boolean;
   /** The message is in a conversation already filed under an application. */
   thread: boolean;
-  /** The sender is a client of the company and not an applicant. */
+  /** The sender is a client of the company (they may also have applied once). */
   customer: boolean;
-  /** The sender is one of the company's working cleaners, with no application or onboarding open. */
+  /** The sender is one of the company's working cleaners, past onboarding (they may have applied once). */
   cleaner: boolean;
 };
 
@@ -76,7 +76,7 @@ const HIRING = /\b(appl(y|ying|ication|icant|ied)|new (candidate|applicant)|resu
 /** Words that might be about work, and might be about anything. The Owner decides. */
 const MAYBE = /\b(job|jobs|hiring|position|opening|interview|work for you|join your team|available to work|availability|part[- ]time|full[- ]time|opportunit(y|ies)|employment)\b/i;
 /** Plainly not hiring mail, whoever sent it. */
-const NOT_HIRING = /\b(invoice|receipt|payment (due|received|confirmation)|order (#|number|confirmation)|your order|quote request|estimate request|book(ing)? (a |my )?(clean|cleaning|appointment|visit)|schedule (a |my )?(clean|cleaning)|reschedul\w* (my|our) (clean|cleaning|appointment)|newsletter|unsubscribe|webinar|promo(tion)?|% off|sale ends|statement (is )?ready|subscription|password reset|verify your (email|account)|security alert|supplies? (order|request)|tracking number|shipped|delivery (update|scheduled))\b/i;
+const NOT_HIRING = /\b((can|could|would|will|should|shall|please|to|we('d| would) like to|want to) resume|resume (our |my |the |your |weekly |biweekly |monthly |regular )?(clean\w*|service\w*|visit\w*|appointment\w*|schedule)|(credit|loan|rental|lease|vendor|supplier|account|permit|licen[cs]e|insurance|financing|membership|grant|warranty|rebate) application|invoice|receipt|payment (due|received|confirmation)|order (#|number|confirmation)|your order|quote request|estimate request|book(ing)? (a |my )?(clean|cleaning|appointment|visit)|schedule (a |my )?(clean|cleaning)|reschedul\w* (my|our) (clean|cleaning|appointment)|newsletter|unsubscribe|webinar|promo(tion)?|% off|sale ends|statement (is )?ready|subscription|password reset|verify your (email|account)|security alert|supplies? (order|request)|tracking number|shipped|delivery (update|scheduled))\b/i;
 
 /**
  * Whether a subject is hiring mail by its words alone. Shared with the provider-side search query
@@ -106,6 +106,13 @@ export function gate(input: GateInput): Gate {
 
   const subjectSays = subjectSaysHiring(header.subject);
   const byHeader = classifyHeader({ id: "", from: header.from, replyTo: header.replyTo, subject: header.subject, receivedAt: 0 });
+
+  // Someone who applied once and is now a working cleaner or a client writes as one, outside the application's
+  // own conversation: their mail about jobs, supplies or a booking is not hiring mail. Only a subject that is
+  // plainly about applying is put to the Owner.
+  if (known.applicant && !known.thread && (known.cleaner || known.customer)) {
+    return subjectSays === "yes" ? { verdict: "possible", reason: `From ${known.cleaner ? "one of your cleaners" : "a client"} who applied before; the subject is about applying, so you decide.` } : { verdict: "skip", classification: "unrelated" };
+  }
 
   // An established conversation with an applicant. Rechecked on what it says, not just on who sent it.
   if (known.thread || known.applicant) {

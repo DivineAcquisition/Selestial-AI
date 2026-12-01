@@ -77,10 +77,37 @@ function nameFrom(subject: string, text: string): string | undefined {
   return name && !/[@\d]/.test(name) && name.split(" ").length <= 6 ? name : undefined;
 }
 
+/**
+ * What the person wrote in this reply, without the earlier messages their email program quoted under it
+ * ("On Tuesday, Alpha Cleaning wrote:", "> " lines, Outlook's "From: … Sent: …" block). Those quoted lines are
+ * the company's own words and footers (an "Unsubscribe" link among them), never the applicant's answer.
+ */
+export function replyBody(text: string): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
+    if (/^on\b.{0,200}\bwrote:?$/i.test(line) || /^-{2,}\s*(original|forwarded) message\s*-{2,}$/i.test(line) || /^_{8,}$/.test(line)) break;
+    // Outlook: "From: …" followed within two lines by "Sent:" or "Date:".
+    if (/^from:\s/i.test(line) && lines.slice(i + 1, i + 3).some((next) => /^(sent|date):\s/i.test(next.trim()))) break;
+    if (line.startsWith(">")) continue;
+    out.push(lines[i]);
+  }
+  return out.join("\n");
+}
+
+/**
+ * What a reply asks for, read by rule. Only plain words act on their own (withdrawing, or asking not to be
+ * contacted); anything that merely contains a phrase like "not interested in weekends" or "found a job ad" is a
+ * question a person reads, because a wrong withdrawal silently loses an applicant.
+ */
 export function replyIntentOf(text: string): ReplyIntent {
-  const head = text.slice(0, 1500).toLowerCase();
-  if (/\b(stop (emailing|contacting|texting)|do not (contact|email)|don'?t (contact|email) me|unsubscribe|remove me)\b/.test(head) || /^\s*stop\s*$/m.test(head)) return "no_contact";
-  if (/\b(withdraw|no longer interested|not interested|found (another|a) (job|position)|accepted another|please cancel my application)\b/.test(head)) return "withdraw";
+  const head = replyBody(text).slice(0, 1500).toLowerCase().replace(/[’`]/g, "'");
+  if (/\b(stop (emailing|contacting|texting)( me)?|do not (contact|email) me|don'?t (contact|email) me|unsubscribe me|please unsubscribe|remove me from (your|the|this) (list|emails?|mailing list))\b/.test(head) || /^\s*(stop|unsubscribe)[.!]?\s*$/m.test(head)) return "no_contact";
+  const plainWithdrawal = /\b(please withdraw|withdraw my application|i('d| would) like to withdraw|i('m| am) withdrawing|i want to withdraw|no longer interested|not interested anymore|not interested any more|not interested at this time|not interested in (the|this) (job|position|role|offer)|accepted (another|a different) (job|position|offer)|found another (job|position)|please cancel my application)\b/;
+  // Said on its own line and nothing more: "I'm not interested." / "I already found a job."
+  const wholeLine = /^\s*(thanks?[,!.]?\s*(but\s*)?)?(i'm|i am) not interested\s*[.!]?\s*$|^\s*(thanks?[,!.]?\s*(but\s*)?)?i already found (a|another) (job|position)\s*[.!]?\s*$/m;
+  if (plainWithdrawal.test(head) || wholeLine.test(head)) return "withdraw";
   if (/\b(what (does|do|would) (it|this|the job|the position|you) pay|how much (does|do|would) (it|this|the job|you) pay|pay rate|hourly rate|per hour|wage|salary|how much is the pay)\b/.test(head)) return "pay";
   if (/\b(i('m| am) (available|free)|i can (work|start|do)|available (on|every|any|mon|tue|wed|thu|fri|sat|sun|weekdays|weekends|mornings|afternoons|evenings)|my availability)\b/.test(head) && !/\?/.test(head.slice(0, 400))) return "availability";
   return "question";

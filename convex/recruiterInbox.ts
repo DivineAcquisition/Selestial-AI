@@ -118,7 +118,8 @@ export const triage = internalQuery({
             .take(20)).some((row) => row.applicationId !== undefined && row.redactedAt === undefined)
         : false;
       const customer = message.from ? (await ctx.db.query("customers").withIndex("by_company_email", (q) => q.eq("companyId", companyId).eq("email", message.from)).first()) !== null : false;
-      out.push({ id: message.id, seen: seen !== null, known: { applicant: applicant !== null, thread, customer: customer && applicant === null, cleaner: applicant === null && Boolean(message.from && cleaners.has(message.from)) } });
+      // A client or working cleaner stays one even if they applied once: the boundary weighs both (lib/recruiter/boundary.ts).
+      out.push({ id: message.id, seen: seen !== null, known: { applicant: applicant !== null, thread, customer, cleaner: Boolean(message.from && cleaners.has(message.from.trim().toLowerCase())) } });
     }
     return out;
   },
@@ -354,7 +355,10 @@ export async function readMessage(
     if (byRule.name && (byRule.phone || byRule.addresses.some((entry) => entry.kind === "direct" || entry.kind === "relay"))) read = byRule;
   }
   read ??= await readByModel(ctx, connectionId, model, header.id, message, known);
-  if (known) read.classification = known.classification;
+  // The header says who wrote; the reading says what it is about. A known applicant writing about something
+  // else (a booking, an invoice) is not hiring mail when the AI reader found it unrelated (lib/recruiter/boundary.ts).
+  const unrelatedReply = known?.classification === "applicant_reply" && read.readBy === "model" && read.classification === "unrelated";
+  if (known && !unrelatedReply) read.classification = known.classification;
   const classifiedBy = read.readBy === "model" ? ("model" as const) : ("rule" as const);
   if (read.classification === "unrelated") return { header, verdict: { classification: "unrelated", classifiedBy, reason: "" } };
   return { header, verdict: { classification: read.classification, classifiedBy, reason: oneLine(decided.reason, 200), source: read.source }, read, ...filed, headerEvidence: headerEvidence(message, ours) };

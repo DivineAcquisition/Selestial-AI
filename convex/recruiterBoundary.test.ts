@@ -15,10 +15,27 @@ import { HOUR, indeedApplication, mail, MONDAY_10AM, recruiterTestEnv, setup, zi
 import { api } from "./_generated/api";
 import { mockEmails } from "./lib/messaging/email";
 import { discoveryOf, gate, subjectSaysHiring, type Known } from "./lib/recruiter/boundary";
+import { replyBody, replyIntentOf } from "./lib/recruiter/interpret";
 import { gmailConnector, scopeQuery } from "./lib/recruiter/gmail";
 
 const NOBODY: Known = { applicant: false, thread: false, customer: false, cleaner: false };
 const ask = (from: string, subject: string, known: Partial<Known> = {}, mode: "hiring_inbox" | "label" | "search" = "search") => gate({ header: { from, subject }, mode, own: "hiring@alpha.test", sources: [], known: { ...NOBODY, ...known } });
+
+describe("what a reply asks for, read by rule (platform review P2-001)", () => {
+  it("withdraws only on plain words, and reads anything looser as a question for a person", () => {
+    for (const text of ["Please withdraw my application.", "I'm not interested.", "Thanks, but I accepted another job.", "I found another position, thank you.", "I'm no longer interested in the role."]) expect([text, replyIntentOf(text)]).toEqual([text, "withdraw"]);
+    for (const text of ["I'm not interested in weekends, but weekdays work.", "I found a job ad on Indeed for this, is it still open?", "Is the position still open? I'm not interested in part time."]) expect([text, replyIntentOf(text)]).not.toEqual([text, "withdraw"]);
+  });
+
+  it("stops contact on a plain request, never on the company's own quoted footer", () => {
+    for (const text of ["Please stop emailing me.", "unsubscribe", "Do not contact me again."]) expect([text, replyIntentOf(text)]).toEqual([text, "no_contact"]);
+    const quoted = "Sounds good, see you Wednesday!\n\nOn Mon, Nov 30, 2026 at 10:00 AM Alpha Cleaning <hiring@alpha.test> wrote:\n> If you're no longer interested, just reply.\n> Unsubscribe: https://alpha.example/u";
+    expect(replyBody(quoted).trim()).toBe("Sounds good, see you Wednesday!");
+    expect(replyIntentOf(quoted)).toBe("question");
+    const outlook = "Yes, Tuesday works.\n\nFrom: Alpha Cleaning <hiring@alpha.test>\nSent: Monday, November 30, 2026 10:00 AM\nStop emailing us if you are not interested.";
+    expect(replyIntentOf(outlook)).toBe("question");
+  });
+});
 
 describe("the recruiting boundary, from sender and subject alone", () => {
   it("reads job-board applications, and never a board's advertising or its suggested candidates", () => {
@@ -177,5 +194,21 @@ describe("what is read once the boundary lets a message through", () => {
     const seen = await s.as.query(api.recruiter.inboxMessages, { companyId: s.companyId });
     expect(seen.messages.find((row) => row.subject === "Saturday")).toMatchObject({ classification: "applicant_reply" });
     expect(mockEmails.filter((row) => row.to === "other.address@example.test")).toEqual([]);
+  });
+});
+
+describe("people who applied once and now work for, or buy from, the company (platform review P2-002)", () => {
+  it("leaves a working cleaner's or a client's everyday mail alone, even though they once applied", () => {
+    expect(ask("Rosa Diaz <rosa@example.test>", "Running low on supplies", { applicant: true, cleaner: true })).toMatchObject({ verdict: "skip", classification: "unrelated" });
+    expect(ask("Dana Whitfield <dana@example.test>", "Question about Tuesday", { applicant: true, customer: true })).toMatchObject({ verdict: "skip" });
+    // Plainly about applying again: the Owner decides, nothing is read by itself.
+    expect(ask("Rosa Diaz <rosa@example.test>", "Application for the team lead position", { applicant: true, cleaner: true })).toMatchObject({ verdict: "possible" });
+    // Inside the application's own conversation it is still a reply.
+    expect(ask("Rosa Diaz <rosa@example.test>", "Re: Your onboarding", { applicant: true, cleaner: true, thread: true })).toMatchObject({ verdict: "read", classification: "applicant_reply" });
+  });
+
+  it("does not treat a request to resume cleanings, or a credit application, as someone applying", () => {
+    for (const subject of ["Can we resume cleanings next month?", "Please resume our weekly service", "Credit application for Alpha Cleaning", "Rental application"]) expect([subject, subjectSaysHiring(subject)]).toEqual([subject, "no"]);
+    for (const subject of ["Resume - Maria Lopez", "Application for House Cleaner", "My resume for the cleaner position"]) expect([subject, subjectSaysHiring(subject)]).toEqual([subject, "yes"]);
   });
 });

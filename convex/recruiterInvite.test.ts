@@ -8,6 +8,7 @@ import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later,
 import { api, internal } from "./_generated/api";
 import { mockEmails } from "./lib/messaging/email";
 import { mockOutbox } from "./lib/messaging/provider";
+import { mockModel } from "./lib/recruiter/model";
 
 const MARIA = "maria.lopez@example.test";
 
@@ -323,6 +324,38 @@ describe("Recruiter: invitation, the application page, reminders and replies", (
     await s.approveAll();
     await s.t.mutation(api.applicantPages.withdraw, { token: tokenFor("ana.ruiz@example.test", "apply") });
     expect((await s.applications("withdrawn")).map((row) => row.name).sort()).toEqual(["Ana Ruiz", "Maria Lopez"]);
+  });
+
+  it("never withdraws an applicant or stops contacting them on a loose phrase or on the company's own quoted words", async () => {
+    const s = await setup();
+    await s.allow("recruiter.follow_up", "execute");
+    const maria = await invited(s);
+    await s.receive(
+      mail({ id: "loose-1", from: `Maria Lopez <${MARIA}>`, subject: "Re: Next step", text: "I'm not interested in weekends, but weekdays work for me. I found a job ad on Indeed for this role, is it still open?" }),
+      mail({ id: "loose-2", from: `Maria Lopez <${MARIA}>`, subject: "Re: Next step", text: "Sounds good, thank you!\n\nOn Mon, Nov 30, 2026 at 10:00 AM Alpha Cleaning <hiring@alpha.test> wrote:\n> Fill in your application here.\n> If you're no longer interested, reply and we'll withdraw it.\n> Unsubscribe: https://alpha.example/u" }),
+    );
+    const detail = await s.detail(maria.applicationId);
+    // Still in the running, nobody marked do-not-contact, and a person is asked to read the reply.
+    expect(detail.stage).not.toBe("withdrawn");
+    expect(detail.applicant?.doNotContact).toBeFalsy();
+    expect(detail.nextAction).toMatchObject({ by: "owner" });
+  });
+
+  it("files a known applicant's email about something else as unrelated when the reader says so", async () => {
+    process.env.RECRUITER_MODEL = "mock";
+    const s = await setup();
+    const maria = await invited(s);
+    const before = await s.detail(maria.applicationId);
+    // The AI reader judges it: a booking question, not about her application.
+    mockModel.interpret = () => ({ classification: "unrelated", source: "direct", reason: "About a cleaning booking.", addresses: [], forwarded: false });
+    await s.receive(mail({ id: "booking-q", from: `Maria Lopez <${MARIA}>`, subject: "Hi", text: "Can my mom book a deep clean for Saturday?" }));
+    const stored = await s.t.run(async (ctx) => (await ctx.db.query("sourceMessages").collect()).find((row) => row.providerMessageId === "booking-q"));
+    expect(stored).toMatchObject({ classification: "unrelated" });
+    expect(stored!.applicationId).toBeUndefined();
+    // Her application is as it was: no reply recorded, no question for the Owner, reminders not paused.
+    const after = await s.detail(maria.applicationId);
+    expect(after.stage).toBe(before.stage);
+    expect(after.nextAction).toEqual(before.nextAction);
   });
 
   it("stops reminders when the role closes, when a person takes over, and when the link is revoked", async () => {
