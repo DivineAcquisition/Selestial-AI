@@ -169,7 +169,7 @@ export const takeState = internalMutation({
     await ctx.db.patch(row._id, { usedAt: row.usedAt ?? Date.now() });
     const member = await ctx.db.get(row.memberId);
     if (!fresh || !member || member.companyId !== row.companyId || member.status !== "active" || member.role !== "owner") return { kind: "expired" as const, returnOrigin: row.returnOrigin ?? null };
-    return { kind: "ok" as const, companyId: row.companyId, memberId: row.memberId, returnOrigin: row.returnOrigin ?? null };
+    return { kind: "ok" as const, stateId: row._id, companyId: row.companyId, memberId: row.memberId, returnOrigin: row.returnOrigin ?? null };
   },
 });
 
@@ -185,7 +185,13 @@ export const saveConnection = internalMutation({
     accessExpiresAt: v.number(),
     refreshExpiresAt: v.number(),
   },
-  handler: async (ctx, args): Promise<{ ok: true; connectionId: Id<"quickbooksConnections">; replaced: { sealedRefreshToken: string; connectionId: Id<"quickbooksConnections"> } | null } | { ok: false }> => {
+  handler: async (ctx, args) => saveConnectionRecord(ctx, args),
+});
+
+type Saved = { ok: true; connectionId: Id<"quickbooksConnections">; replaced: { sealedRefreshToken: string; connectionId: Id<"quickbooksConnections"> } | null } | { ok: false };
+
+async function saveConnectionRecord(ctx: MutationCtx, args: { companyId: Id<"companies">; memberId: Id<"members">; realmId: string; environment: "sandbox" | "production"; refreshToken: string; accessToken: string; accessExpiresAt: number; refreshExpiresAt: number }): Promise<Saved> {
+  {
     const before = await connectionOf(ctx, args.companyId);
     let replaced: { sealedRefreshToken: string; connectionId: Id<"quickbooksConnections"> } | null = null;
     // Reconnecting the same QuickBooks company keeps the connection's history; a different one replaces it.
@@ -210,6 +216,119 @@ export const saveConnection = internalMutation({
     }
     await recordEvent(ctx, { companyId: args.companyId, type: same ? "quickbooks.reconnected" : "quickbooks.connected", actor: { kind: "member", memberId: args.memberId }, subject: { table: "companies", id: args.companyId }, data: { environment: args.environment } });
     return { ok: true, connectionId, replaced };
+  }
+}
+
+// ── Confirming in the app ───────────────────────────────────────────────────────────────────────
+//
+// Intuit's answer reaches the callback with no session: the state proves who STARTED, not whose browser came
+// back. A consent link forwarded or opened elsewhere could otherwise attach someone else's QuickBooks company.
+// So, as for Google, Gmail and Square, the answer waits sealed to the state, and only the member who started,
+// still an active Owner and signed in, connects it (platform review P4-002).
+
+/** How long Intuit's answer waits for the Owner's confirmation before it is revoked. */
+const PENDING_LIFE = 15 * 60 * 1000;
+const pendingBinding = (stateId: Id<"quickbooksStates">) => `quickbooks-pending:${stateId}`;
+
+export const holdPending = internalMutation({
+  args: { stateId: v.id("quickbooksStates"), realmId: v.string(), environment: v.union(v.literal("sandbox"), v.literal("production")), sealedRefreshToken: v.string(), sealedAccessToken: v.string(), accessExpiresAt: v.number(), refreshExpiresAt: v.number(), confirmHash: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.stateId);
+    if (!row || row.usedAt === undefined || row.pending) return false;
+    const { stateId, confirmHash, ...pending } = args;
+    await ctx.db.patch(stateId, { pending: { ...pending, until: Date.now() + PENDING_LIFE }, confirmHash });
+    await ctx.scheduler.runAfter(PENDING_LIFE, internal.quickbooks.expirePending, { stateId });
+    return true;
+  },
+});
+
+type PendingState = Doc<"quickbooksStates"> & { pending: NonNullable<Doc<"quickbooksStates">["pending"]> };
+
+async function pendingFor(ctx: QueryCtx | MutationCtx, token: string): Promise<PendingState | null> {
+  if (!token || token.length > 200) return null;
+  const confirmHash = await hashToken(token);
+  const row = await ctx.db
+    .query("quickbooksStates")
+    .withIndex("by_confirmHash", (q) => q.eq("confirmHash", confirmHash))
+    .unique();
+  return row?.pending ? { ...row, pending: row.pending } : null;
+}
+
+/** Throws the waiting answer away and ends it at Intuit, unless the same QuickBooks company is already connected here. */
+async function discardPending(ctx: MutationCtx, row: PendingState) {
+  await ctx.db.patch(row._id, { pending: undefined, confirmHash: undefined });
+  const live = await connectionOf(ctx, row.companyId);
+  if (!(live && live.status === "connected" && live.realmId === row.pending.realmId)) await ctx.scheduler.runAfter(0, internal.quickbooks.revokePending, { stateId: row._id, sealedRefreshToken: row.pending.sealedRefreshToken });
+}
+
+export const expirePending = internalMutation({
+  args: { stateId: v.id("quickbooksStates") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.stateId);
+    if (!row?.pending || row.pending.until > Date.now()) return null;
+    await discardPending(ctx, { ...row, pending: row.pending });
+    await recordEvent(ctx, { companyId: row.companyId, type: "quickbooks.connect_abandoned", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId } });
+    return null;
+  },
+});
+
+export const revokePending = internalAction({
+  args: { stateId: v.id("quickbooksStates"), sealedRefreshToken: v.string() },
+  handler: async (_ctx, args) => {
+    const app = quickbooksApp();
+    const token = await unseal(args.sealedRefreshToken, pendingBinding(args.stateId));
+    if (!app || !token) return false;
+    return revoke(app, token, go);
+  },
+});
+
+/** The QuickBooks company waiting to be confirmed, for the page Intuit's answer lands on. Only for the member who started it. */
+export const pendingConnect = companyQuery({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const row = await pendingFor(ctx, args.token);
+    if (!row || ctx.support || ctx.role !== "owner" || row.companyId !== ctx.companyId || row.memberId !== ctx.member._id || row.pending.until <= Date.now()) return null;
+    const current = await connectionOf(ctx, ctx.companyId);
+    const replaces = current && current.status !== "disconnected" && current.realmId !== row.pending.realmId ? (current.companyName ?? `QuickBooks company ${current.realmId}`) : null;
+    return { realmId: row.pending.realmId, environment: row.pending.environment, replaces, until: row.pending.until };
+  },
+});
+
+/** The signed-in member who started confirms the QuickBooks company Intuit answered for. Anyone else is refused. */
+export const confirmConnect = ownerMutation({
+  args: { token: v.string() },
+  handler: async (ctx, args): Promise<{ result: "connected" | "expired" | "failed" }> => {
+    const row = await pendingFor(ctx, args.token);
+    if (!row || row.companyId !== ctx.companyId) throw userError("That QuickBooks sign-in isn’t waiting any more, so nothing was connected. Please start again.");
+    if (ctx.support || ctx.role !== "owner" || row.memberId !== ctx.member._id) throw userError("Only the person who started connecting QuickBooks can finish it. Nothing was connected.");
+    if (row.pending.until <= Date.now()) {
+      await discardPending(ctx, row);
+      return { result: "expired" };
+    }
+    const refreshToken = await unseal(row.pending.sealedRefreshToken, pendingBinding(row._id));
+    const accessToken = await unseal(row.pending.sealedAccessToken, pendingBinding(row._id));
+    if (!refreshToken || !accessToken) throw userError("Connecting QuickBooks isn’t available right now. Please try again a little later.");
+    const saved = await saveConnectionRecord(ctx, { companyId: row.companyId, memberId: row.memberId, realmId: row.pending.realmId, environment: row.pending.environment, refreshToken, accessToken, accessExpiresAt: row.pending.accessExpiresAt, refreshExpiresAt: row.pending.refreshExpiresAt });
+    await ctx.db.patch(row._id, { pending: undefined, confirmHash: undefined });
+    if (!saved.ok) {
+      await ctx.scheduler.runAfter(0, internal.quickbooks.revokePending, { stateId: row._id, sealedRefreshToken: row.pending.sealedRefreshToken });
+      return { result: "failed" };
+    }
+    if (saved.replaced) await ctx.scheduler.runAfter(0, internal.quickbooks.revokeSealed, saved.replaced);
+    // Confirm it works by reading the company's name. A failure there doesn't undo the connection.
+    await ctx.scheduler.runAfter(0, internal.quickbooks.check, { connectionId: saved.connectionId });
+    return { result: "connected" };
+  },
+});
+
+/** "Not this company": the member who started throws the waiting answer away now. */
+export const cancelConnect = ownerMutation({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const row = await pendingFor(ctx, args.token);
+    if (!row || row.companyId !== ctx.companyId || row.memberId !== ctx.member._id) return null;
+    await discardPending(ctx, row);
+    return null;
   },
 });
 
@@ -257,15 +376,16 @@ export async function quickbooksCallback(ctx: ActionCtx, params: URLSearchParams
     if (error instanceof QuickBooksError) logQuickBooksError({ companyId: taken.companyId, step: "exchange" }, error);
     return afterQuickBooks("failed", taken.returnOrigin);
   }
-  const saved = await ctx.runMutation(internal.quickbooks.saveConnection, { companyId: taken.companyId, memberId: taken.memberId, realmId, environment: app.environment, ...tokens });
-  if (!saved.ok) {
+  // Nothing is connected here: the answer waits, sealed to the state, for the member who started to confirm it.
+  const sealedRefreshToken = await seal(tokens.refreshToken, pendingBinding(taken.stateId));
+  const sealedAccessToken = await seal(tokens.accessToken, pendingBinding(taken.stateId));
+  const confirm = await randomToken();
+  const held = sealedRefreshToken && sealedAccessToken ? await ctx.runMutation(internal.quickbooks.holdPending, { stateId: taken.stateId, realmId, environment: app.environment, sealedRefreshToken, sealedAccessToken, accessExpiresAt: tokens.accessExpiresAt, refreshExpiresAt: tokens.refreshExpiresAt, confirmHash: await hashToken(confirm) }) : false;
+  if (!held) {
     await revoke(app, tokens.refreshToken, go);
     return afterQuickBooks("failed", taken.returnOrigin);
   }
-  if (saved.replaced) await ctx.scheduler.runAfter(0, internal.quickbooks.revokeSealed, saved.replaced);
-  // Confirm it works by reading the company's name. A failure here doesn't undo the connection.
-  await checkConnection(ctx, saved.connectionId);
-  return afterQuickBooks("connected", taken.returnOrigin);
+  return `${afterQuickBooks("confirm", taken.returnOrigin)}&pending=${encodeURIComponent(confirm)}`;
 }
 
 // ── Using the connection ────────────────────────────────────────────────────────────────────────

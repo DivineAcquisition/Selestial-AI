@@ -67,5 +67,24 @@ export const quickbooksTables = {
     returnOrigin: v.optional(v.string()),
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
-  }).index("by_stateHash", ["stateHash"]),
+    /**
+     * Intuit's answer, waiting for the member who started to confirm it in the app. The callback has no session,
+     * so it proves who STARTED, not whose browser came back: nothing is connected until the confirmation.
+     * Tokens are sealed to this state row and are revoked at Intuit if nobody confirms them in time.
+     */
+    pending: v.optional(
+      v.object({
+        realmId: v.string(),
+        environment: v.union(v.literal("sandbox"), v.literal("production")),
+        sealedRefreshToken: v.string(),
+        sealedAccessToken: v.string(),
+        accessExpiresAt: v.number(),
+        refreshExpiresAt: v.number(),
+        until: v.number(),
+      }),
+    ),
+    confirmHash: v.optional(v.string()),
+  })
+    .index("by_stateHash", ["stateHash"])
+    .index("by_confirmHash", ["confirmHash"]),
 };

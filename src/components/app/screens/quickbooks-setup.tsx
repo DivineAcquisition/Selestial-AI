@@ -21,6 +21,7 @@ export const RESULT_WORDS: Record<string, { tone: "ok" | "bad"; words: string }>
   declined: { tone: "bad", words: "QuickBooks wasn't connected because access wasn't allowed. Connect again when you're ready." },
   expired: { tone: "bad", words: "That sign-in took too long or was already used. Start again." },
   failed: { tone: "bad", words: `QuickBooks couldn't be connected. Nothing was changed. Try again, and email ${FACTS.supportEmail} if it keeps happening.` },
+  cancelled: { tone: "bad", words: "Nothing was connected, and Intuit's sign-in was ended." },
 };
 
 /** An email to Selestial support about QuickBooks, with what support needs to trace it with Intuit. Never a token. */
@@ -39,10 +40,53 @@ export function supportMail(input: { companyName: string | null; realmId: string
 const when = (at: number) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** Settings › Connected apps › QuickBooks Online: connect, check, reconnect and disconnect. Only the Owner changes it. */
+/**
+ * Intuit's answer waiting for this Owner's confirmation. Nothing is connected until they confirm the company here:
+ * Intuit's answer reaches Selestial without a session, so only the person who started finishes it.
+ */
+function ConfirmPending({ token, onDone }: { token: string; onDone: (result: string) => void }) {
+  const { companyId } = useCompany();
+  const pending = useQuery(api.quickbooks.pendingConnect, { companyId, token });
+  const confirm = useMutation(api.quickbooks.confirmConnect);
+  const cancel = useMutation(api.quickbooks.cancelConnect);
+  const { busy, error, run } = useRun();
+  if (pending === undefined) return <Skeleton className="h-32 rounded-2xl" />;
+  if (pending === null)
+    return (
+      <p role="status" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-strong">
+        That QuickBooks sign-in isn&apos;t waiting any more, or it was started by someone else. Nothing was connected. Start again below.
+      </p>
+    );
+  return (
+    <Panel title="Confirm your QuickBooks company">
+      <div className="grid gap-3 text-sm">
+        <p className="text-strong">
+          Connect QuickBooks company <span className="font-medium">{pending.realmId}</span>
+          {pending.environment === "sandbox" ? " (sandbox)" : ""} to Selestial?
+        </p>
+        {pending.replaces ? <p className="text-muted-foreground">This replaces the connection to {pending.replaces}.</p> : null}
+        <p className="text-xs text-muted-foreground">Nothing is connected until you confirm. If you didn&apos;t just sign in to Intuit yourself, choose Not this company.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" size="sm" loading={busy} onClick={() => void run(async () => onDone((await confirm({ companyId, token })).result))}>
+            Connect this company
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(async () => { await cancel({ companyId, token }); onDone("cancelled"); })}>
+            Not this company
+          </Button>
+        </div>
+        <FormError message={error} />
+      </div>
+    </Panel>
+  );
+}
+
 export function QuickBooksSetupScreen() {
   const { companyId } = useCompany();
   const view = useQuery(api.quickbooks.status, { companyId });
-  const result = useSearchParams().get("result");
+  const params = useSearchParams();
+  const [answered, setAnswered] = useState<string | null>(null);
+  const pendingToken = params.get("result") === "confirm" && !answered ? params.get("pending") : null;
+  const result = answered ?? (params.get("result") === "confirm" ? null : params.get("result"));
   const start = useMutation(api.quickbooks.startConnect);
   const disconnect = useMutation(api.quickbooks.disconnect);
   const checkNow = useMutation(api.quickbooks.checkNow);
@@ -63,6 +107,8 @@ export function QuickBooksSetupScreen() {
         ← Connected apps
       </Link>
       <PageHeader title="QuickBooks Online" lead="Connect your QuickBooks Online company. Selestial confirms the connection works, keeps it working, and asks you to reconnect if QuickBooks ever ends it. Syncing customers, invoices and payments is being built next; nothing is written to QuickBooks yet." />
+
+      {pendingToken ? <ConfirmPending token={pendingToken} onDone={setAnswered} /> : null}
 
       {shown ? (
         <p role="status" className={shown.tone === "ok" ? "rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-strong" : "rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-strong"}>

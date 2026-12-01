@@ -70,12 +70,23 @@ function fakeIntuit(script: Script = {}) {
 const connections = (t: T) => t.run((ctx) => ctx.db.query("quickbooksConnections").collect());
 const credentials = (t: T) => t.run((ctx) => ctx.db.query("quickbooksCredentials").collect());
 
-async function connect(t: T, as: ReturnType<T["withIdentity"]>, companyId: Id<"companies">, query?: (state: string) => string) {
+/** Intuit's sign-in and answer, without the confirmation in the app. Nothing is connected by this alone. */
+async function signIn(t: T, as: ReturnType<T["withIdentity"]>, companyId: Id<"companies">, query?: (state: string) => string) {
   const { url } = await as.mutation(api.quickbooks.startConnect, { companyId, returnTo: "https://app.selestial.test" });
   const state = new URL(url).searchParams.get("state")!;
   const response = await t.fetch(`/oauth/quickbooks/callback?${query ? query(state) : `state=${encodeURIComponent(state)}&code=auth-code&realmId=${REALM}`}`, { method: "GET" });
   const location = new URL(response.headers.get("location") ?? "", "https://x.test");
-  return { url: new URL(url), state, result: location.searchParams.get("result"), location };
+  return { url: new URL(url), state, result: location.searchParams.get("result"), pending: location.searchParams.get("pending"), location };
+}
+
+/** The whole connect, as the Owner does it: Intuit's sign-in, then confirming the company in the app (platform review P4-002). */
+async function connect(t: T, as: ReturnType<T["withIdentity"]>, companyId: Id<"companies">, query?: (state: string) => string) {
+  const signed = await signIn(t, as, companyId, query);
+  if (signed.result !== "confirm" || !signed.pending) return signed;
+  const { result } = await as.mutation(api.quickbooks.confirmConnect, { companyId, token: signed.pending });
+  // The name check runs in the background right after confirming.
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  return { ...signed, result };
 }
 
 describe("QuickBooks Online", () => {
@@ -129,6 +140,40 @@ describe("QuickBooks Online", () => {
     const replay = await t.fetch(`/oauth/quickbooks/callback?state=${encodeURIComponent(state)}&code=auth-code&realmId=${REALM}`, { method: "GET" });
     expect(new URL(replay.headers.get("location")!).searchParams.get("result")).toBe("expired");
     expect(calls.slice(before).some((call) => call.url.endsWith("/tokens/bearer"))).toBe(false);
+  });
+
+  it("connects nothing from Intuit's answer alone: only the Owner who started, signed in, confirms it (platform review P4-002)", async () => {
+    const calls = fakeIntuit();
+    const { as, companyId } = await company(t, "owner-c", "Gamma Cleaning");
+    const signed = await signIn(t, as, companyId);
+    expect(signed.result).toBe("confirm");
+    expect(signed.pending).toBeTruthy();
+    // The answer is parked, sealed: no connection, no stored credential yet.
+    expect(await connections(t)).toEqual([]);
+    expect(await credentials(t)).toEqual([]);
+    expect(await as.query(api.quickbooks.pendingConnect, { companyId, token: signed.pending! })).toMatchObject({ realmId: REALM, environment: "sandbox", replaces: null });
+    // Another company's Owner, or another person in this company, can't see or finish it.
+    const other = await company(t, "owner-d", "Delta Cleaning");
+    expect(await other.as.query(api.quickbooks.pendingConnect, { companyId: other.companyId, token: signed.pending! })).toBeNull();
+    expect(await refusal(other.as.mutation(api.quickbooks.confirmConnect, { companyId: other.companyId, token: signed.pending! }))).toContain("isn’t waiting any more");
+    expect(await connections(t)).toEqual([]);
+    // "Not this company": thrown away and ended at Intuit; nothing connected.
+    await as.mutation(api.quickbooks.cancelConnect, { companyId, token: signed.pending! });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await connections(t)).toEqual([]);
+    expect(calls.some((call) => call.url.endsWith("/tokens/revoke"))).toBe(true);
+    expect(await refusal(as.mutation(api.quickbooks.confirmConnect, { companyId, token: signed.pending! }))).toContain("isn’t waiting any more");
+  });
+
+  it("ends an answer nobody confirmed in time at Intuit, and connects nothing", async () => {
+    const calls = fakeIntuit();
+    const { as, companyId } = await company(t, "owner-e", "Epsilon Cleaning");
+    const signed = await signIn(t, as, companyId);
+    vi.advanceTimersByTime(16 * 60 * 1000);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(calls.some((call) => call.url.endsWith("/tokens/revoke"))).toBe(true);
+    expect(await connections(t)).toEqual([]);
+    expect(await refusal(as.mutation(api.quickbooks.confirmConnect, { companyId, token: signed.pending! }))).toContain("isn’t waiting any more");
   });
 
   it("refuses a callback with a missing or unknown state (CSRF), a denied consent, or no company id", async () => {
