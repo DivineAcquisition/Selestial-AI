@@ -3,10 +3,14 @@
 /**
  * /demo/confirmed: after someone books a Selestial demo (docs/sales/demo-confirmed.md).
  *
+ * Open to anyone. Without a verified booking it is the general pre-call page: the welcome video, Recruiter at
+ * its regular price, and what the call covers. With one it adds the appointment, the call-prep question and the
+ * booked-demo Recruiter price.
+ *
  * The confirmation key arrives in the address's fragment (/demo/confirmed#<key>). It is read once, kept for
  * this tab in sessionStorage (so a refresh works), and removed from the address bar at once, so it is never
  * copied, shown or sent anywhere. Everything about the appointment comes from api.demoBookings.view, which
- * shows details only after Cal.com's signed webhook confirmed the booking.
+ * shows details only after the calendar's webhook (GoHighLevel or Cal.com) confirmed the booking.
  *
  * Buying Recruiter is never needed to see the booking or manage it: the appointment card is the same whatever
  * happens to the offer.
@@ -23,13 +27,14 @@ import { SelectionCards } from "@/components/ui/selection/cards";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trackDemo, trackOnce } from "@/lib/demo/analytics";
 import { DEMO_WELCOME_VIDEO } from "@/lib/demo/video";
+import { CTA_LABELS, RECRUITER_PRICE_LINE } from "@/lib/recruiter-offer/content";
 import { cn } from "@/lib/utils";
 
 import { DEMO_FOCUS, DEMO_FOCUS_WORDS, type DemoFocus } from "../../../convex/lib/demo/booking";
 import { api } from "../../../convex/_generated/api";
 import { DemoProviders } from "./providers";
 
-export type DemoLinks = { home: string; rebook: string; privacy: string; terms: string; recruiterSetup: string; recruiterHome: string; recruiterApplicants: string; recruiterForms: string; recruiterStart: string; signIn: string };
+export type DemoLinks = { home: string; rebook: string; privacy: string; terms: string; recruiterSetup: string; recruiterHome: string; recruiterApplicants: string; recruiterForms: string; recruiterStart: string; recruiterRegular: string; signIn: string };
 
 type View = NonNullable<ReturnType<typeof useQuery<typeof api.demoBookings.view>>>;
 type Verified = Extract<View, { state: "confirmed" | "cancelled" | "requested" | "past" }>;
@@ -109,22 +114,11 @@ export function DemoConfirmed({ links }: { links: DemoLinks }) {
 function Body({ links }: { links: DemoLinks }) {
   const key = useConfirmationKey();
   const view = useQuery(api.demoBookings.view, key && key !== BOOKED_WITHOUT_PAGE ? { key } : "skip");
-  if (key === BOOKED_WITHOUT_PAGE) return <Notice title="Your booking went through" body="The calendar is emailing your confirmation, with the links to change or cancel it. We couldn’t open your confirmation page just now." links={links} support />;
-  if (key === undefined || (key && view === undefined)) return <Loading />;
-  if (!key || !view || view.state === "invalid") return <Notice title="We couldn’t find this booking" body="This confirmation link isn’t valid. Use the link from your booking, or book a time below." links={links} rebook />;
-  if (view.state === "expired") return <Notice title="This confirmation link has expired" body="Your booking itself isn’t affected: your confirmation email from the calendar has the details and the links to change it." links={links} />;
-  if (view.state === "confirming") return <Confirming />;
-  if (view.state === "unconfirmed")
-    return (
-      <Notice
-        title="We couldn’t confirm this booking yet"
-        body="The calendar hasn’t confirmed this booking to us. If you received a confirmation email from Cal.com, your time is booked and this page will update on its own. If you didn’t, the booking may not have gone through."
-        links={links}
-        rebook
-        support
-      />
-    );
-  return <Confirmed view={view} links={links} confirmationKey={key} />;
+  if (key === undefined || (key && key !== BOOKED_WITHOUT_PAGE && view === undefined)) return <Loading />;
+  // No booking, a link that isn't valid any more, or one the calendar hasn't confirmed: the open pre-call page.
+  if (!view || view.state === "invalid" || view.state === "expired" || view.state === "unconfirmed") return <Open links={links} />;
+  if (view.state === "confirming") return <Open links={links} confirming />;
+  return <Confirmed view={view} links={links} confirmationKey={key!} />;
 }
 
 // ── Page states ──────────────────────────────────────────────────────────────────────────────────
@@ -145,22 +139,41 @@ function Loading() {
   );
 }
 
-function Confirming() {
+/** The pre-call page for anyone: no appointment details, Recruiter at its regular price. */
+function Open({ links, confirming = false }: { links: DemoLinks; confirming?: boolean }) {
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (viewed.current) return;
+    viewed.current = true;
+    trackDemo("demo_confirmation_viewed", { state: confirming ? "confirming" : "open" });
+  }, [confirming]);
   return (
     <Shell>
-      <section aria-labelledby="confirming-title" className="max-w-2xl">
+      <section aria-labelledby="open-title" className="max-w-2xl">
         <p className="inline-flex items-center gap-2 rounded-full bg-[#eee8ff] px-3 py-1 text-xs font-semibold text-[#5126c7]">
-          <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-[#6838ef] motion-reduce:animate-none" />
-          Confirming
+          <span aria-hidden className={cn("size-1.5 rounded-full bg-[#6838ef]", confirming && "animate-pulse motion-reduce:animate-none")} />
+          {confirming ? "Confirming your booking" : "Your call with Selestial"}
         </p>
-        <h1 id="confirming-title" className="mt-4 font-heading text-3xl tracking-tight sm:text-4xl">
-          We’re confirming your booking
+        <h1 id="open-title" className="mt-4 font-heading text-[34px] leading-[1.08] tracking-[-0.02em] text-balance sm:text-[44px]">
+          Thanks for booking. Let’s put your cleaning business to work.
         </h1>
-        <p role="status" className="mt-3 text-muted-foreground">
-          The calendar is sending us your appointment. This usually takes a few seconds, and this page updates by itself.
+        <p role={confirming ? "status" : undefined} className="mt-4 text-[16px] leading-relaxed text-muted-foreground sm:text-lg">
+          {confirming
+            ? "The calendar is sending us your appointment. This page updates by itself, and your confirmation email has the time and the links to change it."
+            : "Your confirmation email from the calendar has the time and the links to change it. Here’s how to get the most out of the call."}
         </p>
-        <Skeleton className="mt-8 h-48 w-full rounded-3xl" />
+        {!confirming ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Haven’t picked a time yet?{" "}
+            <a href={links.rebook} className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+              Book a call
+            </a>
+          </p>
+        ) : null}
       </section>
+      <Welcome />
+      <OpenOffer links={links} confirming={confirming} />
+      <Expectations />
     </Shell>
   );
 }
@@ -520,6 +533,55 @@ function Offer({ view, links, confirmationKey }: { view: Verified; links: DemoLi
             <Disclosure label="Renewal">{usd(offer.terms.firstMonthCents)} for the first month, then {usd(offer.terms.monthlyCents)} each month until you cancel. Taxes, if applicable, are shown at checkout.</Disclosure>
             <Disclosure label="Cancel">Any time in Plan &amp; Usage. Access continues to the end of the month you paid for, and it doesn’t renew. Cancelling your demo doesn’t cancel Recruiter, and the reverse.</Disclosure>
           </dl>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Recruiter on the open page: the regular price, straight to the Recruiter sign-up flow. */
+function OpenOffer({ links, confirming }: { links: DemoLinks; confirming: boolean }) {
+  return (
+    <section aria-labelledby="offer-title" className="overflow-hidden rounded-3xl border border-[#e2d9ff] bg-white shadow-[0_30px_80px_-50px_rgba(81,38,199,0.55)]">
+      <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10">
+        <div>
+          <p className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">An optional head start before your call</p>
+          <div className="mt-4 flex items-center gap-4">
+            <Image src="/agents/recruiter.webp" alt="Recruiter" width={128} height={128} className="size-14 shrink-0 rounded-full ring-2 ring-[#eee8ff]" />
+            <h2 id="offer-title" className="font-heading text-2xl leading-tight tracking-tight sm:text-3xl">
+              Put Recruiter to work before we meet.
+            </h2>
+          </div>
+          <p className="mt-4 text-[16px] leading-relaxed text-muted-foreground">Organize incoming applicants, review their fit against your requirements, and keep recruiting follow-ups moving in one workspace.</p>
+          <ul className="mt-5 grid gap-2.5">
+            {BENEFITS.map((item) => (
+              <li key={item} className="flex items-start gap-2.5 text-[15px]">
+                <span aria-hidden className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#5126c7]">
+                  <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m3.5 8.5 3 3 6-7" />
+                  </svg>
+                </span>
+                {item}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-sm text-muted-foreground">Recruiter works with applicants who come to you, through your hiring inbox and your application forms. It doesn’t post jobs or find candidates on job boards.</p>
+        </div>
+        <div className="self-start rounded-2xl border border-[#e2d9ff] bg-[#eee8ff]/45 p-5 sm:p-6">
+          {confirming ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              Checking your booking. Once the calendar confirms it, your booked-call price for Recruiter appears here.
+            </p>
+          ) : (
+            <>
+              <p className="font-heading text-3xl tracking-tight">{RECRUITER_PRICE_LINE}</p>
+              <p className="mt-1 text-sm text-muted-foreground">Recurring subscription. Cancel any time in Plan &amp; Usage.</p>
+              <a href={links.recruiterRegular} className={cn(primaryLink, "mt-5 h-12 w-full")} onClick={() => trackDemo("recruiter_offer_selected", { offer: "regular" })}>
+                {CTA_LABELS.checkout.primary}
+              </a>
+              <p className="mt-3 text-center text-sm text-strong">Optional. Nothing about your call changes whether you start or not.</p>
+            </>
+          )}
         </div>
       </div>
     </section>

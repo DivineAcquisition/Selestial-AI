@@ -18,6 +18,7 @@ import { accountFor, billingState } from "./lib/billing/access";
 import { AUTUMN } from "./lib/billing/catalog";
 import { publicQuery, serverMutation, staffMutation, staffQuery } from "./lib/builders";
 import { CONFIRM_KEY_LIFE_MS, DEMO_FOCUS, DEMO_FOCUS_WORDS, HANDOFF_KEY_LIFE_MS, keyHash, manageLinks, newKey, phaseOf, type CalEvent, type DemoFocus } from "./lib/demo/booking";
+import { isGhlUid, type GhlEvent } from "./lib/demo/ghl";
 import { demoFocusValidator } from "./lib/demo/schema";
 import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intro";
 import { recordEvent } from "./lib/events";
@@ -104,6 +105,56 @@ export const webhookReceived = internalMutation({
   },
 });
 
+// ── GoHighLevel's workflow webhook ───────────────────────────────────────────────────────────────
+
+/**
+ * A GHL delivery that carried the shared secret (convex/http.ts). One row per GHL contact: a booking or a
+ * reschedule (re)confirms it with the latest time; a cancellation cancels it only when it is for the
+ * appointment the row stands for (or the row names none), so cancelling an older appointment after booking a
+ * new one changes nothing. A repeat delivery changes nothing.
+ */
+export const ghlReceived = internalMutation({
+  args: { event: v.any() },
+  handler: async (ctx, args) => {
+    const event = args.event as GhlEvent;
+    const now = Date.now();
+    const row = await rowFor(ctx, event.uid);
+    if (row?.events.includes(event.key)) return;
+    if (event.status === "cancelled" && row?.appointmentId && event.appointmentId && row.appointmentId !== event.appointmentId) {
+      await ctx.db.patch(row._id, { events: [...row.events, event.key].slice(-30), updatedAt: now });
+      return;
+    }
+    const facts = {
+      ...(event.appointmentId ? { appointmentId: event.appointmentId } : {}),
+      ...(event.title ? { title: event.title } : {}),
+      ...(event.startTime !== null ? { startTime: event.startTime } : {}),
+      ...(event.endTime !== null ? { endTime: event.endTime } : {}),
+      ...(event.timeZone ? { timeZone: event.timeZone } : {}),
+      ...(event.location ? { location: event.location } : {}),
+      ...(event.meetingUrl ? { meetingUrl: event.meetingUrl } : {}),
+      ...(event.attendeeName ? { attendeeName: event.attendeeName } : {}),
+      ...(event.attendeeEmail ? { attendeeEmail: event.attendeeEmail.toLowerCase() } : {}),
+    };
+    const status: Doc<"demoBookings">["status"] = event.status;
+    // A new appointment for the same contact replaces the old one's time: an end time it didn't send isn't kept.
+    const moved = row?.appointmentId && event.appointmentId && row.appointmentId !== event.appointmentId;
+    const focus = event.focus && row?.focus === undefined ? { focus: event.focus, focusSource: "booking" as const, focusAt: now } : {};
+    if (row) {
+      await ctx.db.patch(row._id, {
+        ...(moved ? { endTime: undefined, location: undefined, meetingUrl: undefined } : {}),
+        ...facts,
+        status,
+        ...(status === "accepted" ? { verifiedAt: row.verifiedAt ?? now } : {}),
+        ...focus,
+        events: [...row.events, event.key].slice(-30),
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert("demoBookings", { uid: event.uid, status, ...facts, ...(status === "accepted" ? { verifiedAt: now } : {}), ...focus, events: [event.key], firstSeenAt: now, updatedAt: now });
+    }
+  },
+});
+
 // ── The confirmation link ────────────────────────────────────────────────────────────────────────
 
 export type ConfirmResult = { status: "ok"; key: string } | { status: "invalid" } | { status: "limited" };
@@ -184,7 +235,8 @@ export const view = publicQuery({
         location: row.location ?? null,
         // A join link is the appointment's own, shown only while the appointment is on.
         meetingUrl: verified ? (row.meetingUrl ?? null) : null,
-        links: verified ? manageLinks(row.uid) : null,
+        // GHL appointments are changed from the links in GHL's own confirmation email: there is no public URL for them.
+        links: verified && !isGhlUid(row.uid) ? manageLinks(row.uid) : null,
       },
       focus: row.focus ?? null,
       offer: await offerView(ctx, row, now),

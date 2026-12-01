@@ -1,5 +1,5 @@
 /**
- * Demo bookings made through Selestial's Cal.com calendar (convex/demoBookings.ts), and the booked-demo
+ * Demo bookings made through Selestial's calendar, Cal.com or GoHighLevel (convex/demoBookings.ts), and the booked-demo
  * introductory Recruiter offer (convex/recruiterOffer.ts). docs/sales/demo-confirmed.md has the design.
  */
 import { defineTable } from "convex/server";
@@ -34,6 +34,8 @@ export const demoTables = {
     attendeeName: v.optional(v.string()),
     attendeeEmail: v.optional(v.string()),
     rescheduledTo: v.optional(v.string()),
+    /** GoHighLevel only: the appointment this contact's row stands for now (convex/lib/demo/ghl.ts). */
+    appointmentId: v.optional(v.string()),
     rescheduledFrom: v.optional(v.string()),
     /** "What would you most like Selestial to help with?" One answer per booking chain, changeable. */
     focus: v.optional(demoFocusValidator),

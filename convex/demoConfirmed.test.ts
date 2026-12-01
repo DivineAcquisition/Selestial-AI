@@ -17,6 +17,7 @@ import { NOT_ALLOWED } from "./lib/errors";
 
 const SECRET = "test-form-secret";
 const CAL = "cal-webhook-secret";
+const GHL = "ghl-webhook-secret-0001";
 const DAY = 86_400_000;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 let deliveries = 0;
@@ -38,6 +39,26 @@ const booking = (uid: string, extra: Record<string, unknown> = {}) => ({
   attendees: [{ name: "Lena Ortiz", email: "lena@example.com", timeZone: "America/New_York" }],
   location: "integrations:google:meet",
   metadata: { videoCallUrl: "https://meet.google.com/abc-defg-hij" },
+  ...extra,
+});
+
+async function ghl(t: T, body: Record<string, unknown>, secret = GHL) {
+  const response = await t.fetch("/webhooks/ghl", { method: "POST", headers: { "x-selestial-secret": secret, "content-type": "application/json" }, body: JSON.stringify(body) });
+  await settle(t);
+  return response.status;
+}
+
+const ghlBooking = (contactId: string, extra: Record<string, unknown> = {}) => ({
+  event: "booked",
+  contactId,
+  appointmentId: "apt_1",
+  title: "Selestial demo",
+  startTime: new Date(NOW + 3 * DAY).toISOString(),
+  endTime: new Date(NOW + 3 * DAY + 30 * 60_000).toISOString(),
+  timeZone: "America/New_York",
+  location: "https://meet.google.com/abc-defg-hij",
+  name: "Lena Ortiz",
+  email: "lena@example.com",
   ...extra,
 });
 
@@ -83,12 +104,13 @@ describe("demo confirmation and the Recruiter introductory month", () => {
     vi.setSystemTime(NOW);
     process.env.PUBLIC_FORM_SECRET = SECRET;
     process.env.CAL_WEBHOOK_SECRET = CAL;
+    process.env.GHL_WEBHOOK_SECRET = GHL;
     process.env.RECRUITER_CHECKOUT = "on";
     process.env.SELESTIAL_RECRUITER_CREDITS = "300";
   });
   afterEach(() => {
     vi.useRealTimers();
-    for (const name of ["PUBLIC_FORM_SECRET", "CAL_WEBHOOK_SECRET", "RECRUITER_CHECKOUT", "SELESTIAL_RECRUITER_CREDITS"]) delete process.env[name];
+    for (const name of ["PUBLIC_FORM_SECRET", "CAL_WEBHOOK_SECRET", "GHL_WEBHOOK_SECRET", "RECRUITER_CHECKOUT", "SELESTIAL_RECRUITER_CREDITS"]) delete process.env[name];
   });
 
   describe("the booking", () => {
@@ -147,6 +169,52 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect((await view(t, key)) as { focus: string }).toMatchObject({ focus: "hiring" });
       expect(await t.run(async (ctx) => (await ctx.db.query("demoBookings").collect()).length)).toBe(1);
       expect(await t.mutation(api.demoBookings.saveFocus, { secret: SECRET, key: "wrong", focus: "team", visitorKey: "v" })).toEqual({ status: "invalid" });
+    });
+  });
+
+  describe("a booking from the GoHighLevel calendar", () => {
+    it("reads only deliveries carrying the shared secret", async () => {
+      const t = start();
+      expect(await ghl(t, ghlBooking("Lena0Contact01"), "wrong-secret-wrong-0001")).toBe(401);
+      expect(await t.run(async (ctx) => ctx.db.query("demoBookings").collect())).toHaveLength(0);
+      expect(await ghl(t, ghlBooking("Lena0Contact01"))).toBe(200);
+    });
+
+    it("confirms the page the calendar's redirect opened, with no Cal.com links and never the attendee's details", async () => {
+      const t = start();
+      const key = await confirmKey(t, "ghl_Lena0Contact01");
+      expect(await view(t, key)).toEqual({ state: "confirming" });
+      await ghl(t, ghlBooking("Lena0Contact01"));
+      const shown = await view(t, key);
+      expect(shown).toMatchObject({ state: "confirmed", booking: { title: "Selestial demo", startTime: NOW + 3 * DAY, endTime: NOW + 3 * DAY + 30 * 60_000, timeZone: "America/New_York", location: "Video call", meetingUrl: "https://meet.google.com/abc-defg-hij", links: null }, offer: { state: "available" } });
+      expect(JSON.stringify(shown)).not.toMatch(/lena@|Ortiz/i);
+    });
+
+    it("follows a new appointment, ignores cancelling the old one, cancels the current one, and comes back on a new booking", async () => {
+      const t = start();
+      const key = await confirmKey(t, "ghl_Lena0Contact01");
+      await ghl(t, ghlBooking("Lena0Contact01"));
+      await ghl(t, ghlBooking("Lena0Contact01", { event: "rescheduled", appointmentId: "apt_2", startTime: new Date(NOW + 5 * DAY).toISOString(), endTime: undefined }));
+      expect(await view(t, key)).toMatchObject({ state: "confirmed", booking: { startTime: NOW + 5 * DAY, endTime: null } });
+      await ghl(t, ghlBooking("Lena0Contact01", { event: "cancelled", appointmentId: "apt_1" }));
+      expect(await view(t, key)).toMatchObject({ state: "confirmed" });
+      await ghl(t, ghlBooking("Lena0Contact01", { event: "cancelled", appointmentId: "apt_2" }));
+      expect(await view(t, key)).toMatchObject({ state: "cancelled", offer: { state: "booking_cancelled" } });
+      await ghl(t, ghlBooking("Lena0Contact01", { appointmentId: "apt_3", startTime: new Date(NOW + 7 * DAY).toISOString() }));
+      expect(await view(t, key)).toMatchObject({ state: "confirmed", booking: { startTime: NOW + 7 * DAY } });
+    });
+
+    it("hands a verified GHL booking through sign-up like any other, and none that wasn't confirmed", async () => {
+      const t = start();
+      const unconfirmed = await confirmKey(t, "ghl_NoWebhook0001");
+      expect(await t.mutation(api.demoBookings.handoff, { secret: SECRET, key: unconfirmed, visitorKey: "visitor-1" })).toEqual({ status: "invalid" });
+      const owner = await company(t, "owner-ghl", "Ortiz Cleaning");
+      billing.seed(owner.companyId, { plan: null, cardOnFile: true });
+      await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
+      await ghl(t, ghlBooking("Lena0Contact01"));
+      const key = await confirmKey(t, "ghl_Lena0Contact01");
+      expect(await owner.as.mutation(api.recruiterOffer.linkBooking, { companyId: owner.companyId, handoff: await handoffFor(t, key) })).toEqual({ status: "linked" });
+      expect(await view(t, key)).toMatchObject({ offer: { state: "available" } });
     });
   });
 
