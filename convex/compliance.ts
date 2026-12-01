@@ -16,6 +16,7 @@ import {
   quietHoursValidator,
   registrationStatusValidator,
   representativeValidator,
+  TEXTING_REQUEST_STATUSES,
   type Identity,
   type Registration,
 } from "./lib/compliance/schema";
@@ -23,7 +24,7 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { email, optionalText, text } from "./lib/text";
 import type { Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 
 export const profile = companyQuery({
   args: {},
@@ -83,6 +84,20 @@ export const updateIdentity = ownerMutation({
   },
 });
 
+/** Texting requests that hold a number at the provider: it may already receive texts for that company. */
+const NUMBER_HELD: readonly (typeof TEXTING_REQUEST_STATUSES)[number][] = ["approved", "provisioning", "waiting_on_carriers", "needs_you", "active", "interrupted"];
+
+async function liveForAnotherCompany(ctx: QueryCtx, number: string, companyId: Id<"companies">): Promise<boolean> {
+  for (const status of NUMBER_HELD) {
+    const rows = await ctx.db
+      .query("textingRequests")
+      .withIndex("by_status_requested", (q) => q.eq("status", status))
+      .take(2000);
+    if (rows.some((row) => row.phoneNumber === number && row.companyId !== companyId)) return true;
+  }
+  return false;
+}
+
 export const updateMessaging = ownerMutation({
   args: {
     senderName: v.optional(v.string()),
@@ -103,6 +118,10 @@ export const updateMessaging = ownerMutation({
           .withIndex("by_sms_number", (q) => q.eq("messaging.smsNumber", number))
           .take(2);
         if (taken.some((row) => row.companyId !== ctx.companyId)) throw userError("That texting number is already set up for another account.");
+        // Texts are routed to a company by this number alone, so a number Selestial is setting up or running for
+        // another company can't be claimed here, even before (or after) that company's profile shows it
+        // (platform review P4-004).
+        if (await liveForAnotherCompany(ctx, number, ctx.companyId)) throw userError("That texting number is already set up for another account.");
       }
       if (number !== current.smsNumber) {
         next.smsNumber = number;

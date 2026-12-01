@@ -530,3 +530,24 @@ describe("append-only consent records", () => {
     }
   });
 });
+
+describe("claiming a texting number (platform review P4-004)", () => {
+  it("refuses a number Selestial is setting up or running for another company, before or after its profile shows it", async () => {
+    const t = start();
+    const a = await company(t, "owner-a", "Alpha");
+    const b = await company(t, "owner-b", "Beta");
+    const BRAND = { displayName: "A", companyName: "A", phone: "+15125550100", street: "s", city: "c", state: "TX", postalCode: "78701", email: "e@x.com", website: "https://a.example", vertical: "v" };
+    // Selestial ordered +1 512 555 0177 for Alpha; Alpha's profile doesn't show it yet (activation pending).
+    await t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").collect()).find((m) => m.companyId === a.companyId)!;
+      await ctx.db.insert("textingRequests", { companyId: a.companyId, phoneNumber: "+15125550177", status: "waiting_on_carriers", brand: BRAND, consentWording: "Reply STOP to opt out.", requestedBy: owner._id, requestedAt: NOW } as never);
+    });
+    expect(await refusal(b.as.mutation(api.compliance.updateMessaging, { companyId: b.companyId, smsNumber: "+1 (512) 555-0177" }))).toBe("That texting number is already set up for another account.");
+    // Alpha itself can still put its own number on its profile, and any free number stays claimable.
+    await a.as.mutation(api.compliance.updateMessaging, { companyId: a.companyId, smsNumber: "+1 512 555 0177" });
+    await b.as.mutation(api.compliance.updateMessaging, { companyId: b.companyId, smsNumber: "+15125550188" });
+    // Alpha clears its profile field while the number is still live: Beta still can't take it.
+    await a.as.mutation(api.compliance.updateMessaging, { companyId: a.companyId, smsNumber: "" });
+    expect(await refusal(b.as.mutation(api.compliance.updateMessaging, { companyId: b.companyId, smsNumber: "+15125550177" }))).toBe("That texting number is already set up for another account.");
+  });
+});
