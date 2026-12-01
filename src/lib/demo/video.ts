@@ -15,8 +15,8 @@ export type VideoSource =
   | { kind: "wistia"; mediaId: string; title: string; transcript?: readonly string[] }
   | { kind: "file"; src: string; poster?: string; title: string; captions?: readonly { src: string; srclang: string; label: string }[]; transcript?: readonly string[] };
 
-/** /demo/confirmed: the pre-call welcome video. Not delivered yet. */
-export const DEMO_WELCOME_VIDEO: VideoSource = { kind: "none" };
+/** /demo/confirmed: the pre-call welcome video (Wistia media liyugmddy3, from the embed code supplied on December 1, 2026). */
+export const DEMO_WELCOME_VIDEO: VideoSource = { kind: "wistia", mediaId: "liyugmddy3", title: "Before your call: an introduction to Selestial" };
 
 /** /recruiter: the Recruiter video (Wistia media 2er6m6dxoj, from the embed code supplied on November 28, 2026). */
 export const RECRUITER_VIDEO: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Selestial Recruiter in two minutes" };
