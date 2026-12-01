@@ -1,10 +1,10 @@
 /**
  * @vitest-environment edge-runtime
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { refusal } from "../tests/harness";
-import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, mail, recruiterTestEnv, setup, submitted, tokenFor, zipApplication } from "../tests/recruiterHarness";
+import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, mail, MONDAY_10AM, recruiterTestEnv, setup, submitted, tokenFor, zipApplication } from "../tests/recruiterHarness";
 import { api, internal } from "./_generated/api";
 import { mockEmails } from "./lib/messaging/email";
 import { mockOutbox } from "./lib/messaging/provider";
@@ -356,6 +356,26 @@ describe("Recruiter: invitation, the application page, reminders and replies", (
     const after = await s.detail(maria.applicationId);
     expect(after.stage).toBe(before.stage);
     expect(after.nextAction).toEqual(before.nextAction);
+  });
+
+  it("keeps Recruiter's sending hours when a waiting invitation is released at night (platform review P2-006)", async () => {
+    const s = await setup();
+    await s.receive(indeedApplication());
+    // Approved at 11 PM Monday in Chicago: the invitation is planned for 9 AM Tuesday.
+    vi.setSystemTime(MONDAY_10AM + 13 * HOUR);
+    await s.approveAll();
+    const invitation = async () => (await s.t.run((ctx) => ctx.db.query("messages").collect())).find((row) => row.purpose === "application_invitation")!;
+    const before = mockEmails.length;
+    // Something releases it early (an inbox reconnecting, funds arriving): it still waits for the morning.
+    await s.t.action(internal.messaging.deliver, { messageId: (await invitation())._id });
+    expect(await invitation()).toMatchObject({ status: "held", problem: "Waiting for Recruiter's sending hours." });
+    expect(mockEmails.length).toBe(before);
+    // In the morning it goes, once.
+    vi.setSystemTime(MONDAY_10AM + 23 * HOUR + 5 * 60_000);
+    await s.t.action(internal.messaging.deliver, { messageId: (await invitation())._id });
+    await flush(s.t);
+    expect((await invitation()).status).not.toBe("held");
+    expect(mockEmails.length).toBe(before + 1);
   });
 
   it("stops reminders when the role closes, when a person takes over, and when the link is revoked", async () => {

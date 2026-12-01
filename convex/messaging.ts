@@ -41,7 +41,10 @@ import { afterApplicantMessage } from "./lib/recruiter/delivery";
 import { applicantLinkPath, applicantLinkState } from "./lib/recruiter/links";
 import { cleanerMessageAtSend } from "./lib/cleaners/outbox";
 import { portalUrl } from "./lib/cleaners/portal";
-import { sendProblem, type ApplicantPurpose } from "./lib/recruiter/outbox";
+import { nextSendTime, sendProblem, type ApplicantPurpose } from "./lib/recruiter/outbox";
+
+/** Applicant messages that wait for Recruiter's sending days and hours. Answers and interview notices go when due. */
+const WINDOWED_APPLICANT_PURPOSES: ReadonlySet<string> = new Set(["application_invitation", "application_follow_up", "information_request", "hiring_offer", "application_decline"]);
 import { recruiterSettings } from "./lib/recruiter/settings";
 import { captureCharge, heldNotice, markPending, planOutbound, refundCharge, releaseCharge } from "./lib/messagingBilling/ledger";
 import { addSuppression } from "./lib/compliance/permissions";
@@ -201,6 +204,17 @@ export const claim = internalMutation({
         await ctx.db.patch(message._id, { status: "not_sent", problem });
         await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
         return null;
+      }
+      // Recruiter's own sending days and hours, again now: a message released later (a reconnected inbox, funds
+      // arriving, a retry) waits for the next opening instead of going at night (platform review P2-006).
+      if (!message.reconcile && WINDOWED_APPLICANT_PURPOSES.has(message.purpose)) {
+        const opens = nextSendTime(Date.now(), company!.timezone, recruiterSettings(company!));
+        if (opens > Date.now() + 60_000) {
+          await ctx.db.patch(message._id, { status: "held", problem: "Waiting for Recruiter's sending hours.", heldAt: message.heldAt ?? Date.now() });
+          await ctx.scheduler.runAt(opens, internal.messaging.deliver, { messageId: message._id });
+          await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, retryAt: opens } });
+          return null;
+        }
       }
       if (link && token) body = body.replace("{link}", `${origin}${applicantLinkPath(link.purpose, token)}`);
       fromName = recruiterSettings(company!).fromName;
