@@ -59,6 +59,24 @@ describe("company-wide sweeps", () => {
     expect(await as.query(api.cleanerFollowUps.forCleaner, { companyId, cleanerId })).toMatchObject([{ status: "scheduled" }]);
   });
 
+  it("checks a texting registration however many recently checked ones come before it (P5-009)", async () => {
+    vi.setSystemTime(NOW);
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const waiting = await t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!;
+      const brand = { displayName: "A", companyName: "A", phone: "+15125550100", street: "1 Main", city: "Austin", state: "TX", postalCode: "78701", email: "a@example.com", website: "a.example", vertical: "cleaning" };
+      // Two hundred registrations waiting on the carriers, checked an hour ago.
+      for (let i = 0; i < 200; i += 1) await ctx.db.insert("textingRequests", { companyId, status: "waiting_on_carriers", phoneNumber: `+1512555${String(1000 + i)}`, brand, consentWording: "Reply STOP to opt out.", requestedBy: owner._id, requestedAt: NOW - 30 * 24 * 3_600_000 + i, lastCheckedAt: NOW - 3_600_000 } as never);
+      // One not checked for a day, asked for later.
+      return ctx.db.insert("textingRequests", { companyId, status: "waiting_on_carriers", phoneNumber: "+15125559999", brand, consentWording: "Reply STOP to opt out.", requestedBy: owner._id, requestedAt: NOW - 24 * 3_600_000, lastCheckedAt: NOW - 24 * 3_600_000 } as never);
+    });
+    await t.mutation(internal.texting.reconcile, {});
+    await runSteps(t, { "texting:reconcile": internal.texting.reconcile });
+    const provisions = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === "texting:provision"));
+    expect(provisions.map((row) => (row.args[0] as { requestId: string }).requestId)).toEqual([waiting]);
+  });
+
   it("reminds about a renewal however many ended or replaced agreements came before it", async () => {
     vi.setSystemTime(NOW);
     const t = start();

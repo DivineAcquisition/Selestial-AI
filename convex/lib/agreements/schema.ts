@@ -243,7 +243,9 @@ export const agreementTables = {
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_agreement", ["companyId", "agreementId"])
     .index("by_company_linked", ["companyId", "linked.id"])
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    // Uploads nobody filed, oldest first, for the daily cleanup (platform review P5-005).
+    .index("by_classification_created", ["classification", "createdAt"]),
 
   agreementSignatureRequests: defineTable({
     companyId: v.id("companies"),

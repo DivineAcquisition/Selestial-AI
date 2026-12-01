@@ -412,13 +412,28 @@ export const refreshBusy = internalAction({
 });
 
 /** Every few minutes: sync, busy times, watch renewal, and a catch-up read in case a notification was missed. */
+// Companies a page at a time (later pages as their own steps, in the same ten minutes), so every company with a
+// calendar is reached (platform review P5-007: it read the first 2,000 Google resource rows of all companies, of every
+// kind, and a company past them never synced).
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const resources = await ctx.db.query("googleResources").withIndex("by_company_kind").take(2000);
-    const companies = new Set<Id<"companies">>();
-    for (const r of resources) if (r.kind === "calendar_sync" || r.kind === "calendar_busy") companies.add(r.companyId);
-    const bucket = Math.floor(Date.now() / (10 * 60_000));
+  args: { cursor: v.optional(v.union(v.string(), v.null())), bucket: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const bucket = args.bucket ?? Math.floor(Date.now() / (10 * 60_000));
+    const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.googleCalendar.sweep, { cursor: page.continueCursor, bucket });
+    const companies: Id<"companies">[] = [];
+    for (const company of page.page) {
+      for (const kind of ["calendar_sync", "calendar_busy"] as const) {
+        const found = await ctx.db
+          .query("googleResources")
+          .withIndex("by_company_kind", (q) => q.eq("companyId", company._id).eq("kind", kind))
+          .first();
+        if (found) {
+          companies.push(company._id);
+          break;
+        }
+      }
+    }
     for (const companyId of companies) {
       const connection = await activeConnection(ctx, companyId, "calendar");
       if (!connection || connection.status !== "connected") continue;
@@ -427,7 +442,7 @@ export const sweep = internalMutation({
       await ctx.scheduler.runAfter(0, internal.googleCalendar.ensureWatch, { companyId });
       await ctx.scheduler.runAfter(0, internal.googleCalendar.pullChanges, { companyId });
     }
-    return companies.size;
+    return companies.length;
   },
 });
 

@@ -219,9 +219,14 @@ export const update = ownerMutation({
   args: { needId: v.id("hiringNeeds"), ...needFields },
   handler: async (ctx, args) => {
     const need = await owned(ctx, args.needId);
-    await ctx.db.patch(need._id, { ...checkedNeed(args), rev: (need.rev ?? 0) + 1 });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.changed", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id } });
-    return null;
+    const checked = checkedNeed(args);
+    // Approved pay that no longer fits the kind of worker (a contractor's share on an employee role) is cleared, so no
+    // offer can carry it: the Owner approves pay for the role again (platform review P2-038).
+    const pay = need.compensation?.pay;
+    const payFits = !pay || (pay.kind === "share") === (checked.engagement === "contractor");
+    await ctx.db.patch(need._id, { ...checked, ...(payFits ? {} : { compensation: undefined }), rev: (need.rev ?? 0) + 1 });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.changed", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: payFits ? {} : { payCleared: "true" } });
+    return { payCleared: !payFits };
   },
 });
 

@@ -12,6 +12,7 @@ import { companyQuery, managerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isActive, setNextAction } from "./lib/recruiter/applications";
+import { revokeApplicationLinks } from "./lib/recruiter/links";
 import { payWords, prepareOffer, requestOfferApproval } from "./lib/recruiter/offers";
 import { signatureProvider } from "./lib/recruiter/signature";
 import { DAY } from "./lib/recruiter/settings";
@@ -81,6 +82,9 @@ export const withdraw = managerMutation({
     await ctx.db.patch(offer._id, { status: "withdrawn" });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "offer.withdrawn", actor: byMember(ctx), subject: { table: "hiringOffers", id: offer._id } });
     const application = await ctx.db.get(offer.applicationId);
+    // The offer's link closes with it: an email still waiting for sending hours is not sent, and a later offer gets a
+    // link of its own with its own deadline (platform review P2-036).
+    if (application) await revokeApplicationLinks(ctx, application, "The offer was withdrawn.", byMember(ctx), "hiring-offer");
     if (application && isActive(application)) {
       if (application.stage === "offer_sent") await ctx.db.patch(application._id, { stage: "decision_pending" });
       await setNextAction(ctx, application, { what: `The offer was withdrawn${optionalText(args.reason, "The reason", 300) ? `: ${args.reason!.trim()}` : ""}. Decide what happens to this applicant.`, by: "owner", dueAt: Date.now() + 2 * DAY });

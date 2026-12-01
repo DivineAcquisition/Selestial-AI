@@ -214,19 +214,24 @@ export const supporting = companyQuery({
   },
 });
 
-/** Uploads nobody filed within a day are removed, so abandoned files do not pile up in storage. */
+/**
+ * Uploads nobody filed within a day are removed, so abandoned files do not pile up in storage. Only those are read
+ * (platform review P5-005: it read the first 200 uploads of all companies, filed ones included, and filed ones stay,
+ * so once there were 200 nothing abandoned was ever removed). A full batch carries on in another step.
+ */
 export const cleanup = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db.query("agreementFiles").withIndex("by_company_created").order("asc").take(200);
-    let removed = 0;
+    const rows = await ctx.db
+      .query("agreementFiles")
+      .withIndex("by_classification_created", (q) => q.eq("classification", "unclassified").lt("createdAt", Date.now() - DAY))
+      .take(200);
     for (const row of rows) {
-      if (row.classification !== "unclassified" || Date.now() - row.createdAt < DAY) continue;
       if (row.extraction.state !== "rejected") await ctx.storage.delete(row.storageId).catch(() => undefined);
       await ctx.db.delete(row._id);
-      removed += 1;
     }
-    return removed;
+    if (rows.length === 200) await ctx.scheduler.runAfter(0, internal.agreementFiles.cleanup, {});
+    return rows.length;
   },
 });
 

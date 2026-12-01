@@ -9,6 +9,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
@@ -18,7 +19,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { money } from "./lib/dispatch/pay";
 import { requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
-import { endOfLocalDate, localDateKey, settingsOf, settingsRow } from "./lib/finance/settings";
+import { localDateKey, settingsOf, settingsRow, startOfLocalDate } from "./lib/finance/settings";
 import { TEAM_PAY_METHODS, teamPayMethodValidator, type TeamPayMethod } from "./lib/finance/schema";
 import { issueStatementLink, liveStatementLink, statementLinksConfigured, statementToken, statementUrl } from "./lib/finance/statementLinks";
 import { jobCrew, liveAdjustments, owedOn, payMethodWords, payUsedFor, splitEvenly, syncJobEarnings } from "./lib/finance/teamPay";
@@ -131,7 +132,8 @@ export const overview = ownerQuery({
     const approved = byStatus.get("approved") ?? [];
     const started = byStatus.get("payment_started") ?? [];
     const lateTips = [...started, ...(byStatus.get("paid") ?? [])].reduce((s, e) => s + owedOn(e).lateTipCents, 0);
-    const monthStart = endOfLocalDate(`${localDateKey(Date.now(), tz).slice(0, 8)}01`, tz) - DAY + 1;
+    // A day is not always 24 hours: the month starts at its first local midnight (platform review P4-016).
+    const monthStart = startOfLocalDate(`${localDateKey(Date.now(), tz).slice(0, 8)}01`, tz);
     const paidThisMonth = await ctx.db
       .query("teamPayments")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "paid").gte("createdAt", monthStart - 31 * DAY))
@@ -256,10 +258,14 @@ export const cleaner = ownerQuery({
 
 // ── Keeping earnings current ─────────────────────────────────────────────────────────────────────
 
+// Platform review P4-012: both read completed jobs oldest first and stopped (300 for a company, 500 for everyone), so
+// at a busy company the newest jobs, the ones a cleaner is waiting on, got no earning for weeks.
 async function syncRecent(ctx: MutationCtx, companyId: Id<"companies">, days: number) {
+  // Newest first: the Owner sees the latest work at once; the sweep below reaches the rest.
   const jobs = await ctx.db
     .query("jobs")
     .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "completed").gte("startsAt", Date.now() - days * DAY))
+    .order("desc")
     .take(300);
   for (const job of jobs) await syncJobEarnings(ctx, job);
   return jobs.length;
@@ -277,14 +283,16 @@ export const refresh = ownerMutation({
 
 /** Every 15 minutes: completed jobs get their earnings worked out, for every company. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const jobs = await ctx.db
+  args: { cursor: v.optional(v.union(v.string(), v.null())), since: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const since = args.since ?? Date.now() - 45 * DAY;
+    const page = await ctx.db
       .query("jobs")
-      .withIndex("by_status_start", (q) => q.eq("status", "completed").gte("startsAt", Date.now() - 45 * DAY))
-      .take(500);
-    for (const job of jobs) await syncJobEarnings(ctx, job);
-    return { jobs: jobs.length };
+      .withIndex("by_status_start", (q) => q.eq("status", "completed").gte("startsAt", since))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const job of page.page) await syncJobEarnings(ctx, job);
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.teamPay.sweep, { cursor: page.continueCursor, since });
+    return { jobs: page.page.length };
   },
 });
 
@@ -479,6 +487,8 @@ export const recordPayment = ownerMutation({
     if (!TEAM_PAY_METHODS.includes(args.method)) throw userError("Choose how you paid.");
     const cleaner = await owned(ctx, args.cleanerId);
     if (!args.earningIds.length || args.earningIds.length > 50) throw userError("Choose the jobs this payment is for.");
+    // One job once: listed twice, it was recorded as a payment of twice its amount (platform review P4-017).
+    if (new Set(args.earningIds).size !== args.earningIds.length) throw userError("A job is listed twice. Choose each job once.");
     const earnings = [];
     for (const id of args.earningIds) earnings.push(await owned(ctx, id));
     await requireSame(args.bindsTo, "team_payment", await paymentFacts(earnings));
@@ -489,7 +499,7 @@ export const recordPayment = ownerMutation({
     const tz = ctx.company.timezone;
     if (args.stage === "paid") {
       if (!args.paidOn) throw userError("Choose the day it was paid.");
-      if (endOfLocalDate(args.paidOn, tz) - DAY > Date.now()) throw userError("The day paid can't be in the future.");
+      if (startOfLocalDate(args.paidOn, tz) > Date.now()) throw userError("The day paid can't be in the future.");
     }
     const reference = args.reference?.trim().slice(0, 80) || undefined;
     const note = args.note?.trim().slice(0, 500) || undefined;
@@ -531,7 +541,7 @@ export const confirmPaid = ownerMutation({
     if (payment.status === "paid") return { already: true };
     if (payment.status !== "started") throw userError("This payment was canceled.");
     if (!args.confirmedPaid) throw userError("Confirm that the cleaner was paid.");
-    if (endOfLocalDate(args.paidOn, ctx.company.timezone) - DAY > Date.now()) throw userError("The day paid can't be in the future.");
+    if (startOfLocalDate(args.paidOn, ctx.company.timezone) > Date.now()) throw userError("The day paid can't be in the future.");
     const now = Date.now();
     await ctx.db.patch(payment._id, { status: "paid", paidOn: args.paidOn, paidAt: now, updatedAt: now });
     for (const part of payment.parts) {
@@ -561,6 +571,18 @@ export const cancelPayment = ownerMutation({
       const tipsPaid = Math.max(0, (e.tipsPaidCents ?? 0) - part.tipCents);
       if (e.paymentId === payment._id && part.jobCents) await ctx.db.patch(e._id, { status: "approved", paymentId: undefined, tipsPaidCents: tipsPaid, updatedAt: now });
       else await ctx.db.patch(e._id, { tipsPaidCents: tipsPaid, updatedAt: now });
+    }
+    // While it was being paid the earning was frozen, so a tip that came in then is not in its total yet. Worked out
+    // again now, it is: a changed total goes back to the Owner to approve, and the tip is never lost (platform review
+    // P4-018: it was marked paid with the next payment without being in it).
+    const jobs = new Set<Id<"jobs">>();
+    for (const part of payment.parts) {
+      const e = await ctx.db.get(part.earningId);
+      if (e) jobs.add(e.jobId);
+    }
+    for (const jobId of jobs) {
+      const job = await ctx.db.get(jobId);
+      if (job) await syncJobEarnings(ctx, job, byMember(ctx));
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: "team_payment.canceled", actor: byMember(ctx), subject: { table: "teamPayments", id: payment._id }, data: { amountCents: payment.amountCents } });
     return { already: false };

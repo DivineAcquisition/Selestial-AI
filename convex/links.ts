@@ -134,7 +134,10 @@ export const acceptOffer = linkMutation({
       .query("actionLinks")
       .withIndex("by_company_assignment", (q) => q.eq("companyId", ctx.companyId).eq("assignmentId", assignment._id))
       .take(20);
-    const jobLink = links.find((row) => row.purpose === "job" && row.revokedAt === undefined && linkState(row, Date.now()) === "active");
+    // As on the offer page: once a job link was revoked or replaced (a lost phone, a link passed on), the old offer
+    // text never leads to the new one (platform review P4-011).
+    const replaced = links.some((row) => row.purpose === "job" && row.revokedAt !== undefined);
+    const jobLink = replaced ? undefined : links.find((row) => row.purpose === "job" && row.revokedAt === undefined && linkState(row, Date.now()) === "active");
     return { status: "accepted" as const, message: "You already accepted this job." as string | null, jobToken: jobLink ? await tokenFor(jobLink) : null };
   },
 });

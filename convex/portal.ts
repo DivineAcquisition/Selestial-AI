@@ -18,7 +18,7 @@ import { acknowledgmentHolds } from "./lib/cleaners/readiness";
 import { cleanerReadiness } from "./lib/cleaners/records";
 import { cleanerTime, commitmentsBetween, currentClashes } from "./lib/cleaners/schedule";
 import { queueCleanerMessage, channelsFor } from "./lib/cleaners/outbox";
-import { CODE_ATTEMPTS, CODE_LIFETIME, CODE_WINDOW, CODES_PER_WINDOW, codeHash, isVerified, linkAllows, maskAddress, newCode, PORTAL_ACTIONS, VERIFIED_FOR } from "./lib/cleaners/portal";
+import { CODE_ATTEMPTS, CODE_LIFETIME, CODE_WINDOW, CODES_PER_WINDOW, codeHash, isVerifiedAsOf, linkAllows, maskAddress, newCode, PORTAL_ACTIONS, VERIFIED_FOR } from "./lib/cleaners/portal";
 import { askOfficeToReview } from "./lib/cleaners/guided";
 import { sendablePhone } from "./lib/messaging/provider";
 import { setPermission } from "./lib/compliance/permissions";
@@ -198,7 +198,7 @@ export const view = portalQuery({
       crews: await crewsOf(ctx, cleaner),
       agreements,
       feedback: shared.filter((row) => row.visibility === "shared" && row.sharedAt && row.status !== "withdrawn" && row.status !== "draft").map((row) => ({ id: row._id, title: row.title, body: row.body, at: row.sharedAt!, response: row.response?.text ?? null, actions: row.actions.map((item) => item.text) })),
-      verified: isVerified(ctx.link, now),
+      verified: isVerifiedAsOf(ctx.link, now),
       codeTo: contact[0] ? maskAddress(contact[0], contact[0] === "sms" ? cleaner.phone! : cleaner.email!) : null,
     };
   },
@@ -505,10 +505,12 @@ export const verifyCode = portalMutation({
     if (!latest || latest.usedAt !== undefined || latest.expiresAt <= now) throw userError("That code has expired. Ask for a new one.");
     if (latest.attempts >= CODE_ATTEMPTS) throw userError("Too many tries. Ask for a new code.", "limit");
     await ctx.db.patch(latest._id, { attempts: latest.attempts + 1 });
-    if ((await codeHash(ctx.link._id, args.code.trim())) !== latest.codeHash) throw userError("That code is not right. Check the latest message and try again.");
+    // A wrong guess is answered, not thrown: a thrown error would undo the count above, and the five-try limit with it
+    // (platform review P4-009).
+    if ((await codeHash(ctx.link._id, args.code.trim())) !== latest.codeHash) return { ok: false as const, message: latest.attempts + 1 >= CODE_ATTEMPTS ? "That code is not right, and that was the last try. Ask for a new code." : "That code is not right. Check the latest message and try again." };
     await ctx.db.patch(latest._id, { usedAt: now });
     await ctx.db.patch(ctx.link._id, { verifiedUntil: now + VERIFIED_FOR });
-    return null;
+    return { ok: true as const };
   },
 });
 
@@ -517,7 +519,7 @@ export const earnings = portalQuery({
   args: { asOf: v.number() },
   handler: async (ctx, args) => {
     if (ctx.linkState !== "active" || !ctx.cleaner) return null;
-    if (!isVerified(ctx.link, args.asOf)) return { locked: true as const };
+    if (!isVerifiedAsOf(ctx.link, args.asOf)) return { locked: true as const };
     const cleaner = ctx.cleaner;
     const sub = cleaner.subcontractorId ? await ctx.db.get(cleaner.subcontractorId) : null;
     const accepted = await ctx.db

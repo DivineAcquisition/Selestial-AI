@@ -195,6 +195,9 @@ export const claim = internalMutation({
       let problem: string | null = null;
       if (!application || !applicant || !company) problem = "The application no longer exists.";
       else problem = await sendProblem(ctx, application, applicant, message.purpose as ApplicantPurpose, recruiterSettings(company));
+      // A reminder names one interview time. If that time was cancelled or moved while it waited (quiet hours, sending
+      // hours), it does not go (platform review P2-035).
+      if (!problem && message.purpose === "interview_reminder") problem = await interviewChanged(ctx, message.dedupeKey);
       if (!problem && message.applicantLinkId && (!link || !token || applicantLinkState(link, Date.now()) !== "active")) problem = "The link was closed before the message went out.";
       const origin = linkOrigin();
       if (!problem && link && token && !origin) problem = NO_LINK_ADDRESS;
@@ -834,3 +837,13 @@ export const sweepStuck = internalMutation({
     return stuck.length;
   },
 });
+
+/** Why an interview reminder planned under `dedupeKey` ("interview-reminder:<id>:<startsAt>") may no longer go. */
+async function interviewChanged(ctx: MutationCtx, dedupeKey: string | undefined): Promise<string | null> {
+  const match = /^interview-reminder:([^:]+):(\d+)/.exec(dedupeKey ?? "");
+  if (!match) return null;
+  const interviewId = ctx.db.normalizeId("interviews", match[1]);
+  const interview = interviewId ? await ctx.db.get(interviewId) : null;
+  if (!interview || interview.status !== "confirmed" || interview.startsAt !== Number(match[2])) return "The interview time was cancelled or changed after this reminder was planned.";
+  return null;
+}

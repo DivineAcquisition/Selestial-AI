@@ -9,6 +9,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { owned } from "./lib/access";
@@ -207,16 +208,23 @@ export const takeOver = companyMutation({
   },
 });
 
-/** Opens a reminder task for each deal whose next action is due. Never messages the customer. */
+/**
+ * Opens a reminder task for each deal whose next action is due. Never messages the customer.
+ *
+ * Platform review P5-004: the Sales agent's own deals sit in the same list and are skipped here without leaving it,
+ * so the list is read a page at a time to the end (later pages as their own steps), not just its first 100. And
+ * only a set due time counts: a deal whose reminder already went has none, and was reminded again on every sweep.
+ */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
-    const due = await ctx.db
+  args: { cursor: v.optional(v.union(v.string(), v.null())), now: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+    const page = await ctx.db
       .query("salesOpportunities")
-      .withIndex("by_followup_due", (q) => q.eq("followUps", "on").lte("nextActionAt", now))
-      .take(100);
-    for (const row of due) {
+      .withIndex("by_followup_due", (q) => q.eq("followUps", "on").gte("nextActionAt", 0).lte("nextActionAt", now))
+      .paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.pipeline.sweep, { cursor: page.continueCursor, now });
+    for (const row of page.page) {
       // A deal the Sales agent works keeps its own task and its own customer reminders (convex/lib/sales/agent.ts).
       if (row.intake && row.nextBy !== "owner") continue;
       if (row.stage === "won" || row.stage === "lost") {

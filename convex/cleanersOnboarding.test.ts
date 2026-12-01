@@ -276,7 +276,8 @@ describe("the cleaner portal", () => {
         const stored = await s.t.run((ctx) => ctx.db.query("messages").collect());
         expect(stored.find((row) => row.purpose === "verification_code")!.body).toContain("{code}");
         expect(JSON.stringify(stored)).not.toContain(code);
-        expect(await refusal(s.t.mutation(api.portal.verifyCode, { token, code: code === "000000" ? "111111" : "000000" }))).toContain("not right");
+        // A wrong code is answered, not thrown, so the try is counted (platform review P4-009).
+        expect(await s.t.mutation(api.portal.verifyCode, { token, code: code === "000000" ? "111111" : "000000" })).toMatchObject({ ok: false, message: expect.stringContaining("not right") });
         await s.t.mutation(api.portal.verifyCode, { token, code });
         expect(await s.t.query(api.portal.earnings, { token, asOf: Date.now() })).toMatchObject({ locked: false, arrangement: "45% of each job's price" });
         // A code works once.

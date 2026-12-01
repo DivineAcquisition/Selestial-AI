@@ -7,6 +7,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { assertChange } from "../statuses";
+import { revokePortalLink } from "../cleaners/portal";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { revokeApplicationLinks } from "./links";
 import { ACTIVE_STAGES, STAGE_CHANGES, type ClosureReason, type Stage } from "./schema";
@@ -128,7 +129,36 @@ export async function closeApplication(ctx: MutationCtx, application: Doc<"appli
 export async function withdrawApplication(ctx: MutationCtx, application: Doc<"applications">, actor: Actor, how: string): Promise<void> {
   if (!isActive(application)) return;
   await endWork(ctx, application, `The applicant withdrew (${how}).`, actor);
+  await endOnboarding(ctx, application, actor);
   await setStage(ctx, application, "withdrawn", actor, { nextAction: undefined, questionSince: undefined, retainUntil: await retainUntil(ctx, application.companyId) });
+}
+
+/**
+ * A new hire who withdrew after accepting: their onboarding stops (its hand-off is cancelled and its portal link
+ * closed, so onboarding reminders stop), and a person decides about the worker record, since ending an engagement is
+ * a personnel decision (platform review P2-039: onboarding reminders kept going to someone who took another job).
+ */
+async function endOnboarding(ctx: MutationCtx, application: Doc<"applications">, actor: Actor): Promise<void> {
+  const handoff = await ctx.db
+    .query("onboardingHandoffs")
+    .withIndex("by_company_application", (q) => q.eq("companyId", application.companyId).eq("applicationId", application._id))
+    .first();
+  if (!handoff || handoff.status !== "open") return;
+  await ctx.db.patch(handoff._id, { status: "cancelled" });
+  const link = handoff.portalLinkId ? await ctx.db.get(handoff.portalLinkId) : null;
+  if (link) await revokePortalLink(ctx, link, "The new hire withdrew.", actor);
+  const cleaner = await ctx.db.get(handoff.cleanerId);
+  await openTask(ctx, {
+    companyId: application.companyId,
+    agent: "recruiter",
+    title: `${cleaner?.name ?? "A new hire"} withdrew after accepting`,
+    nextAction: "Their onboarding has stopped. End their worker record in Cleaners › Personnel, or keep it if they may come back.",
+    dueAt: Date.now() + 2 * DAY,
+    completionCondition: "A person decided what happens to the worker record.",
+    about: { table: "cleaners", id: handoff.cleanerId },
+    key: `recruiter.hire_withdrew:${handoff._id}`,
+    actor,
+  });
 }
 
 export async function activeApplicationsOf(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, applicantId: Id<"applicants">): Promise<Doc<"applications">[]> {

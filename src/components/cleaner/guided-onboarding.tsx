@@ -15,6 +15,7 @@
  */
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { ConvexError } from "convex/values";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -538,7 +539,7 @@ function ContactStep({ step, view, token }: { step: Step; view: GuidedView; toke
                 <Field label={`Code sent to ${sentTo}`} hint="It works for 10 minutes. You have 5 tries.">
                   {(id) => <input id={id} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="••••••" className={cn(inputClass, "text-center text-2xl tracking-[0.5em]")} data-testid="code" />}
                 </Field>
-                <Button testId="verify" busy={busy === "verify"} disabled={code.length !== 6} onClick={() => void act("verify", async () => { const result = await verify({ token: token!, code, email: email || undefined }); setSaved(result.emailPending ? "Phone verified. The office will check your new email." : "Phone verified. Thank you."); setSentTo(null); setCode(""); })}>
+                <Button testId="verify" busy={busy === "verify"} disabled={code.length !== 6} onClick={() => void act("verify", async () => { const result = await verify({ token: token!, code, email: email || undefined }); if (!result.ok) throw new ConvexError({ message: result.message }); setSaved(result.emailPending ? "Phone verified. The office will check your new email." : "Phone verified. Thank you."); setSentTo(null); setCode(""); })}>
                   Verify phone
                 </Button>
                 <div className="flex flex-wrap justify-between gap-2 text-sm">
@@ -792,7 +793,7 @@ function PaymentStep({ step, view, token }: { step: Step; view: GuidedView; toke
         {sentTo ? (
           <>
             <Field label={`Code sent to ${sentTo}`}>{(id) => <input id={id} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" className={cn(inputClass, "text-center text-2xl tracking-[0.5em]")} />}</Field>
-            <Button busy={busy === "unlock"} disabled={code.length !== 6} onClick={() => void act("unlock", () => verifyCode({ token: token!, code }))}>
+            <Button busy={busy === "unlock"} disabled={code.length !== 6} onClick={() => void act("unlock", async () => { const result = await verifyCode({ token: token!, code }); if (!result.ok) throw new ConvexError({ message: result.message }); })}>
               Open pay setup
             </Button>
           </>

@@ -378,13 +378,18 @@ async function cancellation(ctx: Ctx, w: W) {
   const plans = await plansInScope(ctx, w.customer, request.authority);
   const kind = request.ask.cancel;
   if (!kind) {
-    const next = request.jobId ? visits.find((v) => v._id === request.jobId) : pickVisit(visits, request.ask.target, tz).kind === "one" ? (pickVisit(visits, request.ask.target, tz) as { job: Doc<"jobs"> }).job : visits[0];
+    const picked = request.jobId ? null : pickVisit(visits, request.ask.target, tz);
+    const named = request.jobId ? visits.find((v) => v._id === request.jobId) : picked?.kind === "one" ? picked.job : undefined;
+    const next = named ?? visits[0];
     const options: Pending["options"] = [
       ...(next ? [{ key: "1", label: `Just the visit on ${visitLabel(next, null, tz, false)}`, cancel: "skip_visit" as const, jobId: next._id }] : []),
       ...(plans.length ? [{ key: String(next ? 2 : 1), label: "Pause the service for a while", cancel: "pause_plan" as const }, { key: String(next ? 3 : 2), label: "End the service", cancel: "end_plan" as const }] : []),
     ];
     if (options.length <= 1) {
       if (!next) return handOff(ctx, w, "owner", `${request.authority.name} asked to cancel, and no upcoming visit or plan is on record for them.`, compose(w.voice, "I don't see anything booked to cancel. I've asked the team to check."), false);
+      // Several visits and none named: the client is asked which, and nothing is cancelled yet (platform review
+      // P2-027: the earliest was cancelled straight away).
+      if (!named && picked?.kind === "several") return moveRequest(ctx, request, { ask: { ...request.ask, cancel: "skip_visit" }, material: true }).then((r) => advance(ctx, company, r._id));
       return moveRequest(ctx, request, { ask: { ...request.ask, cancel: "skip_visit" }, jobId: next._id, material: true }).then((r) => advance(ctx, company, r._id));
     }
     return ask(ctx, w, "which_change", "What would you like to cancel?", options, compose(w.voice, `Happy to help. Do you mean ${numbered(options)}? Reply with the number.`));
@@ -501,13 +506,25 @@ async function complaint(ctx: Ctx, w: W) {
 async function billing(ctx: Ctx, w: W) {
   const { request, company } = w;
   if (!mayDo(request.authority, "billing")) return notAllowed(ctx, w, "billing");
-  const invoices = (
+  const all = (
     await ctx.db
       .query("invoices")
       .withIndex("by_company_customer", (q) => q.eq("companyId", company._id).eq("customerId", request.customerId))
       .order("desc")
       .take(30)
   ).filter((i) => i.status !== "draft" && i.status !== "void");
+  // A contact limited to some properties sees only those properties' invoices; one whose property can't be told is
+  // left out (platform review P2-033: another property's invoice and pay link could be sent to them).
+  const limitedTo = request.authority.propertyIds;
+  const invoices: typeof all = [];
+  for (const invoice of all) {
+    if (limitedTo.length === 0) {
+      invoices.push(invoice);
+      continue;
+    }
+    const propertyId = invoice.propertyId ?? (invoice.jobId ? (await ctx.db.get(invoice.jobId))?.propertyId : undefined);
+    if (propertyId && limitedTo.includes(propertyId)) invoices.push(invoice);
+  }
   const open = invoices.filter((i) => i.status === "open" && i.totals.balanceCents > 0);
   if (REFUND.test(w.text)) return handOff(ctx, w, "owner", `${request.authority.name} asked about a refund, credit or discount. Only the Owner decides that, in Finance.`, compose(w.voice, "I've passed that to the office: refunds and credits are decided by the owner. They'll get back to you."), true);
   if (PAID_CLAIM.test(w.text)) {

@@ -145,7 +145,8 @@ describe("the guided cleaner onboarding", () => {
       expect(await s.t.mutation(api.cleanerOnboarding.sendPhoneCode, { token, phone: "(512) 555-0177" })).toEqual({ sentTo: "•••0177" });
       await settle(s.t);
       const code = lastCode("+15125550177");
-      expect(await refusal(s.t.mutation(api.cleanerOnboarding.verifyPhone, { token, code: code === "000000" ? "111111" : "000000" }))).toContain("not right");
+      // A wrong code is answered, not thrown, so the try is counted (platform review P4-009).
+      expect(await s.t.mutation(api.cleanerOnboarding.verifyPhone, { token, code: code === "000000" ? "111111" : "000000" })).toMatchObject({ ok: false, message: expect.stringContaining("not right") });
       await s.t.mutation(api.cleanerOnboarding.verifyPhone, { token, code });
       expect(await refusal(s.t.mutation(api.cleanerOnboarding.verifyPhone, { token, code }))).toContain("expired");
       const rosa = (await s.t.run((ctx) => ctx.db.get(s.cleanerId)))!;

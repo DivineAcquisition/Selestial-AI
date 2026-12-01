@@ -501,7 +501,7 @@ function Pay({ view, token }: { view: View; token: string }) {
           <>
             <input value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" aria-label="Code" className="h-12 rounded-lg border border-border bg-background px-3 text-center text-xl tracking-[0.4em]" />
             <Problem message={problem} />
-            <Action busy={busy} disabled={code.length !== 6} onPress={() => { setBusy(true); setProblem(null); verify({ token, code }).catch((error) => setProblem(problemWords(error))).finally(() => setBusy(false)); }}>
+            <Action busy={busy} disabled={code.length !== 6} onPress={() => { setBusy(true); setProblem(null); verify({ token, code }).then((result) => { if (!result.ok) setProblem(result.message); }).catch((error) => setProblem(problemWords(error))).finally(() => setBusy(false)); }}>
               Open my pay
             </Action>
           </>

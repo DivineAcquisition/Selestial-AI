@@ -9,6 +9,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
@@ -318,14 +319,19 @@ export const approveAll = ownerMutation({
  * Every hour: prepare the reminder each open invoice is due for, and set aside drafts that no longer
  * apply. Prepares only; nothing here sends. Companies that switched reminders off get nothing prepared.
  */
+// Platform review P5-006: both lists below hold rows that are skipped and stay (a company with reminders off, a
+// step already prepared, a draft still waiting for the Owner). Reading only the first 500 of each across all companies
+// meant invoices and drafts past them were never looked at, so each is read to the end in steps.
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
-    const due = await ctx.db
+  args: { cursor: v.optional(v.union(v.string(), v.null())), now: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+    const page = await ctx.db
       .query("invoices")
       .withIndex("by_status_due", (q) => q.eq("status", "open").gte("dueAt", now - (LAST_STEP_AFTER_DAYS + 30) * DAY).lte("dueAt", now + 3 * DAY))
-      .take(500);
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.financeMessages.sweep, { cursor: page.continueCursor, now });
+    const due = page.page;
     const settingsCache = new Map<string, boolean>();
     let prepared = 0;
     for (const invoice of due) {
@@ -344,21 +350,36 @@ export const sweep = internalMutation({
       const result = await prepareDraft(ctx, { invoice, stage, preparedBy: { kind: "selestial" }, actor: { kind: "system" } });
       if (result.created) prepared += 1;
     }
-    const waiting = await ctx.db
-      .query("financeMessages")
-      .withIndex("by_status_updated", (q) => q.eq("status", "draft"))
-      .take(500);
-    let setAside = 0;
-    for (const draft of waiting) {
-      const reason = noLongerNeeded(draft, await ctx.db.get(draft.invoiceId));
-      if (reason) {
-        await ctx.db.patch(draft._id, { status: "stale", closedReason: reason, updatedAt: now });
-        setAside += 1;
-      }
-    }
+    // Drafts waiting for the Owner are checked once per sweep, from its first step.
+    const setAside = args.cursor ? 0 : await setAsideDrafts(ctx, now, null);
     return { prepared, setAside };
   },
 });
+
+/** The rest of the drafts waiting for the Owner, after the one last changed at `after`. */
+export const sweepDrafts = internalMutation({
+  args: { after: v.number(), now: v.number() },
+  handler: async (ctx, args) => ({ setAside: await setAsideDrafts(ctx, args.now, args.after) }),
+});
+
+/** Sets aside drafts the invoice no longer needs (paid, voided, a later step sent). */
+async function setAsideDrafts(ctx: MutationCtx, now: number, after: number | null): Promise<number> {
+  const BATCH = 500;
+  const waiting = await ctx.db
+    .query("financeMessages")
+    .withIndex("by_status_updated", (q) => (after === null ? q.eq("status", "draft") : q.eq("status", "draft").gt("updatedAt", after)))
+    .take(BATCH);
+  let setAside = 0;
+  for (const draft of waiting) {
+    const reason = noLongerNeeded(draft, await ctx.db.get(draft.invoiceId));
+    if (reason) {
+      await ctx.db.patch(draft._id, { status: "stale", closedReason: reason, updatedAt: now });
+      setAside += 1;
+    }
+  }
+  if (waiting.length === BATCH) await ctx.scheduler.runAfter(0, internal.financeMessages.sweepDrafts, { after: waiting[waiting.length - 1].updatedAt, now });
+  return setAside;
+}
 
 /** Turns Selestial's reminder drafting on or off, and where customers' email replies go. */
 export const saveReminders = ownerMutation({
