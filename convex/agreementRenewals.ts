@@ -3,6 +3,9 @@
  * renews, extends, reprices or ends anything. A renewal or price change is a new draft that goes through
  * review, approval and signing like any other, started by a person.
  */
+import { v } from "convex/values";
+
+import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { localParts } from "./lib/availability";
 import { recordEvent } from "./lib/events";
@@ -11,21 +14,30 @@ import { openTask } from "./lib/taskState";
 
 const DAY = 24 * 60 * 60 * 1000;
 const LEAD_DAYS = 30;
+/** How far back a missed date is still reminded (a date entered late, or days the sweep didn't run). */
+const LOOKBACK_DAYS = 60;
+const COMPANIES_PER_STEP = 10;
 
+/**
+ * Once a day, for every company. Companies are read a page at a time so all are reached (platform review
+ * P5-003: it used to stop at the first 500). Only dates from LOOKBACK_DAYS ago to LEAD_DAYS ahead are read: an
+ * ended, replaced or archived agreement keeps its old date, and reading from the beginning of time let a
+ * company's first 200 of those hide every later renewal from its reminder.
+ */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
     let opened = 0;
-    const companies = await ctx.db.query("companies").take(500);
-    for (const company of companies) {
+    const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: COMPANIES_PER_STEP });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.agreementRenewals.sweep, { cursor: page.continueCursor });
+    for (const company of page.page) {
       if (company.suspendedAt) continue;
       const today = localParts(Date.now(), company.timezone).day;
       const horizon = addDays(today, LEAD_DAYS);
-      const rows = await ctx.db
+      const rows = ctx.db
         .query("agreements")
-        .withIndex("by_company_renewal", (q) => q.eq("companyId", company._id).gte("lifecycle.renewalOn", "0").lte("lifecycle.renewalOn", horizon))
-        .take(200);
-      for (const agreement of rows) {
+        .withIndex("by_company_renewal", (q) => q.eq("companyId", company._id).gte("lifecycle.renewalOn", addDays(today, -LOOKBACK_DAYS)).lte("lifecycle.renewalOn", horizon));
+      for await (const agreement of rows) {
         const l = agreement.lifecycle;
         if (agreement.archivedAt || l.terminatedOn || l.supersededBy || !l.renewalOn) continue;
         if (agreement.workflow !== "signed" && agreement.provenance === "unsigned") continue;

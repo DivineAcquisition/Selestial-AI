@@ -27,7 +27,7 @@ import { emailProvider } from "./lib/messaging/email";
 import { senderGaps } from "./lib/messaging/policy";
 import { actionDef } from "./lib/permissionCatalog";
 import { ACTION_WORDS, actionsOf, careChannel, correctionCost, prepareAction, setCorrectionPay as setCorrectionPayOn, stampFor, submitAction, whenWords } from "./lib/retention/actions";
-import { addEntry, areasIn, cleanAreas, closeCase, DAY, entriesOf, HOUR, KIND_WORDS, moveCase, openCase as openCaseRecord, OUTCOME_WORDS, propertyName, SEGMENT_WORDS, STATUS_WORDS, VERIFIED_OUTCOMES } from "./lib/retention/cases";
+import { addEntry, areasIn, caseByKey, cleanAreas, closeCase, DAY, entriesOf, HOUR, KIND_WORDS, moveCase, openCase as openCaseRecord, OUTCOME_WORDS, propertyName, SEGMENT_WORDS, STATUS_WORDS, VERIFIED_OUTCOMES } from "./lib/retention/cases";
 import { requestPlanChange } from "./lib/retention/continuity";
 import { DIAGNOSIS_WORDS, retentionModel } from "./lib/retention/diagnose";
 import { gatherEvidence } from "./lib/retention/evidence";
@@ -475,6 +475,12 @@ export const requestFeedback = managerMutation({
     const property = await ctx.db.get(job.propertyId);
     const channel = await careChannel(ctx, customer);
     if (!channel) throw userError("There is no phone or email on file for this customer.");
+    // The customer is never asked twice about one visit: the automatic request for it may already be out
+    // (platform review P2-017).
+    const automatic = await caseByKey(ctx, ctx.companyId, `follow:${customer._id}`);
+    if (automatic && automatic.jobId === job._id && automatic.status !== "closed" && (await actionsOf(ctx, automatic)).some((a) => a.kind === "request_feedback" && a.status !== "declined" && a.status !== "cancelled" && a.status !== "failed")) {
+      return { caseId: automatic._id, status: "already" as const };
+    }
     const opened = await openCaseRecord(ctx, { companyId: ctx.companyId, kind: "follow_through", key: `feedback:${job._id}`, status: "action_underway", customer, property, jobId: job._id, title: `${customer.name}: feedback on ${localParts(job.startsAt, ctx.company.timezone).day}`, happened: `A person asked for feedback on the ${job.serviceSnapshot?.name ?? job.serviceType} on ${localParts(job.startsAt, ctx.company.timezone).day}.`, doing: "Asking how the service went.", origin: "staff", dueAt: Date.now() + retentionSettings(ctx.company).linkDays * DAY, actor: byMember(ctx) });
     if (!opened.created) return { caseId: opened.row._id, status: "already" as const };
     const action = await prepareAction(ctx, opened.row, { kind: "request_feedback", key: "feedback-1", summary: `Ask ${customer.name} how the service went`, reason: "A person asked for feedback on this visit.", permission: "retention.request_feedback", message: { channel, subject: channel === "email" ? "How did we do?" : undefined, body: `Hi ${customer.name.split(/\s+/)[0]}, how did your recent service go? It takes a minute, and if anything was not right you can tell us there: {link} - ${ctx.company.name}`, linkPurpose: "feedback" }, actor: byMember(ctx) });

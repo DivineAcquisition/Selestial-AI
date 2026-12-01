@@ -11,7 +11,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, type MemberAccess } from "./lib/builders";
-import { answerOffer, endAssignment } from "./lib/dispatch/assignmentState";
+import { answerOffer, endAssignment, tellCleanerEnded } from "./lib/dispatch/assignmentState";
 import { expireOffer } from "./lib/dispatch/delivery";
 import { offerProblem, personRules, placeOffer } from "./lib/dispatch/offers";
 import { coverJob, holdForPerson } from "./lib/dispatch/workflow";
@@ -82,6 +82,7 @@ export const release = companyMutation({
   handler: async (ctx, args) => {
     const assignment = await owned(ctx, args.assignmentId);
     await end(ctx, assignment, "cancelled", byMember(ctx), { endReason: text(args.reason, "The reason", 500), endCause: "released" });
+    await tellCleanerEnded(ctx, assignment, byMember(ctx));
     if (args.keepWithMe) {
       const job = await ctx.db.get(assignment.jobId);
       if (job && job.status === "scheduled") {

@@ -103,7 +103,16 @@ export const run = internalMutation({
       }
       case "statement_submitted": {
         const row = run.caseId ? await ctx.db.get(run.caseId) : null;
-        if (!row || row.stage === "closed") return finishRun(ctx, run, { status: "skipped", result: "The case is closed." });
+        if (!row) return finishRun(ctx, run, { status: "skipped", result: "The case no longer exists." });
+        if (row.stage === "closed") {
+          // The link of an answered request stays open after the case closes, so an account can still arrive. It
+          // is put in front of a person, never dropped (platform review P2-019).
+          const key = `quality.after_close:${row._id}`;
+          if (!(await liveTaskByKey(ctx, row.companyId, key))) {
+            await openTask(ctx, { companyId: row.companyId, agent: "quality", title: `New account after closing: ${row.title}`.slice(0, 200), nextAction: "Open the case and read what was added after it closed. Reopen it as a new concern if it changes anything.", dueAt: Date.now() + DAY, completionCondition: "A person read the late account and decided whether it changes anything.", key, about: row.jobId ? { table: "jobs", id: row.jobId } : undefined, actor: SYSTEM });
+          }
+          return finishRun(ctx, run, { status: "done", result: "The case was already closed, so a person was asked to read the late account.", caseId: row._id });
+        }
         await moveCase(ctx, row, { stage: "needs_decision", needs: "A new account or answer arrived. Read it against the findings: an account is evidence, not a finding.", doing: "Waiting for a person to read the new account." }, SYSTEM);
         return finishRun(ctx, run, { status: "done", result: "The case is waiting for a person to read the new account.", caseId: row._id });
       }
@@ -139,18 +148,25 @@ export const run = internalMutation({
   },
 });
 
-/** Every ten minutes: each company's upkeep once per window; retries with backoff; leases that ran out; blocked work that can go now. */
+/**
+ * Every ten minutes: each company's upkeep once per window; retries with backoff; leases that ran out; blocked work
+ * that can go now. Companies are read a page at a time, later pages as their own steps with the same window, so
+ * every company is reached (platform review P5-003: it used to stop at the first 500). The rest runs once per
+ * sweep, on its first page.
+ */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { cursor: v.optional(v.union(v.string(), v.null())), window: v.optional(v.number()) },
+  handler: async (ctx, args) => {
     const now = Date.now();
-    const window = Math.floor(now / (10 * MINUTE));
+    const window = args.window ?? Math.floor(now / (10 * MINUTE));
     let queued = 0;
-    const companies = await ctx.db.query("companies").take(500);
-    for (const company of companies) {
+    const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const company of page.page) {
       if (company.suspendedAt || company.closingAt || company.deletedAt) continue;
       if ((await enqueueQualityRun(ctx, { companyId: company._id, kind: "upkeep", key: `upkeep:${window}` })).created) queued += 1;
     }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.qualityWork.sweep, { cursor: page.continueCursor, window });
+    if (args.cursor) return { queued, retried: 0, failed: 0, resumed: 0 };
     let retried = 0;
     let failed = 0;
     let resumed = 0;

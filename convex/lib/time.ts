@@ -18,6 +18,19 @@ export function addLocalDays(dayStart: number, days: number, timezone: string): 
   return startOfLocalDay(dayStart + days * DAY + DAY / 2, timezone);
 }
 
+/**
+ * The instant in the local day that starts at `dayStart` when the company's clock reads `minute` (minutes after
+ * midnight; 1440 is the end of the day). Adding minutes to midnight is an hour off on a day the clocks change.
+ */
+export function atLocalMinute(dayStart: number, minute: number, timezone: string): number {
+  if (minute >= 1440) return addLocalDays(dayStart, 1, timezone) + (minute - 1440) * MINUTE;
+  const guess = dayStart + minute * MINUTE;
+  let off = localParts(guess, timezone).minute - minute;
+  if (off > 720) off -= 1440;
+  if (off < -720) off += 1440;
+  return guess - off * MINUTE;
+}
+
 export function clock(at: number, timezone: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: timezone, hour: "numeric", minute: "2-digit" }).format(new Date(at));
 }

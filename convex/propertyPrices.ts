@@ -9,8 +9,9 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, type QueryCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -203,56 +204,86 @@ export const end = ownerMutation({
   },
 });
 
+const PRICE_COMPANIES_PER_STEP = 25;
+const PRICES_PER_STEP = 200;
+
 /**
  * Once a day: a property price whose review or end date is two weeks away (or nearer) opens one task for
  * a person to decide; it never changes or extends the price. A price whose end date passed is marked
  * ended. Visits already stop using it after its end date, whether or not this has run.
+ *
+ * Companies a page at a time, and a company's prices in steps of their own, so every company and every price is
+ * reached however many there are (platform review P5-003: it used to stop at the first 500 companies, and a
+ * company's first 500 active prices, most with no date at all, hid every later one from its reminder).
  */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    let reminded = 0;
-    let ended = 0;
-    const companies = await ctx.db.query("companies").take(500);
-    for (const company of companies) {
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const total = { reminded: 0, ended: 0 };
+    const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: PRICE_COMPANIES_PER_STEP });
+    for (const company of page.page) {
       if (company.suspendedAt) continue;
-      const today = dayOf(Date.now(), company.timezone);
-      const rows = await ctx.db
-        .query("propertyPrices")
-        .withIndex("by_company_state", (q) => q.eq("companyId", company._id).eq("state", "active"))
-        .take(500);
-      for (const row of rows) {
-        if (!row.until) continue;
-        if (row.until.kind === "end" && row.until.date < today) {
-          await endPropertyPrice(ctx, row, `Its end date, ${dayWords(row.until.date)}, passed.`, { kind: "system" });
-          ended += 1;
-          continue;
-        }
-        if (!reminderDue(row, today)) continue;
-        const property = await ctx.db.get(row.propertyId);
-        const service = await ctx.db.get(row.serviceId);
-        if (!property || !service) continue;
-        const name = propertyName(property);
-        const date = dayWords(row.until.date);
-        const ends = row.until.kind === "end";
-        await openTask(ctx, {
-          companyId: company._id,
-          agent: "retention",
-          title: `${ends ? "Own price ends" : "Review the own price"} for ${name} (${service.name})`.slice(0, 200),
-          nextAction: ends
-            ? `It ends after ${date}; from then on visits pay the service's price. To keep a price of its own, propose one in Services & Pricing › ${service.name} › Property prices. Selestial will not extend it for you.`
-            : `Its review date is ${date} (now ${formatCents(row.baseCents)} base). Keep it, propose a new price, or end it, in Services & Pricing › ${service.name} › Property prices. Selestial will not change it for you.`,
-          dueAt: Math.max(Date.now() + 24 * 60 * 60 * 1000, new Date(`${row.until.date}T12:00:00Z`).getTime()),
-          completionCondition: "A person has decided, and any new price was proposed and approved in Changes.",
-          about: { table: "properties", id: property._id },
-          key: `property-price:${row._id}:${row.until.kind}:${row.until.date}`,
-          actor: { kind: "system" },
-        });
-        await ctx.db.patch(row._id, { remindedFor: `${row.until.kind}:${row.until.date}`, updatedAt: Date.now() });
-        await recordEvent(ctx, { companyId: company._id, type: "service.property_price_reminder", actor: { kind: "system" }, subject: { table: "propertyPrices", id: row._id }, data: { kind: row.until.kind, date: row.until.date } });
-        reminded += 1;
-      }
+      const done = await sweepCompanyPrices(ctx, company, null);
+      total.reminded += done.reminded;
+      total.ended += done.ended;
     }
-    return { reminded, ended };
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.propertyPrices.sweep, { cursor: page.continueCursor });
+    return total;
   },
 });
+
+/** The rest of one company's active prices, after the one created at `after`. */
+export const sweepCompany = internalMutation({
+  args: { companyId: v.id("companies"), after: v.number() },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    if (!company || company.suspendedAt) return { reminded: 0, ended: 0 };
+    return sweepCompanyPrices(ctx, company, args.after);
+  },
+});
+
+async function sweepCompanyPrices(ctx: MutationCtx, company: Doc<"companies">, after: number | null): Promise<{ reminded: number; ended: number }> {
+  let reminded = 0;
+  let ended = 0;
+  const today = dayOf(Date.now(), company.timezone);
+  const rows = await ctx.db
+    .query("propertyPrices")
+    .withIndex("by_company_state", (q) => {
+      const active = q.eq("companyId", company._id).eq("state", "active");
+      return after === null ? active : active.gt("_creationTime", after);
+    })
+    .take(PRICES_PER_STEP);
+  for (const row of rows) {
+    if (!row.until) continue;
+    if (row.until.kind === "end" && row.until.date < today) {
+      await endPropertyPrice(ctx, row, `Its end date, ${dayWords(row.until.date)}, passed.`, { kind: "system" });
+      ended += 1;
+      continue;
+    }
+    if (!reminderDue(row, today)) continue;
+    const property = await ctx.db.get(row.propertyId);
+    const service = await ctx.db.get(row.serviceId);
+    if (!property || !service) continue;
+    const name = propertyName(property);
+    const date = dayWords(row.until.date);
+    const ends = row.until.kind === "end";
+    await openTask(ctx, {
+      companyId: company._id,
+      agent: "retention",
+      title: `${ends ? "Own price ends" : "Review the own price"} for ${name} (${service.name})`.slice(0, 200),
+      nextAction: ends
+        ? `It ends after ${date}; from then on visits pay the service's price. To keep a price of its own, propose one in Services & Pricing › ${service.name} › Property prices. Selestial will not extend it for you.`
+        : `Its review date is ${date} (now ${formatCents(row.baseCents)} base). Keep it, propose a new price, or end it, in Services & Pricing › ${service.name} › Property prices. Selestial will not change it for you.`,
+      dueAt: Math.max(Date.now() + 24 * 60 * 60 * 1000, new Date(`${row.until.date}T12:00:00Z`).getTime()),
+      completionCondition: "A person has decided, and any new price was proposed and approved in Changes.",
+      about: { table: "properties", id: property._id },
+      key: `property-price:${row._id}:${row.until.kind}:${row.until.date}`,
+      actor: { kind: "system" },
+    });
+    await ctx.db.patch(row._id, { remindedFor: `${row.until.kind}:${row.until.date}`, updatedAt: Date.now() });
+    await recordEvent(ctx, { companyId: company._id, type: "service.property_price_reminder", actor: { kind: "system" }, subject: { table: "propertyPrices", id: row._id }, data: { kind: row.until.kind, date: row.until.date } });
+    reminded += 1;
+  }
+  if (rows.length === PRICES_PER_STEP) await ctx.scheduler.runAfter(0, internal.propertyPrices.sweepCompany, { companyId: company._id, after: rows[rows.length - 1]._creationTime });
+  return { reminded, ended };
+}

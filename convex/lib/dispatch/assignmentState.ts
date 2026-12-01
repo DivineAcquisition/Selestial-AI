@@ -15,7 +15,7 @@ import { requiredCrew, staffing } from "./crew";
 import { heldSpans, jobAssignments, standingProblem } from "./facts";
 import { issueLink, revokeAssignmentLinks } from "./links";
 import { dispatchPolicy } from "./policy";
-import { confirmedSms, withdrawnSms } from "./sms";
+import { confirmedSms, endedSms, withdrawnSms } from "./sms";
 import { coverJob } from "./workflow";
 
 const HOUR = 60 * 60 * 1000;
@@ -43,6 +43,36 @@ export async function endAssignment(
   });
   // The offer is answered either way, so its link is done. Anything but an acceptance closes the job link too.
   await revokeAssignmentLinks(ctx, assignment, to === "accepted" ? "The offer was answered." : extra.endReason ?? `The assignment is ${to}.`, actor, to === "accepted" ? "offer" : undefined);
+}
+
+/**
+ * Tells a cleaner, once, that their place on a visit or their open offer for it ended because of something on the
+ * office's side (a cancellation, a person taking them off). Without it a confirmed cleaner's link closes silently and
+ * they go to the house (platform review P2-020). Pass the assignment as it was before it ended. An offer whose text
+ * never reached them is ended without a word, and so is a visit that is already over.
+ */
+export async function tellCleanerEnded(ctx: MutationCtx, before: Doc<"assignments">, actor: Actor): Promise<void> {
+  if (before.status !== "accepted" && before.status !== "offered") return;
+  const [job, company, cleaner] = await Promise.all([ctx.db.get(before.jobId), ctx.db.get(before.companyId), ctx.db.get(before.cleanerId)]);
+  if (!job || !company || !cleaner?.phone || job.endsAt <= Date.now()) return;
+  const accepted = before.status === "accepted";
+  if (!accepted) {
+    const texts = await ctx.db
+      .query("messages")
+      .withIndex("by_company_assignment", (q) => q.eq("companyId", before.companyId).eq("assignmentId", before._id))
+      .take(20);
+    if (!texts.some((row) => row.status === "sending" || row.status === "sent" || row.status === "delivered" || row.status === "unconfirmed")) return;
+  }
+  await queueMessage(ctx, {
+    companyId: job.companyId,
+    purpose: accepted ? "assignment_ended" : "offer_withdrawn",
+    cleaner,
+    jobId: job._id,
+    assignmentId: before._id,
+    body: accepted ? endedSms({ company, job }) : withdrawnSms({ company, job }),
+    dedupeKey: `${accepted ? "ended" : "withdrawn"}:${before._id}`,
+    actor,
+  });
 }
 
 export type AnswerResult =
@@ -73,7 +103,10 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
   const job = await ctx.db.get(assignment.jobId);
   const company = await ctx.db.get(assignment.companyId);
   const cleaner = await ctx.db.get(assignment.cleanerId);
-  if (!job || !company || !cleaner || job.status !== "scheduled") return { status: "refused", code: "job_closed", message: "This job is no longer scheduled." };
+  // A place still open on a visit that has started (the rest of the crew checked in) can still be taken until the
+  // visit would end (platform review P2-024).
+  const open = job?.status === "scheduled" || (job?.status === "in_progress" && Date.now() < job.endsAt);
+  if (!job || !company || !cleaner || !open) return { status: "refused", code: "job_closed", message: "This job is no longer scheduled." };
   const all = await jobAssignments(ctx, job);
   const before = staffing(job, all);
   if (before.open === 0) {

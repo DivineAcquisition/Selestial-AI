@@ -70,6 +70,12 @@ export async function startBookingPayment(ctx: MutationCtx, session: Doc<"bookin
   }
   if (!(await allow(ctx, `booking-pay:${session._id}`, 10, 15 * MINUTE))) return { refused: "Too many tries. Please wait a few minutes and try again." };
   if (session.test) throw userError("A test booking never takes a real payment.");
+  // What was received, or is on its way, is never asked for again: a second tab or the back button must not start a
+  // second charge (platform review P3-002).
+  if (session.paymentState === "succeeded") return { refused: "Your payment was received. There's nothing more to pay now." };
+  if (session.paymentState === "processing") return { refused: "Your payment is being processed. There's nothing more to pay now." };
+  const already = session.invoiceId ? await ctx.db.get(session.invoiceId) : null;
+  if (already && already.status !== "void" && already.totals.processingCents > 0) return { refused: "Your payment is being processed. There's nothing more to pay now." };
   const company = (await ctx.db.get(session.companyId))!;
   const L = await load(ctx, session, company);
   const quote = session.quote;

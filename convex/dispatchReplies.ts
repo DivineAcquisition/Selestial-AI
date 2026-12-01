@@ -72,7 +72,9 @@ export const context = internalQuery({
     if (!reading || reading.status !== "reading") return null;
     const company = await ctx.db.get(reading.companyId);
     if (!company) return null;
-    return { text: reading.excerpt, options: (await optionsFor(ctx, company, reading.cleanerId)).map(({ ref, kind, when, service, area, state }) => ({ ref, kind, when, service, area, state })) };
+    const options = await optionsFor(ctx, company, reading.cleanerId);
+    // Which visit each label stood for, so the answer is applied only to what was shown (never given to the reader).
+    return { text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state }) => ({ ref, kind, when, service, area, state })), shown: options.map((option) => option.assignmentId) };
   },
 });
 
@@ -81,8 +83,8 @@ export const read = internalAction({
   handler: async (ctx, args) => {
     const input = await ctx.runQuery(internal.dispatchReplies.context, args);
     if (!input) return null;
-    const answer = await replyModel().read(input);
-    await ctx.runMutation(internal.dispatchReplies.decide, { readingId: args.readingId, answer, options: input.options.map((option) => option.ref) });
+    const answer = await replyModel().read({ text: input.text, options: input.options });
+    await ctx.runMutation(internal.dispatchReplies.decide, { readingId: args.readingId, answer, options: input.options.map((option) => option.ref), shown: input.shown });
     return null;
   },
 });
@@ -158,7 +160,7 @@ async function settleTask(ctx: MutationCtx, reading: Doc<"replyReadings">, outco
  * only when clear) or spells it out on the reply task for a person.
  */
 export const decide = internalMutation({
-  args: { readingId: v.id("replyReadings"), answer: answerValidator, options: v.array(v.string()) },
+  args: { readingId: v.id("replyReadings"), answer: answerValidator, options: v.array(v.string()), shown: v.optional(v.array(v.id("assignments"))) },
   handler: async (ctx, args) => {
     const reading = await ctx.db.get(args.readingId);
     if (!reading || reading.status !== "reading") return null;
@@ -170,7 +172,9 @@ export const decide = internalMutation({
     const options = await optionsFor(ctx, company, reading.cleanerId);
     const option = args.answer.ref ? options.find((row) => row.ref === args.answer.ref) : undefined;
     const fits = option && ((option.kind === "offer" && (args.answer.intent === "accept_offer" || args.answer.intent === "decline_offer")) || (option.kind === "job" && (args.answer.intent === "running_late" || args.answer.intent === "cannot_attend")));
-    const sameList = options.length === args.options.length;
+    // The labels are positions in the list the reader was shown. If the cleaner's visits changed while the text was
+    // read, a label can point at a different visit now, so nothing is applied (platform review P2-025).
+    const sameList = options.length === args.options.length && (!args.shown || (args.shown.length === options.length && options.every((row, index) => row.assignmentId === args.shown![index])));
     const clear = args.answer.clear && Boolean(fits) && sameList && (args.answer.intent !== "running_late" || (args.answer.etaMinutes !== null && args.answer.etaMinutes >= 1 && args.answer.etaMinutes <= 480));
     const now = Date.now();
     const task = reading.taskId ? await ctx.db.get(reading.taskId) : null;

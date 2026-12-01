@@ -1,5 +1,6 @@
 /** Shared by the Convex tests. Kept outside convex/ so it is never bundled into a deployment. */
 import { convexTest } from "convex-test";
+import type { FunctionReference } from "convex/server";
 
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -20,6 +21,29 @@ export type T = ReturnType<typeof start>;
 export async function drainScheduled(t: T) {
   await new Promise((resolve) => setTimeout(resolve, 0));
   await t.finishInProgressScheduledFunctions();
+}
+
+/**
+ * Runs, as the scheduler would, only the later steps a sweep scheduled for itself (keyed by function name, like
+ * "servicePlans:bookAll"), until none are left. Anything else it scheduled is left alone.
+ */
+export async function runSteps(t: T, steps: Record<string, FunctionReference<"mutation", "internal">>) {
+  for (let round = 0; round < 1000; round += 1) {
+    const pending = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name in steps && row.state.kind === "pending"));
+    if (!pending.length) return round;
+    for (const job of pending) {
+      await t.run((ctx) => ctx.scheduler.cancel(job._id));
+      await t.mutation(steps[job.name], job.args[0] as never);
+    }
+  }
+  throw new Error("The sweep kept scheduling more steps.");
+}
+
+/** Companies with nothing in them, created before the test's own, so sweeps have to page past them. */
+export async function placeholderCompanies(t: T, count: number) {
+  await t.run(async (ctx) => {
+    for (let i = 0; i < count; i += 1) await ctx.db.insert("companies", { name: `Company ${i}`, timezone: "America/Chicago", pausedAgents: [], createdBy: `user-${i}`, createdAt: 0 } as never);
+  });
 }
 
 /** A signed-in person, as the session token will describe them once Clerk is connected. */

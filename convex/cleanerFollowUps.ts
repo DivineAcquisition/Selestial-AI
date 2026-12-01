@@ -5,6 +5,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyQuery, managerMutation } from "./lib/builders";
@@ -93,6 +94,10 @@ export const stop = managerMutation({
 
 /** Runs every 30 minutes: opens follow-ups that are needed, and runs the ones that are due. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => sweepAll(ctx, Date.now()),
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const { opened, ran, next } = await sweepAll(ctx, Date.now(), args.cursor ?? null);
+    if (next) await ctx.scheduler.runAfter(0, internal.cleanerFollowUps.sweep, { cursor: next });
+    return { opened, ran };
+  },
 });
