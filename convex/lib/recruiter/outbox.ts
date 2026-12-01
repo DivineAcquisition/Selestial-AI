@@ -32,6 +32,12 @@ export type ApplicantPurpose = Extract<
 const MINUTE = 60_000;
 
 /** The next moment a message may go out: now if inside the company's sending hours, otherwise when they next open. */
+/**
+ * The dedupe prefix of the "continue your application" email an applicant asks for themselves on the public page.
+ * Like a code someone requested, it answers them now: it is not held for Recruiter's sending hours.
+ */
+export const ASKED_BY_APPLICANT = "resume:";
+
 export function nextSendTime(now: number, timezone: string, settings: Pick<RecruiterSettings, "sendFromMinute" | "sendUntilMinute" | "sendDays">): number {
   if (settings.sendDays.length === 0 || settings.sendFromMinute >= settings.sendUntilMinute) return now;
   let at = now;

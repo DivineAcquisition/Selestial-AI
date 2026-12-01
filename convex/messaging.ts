@@ -41,7 +41,7 @@ import { afterApplicantMessage } from "./lib/recruiter/delivery";
 import { applicantLinkPath, applicantLinkState } from "./lib/recruiter/links";
 import { cleanerMessageAtSend } from "./lib/cleaners/outbox";
 import { portalUrl } from "./lib/cleaners/portal";
-import { nextSendTime, sendProblem, type ApplicantPurpose } from "./lib/recruiter/outbox";
+import { ASKED_BY_APPLICANT, nextSendTime, sendProblem, type ApplicantPurpose } from "./lib/recruiter/outbox";
 
 /** Applicant messages that wait for Recruiter's sending days and hours. Answers and interview notices go when due. */
 const WINDOWED_APPLICANT_PURPOSES: ReadonlySet<string> = new Set(["application_invitation", "application_follow_up", "information_request", "hiring_offer", "application_decline"]);
@@ -207,7 +207,7 @@ export const claim = internalMutation({
       }
       // Recruiter's own sending days and hours, again now: a message released later (a reconnected inbox, funds
       // arriving, a retry) waits for the next opening instead of going at night (platform review P2-006).
-      if (!message.reconcile && WINDOWED_APPLICANT_PURPOSES.has(message.purpose)) {
+      if (!message.reconcile && WINDOWED_APPLICANT_PURPOSES.has(message.purpose) && !message.dedupeKey.startsWith(ASKED_BY_APPLICANT)) {
         const opens = nextSendTime(Date.now(), company!.timezone, recruiterSettings(company!));
         if (opens > Date.now() + 60_000) {
           await ctx.db.patch(message._id, { status: "held", problem: "Waiting for Recruiter's sending hours.", heldAt: message.heldAt ?? Date.now() });

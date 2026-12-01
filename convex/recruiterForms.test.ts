@@ -224,6 +224,37 @@ describe("Recruiter: application forms", () => {
     expect(await start({ email: "p9@example.test", visitorKey: "v2" })).toHaveProperty("refused");
   });
 
+  it("sends an Indeed applicant who comes to the public page their own link, and flags a possible repeat for a person (platform review P2-009, P2-010)", async () => {
+    const s = await setup();
+    await starter(s);
+    await publicPage(s);
+    await s.as.mutation(api.hiringNeeds.setPublicApply, { companyId: s.companyId, needId: s.needId, publicApply: true });
+    const start = (fields: Partial<{ name: string; email: string; visitorKey: string }> = {}) => s.t.mutation(api.applyPublic.start, { secret: SECRET, handle: "alpha", slug: "house-cleaner", name: "Maria Lopez", email: "maria.lopez@example.test", website: "", visitorKey: "v-indeed", ...fields });
+
+    // Maria applied through Indeed with her own address; it is waiting for the Owner's review, not yet invited.
+    await s.receive(indeedApplication({ id: "ind-own", text: "Maria Lopez applied to House Cleaner.\nEmail: maria.lopez@example.test\nApplication ID: IND-60001" }));
+    const [indeed] = await s.applications();
+    expect(indeed.stage).toBe("received");
+    mockEmails.length = 0;
+    // She finds the public page and types the same address: her link goes to her inbox, at once, and no reminder is spent.
+    expect(await start()).toHaveProperty("checkEmail");
+    await flush(s.t);
+    expect(emailsTo("maria.lopez@example.test")).toHaveLength(1);
+    expect(emailsTo("maria.lopez@example.test")[0].subject).toBe("Continue your House Cleaner application at Alpha Cleaning");
+    expect((await s.t.run((ctx) => ctx.db.get(indeed.applicationId)))!.followUpsSent).toBe(0);
+
+    // Sam came through Indeed with only a forwarding address, then applies on the page with his own: kept as two
+    // people, marked, and a person is asked to check.
+    await s.receive(indeedApplication({ id: "ind-relay", text: "Sam Ortiz applied to House Cleaner.\nEmail: sam-ortiz-9x2@indeedemail.com\nApplication ID: IND-60002" }));
+    expect(await start({ name: "Sam Ortiz", email: "sam.ortiz@example.test", visitorKey: "v-sam" })).toHaveProperty("token");
+    const applicants = await s.t.run(async (ctx) => (await ctx.db.query("applicants").collect()).filter((a) => a.companyId === s.companyId && a.name === "Sam Ortiz"));
+    expect(applicants).toHaveLength(2);
+    const fresh = applicants.find((a) => a.email === "sam.ortiz@example.test")!;
+    expect(fresh.possibleDuplicateOf).toBe(applicants.find((a) => a !== fresh)!._id);
+    const tasks = await s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((t) => t.companyId === s.companyId && /Is Sam Ortiz already on file/.test(t.title)));
+    expect(tasks).toHaveLength(1);
+  });
+
   it("moves cards on the board only where the matching button could, and does what it says", async () => {
     expect(moveFor("received", "invite")).toMatchObject({ move: "invite" });
     expect(moveFor("received", "interview")).toBeNull();

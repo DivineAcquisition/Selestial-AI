@@ -413,6 +413,44 @@ describe("Recruiter: reading the hiring inbox", () => {
  */
 const realSamples = Object.entries(import.meta.glob<string>("../tests/fixtures/recruiter-real/*.eml", { query: "?raw", import: "default", eager: true })).sort(([a], [b]) => a.localeCompare(b));
 
+describe("Recruiter: a job board's forwarding address is not the applicant's own (platform review P2-008)", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = recruiterTestEnv();
+  });
+  afterEach(() => undo());
+
+  const RELAY = "dana-k-77ab1@indeedemail.com";
+
+  it("keeps the relay on the application only, still recognises the same person by it, and takes the own address a person enters", async () => {
+    const s = await setup();
+    await s.receive(indeedApplication({ id: "relay-1", text: `Dana Kim applied to House Cleaner.\nEmail: ${RELAY}\nApplication ID: IND-55001` }));
+    const [row] = await s.applications();
+    const first = await s.detail(row.applicationId);
+    expect(first.applicant?.email).toBeNull();
+    expect(first.contactEvidence).toContainEqual(expect.objectContaining({ address: RELAY, kind: "relay" }));
+    // A second notice about the same person, from the same forwarding address: the same applicant, not a new one.
+    await s.receive(indeedApplication({ id: "relay-2", subject: "New application for Deep-Clean Specialist - Austin, TX", text: `Dana Kim applied to Deep-Clean Specialist.\nEmail: ${RELAY}\nApplication ID: IND-55002` }));
+    const applicants = await s.t.run(async (ctx) => (await ctx.db.query("applicants").collect()).filter((a) => a.companyId === s.companyId));
+    expect(applicants).toHaveLength(1);
+    // A person looks the applicant up on Indeed and enters their own address: it becomes their email on file.
+    await s.as.mutation(api.applications.resolveContact, { companyId: s.companyId, applicationId: row.applicationId, address: "dana.kim@example.test" });
+    expect((await s.detail(row.applicationId)).applicant?.email).toBe("dana.kim@example.test");
+  });
+
+  it("replaces a relay address an older record kept as the applicant's email when a person enters their own", async () => {
+    const s = await setup();
+    await s.receive(indeedApplication({ id: "relay-3", text: `Dana Kim applied to House Cleaner.\nEmail: ${RELAY}\nApplication ID: IND-55003` }));
+    const [row] = await s.applications();
+    await s.t.run(async (ctx) => {
+      const application = (await ctx.db.get(row.applicationId))!;
+      await ctx.db.patch(application.applicantId, { email: RELAY });
+    });
+    await s.as.mutation(api.applications.resolveContact, { companyId: s.companyId, applicationId: row.applicationId, address: "dana.kim@example.test" });
+    expect((await s.detail(row.applicationId)).applicant?.email).toBe("dana.kim@example.test");
+  });
+});
+
 describe("Recruiter: real job-board notifications", () => {
   it("reads a raw message the way a mailbox hands it over (an invented one: this checks the sample reader, not a job board)", async () => {
     const raw = [
