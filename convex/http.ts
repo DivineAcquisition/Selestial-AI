@@ -7,6 +7,7 @@
  * POST /webhooks/quo/<id>       a company's own Quo account: replies, delivery updates, registration changes, signed with that connection's secret.
  * POST /webhooks/autumn         plan, purchase and balance changes from Autumn. Needs AUTUMN_WEBHOOK_SECRET.
  * POST /webhooks/cal            Selestial's own demo bookings from Cal.com. Needs CAL_WEBHOOK_SECRET.
+ * POST /webhooks/ghl            Selestial's own demo bookings from its GoHighLevel calendar. Secret made in Staff › Setup funnel.
  * GET  /oauth/google/callback   where Google sends an Owner back after they allowed access: the company's
  *                               Google connection (convex/google.ts) or a Gmail hiring inbox, told apart by the state.
  * GET  /oauth/highlevel/callback  where HighLevel sends an Owner back after installing Selestial's app (Quality reads it).
@@ -28,6 +29,7 @@ import { qualityFileRequestValid } from "./lib/quality/fileLinks";
 import { internal } from "./_generated/api";
 import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
+import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
@@ -176,6 +178,26 @@ http.route({
     handler: async (ctx, body) => {
       const event = parseCalEvent(body);
       if (event) await ctx.runMutation(internal.demoBookings.webhookReceived, { event });
+    },
+  }),
+});
+
+/**
+ * GoHighLevel, the calendar Selestial's demos are booked on (/book-a-call). A GHL workflow's Custom Webhook
+ * action posts each booking, reschedule and cancellation with the header `x-selestial-secret`: the secret a
+ * Selestial admin created in Staff › Setup funnel. It is checked against the stored hash (convex/demoBookings.ts
+ * ghlReceived), so the check needs the database: a delivery without the right secret is answered 401 there.
+ */
+http.route({
+  path: "/webhooks/ghl",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async () => true,
+    handler: async (ctx, body, request) => {
+      const secretHash = ghlSecretHash(request.headers.get("x-selestial-secret"));
+      if (!secretHash) return 401;
+      const result = await ctx.runMutation(internal.demoBookings.ghlReceived, { secretHash, event: parseGhlEvent(body) });
+      return result === "ok" ? 200 : 401;
     },
   }),
 });

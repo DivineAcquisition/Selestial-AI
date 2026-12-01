@@ -36,7 +36,7 @@ export const SUPPORT_EMAIL = "support@selestial.io";
 /**
  * Where every primary action goes, and how it is worded. ONE place.
  *
- *   inquiry   checkout is not open. Actions open the booking page (a real Cal.com calendar) and say so.
+ *   inquiry   checkout is not open. Actions open the booking page (a real booking calendar) and say so.
  *   checkout  set only once a Recruiter plan exists in the billing catalog AND a Recruiter entry flow that
  *             checks entitlements on the server. `path` is that flow's entry; it must never be the general
  *             sign-up, which ends in the full-platform checkout.
@@ -65,7 +65,7 @@ export const CTA_LABELS = {
 /** The offer is indexable only once someone can actually buy it. */
 export const RECRUITER_INDEXABLE = RECRUITER_CTA.mode === "checkout";
 
-/** Campaign parameters carried from this page to the next step (the booking page passes them to Cal.com). */
+/** Campaign parameters carried from this page to the next step (the booking page passes them to the calendar). */
 export const CAMPAIGN_PARAMS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
 
 export const META = {

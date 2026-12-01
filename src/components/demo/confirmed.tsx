@@ -3,10 +3,14 @@
 /**
  * /demo/confirmed: after someone books a Selestial demo (docs/sales/demo-confirmed.md).
  *
+ * Open to anyone. Without a verified booking it is the general pre-call page: the welcome video and what the
+ * call covers. A booking the calendar confirmed adds the appointment, the call-prep question and the $29 first
+ * Recruiter month, which is never shown before that.
+ *
  * The confirmation key arrives in the address's fragment (/demo/confirmed#<key>). It is read once, kept for
  * this tab in sessionStorage (so a refresh works), and removed from the address bar at once, so it is never
  * copied, shown or sent anywhere. Everything about the appointment comes from api.demoBookings.view, which
- * shows details only after Cal.com's signed webhook confirmed the booking.
+ * shows details only after the calendar's webhook (GoHighLevel or Cal.com) confirmed the booking.
  *
  * Buying Recruiter is never needed to see the booking or manage it: the appointment card is the same whatever
  * happens to the offer.
@@ -109,22 +113,11 @@ export function DemoConfirmed({ links }: { links: DemoLinks }) {
 function Body({ links }: { links: DemoLinks }) {
   const key = useConfirmationKey();
   const view = useQuery(api.demoBookings.view, key && key !== BOOKED_WITHOUT_PAGE ? { key } : "skip");
-  if (key === BOOKED_WITHOUT_PAGE) return <Notice title="Your booking went through" body="The calendar is emailing your confirmation, with the links to change or cancel it. We couldn’t open your confirmation page just now." links={links} support />;
-  if (key === undefined || (key && view === undefined)) return <Loading />;
-  if (!key || !view || view.state === "invalid") return <Notice title="We couldn’t find this booking" body="This confirmation link isn’t valid. Use the link from your booking, or book a time below." links={links} rebook />;
-  if (view.state === "expired") return <Notice title="This confirmation link has expired" body="Your booking itself isn’t affected: your confirmation email from the calendar has the details and the links to change it." links={links} />;
-  if (view.state === "confirming") return <Confirming />;
-  if (view.state === "unconfirmed")
-    return (
-      <Notice
-        title="We couldn’t confirm this booking yet"
-        body="The calendar hasn’t confirmed this booking to us. If you received a confirmation email from Cal.com, your time is booked and this page will update on its own. If you didn’t, the booking may not have gone through."
-        links={links}
-        rebook
-        support
-      />
-    );
-  return <Confirmed view={view} links={links} confirmationKey={key} />;
+  if (key === undefined || (key && key !== BOOKED_WITHOUT_PAGE && view === undefined)) return <Loading />;
+  // No booking, a link that isn't valid any more, or one the calendar hasn't confirmed: the open pre-call page.
+  if (!view || view.state === "invalid" || view.state === "expired" || view.state === "unconfirmed") return <Open links={links} />;
+  if (view.state === "confirming") return <Open links={links} confirming />;
+  return <Confirmed view={view} links={links} confirmationKey={key!} />;
 }
 
 // ── Page states ──────────────────────────────────────────────────────────────────────────────────
@@ -145,22 +138,40 @@ function Loading() {
   );
 }
 
-function Confirming() {
+/** The pre-call page for anyone: no appointment details and no Recruiter offer, which comes only with a confirmed booking. */
+function Open({ links, confirming = false }: { links: DemoLinks; confirming?: boolean }) {
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (viewed.current) return;
+    viewed.current = true;
+    trackDemo("demo_confirmation_viewed", { state: confirming ? "confirming" : "open" });
+  }, [confirming]);
   return (
     <Shell>
-      <section aria-labelledby="confirming-title" className="max-w-2xl">
+      <section aria-labelledby="open-title" className="max-w-2xl">
         <p className="inline-flex items-center gap-2 rounded-full bg-[#eee8ff] px-3 py-1 text-xs font-semibold text-[#5126c7]">
-          <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-[#6838ef] motion-reduce:animate-none" />
-          Confirming
+          <span aria-hidden className={cn("size-1.5 rounded-full bg-[#6838ef]", confirming && "animate-pulse motion-reduce:animate-none")} />
+          {confirming ? "Confirming your booking" : "Your call with Selestial"}
         </p>
-        <h1 id="confirming-title" className="mt-4 font-heading text-3xl tracking-tight sm:text-4xl">
-          We’re confirming your booking
+        <h1 id="open-title" className="mt-4 font-heading text-[34px] leading-[1.08] tracking-[-0.02em] text-balance sm:text-[44px]">
+          Thanks for booking. Let’s put your cleaning business to work.
         </h1>
-        <p role="status" className="mt-3 text-muted-foreground">
-          The calendar is sending us your appointment. This usually takes a few seconds, and this page updates by itself.
+        <p role={confirming ? "status" : undefined} className="mt-4 text-[16px] leading-relaxed text-muted-foreground sm:text-lg">
+          {confirming
+            ? "The calendar is sending us your appointment. This page updates by itself, and your confirmation email has the time and the links to change it."
+            : "Your confirmation email from the calendar has the time and the links to change it. Here’s how to get the most out of the call."}
         </p>
-        <Skeleton className="mt-8 h-48 w-full rounded-3xl" />
+        {!confirming ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Haven’t picked a time yet?{" "}
+            <a href={links.rebook} className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+              Book a call
+            </a>
+          </p>
+        ) : null}
       </section>
+      <Welcome />
+      <Expectations />
     </Shell>
   );
 }
