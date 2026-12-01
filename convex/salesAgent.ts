@@ -75,6 +75,7 @@ export const begin = internalMutation({
     // Paused: nothing is read, written or sent. The work is picked up when Sales is resumed.
     if (company.pausedAgents.includes("sales")) {
       await end(ctx, run, "skipped", "Sales is paused, so it did nothing. This is picked up when Sales is resumed.");
+      await ctx.db.patch(run._id, { heldForPause: true });
       return null;
     }
     if (opportunity.agent.takeover) {

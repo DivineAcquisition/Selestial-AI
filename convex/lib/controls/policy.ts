@@ -7,6 +7,7 @@
  * after (controlChanges), and logged as events with the exact old and new values. A change made against
  * an older revision than the company's is refused, so two owners or two tabs never overwrite each other.
  */
+import { resumeHeldRuns } from "../sales/runs";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
@@ -170,6 +171,8 @@ export async function applyPolicy(
   }
   if (pausedChanged) {
     await recordEvent(ctx, { companyId: company._id, type: "company.agents_paused_changed", actor: input.actor, subject: { table: "companies", id: company._id }, data: { paused: after.paused.join(","), before: before.paused.join(","), revision } });
+    // What Sales was asked to do while paused (replies, due reminders) is started again now, once.
+    if (before.paused.includes("sales") && !after.paused.includes("sales")) await resumeHeldRuns(ctx, company._id);
   }
   return { revision, actions };
 }

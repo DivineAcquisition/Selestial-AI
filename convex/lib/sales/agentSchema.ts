@@ -292,6 +292,11 @@ export const agentTables = {
     /** How it ended, in words for the owner. */
     result: v.optional(v.string()),
     attempt: v.number(),
+    /** What the run was started for, kept so a run held by a pause can be started again for the same thing. */
+    messageId: v.optional(v.id("salesMessages")),
+    followUpId: v.optional(v.id("salesFollowUps")),
+    /** Skipped only because Sales was paused: resuming Sales, or the same trigger again, starts it again. */
+    heldForPause: v.optional(v.boolean()),
     createdAt: v.number(),
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),

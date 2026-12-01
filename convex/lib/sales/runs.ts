@@ -16,10 +16,39 @@ export async function runByKey(ctx: QueryCtx | MutationCtx, companyId: Id<"compa
 }
 
 export async function enqueueRun(ctx: MutationCtx, opportunity: Pick<Doc<"salesOpportunities">, "_id" | "companyId">, input: { trigger: Trigger; key: string; messageId?: Id<"salesMessages">; followUpId?: Id<"salesFollowUps">; delayMs?: number }): Promise<Id<"salesRuns"> | null> {
-  if (await runByKey(ctx, opportunity.companyId, input.key)) return null;
-  const runId = await ctx.db.insert("salesRuns", { companyId: opportunity.companyId, opportunityId: opportunity._id, trigger: input.trigger, key: input.key.slice(0, 300), status: "queued", steps: [], attempt: 0, createdAt: Date.now() });
+  const existing = await runByKey(ctx, opportunity.companyId, input.key);
+  // A run that only met a pause is the same piece of work, still owed: it starts again rather than blocking its key.
+  if (existing && existing.status === "skipped" && existing.heldForPause) return restart(ctx, existing, input.delayMs ?? 0);
+  if (existing) return null;
+  const runId = await ctx.db.insert("salesRuns", { companyId: opportunity.companyId, opportunityId: opportunity._id, trigger: input.trigger, key: input.key.slice(0, 300), status: "queued", steps: [], attempt: 0, ...(input.messageId ? { messageId: input.messageId } : {}), ...(input.followUpId ? { followUpId: input.followUpId } : {}), createdAt: Date.now() });
   await ctx.scheduler.runAfter(input.delayMs ?? 0, internal.salesAgent.run, { runId, messageId: input.messageId, followUpId: input.followUpId });
   return runId;
+}
+
+async function restart(ctx: MutationCtx, run: Doc<"salesRuns">, delayMs: number): Promise<Id<"salesRuns">> {
+  await ctx.db.patch(run._id, { status: "queued", heldForPause: undefined, result: undefined, finishedAt: undefined });
+  await ctx.scheduler.runAfter(delayMs, internal.salesAgent.run, { runId: run._id, messageId: run.messageId, followUpId: run.followUpId });
+  return run._id;
+}
+
+/**
+ * Sales was resumed: every run that met the pause (a customer's reply, a reminder that came due) starts again,
+ * once. Before this, they stayed "skipped" with their key taken, so a reply sent during a pause was never
+ * answered and a due reminder never went (platform review P2-007).
+ */
+export async function resumeHeldRuns(ctx: MutationCtx, companyId: Id<"companies">): Promise<number> {
+  const rows = await ctx.db
+    .query("salesRuns")
+    .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "skipped"))
+    .order("desc")
+    .take(500);
+  let started = 0;
+  for (const run of rows) {
+    if (!run.heldForPause) continue;
+    await restart(ctx, run, 0);
+    started += 1;
+  }
+  return started;
 }
 
 /** Whether Sales is working on this opportunity right now, from the record. A screen shows "working" only when this is true. */

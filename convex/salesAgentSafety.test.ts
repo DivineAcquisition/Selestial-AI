@@ -134,6 +134,30 @@ describe("Sales agent: what must not go wrong", () => {
     expect(s.textsTo(PROSPECT.phone)).toHaveLength(1);
   });
 
+  it("answers a reply that came in while Sales was paused, once Sales is resumed (platform review P2-007)", async () => {
+    const s = await agentSetup({ autonomous: true });
+    await s.text(PROSPECT.phone, "Hi, do you do house cleaning?", "evt-1");
+    await flush(s.t);
+    // Sales asked what it needs; the next step is the customer's.
+    expect(s.textsTo(PROSPECT.phone)).toHaveLength(1);
+    await s.as.mutation(api.companies.setPausedAgents, { companyId: s.companyId, agents: ["sales"] });
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    await s.text(PROSPECT.phone, `3 bed 2 bath house, ${AREA}`, "evt-2");
+    await flush(s.t);
+    expect(s.textsTo(PROSPECT.phone)).toHaveLength(1);
+    // Resumed: the reply is worked now, without waiting for anyone to notice it.
+    await s.as.mutation(api.companies.setPausedAgents, { companyId: s.companyId, agents: [] });
+    await flush(s.t);
+    expect(s.textsTo(PROSPECT.phone)).toHaveLength(2);
+    const [opportunity] = await s.opportunities();
+    expect((await s.opportunity(opportunity._id)).runs.filter((run) => run.status === "skipped")).toEqual([]);
+    // Resuming again starts nothing twice.
+    await s.as.mutation(api.companies.setPausedAgents, { companyId: s.companyId, agents: ["sales"] });
+    await s.as.mutation(api.companies.setPausedAgents, { companyId: s.companyId, agents: [] });
+    await flush(s.t);
+    expect(s.textsTo(PROSPECT.phone)).toHaveLength(2);
+  });
+
   it("leaves a known client's text to their client conversation", async () => {
     const s = await agentSetup({ autonomous: true });
     await s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Dana Whitfield", kind: "home", phone: PROSPECT.phone });
