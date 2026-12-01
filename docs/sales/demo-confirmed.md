@@ -68,8 +68,8 @@ and $39 otherwise (`recruiterOffer.startRegular`). The hero keeps "Book a call" 
 ## The videos
 
 All in `src/lib/demo/video.ts`:
-- `DEMO_WELCOME_VIDEO` (this page): `{ kind: "none" }` until the pre-call video exists, showing a written
-  introduction. For Wistia set `{ kind: "wistia", mediaId, title }` (captions are added in Wistia); for a file put
+- `DEMO_WELCOME_VIDEO` (this page): Wistia media `liyugmddy3`, under "Before we meet". `{ kind: "none" }`
+  shows a written introduction instead. For Wistia set `{ kind: "wistia", mediaId, title }` (captions are added in Wistia); for a file put
   it in `public/videos/` and set `{ kind: "file", src, poster, captions: [{ src: ".vtt", srclang, label }] }`.
   Add `transcript: [...]` to show one.
 - `RECRUITER_VIDEO` (/recruiter): Wistia media `2er6m6dxoj`, under the page's hero.
