@@ -336,6 +336,10 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     await setTaskState(ctx, task, "open", { nextAction: "Dispatch is paused. Resume Dispatch, or offer this visit to a cleaner yourself.", dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
     return "paused";
   }
+  if (authority.kind === "unavailable") {
+    await setTaskState(ctx, task, "needs_decision", { openQuestion: `${authority.why} Offer this visit to a cleaner yourself.`, dueAt: job.startsAt }, DISPATCH, same);
+    return "with_person";
+  }
   if (authority.kind !== "level" || authority.level === "off") {
     await setTaskState(ctx, task, "needs_decision", { openQuestion: `Dispatch is not allowed to ${ACTION_WORDS[action] ?? "do this"} for this company. Offer this visit to a cleaner yourself.`, dueAt: job.startsAt }, DISPATCH, same);
     return "off";

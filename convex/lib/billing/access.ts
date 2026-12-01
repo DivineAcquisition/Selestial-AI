@@ -65,6 +65,21 @@ export async function planEnded(ctx: QueryCtx | MutationCtx, company: Pick<Doc<"
   return account !== null && account.plan === null;
 }
 
+/**
+ * Whether an agent's own work may take steps for this company, or only keep what arrives on file for a person
+ * (the Owner's decision of December 1, 2026: "record only"). A verified plan that doesn't include the agent, or
+ * a subscription that ended, is record only. A company still choosing its plan is not stopped here: AI work
+ * still needs a plan through billing (lib/billing/executions.ts).
+ */
+export async function agentMayAct(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, agent: AgentId): Promise<{ ok: true } | { ok: false; words: string }> {
+  if (verifiedPlan(company)) {
+    const verdict = agentVerdict(company, agent);
+    return verdict.ok ? { ok: true } : { ok: false, words: verdict.message };
+  }
+  if (await planEnded(ctx, company)) return { ok: false, words: `The subscription has ended, so ${AGENT_CATALOG[agent].name} takes no steps.` };
+  return { ok: true };
+}
+
 /** Questions 1 and 2 for an agent. A paid plan never makes an unreleased agent available. */
 export function agentVerdict(company: Pick<Doc<"companies">, "plan"> & Partial<Pick<Doc<"companies">, "agentBonuses">>, agent: AgentId): Verdict {
   const name = AGENT_CATALOG[agent].name;

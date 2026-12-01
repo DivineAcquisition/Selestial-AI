@@ -17,6 +17,7 @@
  * Nothing leaves the building except through the outbox (convex/messaging.ts). A run never calls a
  * provider itself, so a provider timeout is never mistaken for a failed send.
  */
+import { agentMayAct } from "./lib/billing/access";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -76,6 +77,13 @@ export const begin = internalMutation({
     if (company.pausedAgents.includes("sales")) {
       await end(ctx, run, "skipped", "Sales is paused, so it did nothing. This is picked up when Sales is resumed.");
       await ctx.db.patch(run._id, { heldForPause: true });
+      return null;
+    }
+    // Not on the plan, or the plan ended: the inquiry and its messages stay on file, and a person answers them.
+    const may = await agentMayAct(ctx, company, "sales");
+    if (!may.ok) {
+      await end(ctx, run, "skipped", `${may.words} The inquiry is kept on file; Sales took no steps.`);
+      if (isOpen(opportunity.agent.stage)) await setNext(ctx, opportunity, { what: "Sales isn't working on this because it isn't part of your current plan. Answer this inquiry yourself, or upgrade to Operate.", by: "owner", dueAt: Date.now() + 4 * 60 * MINUTE });
       return null;
     }
     if (opportunity.agent.takeover) {
