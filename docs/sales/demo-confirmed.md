@@ -8,11 +8,10 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 
 0. **Open page.** `/demo/confirmed` opens for anyone (decided December 1, 2026). With no booking, a link that
    no longer works, or a booking the calendar hasn't confirmed, it shows the general pre-call page: the welcome
-   video, the Recruiter offer led by the booked-call price ("$29 for your first month, then $39/month"), and what
-   the call covers. Without a verified booking the $29 can't be bought from here: the card says to open the page
-   from the link in the booking confirmation (which reopens it with the booking), offers "Book a call to get $29",
-   and "start now at $39/month" (`/app/recruiter-start` through sign-up). A verified booking adds the appointment
-   card, the call-prep question and the $29 button.
+   video and what the call covers. **No Recruiter offer**: the $29 first month is shown only once the calendar has
+   confirmed the visitor's booking (owner's decision, December 1, 2026), together with the appointment card and
+   the call-prep question. Booked visitors who arrive without their booking (another device, a lost link) get it
+   back from the link in GHL's confirmation email and text.
 1. **Booking.** The calendar sends the visitor here with the booking's id after booking:
    - **GoHighLevel** (the calendar going forward): its redirect URL is
      `https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}`. The booking id is `ghl_<contact id>`.
@@ -74,8 +73,8 @@ GoHighLevel setup (the sub-account that owns the demo calendar; no GHL API or ap
    still lands on the open page, just without the $29 month. Check that the redirect leaves the embed and opens
    the whole page (GHL's form_embed.js is meant to do this for embedded calendars).
 1b. **Confirmation email and text:** add the same link ("Your pre-call page and your $29 Recruiter month:
-   https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}"). It reopens the page with the booking from
-   any device, which is what the open page tells booked visitors to use.
+   https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}"). It reopens the page with the booking, and
+   with it the $29 offer, from any device.
 2. **Automation › Workflows › new workflow**, trigger **Customer Booked Appointment** (filter: the demo
    calendar), plus **Appointment Status** (same calendar) for cancellations and reschedules. Action **Custom
    Webhook**:

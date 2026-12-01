@@ -5,18 +5,16 @@ import { DemoConfirmed } from "@/components/demo/confirmed";
 import { AUTH } from "@/lib/auth/routes";
 import { hostMap, hrefFor } from "@/lib/hosts";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
-import { RECRUITER_CTA } from "@/lib/recruiter-offer/content";
 
-import { PLANS, RECRUITER_INTRO } from "../../../../convex/lib/billing/catalog";
 import { ghlUid } from "../../../../convex/lib/demo/ghl";
 
 import { confirmBooking } from "./actions";
 
 /**
  * After someone books a Selestial demo (docs/sales/demo-confirmed.md). Open to anyone: without a booking it
- * shows the general pre-call page (video, what the call covers, Recruiter at its regular price). A booking
+ * shows the general pre-call page (video, what the call covers; no Recruiter offer). A booking
  * comes from the key in the address's fragment, read in the browser and checked by the server; a verified one
- * adds the appointment, the call-prep question and the booked-demo Recruiter price. Never indexed, never
+ * adds the appointment, the call-prep question and the $29 first Recruiter month. Never indexed, never
  * cached (src/proxy.ts also sends no-store and no-referrer for this path).
  *
  * The calendar's redirect after booking lands here with the booking's id: GoHighLevel as
@@ -46,7 +44,6 @@ export default async function DemoConfirmedPage({ searchParams }: { searchParams
   const hosts = hostMap(process.env);
   return (
     <DemoConfirmed
-      prices={{ firstMonthCents: RECRUITER_INTRO.firstMonthCents, monthlyCents: PLANS.recruiter.monthlyCents }}
       links={{
         home: hrefFor("/", hosts),
         rebook: hrefFor(BOOK_CALL_PATH, hosts),
@@ -57,7 +54,6 @@ export default async function DemoConfirmedPage({ searchParams }: { searchParams
         recruiterApplicants: hrefFor("/app/agents/recruiter/applicants", hosts),
         recruiterForms: hrefFor("/app/agents/recruiter/forms", hosts),
         recruiterStart: hrefFor("/app/recruiter-start", hosts),
-        recruiterRegular: hrefFor(RECRUITER_CTA.path, hosts),
         signIn: hrefFor(AUTH.login, hosts),
       }}
     />
