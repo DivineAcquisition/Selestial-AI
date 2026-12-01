@@ -13,6 +13,8 @@ export const AGENT_FACES = {
   recruiter: { name: "Recruiter", image: "recruiter" },
   dispatch: { name: "Dispatch", image: "dispatch" },
   retention: { name: "Retention", image: "retention" },
+  "customer-care": { name: "Care", image: "customer-care" },
+  quality: { name: "Quality", image: "quality" },
 } as const;
 export type AgentId = keyof typeof AGENT_FACES;
 

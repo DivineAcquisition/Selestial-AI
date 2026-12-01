@@ -18,7 +18,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
-import { agentVerdict } from "./lib/billing/access";
+import { agentVerdict, planEnded } from "./lib/billing/access";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { AGENT_PROFILES } from "./lib/departments";
@@ -47,8 +47,10 @@ function stopped(company: Doc<"companies"> | null): string | null {
  * Why Care only records requests for this company, if it does: its plan doesn't include Care. Like every
  * agent's rules-based work, Care's runs before a plan is chosen; its AI reading is the plan's (openExecution).
  */
-function recordOnly(company: Doc<"companies">): string | null {
-  if (!company.plan) return null;
+async function recordOnly(ctx: MutationCtx, company: Doc<"companies">): Promise<string | null> {
+  // A subscription that ended is not a plan still being chosen: Care stops changing visits and plans for it
+  // (platform review P2-005). Its messages were already refused (lib/messaging/policy.ts planEnded).
+  if (!company.plan) return (await planEnded(ctx, company)) ? "The subscription has ended. Care recorded the request; a person answers it." : null;
   const verdict = agentVerdict(company, "customer-care");
   return verdict.ok ? null : `${verdict.message} Care recorded the request; a person answers it.`;
 }
@@ -80,7 +82,7 @@ export const begin = internalMutation({
     let executionId: Id<"aiExecutions"> | null = null;
     let billingNote: string | null = null;
     // An AI reading is one billable unit, opened here and held in the action. A retry of the same run reuses it.
-    if (careModel().name !== "rules" && !recordOnly(company!)) {
+    if (careModel().name !== "rules" && !(await recordOnly(ctx, company!))) {
       const opened = await openExecution(ctx, { company: company!, key: `care-read:${run._id}`, agent: "customer-care", task: "care_message_reading", units: 1, autonomous: true, origin: "automatic", source: { table: "careMessages", id: message._id }, link: { label: "Care", path: "/app/agents/customer-care/requests" } });
       if (opened.ok) executionId = opened.executionId;
       else billingNote = opened.message;
@@ -105,7 +107,7 @@ export const apply = internalMutation({
     const rules = readByRule(message.text, message.receivedAt, company.timezone);
     const given = args.reading as Reading | null;
     const reading = given && Array.isArray(given.intents) && given.reader !== "rules" ? checkedReading(given, rules, message.text) : rules;
-    const result = await applyReading(ctx, company, message, reading, { recordOnly: recordOnly(company) });
+    const result = await applyReading(ctx, company, message, reading, { recordOnly: await recordOnly(ctx, company) });
     await ctx.db.patch(run._id, { reader: reading.reader });
     await finish(ctx, (await ctx.db.get(run._id))!, "done", [result, ...args.notes].join(" "));
     // Charged only when the AI reader actually read the message. Anything else releases the hold.
@@ -183,7 +185,7 @@ export const check = internalMutation({
     // Another check already ran for this moment.
     if (request.nextCheckAt !== args.at) return null;
     await ctx.db.patch(request._id, { nextCheckAt: undefined });
-    if (recordOnly(company!)) return null;
+    if (await recordOnly(ctx, company!)) return null;
     const result = await followThrough(ctx, company!, request._id);
     await ctx.db.insert("careRuns", { companyId: request.companyId, kind: "check", key: `check:${request._id}:${args.at}`, requestId: request._id, status: "done", attempts: 1, result: result.slice(0, 400), queuedAt: args.at, startedAt: Date.now(), finishedAt: Date.now() });
     return null;

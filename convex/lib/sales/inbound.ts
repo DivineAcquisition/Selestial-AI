@@ -19,11 +19,16 @@ import { AGENT_PROFILES } from "../departments";
 import { allow } from "../rateLimit";
 import { quiet } from "./actions";
 import { agentStage, load, setStage, SYSTEM, type Opp } from "./agentOpportunity";
-import { fileInquiry, openOpportunityFor, recordInbound } from "./intake";
+import { fileInquiry, hasServiceHistory, openOpportunityFor, recordInbound } from "./intake";
+import { OPEN_STAGES } from "./agentSchema";
 import { enqueueRun } from "./runs";
 import { salesSettings } from "./settings";
 
 const HOUR = 60 * 60_000;
+/** How long after Sales last wrote to an existing client a reply is still part of that sales conversation. */
+const LIVE_CONVERSATION_MS = 14 * 24 * HOUR;
+/** Words about a client's existing visits or plan: Care's to work, whatever Sales has open. */
+const ABOUT_EXISTING_SERVICE = /\b(cancel|reschedul\w*|postpone|skip|move (my|the|our)|running late|my (visit|cleaning|clean|appointment|cleaner|plan)|(the|our|tomorrow'?s|today'?s|next) (visit|cleaning|clean|appointment)|gate code|door code|lockbox|key|complain\w*|damage\w*|missed|not happy|refund)\b/i;
 
 export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"companies">; from: string; body: string; receivedAt: number; known: RecipientRecord[]; providerId?: string }): Promise<boolean> {
   if (!AGENT_PROFILES.sales.built) return false;
@@ -44,6 +49,14 @@ export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"
     // Someone already on record with no open inquiry: their text belongs to their client conversation
     // (Clients & Properties), not to a new sales inquiry. Only an unknown number starts one.
     if (!opportunity) return false;
+    // A client the company already cleans for is Care's, even with an inquiry open (Care opens some itself, for an
+    // extra it cannot price). Sales keeps the text only while its own conversation with them is live and the text
+    // is not about the service they already have: "please cancel my visit tomorrow" must reach Care, never close a
+    // quote as lost (platform review P2-003). Care hands a sales question back to Sales itself.
+    if (await hasServiceHistory(ctx, company._id, customerId)) {
+      const live = OPEN_STAGES.includes(opportunity.agent.stage) && opportunity.lastOutboundAt !== undefined && input.receivedAt - opportunity.lastOutboundAt < LIVE_CONVERSATION_MS;
+      if (!live || ABOUT_EXISTING_SERVICE.test(input.body)) return false;
+    }
   }
   if (opportunity) {
     if (!(await allow(ctx, `sales-inbound:${company._id}:${input.from}`, 30, HOUR))) return true;

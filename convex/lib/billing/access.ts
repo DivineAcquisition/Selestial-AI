@@ -53,6 +53,18 @@ export async function accountFor(ctx: QueryCtx | MutationCtx, companyId: Id<"com
     .unique();
 }
 
+/**
+ * Whether paid access has ended, as opposed to never begun: billing is connected, Selestial's copy of Autumn's
+ * record exists for the company, and it shows no active plan. Billing clears the company's plan in both cases,
+ * so "no plan" alone cannot tell a cancelled company from one still choosing (lib/messaging/policy.ts).
+ */
+export async function planEnded(ctx: QueryCtx | MutationCtx, company: Pick<Doc<"companies">, "_id" | "plan">): Promise<boolean> {
+  const state = billingState();
+  if (!state.connected || verifiedPlan(company)) return false;
+  const account = await accountFor(ctx, company._id, state.env);
+  return account !== null && account.plan === null;
+}
+
 /** Questions 1 and 2 for an agent. A paid plan never makes an unreleased agent available. */
 export function agentVerdict(company: Pick<Doc<"companies">, "plan"> & Partial<Pick<Doc<"companies">, "agentBonuses">>, agent: AgentId): Verdict {
   const name = AGENT_CATALOG[agent].name;

@@ -8,7 +8,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
 import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, securityEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
-import { money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
+import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
 import { readProfile } from "../compliance/profile";
@@ -139,7 +139,8 @@ async function inboxReconnect(ctx: MutationCtx, ref: string | undefined, facts: 
 /** What an agent did on its own, in its permission's own words, about the record it touched. */
 async function agentActed(ctx: MutationCtx, company: Doc<"companies">, facts: NoticeFacts | undefined, at: number, c: Context): Promise<Built> {
   const agent = str(facts, "agent") as AgentId | null;
-  if (!agent || !["sales", "recruiter", "dispatch", "retention"].includes(agent)) return { problem: "The notice didn't say which agent acted." };
+  // Every agent that can act and notify, Care and Quality included: their reports were planned and never sent.
+  if (!agent || !(agent in AGENT_FACES)) return { problem: "The notice didn't say which agent acted." };
   const def = str(facts, "action") ? actionDef(str(facts, "action")!) : undefined;
   const kind = str(facts, "kind")?.replace(/_/g, " ");
   const did = def?.label ?? (kind ? `Sent a ${kind}` : null);

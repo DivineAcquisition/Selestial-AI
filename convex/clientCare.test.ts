@@ -13,6 +13,7 @@ import type { Id } from "./_generated/dataModel";
 import { NOT_FOUND } from "./lib/errors";
 import { mockOutbox } from "./lib/messaging/provider";
 import { composeNotice } from "./lib/notify/compose";
+import { fileInquiry } from "./lib/sales/intake";
 
 let undo: () => void;
 beforeEach(() => {
@@ -219,6 +220,47 @@ describe("Care: skips and cancellations", () => {
     const plan = await s.t.run(async (ctx) => (await ctx.db.get(planId))!);
     expect(plan.state).toBe("active");
     expect(s.replies().at(-1)).toContain("Your other scheduled visits stay as they are.");
+  });
+
+  it("works a client's request about their visits even while a Sales inquiry for them is open (platform review P2-003)", async () => {
+    const s = await careSetup();
+    await s.policy(24);
+    const { jobs } = await s.weeklyPlan([TUESDAY_10, TUESDAY_10 + WEEK, TUESDAY_10 + 2 * WEEK]);
+    // A Sales inquiry is open for this client, and Sales wrote to them an hour ago (a live sales conversation).
+    const opportunityId = await s.t.run(async (ctx) => {
+      const company = (await ctx.db.get(s.companyId))!;
+      const { opportunity } = await fileInquiry(ctx, company, { contact: { name: "Dana", phone: CUSTOMER_PHONE }, customerId: s.place.customerId, kind: "residential", source: { kind: "manual" }, inquiry: "Garage cleaning quote", receivedAt: Date.now(), channel: "sms", dedupeKey: "p2-003", actor: { kind: "system" } });
+      await ctx.db.patch(opportunity._id, { lastOutboundAt: Date.now() - HOUR });
+      return opportunity._id;
+    });
+    const inquiry = () => s.t.run(async (ctx) => (await ctx.db.get(opportunityId))!);
+    const stageBefore = (await inquiry()).stage;
+    // Then they ask about the service they already have. Care works it; the inquiry is not closed as a "no".
+    await s.text("Please skip Tuesday's cleaning");
+    expect((await s.pending()).map((a) => a.action)).toContain("care.skip_visit");
+    await s.approveAll();
+    expect((await s.job(jobs[0])).status).toBe("cancelled");
+    expect((await s.job(jobs[1])).status).toBe("scheduled");
+    expect((await inquiry()).stage).toBe(stageBefore);
+  });
+
+  it("only records requests once the company's subscription has ended (platform review P2-005)", async () => {
+    const s = await careSetup();
+    await s.policy(24);
+    await s.allow("care.skip_visit", "execute");
+    const { jobs } = await s.weeklyPlan([TUESDAY_10, TUESDAY_10 + WEEK]);
+    // The company had Operate; Autumn now reports the plan ended.
+    billing.seed(s.companyId, { plan: "operate" });
+    await s.t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    billing.customerFor(`company_${s.companyId}`).plan = null;
+    await s.t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    await s.text("Please skip Tuesday's cleaning");
+    // Nothing on the schedule changed by itself; the request is kept for a person.
+    expect((await s.job(jobs[0])).status).toBe("scheduled");
+    const [request] = await s.requests();
+    expect(request).toBeDefined();
+    expect(request.status).not.toBe("resolved");
+    expect((await s.as.query(api.clientCare.overview, { companyId: s.companyId, asOf: Date.now() })).agent).toMatchObject({ available: false, reason: expect.stringContaining("subscription has ended") });
   });
 
   it("asks what 'cancel' means instead of assuming the whole plan", async () => {
@@ -594,6 +636,37 @@ describe("Care: what the Owner is told", () => {
     expect(attention.length).toBeGreaterThanOrEqual(1);
     expect(attention.map((n) => n.subject)).toContain("A message to a client didn't go");
     expect(attention.every((n) => !(n.text ?? "").includes("guest bedroom"))).toBe(true);
+  });
+});
+
+describe("Care: acting and telling the Owner (platform review P2-004)", () => {
+  beforeEach(() => {
+    process.env.EMAIL_PROVIDER = "mock";
+  });
+  afterEach(() => {
+    delete process.env.EMAIL_PROVIDER;
+  });
+
+  it("emails the Owner what Care did on its own when it is set to act and notify", async () => {
+    const s = await careSetup();
+    const { jobs } = await s.weeklyPlan([TUESDAY_10, TUESDAY_10 + WEEK]);
+    await s.allow("care.update_preferences", "execute_and_report");
+    await s.text("Please don't clean the guest bedroom this Tuesday only");
+    // Done on its own, as allowed.
+    expect((await s.job(jobs[0])).instructions).toContain("guest bedroom");
+    const acted = await s.t.run(async (ctx) => {
+      const rows = (await ctx.db.query("messages").collect()).filter((m) => m.companyId === s.companyId && m.purpose === "member_notice" && m.notice?.event === "agent_acted");
+      const out = [];
+      for (const row of rows) {
+        // Composed as it is at 10:00 company time: overnight, member notices wait for the morning.
+        const composed = await composeNotice(ctx, row, TUESDAY_10);
+        out.push({ status: row.status, problem: row.problem ?? null, subject: composed.ok ? composed.email.subject : composed.problem });
+      }
+      return out;
+    });
+    expect(acted.length).toBeGreaterThanOrEqual(1);
+    expect(acted[0].subject).toMatch(/^Care did this for you/);
+    expect(acted.every((row) => row.status !== "not_sent")).toBe(true);
   });
 });
 

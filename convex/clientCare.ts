@@ -12,7 +12,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { authorityFor } from "./lib/authority";
-import { agentVerdict } from "./lib/billing/access";
+import { agentVerdict, planEnded } from "./lib/billing/access";
 import { companyMutation, companyQuery, ownerMutation, type MemberAccess } from "./lib/builders";
 import { stopFollowUps } from "./lib/clients/conversations";
 import { careModel } from "./lib/clientCare/model";
@@ -102,10 +102,11 @@ async function card(ctx: Ctx, row: Request, names: Map<string, string>, tz: stri
 }
 
 /** Care's state as an agent: running, paused, not in the plan, and how it reads. */
-function agentState(company: Doc<"companies">) {
+async function agentState(ctx: QueryCtx, company: Doc<"companies">) {
   // The same rule as the worker (clientCareWork.ts recordOnly): before a plan is chosen Care's rules work runs;
-  // a plan that doesn't include Care records requests for people only.
-  const verdict = company.plan ? agentVerdict(company, "customer-care") : ({ ok: true } as const);
+  // a plan that doesn't include Care, or a subscription that ended, records requests for people only.
+  const ended = !company.plan && (await planEnded(ctx, company));
+  const verdict = company.plan ? agentVerdict(company, "customer-care") : ended ? ({ ok: false, message: "The subscription has ended." } as const) : ({ ok: true } as const);
   const paused = company.pausedAgents.includes("customer-care");
   const model = careModel();
   return {
@@ -166,7 +167,7 @@ export const overview = companyQuery({
     }
     const cards = async (rows: Request[]) => Promise.all(rows.slice(0, 8).map((r) => card(ctx, r, names, tz)));
     return {
-      agent: agentState(ctx.company),
+      agent: await agentState(ctx, ctx.company),
       counts: {
         open: open.length,
         newToday: created,
@@ -353,7 +354,7 @@ export const setup = companyQuery({
       },
       hours: hours.map((h) => ({ weekday: h.weekday, from: h.startMinute, to: h.endMinute })),
       escalation: members.filter((m) => m.status === "active" && (m.role === "owner" || m.role === "manager")).map((m) => ({ id: m._id, name: m.name, role: m.role, chosen: settings.escalationMemberIds.includes(m._id) })),
-      agent: agentState(ctx.company),
+      agent: await agentState(ctx, ctx.company),
       canEdit: ctx.role === "owner",
       readerNote: "Care's AI reading has no approved credit price yet, so your rules read every message and nothing is charged.",
     };

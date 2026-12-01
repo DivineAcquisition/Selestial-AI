@@ -11,7 +11,7 @@ import { activeSuppressions, blockingSuppression, currentPermission } from "../c
 import { normalAddress, recipientRecord, recipientsAt } from "../compliance/recipients";
 import { CATEGORIES, CHANNELS, type Category, type Channel, type Origin, type Recipient, type ReplyKind } from "../compliance/schema";
 import { localParts } from "../availability";
-import { accountFor, billingState, verifiedPlan } from "../billing/access";
+import { planEnded } from "../billing/access";
 import { AGENT_PROFILES } from "../departments";
 import { covers } from "../texting/plan";
 import type { Agent } from "../statuses";
@@ -128,16 +128,6 @@ export function quietUntil(now: number, timezone: string, window: { start: strin
  * the suppression that the STOP just made, it needs no permission because the person wrote first, and
  * it is not held for quiet hours because it answers them right away. Everything else still applies.
  */
-/**
- * Whether paid access has ended: billing is connected, Autumn's record (Selestial's copy) exists for the
- * company, and it shows no active plan. A company billing has never seen is left to the other checks.
- */
-async function planEnded(ctx: Ctx, company: Doc<"companies">): Promise<boolean> {
-  const state = billingState();
-  if (!state.connected || verifiedPlan(company)) return false;
-  const account = await accountFor(ctx, company._id, state.env);
-  return account !== null && account.plan === null;
-}
 
 /** A paused company's messages are looked at again this often; resuming sends them at once (companies.resumeMessaging). */
 const PAUSE_RECHECK_MS = 6 * 60 * 60 * 1000;
