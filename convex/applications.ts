@@ -24,7 +24,7 @@ import { startInterview } from "./lib/recruiter/interviews";
 import { routeApplication, sendInvitation } from "./lib/recruiter/invitations";
 import { siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { applicantLinkPath, liveApplicantLink, revokeApplicationLinks } from "./lib/recruiter/links";
-import { normalizePhone } from "./lib/recruiter/mail";
+import { isRelayAddress, normalizePhone } from "./lib/recruiter/mail";
 import { applicationMessages } from "./lib/recruiter/outbox";
 import { redactApplicant } from "./lib/recruiter/retention";
 import { closureReasonValidator, stageValidator, STAGES, type Stage } from "./lib/recruiter/schema";
@@ -150,7 +150,8 @@ export const resolveContact = managerMutation({
     const evidence = known ? application.contact.evidence : [...application.contact.evidence, { address, kind: "direct" as const, where: `entered by ${ctx.member.name}` }];
     await ctx.db.patch(application._id, { contact: { status: "direct", address, evidence, resolvedBy: ctx.member._id } });
     const applicant = await ctx.db.get(application.applicantId);
-    if (applicant && !applicant.email) await ctx.db.patch(applicant._id, { email: address });
+    // A person entered the applicant's own address: it replaces a job board's forwarding address kept before.
+    if (applicant && (!applicant.email || isRelayAddress(applicant.email))) await ctx.db.patch(applicant._id, { email: address });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "application.contact_resolved", actor: byMember(ctx), subject: { table: "applications", id: application._id }, data: { fromEvidence: known } });
     await settleTask(ctx, application, "contact", "A person recorded the address to use.", byMember(ctx));
     if (application.stage === "invited" || application.stage === "application_started") {

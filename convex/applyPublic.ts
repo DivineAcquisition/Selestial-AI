@@ -21,17 +21,38 @@ import { linksConfigured, tokenFor } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
 import { allow } from "./lib/rateLimit";
-import { isActive } from "./lib/recruiter/applications";
+import { askPerson, isActive } from "./lib/recruiter/applications";
 import { grantApplicationEmail } from "./lib/recruiter/consent";
 import { formForNeed, presentation } from "./lib/recruiter/forms";
+import { normalizeTitle } from "./lib/recruiter/intake";
 import { issueApplicantLink, liveApplicantLink } from "./lib/recruiter/links";
-import { queueApplicantMessage, sendProblem } from "./lib/recruiter/outbox";
+import { ASKED_BY_APPLICANT, queueApplicantMessage, sendProblem } from "./lib/recruiter/outbox";
 import { DAY, recruiterSettings } from "./lib/recruiter/settings";
 import { partsFor, resumeEmail } from "./lib/recruiter/words";
 import { email, text } from "./lib/text";
 
 const SYSTEM: Actor = { kind: "system" };
 const WHERE = "typed by the applicant on the public application page";
+/**
+ * An applicant already on file for this role, with the same name and an open application that has no address of
+ * their own (a job-board notice with a forwarding address, or none).
+ */
+async function sameNameForRole(ctx: QueryCtx, companyId: Doc<"companies">["_id"], needId: Doc<"hiringNeeds">["_id"], name: string): Promise<Doc<"applicants"> | null> {
+  const wanted = normalizeTitle(name);
+  const open = (
+    await ctx.db
+      .query("applications")
+      .withIndex("by_company_need", (q) => q.eq("companyId", companyId).eq("needId", needId))
+      .order("desc")
+      .take(300)
+  ).filter((row) => isActive(row) && row.contact.status !== "direct");
+  for (const row of open) {
+    const applicant = await ctx.db.get(row.applicantId);
+    if (applicant && !applicant.redactedAt && applicant.name && normalizeTitle(applicant.name) === wanted) return applicant;
+  }
+  return null;
+}
+
 const CHECK_EMAIL = "Thanks. If this email address already has an application with us, we've sent it a link to continue. Check your inbox.";
 
 async function companyAt(ctx: QueryCtx, handle: string): Promise<Doc<"companies"> | null> {
@@ -117,19 +138,24 @@ export const start = serverMutation({
       const open = theirs.find((row) => row.needId === need._id && isActive(row));
       if (!open) continue;
       // The link to continue goes to the address on the application, which is the one typed. Nothing is shown here.
-      if (!open.submittedAt && open.contact.address === address && !(await sendProblem(ctx, open, person, "application_follow_up", settings))) {
+      // It is the applicant's own request, not a reminder: it goes whatever stage the application waits in (an
+      // Indeed application not yet invited included) and never uses up a reminder (platform review P2-010).
+      if (!open.submittedAt && open.contact.address === address && !(await sendProblem(ctx, open, person, "application_invitation", settings))) {
         const link = (await liveApplicantLink(ctx, open, "apply")) ?? (await issueApplicantLink(ctx, { application: open, purpose: "apply", expiresAt: Date.now() + settings.linkTtlDays * DAY, actor: SYSTEM }));
         if (link) {
           const words = resumeEmail(partsFor(company, settings.fromName, person, need.title));
-          await queueApplicantMessage(ctx, { company, application: open, applicant: person, purpose: "application_follow_up", channel: "email", subject: words.subject, body: words.body, link, dedupeKey: `resume:${open._id}:${Math.floor(Date.now() / DAY)}`, actor: SYSTEM });
+          await queueApplicantMessage(ctx, { company, application: open, applicant: person, purpose: "application_invitation", channel: "email", subject: words.subject, body: words.body, link, dedupeKey: `${ASKED_BY_APPLICANT}${open._id}:${Math.floor(Date.now() / DAY)}`, actor: SYSTEM, immediate: true });
         }
       }
       return { checkEmail: CHECK_EMAIL };
     }
 
     const now = Date.now();
-    // A new person, always. One with the same address is marked as possibly the same, never merged without a person.
-    const applicantId = await ctx.db.insert("applicants", { companyId: company._id, name, email: address, ...(sameAddress[0] ? { possibleDuplicateOf: sameAddress[0]._id } : {}), createdAt: now });
+    // A new person, always, never merged without a person. One with the same address, or with the same name and an
+    // open application for this role that came without their own address (a job board's), may be the same person:
+    // marked, and a person is asked (platform review P2-009).
+    const maybe = sameAddress[0] ?? (await sameNameForRole(ctx, company._id, need._id, name));
+    const applicantId = await ctx.db.insert("applicants", { companyId: company._id, name, email: address, ...(maybe ? { possibleDuplicateOf: maybe._id } : {}), createdAt: now });
     const { pin } = await formForNeed(ctx, need);
     const expiresAt = now + settings.linkTtlDays * DAY;
     const applicationId = await ctx.db.insert("applications", {
@@ -154,6 +180,7 @@ export const start = serverMutation({
     if (!link || !token) throw userError("Online applications aren't available right now. Please contact the company.");
     await ctx.db.insert("formSessions", { companyId: company._id, applicationId, answers: { fullName: name, email: address }, ...(pin ? { form: pin } : {}), startedAt: now, savedAt: now });
     await recordEvent(ctx, { companyId: company._id, type: "application.received", actor: SYSTEM, subject: { table: "applications", id: applicationId }, data: { source: "website", contact: "direct", matchedRole: true } });
+    if (maybe) await askPerson(ctx, application, { what: "duplicate", title: `Is ${name} already on file?`, question: `${name} applied on your public page. Someone with the same ${sameAddress[0] ? "email address" : "name"} is already on file${sameAddress[0] ? "" : " for this role, from a job board"}. They were kept as two people. Check, and merge them only if they are the same person.`, dueAt: now + 2 * DAY, completionCondition: "A person confirmed whether these are the same person", actor: SYSTEM });
     return { token };
   },
 });

@@ -103,7 +103,8 @@ export async function applicantForSender(ctx: QueryCtx | MutationCtx, companyId:
 async function findApplicant(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, evidence: ContactEvidence[], phone: string | undefined, name: string | undefined) {
   for (const kind of ["direct", "relay"] as const) {
     for (const entry of evidence.filter((row) => row.kind === kind)) {
-      const found = await applicantByEmail(ctx, companyId, entry.address);
+      // A relay address is not kept as anyone's own email; it is found through the applications it came with.
+      const found = kind === "relay" ? await applicantForSender(ctx, companyId, entry.address) : await applicantByEmail(ctx, companyId, entry.address);
       if (found && !found.redactedAt) return { applicant: found, maybe: null };
     }
   }
@@ -336,12 +337,16 @@ export async function ingestMessage(ctx: MutationCtx, connection: Doc<"mailboxCo
   }
 
   const contact = resolveContact(evidence, source, settings.verifiedRelays);
+  // Only the applicant's own address is their email. A job board's forwarding address stays on the application
+  // (and is used to write to them once the Owner confirms that board): it never becomes their email on file, the
+  // address an agreement would be sent to for signature (platform review P2-008).
+  const ownEmail = contact.status === "direct" ? contact.address : undefined;
   let applicantId = found.applicant?._id;
   if (!applicantId) {
     applicantId = await ctx.db.insert("applicants", {
       companyId,
       name: read.name,
-      email: contact.address,
+      email: ownEmail,
       phone: read.phone,
       location: read.location,
       possibleDuplicateOf: found.maybe?._id,
@@ -349,7 +354,7 @@ export async function ingestMessage(ctx: MutationCtx, connection: Doc<"mailboxCo
     });
     await recordEvent(ctx, { companyId, type: "applicant.recorded", actor: RECRUITER, subject: { table: "applicants", id: applicantId }, data: { source } });
   } else if (found.applicant) {
-    await ctx.db.patch(applicantId, { name: found.applicant.name ?? read.name, phone: found.applicant.phone ?? read.phone, email: found.applicant.email ?? contact.address });
+    await ctx.db.patch(applicantId, { name: found.applicant.name ?? read.name, phone: found.applicant.phone ?? read.phone, email: found.applicant.email ?? ownEmail });
   }
   const applicationId = await ctx.db.insert("applications", {
     companyId,

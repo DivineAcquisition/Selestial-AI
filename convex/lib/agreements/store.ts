@@ -24,6 +24,7 @@ import { coerce } from "./intake";
 import { addMonths } from "./compose";
 import { isAnswered, type Terms, type TermValue } from "./variables";
 import type { Lifecycle, Party } from "./schema";
+import { isRelayAddress } from "../recruiter/mail";
 
 export type Ctx = MutationCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
 export type ReadCtx = QueryCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
@@ -155,7 +156,8 @@ export async function prefill(ctx: Ctx | ReadCtx, links: LinkInput[], withAccess
       if (applicant && applicantName) {
         terms.workerName = applicantName;
         sources.workerName = `Applicant record: ${applicantName}`;
-        parties.push({ role: "worker", name: applicantName, email: applicant.email, signer: true, order: 2, record: { table: "applications", id: row._id } });
+        // A job board's forwarding address is never a signer's address (older records may still hold one).
+        parties.push({ role: "worker", name: applicantName, email: applicant.email && !isRelayAddress(applicant.email) ? applicant.email : undefined, signer: true, order: 2, record: { table: "applications", id: row._id } });
         labels.push({ table: "applications", id: row._id, label: applicantName });
       }
     }
