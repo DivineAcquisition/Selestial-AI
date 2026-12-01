@@ -162,6 +162,27 @@ describe("Quo: connecting the company's own phone account", () => {
     expect(quo.posts()).toHaveLength(3);
   });
 
+  it("never sends a text twice when Quo takes it and still answers with a server error (platform review P2-011)", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await readyQuo(t, as, companyId, quo);
+    const cleanerId = await cleanerWithPhone(t, as, companyId);
+    const before = quo.posts().length;
+    quo.state.send = "error_after_accept";
+    const sent = await reminder(t, companyId, cleanerId, "error-after-accept");
+    await settle(t);
+    // Quo's own list has it, so it is recorded as sent; nothing went a second time.
+    expect((await message(t, sent._id))!).toMatchObject({ status: "sent", providerMessageId: quo.messages.at(-1)!.id });
+    expect(quo.posts()).toHaveLength(before + 1);
+
+    // A plain server error before Quo took anything: not on Quo's list, so not sent, and still never resent blindly.
+    quo.state.send = 503;
+    const refused = await reminder(t, companyId, cleanerId, "server-error");
+    await settle(t);
+    expect((await message(t, refused._id))!.status).toBe("not_sent");
+    expect(quo.posts()).toHaveLength(before + 2);
+  });
+
   it("keeps companies apart: an event signed with another company's secret, or about another number, is refused or ignored", async () => {
     const t = start();
     const a = await company(t, "owner-a", "Alpha Cleaning");

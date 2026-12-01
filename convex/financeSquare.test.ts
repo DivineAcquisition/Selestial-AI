@@ -481,6 +481,24 @@ describe("Losing, ending and switching", () => {
     expect((await s.t.query(api.pay.view, { token }))!.canPayByCard).toBe(false);
   });
 
+  it("doesn't end Square's access for a connection made to the same Square account while the clean-up was waiting (platform review P4-006)", async () => {
+    const s = await setup();
+    await connect(s);
+    await chooseSquare(s);
+    const preview = (await s.as.query(api.financeSquare.disconnectPreview, { companyId: s.companyId }))!;
+    await s.as.mutation(api.financeSquare.disconnect, { companyId: s.companyId, bindsTo: preview.bindsTo });
+    // Before the clean-up runs, the same Square account is connected again and is live.
+    await s.t.run(async (ctx) => {
+      const [row] = await ctx.db.query("squareConnections").collect();
+      await ctx.db.insert("squareConnections", { ...Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("_"))), status: "ready" } as never);
+    });
+    await settle(s.t);
+    expect(square.state.merchants.get("MERCHANT1")!.revoked).toBe(false);
+    // The disconnected connection's own tokens are still forgotten.
+    const rows = await s.t.run(async (ctx) => ctx.db.query("squareConnections").collect());
+    expect(rows.find((row) => row.status === "disconnected")).toMatchObject({ sealedAccessToken: "", sealedRefreshToken: "" });
+  });
+
   it("switches providers only when the new one is ready and nothing is being confirmed, closing unfinished checkouts", async () => {
     const s = await setup();
     expect((await s.as.query(api.finance.providerPreview, { companyId: s.companyId, provider: "square" })).blocked).toBe("Connect Square first.");

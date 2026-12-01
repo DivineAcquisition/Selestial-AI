@@ -3,11 +3,11 @@
  * registration, webhooks with a real `whsec_` signing key, sending and listing messages. Nothing reaches Quo.
  *
  * `send` decides what the next POST /messages does: "ok", "timeout_after_accept" (Quo takes it, the answer is lost),
- * "timeout" (Quo never got it), or an HTTP failure.
+ * "timeout" (Quo never got it), "error_after_accept" (Quo takes it and still answers 500), or an HTTP failure.
  */
 import { signForTest, type QuoEvent } from "../convex/lib/quo/api";
 
-export type FakeSend = "ok" | "timeout_after_accept" | "timeout" | 401 | 402 | 429 | "opted_out" | "a2p";
+export type FakeSend = "ok" | "timeout_after_accept" | "timeout" | "error_after_accept" | 401 | 402 | 429 | 503 | "opted_out" | "a2p";
 
 export const QUO_NUMBER = { id: "PNmain0001", phoneNumber: "+15125550100", name: "Main line" };
 export const QUO_SECOND = { id: "PNsecond02", phoneNumber: "+15125550200", name: "Hiring" };
@@ -57,9 +57,11 @@ export function fakeQuo(options: { registration?: "approved" | "pending" | "none
       if (mode === 429) return error(429, "Too Many Requests");
       if (mode === "opted_out") return error(400, "User Opted Out");
       if (mode === "a2p") return error(400, "A2P Registration Not Approved");
+      if (mode === 503) return error(503, "Service Unavailable");
       if (mode === "timeout") throw new DOMException("The operation timed out.", "TimeoutError");
       const row = outgoing(String(body!.from), (body!.to as string[])[0], String(body!.content), null);
       if (mode === "timeout_after_accept") throw new DOMException("The operation timed out.", "TimeoutError");
+      if (mode === "error_after_accept") return error(500, "Internal Server Error");
       return json({ data: row }, 202);
     }
     if (method === "GET" && url.pathname === "/messages") {

@@ -49,6 +49,10 @@ describe("Sales on a plan that doesn't include it", () => {
     expect(runs.every((run) => run.status === "skipped" && /took no steps/.test(run.result ?? ""))).toBe(true);
     // Every Sales action reads as unavailable, with why.
     expect(await s.t.run((ctx) => authorityFor(ctx, s.companyId, "sales.reply_and_quote"))).toMatchObject({ kind: "unavailable", why: expect.stringContaining("isn't part of the Recruiter plan") });
+    // Retention and Dispatch likewise take no steps; Recruiter, on its own plan, still does.
+    expect(await s.t.run((ctx) => authorityFor(ctx, s.companyId, "retention.request_feedback"))).toMatchObject({ kind: "unavailable" });
+    expect(await s.t.run((ctx) => authorityFor(ctx, s.companyId, "dispatch.request_acceptance"))).toMatchObject({ kind: "unavailable" });
+    expect(await s.t.run((ctx) => authorityFor(ctx, s.companyId, "recruiter.send_invitation"))).toMatchObject({ kind: "level" });
   });
 
   it("works as before on Operate", async () => {

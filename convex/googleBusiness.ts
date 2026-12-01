@@ -242,10 +242,13 @@ export const ensureNotifications = internalAction({
 
 /** A Business Profile notification (already verified as from Google's Pub/Sub): read that location's reviews again. */
 export const notified = internalMutation({
-  args: { location: v.string() },
+  // Every resource row is reached, a page at a time (platform review P5-002; it used to stop at 2,000 rows).
+  args: { location: v.string(), cursor: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, args) => {
     const id = args.location.replace(/^.*locations\//, "");
-    const rows = await ctx.db.query("googleResources").withIndex("by_company_kind").take(2000);
+    const page = await ctx.db.query("googleResources").withIndex("by_company_kind").paginate({ cursor: args.cursor ?? null, numItems: 1000 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.googleBusiness.notified, { location: args.location, cursor: page.continueCursor });
+    const rows = page.page;
     let queued = 0;
     for (const row of rows) {
       if (row.kind !== "business_location" || row.externalId.replace(/^.*locations\//, "") !== id) continue;
@@ -260,11 +263,15 @@ export const notified = internalMutation({
 
 /** Every hour: read reviews (so a missed notification is caught) and keep notifications set up. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const rows = await ctx.db.query("googleResources").withIndex("by_company_kind").take(2000);
+  args: { cursor: v.optional(v.union(v.string(), v.null())), hour: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    // A page of resources at a time, so every company's locations are reached (they are grouped by company, so a
+    // company is never split across two pages unless it alone has more than a page of resources).
+    const page = await ctx.db.query("googleResources").withIndex("by_company_kind").paginate({ cursor: args.cursor ?? null, numItems: 1000 });
+    const hour = args.hour ?? Math.floor(Date.now() / 3_600_000);
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.googleBusiness.sweep, { cursor: page.continueCursor, hour });
+    const rows = page.page;
     const companies = new Set<Id<"companies">>(rows.filter((r) => r.kind === "business_location").map((r) => r.companyId));
-    const hour = Math.floor(Date.now() / 3_600_000);
     for (const companyId of companies) {
       const connection = await activeConnection(ctx, companyId, "business_profile");
       if (!connection || connection.status !== "connected") continue;
