@@ -94,7 +94,9 @@ export async function syncJobEarnings(ctx: MutationCtx, job: Doc<"jobs">, actor:
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
     .take(50);
   const now = Date.now();
-  const crew = job.status === "completed" ? await jobCrew(ctx, job) : [];
+  // A visit cancelled after a cleaner checked in still has that cleaner to pay for their time: they stay on it for a
+  // person to review (platform review P4-013).
+  const crew = job.status === "completed" ? await jobCrew(ctx, job) : job.status === "cancelled" ? (await jobAssignments(ctx, job)).filter((a) => a.checkIn !== undefined && a.endCause === "job_cancelled") : [];
   const tips = await tipsByCleaner(ctx, job);
   const rule = crewPayOf(company);
   const scheduled = Math.round((job.endsAt - job.startsAt) / MINUTE);
@@ -121,8 +123,10 @@ export async function syncJobEarnings(ctx: MutationCtx, job: Doc<"jobs">, actor:
     const correction = current?.hoursCorrection;
     const paidMinutes = correction?.minutes ?? worked ?? scheduled;
     const source = correction ? "corrected" : worked !== null ? "worked" : "scheduled";
-    // The rate this job was first worked out with stays with it; the cleaner's current method is used only the first time.
-    const used = current?.payUsed ?? payUsedFor(cleaner, rule.tiers ?? []);
+    // The rate this job was first worked out with stays with it. The first time, it is the pay in effect when the
+    // visit was done, not a change approved since (platform review P4-014: "jobs already offered keep the pay they
+    // stated", yet a visit worked out later was paid at the new rate).
+    const used = current?.payUsed ?? payUsedFor({ pay: await payAtVisit(ctx, cleaner, assignment, job, scheduled) }, rule.tiers ?? []);
     const answer = payFor({ pay: used ? toSetting(used) : undefined }, { ...job, endsAt: job.startsAt + paidMinutes * MINUTE }, { rule, role: assignment.role ?? "lead" });
     // Hours read as "2 h 15 min" here, the way the Owner and the cleaner see them everywhere in Team Pay.
     const basis = answer.ok && used?.kind === "hourly" ? answer.basis.replace(/for [\d.]+ hours?/, `for ${hoursWords(paidMinutes)}`) : answer.ok ? answer.basis : "";
@@ -149,6 +153,9 @@ export async function syncJobEarnings(ctx: MutationCtx, job: Doc<"jobs">, actor:
     if (answer.ok && method !== "hourly" && assignment.payCents > 0 && Math.abs(answer.payCents - assignment.payCents) >= 100) flags.push(`Offered ${money(assignment.payCents)} when they took the job; it works out to ${money(answer.payCents)} now.`);
     if (job.completionReview?.decision === "closed_without_review") flags.push("The job was closed without a review.");
     if (assignment.completion?.incomplete) flags.push("The cleaner reported the job incomplete.");
+    // Took the place after the visit had started and never checked in: nothing shows they worked it (P4-015).
+    if (!assignment.checkIn && assignment.respondedAt !== undefined && assignment.respondedAt > job.startsAt) flags.push(`${cleaner.name} accepted after the visit started and never checked in. Check they worked it before paying.`);
+    if (job.status === "cancelled") flags.push(`The visit was cancelled after ${cleaner.name} checked in. Decide what they are owed for their time.`);
 
     let status: Doc<"earnings">["status"] = baseCents === null || flags.length ? "needs_review" : "calculated";
     let approved = current?.approved;
@@ -207,6 +214,22 @@ export async function syncJobEarnings(ctx: MutationCtx, job: Doc<"jobs">, actor:
 type PayUsed = NonNullable<Doc<"earnings">["payUsed"]>;
 
 /** The cleaner's pay method resolved to numbers, as it is right now. Undefined when there is none to use. */
+/** The cleaner's pay arrangement in effect when the visit started, from their pay history. */
+async function payAtVisit(ctx: MutationCtx, cleaner: Doc<"cleaners">, assignment: Doc<"assignments">, job: Doc<"jobs">, scheduledMinutes: number): Promise<Doc<"cleaners">["pay"]> {
+  const history = await ctx.db
+    .query("payArrangements")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", cleaner.companyId).eq("cleanerId", cleaner._id))
+    .take(100);
+  const at = job.startsAt;
+  const inEffect = history.find((row) => row.effectiveFrom <= at && (row.effectiveTo === undefined || row.effectiveTo > at));
+  if (inEffect) return inEffect.pay;
+  // Changed since, with no record of the earlier rate: an hourly visit is paid at the rate its offer stated.
+  if (history.some((row) => row.effectiveFrom > at) && cleaner.pay?.kind === "hourly" && assignment.payCents > 0 && scheduledMinutes > 0) {
+    return { kind: "hourly", hourlyCents: Math.round((assignment.payCents * 60) / scheduledMinutes) };
+  }
+  return cleaner.pay;
+}
+
 export function payUsedFor(cleaner: Pick<Doc<"cleaners">, "pay">, tiers: readonly { id: string; name: string; shareBps: number }[]): PayUsed | undefined {
   const pay = cleaner.pay;
   if (!pay) return undefined;

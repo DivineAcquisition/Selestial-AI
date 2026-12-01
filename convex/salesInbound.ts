@@ -16,11 +16,13 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
+import { receive as careReceive } from "./lib/clientCare/intake";
 import { normalAddress } from "./lib/compliance/recipients";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
 import { quiet } from "./lib/sales/actions";
 import { load, setNext, SYSTEM, view } from "./lib/sales/agentOpportunity";
+import { belongsToCare } from "./lib/sales/inbound";
 import { recordInbound } from "./lib/sales/intake";
 import { bareAddress, isAutomatic, opportunityForReply, replyText, textFromHtml } from "./lib/sales/replyAddress";
 import { enqueueRun } from "./lib/sales/runs";
@@ -116,6 +118,12 @@ export const receive = internalMutation({
       return { taken: true, why: "unverified_sender" };
     }
 
+    // An existing client writing about the service they already have goes to Care, as a text would; it is never read
+    // as an answer to the quote (platform review P2-032: "please cancel my cleaning" closed the inquiry as lost).
+    if (await belongsToCare(ctx, opportunity, customer._id, body, at)) {
+      const care = await careReceive(ctx, { companyId: opportunity.companyId, channel: "email", from: normalAddress("email", sender)!, text: body, receivedAt: at, providerKey: args.providerId });
+      if (care.taken) return { taken: true, why: "care" };
+    }
     const { message, created } = await recordInbound(ctx, opportunity, { channel: "email", body, subject: args.subject, providerId: args.providerId, at });
     if (!created) return { taken: true, why: "duplicate" };
     const fresh = await load(ctx, opportunity._id);

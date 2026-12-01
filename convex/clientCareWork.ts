@@ -196,20 +196,71 @@ export const check = internalMutation({
  * Every five minutes: runs whose worker died go back in the queue (and after three tries to a person), queued
  * runs that never started are started, and requests due a check are checked. Paused companies are left alone.
  */
+/**
+ * Every five minutes: runs that stalled or waited, and requests due a check. A paused or suspended company's rows are
+ * skipped and stay in these lists, so each list is read past them (platform review P2-028: one company with 50
+ * paused requests stopped every other company's promised updates). Past READ_CAP rows the rest carries on in a step
+ * of its own.
+ */
 export const sweep = internalMutation({
   args: {},
   handler: async (ctx) => {
     if (!AGENT_PROFILES["customer-care"].built) return { retried: 0, checked: 0 };
     const now = Date.now();
-    let retried = 0;
-    const running = await ctx.db
-      .query("careRuns")
-      .withIndex("by_status_queued", (q) => q.eq("status", "running"))
-      .take(100);
-    for (const run of running) {
+    const running = await sweepList(ctx, "running", now, null);
+    const queued = await sweepList(ctx, "queued", now, null);
+    const checks = await sweepList(ctx, "checks", now, null);
+    return { retried: running + queued, checked: checks };
+  },
+});
+
+/** The rest of one list, after the row at `after` (its queuedAt or nextCheckAt). */
+export const sweepFrom = internalMutation({
+  args: { list: v.union(v.literal("running"), v.literal("queued"), v.literal("checks")), after: v.number(), now: v.number() },
+  handler: async (ctx, args) => ({ done: await sweepList(ctx, args.list, args.now, args.after) }),
+});
+
+const READ_CAP = 1000;
+const BUDGET = { running: 100, queued: 100, checks: 50 } as const;
+
+async function sweepList(ctx: MutationCtx, list: "running" | "queued" | "checks", now: number, after: number | null): Promise<number> {
+  const companies = new Map<string, Doc<"companies"> | null>();
+  const companyOf = async (id: Id<"companies">) => {
+    if (!companies.has(id)) companies.set(id, await ctx.db.get(id));
+    return companies.get(id)!;
+  };
+  const stopped = (company: Doc<"companies"> | null, suspendedToo: boolean) => !company || company.pausedAgents.includes("customer-care") || (suspendedToo && company.suspendedAt !== undefined);
+  let read = 0;
+  let done = 0;
+  const more = async (at: number) => {
+    await ctx.scheduler.runAfter(0, internal.clientCareWork.sweepFrom, { list, after: at, now });
+  };
+  if (list === "checks") {
+    const rows = ctx.db.query("careRequests").withIndex("by_check", (q) => q.gt("nextCheckAt", after ?? 0).lte("nextCheckAt", now));
+    for await (const request of rows) {
+      if (++read > READ_CAP) {
+        await more(request.nextCheckAt!);
+        break;
+      }
+      if (stopped(await companyOf(request.companyId), true)) continue;
+      await ctx.scheduler.runAfter(0, internal.clientCareWork.check, { requestId: request._id, at: request.nextCheckAt! });
+      if (++done >= BUDGET.checks) break;
+    }
+    return done;
+  }
+  const rows = ctx.db.query("careRuns").withIndex("by_status_queued", (q) => {
+    const status = q.eq("status", list);
+    const from = after === null ? status : status.gt("queuedAt", after);
+    return list === "queued" ? from.lt("queuedAt", now - 2 * MINUTE) : from;
+  });
+  for await (const run of rows) {
+    if (++read > READ_CAP) {
+      await more(run.queuedAt);
+      break;
+    }
+    if (list === "running") {
       if ((run.leaseUntil ?? 0) > now) continue;
-      const company = await ctx.db.get(run.companyId);
-      if (!company || company.pausedAgents.includes("customer-care")) continue;
+      if (stopped(await companyOf(run.companyId), false)) continue;
       if (run.attempts >= MAX_ATTEMPTS) {
         if (run.executionId) await finishExecution(ctx, run.executionId, { ended: "failed" });
         await finish(ctx, run, "failed", "Care could not finish reading this message after three tries. Nothing was sent.");
@@ -217,33 +268,12 @@ export const sweep = internalMutation({
         continue;
       }
       await ctx.db.patch(run._id, { status: "queued", leaseUntil: undefined });
-      await ctx.scheduler.runAfter(0, internal.clientCareWork.read, { runId: run._id });
-      retried += 1;
-    }
-    const queued = await ctx.db
-      .query("careRuns")
-      .withIndex("by_status_queued", (q) => q.eq("status", "queued").lt("queuedAt", now - 2 * MINUTE))
-      .take(100);
-    for (const run of queued) {
-      const company = await ctx.db.get(run.companyId);
-      if (!company || company.pausedAgents.includes("customer-care") || company.suspendedAt) continue;
-      await ctx.scheduler.runAfter(0, internal.clientCareWork.read, { runId: run._id });
-      retried += 1;
-    }
-    let checked = 0;
-    const due = await ctx.db
-      .query("careRequests")
-      .withIndex("by_check", (q) => q.gt("nextCheckAt", 0).lte("nextCheckAt", now))
-      .take(50);
-    for (const request of due) {
-      const company = await ctx.db.get(request.companyId);
-      if (!company || company.pausedAgents.includes("customer-care") || company.suspendedAt) continue;
-      await ctx.scheduler.runAfter(0, internal.clientCareWork.check, { requestId: request._id, at: request.nextCheckAt! });
-      checked += 1;
-    }
-    return { retried, checked };
-  },
-});
+    } else if (stopped(await companyOf(run.companyId), true)) continue;
+    await ctx.scheduler.runAfter(0, internal.clientCareWork.read, { runId: run._id });
+    if (++done >= BUDGET[list]) break;
+  }
+  return done;
+}
 
 /** A person resumed Care: what waited unread is read now. */
 export const resume = internalMutation({

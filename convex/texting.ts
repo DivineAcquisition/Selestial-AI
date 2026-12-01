@@ -1124,24 +1124,30 @@ export const registrationEvent = internalMutation({
 });
 
 /** Every half hour: any request the carriers are working on that has not been checked for six hours is checked. Callbacks can be lost. */
+// Each working status is read to the end, a page at a time, each page its own step (platform review P5-009: it read
+// the first 200 of each status across all companies; those checked recently are skipped and stay, so a registration
+// past them was never checked again).
 export const reconcile = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
-    let scheduled = 0;
-    for (const status of WORKING) {
-      const rows = await ctx.db
-        .query("textingRequests")
-        .withIndex("by_status_requested", (q) => q.eq("status", status))
-        .take(200);
-      for (const row of rows) {
-        const leased = row.leaseUntil !== undefined && row.leaseUntil > now;
-        if (leased || (row.lastCheckedAt ?? 0) > now - 6 * HOUR) continue;
-        await ctx.scheduler.runAfter(scheduled * 2_000, internal.texting.provision, { requestId: row._id });
-        scheduled += 1;
-      }
+  args: { status: v.optional(v.number()), cursor: v.optional(v.union(v.string(), v.null())), now: v.optional(v.number()), scheduled: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+    const index = args.status ?? 0;
+    if (index >= WORKING.length) return 0;
+    const before = args.scheduled ?? 0;
+    let scheduled = before;
+    const page = await ctx.db
+      .query("textingRequests")
+      .withIndex("by_status_requested", (q) => q.eq("status", WORKING[index]))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const row of page.page) {
+      const leased = row.leaseUntil !== undefined && row.leaseUntil > now;
+      if (leased || (row.lastCheckedAt ?? 0) > now - 6 * HOUR) continue;
+      await ctx.scheduler.runAfter(scheduled * 2_000, internal.texting.provision, { requestId: row._id });
+      scheduled += 1;
     }
-    return scheduled;
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.texting.reconcile, { status: index, cursor: page.continueCursor, now, scheduled });
+    else if (index + 1 < WORKING.length) await ctx.scheduler.runAfter(0, internal.texting.reconcile, { status: index + 1, cursor: null, now, scheduled });
+    return scheduled - before;
   },
 });
 

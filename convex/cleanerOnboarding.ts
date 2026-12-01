@@ -24,7 +24,7 @@ import { syncHandoffRequirement } from "./lib/cleaners/handoff";
 import { agreementForWorker, askOfficeToReview, completedModules, journeyOf, payoutOf, taxDocOf, trainingOf } from "./lib/cleaners/guided";
 import { askedSupplies, fingerprint, PAY_METHOD_WORDS, partsOf, requiredModules, type PayMethod } from "./lib/cleaners/onboarding";
 import { queueCleanerMessage } from "./lib/cleaners/outbox";
-import { CODE_ATTEMPTS, CODE_LIFETIME, CODE_WINDOW, CODES_PER_WINDOW, codeHash, isVerified, maskAddress, newCode, VERIFIED_FOR } from "./lib/cleaners/portal";
+import { CODE_ATTEMPTS, CODE_LIFETIME, CODE_WINDOW, CODES_PER_WINDOW, codeHash, isVerified, isVerifiedAsOf, maskAddress, newCode, VERIFIED_FOR } from "./lib/cleaners/portal";
 import { agreementTypeFor, companyOnboarding } from "./lib/cleaners/records";
 import { DAY } from "./lib/cleaners/settings";
 import { cleanTin, sealTin, taxKeyConfigured, taxPlan, TIN_WORDS, unsealTin, US_STATES, W9_CERTIFICATION, w9Markdown } from "./lib/cleaners/tax";
@@ -101,7 +101,7 @@ export const view = portalQuery({
     const { journey, onboarding, readiness, rows, windows } = g;
     const content = onboarding.content;
     const profile = (await bookingSettingsOf(ctx, ctx.company)).profile;
-    const verified = isVerified(ctx.link, now);
+    const verified = isVerifiedAsOf(ctx.link, now);
     const rowOf = (key: string) => rows.find((row) => row.key === key);
     const keyOfKind = (kind: string) => readiness.requirements.find((view) => view.kind === kind)?.key;
 
@@ -320,7 +320,8 @@ export const verifyPhone = portalMutation({
     if (!latest || latest.usedAt !== undefined || latest.expiresAt <= now || !latest.to) throw userError("That code has expired. Ask for a new one.");
     if (latest.attempts >= CODE_ATTEMPTS) throw userError("Too many tries. Ask for a new code.", "limit");
     await ctx.db.patch(latest._id, { attempts: latest.attempts + 1 });
-    if ((await codeHash(ctx.link._id, args.code.replace(/\D/g, ""))) !== latest.codeHash) throw userError(latest.attempts + 1 >= CODE_ATTEMPTS ? "That code is not right, and that was the last try. Ask for a new code." : "That code is not right. Check the latest text and try again.");
+    // Answered, not thrown, so the count above stands (platform review P4-009).
+    if ((await codeHash(ctx.link._id, args.code.replace(/\D/g, ""))) !== latest.codeHash) return { ok: false as const, message: latest.attempts + 1 >= CODE_ATTEMPTS ? "That code is not right, and that was the last try. Ask for a new code." : "That code is not right. Check the latest text and try again." };
     await ctx.db.patch(latest._id, { usedAt: now });
     // They proved they hold this number: it is the number on file now, everywhere in Selestial.
     const changed = sendablePhone(cleaner.phone) !== latest.to;
@@ -340,7 +341,7 @@ export const verifyPhone = portalMutation({
       await ctx.db.patch(row._id, { evidence: { ...(row.evidence ?? {}), text: `New email: ${email}` }, updatedAt: now });
       await askOfficeToReview(ctx, ctx.company, cleaner, { key: "contact", label: "New email", where: `They gave a new email (${email}). Update it in their profile.` }, actorOf(ctx));
     }
-    return { verified: true, emailPending: emailChanged };
+    return { ok: true as const, verified: true, emailPending: emailChanged };
   },
 });
 

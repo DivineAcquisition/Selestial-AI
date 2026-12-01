@@ -531,6 +531,32 @@ describe("Care: who holds the conversation", () => {
   });
 });
 
+describe("Care: a contact's invoices (platform review P2-033)", () => {
+  let undo: () => void;
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  it("never gives a contact limited to one property another property's invoice or pay link", async () => {
+    const s = await careSetup();
+    const north = await s.t.run(async (ctx) => ctx.db.insert("properties", { companyId: s.companyId, customerId: s.place.customerId, kind: "commercial", label: "North site", address: { line1: "9 North Rd", city: "Austin", region: "TX", postalCode: "78701" }, status: "active", createdAt: Date.now() } as never));
+    const BEA = "+15125550189";
+    await s.as.mutation(api.clients.saveContact, { companyId: s.companyId, customerId: s.place.customerId, name: "Dana Whitfield", phone: CUSTOMER_PHONE, roles: ["primary"], propertyIds: [] });
+    await s.as.mutation(api.clients.saveContact, { companyId: s.companyId, customerId: s.place.customerId, name: "Bea", phone: BEA, roles: ["billing"], propertyIds: [north as Id<"properties">] });
+    // An open invoice for the main home's visit, which Bea has nothing to do with.
+    const homeVisit = await s.visit(TUESDAY_10);
+    const homeInvoice = await s.invoice(18000, { jobId: homeVisit });
+    await s.policy(24);
+    await s.allow("care.send_invoice_link", "execute");
+    await s.text("Can you send me the invoice?", BEA);
+    const request = (await s.requests()).find((row) => row.category === "billing");
+    expect(request?.invoiceId).not.toBe(homeInvoice);
+    const steps = await s.steps();
+    expect(steps.some((row) => row.payload.invoiceId === homeInvoice)).toBe(false);
+  });
+});
+
 describe("Care: when the message doesn't go", () => {
   it("keeps a change that was made, retries only the message, and never makes the change twice", async () => {
     const s = await careSetup();

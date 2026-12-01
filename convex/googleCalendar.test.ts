@@ -166,6 +166,19 @@ describe("Google Calendar changes", () => {
     // The sweep reads changes for every company with a sync calendar, channel or not.
     await t.mutation(internal.googleCalendar.sweep, {});
   });
+
+  it("syncs a company's calendar however many other Google resources come before it (platform review P5-007)", async () => {
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    const connectionId = await connectCalendar(t, as, companyId);
+    // Two thousand Business Profile locations sort before the calendar in the resource list.
+    await t.run(async (ctx) => {
+      const connection = (await ctx.db.get(connectionId))!;
+      for (let i = 0; i < 2000; i += 1) await ctx.db.insert("googleResources", { companyId, connectionId, kind: "business_location", externalId: `locations/${i}`, label: `Location ${i}`, access: "verified", addedBy: connection.connectedBy, createdAt: Date.now() });
+    });
+    await t.mutation(internal.googleCalendar.sweep, {});
+    const scheduled = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === "googleCalendar:pullChanges" && row.state.kind === "pending"));
+    expect(scheduled.map((row) => (row.args[0] as { companyId: string }).companyId)).toEqual([companyId]);
+  });
 });
 
 describe("busy times from Google Calendar", () => {

@@ -65,8 +65,8 @@ export function localDateKey(at: number, timezone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
 }
 
-/** The last moment of a calendar date on the company's clock. Refuses a date that is not a date. */
-export function endOfLocalDate(date: string, timezone: string): number {
+/** The first moment of a calendar date on the company's clock. Refuses a date that is not a date. */
+export function startOfLocalDate(date: string, timezone: string): number {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) throw userError("Choose a date.");
   const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -75,7 +75,12 @@ export function endOfLocalDate(date: string, timezone: string): number {
   let start = startOfLocalDay(noon, timezone);
   // Noon UTC can sit on the neighbouring day far from Greenwich; step to the day that has this date.
   for (let i = 0; i < 2 && localDateKey(start, timezone) !== date; i += 1) start = addLocalDays(start, localDateKey(start, timezone) < date ? 1 : -1, timezone);
-  return addLocalDays(start, 1, timezone) - 1;
+  return start;
+}
+
+/** The last moment of a calendar date on the company's clock. Refuses a date that is not a date. */
+export function endOfLocalDate(date: string, timezone: string): number {
+  return addLocalDays(startOfLocalDate(date, timezone), 1, timezone) - 1;
 }
 
 /** The end of the day `days` after today, on the company's clock. */

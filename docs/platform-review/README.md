@@ -25,9 +25,9 @@ real company or production.
 | Phase | Status | What closes it |
 | --- | --- | --- |
 | 1 — Entry and first value | **Repairs done; live checks outstanding.** Recruiter-only and Operate paths traced and fixed in code with tests. | Autumn sandbox: Recruiter purchase, upgrade proration, abandoned upgrade, cancel. Clerk dev instance: signup, verification, recovery, expired session (`tests/e2e/auth.mjs`). |
-| 2 — Agents | **All confirmed defects fixed, including a focused audit of Dispatch, Quality and Retention (P2-014…P2-026).** | Signed-in runs on a test backend. |
+| 2 — Agents | **All confirmed defects fixed, including focused audits of Dispatch, Quality, Retention, Sales, Care and Recruiter (P2-014…P2-039). Chat's tool permissions reviewed: no defect.** | Signed-in runs on a test backend. |
 | 3 — Business operations | **Audited: plans, bookings and money (P3-002…P3-008) fixed.** | A linked customer → booking → agreement → job → invoice run on a test backend; real Stripe test cards. |
-| 4 — Integrations | **Eight fixes, including the QuickBooks confirmation gap.** P4-007 is low and left as is. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
+| 4 — Integrations, pay and links | **Eighteen fixes, including the QuickBooks confirmation gap and three cleaner-link security fixes (P4-009…P4-011).** P4-007 is low and left as is. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
 | 5 — Release | **Build and isolated smoke run; no signed-in visual review.** | Test backend + Clerk dev instance for signed-in screens at desktop and mobile; restore rehearsal; Novara pilot (novara-pilot.md). |
 
 ## Baseline (December 1, 2026)
@@ -106,6 +106,19 @@ Owner's decisions of December 1, 2026 (merged in PR #181, each with server-side 
 | P2-024 | Dispatch, crews | Once one crew member checked in, a cover offer for a missing crew member could no longer be accepted: the visit ran short | Accepting required "scheduled"; covering stopped at "in progress" | **Fixed (reproduced).** An open place can be taken until the visit would end |
 | P2-025 | Dispatch, replies | A cleaner's "no" could be applied to an offer she never saw if her offers changed while the text was read | Labels were positions; only the count was compared (`convex/dispatchReplies.ts`) | **Fixed (reproduced).** The visits shown are compared one by one; any change sends it to a person |
 | P2-026 | Dispatch, DST | A partial-day "can't work 9 to 12" was read an hour off on the day the clocks change | Minutes added to local midnight (`convex/lib/cleaners/schedule.ts`) | **Fixed (reproduced).** Read on the clock (`atLocalMinute`) |
+| P2-027 | Care | "Please cancel my cleaning" from a client with several upcoming one-time visits cancelled the earliest at once, without asking which | No visit named fell back to the first (`convex/lib/clientCare/workflows.ts`) | **Fixed (reproduced).** The client is asked which visit; nothing changes until they say. `reviewSalesCare.test.ts` |
+| P2-028 | Care | One company with 50 paused requests due a check stopped **every other company's** promised updates, question reminders and re-work | The sweep read 50 rows across all companies and skipped paused ones, which stay (`convex/clientCareWork.ts`) | **Fixed (reproduced).** Each list is read past skipped rows |
+| P2-029 | Care + Sales | Care skipped a visit and could not tell the client because a Sales inquiry for them was open | Care's send check deferred to any open Sales inquiry, though routing gave the message to Care | **Fixed (reproduced).** Care answers the client's own request |
+| P2-030 | Sales | A prospect who said "maybe later" could not accept the quote the page still showed as open | Deferred could not move to booking pending | **Fixed (reproduced)** |
+| P2-031 | Sales | The reminder about booking details after a quote was accepted was always stopped as "details arrived": the deal stalled | Missing-info reminders allowed only while new or qualifying | **Fixed (reproduced)** |
+| P2-032 | Sales → Care (email) | An existing client's emailed "please cancel my cleaning" (a reply to Sales' email) closed the inquiry as lost and never reached Care | The P2-003 rule existed only for texts | **Fixed (reproduced).** Same rule for email, into Care's intake |
+| P2-033 | Care, privacy | A contact limited to one property was given another property's invoice and pay link | Invoices were not filtered by the contact's properties | **Fixed (reproduced).** `clientCare.test.ts` |
+| P2-034 | Recruiter, privacy | Office members saw hire pay on the applicant page (hidden on the offers board and onboarding queue) | `convex/applications.ts` returned the raw records | **Fixed (reproduced).** `reviewRecruiter.test.ts` |
+| P2-035 | Recruiter | An interview reminder held for quiet hours went out for a time the applicant had cancelled, and said "tomorrow" on the day | No send-time check of the interview; relative words fixed at writing | **Fixed (reproduced).** Checked against the interview when it goes; the day is named |
+| P2-036 | Recruiter | A withdrawn offer waiting for sending hours was still emailed; a second offer reused the first link and its old expiry, so it read "expired" | Withdrawing left the link open | **Fixed (reproduced).** The offer link closes with it |
+| P2-037 | Recruiter | Pausing a role stopped reminders for interviews already booked | The "role not open" check came first | **Fixed (reproduced)** |
+| P2-038 | Recruiter | A contractor role edited to employee kept its 45% share and offered it to an employee | Editing a role didn't check its approved pay | **Fixed (reproduced).** Pay that no longer fits is cleared for the Owner to approve again |
+| P2-039 | Recruiter | A hire who withdrew after accepting kept getting onboarding reminders | Withdrawal never touched the onboarding hand-off | **Fixed (reproduced).** Onboarding stops; a person decides the worker record (ending is a personnel decision) |
 | — | Marketing | Agent **unreleased** (`RELEASED.marketing = false`), Chat tools blocked. Google Ads campaign drafting/activation is a separate Owner-run Google integration (two Owner approvals before spend); Operate and above since PR #181 | `convex/googleAds.ts` | Unreleased (not a defect) |
 
 Inbound ownership after these fixes: STOP/HELP/START → compliance; unknown number or prospect → Sales; known client →
@@ -139,6 +152,16 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P4-006 | Square | Disconnecting revoked Square's grant for the merchant even when another company still used that merchant (it re-checked use only when the disconnect began, not at the revoke), and a failure closing open payment attempts skipped forgetting the tokens | **Fixed (reproduced).** Use is re-checked right before the revoke; tokens are forgotten whatever happens to the attempts. `convex/financeSquarePay.ts`, `financeSquare.test.ts` |
 | P4-007 | Autumn auto top-up | Credits the event's quantity; repeat check only with an invoice id | Confirmed by reading, low (signed events only); left as is |
 | P4-008 | Google Business Profile | Push and sweep read at most 2,000 resource rows across all companies: past that, reviews and posts were silently skipped | **Fixed (P5-002 below)** |
+| P4-009 | Cleaner portal, security | The five-try limit on one-time codes never applied (the count was undone with the error), so codes could be guessed without limit; same for phone verification | **Fixed (reproduced).** A wrong code is answered, not thrown, so the count stands; the screens show the message. `reviewPayLinks.test.ts` |
+| P4-010 | Cleaner portal, security | A code's 30-minute pay unlock never expired: the server trusted the time the page sent (pay, payout handle, legal name, last 4 of tax ID) | **Fixed (reproduced).** Read on the server's clock too |
+| P4-011 | Cleaner links, security | After a job link was reissued (a lost phone), tapping Accept on the old offer text handed out the new job link | **Fixed (reproduced).** Same rule as the offer page |
+| P4-012 | Team Pay | At a busy company the newest completed jobs got no earning for weeks (oldest first, 300/500 cap) | **Fixed (reproduced).** Sweep pages through all; refresh reads newest first |
+| P4-013 | Team Pay | A visit cancelled after the cleaner checked in left nothing to review | **Fixed (reproduced).** It is worked out and flagged for the Owner |
+| P4-014 | Team Pay | A pay change approved after a visit was applied to that visit ("jobs already offered keep the pay they stated") | **Fixed (reproduced).** The pay in effect when the visit was done, from the pay history |
+| P4-015 | Team Pay | A cover cleaner who accepted after the visit started and never checked in was paid as if they worked | **Fixed (reproduced).** Flagged for review |
+| P4-016 | Team Pay, DST | In the first hour of the day the clocks go back, "today" was refused as a future date, and "paid this month" started an hour late | **Fixed (reproduced).** True local day starts |
+| P4-017 | Team Pay | The same job listed twice in one payment was recorded at twice the amount | **Fixed (reproduced).** Refused |
+| P4-018 | Team Pay | A tip that came while a payment was under way was marked paid with the next payment without being in it | **Fixed (reproduced).** Cancelling a payment works the earning out again; a changed total goes back for approval |
 
 Verified by reading, unchanged: OAuth state bound to company and member with single use and expiry (Google, Gmail,
 Square, QuickBooks); sealed tokens; Telnyx Ed25519, Resend/Autumn Svix and Stripe signatures with time windows;
@@ -161,6 +184,12 @@ Environment variables were never taken as proof that an integration works.
 | P5-001 | Retention reconcile sweep | Read the first 500 companies only: every company past that was never reconciled | **Fixed (reproduced with 520 companies).** Pages through all companies 200 at a time, once per window; a paused company is skipped. `convex/retentionWork.ts`, `scaleSweeps.test.ts` |
 | P5-002 | Google Business Profile push and sweep | See P4-008 | **Fixed.** Both page through every row 1,000 at a time. `convex/googleBusiness.ts` |
 | P5-003 | Recurring-visit booking, Quality upkeep, property-price reminders, agreement renewals, cleaner follow-ups | Each read only the first 500 companies (recurring booking also every company in one transaction, so one large company could stop everyone's visits). Agreement renewals read every date from the beginning of time and stopped at 200, so 200 ended agreements hid every later renewal; property-price reminders stopped at a company's first 500 prices | **Fixed (reproduced with 505 companies, 200 old agreements, 500 undated prices).** Paged; large companies continue in steps of their own; renewals read from 60 days back. `scaleSweeps.test.ts`, `servicePlans.test.ts`, `propertyPrices.test.ts` |
+| P5-004 | Owner's deal follow-ups (`pipeline.sweep`) | The Sales agent's deals sit in the same due list and are skipped without leaving it, so once 100 were due no Owner reminder was reached; and a deal whose reminder went was reminded again every sweep | **Fixed (reproduced).** `pipelineSweep.test.ts` |
+| P5-005 | Agreement upload cleanup | Read the first 200 uploads of all companies, filed ones included: abandoned uploads were never removed once 200 filed ones existed | **Fixed (reproduced).** New index on unfiled uploads (additive). `agreementFilesCleanup.test.ts` |
+| P5-006 | Payment reminders | Read the first 500 open invoices of all companies: invoices past skipped ones never had reminders prepared | **Fixed (reproduced).** `financeRemindersScale.test.ts` |
+| P5-007 | Google Calendar sync | Read the first 2,000 Google resource rows of all companies, of every kind | **Fixed (reproduced).** Pages companies. `googleCalendar.test.ts` |
+| P5-008 | Booking sessions left for a week | Sessions with a payment started were skipped and stayed; past 200 nothing was marked abandoned | **Fixed (reproduced).** `booking.test.ts` |
+| P5-009 | Texting registrations | Each status's first 200 were re-read; registrations past them were never checked | **Fixed (reproduced).** `scaleSweeps.test.ts` |
 
 ## Verification
 
@@ -176,7 +205,7 @@ delivery, QuickBooks, Square, provider approval of registrations, or anything ab
 
 ## Next
 
-1. Done: P2-008 to P2-026, P3-002 to P3-008, P4-006, P4-008, P5-001 to P5-003 and the three plan decisions.
+1. Done: P2-008 to P2-039, P3-002 to P3-008, P4-006, P4-008 to P4-018, P5-001 to P5-009 and the three plan decisions.
 2. Autumn sandbox: Recruiter purchase → upgrade → abandon → cancel; compare amounts with the dialog. QuickBooks
    sandbox connect with the confirm step.
 3. Test backend + Clerk dev: signed-in desktop/mobile review; `tests/e2e/auth.mjs`, `applicant-pages.mjs`,

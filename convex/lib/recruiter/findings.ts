@@ -18,7 +18,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
-import { when } from "../time";
+import { clock, dayName } from "../time";
 import { firstName, isActive, setNextAction, settleTask } from "./applications";
 import { CONTACT_WORDS, contactNextStep } from "./contact";
 import { liveInterview, openSlots } from "./interviews";
@@ -225,6 +225,23 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
 
   // 4. No role, or a role that is not open.
   if (!need) return { ...base, kind: "role_needed", headline: `${name} applied, and the role is unclear`, explanation: `${source} named "${application.roleSeen ?? "no role"}", which matches no role, or more than one.`, next: "Choose the role they applied for, or close the application.", status: "needs_attention" };
+  // An interview already booked keeps its reminder even if the role was paused since: pausing stops new
+  // recruiting, not the people already in it (platform review P2-037).
+  if (interview && interview.status === "confirmed" && interview.startsAt && interview.startsAt > now && !interview.reminderQueuedAt) {
+    const due = interview.startsAt - settings.interviewReminderHours * HOUR;
+    const email = interviewReminderEmail({ ...parts, when: `${dayName(interview.startsAt, company.timezone)} at ${clock(interview.startsAt, company.timezone)} (${company.timezone})` });
+    return {
+      ...base,
+      kind: "interview_soon",
+      headline: `${name}'s interview is coming up`,
+      explanation: `Booked for ${need.title}. One reminder is sent before it.`,
+      next: now >= due ? "Send the interview reminder." : "The reminder is due a day before.",
+      prepared: { kind: "interview_reminder", channel: "email", ...to, subject: email.subject, body: email.body, link: "interview", reason: "Fewer missed interviews.", writtenBy: "template", interviewId: interview._id },
+      status: now >= due ? "ready" : "scheduled",
+      ...(now >= due ? {} : { scheduledFor: due }),
+    };
+  }
+
   if (need.status !== "open") return { ...base, kind: "role_not_open", headline: `${name} applied for ${need.title}, which is ${need.status}`, explanation: `${source}. Nothing is sent for a role that is ${need.status}.`, next: "Reopen the role, move the application to another role, or close it.", status: "needs_attention" };
 
   // 5. A new application, not yet sent the link.
@@ -267,21 +284,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
     };
   }
 
-  // 7. An interview coming up.
-  if (interview && interview.status === "confirmed" && interview.startsAt && interview.startsAt > now && !interview.reminderQueuedAt) {
-    const due = interview.startsAt - settings.interviewReminderHours * HOUR;
-    const email = interviewReminderEmail({ ...parts, when: `${when(interview.startsAt, now, company.timezone)} (${company.timezone})` });
-    return {
-      ...base,
-      kind: "interview_soon",
-      headline: `${name}'s interview is coming up`,
-      explanation: `Booked for ${need.title}. One reminder is sent before it.`,
-      next: now >= due ? "Send the interview reminder." : "The reminder is due a day before.",
-      prepared: { kind: "interview_reminder", channel: "email", ...to, subject: email.subject, body: email.body, link: "interview", reason: "Fewer missed interviews.", writtenBy: "template", interviewId: interview._id },
-      status: now >= due ? "ready" : "scheduled",
-      ...(now >= due ? {} : { scheduledFor: due }),
-    };
-  }
+
 
   // 8. A decision that is a person's.
   if (application.stage === "application_submitted" || application.stage === "screening" || application.stage === "decision_pending") {

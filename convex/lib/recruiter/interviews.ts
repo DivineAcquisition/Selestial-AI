@@ -17,7 +17,7 @@ import type { CarriedOut } from "../dispatch/workflow";
 import { userError } from "../errors";
 import { calendarBusy, isBusy } from "../google/busy";
 import { recordEvent, type Actor } from "../events";
-import { when } from "../time";
+import { clock, dayName, when } from "../time";
 import { askPerson, isActive, setNextAction, setStage, settleTask, SYSTEM } from "./applications";
 import { calendarProvider } from "./calendar";
 import { issueApplicantLink, liveApplicantLink } from "./links";
@@ -242,7 +242,9 @@ export async function sendInterviewReminder(ctx: MutationCtx, interviewId: Id<"i
   if (interview.status !== "confirmed" || !interview.startsAt || interview.startsAt <= now) return { ok: false, detail: "The interview is not booked for a time still to come." };
   if (interview.reminderQueuedAt) return { ok: true, detail: "The reminder was already sent." };
   const settings = recruiterSettings(loaded.company);
-  const parts = { ...partsFor(loaded.company, settings.fromName, loaded.applicant, loaded.need.title), when: `${when(interview.startsAt, now, loaded.company.timezone)} (${loaded.company.timezone})` };
+  // The day by name, never "tomorrow": a reminder held for quiet hours can arrive on the day itself (platform review
+  // P2-035).
+  const parts = { ...partsFor(loaded.company, settings.fromName, loaded.applicant, loaded.need.title), when: `${dayName(interview.startsAt, loaded.company.timezone)} at ${clock(interview.startsAt, loaded.company.timezone)} (${loaded.company.timezone})` };
   const key = `interview-reminder:${interview._id}:${interview.startsAt}`;
   const message = await send(ctx, loaded, "interview_reminder", override ?? interviewReminderEmail(parts), key, actor, true);
   if (loaded.applicant.smsConsent && message.status !== "not_sent") {

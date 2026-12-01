@@ -6,9 +6,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchCleaner, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, dispatchCleaner, NOW, refusal, runSteps, start, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { normalizeDefinition, defaultDefinition, type Definition } from "./lib/booking/definition";
 import { confirmationGate, sizePlan } from "./lib/booking/logic";
@@ -839,5 +839,28 @@ describe("private links", () => {
     expect(refused).toContain("Too many");
     const session = await s.t.run(async (ctx) => (await ctx.db.query("bookingSessions").first())!);
     expect(session.attribution).toEqual({ source: "google", medium: "cpc", campaign: "spring", referrer: "www.google.com", landing: "/b/alpha-clean/home" });
+  });
+});
+
+describe("sessions left for a week (platform review P5-008)", () => {
+  it("are marked abandoned however many sessions with a payment under way came before them", async () => {
+    const s = await setup();
+    await publish(s.as, s.companyId, s.experienceId);
+    await begin(s);
+    const sessionId = await s.t.run(async (ctx) => {
+      const session = (await ctx.db.query("bookingSessions").collect())[0];
+      const { _id, _creationTime, ...row } = session;
+      void _creationTime;
+      // Two hundred customers who opened the payment and left, ten days ago: they stay as they are.
+      for (let i = 0; i < 200; i += 1) await ctx.db.insert("bookingSessions", { ...row, paymentState: "started", updatedAt: NOW - 10 * 24 * 3_600_000 + i });
+      // This customer left eight days ago without paying.
+      await ctx.db.patch(_id, { updatedAt: NOW - 8 * 24 * 3_600_000 });
+      return _id;
+    });
+    await s.t.mutation(internal.bookingOps.sweep, {});
+    await runSteps(s.t, { "bookingOps:sweep": internal.bookingOps.sweep });
+    const after = await s.t.run(async (ctx) => ({ mine: await ctx.db.get(sessionId), started: (await ctx.db.query("bookingSessions").collect()).filter((row) => row.paymentState === "started") }));
+    expect(after.mine?.status).not.toBe("active");
+    expect(after.started.every((row) => row.status === "active")).toBe(true);
   });
 });

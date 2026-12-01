@@ -30,6 +30,17 @@ const LIVE_CONVERSATION_MS = 14 * 24 * HOUR;
 /** Words about a client's existing visits or plan: Care's to work, whatever Sales has open. */
 const ABOUT_EXISTING_SERVICE = /\b(cancel|reschedul\w*|postpone|skip|move (my|the|our)|running late|my (visit|cleaning|clean|appointment|cleaner|plan)|(the|our|tomorrow'?s|today'?s|next) (visit|cleaning|clean|appointment)|gate code|door code|lockbox|key|complain\w*|damage\w*|missed|not happy|refund)\b/i;
 
+/**
+ * A client the company already cleans for writes to Sales' conversation: Care's, unless Sales' own conversation with
+ * them is live and the message is not about the service they already have (platform review P2-003; for email,
+ * P2-032). Used for texts and for replies to Sales' email.
+ */
+export async function belongsToCare(ctx: MutationCtx, opportunity: Pick<Opp, "agent" | "lastOutboundAt" | "companyId">, customerId: Id<"customers">, body: string, receivedAt: number): Promise<boolean> {
+  if (!(await hasServiceHistory(ctx, opportunity.companyId, customerId))) return false;
+  const live = OPEN_STAGES.includes(opportunity.agent.stage) && opportunity.lastOutboundAt !== undefined && receivedAt - opportunity.lastOutboundAt < LIVE_CONVERSATION_MS;
+  return !live || ABOUT_EXISTING_SERVICE.test(body);
+}
+
 export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"companies">; from: string; body: string; receivedAt: number; known: RecipientRecord[]; providerId?: string }): Promise<boolean> {
   if (!AGENT_PROFILES.sales.built) return false;
   const company = await ctx.db.get(input.companyId);
@@ -53,10 +64,7 @@ export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"
     // extra it cannot price). Sales keeps the text only while its own conversation with them is live and the text
     // is not about the service they already have: "please cancel my visit tomorrow" must reach Care, never close a
     // quote as lost (platform review P2-003). Care hands a sales question back to Sales itself.
-    if (await hasServiceHistory(ctx, company._id, customerId)) {
-      const live = OPEN_STAGES.includes(opportunity.agent.stage) && opportunity.lastOutboundAt !== undefined && input.receivedAt - opportunity.lastOutboundAt < LIVE_CONVERSATION_MS;
-      if (!live || ABOUT_EXISTING_SERVICE.test(input.body)) return false;
-    }
+    if (await belongsToCare(ctx, opportunity, customerId, input.body, input.receivedAt)) return false;
   }
   if (opportunity) {
     if (!(await allow(ctx, `sales-inbound:${company._id}:${input.from}`, 30, HOUR))) return true;

@@ -50,7 +50,8 @@ export const STAGE_CHANGES: Record<Stage, readonly Stage[]> = {
   quote_sent: ["booking_pending", "quote_ready", "qualifying", "deferred", "closed_lost"],
   booking_pending: ["won", "quote_ready", "deferred", "closed_lost"],
   won: [],
-  deferred: ["new", "qualifying", "quote_ready", "quote_sent", "closed_lost"],
+  // A customer who said "maybe later" can still accept the quote they hold (platform review P2-030).
+  deferred: ["new", "qualifying", "quote_ready", "quote_sent", "booking_pending", "closed_lost"],
   closed_lost: ["new", "qualifying"],
 };
 

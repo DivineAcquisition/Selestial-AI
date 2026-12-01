@@ -209,3 +209,11 @@ export function maskAddress(channel: "sms" | "email", address: string): string {
 export function isVerified(link: Doc<"portalLinks">, now: number): boolean {
   return link.verifiedUntil !== undefined && link.verifiedUntil > now;
 }
+
+/**
+ * Whether a code unlocked this link, read on the server's clock as well as the page's: a page that sends an earlier
+ * time cannot keep pay or tax details open past the half hour (platform review P4-010).
+ */
+export function isVerifiedAsOf(link: Doc<"portalLinks">, asOf: number): boolean {
+  return isVerified(link, Math.max(asOf, Date.now()));
+}

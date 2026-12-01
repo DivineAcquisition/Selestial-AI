@@ -133,7 +133,10 @@ export async function dueProblem(ctx: Ctx, opportunity: Opp, followUp: Doc<"sale
   const purpose = followUp.purpose;
   if (purpose === "requested_date" || purpose === "deferred") return stage === "deferred" ? null : "The opportunity was picked back up before the date.";
   if (!isOpen(stage)) return "The opportunity is no longer open.";
-  if (purpose === "missing_info" && stage !== "new" && stage !== "qualifying") return "The missing details arrived.";
+  // The reminder about booking details after the quote was accepted (it names that quote) goes while the booking is
+  // pending; the agent reads what is still missing when it runs (platform review P2-031: it was always stopped).
+  const bookingDetails = stage === "booking_pending" && followUp.basis.quoteId !== undefined;
+  if (purpose === "missing_info" && stage !== "new" && stage !== "qualifying" && !bookingDetails) return "The missing details arrived.";
   if (purpose === "quote") {
     const quote = await currentQuote(ctx, opportunity);
     if (stage !== "quote_sent" || !quote || quote.status !== "sent") return "The quote is no longer waiting on the customer.";

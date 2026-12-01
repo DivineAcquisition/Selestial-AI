@@ -13,6 +13,7 @@ import { owned } from "./lib/access";
 import { companyMutation, companyQuery, managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { isOwner } from "./lib/roles";
 import { setPermission } from "./lib/compliance/permissions";
 import { grantApplicationEmail, withdrawApplicantContact } from "./lib/recruiter/consent";
 import { askPerson, closeApplication, isActive, setNextAction, setStage, settleTask, withdrawApplication } from "./lib/recruiter/applications";
@@ -108,12 +109,17 @@ export const get = companyQuery({
       remindersSent: application.followUpsSent,
       screening,
       interviews,
-      offers,
-      handoff,
+      // Pay is the Owner's to see here as on the offers board and onboarding queue (platform review P2-034).
+      offers: isOwner(ctx.role) ? offers : offers.map((offer) => ({ ...offer, terms: withoutPay(offer.terms) })),
+      handoff: handoff && !isOwner(ctx.role) ? { ...handoff, terms: withoutPay(handoff.terms) } : handoff,
       decisions,
     };
   },
 });
+
+function withoutPay<Terms extends { pay: unknown }>(terms: Terms): Omit<Terms, "pay"> & { pay: null } {
+  return { ...terms, pay: null };
+}
 
 /** A short-lived address for one of the applicant's files, for an Owner or Manager. */
 export const attachmentUrl = managerQuery({

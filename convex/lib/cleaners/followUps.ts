@@ -56,6 +56,9 @@ export async function needFor(ctx: MutationCtx, company: Doc<"companies">, clean
   if (cleaner.status === "ended" || cleaner.status === "suspended" || cleaner.status === "paused") return null;
   const settings = cleanersSettings(company);
   if (topic === "onboarding") {
+    // A hire who withdrew after accepting: their hand-off was cancelled, and onboarding is not asked of them (P2-039).
+    const handoffs = await ctx.db.query("onboardingHandoffs").withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "cancelled")).take(200);
+    if (handoffs.some((row) => row.cleanerId === cleaner._id)) return null;
     // Only what the cleaner can act on now, from the same steps their page shows: never a step waiting on the
     // office, one with the office for review, a locked step, or a tax document being prepared.
     const { journey } = await journeyOf(ctx, company, cleaner, now);

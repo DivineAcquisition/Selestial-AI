@@ -6,7 +6,7 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import { commitBooking } from "./lib/booking/handoff";
 import { funnel } from "./lib/booking/funnel";
 import { recalc } from "./lib/booking/session";
@@ -48,9 +48,11 @@ export const expireHold = internalMutation({
  * office until it is confirmed or refunded.
  */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
+  args: { cursor: v.optional(v.union(v.string(), v.null())), now: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+    // Later pages of stale sessions only: holds are expired from the first step.
+    if (args.cursor) return markStale(ctx, now, args.cursor);
     const holds = await ctx.db
       .query("bookingHolds")
       .withIndex("by_status_expires", (q) => q.eq("status", "held").lt("expiresAt", now))
@@ -60,17 +62,27 @@ export const sweep = internalMutation({
       const session = await ctx.db.get(hold.sessionId);
       if (session?.status === "active") await recalc(ctx, session._id);
     }
-    const stale = await ctx.db
-      .query("bookingSessions")
-      .withIndex("by_status_updated", (q) => q.eq("status", "active").lt("updatedAt", now - 7 * DAY))
-      .take(200);
-    for (const session of stale) {
-      if (session.paymentState === "succeeded" || session.paymentState === "processing" || session.paymentState === "started") continue;
-      await ctx.db.patch(session._id, { status: session.expiresAt < now ? "expired" : "abandoned", updatedAt: now });
-      if (!session.test) await recordEvent(ctx, { companyId: session.companyId, type: "booking.abandoned", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { step: session.step } });
-    }
+    await markStale(ctx, now, null);
   },
 });
+
+/**
+ * Sessions untouched for a week are marked abandoned or expired. One with a payment under way is left as it is, and
+ * stays in the list, so the list is read to the end a page at a time (platform review P5-008: it read the first 200
+ * of all companies, and once 200 customers had started paying and left, no other session was ever marked).
+ */
+async function markStale(ctx: MutationCtx, now: number, cursor: string | null): Promise<void> {
+  const page = await ctx.db
+    .query("bookingSessions")
+    .withIndex("by_status_updated", (q) => q.eq("status", "active").lt("updatedAt", now - 7 * DAY))
+    .paginate({ cursor, numItems: 200 });
+  for (const session of page.page) {
+    if (session.paymentState === "succeeded" || session.paymentState === "processing" || session.paymentState === "started") continue;
+    await ctx.db.patch(session._id, { status: session.expiresAt < now ? "expired" : "abandoned", updatedAt: now });
+    if (!session.test) await recordEvent(ctx, { companyId: session.companyId, type: "booking.abandoned", actor: { kind: "system" }, subject: { table: "bookingSessions", id: session._id }, data: { step: session.step } });
+  }
+  if (!page.isDone) await ctx.scheduler.runAfter(0, internal.bookingOps.sweep, { cursor: page.continueCursor, now });
+}
 
 /** The recovery note a person chose to send: recorded for the funnel. */
 export const recoveryOffered = internalMutation({

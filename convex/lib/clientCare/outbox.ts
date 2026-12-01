@@ -37,13 +37,9 @@ export async function heldBy(ctx: Ctx, request: Request, customer: Doc<"customer
     if (thread?.owner.kind === "external") return { code: "conversation_external", words: "Someone answered this conversation from Quo, so Care stepped back until a person returns it." };
     if (thread?.owner.kind === "review") return { code: "conversation_review", words: "This conversation is in the review queue for a person." };
   }
-  const opportunities = await ctx.db
-    .query("salesOpportunities")
-    .withIndex("by_company_customer", (q) => q.eq("companyId", request.companyId).eq("customerId", customer._id))
-    .take(20);
-  if (opportunities.some((row) => row.stage !== "won" && row.stage !== "lost" && row.followUps === "on" && row._id !== request.opportunityId)) {
-    return { code: "conversation_with_sales", words: "Sales is in conversation with this client about an open inquiry, so Care does not write to them at the same time." };
-  }
+  // An open Sales inquiry does not hold Care back: Care only writes in answer to the client's own request, which
+  // inbound routing already gave to Care (platform review P2-003). Holding it made Care skip a visit and then never
+  // tell the client (platform review P2-029).
   return null;
 }
 
