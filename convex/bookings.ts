@@ -474,19 +474,48 @@ export const sendAgreement = companyMutation({
 });
 
 /** Sends (or re-sends) the booking request with its payment link. The link is made at the moment of sending. */
+/**
+ * "Send again": a reminder of what the customer still has to do, and only that. A payment is asked for only
+ * while it is due on an invoice that can still be paid, with its link; a booking with nothing left for the
+ * customer, or one waiting on something only the company can do, sends nothing and says why. No message is
+ * ever queued with a placeholder that has no record to fill it (platform review P3-001).
+ */
 export const resend = companyMutation({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
     const booking = await owned(ctx, args.bookingId);
     if (booking.status === "cancelled") throw userError("This booking was cancelled.");
-    if (booking.requirements.payment.state === "link_needed") {
+    if (booking.status === "confirmed") throw userError("This booking is confirmed, so there is nothing left for the customer to do. Nothing was sent.");
+    const pay = booking.requirements.payment;
+    if (pay.state === "link_needed") {
       if (!isManager(ctx.role)) throw userError("An Owner or Manager sends payment links.");
       await issueAndSend(ctx, booking, ctx.member._id, true, byMember(ctx));
       return null;
     }
+    if (pay.state === "approval_needed") throw userError("The payment link is waiting for an Owner or Manager to approve it. Nothing was sent.");
+    const invoice = booking.invoiceId ? await ctx.db.get(booking.invoiceId) : null;
+    const upFront = pay.policy === "deposit" || pay.policy === "full";
+    const paymentDue = upFront && !paidUpFront(booking, invoice);
+    if (paymentDue && (!invoice || invoice.companyId !== ctx.companyId || invoice.status !== "open")) {
+      throw userError("This booking's invoice can no longer be paid, so there is no payment link to send. Issue a new invoice for it in Finance, or cancel the booking. Nothing was sent.");
+    }
+    const agreement = booking.requirements.agreement.state;
+    if (!paymentDue) {
+      // The customer signs through their own link from the agreement itself; this message never stands in for it.
+      if (agreement === "to_send") throw userError("The agreement hasn't been sent yet. Send it from this booking first. Nothing was sent.");
+      if (agreement === "sent") throw userError("The customer still needs to sign the agreement. Use Remind signers on the agreement: their signing link is personal and comes from there. Nothing was sent.");
+      throw userError("There is nothing left for the customer to do on this booking, so nothing was sent.");
+    }
     const company = ctx.company;
     const customer = await owned(ctx, booking.customerId);
-    await queueSalesMessage(ctx, { company, customer, purpose: "booking_request", channel: channelFor(customer), subject: `Your booking with ${company.name}`, body: "A reminder about your booking. Complete it here:\n{pay}", links: booking.invoiceId ? [{ placeholder: "{pay}", kind: "pay", id: booking.invoiceId }] : [], dedupeKey: `booking-resend:${booking._id}:${Date.now()}`, actor: byMember(ctx) });
+    const lines = [
+      `A reminder about your booking with ${company.name}.`,
+      "",
+      `To hold your appointment, please pay ${pay.policy === "deposit" ? `the ${formatCents(pay.dueNowCents)} deposit` : formatCents(pay.dueNowCents)} here:`,
+      "{pay}",
+    ];
+    if (agreement === "sent") lines.push("", "We also sent you the service agreement to review and sign.");
+    await queueSalesMessage(ctx, { company, customer, purpose: "booking_request", channel: channelFor(customer), subject: `Your booking with ${company.name}`, body: lines.join("\n"), links: [{ placeholder: "{pay}", kind: "pay", id: invoice!._id }], dedupeKey: `booking-resend:${booking._id}:${Date.now()}`, actor: byMember(ctx) });
     return null;
   },
 });
