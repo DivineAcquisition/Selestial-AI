@@ -27,7 +27,6 @@ import { SelectionCards } from "@/components/ui/selection/cards";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trackDemo, trackOnce } from "@/lib/demo/analytics";
 import { DEMO_WELCOME_VIDEO } from "@/lib/demo/video";
-import { CTA_LABELS, RECRUITER_PRICE_LINE } from "@/lib/recruiter-offer/content";
 import { cn } from "@/lib/utils";
 
 import { DEMO_FOCUS, DEMO_FOCUS_WORDS, type DemoFocus } from "../../../convex/lib/demo/booking";
@@ -70,7 +69,10 @@ function useConfirmationKey(): string | null | undefined {
   return key;
 }
 
-export function DemoConfirmed({ links }: { links: DemoLinks }) {
+/** Recruiter's booked-call first month and its regular monthly price, from the billing catalog (page.tsx). */
+export type DemoPrices = { firstMonthCents: number; monthlyCents: number };
+
+export function DemoConfirmed({ links, prices }: { links: DemoLinks; prices: DemoPrices }) {
   return (
     <div className="flex min-h-dvh flex-col bg-[#f8f9fc] text-strong">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
@@ -88,7 +90,7 @@ export function DemoConfirmed({ links }: { links: DemoLinks }) {
       </header>
       <main id="main" className="flex-1">
         <DemoProviders unavailable={<Notice title="This page isn’t available right now" body="Your booking is unaffected. Your confirmation email from the calendar has the details." links={links} />}>
-          <Body links={links} />
+          <Body links={links} prices={prices} />
         </DemoProviders>
       </main>
       <footer className="border-t border-border bg-white">
@@ -111,13 +113,13 @@ export function DemoConfirmed({ links }: { links: DemoLinks }) {
   );
 }
 
-function Body({ links }: { links: DemoLinks }) {
+function Body({ links, prices }: { links: DemoLinks; prices: DemoPrices }) {
   const key = useConfirmationKey();
   const view = useQuery(api.demoBookings.view, key && key !== BOOKED_WITHOUT_PAGE ? { key } : "skip");
   if (key === undefined || (key && key !== BOOKED_WITHOUT_PAGE && view === undefined)) return <Loading />;
   // No booking, a link that isn't valid any more, or one the calendar hasn't confirmed: the open pre-call page.
-  if (!view || view.state === "invalid" || view.state === "expired" || view.state === "unconfirmed") return <Open links={links} />;
-  if (view.state === "confirming") return <Open links={links} confirming />;
+  if (!view || view.state === "invalid" || view.state === "expired" || view.state === "unconfirmed") return <Open links={links} prices={prices} />;
+  if (view.state === "confirming") return <Open links={links} prices={prices} confirming />;
   return <Confirmed view={view} links={links} confirmationKey={key!} />;
 }
 
@@ -140,7 +142,7 @@ function Loading() {
 }
 
 /** The pre-call page for anyone: no appointment details, Recruiter at its regular price. */
-function Open({ links, confirming = false }: { links: DemoLinks; confirming?: boolean }) {
+function Open({ links, prices, confirming = false }: { links: DemoLinks; prices: DemoPrices; confirming?: boolean }) {
   const viewed = useRef(false);
   useEffect(() => {
     if (viewed.current) return;
@@ -172,7 +174,7 @@ function Open({ links, confirming = false }: { links: DemoLinks; confirming?: bo
         ) : null}
       </section>
       <Welcome />
-      <OpenOffer links={links} confirming={confirming} />
+      <OpenOffer links={links} prices={prices} confirming={confirming} />
       <Expectations />
     </Shell>
   );
@@ -539,13 +541,18 @@ function Offer({ view, links, confirmationKey }: { view: Verified; links: DemoLi
   );
 }
 
-/** Recruiter on the open page: the regular price, straight to the Recruiter sign-up flow. */
-function OpenOffer({ links, confirming }: { links: DemoLinks; confirming: boolean }) {
+/**
+ * Recruiter on the open page. It leads with the booked-call price; the $29 button itself needs a booking the
+ * calendar confirmed, which this page doesn't have yet. So it points booked visitors to the link in their
+ * confirmation (which reopens this page with their booking), and everyone else to booking a call, with the
+ * regular price as the alternative.
+ */
+function OpenOffer({ links, prices, confirming }: { links: DemoLinks; prices: DemoPrices; confirming: boolean }) {
   return (
     <section aria-labelledby="offer-title" className="overflow-hidden rounded-3xl border border-[#e2d9ff] bg-white shadow-[0_30px_80px_-50px_rgba(81,38,199,0.55)]">
       <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10">
         <div>
-          <p className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">An optional head start before your call</p>
+          <p className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Booked-call price · an optional head start</p>
           <div className="mt-4 flex items-center gap-4">
             <Image src="/agents/recruiter.webp" alt="Recruiter" width={128} height={128} className="size-14 shrink-0 rounded-full ring-2 ring-[#eee8ff]" />
             <h2 id="offer-title" className="font-heading text-2xl leading-tight tracking-tight sm:text-3xl">
@@ -568,18 +575,29 @@ function OpenOffer({ links, confirming }: { links: DemoLinks; confirming: boolea
           <p className="mt-4 text-sm text-muted-foreground">Recruiter works with applicants who come to you, through your hiring inbox and your application forms. It doesn’t post jobs or find candidates on job boards.</p>
         </div>
         <div className="self-start rounded-2xl border border-[#e2d9ff] bg-[#eee8ff]/45 p-5 sm:p-6">
+          <p className="inline-flex rounded-full bg-[#6838ef] px-2.5 py-0.5 text-xs font-semibold text-white">For everyone who books a call</p>
+          <p className="mt-3 font-heading text-3xl tracking-tight">{usd(prices.firstMonthCents)} for your first month</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Then {usd(prices.monthlyCents)}/month. Recurring subscription, cancel any time in Plan &amp; Usage.
+          </p>
           {confirming ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              Checking your booking. Once the calendar confirms it, your booked-call price for Recruiter appears here.
+            <p role="status" className="mt-5 rounded-xl border border-border bg-white p-4 text-sm text-muted-foreground">
+              Checking your booking. Your {usd(prices.firstMonthCents)} button appears here as soon as the calendar confirms it.
             </p>
           ) : (
             <>
-              <p className="font-heading text-3xl tracking-tight">{RECRUITER_PRICE_LINE}</p>
-              <p className="mt-1 text-sm text-muted-foreground">Recurring subscription. Cancel any time in Plan &amp; Usage.</p>
-              <a href={links.recruiterRegular} className={cn(primaryLink, "mt-5 h-12 w-full")} onClick={() => trackDemo("recruiter_offer_selected", { offer: "regular" })}>
-                {CTA_LABELS.checkout.primary}
+              <p className="mt-5 rounded-xl border border-border bg-white p-4 text-sm text-strong">
+                <span className="font-medium">Already booked?</span> Open this page from the link in your booking confirmation email or text. Your {usd(prices.firstMonthCents)} first month appears right here.
+              </p>
+              <a href={links.rebook} className={cn(primaryLink, "mt-4 h-12 w-full")} onClick={() => trackDemo("recruiter_offer_selected", { offer: "book-for-intro" })}>
+                Book a call to get {usd(prices.firstMonthCents)}
               </a>
-              <p className="mt-3 text-center text-sm text-strong">Optional. Nothing about your call changes whether you start or not.</p>
+              <p className="mt-3 text-center text-sm text-muted-foreground">
+                Or{" "}
+                <a href={links.recruiterRegular} className="font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => trackDemo("recruiter_offer_selected", { offer: "regular" })}>
+                  start now at {usd(prices.monthlyCents)}/month
+                </a>
+              </p>
             </>
           )}
         </div>

@@ -8,13 +8,16 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 
 0. **Open page.** `/demo/confirmed` opens for anyone (decided December 1, 2026). With no booking, a link that
    no longer works, or a booking the calendar hasn't confirmed, it shows the general pre-call page: the welcome
-   video, Recruiter at its regular $39/month (straight to `/app/recruiter-start` through sign-up) and what the call
-   covers. No appointment card, no call-prep question, no $29. A verified booking adds those three.
+   video, the Recruiter offer led by the booked-call price ("$29 for your first month, then $39/month"), and what
+   the call covers. Without a verified booking the $29 can't be bought from here: the card says to open the page
+   from the link in the booking confirmation (which reopens it with the booking), offers "Book a call to get $29",
+   and "start now at $39/month" (`/app/recruiter-start` through sign-up). A verified booking adds the appointment
+   card, the call-prep question and the $29 button.
 1. **Booking.** The calendar sends the visitor here with the booking's id after booking:
    - **GoHighLevel** (the calendar going forward): its redirect URL is
      `https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}`. The booking id is `ghl_<contact id>`.
-   - **Cal.com** (until the GHL calendar replaces it on `/book-a-call`): its redirect adds `uid`, and the embed's
-     `bookingSuccessfulV2` event does the same.
+   - **Cal.com** (the earlier calendar, no longer on `/book-a-call`): its redirect added `uid`. Still accepted, so
+     links from bookings made before the switch keep working.
    The server (`confirmBooking`, holding `PUBLIC_FORM_SECRET`) turns the id into an opaque confirmation key and
    redirects to `/demo/confirmed#<key>`, dropping the rest of the address.
 2. **Proof.** The id in the address proves nothing. Only the calendar's webhook confirms a booking:
@@ -64,9 +67,15 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 
 GoHighLevel setup (the sub-account that owns the demo calendar; no GHL API or app involved):
 
+0. **Embed.** `/book-a-call` shows the calendar from its embed code (`src/lib/marketing/content.ts`
+   `BOOK_CALL_GHL`, `src/components/marketing/ghl-embed.tsx`), passing the page's `utm_*` parameters to it.
 1. **Calendar › Edit › Forms & Payment (or Confirmation) › Redirect URL:**
    `https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}`. Without the merge field the visitor
-   still lands on the open page, just without the $29 month.
+   still lands on the open page, just without the $29 month. Check that the redirect leaves the embed and opens
+   the whole page (GHL's form_embed.js is meant to do this for embedded calendars).
+1b. **Confirmation email and text:** add the same link ("Your pre-call page and your $29 Recruiter month:
+   https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}"). It reopens the page with the booking from
+   any device, which is what the open page tells booked visitors to use.
 2. **Automation › Workflows › new workflow**, trigger **Customer Booked Appointment** (filter: the demo
    calendar), plus **Appointment Status** (same calendar) for cancellations and reschedules. Action **Custom
    Webhook**:

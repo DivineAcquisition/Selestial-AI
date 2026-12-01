@@ -32,7 +32,7 @@ export function DemoBookingsPanel() {
   return (
     <Panel title="Demo bookings">
       {data.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No demos booked in the last 60 days. Bookings appear once Cal.com’s webhook confirms them.</p>
+        <p className="text-sm text-muted-foreground">No demos booked in the last 60 days. Bookings appear once the calendar’s webhook confirms them.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[46rem] text-sm">

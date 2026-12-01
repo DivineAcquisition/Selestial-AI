@@ -7,6 +7,7 @@ import { hostMap, hrefFor } from "@/lib/hosts";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 import { RECRUITER_CTA } from "@/lib/recruiter-offer/content";
 
+import { PLANS, RECRUITER_INTRO } from "../../../../convex/lib/billing/catalog";
 import { ghlUid } from "../../../../convex/lib/demo/ghl";
 
 import { confirmBooking } from "./actions";
@@ -45,6 +46,7 @@ export default async function DemoConfirmedPage({ searchParams }: { searchParams
   const hosts = hostMap(process.env);
   return (
     <DemoConfirmed
+      prices={{ firstMonthCents: RECRUITER_INTRO.firstMonthCents, monthlyCents: PLANS.recruiter.monthlyCents }}
       links={{
         home: hrefFor("/", hosts),
         rebook: hrefFor(BOOK_CALL_PATH, hosts),
