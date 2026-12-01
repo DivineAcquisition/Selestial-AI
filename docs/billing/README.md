@@ -330,9 +330,12 @@ items as `operate`; `planIdFromAutumn` maps it to `operate`, so every entitlemen
 
 **The rule, exactly.**
 
-1. *Preview.* An Owner with no plan, whose company has no paid invoice and never held a place, opens the
-   purchase while fewer than 25 places are used: the intent is marked `offer: "early"` and previewed as
-   `operate_early`. Otherwise it is `operate` at $299. Previewing reserves nothing.
+1. *Preview.* An Owner with no plan, or on Recruiter alone (the Owner's decision of December 1, 2026), whose
+   company never paid for Operate or Expand and never held a place, opens the purchase while fewer than 25 places
+   are used: the intent is marked `offer: "early"` and previewed as `operate_early`. Otherwise it is `operate` at
+   $299. Previewing reserves nothing. Recruiter's own invoices (and top-ups bought while on Recruiter) don't count
+   as an earlier payment; a paid invoice that doesn't name its plan does, to be safe. A Recruiter subscriber's
+   upgrade to `operate_early` replaces Recruiter in the same group, prorated by the provider against $199.
 2. *Confirm.* `confirmIntent` reserves a place. Convex mutations are serializable, so this is the one point
    where two companies racing for the last place are decided. The loser's purchase is **not sent**; it is
    previewed again at $299 with "The last early-user place was just taken…", and the Owner confirms again.
