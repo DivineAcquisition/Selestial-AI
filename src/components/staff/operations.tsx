@@ -1,6 +1,8 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
+
+import { OPERATIONS_VIEWS, type OperationsView } from "@/lib/staff/operations-views";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -29,16 +31,6 @@ type Row = Overview["needsStaff"][number];
 type Area = "agents" | "communications" | "connections" | "billing" | "platform";
 type State = Row["state"];
 
-export const OPERATIONS_VIEWS = [
-  { slug: "", label: "Overview" },
-  { slug: "attention", label: "Needs attention" },
-  { slug: "agents", label: "Agent work" },
-  { slug: "communications", label: "Communications" },
-  { slug: "connections", label: "Connections" },
-  { slug: "billing", label: "Billing" },
-  { slug: "activity", label: "Activity" },
-] as const;
-export type OperationsView = (typeof OPERATIONS_VIEWS)[number]["slug"];
 
 const VIEW_AREA: Partial<Record<OperationsView, Area>> = { agents: "agents", communications: "communications", connections: "connections", billing: "billing" };
 const VIEW_LEAD: Record<OperationsView, string> = {
