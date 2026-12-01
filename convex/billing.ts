@@ -488,7 +488,7 @@ export const startPlanChange = ownerMutation({
     if (account?.plan && (await discountRunning(ctx, ctx.companyId, state.env, Date.now()))) throw userError("Your subscription discount applies to your current plan until its last discounted payment. You can change plans after that, or write to support@selestial.io.");
     // A first Operate purchase is previewed at the early-user price while a place is open (convex/lib/billing/earlyOffer.ts).
     // Nothing is reserved yet: that happens when the Owner confirms.
-    const early = args.plan === "operate" && !account?.plan && (await eligibility(ctx, ctx.companyId, state.env, account, Date.now())).eligible;
+    const early = args.plan === "operate" && (!account?.plan || account.plan === "recruiter") && (await eligibility(ctx, ctx.companyId, state.env, account, Date.now())).eligible;
     return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(early ? { offer: "early" as const } : {}) });
   },
 });
@@ -863,6 +863,19 @@ export const intent = ownerQuery({
     const row = await ctx.db.get(args.intentId);
     if (!row || row.companyId !== ctx.companyId) return null;
     return { id: row._id, kind: row.kind, planId: row.planId ?? null, quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null };
+  },
+});
+
+/**
+ * Whether this company's verified plan is Recruiter on its own: its full-platform records (clients, jobs,
+ * invoices, bookings, services, Google Ads) are read-only until it upgrades (lib/builders.ts fullPlan).
+ */
+export const planScope = companyQuery({
+  args: {},
+  whileLocked: true,
+  handler: async (ctx) => {
+    const plan = verifiedPlan(ctx.company);
+    return { recruiterOnly: plan !== null && !isFullPlan(plan) };
   },
 });
 

@@ -171,6 +171,7 @@ export const forInvoice = ownerQuery({
 
 /** The Owner asks Selestial to prepare a message now: the invoice itself, or a reminder. Nothing is sent. */
 export const prepare = ownerMutation({
+  fullPlan: true,
   args: { invoiceId: v.id("invoices"), kind: v.union(v.literal("invoice"), v.literal("reminder")), channel: v.optional(channelValidator) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "draft");
@@ -187,6 +188,7 @@ const LIMITS = { subject: 150, email: 5000, sms: 640 };
 
 /** The Owner changes a draft's words or channel before approving it. */
 export const edit = ownerMutation({
+  fullPlan: true,
   args: { draftId: v.id("financeMessages"), channel: channelValidator, subject: v.union(v.string(), v.null()), body: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "draft");
@@ -211,6 +213,7 @@ export const edit = ownerMutation({
 
 /** Rewrites a draft from the invoice as it is now, undoing the Owner's edits. */
 export const rewrite = ownerMutation({
+  fullPlan: true,
   args: { draftId: v.id("financeMessages") },
   handler: async (ctx, args) => {
     requireFinance(ctx, "draft");
@@ -222,6 +225,7 @@ export const rewrite = ownerMutation({
 });
 
 export const skip = ownerMutation({
+  fullPlan: true,
   args: { draftId: v.id("financeMessages"), reason: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "draft");
@@ -287,6 +291,7 @@ async function approveOne(ctx: MutationCtx & MemberAccess, draftId: Id<"financeM
 
 /** Approves and sends one draft. */
 export const approve = ownerMutation({
+  fullPlan: true,
   args: { draftId: v.id("financeMessages"), bindsTo: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
@@ -296,6 +301,7 @@ export const approve = ownerMutation({
 
 /** Send all: each message exactly as reviewed, each checked on its own; one refusal never stops the others. */
 export const approveAll = ownerMutation({
+  fullPlan: true,
   args: { items: v.array(v.object({ draftId: v.id("financeMessages"), bindsTo: v.string() })) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
@@ -356,6 +362,7 @@ export const sweep = internalMutation({
 
 /** Turns Selestial's reminder drafting on or off, and where customers' email replies go. */
 export const saveReminders = ownerMutation({
+  fullPlan: true,
   args: { remindersOn: v.boolean(), replyTo: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");

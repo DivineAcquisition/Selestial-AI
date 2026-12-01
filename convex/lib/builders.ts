@@ -15,6 +15,8 @@ import { httpAction, mutation, query, type ActionCtx, type MutationCtx, type Que
 import { requireIdentity, requireMember } from "./access";
 import { linkForToken, linkState, noteLinkAction, type LinkAction, type LinkState } from "./dispatch/links";
 import { notAllowed, notFound, userError } from "./errors";
+import { verifiedPlan } from "./billing/access";
+import { isFullPlan } from "./billing/catalog";
 import { applicantLinkForToken, applicantLinkState, noteApplicantAction, type ApplicantAction, type ApplicantLinkPurpose } from "./recruiter/links";
 import { invitationForToken } from "./invitations";
 import { invoiceForToken } from "./finance/payLinks";
@@ -64,8 +66,23 @@ type MutationDef<V extends AnyValidators, R> = {
    * told it did. Without it, a support session can never make this change: the default is closed.
    */
   support?: SupportUse;
+  /**
+   * A full-platform write: refused for a company whose verified plan is Recruiter on its own (the Owner's decision
+   * of December 1, 2026). Its records can still be read and exported; adding or changing them needs Operate.
+   * A company with no plan yet is not refused here (its agents' own plan checks still apply).
+   */
+  fullPlan?: boolean;
   handler: (ctx: MutationCtx & MemberAccess, args: ObjectType<V>) => R;
 };
+
+export const RECRUITER_ONLY_WORDS = "This is part of Operate. On the Recruiter plan you can view and export these records; upgrade to Operate in Plan & Usage to add or change them.";
+
+/** A Recruiter-only company asking for a full-platform write. Selestial Support is held to the same plan. */
+function refuseOutsidePlan(company: Doc<"companies">, fullPlan: boolean | undefined) {
+  if (!fullPlan) return;
+  const plan = verifiedPlan(company);
+  if (plan && !isFullPlan(plan)) throw userError(RECRUITER_ONLY_WORDS, "plan");
+}
 
 /** Every company function also takes the support session it is called in, when it is. */
 const SUPPORT_ARG = { supportSessionId: v.optional(v.id("supportSessions")) };
@@ -135,6 +152,7 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
         if (!def.support) throw userError("A support session can't do this. The owner can, or it can be prepared for them.", "not_allowed");
         if (!support.capabilities.has(def.support.capability)) notAllowed();
         if (!(await manageBasisHolds(ctx, support.session, Date.now()))) throw userError("Manage access has ended: the owner's permission or the incident it was opened for is over. Switch back to View.", "not_allowed");
+        refuseOutsidePlan(access.company, def.fullPlan);
         // Support works as a Manager, never as the Owner: owner-only changes stay closed unless opened by name.
         const result = await def.handler({ ...ctx, ...access, role: "manager", support }, rest as ObjectType<V>);
         await recordSupportChange(ctx, support, def.support, Object.keys(rest));
@@ -144,6 +162,7 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
       // No write runs for a company being deleted, not even one allowed while locked.
       refuseWhileClosing(access.company, false);
       refuseWhileLocked(access.company, def.whileLocked);
+      refuseOutsidePlan(access.company, def.fullPlan);
       return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
@@ -167,6 +186,7 @@ export function managerMutation<V extends AnyValidators, R>(def: MutationDef<V, 
     args: def.args,
     support: def.support,
     whileLocked: def.whileLocked,
+    fullPlan: def.fullPlan,
     handler: async (ctx, args) => {
       if (!isManager(ctx.role)) notAllowed();
       return def.handler(ctx, args);
@@ -193,6 +213,7 @@ export function ownerMutation<V extends AnyValidators, R>(def: MutationDef<V, R>
     args: def.args,
     support: def.support,
     whileLocked: def.whileLocked,
+    fullPlan: def.fullPlan,
     handler: async (ctx, args) => {
       // A support session reaches here only for a change opened to it by name (companyMutation checked it).
       if (!isOwner(ctx.role) && !ctx.support) notAllowed();

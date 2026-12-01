@@ -39,6 +39,7 @@ export const MAX_DAILY_BUDGET_CENTS = 50_000;
  * Making a new key retires the old one.
  */
 export const rotateLeadKey = ownerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     const url = endpoints().leadFormWebhook;
@@ -176,6 +177,7 @@ async function queueSnapshotFor(ctx: MutationCtx, account: Doc<"googleResources"
 }
 
 export const refreshResults = managerMutation({
+  fullPlan: true,
   args: { accountId: v.string() },
   handler: async (ctx, args) => {
     const connection = await requireFeature(ctx, ctx.companyId, "ads");
@@ -277,6 +279,7 @@ export async function createDraft(ctx: MutationCtx, companyId: Id<"companies">, 
 }
 
 export const draftCampaign = managerMutation({
+  fullPlan: true,
   args: {
     accountId: v.string(),
     name: v.string(),
@@ -300,6 +303,7 @@ export const draftCampaign = managerMutation({
 
 /** The Owner approves the draft and its budget. Selestial then creates it in Google Ads, paused. */
 export const approveCampaign = ownerMutation({
+  fullPlan: true,
   args: { draftId: v.id("googleAdDrafts"), confirmDailyBudgetCents: v.number() },
   handler: async (ctx, args) => {
     const connection = await requireFeature(ctx, ctx.companyId, "ads");
@@ -316,6 +320,7 @@ export const approveCampaign = ownerMutation({
 
 /** Turning a campaign on starts spending. Its own Owner decision, after it exists paused. */
 export const activateCampaign = ownerMutation({
+  fullPlan: true,
   args: { draftId: v.id("googleAdDrafts"), confirmDailyBudgetCents: v.number() },
   handler: async (ctx, args) => {
     const connection = await requireFeature(ctx, ctx.companyId, "ads");
@@ -403,6 +408,7 @@ export const conversionSettings = companyQuery({
 
 /** The Owner states the consent basis for reporting conversions. Without it, nothing is reported. */
 export const setConversionConsent = ownerMutation({
+  fullPlan: true,
   args: { adUserData: v.boolean(), adPersonalization: v.boolean(), basis: v.string(), off: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const existing = await ctx.db.query("googleSettings").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).unique();

@@ -368,6 +368,7 @@ export const analytics = companyQuery({
 const actorName = (ctx: MemberAccess, via?: "chat") => (via === "chat" ? `Selestial, asked by ${ctx.member.name} in Chat` : ctx.member.name);
 
 export const create = managerMutation({
+  fullPlan: true,
   args: { kind: experienceKindValidator, name: v.optional(v.string()) },
   handler: async (ctx, args) => {
     return createExperience(ctx, args.kind, args.name);
@@ -419,6 +420,7 @@ export async function writeDraft(ctx: MutationCtx & MemberAccess, experience: Do
 }
 
 export const saveDraft = managerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences"), expectedRevision: v.number(), definition: definitionValidator, force: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
@@ -427,6 +429,7 @@ export const saveDraft = managerMutation({
 });
 
 export const rename = managerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences"), name: v.string(), slug: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
@@ -444,6 +447,7 @@ export const rename = managerMutation({
 });
 
 export const duplicate = managerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences") },
   handler: async (ctx, args) => {
     const source = await owned(ctx, args.experienceId);
@@ -501,6 +505,7 @@ async function publishDefinition(ctx: MutationCtx & MemberAccess, experience: Do
  * they started on for their words and layout; prices, times and rules are checked again for them as usual.
  */
 export const publish = ownerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences"), expectedRevision: v.number(), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
@@ -512,6 +517,7 @@ export const publish = ownerMutation({
 
 /** Publishes an earlier version again, as a new version. Payments, bookings and signed agreements are untouched. */
 export const rollback = ownerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences"), version: v.number() },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
@@ -524,6 +530,7 @@ export const rollback = ownerMutation({
 
 /** Copies an earlier version into the draft, to edit before publishing. */
 export const restoreToDraft = managerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences"), version: v.number(), expectedRevision: v.number() },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
@@ -534,6 +541,7 @@ export const restoreToDraft = managerMutation({
 });
 
 export const unpublish = ownerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences") },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
@@ -545,6 +553,7 @@ export const unpublish = ownerMutation({
 });
 
 export const archive = ownerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences"), archived: v.boolean() },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
@@ -557,6 +566,7 @@ export const archive = ownerMutation({
 
 /** The shared booking rules. The Owner's: they decide what customers pay and sign. */
 export const saveRules = ownerMutation({
+  fullPlan: true,
   args: {
     expectedRevision: v.number(),
     handle: v.optional(v.string()),
@@ -625,12 +635,14 @@ async function claimImage(ctx: MutationCtx & MemberAccess, storageId: Id<"_stora
 }
 
 export const uploadUrl = managerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => ctx.storage.generateUploadUrl(),
 });
 
 /** Checks an uploaded image for the experience (hero) and answers with its address for the preview. */
 export const checkUpload = managerMutation({
+  fullPlan: true,
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     await claimImage(ctx, args.storageId);
@@ -643,6 +655,7 @@ export const checkUpload = managerMutation({
  * never charges, never creates a visit, never messages anyone, and is counted apart from live activity.
  */
 export const startTest = managerMutation({
+  fullPlan: true,
   args: { experienceId: v.id("bookingExperiences") },
   handler: async (ctx, args) => {
     const experience = await owned(ctx, args.experienceId);
@@ -689,6 +702,7 @@ async function allowTest(ctx: MutationCtx & MemberAccess) {
  * sends these on its own; the message still passes the one sending policy (consent, quiet hours, opt-outs).
  */
 export const sendRecovery = managerMutation({
+  fullPlan: true,
   args: { sessionId: v.id("bookingSessions") },
   handler: async (ctx, args) => {
     const session = await owned(ctx, args.sessionId);

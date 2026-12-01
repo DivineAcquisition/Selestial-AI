@@ -56,6 +56,7 @@ const BACKOFF = [30_000, 2 * MINUTE, 10 * MINUTE, 30 * MINUTE];
 
 /** The Owner starts (or continues) Stripe's own onboarding for the company's account. */
 export const connect = ownerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "edit");
@@ -89,6 +90,7 @@ export const connect = ownerMutation({
 
 /** Back from Stripe, or the Owner asked: read the account again. */
 export const refreshAccount = ownerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "read");

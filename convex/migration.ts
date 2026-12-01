@@ -106,6 +106,7 @@ function stampOf(row: Pick<Doc<"migrationRows">, "values" | "edits" | "decision"
 
 /** Opens the company's migration, making it on the first visit. Every entry point opens this same one. */
 export const open = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "opened the migration workspace" },
   args: {},
   handler: async (ctx) => {
@@ -196,6 +197,7 @@ export const view = managerQuery({
 });
 
 export const save = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "updated the migration settings" },
   args: {
     revision: v.number(),
@@ -233,6 +235,7 @@ export const save = managerMutation({
 // ── Files ──────────────────────────────────────────────────────────────────────────────────────────
 
 export const uploadUrl = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "started a file upload for the migration" },
   args: {},
   handler: async (ctx) => {
@@ -247,6 +250,7 @@ const SPREADSHEET = /\.(xlsx|xlsm|xls|numbers|ods)$/i;
 
 /** Takes an uploaded file. Its name, size and count are checked now; its contents are read on the server next. */
 export const addFile = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "added a file to the migration" },
   args: { storageId: v.id("_storage"), name: v.string() },
   handler: async (ctx, args) => {
@@ -416,6 +420,7 @@ async function remap(ctx: MutationCtx, file: Doc<"migrationFiles">, kind: FileKi
 
 /** Says what a file is. Changing it re-suggests the columns for that kind. */
 export const setFileKind = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "said what a migration file contains" },
   args: { fileId: v.id("migrationFiles"), kind: fileKindValidator, description: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -433,6 +438,7 @@ export const setFileKind = managerMutation({
 
 /** Confirms or changes which column is which field. A column is used once; unknown fields are refused. */
 export const setMapping = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "confirmed the columns of a migration file" },
   args: { fileId: v.id("migrationFiles"), mapping: v.record(v.string(), v.number()), confirm: v.boolean() },
   handler: async (ctx, args) => {
@@ -456,6 +462,7 @@ export const setMapping = managerMutation({
 });
 
 export const removeFile = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "removed a migration file" },
   args: { fileId: v.id("migrationFiles") },
   handler: async (ctx, args) => {
@@ -658,6 +665,7 @@ export const finishCheck = internalMutation({
 
 /** Checks again now, for the "Check again" button. */
 export const recheck = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "checked the migration again" },
   args: {},
   handler: async (ctx) => {
@@ -672,6 +680,7 @@ export const recheck = managerMutation({
 
 /** Says which Selestial service an old service name is, or that its visits aren't brought over (null). */
 export const mapService = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "matched a service name in the migration" },
   args: { name: v.string(), serviceId: v.union(v.id("services"), v.null()) },
   handler: async (ctx, args) => {
@@ -692,6 +701,7 @@ export const mapService = managerMutation({
 
 /** Accepts or rejects one commercial-account grouping Selestial suggested. */
 export const decideGroup = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "decided a commercial-account grouping in the migration" },
   args: { key: v.string(), accepted: v.boolean() },
   handler: async (ctx, args) => {
@@ -709,6 +719,7 @@ export const decideGroup = managerMutation({
  * "update_fields" name the existing record, which must be one the row was matched to.
  */
 export const decide = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "decided records in the migration" },
   args: { rowIds: v.array(v.id("migrationRows")), choice: literals(CHOICES), targetId: v.optional(v.string()), fields: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
@@ -745,6 +756,7 @@ export const decide = managerMutation({
 
 /** Takes back a choice. */
 export const undecide = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "took back a migration decision" },
   args: { rowIds: v.array(v.id("migrationRows")) },
   handler: async (ctx, args) => {
@@ -762,6 +774,7 @@ export const undecide = managerMutation({
 
 /** Sets customers' type, confirmed by a person. */
 export const setCategory = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "set customer types in the migration" },
   args: { rowIds: v.array(v.id("migrationRows")), category: categoryValidator },
   handler: async (ctx, args) => {
@@ -783,6 +796,7 @@ export const setCategory = managerMutation({
  * overwritten by a re-check or a new mapping. Several rows can get the same value (a missing start time).
  */
 export const edit = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "corrected values in the migration" },
   args: { rowIds: v.array(v.id("migrationRows")), field: v.string(), value: v.string() },
   handler: async (ctx, args) => {
@@ -806,6 +820,7 @@ export const edit = managerMutation({
 
 /** Puts back the original value of a field. */
 export const revertEdit = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "put back an original value in the migration" },
   args: { rowId: v.id("migrationRows"), field: v.string() },
   handler: async (ctx, args) => {
@@ -825,6 +840,7 @@ export const revertEdit = managerMutation({
  * which of two customers a booking is for, whether a person still works there. It waits for the owner.
  */
 export const askOwner = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "asked the owner about records in the migration" },
   args: { rowIds: v.array(v.id("migrationRows")), text: v.string() },
   handler: async (ctx, args) => {
@@ -922,6 +938,7 @@ export const readiness = managerQuery({
 
 /** Starts the background import. A second press finds the run already going. */
 export const startImport = managerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     const migration = await requireMigration(ctx);
@@ -1042,6 +1059,7 @@ export const sweep = internalMutation({
 
 /** Stops a running import. What it already wrote stays, listed in the report; running it again continues. */
 export const stopImport = managerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     const migration = await requireMigration(ctx);
@@ -1055,6 +1073,7 @@ export const stopImport = managerMutation({
 
 /** Goes back to Review & fix after an import, to fix what failed and import those rows. */
 export const reopen = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "reopened the migration for review" },
   args: {},
   handler: async (ctx) => {
@@ -1137,6 +1156,7 @@ export const report = managerQuery({
  * them is sent to anyone. Releasing doesn't message customers.
  */
 export const release = ownerMutation({
+  fullPlan: true,
   args: { confirm: v.literal(true), visits: v.boolean(), plans: v.boolean(), team: v.boolean() },
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);
@@ -1368,6 +1388,7 @@ export const undoPreview = managerQuery({
 
 /** Starts an undo of the chosen kinds. Dependents of a chosen kind that are untouched go too, first. */
 export const undo = ownerMutation({
+  fullPlan: true,
   args: { confirm: v.literal(true), kinds: v.array(fileKindValidator) },
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);

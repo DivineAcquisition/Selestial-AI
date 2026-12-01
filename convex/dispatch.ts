@@ -53,6 +53,7 @@ export const settings = companyQuery({
 
 /** How long a cleaner has to answer, the time kept between jobs, and how far ahead Dispatch looks. */
 export const setSettings = ownerMutation({
+  fullPlan: true,
   args: { offerWindowMinutes: v.number(), travelBufferMinutes: v.number(), lookAheadDays: v.number() },
   handler: async (ctx, args) => {
     const next = checkedSettings(args);
@@ -117,6 +118,7 @@ export const candidates = companyQuery({
  * back. A proposal waiting on this visit is closed as changed, which only an Owner or Manager may do.
  */
 export const takeOver = companyMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -136,6 +138,7 @@ export const takeOver = companyMutation({
 
 /** Gives a visit back to Dispatch, which looks at it again straight away. Answers where it now stands. */
 export const handBack = companyMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);

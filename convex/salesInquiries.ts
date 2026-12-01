@@ -302,6 +302,7 @@ export const opportunity = companyQuery({
 
 /** A person adds an inquiry by hand for the agent to work. How the person agreed to be contacted is recorded only if the member says how. */
 export const create = companyMutation({
+  fullPlan: true,
   args: {
     name: v.string(),
     email: v.optional(v.string()),
@@ -343,6 +344,7 @@ export const create = companyMutation({
 
 /** Reviewed prospects brought in from a list. Each is filed without permission to contact: an imported contact is not consent. */
 export const importProspects = managerMutation({
+  fullPlan: true,
   args: { rows: v.array(v.object({ name: v.string(), email: v.optional(v.string()), phone: v.optional(v.string()), kind: serviceKindValidator, note: v.string() })) },
   handler: async (ctx, args) => {
     if (args.rows.length > 100) throw userError("Import up to 100 prospects at a time.");
@@ -366,6 +368,7 @@ export const importProspects = managerMutation({
 
 /** Moves an opportunity the agent works. The stage's entry condition is checked whoever asks; "Won" follows a confirmed booking. */
 export const move = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities"), to: agentStageValidator, reason: v.optional(lostReasonValidator), note: v.optional(v.string()), deferredUntil: v.optional(v.number()) },
   handler: async (ctx, args) => {
     let row = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
@@ -392,6 +395,7 @@ export const move = companyMutation({
 
 /** A person takes the conversation. Everything the agent had planned or drafted stops in the same step. */
 export const takeOver = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities") },
   handler: async (ctx, args) => {
     await takeOverConversation(ctx, await ownedOpportunity(ctx, ctx.companyId, args.opportunityId), ctx.member);
@@ -401,6 +405,7 @@ export const takeOver = companyMutation({
 
 /** Hands the conversation back. The agent reads where things stand now and takes the next step under its permissions. */
 export const handBack = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities") },
   handler: async (ctx, args) => {
     await handBackConversation(ctx, await ownedOpportunity(ctx, ctx.companyId, args.opportunityId), ctx.member);
@@ -410,6 +415,7 @@ export const handBack = companyMutation({
 
 /** Asks the agent to look at this opportunity now. It still does only what its permissions allow. */
 export const work = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities") },
   handler: async (ctx, args) => {
     const row = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
@@ -425,6 +431,7 @@ export const work = companyMutation({
 
 /** A person says who the customer is: the same as someone on record, or a different person. */
 export const resolveMatch = managerMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities"), sameAs: v.union(v.id("customers"), v.null()) },
   handler: async (ctx, args) => {
     const row = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
@@ -449,6 +456,7 @@ export const resolveMatch = managerMutation({
 
 /** A person corrects or adds what is known. A person's value is confirmed and is never overwritten by a reading of a message. */
 export const setDetails = companyMutation({
+  fullPlan: true,
   args: {
     opportunityId: v.id("salesOpportunities"),
     serviceKey: v.optional(v.string()),
@@ -484,6 +492,7 @@ export const setDetails = companyMutation({
 
 /** Records where the service is, and how the team gets in. The address becomes a property on the customer's record. */
 export const setProperty = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities"), propertyId: v.optional(v.id("properties")), address: v.optional(addressValidator), accessInstructions: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
@@ -524,6 +533,7 @@ export const times = companyQuery({
 
 /** A person chooses the time for a quote the customer accepted. The booking holds it when it is requested. */
 export const setSlot = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities"), startsAt: v.number() },
   handler: async (ctx, args) => {
     const row = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
@@ -549,6 +559,7 @@ export const playbook = companyQuery({
 });
 
 export const savePlaybook = ownerMutation({
+  fullPlan: true,
   args: { expectedRevision: v.number(), settings: salesSettingsValidator },
   handler: async (ctx, args) => {
     const current = salesSettings(ctx.company);
@@ -565,6 +576,7 @@ export const savePlaybook = ownerMutation({
  * it from now on; or discard it. Nothing else in the Playbook changes.
  */
 export const decideProposedAnswer = ownerMutation({
+  fullPlan: true,
   args: { id: v.string(), decision: v.union(v.literal("approve"), v.literal("discard")), question: v.optional(v.string()), answer: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const current = salesSettings(ctx.company);

@@ -122,6 +122,7 @@ function cleanDetails(details: typeof detailsInput.type): typeof detailsInput.ty
  * and office notes are the Owner's and Managers' only.
  */
 export const save = companyMutation({
+  fullPlan: true,
   args: {
     customerId: v.id("customers"),
     propertyId: v.optional(v.id("properties")),
@@ -215,6 +216,7 @@ export const addressImpact = companyQuery({
  * Manager can confirm it.
  */
 export const changeAddress = companyMutation({
+  fullPlan: true,
   args: { propertyId: v.id("properties"), expectedRevision: v.number(), address: addressValidator, shown: v.array(v.id("jobs")), outsideArea: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const property = await owned(ctx, args.propertyId);
@@ -255,6 +257,7 @@ export const changeAddress = companyMutation({
 
 /** Archives a property. Refused while visits or plans there are still to come. */
 export const archive = managerMutation({
+  fullPlan: true,
   args: { propertyId: v.id("properties"), expectedRevision: v.number() },
   handler: async (ctx, args) => {
     const property = await owned(ctx, args.propertyId);

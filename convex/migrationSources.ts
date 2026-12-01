@@ -42,6 +42,7 @@ async function adapterMigration(ctx: MutationCtx & MemberAccess, source: (typeof
 
 /** Starts one staged file: what it holds and its columns, which are the importer's own field keys. */
 export const stageFile = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "staged a file from a source export" },
   args: { source: adapterSourceValidator, kind: v.union(...IMPORTABLE.map((k) => v.literal(k))), name: v.string(), header: v.array(v.string()), rowCount: v.number(), sha256: v.string() },
   handler: async (ctx, args) => {
@@ -83,6 +84,7 @@ export const stageFile = managerMutation({
 
 /** Adds rows to a staged file, in chunks. A chunk sent again after a retry isn't added twice. */
 export const stageRows = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "staged rows from a source export" },
   args: { fileId: v.id("migrationFiles"), start: v.number(), rows: v.array(v.array(v.string())) },
   handler: async (ctx, args) => {
@@ -105,6 +107,7 @@ export const stageRows = managerMutation({
 
 /** Finishes a staged file once every row is in, and checks the migration. */
 export const finishFile = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "finished staging a file from a source export" },
   args: { fileId: v.id("migrationFiles") },
   handler: async (ctx, args) => {
@@ -125,6 +128,7 @@ export const finishFile = managerMutation({
  * read, the money as recorded, and outstanding links. It is for review and reconciliation; it changes nothing.
  */
 export const saveReport = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "saved a source export's migration report" },
   args: { source: adapterSourceValidator, instance: v.string(), snapshotAt: v.union(v.string(), v.null()), report: v.string() },
   handler: async (ctx, args) => {
@@ -163,6 +167,7 @@ export const report = managerQuery({
  * Owner only, like setting any cleaner's pay.
  */
 export const applyImportedPay = ownerMutation({
+  fullPlan: true,
   args: { shareBps: v.number() },
   handler: async (ctx, args) => {
     if (!Number.isInteger(args.shareBps) || args.shareBps <= 0 || args.shareBps > 10000) throw userError("The share must be between 0% and 100%.");

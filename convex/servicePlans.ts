@@ -135,6 +135,7 @@ function checkDay(day: string, label: string) {
 
 /** Sets up a plan. Started at once, a recurring plan books its visits through the horizon. */
 export const create = managerMutation({
+  fullPlan: true,
   args: { ...planInput, customerId: v.id("customers"), startTime: v.string(), arrivalWindowMinutes: v.number(), scopeNote: v.optional(v.string()), agreementId: v.optional(v.id("agreements")), start: v.boolean() },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
@@ -193,6 +194,7 @@ async function ownedPlan(ctx: Ctx, planId: Id<"servicePlans">, expectedRevision:
 
 /** Starts a plan that was set up. */
 export const start = managerMutation({
+  fullPlan: true,
   args: { planId: v.id("servicePlans"), expectedRevision: v.number() },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
@@ -228,6 +230,7 @@ async function cancelShown(ctx: MutationCtx & MemberAccess, plan: Doc<"servicePl
 
 /** "This visit only": skips one of the plan's visits. The day is never booked again. */
 export const skipVisit = managerMutation({
+  fullPlan: true,
   args: { planId: v.id("servicePlans"), expectedRevision: v.number(), jobId: v.id("jobs"), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
@@ -243,6 +246,7 @@ export const skipVisit = managerMutation({
 
 /** Pauses a plan from a day, until a day or until resumed. The visits in the pause are cancelled, as shown. */
 export const pause = managerMutation({
+  fullPlan: true,
   args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), until: v.optional(v.string()), shown: v.array(v.id("jobs")), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
@@ -262,6 +266,7 @@ export const pause = managerMutation({
 
 /** Resumes a paused plan from today, and books ahead again. */
 export const resume = managerMutation({
+  fullPlan: true,
   args: { planId: v.id("servicePlans"), expectedRevision: v.number() },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
@@ -275,6 +280,7 @@ export const resume = managerMutation({
 
 /** Ends a plan from a day. The visits from then on are cancelled, as shown. History is kept. */
 export const end = managerMutation({
+  fullPlan: true,
   args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), shown: v.array(v.id("jobs")), reason: v.string() },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);
@@ -296,6 +302,7 @@ export const end = managerMutation({
  * The price is not changed here.
  */
 export const changeSeries = managerMutation({
+  fullPlan: true,
   args: { planId: v.id("servicePlans"), expectedRevision: v.number(), from: v.string(), shown: v.array(v.id("jobs")), cadence: v.optional(scheduleValidator), startTime: v.optional(v.string()), arrivalWindowMinutes: v.optional(v.number()), scopeNote: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const plan = await ownedPlan(ctx, args.planId, args.expectedRevision);

@@ -362,6 +362,7 @@ export const setup = companyQuery({
 });
 
 export const saveSetup = ownerMutation({
+  fullPlan: true,
   args: { settings: careSettingsValidator, expectedRevision: v.number() },
   handler: async (ctx, args) => {
     const current = careSettings(ctx.company);
@@ -397,6 +398,7 @@ export const saveSetup = ownerMutation({
 
 /** A person takes the request, and with it the client's conversation: no agent writes to the client until it is handed back. */
 export const takeOver = companyMutation({
+  fullPlan: true,
   args: { requestId: v.id("careRequests") },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.requestId);
@@ -428,6 +430,7 @@ export const takeOver = companyMutation({
 });
 
 export const handBack = companyMutation({
+  fullPlan: true,
   args: { requestId: v.id("careRequests") },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.requestId);
@@ -447,6 +450,7 @@ export const handBack = companyMutation({
 });
 
 export const resolve = companyMutation({
+  fullPlan: true,
   args: { requestId: v.id("careRequests"), note: v.string() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.requestId);
@@ -457,6 +461,7 @@ export const resolve = companyMutation({
 });
 
 export const close = companyMutation({
+  fullPlan: true,
   args: { requestId: v.id("careRequests"), reason: v.string() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.requestId);
@@ -466,6 +471,7 @@ export const close = companyMutation({
 });
 
 export const reopen = companyMutation({
+  fullPlan: true,
   args: { requestId: v.id("careRequests"), reason: v.string() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.requestId);
@@ -475,6 +481,7 @@ export const reopen = companyMutation({
 });
 
 export const note = companyMutation({
+  fullPlan: true,
   args: { requestId: v.id("careRequests"), body: v.string() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.requestId);
@@ -485,6 +492,7 @@ export const note = companyMutation({
 
 /** Care works the request again on what the record says now. */
 export const runAgain = companyMutation({
+  fullPlan: true,
   args: { requestId: v.id("careRequests") },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.requestId);
@@ -500,6 +508,7 @@ export const runAgain = companyMutation({
 
 /** The message telling the client about a change that was made is sent again. The change is never redone. */
 export const retry = companyMutation({
+  fullPlan: true,
   args: { stepId: v.id("careSteps") },
   handler: async (ctx, args) => {
     const step = await owned(ctx, args.stepId);

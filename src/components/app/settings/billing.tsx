@@ -361,7 +361,7 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
   const { busy, error, run } = useRun();
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
   // Asked only where a purchase can be made; the server answers "none" unless $199 would be honored.
-  const offer = useQuery(api.earlyOffer.mine, canBuy && !current ? { companyId } : "skip");
+  const offer = useQuery(api.earlyOffer.mine, canBuy && (!current || upgrading) ? { companyId } : "skip");
   return (
     <Panel title="Plans">
       <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : "One plan, with five agents that work today."}</p>

@@ -86,6 +86,7 @@ async function saveVisitQuote(ctx: MemberCtx, priced: PricedVisit) {
  * booking needs them. Asked twice for the same draft revision, it answers with the same booking.
  */
 export const request = companyMutation({
+  fullPlan: true,
   args: { draftId: v.id("salesDrafts"), revision: v.number(), sendLinks: v.boolean() },
   handler: async (ctx, args) => {
     const draft = await owned(ctx, args.draftId);
@@ -432,6 +433,7 @@ async function setMilestoneSystem(ctx: MutationCtx, booking: Doc<"bookings">, mi
 
 /** A person confirms the booking. Refused, with what is missing, unless every requirement is met. */
 export const confirmNow = companyMutation({
+  fullPlan: true,
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
     const booking = await owned(ctx, args.bookingId);
@@ -444,6 +446,7 @@ export const confirmNow = companyMutation({
 
 /** Turns a proposed time into a held one, or moves the booking to a new time. Checked against capacity now. */
 export const setTime = companyMutation({
+  fullPlan: true,
   args: { bookingId: v.id("bookings"), startsAt: v.number() },
   handler: async (ctx, args) => {
     const booking = await owned(ctx, args.bookingId);
@@ -459,6 +462,7 @@ export const setTime = companyMutation({
 
 /** Sends the approved agreement to the customer to sign through their own link. */
 export const sendAgreement = companyMutation({
+  fullPlan: true,
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
     const booking = await owned(ctx, args.bookingId);
@@ -481,6 +485,7 @@ export const sendAgreement = companyMutation({
  * ever queued with a placeholder that has no record to fill it (platform review P3-001).
  */
 export const resend = companyMutation({
+  fullPlan: true,
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
     const booking = await owned(ctx, args.bookingId);
@@ -521,6 +526,7 @@ export const resend = companyMutation({
 });
 
 export const cancel = companyMutation({
+  fullPlan: true,
   args: { bookingId: v.id("bookings"), reason: v.string() },
   handler: async (ctx, args) => {
     const booking = await owned(ctx, args.bookingId);
@@ -856,6 +862,7 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
  * terms with what the booking knows, then reviewed and sent like any other.
  */
 export const prepareAgreement = companyMutation({
+  fullPlan: true,
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
     const booking = await owned(ctx, args.bookingId);

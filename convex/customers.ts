@@ -34,6 +34,7 @@ export const get = companyQuery({
 });
 
 export const create = companyMutation({
+  fullPlan: true,
   args: {
     name: v.string(),
     kind: workKindValidator,
@@ -63,6 +64,7 @@ export const create = companyMutation({
 });
 
 export const update = companyMutation({
+  fullPlan: true,
   args: {
     customerId: v.id("customers"),
     name: v.optional(v.string()),

@@ -377,6 +377,7 @@ const originValidator = v.union(v.literal("manual"), v.literal("template"), v.li
 
 /** Starts a new service as a draft: blank, from a template, from an imported row, or from research. Nothing is live. */
 export const startDraft = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "started a service draft for you to review" },
   args: { category: categoryValidator, spec: v.optional(specValidator), origin: originValidator, templateId: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -386,6 +387,7 @@ export const startDraft = managerMutation({
 
 /** Opens a draft of a live service. The live version keeps selling until a change is published. */
 export const editLive = managerMutation({
+  fullPlan: true,
   args: { serviceId: v.id("services") },
   handler: async (ctx, args) => {
     const service = await ownedService(ctx, ctx.companyId, args.serviceId);
@@ -405,6 +407,7 @@ export const editLive = managerMutation({
  * that changes the draft returns any change already submitted from it: that review was for older content.
  */
 export const saveDraft = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "edited a service draft for you to review" },
   args: { serviceId: v.id("services"), expectedRevision: v.number(), spec: specValidator, step: v.string() },
   handler: async (ctx, args) => {
@@ -424,6 +427,7 @@ export const saveDraft = managerMutation({
 
 /** Throws the draft away. A service that was never live and has nothing waiting is removed with it. */
 export const discardDraft = managerMutation({
+  fullPlan: true,
   args: { serviceId: v.id("services") },
   handler: async (ctx, args) => {
     const service = await ownedService(ctx, ctx.companyId, args.serviceId);
@@ -443,6 +447,7 @@ export const discardDraft = managerMutation({
 
 /** Starts a draft that copies an earlier version. Submitting it makes a new version based on that one; history is never rewritten. */
 export const startRollback = managerMutation({
+  fullPlan: true,
   args: { serviceId: v.id("services"), version: v.number(), replaceDraft: v.boolean() },
   handler: async (ctx, args) => {
     const service = await ownedService(ctx, ctx.companyId, args.serviceId);
@@ -465,6 +470,7 @@ export const startRollback = managerMutation({
 
 /** Applies a specialist's suggested edit to the draft. Only the fields specialists may suggest. */
 export const applySuggestion = managerMutation({
+  fullPlan: true,
   args: { serviceId: v.id("services"), field: v.union(v.literal("team.crewSize"), v.literal("team.maxVisitMinutes")), value: v.number() },
   handler: async (ctx, args) => {
     const service = await ownedService(ctx, ctx.companyId, args.serviceId);
@@ -517,6 +523,7 @@ export const draftEdits = companyQuery({
  * since (by a person or a later edit) is kept and named, so undo never erases later work.
  */
 export const undoEdit = managerMutation({
+  fullPlan: true,
   args: { editId: v.id("serviceDraftEdits") },
   handler: async (ctx, args) => {
     const edit = await ctx.db.get(args.editId);
@@ -548,6 +555,7 @@ const noticeValidator = v.object({ required: v.boolean(), note: v.string() });
  * illustrative amounts or requirements) stop it here.
  */
 export const submit = managerMutation({
+  fullPlan: true,
   support: { capability: "records.edit", summary: "sent a service change to you for approval" },
   args: { serviceId: v.id("services"), expectedRevision: v.number(), reason: v.string(), customerNotice: noticeValidator, contractReview: noticeValidator, effectiveAt: v.optional(v.number()), evidence: v.optional(v.array(evidenceValidator)) },
   handler: async (ctx, args) => submitDraft(ctx, { ...args, actor: byMember(ctx) }),
@@ -594,6 +602,7 @@ export const reviewPreview = companyQuery({
  * publish still applies. A retry finds the draft already published and changes nothing.
  */
 export const publishDraft = ownerMutation({
+  fullPlan: true,
   args: { serviceId: v.id("services"), expectedRevision: v.number(), reason: v.string(), effectiveAt: v.optional(v.number()), customerNotice: v.optional(noticeValidator), contractReview: v.optional(noticeValidator) },
   handler: async (ctx, args) => {
     const service = await ownedService(ctx, ctx.companyId, args.serviceId);
@@ -611,6 +620,7 @@ export const publishDraft = ownerMutation({
 
 /** Asks to stop offering a live service. Visits already booked keep it; new ones cannot choose it. */
 export const requestArchive = managerMutation({
+  fullPlan: true,
   args: { serviceId: v.id("services"), reason: v.string(), restore: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const service = await ownedService(ctx, ctx.companyId, args.serviceId);
@@ -651,6 +661,7 @@ export const requestArchive = managerMutation({
  * scheduled for its start date. Approval is refused if the draft or the live version moved since.
  */
 export const approve = ownerMutation({
+  fullPlan: true,
   args: { changeId: v.id("serviceChanges"), hash: v.string(), note: v.optional(v.string()), publish: v.boolean() },
   handler: async (ctx, args) => {
     const change = await ownedChange(ctx, args.changeId);
@@ -667,6 +678,7 @@ export const approve = ownerMutation({
 
 /** Publishes an approved change (or schedules it for its start date). */
 export const publish = ownerMutation({
+  fullPlan: true,
   args: { changeId: v.id("serviceChanges"), hash: v.string() },
   handler: async (ctx, args) => {
     const change = await ownedChange(ctx, args.changeId);
@@ -773,6 +785,7 @@ export const publishScheduled = internalMutation({
 
 /** The Owner sends a change back. A scheduled one is cancelled. */
 export const returnChange = ownerMutation({
+  fullPlan: true,
   args: { changeId: v.id("serviceChanges"), reason: v.string() },
   handler: async (ctx, args) => {
     const change = await ownedChange(ctx, args.changeId);
@@ -787,6 +800,7 @@ export const returnChange = ownerMutation({
 
 /** Withdraws an open change. Managers may withdraw what they submitted; the Owner may withdraw any. */
 export const withdraw = managerMutation({
+  fullPlan: true,
   args: { changeId: v.id("serviceChanges") },
   handler: async (ctx, args) => {
     const change = await ownedChange(ctx, args.changeId);
@@ -833,6 +847,7 @@ async function ownedChange(ctx: Ctx, changeId: Id<"serviceChanges">): Promise<Do
 
 /** Saves setup answers, costs and strategy. Internal assumptions, not prices: no review step. The Owner only, like pay. */
 export const saveProfile = ownerMutation({
+  fullPlan: true,
   args: {
     expectedRevision: v.number(),
     context: contextValidator,
@@ -927,6 +942,7 @@ function checkCosts(c: Doc<"pricingProfiles">["costs"]): Doc<"pricingProfiles">[
  * same key, so visits that name it still find it. Settings' copy is left as it was, as a record.
  */
 export const migrateFromSettings = ownerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => migrate(ctx, ctx.company, byMember(ctx)),
 });

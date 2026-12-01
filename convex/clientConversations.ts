@@ -193,6 +193,7 @@ async function aboutLabel(ctx: MutationCtx & MemberAccess, customer: Doc<"custom
  * A scheduled follow-up is asked the policy again when it is due, and stops if the client replies first.
  */
 export const send = companyMutation({
+  fullPlan: true,
   args: {
     customerId: v.id("customers"),
     contactId: v.union(v.id("clientContacts"), v.null()),
@@ -262,6 +263,7 @@ export const send = companyMutation({
 
 /** Cancels a scheduled follow-up that has not gone. */
 export const cancelScheduled = companyMutation({
+  fullPlan: true,
   args: { messageId: v.id("messages") },
   handler: async (ctx, args) => {
     const message = await owned(ctx, args.messageId);
@@ -275,6 +277,7 @@ export const cancelScheduled = companyMutation({
 
 /** An internal note. Never sent, never shown to the client, and kept as written. */
 export const addNote = companyMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers"), body: v.string(), propertyId: v.optional(v.id("properties")), jobId: v.optional(v.id("jobs")) },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
@@ -300,6 +303,7 @@ export const addNote = companyMutation({
  * agents' scheduled follow-ups are stopped now. The person's own scheduled messages stay.
  */
 export const takeOver = companyMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers") },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
@@ -313,6 +317,7 @@ export const takeOver = companyMutation({
 
 /** Hands the conversation back to the agents. The person holding it, or an Owner or Manager. */
 export const resume = companyMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers") },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);

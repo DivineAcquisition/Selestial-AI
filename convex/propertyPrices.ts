@@ -183,12 +183,14 @@ export const forCompany = companyQuery({
 
 /** Proposes a property's own base price for a service. It waits for the Owner in Changes; nothing prices a visit until it is approved. */
 export const propose = managerMutation({
+  fullPlan: true,
   args: { serviceId: v.id("services"), propertyId: v.id("properties"), baseCents: v.number(), laborMinutes: v.union(v.number(), v.null()), until: untilValidator, reason: v.string(), addedTasks: v.optional(v.array(v.string())), extras: v.optional(v.array(propertyExtraValidator)) },
   handler: async (ctx, args) => proposePropertyPrice(ctx, { ...args, actor: byMember(ctx), via: "workspace" }),
 });
 
 /** The Owner ends a property's own price now. Its next visits pay the service's price; booked visits keep theirs. */
 export const end = ownerMutation({
+  fullPlan: true,
   args: { priceId: v.id("propertyPrices"), reason: v.string() },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.priceId);

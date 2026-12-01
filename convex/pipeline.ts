@@ -111,6 +111,7 @@ export const list = companyQuery({
 });
 
 export const create = companyMutation({
+  fullPlan: true,
   args: {
     title: v.string(),
     segment: segmentValidator,
@@ -145,6 +146,7 @@ export const create = companyMutation({
 });
 
 export const update = companyMutation({
+  fullPlan: true,
   args: {
     opportunityId: v.id("salesOpportunities"),
     stage: v.optional(literals(STAGES)),
@@ -188,6 +190,7 @@ export const update = companyMutation({
 
 /** A person takes the deal over: they own it and automatic reminders pause until they hand it back. */
 export const takeOver = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities"), resume: v.boolean() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.opportunityId);

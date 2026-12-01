@@ -39,6 +39,7 @@ export const get = companyQuery({
 
 /** Reads a spreadsheet's text or pasted text. A file that cannot be read is kept as a failed import with the reason, never as half a catalog. */
 export const create = managerMutation({
+  fullPlan: true,
   args: { kind: v.union(v.literal("csv"), v.literal("text")), name: v.string(), source: v.string() },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -66,6 +67,7 @@ export const create = managerMutation({
 
 /** A person's decision on one row: make it a draft (with edits to what was read), or skip it. */
 export const decide = managerMutation({
+  fullPlan: true,
   args: {
     importId: v.id("serviceImports"),
     rowId: v.string(),
@@ -104,6 +106,7 @@ export const decide = managerMutation({
 });
 
 export const discard = managerMutation({
+  fullPlan: true,
   args: { importId: v.id("serviceImports") },
   handler: async (ctx, args) => {
     const record = await ctx.db.get(args.importId);

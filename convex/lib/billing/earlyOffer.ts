@@ -7,8 +7,8 @@
  *
  * How a place is used, exactly:
  *
- *   1. Preview. An Owner with no plan, whose company never had a paid plan and never held a place, opens the
- *      purchase while fewer than 25 places are used: the purchase is previewed as Autumn's "operate_early"
+ *   1. Preview. An Owner with no plan, or on Recruiter alone (since December 1, 2026), whose company never paid for
+ *      Operate or Expand and never held a place, opens the purchase while fewer than 25 places are used: the purchase is previewed as Autumn's "operate_early"
  *      plan ($199). Otherwise it is previewed as "operate" ($299). Nothing is reserved yet.
  *   2. Confirm. When the Owner confirms, the confirming mutation reserves a place. Convex runs mutations
  *      serializably, so this is the one point where two companies racing for the last place are decided:
@@ -79,6 +79,14 @@ export async function placesUsed(ctx: QueryCtx | MutationCtx, env: AutumnEnv, no
   return used + reserved.filter((row) => row.reservedUntil > now).length;
 }
 
+/** Autumn plan ids a Recruiter subscriber pays for without ever paying for Operate or Expand. */
+const RECRUITER_ERA_PLANS: ReadonlySet<string> = new Set([AUTUMN.plans.recruiter, AUTUMN.recruiterIntroPlan, AUTUMN.topUpPlan, AUTUMN.messagingTopUpPlan]);
+
+function recruiterOnlyInvoice(invoice: Doc<"billingAccounts">["invoices"][number]): boolean {
+  const plans = invoice.planIds ?? [];
+  return plans.length > 0 && plans.every((plan) => RECRUITER_ERA_PLANS.has(plan));
+}
+
 export type Eligibility = { eligible: boolean; placesLeft: number; reason: "eligible" | "off" | "full" | "held_before" | "paid_before" | "has_plan" | "enrollment_closed" };
 
 /** The Founding Access campaign (convex/lib/founding/offer.ts), or null before one was ever activated. */
@@ -128,9 +136,12 @@ export async function eligibility(ctx: QueryCtx | MutationCtx, companyId: Id<"co
   // Switched off: no new place is offered, though a reservation already made is still honoured.
   if (!earlyOfferOn() && !mine) return no("off");
   if (!mine && (await enrollmentClosed(ctx, used, now))) return no("enrollment_closed");
-  if (account?.plan) return no("has_plan");
-  // A company that ever paid for a plan is not a first payment. Top-ups need a plan, so any paid invoice means one.
-  if (account?.invoices.some((invoice) => invoice.status === "paid" && invoice.cents > 0)) return no("paid_before");
+  // A company on Recruiter alone moving to Operate is offered the place too (the Owner's decision of December 1,
+  // 2026): its first payment for Operate. One already on Operate or Expand is not.
+  if (account?.plan && account.plan !== "recruiter") return no("has_plan");
+  // A company that ever paid for Operate or Expand is not a first payment. Recruiter's own payments, and top-ups
+  // bought while on Recruiter, don't count; a paid invoice that doesn't say what it was for is counted, to be safe.
+  if (account?.invoices.some((invoice) => invoice.status === "paid" && invoice.cents > 0 && !recruiterOnlyInvoice(invoice))) return no("paid_before");
   if (!mine && placesLeft <= 0) return no("full");
   return { eligible: true, placesLeft, reason: "eligible" };
 }
@@ -228,7 +239,7 @@ export async function ownerOffer(ctx: QueryCtx, companyId: Id<"companies">, env:
   if (row?.state === "claimed" && row.offerEndsAt && account?.autumnPlanId === AUTUMN.earlyPlan) {
     return { kind: "active", endsAt: row.offerEndsAt, ...base, switchScheduled: row.switchConfirmedAt !== undefined, ending: account.subscription.endsAt !== null };
   }
-  if (account?.plan) return { kind: "none" };
+  if (account?.plan && account.plan !== "recruiter") return { kind: "none" };
   if (row?.state === "reserved" && row.reservedUntil > now) return { kind: "reserved", until: row.reservedUntil, ...base, months: EARLY_OFFER.months };
   const verdict = await eligibility(ctx, companyId, env, account, now);
   if (!verdict.eligible) return { kind: "none" };

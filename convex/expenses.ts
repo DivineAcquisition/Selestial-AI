@@ -248,6 +248,7 @@ export const linkOptions = ownerQuery({
 // ── Adding ───────────────────────────────────────────────────────────────────────────────────────
 
 export const generateUploadUrl = ownerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "edit");
@@ -260,6 +261,7 @@ const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "ap
 
 /** Receipts uploaded: each becomes a waiting expense, and Selestial reads it. The same file twice is noticed. */
 export const addReceipts = ownerMutation({
+  fullPlan: true,
   args: { files: v.array(v.object({ storageId: v.id("_storage"), name: v.string() })), paidWith: v.optional(paidWithValidator) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -361,6 +363,7 @@ async function cleanFields(ctx: Ctx, f: Fields, current?: Doc<"expenses">) {
 
 /** An expense typed by hand. Recorded straight away when it's complete and the Owner asks; otherwise waits. */
 export const addExpense = ownerMutation({
+  fullPlan: true,
   args: { ...fieldsValidator, record: v.boolean(), clientKey: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -412,6 +415,7 @@ async function recordNow(ctx: MutationCtx & MemberAccess, e: Doc<"expenses">) {
  * opened, so a receipt read or a rule that changed it meanwhile isn't overwritten unseen.
  */
 export const saveExpense = ownerMutation({
+  fullPlan: true,
   args: { expenseId: v.id("expenses"), revision: v.number(), ...fieldsValidator, record: v.boolean(), notARepeat: v.optional(v.boolean()), rule: v.optional(v.union(v.null(), v.object({ autoFile: v.boolean() }))) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -460,6 +464,7 @@ export const saveExpense = ownerMutation({
 
 /** Records several waiting expenses, each exactly as reviewed. Accepting the suggestion is the Owner's choice per call. */
 export const recordMany = ownerMutation({
+  fullPlan: true,
   args: { items: v.array(v.object({ expenseId: v.id("expenses"), revision: v.number(), acceptSuggestion: v.boolean() })) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -487,6 +492,7 @@ export const recordMany = ownerMutation({
 });
 
 export const voidExpense = ownerMutation({
+  fullPlan: true,
   args: { expenseId: v.id("expenses"), reason: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -503,6 +509,7 @@ export const voidExpense = ownerMutation({
 
 /** Expenses the Owner paid personally, marked as paid back by the business. */
 export const markRepaid = ownerMutation({
+  fullPlan: true,
   args: { expenseIds: v.array(v.id("expenses")), on: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -566,6 +573,7 @@ export const rules = ownerQuery({
 });
 
 export const saveRule = ownerMutation({
+  fullPlan: true,
   args: { ruleId: v.union(v.id("expenseRules"), v.null()), vendorContains: v.string(), categoryId: v.string(), paidWith: v.union(paidWithValidator, v.null()), autoFile: v.boolean(), active: v.boolean() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -576,6 +584,7 @@ export const saveRule = ownerMutation({
 
 /** Runs the Owner's rules over everything waiting, for example right after making a rule. */
 export const applyRules = ownerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "edit");
@@ -600,6 +609,7 @@ export const applyRules = ownerMutation({
 // ── Categories ───────────────────────────────────────────────────────────────────────────────────
 
 export const saveCategories = ownerMutation({
+  fullPlan: true,
   args: { categories: v.array(expenseCategoryValidator) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -696,6 +706,7 @@ export const statementPreview = ownerQuery({
 
 /** Adds a statement's new rows as expenses to review (or filed by the Owner's rules) and ties matching rows to the expenses already there. */
 export const importStatement = ownerMutation({
+  fullPlan: true,
   args: { name: v.string(), paidWith: paidWithValidator, paidWithNote: v.union(v.string(), v.null()), rows: v.array(statementRow), clientKey: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");

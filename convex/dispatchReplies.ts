@@ -213,6 +213,7 @@ export const decide = internalMutation({
 
 /** A person applies the reading Dispatch proposed. Every check runs again now. */
 export const apply = managerMutation({
+  fullPlan: true,
   args: { readingId: v.id("replyReadings") },
   handler: async (ctx, args) => {
     const reading = await ctx.db.get(args.readingId);
@@ -228,6 +229,7 @@ export const apply = managerMutation({
 
 /** A person decides the reading is wrong. Nothing changes on the visit. */
 export const dismiss = managerMutation({
+  fullPlan: true,
   args: { readingId: v.id("replyReadings") },
   handler: async (ctx, args) => {
     const reading = await ctx.db.get(args.readingId);

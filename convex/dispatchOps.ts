@@ -79,6 +79,7 @@ export const policy = companyQuery({
 });
 
 export const setPolicy = ownerMutation({
+  fullPlan: true,
   args: { policy: dispatchPolicyValidator },
   handler: async (ctx, args) => {
     const next = checkedPolicy(ctx.company.dispatchPolicy, args.policy);
@@ -94,6 +95,7 @@ export const setPolicy = ownerMutation({
  * refusal of one part never leaves the other part saved. Either part may be left out.
  */
 export const setRules = ownerMutation({
+  fullPlan: true,
   args: {
     settings: v.optional(v.object({ offerWindowMinutes: v.number(), travelBufferMinutes: v.number(), lookAheadDays: v.number() })),
     policy: v.optional(dispatchPolicyValidator),
@@ -114,6 +116,7 @@ export const setRules = ownerMutation({
 
 /** Sets the job's checklist. Once a cleaner has marked anything on it, it is theirs and is not replaced. */
 export const setChecklist = companyMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -156,6 +159,7 @@ export const checklistTemplates = companyQuery({
  * already exist keep the checklist they were given.
  */
 export const setChecklistTemplate = managerMutation({
+  fullPlan: true,
   args: { serviceType: v.string(), items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })) },
   handler: async (ctx, args) => {
     const serviceType = text(args.serviceType, "The service", 80);
@@ -177,6 +181,7 @@ export const setChecklistTemplate = managerMutation({
 
 /** Stops using a service's checklist for new visits. Nothing already scheduled changes. */
 export const retireChecklistTemplate = managerMutation({
+  fullPlan: true,
   args: { templateId: v.id("checklistTemplates") },
   handler: async (ctx, args) => {
     const template = await owned(ctx, args.templateId);
@@ -216,6 +221,7 @@ export const messageSamples = companyQuery({
 
 /** A person confirms the no-show. The record says which of the configured steps had and had not run. */
 export const confirmNoShow = managerMutation({
+  fullPlan: true,
   args: { assignmentId: v.id("assignments"), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const assignment = await owned(ctx, args.assignmentId);
@@ -232,6 +238,7 @@ export const confirmNoShow = managerMutation({
 
 /** A person reached the cleaner and they are coming. The no-check-in steps start over from now. */
 export const cleanerIsComing = managerMutation({
+  fullPlan: true,
   args: { assignmentId: v.id("assignments"), note: v.string(), etaMinutes: v.number() },
   handler: async (ctx, args) => {
     const assignment = await owned(ctx, args.assignmentId);
@@ -253,6 +260,7 @@ export const cleanerIsComing = managerMutation({
  * failing number is never sent a stream of texts. The text says nothing about the cleaner being late.
  */
 export const askCleaner = managerMutation({
+  fullPlan: true,
   args: { assignmentId: v.id("assignments") },
   handler: async (ctx, args) => {
     const assignment = await owned(ctx, args.assignmentId);
@@ -286,6 +294,7 @@ export const askCleaner = managerMutation({
  * once, exactly as when the cleaner says so through their link. This is not a no-show.
  */
 export const recordCannotAttend = managerMutation({
+  fullPlan: true,
   args: { assignmentId: v.id("assignments"), reason: v.string() },
   handler: async (ctx, args) => {
     const assignment = await owned(ctx, args.assignmentId);
@@ -298,6 +307,7 @@ export const recordCannotAttend = managerMutation({
 
 /** A person's decision on a cleaner's report or add-on request. Approving a request charges nobody. */
 export const decideReport = managerMutation({
+  fullPlan: true,
   args: { reportId: v.id("jobReports"), decision: v.union(v.literal("acknowledged"), v.literal("approved"), v.literal("declined")), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const report = await owned(ctx, args.reportId);
@@ -329,6 +339,7 @@ export const revokeActionLink = managerMutation({
  * address is returned to this caller only and written nowhere.
  */
 export const revealActionLink = managerMutation({
+  fullPlan: true,
   args: { linkId: v.id("actionLinks") },
   handler: async (ctx, args) => {
     const link = await owned(ctx, args.linkId);
@@ -345,6 +356,7 @@ export const revealActionLink = managerMutation({
  * is still open, or an accepted cleaner who lost their link.
  */
 export const reissueLink = managerMutation({
+  fullPlan: true,
   args: { assignmentId: v.id("assignments") },
   handler: async (ctx, args) => {
     const assignment = await owned(ctx, args.assignmentId);

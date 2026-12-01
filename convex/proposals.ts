@@ -95,6 +95,7 @@ export const preview = companyQuery({
  * rates ask the Owner to approve this exact version; the Owner's own custom rates are approved by saving.
  */
 export const saveVersion = companyMutation({
+  fullPlan: true,
   args: { draftId: v.id("salesDrafts"), revision: v.number() },
   handler: async (ctx, args) => {
     const draft = await owned(ctx, args.draftId);
@@ -147,6 +148,7 @@ export const saveVersion = companyMutation({
 
 /** Sends the latest version. Refused while anything is unresolved or custom rates are unapproved. */
 export const send = companyMutation({
+  fullPlan: true,
   args: { proposalId: v.id("proposals"), version: v.number(), message: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const proposal = await owned(ctx, args.proposalId);
@@ -184,6 +186,7 @@ export const send = companyMutation({
 });
 
 export const withdraw = companyMutation({
+  fullPlan: true,
   args: { proposalId: v.id("proposals"), reason: v.string() },
   handler: async (ctx, args) => {
     const proposal = await owned(ctx, args.proposalId);
@@ -464,6 +467,7 @@ function siteBlockers(setup: Doc<"serviceSetups">, agreementWorkflow: string | n
 
 /** Prepares the agreement from the accepted version: sites, service, rates and terms carried over. */
 export const prepareAgreement = companyMutation({
+  fullPlan: true,
   args: { setupId: v.id("serviceSetups") },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.setupId);
@@ -513,6 +517,7 @@ export const prepareAgreement = companyMutation({
 
 /** Records a setup step a person completed: billing on the accepted terms, or a site's access. */
 export const markStep = companyMutation({
+  fullPlan: true,
   args: { setupId: v.id("serviceSetups"), step: v.union(v.literal("billing"), v.literal("access")), siteKey: v.optional(v.string()), done: v.boolean() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.setupId);
@@ -540,6 +545,7 @@ async function setupContent(ctx: MutationCtx & MemberAccess, setupId: Id<"servic
  * anything scheduled; the plan makes visits with the usual checks and hands them to Dispatch.
  */
 export const activateSite = companyMutation({
+  fullPlan: true,
   args: { setupId: v.id("serviceSetups"), siteKey: v.string(), startDate: v.string(), arrivalMinute: v.number() },
   handler: async (ctx, args) => {
     const { row, content, agreementWorkflow, optionId } = await setupContent(ctx, args.setupId);
@@ -586,6 +592,7 @@ export const activateSite = companyMutation({
 
 /** One STR turnover at the accepted standing rate, from a real stay, checked against capacity now. */
 export const scheduleTurnover = companyMutation({
+  fullPlan: true,
   args: { setupId: v.id("serviceSetups"), siteKey: v.string(), date: v.string(), startMinute: v.number(), deadlineMinute: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { row, content, agreementWorkflow, optionId } = await setupContent(ctx, args.setupId);

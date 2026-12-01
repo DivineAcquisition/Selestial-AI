@@ -10,6 +10,7 @@
  * While Retention is paused nothing here reads, prepares or sends. The work waits and is picked up when
  * Retention is resumed.
  */
+import { agentMayAct } from "./lib/billing/access";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -105,6 +106,9 @@ export const run = internalMutation({
     if (!company) return finish(ctx, row, "skipped", "The company no longer exists.");
     // Paused or suspended: the work waits, unread. The sweep picks it up when Retention is resumed.
     if (company.suspendedAt || company.pausedAgents.includes("retention")) return null;
+    // Not on the plan, or the plan ended: what arrived stays on the client's record for a person; Retention takes no steps.
+    const may = await agentMayAct(ctx, company, "retention");
+    if (!may.ok) return finish(ctx, row, "skipped", `${may.words} Kept on record for a person; Retention took no steps.`);
     await ctx.db.patch(row._id, { startedAt: Date.now(), attempts: row.attempts + 1 });
     if (row.kind === "service_completed") {
       const job = row.jobId ? await ctx.db.get(row.jobId) : null;
