@@ -747,6 +747,7 @@ export const providerPreview = ownerQuery({
 });
 
 export const setPaymentProvider = ownerMutation({
+  fullPlan: true,
   args: { provider: v.union(v.literal("stripe"), v.literal("square")), bindsTo: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -771,6 +772,7 @@ export const setPaymentProvider = ownerMutation({
 });
 
 export const saveSettings = ownerMutation({
+  fullPlan: true,
   args: {
     revision: v.number(),
     taxRateBps: v.union(v.number(), v.null()),
@@ -824,6 +826,7 @@ function lineId(): string {
 
 /** Starts a draft from a completed visit (its price and service) or for a customer with no visit. */
 export const createInvoice = ownerMutation({
+  fullPlan: true,
   args: { jobId: v.optional(v.id("jobs")), customerId: v.optional(v.id("customers")) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "draft");
@@ -882,6 +885,7 @@ async function draft(ctx: Ctx, invoiceId: Id<"invoices">, revision: number): Pro
 
 /** Saves a draft. Amounts are worked out again on the server; the browser's arithmetic is never trusted. */
 export const saveDraft = ownerMutation({
+  fullPlan: true,
   args: {
     invoiceId: v.id("invoices"),
     revision: v.number(),
@@ -926,6 +930,7 @@ export const saveDraft = ownerMutation({
  * to the customer by this; sharing the link is its own step.
  */
 export const issueInvoice = ownerMutation({
+  fullPlan: true,
   args: { invoiceId: v.id("invoices"), revision: v.number(), dueDate: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
@@ -953,6 +958,7 @@ export const issueInvoice = ownerMutation({
 
 /** Notes how the customer was given the pay link. Selestial does not send it itself yet, and does not claim to. */
 export const markShared = ownerMutation({
+  fullPlan: true,
   args: { invoiceId: v.id("invoices"), how: v.union(v.literal("link_copied"), v.literal("marked_sent")) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
@@ -968,6 +974,7 @@ export const markShared = ownerMutation({
 
 /** After the visit, asks for the rest of an invoice that started with a deposit. */
 export const requestBalance = ownerMutation({
+  fullPlan: true,
   args: { invoiceId: v.id("invoices"), dueDate: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
@@ -1008,6 +1015,7 @@ export const voidPreview = ownerQuery({
 });
 
 export const voidInvoice = ownerMutation({
+  fullPlan: true,
   args: { invoiceId: v.id("invoices"), reason: v.string(), bindsTo: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -1058,6 +1066,7 @@ export async function cancelStartedPayments(ctx: MutationCtx, invoiceId: Id<"inv
 
 /** The Owner records money they received outside Selestial. They confirm it arrived; it is never assumed. */
 export const recordPayment = ownerMutation({
+  fullPlan: true,
   args: {
     invoiceId: v.id("invoices"),
     amountCents: v.number(),
@@ -1138,6 +1147,7 @@ export const voidPaymentPreview = ownerQuery({
 
 /** Corrects a payment recorded by mistake. It is kept, marked voided, with the reason. */
 export const voidPayment = ownerMutation({
+  fullPlan: true,
   args: { paymentId: v.id("payments"), reason: v.string(), bindsTo: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -1179,6 +1189,7 @@ export const creditPreview = ownerQuery({
 });
 
 export const addCredit = ownerMutation({
+  fullPlan: true,
   args: { invoiceId: v.id("invoices"), amountCents: v.number(), reason: v.string(), bindsTo: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -1199,6 +1210,7 @@ export const addCredit = ownerMutation({
 });
 
 export const reverseCredit = ownerMutation({
+  fullPlan: true,
   args: { creditId: v.id("invoiceCredits"), reason: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -1279,6 +1291,7 @@ export const refundPreview = ownerQuery({
  * a new one. A refund of money paid outside Stripe is recorded as already returned.
  */
 export const requestRefund = ownerMutation({
+  fullPlan: true,
   args: { paymentId: v.id("payments"), amountCents: v.number(), reason: v.string(), alsoCredit: v.boolean(), bindsTo: v.string(), clientKey: v.string(), confirmedReturned: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "issue_refunds");

@@ -450,6 +450,7 @@ async function liveCase(ctx: MutationCtx & MemberAccess, caseId: Id<"retentionCa
 
 /** A person opens a case from a conversation, an inspection or a report. It is linked to the service it is about. */
 export const openCase = companyMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers"), propertyId: v.optional(v.id("properties")), jobId: v.optional(v.id("jobs")), description: v.string(), areas: v.optional(v.array(v.string())), origin: v.union(v.literal("conversation"), v.literal("inspection"), v.literal("staff")), wantsDifferentCleaner: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
@@ -465,6 +466,7 @@ export const openCase = companyMutation({
 
 /** Asks for feedback on one visit a person chose. Routine visits are not surveyed unless someone asks. */
 export const requestFeedback = managerMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -483,6 +485,7 @@ export const requestFeedback = managerMutation({
 
 /** A person's own reading of what kind of problem this is. It stands over the rules' and any model's. */
 export const setDiagnosis = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("retentionCases"), category: literals(DIAGNOSES), note: v.string() },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -498,6 +501,7 @@ export const setDiagnosis = managerMutation({
 
 /** A person proposes a remedy. It is routed by the Owner's authority like any other; proposing is not approving. */
 export const proposeRemedy = managerMutation({
+  fullPlan: true,
   args: {
     caseId: v.id("retentionCases"),
     kind: literals(ACTION_KINDS),
@@ -585,6 +589,7 @@ async function offerToCustomer(ctx: MutationCtx & MemberAccess, row: Case, custo
 
 /** Sends a prepared action where the Owner's settings say it goes. */
 export const submit = managerMutation({
+  fullPlan: true,
   args: { actionId: v.id("retentionActions"), body: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const action = await owned(ctx, args.actionId);
@@ -606,6 +611,7 @@ export const submit = managerMutation({
  * correction is decided on its own: no figure carries over, and nothing sets one automatically.
  */
 export const setCorrectionPay = ownerMutation({
+  fullPlan: true,
   args: { actionId: v.id("retentionActions"), payBasisCents: v.number() },
   handler: async (ctx, args) => {
     const action = await owned(ctx, args.actionId);
@@ -618,6 +624,7 @@ export const setCorrectionPay = ownerMutation({
 });
 
 export const discard = managerMutation({
+  fullPlan: true,
   args: { actionId: v.id("retentionActions"), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const action = await owned(ctx, args.actionId);
@@ -631,6 +638,7 @@ export const discard = managerMutation({
 
 /** A person takes the case. The agent prepares nothing for the customer, and its unsent messages are withdrawn. */
 export const takeOver = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("retentionCases") },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -652,6 +660,7 @@ export const takeOver = companyMutation({
 });
 
 export const handBack = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("retentionCases") },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -666,6 +675,7 @@ export const handBack = companyMutation({
 });
 
 export const addNote = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("retentionCases"), body: v.string() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.caseId);
@@ -676,6 +686,7 @@ export const addNote = companyMutation({
 
 /** What the customer told a person about a correction, when they answered by phone instead of their link. */
 export const recordAnswer = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("retentionCases"), answer: v.union(v.literal("resolved"), v.literal("not_resolved")), note: v.string() },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -687,6 +698,7 @@ export const recordAnswer = companyMutation({
 
 /** Closes a case with what actually happened. "Customer confirmed" needs the customer's answer on record. */
 export const close = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("retentionCases"), outcome: literals(OUTCOMES), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -701,6 +713,7 @@ export const close = managerMutation({
 });
 
 export const dismissSignal = managerMutation({
+  fullPlan: true,
   args: { signalId: v.id("retentionSignals"), reason: v.string() },
   handler: async (ctx, args) => {
     const signal = await owned(ctx, args.signalId);
@@ -713,6 +726,7 @@ export const dismissSignal = managerMutation({
 
 /** Turns a signal into a case a person will follow through. */
 export const caseFromSignal = managerMutation({
+  fullPlan: true,
   args: { signalId: v.id("retentionSignals") },
   handler: async (ctx, args) => {
     const signal = await owned(ctx, args.signalId);
@@ -738,17 +752,20 @@ export const caseFromSignal = managerMutation({
 
 /** The office changes a plan, against exactly the preview the person saw. */
 export const requestChange = managerMutation({
+  fullPlan: true,
   args: { plan: planRefValidator, change: literals(PLAN_CHANGES), from: v.optional(v.string()), until: v.optional(v.string()), jobId: v.optional(v.id("jobs")), cadence: v.optional(v.string()), preferred: v.optional(v.string()), shown: v.array(v.id("jobs")), reason: v.optional(v.string()) },
   handler: async (ctx, args) => requestPlanChange(ctx, ctx.company, { ...args, reason: optionalText(args.reason, "The reason", 500), requestedBy: "staff", actor: byMember(ctx) }),
 });
 
 export const prepareReturnOffer = managerMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers"), body: v.string(), reason: v.string() },
   handler: async (ctx, args) => prepareReturn(ctx, ctx.company, await owned(ctx, args.customerId), { body: args.body, reason: args.reason, actor: byMember(ctx) }),
 });
 
 /** Makes a private link for a customer to manage their plan, give feedback or describe an issue, for a person to pass on. */
 export const shareLink = managerMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers"), purpose: v.union(v.literal("manage"), v.literal("issue"), v.literal("feedback")), plan: v.optional(planRefValidator), jobId: v.optional(v.id("jobs")) },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
@@ -785,6 +802,7 @@ export const revokeLink = managerMutation({
 
 /** One of Retention's tools, run on a case from its own buttons. Every use is kept with its result. */
 export const runTool = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("retentionCases"), tool: literals(TOOL_NAMES), key: v.string() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.caseId);
@@ -801,6 +819,7 @@ export const runTool = companyMutation({
 });
 
 export const saveSettings = ownerMutation({
+  fullPlan: true,
   args: { settings: retentionSettingsValidator, clear: v.optional(v.array(v.union(v.literal("guarantee"), v.literal("reviewUrl")))) },
   handler: async (ctx, args) => {
     const next = { ...(ctx.company.retention ?? {}), ...checkedSettings(args.settings) };
@@ -813,6 +832,7 @@ export const saveSettings = ownerMutation({
 
 /** Reads the records again now, instead of waiting for the next scheduled reconciliation. */
 export const reconcileNow = managerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     if (ctx.company.pausedAgents.includes("retention")) throw userError("Retention is paused, so it reads nothing. Resume it first.");

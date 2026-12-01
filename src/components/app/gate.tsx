@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AgentDock } from "@/components/app/agent-dock";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
+import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { ClosingGate } from "@/components/app/closing";
 import { ChatBoundary } from "@/components/app/chat/boundary";
 import { ChatProvider, useChat } from "@/components/app/chat/chat-context";
@@ -259,6 +260,7 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
     <>
       {role === "owner" ? <PaymentWarning companyId={companyId} /> : null}
       <DocumentNotice companyId={companyId} />
+      <PlanScopeNotice pathname={pathname} />
     </>
   );
   const banner = handoff && !support ? (

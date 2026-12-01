@@ -36,7 +36,7 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 | Reserve → claim | Reserved in the confirming mutation (two tabs can't both get it); **claimed only when Autumn's record shows `recruiter_intro` active**. A success URL grants nothing. |
 | Failed / abandoned | Released at once on refusal, or when its 24 hours run out (`recruiterOffer.sweep`). Never consumed. |
 | $39 from month two | In the first paid month the sweep asks Autumn once to attach `recruiter` with `plan_schedule: end_of_cycle` (`recruiter-switch:<id>:<attempt>`), confirmed from Autumn's record; the Owner can't undo it. |
-| Recruiter-only access | Recruiter agent work and recruiting messages only. Company Chat, Creative Studio, research, other agents, booking pages and non-recruiting business messages need Operate. |
+| Recruiter-only access | Recruiter agent work and recruiting messages only. Company Chat, Creative Studio, research, other agents, booking pages and non-recruiting business messages need Operate. Since December 1, 2026 (the Owner's decision), clients, properties, jobs, schedule, invoices and payments, bookings, proposals, services and prices, migration and Google Ads are view and export only: adding or changing them needs Operate (server-side `fullPlan`, convex/lib/builders.ts). Cleaners, availability, onboarding, agreements, settings and billing stay fully available. |
 | Demo vs subscription | Cancelling the demo never touches the subscription, and the reverse. A demo cancelled **before** purchase makes the offer unavailable. |
 
 ## Switches and settings

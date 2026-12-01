@@ -190,6 +190,7 @@ export const check = managerQuery({
 
 /** Imports one batch. Sent twice under the same key, it returns the first result and writes nothing. */
 export const commit = managerMutation({
+  fullPlan: true,
   args: { importKey: v.string(), kind: recordKindValidator, source: recordSourceValidator, label: v.string(), rows: v.array(v.object({ index: v.number(), row: rowValidator })) },
   handler: async (ctx, args) => {
     const importKey = text(args.importKey, "The import key", 160);
@@ -492,6 +493,7 @@ async function matchFor(ctx: MutationCtx, row: Doc<"migrationRecords">, timezone
  * to say plainly that they set it up themselves (`confirmSelf`), and that choice is what is recorded.
  */
 export const decide = managerMutation({
+  fullPlan: true,
   args: { recordId: v.id("migrationRecords"), review: v.union(v.literal("set_up"), v.literal("dismissed"), v.literal("review")), confirmSelf: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.recordId);

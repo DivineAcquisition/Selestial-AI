@@ -99,6 +99,7 @@ export const waiting = companyQuery({
 
 /** A person decides one draft: send it as written, send their edit of it, or set it aside. */
 export const decide = managerMutation({
+  fullPlan: true,
   args: { actionId: v.id("salesActions"), decision: v.union(v.literal("send"), v.literal("skip")), body: v.optional(v.string()), subject: v.optional(v.string()), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const action = await ctx.db.get(args.actionId);
@@ -116,6 +117,7 @@ export const decide = managerMutation({
  * its permissions afterwards, and those permissions stay exactly as they are in Settings.
  */
 export const decideBatch = ownerMutation({
+  fullPlan: true,
   args: { batchId: v.id("salesBatches"), items: v.array(v.object({ actionId: v.id("salesActions"), decision: v.union(v.literal("send"), v.literal("skip")), body: v.optional(v.string()) })) },
   handler: async (ctx, args) => {
     const batch = await ctx.db.get(args.batchId);

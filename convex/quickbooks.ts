@@ -104,6 +104,7 @@ export const status = companyQuery({
 
 /** Intuit's sign-in address for this company's Owner. Also how a connection that needs it is reconnected. */
 export const startConnect = ownerMutation({
+  fullPlan: true,
   args: { returnTo: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const app = quickbooksApp();
@@ -296,6 +297,7 @@ export const pendingConnect = companyQuery({
 
 /** The signed-in member who started confirms the QuickBooks company Intuit answered for. Anyone else is refused. */
 export const confirmConnect = ownerMutation({
+  fullPlan: true,
   args: { token: v.string() },
   handler: async (ctx, args): Promise<{ result: "connected" | "expired" | "failed" }> => {
     const row = await pendingFor(ctx, args.token);
@@ -512,6 +514,7 @@ export const check = internalAction({
 
 /** The Owner's "Check connection" button. */
 export const checkNow = ownerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     const connection = await connectionOf(ctx, ctx.companyId);

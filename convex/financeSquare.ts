@@ -88,6 +88,7 @@ export const status = ownerQuery({
 
 /** The Owner starts Square's authorization. Answers with Square's address; the state is stored only as its hash. */
 export const startConnect = ownerMutation({
+  fullPlan: true,
   args: { returnTo: v.optional(v.string()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -230,6 +231,7 @@ export const pendingConnect = ownerQuery({
  * different account needs the current one disconnected first, so its payments aren't left unwatched.
  */
 export const confirmConnect = ownerMutation({
+  fullPlan: true,
   args: { token: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");
@@ -492,6 +494,7 @@ export const noteChecked = internalMutation({
 
 /** The Owner asks Selestial to read the business and its locations from Square again. */
 export const refreshLocations = ownerMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     requireFinance(ctx, "read");
@@ -505,6 +508,7 @@ export const refreshLocations = ownerMutation({
 
 /** The Owner chooses where payments are taken. Only a location Square said can take online card payments in dollars. */
 export const chooseLocation = ownerMutation({
+  fullPlan: true,
   args: { locationId: v.string() },
   handler: async (ctx, args) => {
     requireFinance(ctx, "edit");

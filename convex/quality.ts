@@ -246,6 +246,7 @@ export const review = companyQuery({
 
 /** A person asks for a review now (for example while Quality's agent work is paused). It records; it sends nothing on its own. */
 export const reviewNow = managerMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -255,6 +256,7 @@ export const reviewNow = managerMutation({
 });
 
 export const decideReview = managerMutation({
+  fullPlan: true,
   args: { reviewId: v.id("qualityReviews"), outcome: v.union(v.literal("approved"), v.literal("no_action")), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const r = await owned(ctx, args.reviewId);
@@ -269,6 +271,7 @@ export const decideReview = managerMutation({
 
 /** An inspection or a site confirmation a person did, recorded against the requirement it satisfies. */
 export const recordCheck = managerMutation({
+  fullPlan: true,
   args: { reviewId: v.id("qualityReviews"), requirementId: v.string(), note: v.string() },
   handler: async (ctx, args) => {
     const r = await owned(ctx, args.reviewId);
@@ -285,6 +288,7 @@ export const recordCheck = managerMutation({
 // ── Requests (by a person) ───────────────────────────────────────────────────────────────────────
 
 export const requestFromCleaner = managerMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), cleanerId: v.id("cleaners"), purpose: v.union(v.literal("missing_evidence"), v.literal("question"), v.literal("statement"), v.literal("supplement")), questions: v.array(v.string()), photos: v.optional(v.array(v.object({ label: v.string(), photoKind: v.union(v.literal("before"), v.literal("after"), v.literal("item"), v.literal("issue")) }))), caseId: v.optional(v.id("qualityCases")) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -308,6 +312,7 @@ export const requestFromCleaner = managerMutation({
 
 /** A focused question for the customer: handed to Retention, which owns the conversation and sends it. */
 export const askCustomer = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), question: v.string() },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -325,6 +330,7 @@ export const askCustomer = managerMutation({
 });
 
 export const withdrawRequest = managerMutation({
+  fullPlan: true,
   args: { requestId: v.id("qualityRequests"), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const r = await owned(ctx, args.requestId);
@@ -418,6 +424,7 @@ export const caseDetail = companyQuery({
 });
 
 export const reportConcern = companyMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), words: v.string(), origin: v.optional(v.union(v.literal("owner_report"), v.literal("cleaner_report"))) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -429,6 +436,7 @@ export const reportConcern = companyMutation({
 });
 
 export const reviewFindingAction = managerMutation({
+  fullPlan: true,
   args: { findingId: v.id("qualityFindings"), action: v.union(v.literal("confirm"), v.literal("reject"), v.literal("revise")), statement: v.optional(v.string()), category: v.optional(literals(FINDING_CATEGORIES)), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const finding = await owned(ctx, args.findingId);
@@ -442,6 +450,7 @@ export const reviewFindingAction = managerMutation({
 });
 
 export const addFinding = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), category: literals(FINDING_CATEGORIES), statement: v.string(), areas: v.optional(v.array(v.string())), missing: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -458,6 +467,7 @@ export const addFinding = managerMutation({
 });
 
 export const takeOver = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases") },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -472,6 +482,7 @@ export const takeOver = companyMutation({
 });
 
 export const handBack = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases") },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -484,6 +495,7 @@ export const handBack = companyMutation({
 });
 
 export const escalate = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), reason: v.string(), toMemberId: v.optional(v.id("members")) },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -501,6 +513,7 @@ export const escalate = companyMutation({
 });
 
 export const addNote = companyMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), text: v.string() },
   handler: async (ctx, args) => {
     const row = await visibleCase(ctx, args.caseId);
@@ -513,6 +526,7 @@ export const addNote = companyMutation({
 });
 
 export const assign = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), memberId: v.id("members") },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -525,6 +539,7 @@ export const assign = managerMutation({
 });
 
 export const close = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), code: literals(CASE_CLOSURES), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -538,6 +553,7 @@ export const close = managerMutation({
 
 /** The Owner's recorded decision on a serious concern. It decides nothing automatically; it says what a person decided. */
 export const recordSeriousDecision = ownerMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), text: v.string(), continueOperations: v.boolean() },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -553,6 +569,7 @@ export const recordSeriousDecision = ownerMutation({
 });
 
 export const markSeriousByPerson = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), reason: v.string() },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -564,6 +581,7 @@ export const markSeriousByPerson = managerMutation({
 });
 
 export const preserve = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases") },
   handler: async (ctx, args) => {
     const row = await visibleCase(ctx, args.caseId);
@@ -576,6 +594,7 @@ export const preserve = managerMutation({
 // ── Corrections ──────────────────────────────────────────────────────────────────────────────────
 
 export const proposeCorrectionAction = managerMutation({
+  fullPlan: true,
   args: { caseId: v.id("qualityCases"), findingIds: v.array(v.id("qualityFindings")), areas: v.array(v.string()), scope: v.union(v.literal("targeted"), v.literal("full")), minutes: v.optional(v.number()), afterPhotos: v.number(), checklistLabels: v.array(v.string()), inspection: v.boolean(), timeSensitiveBy: v.optional(v.number()), timeSensitiveReason: v.optional(v.string()), crewConstraints: v.optional(v.array(v.string())), avoidCleanerIds: v.optional(v.array(v.id("cleaners"))) },
   handler: async (ctx, args) => {
     const row = await liveCase(ctx, args.caseId);
@@ -587,6 +606,7 @@ export const proposeCorrectionAction = managerMutation({
 });
 
 export const recordCorrectionInspection = managerMutation({
+  fullPlan: true,
   args: { correctionId: v.id("qualityCorrections"), note: v.string() },
   handler: async (ctx, args) => {
     const correction = await owned(ctx, args.correctionId);
@@ -666,6 +686,7 @@ export const standardPreview = companyQuery({
 });
 
 export const createDraft = managerMutation({
+  fullPlan: true,
   args: { level: literals(STANDARD_LEVELS), ref: v.optional(v.string()), template: v.optional(literals(STANDARD_TEMPLATES)), name: v.string(), agreementNote: v.optional(v.string()) },
   handler: async (ctx, args) => {
     let ref: string | undefined;
@@ -708,6 +729,7 @@ export const createDraft = managerMutation({
 });
 
 export const saveDraft = managerMutation({
+  fullPlan: true,
   args: { standardId: v.id("qualityStandards"), name: v.string(), requirements: v.array(requirementValidator), remedy: v.optional(remedyPolicyValidator), changeNote: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const s = await owned(ctx, args.standardId);
@@ -721,6 +743,7 @@ export const saveDraft = managerMutation({
 
 /** Publishing changes what applies to visits scheduled from now on. It never redefines a visit already reviewed. */
 export const publish = ownerMutation({
+  fullPlan: true,
   args: { standardId: v.id("qualityStandards") },
   handler: async (ctx, args) => {
     const s = await owned(ctx, args.standardId);
@@ -732,6 +755,7 @@ export const publish = ownerMutation({
 });
 
 export const discardDraft = managerMutation({
+  fullPlan: true,
   args: { standardId: v.id("qualityStandards") },
   handler: async (ctx, args) => {
     const s = await owned(ctx, args.standardId);
@@ -742,6 +766,7 @@ export const discardDraft = managerMutation({
 });
 
 export const retire = ownerMutation({
+  fullPlan: true,
   args: { standardId: v.id("qualityStandards") },
   handler: async (ctx, args) => {
     const s = await owned(ctx, args.standardId);
@@ -798,6 +823,7 @@ export const insights = companyQuery({
 });
 
 export const submitImprovementAction = managerMutation({
+  fullPlan: true,
   args: { improvementId: v.id("qualityImprovements") },
   handler: async (ctx, args) => {
     const imp = await owned(ctx, args.improvementId);
@@ -808,6 +834,7 @@ export const submitImprovementAction = managerMutation({
 });
 
 export const withdrawImprovement = managerMutation({
+  fullPlan: true,
   args: { improvementId: v.id("qualityImprovements") },
   handler: async (ctx, args) => {
     const imp = await owned(ctx, args.improvementId);
@@ -847,6 +874,7 @@ export const playbook = companyQuery({
 });
 
 export const saveSettings = ownerMutation({
+  fullPlan: true,
   args: { settings: qualitySettingsValidator },
   handler: async (ctx, args) => {
     const checked = checkedQualitySettings(args.settings);

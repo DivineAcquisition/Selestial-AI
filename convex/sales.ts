@@ -53,6 +53,7 @@ export async function setMilestone(ctx: MutationCtx & MemberAccess, opportunityI
 // ── Drafts ────────────────────────────────────────────────────────────────────────────────────────
 
 export const startDraft = companyMutation({
+  fullPlan: true,
   args: {
     mode: literals(DRAFT_MODES),
     segment: v.optional(segmentValidator),
@@ -243,6 +244,7 @@ export const draft = companyQuery({
 });
 
 export const saveDraft = companyMutation({
+  fullPlan: true,
   args: {
     draftId: v.id("salesDrafts"),
     revision: v.number(),
@@ -292,6 +294,7 @@ export const saveDraft = companyMutation({
 });
 
 export const archiveDraft = companyMutation({
+  fullPlan: true,
   args: { draftId: v.id("salesDrafts") },
   handler: async (ctx, args) => {
     const draft = await ownedDraft(ctx, args.draftId);
@@ -390,6 +393,7 @@ async function duplicatesOf(ctx: Ctx, person: { name: string; email?: string; ph
  * is a different customer. Nothing is ever merged automatically.
  */
 export const quickCreate = companyMutation({
+  fullPlan: true,
   args: {
     draftId: v.id("salesDrafts"),
     customer: v.object({ name: v.string(), email: v.optional(v.string()), phone: v.optional(v.string()), preferences: v.optional(v.string()) }),
@@ -437,6 +441,7 @@ async function insertProperty(ctx: MutationCtx & MemberAccess, customerId: Id<"c
 }
 
 export const addProperty = companyMutation({
+  fullPlan: true,
   args: { draftId: v.id("salesDrafts"), address: addressValidator, label: v.optional(v.string()), accessInstructions: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const draft = await ownedDraft(ctx, args.draftId);
@@ -539,6 +544,7 @@ const DAY = 86_400_000;
  * inputs, held until it expires. It does not book anything or reserve time.
  */
 export const saveQuoteFromDraft = companyMutation({
+  fullPlan: true,
   args: { draftId: v.id("salesDrafts"), revision: v.number(), expiresInDays: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const draft = await ownedDraft(ctx, args.draftId);

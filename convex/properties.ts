@@ -39,6 +39,7 @@ export const get = companyQuery({
 });
 
 export const create = companyMutation({
+  fullPlan: true,
   args: {
     customerId: v.id("customers"),
     address: addressValidator,
@@ -68,6 +69,7 @@ export const create = companyMutation({
 });
 
 export const update = companyMutation({
+  fullPlan: true,
   args: {
     propertyId: v.id("properties"),
     address: v.optional(addressValidator),

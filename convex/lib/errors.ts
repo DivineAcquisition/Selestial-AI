@@ -9,7 +9,7 @@ export const NOT_ALLOWED = "Not allowed.";
  * Never put provider responses, tokens or stack text in `message`.
  */
 /** "gone": the company behind a page or a workspace is being deleted, or was. */
-export type UserErrorCode = "invalid" | "not_found" | "not_allowed" | "limit" | "billing_locked" | "gone";
+export type UserErrorCode = "invalid" | "not_found" | "not_allowed" | "limit" | "billing_locked" | "gone" | "plan";
 export type UserErrorData = { code: UserErrorCode; message: string };
 
 export function userError(message: string, code: UserErrorCode = "invalid") {

@@ -87,6 +87,7 @@ export const get = companyQuery({
 });
 
 export const create = companyMutation({
+  fullPlan: true,
   args: createVisitArgs,
   handler: async (ctx, args) => createVisit(ctx, byMember(ctx), args),
 });
@@ -110,6 +111,7 @@ export const reschedulePreview = companyQuery({
  * refused and nothing happens. With no offers and no crew, it is simply a new time.
  */
 export const reschedule = companyMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number(), hardDeadlineAt: v.optional(v.union(v.number(), v.null())), version: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -134,6 +136,7 @@ export const reschedule = companyMutation({
  * first. `expectedStartsAt` guards against editing a visit someone else just moved.
  */
 export const edit = companyMutation({
+  fullPlan: true,
   args: {
     jobId: v.id("jobs"),
     expectedStartsAt: v.number(),
@@ -221,6 +224,7 @@ async function change(ctx: MutationCtx & MemberAccess, job: Doc<"jobs">, to: Job
 
 /** A job starts only with an accepted cleaner. Scheduled alone never meant covered. */
 export const start = companyMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs") },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -245,6 +249,7 @@ async function settleReview(ctx: MutationCtx & MemberAccess, job: Doc<"jobs">, o
  * no payment and releases no payout.
  */
 export const reviewCompletion = managerMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), decision: v.union(v.literal("close"), v.literal("return")), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -293,6 +298,7 @@ export const reviewCompletion = managerMutation({
  * It needs a reason, is recorded as its own kind of closing, and is never shown as a review.
  */
 export const closeWithoutReview = managerMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), reason: v.string() },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
@@ -310,6 +316,7 @@ export const closeWithoutReview = managerMutation({
 
 /** Cancelling a job also ends every offer and acceptance on it, each with its own event. */
 export const cancel = companyMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), reason: v.string() },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);

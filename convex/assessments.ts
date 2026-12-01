@@ -54,6 +54,7 @@ async function patchSite(ctx: MutationCtx, draftId: Id<"salesDrafts"> | undefine
 
 /** Asks for a walkthrough of one proposal site: who goes, when, who meets them, and what to record. */
 export const request = companyMutation({
+  fullPlan: true,
   args: {
     draftId: v.id("salesDrafts"),
     siteKey: v.string(),
@@ -105,6 +106,7 @@ export const request = companyMutation({
 });
 
 export const schedule = companyMutation({
+  fullPlan: true,
   args: { assessmentId: v.id("assessments"), scheduledAt: v.number(), assessorMemberId: v.optional(v.id("members")) },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.assessmentId);
@@ -190,6 +192,7 @@ async function complete(ctx: MutationCtx, row: Doc<"assessments">, findings: Rec
 
 /** Records findings in the app. `finish` completes the walkthrough once every required finding is in. */
 export const record = companyMutation({
+  fullPlan: true,
   args: { assessmentId: v.id("assessments"), findings: v.record(v.string(), v.union(v.string(), v.number(), v.boolean())), finish: v.boolean() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.assessmentId);
@@ -203,6 +206,7 @@ export const record = companyMutation({
  * only findings that map to the service's own inputs are applied.
  */
 export const applyToSite = companyMutation({
+  fullPlan: true,
   args: { assessmentId: v.id("assessments"), revision: v.number() },
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.assessmentId);

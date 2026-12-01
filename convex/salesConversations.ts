@@ -64,6 +64,7 @@ export const list = companyQuery({
 
 /** A person writes to the customer. It goes through the one sending policy like every message, and it takes the conversation. */
 export const send = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities"), channel: channelValidator, subject: v.optional(v.string()), body: v.string(), clientKey: v.string() },
   handler: async (ctx, args) => {
     const opportunity = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
@@ -89,6 +90,7 @@ export const send = companyMutation({
 
 /** A note for the team. It is never sent to the customer. */
 export const note = companyMutation({
+  fullPlan: true,
   args: { opportunityId: v.id("salesOpportunities"), body: v.string() },
   handler: async (ctx, args) => {
     const opportunity = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);

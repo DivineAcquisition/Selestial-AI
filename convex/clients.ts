@@ -203,6 +203,7 @@ export const overview = companyQuery({
 
 /** Builds the directory for clients made before it existed, a batch at a time. The screen calls it until it says done. */
 export const prepareDirectory = companyMutation({
+  fullPlan: true,
   args: {},
   handler: async (ctx) => {
     let prepared = 0;
@@ -339,6 +340,7 @@ const propertyInput = v.object({ address: addressValidator, kind: propertyKindVa
  * already on file is refused with who it matches, unless the person chose to add it anyway.
  */
 export const create = companyMutation({
+  fullPlan: true,
   args: {
     type: v.union(v.literal("person"), v.literal("business")),
     name: v.string(),
@@ -399,6 +401,7 @@ function checkRevision(customer: Doc<"customers">, expected: number) {
 
 /** Edits who the client is and how they like to be served. Private notes are the Owner's and Managers'. */
 export const update = companyMutation({
+  fullPlan: true,
   args: {
     customerId: v.id("customers"),
     expectedRevision: v.number(),
@@ -447,6 +450,7 @@ export const update = companyMutation({
  * relationship is the Owner's or a Manager's. It changes no plan, visit or invoice: those are their own.
  */
 export const setRelationship = companyMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers"), expectedRevision: v.number(), relationship: relationshipValidator, note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
@@ -472,6 +476,7 @@ export const setRelationship = companyMutation({
  * whoever had it. The primary contact's email and phone are the client's, which Finance and messaging read.
  */
 export const saveContact = companyMutation({
+  fullPlan: true,
   args: {
     customerId: v.id("customers"),
     contactId: v.optional(v.id("clientContacts")),
@@ -513,6 +518,7 @@ export const saveContact = companyMutation({
 });
 
 export const removeContact = companyMutation({
+  fullPlan: true,
   args: { contactId: v.id("clientContacts") },
   handler: async (ctx, args) => {
     const contact = await owned(ctx, args.contactId);
@@ -562,6 +568,7 @@ async function archiveBlockers(ctx: QueryCtx & { companyId: Id<"companies"> }, c
 }
 
 export const archive = managerMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers"), expectedRevision: v.number(), reason: v.string() },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
@@ -579,6 +586,7 @@ export const archive = managerMutation({
 });
 
 export const restore = managerMutation({
+  fullPlan: true,
   args: { customerId: v.id("customers") },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
@@ -614,6 +622,7 @@ export const find = companyQuery({
 
 /** Assigns an account owner to several clients at once, after the screen showed exactly which. Owners and Managers. */
 export const assignOwner = managerMutation({
+  fullPlan: true,
   args: { customerIds: v.array(v.id("customers")), accountOwnerId: v.union(v.id("members"), v.null()) },
   handler: async (ctx, args) => {
     if (args.customerIds.length === 0 || args.customerIds.length > 100) throw userError("Choose from 1 to 100 clients.");

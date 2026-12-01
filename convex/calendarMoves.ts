@@ -129,6 +129,7 @@ export const previewVisit = companyQuery({
  * that follows can fail without undoing it, and its result is returned separately.
  */
 export const moveVisit = companyMutation({
+  fullPlan: true,
   args: { jobId: v.id("jobs"), startsAt: v.number(), endsAt: v.number(), version: v.string(), notifyCustomer: v.boolean(), quiet: v.array(v.id("assignments")), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);

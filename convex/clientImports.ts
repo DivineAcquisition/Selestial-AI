@@ -57,6 +57,7 @@ export const check = managerQuery({
  * the owner left out. Sent twice under the same key, it returns the first result and writes nothing.
  */
 export const commit = managerMutation({
+  fullPlan: true,
   args: { importKey: v.string(), source: sourceValidator, label: v.string(), rows: v.array(v.object({ index: v.number(), row: rowValidator })), addAnyway: v.array(v.number()), skip: v.array(v.number()) },
   handler: async (ctx, args) => {
     const importKey = text(args.importKey, "The import key", 120);

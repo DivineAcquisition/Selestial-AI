@@ -79,6 +79,7 @@ export const list = companyQuery({
 
 /** A person cancels one planned reminder. The opportunity then waits on them, not on the agent. */
 export const cancel = managerMutation({
+  fullPlan: true,
   args: { followUpId: v.id("salesFollowUps"), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const followUp = await ownedFollowUp(ctx, ctx.companyId, args.followUpId);

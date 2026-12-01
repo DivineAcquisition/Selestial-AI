@@ -92,6 +92,7 @@ export const brief = companyQuery({
 
 /** Starts a brief. With `web`, Selestial searches public pages (a research brief's credits); without, it uses only the sources given and the company's own records. */
 export const start = managerMutation({
+  fullPlan: true,
   args: { question: v.string(), geography: v.string(), category: v.optional(categoryValidator), serviceId: v.optional(v.id("services")), web: v.boolean(), sources: v.array(ownerSourceValidator) },
   handler: async (ctx, args) => {
     if (args.serviceId) await ownedService(ctx, ctx.companyId, args.serviceId);
@@ -108,6 +109,7 @@ export const start = managerMutation({
 
 /** Adds a source a person found (an advertised price, a page, a flyer). Its price is labeled as the person says it is. */
 export const addSource = managerMutation({
+  fullPlan: true,
   args: { briefId: v.id("researchBriefs"), source: ownerSourceValidator },
   handler: async (ctx, args) => {
     const brief = await ownedBrief(ctx, args.briefId);
@@ -126,6 +128,7 @@ export const addSource = managerMutation({
  * price. If the service is live with no draft, a draft is opened from the live version.
  */
 export const attachToDraft = managerMutation({
+  fullPlan: true,
   args: { briefId: v.id("researchBriefs"), findingId: v.optional(v.string()), serviceId: v.id("services") },
   handler: async (ctx, args) => {
     const brief = await ownedBrief(ctx, args.briefId);

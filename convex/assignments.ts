@@ -26,6 +26,7 @@ const end = endAssignment;
  * it aside for one offer by saying so, and the event records that they did.
  */
 export const offer = companyMutation({
+  fullPlan: true,
   args: {
     jobId: v.id("jobs"),
     cleanerId: v.id("cleaners"),
@@ -65,6 +66,7 @@ async function respond(ctx: MutationCtx & MemberAccess, assignmentId: Id<"assign
  * it for them, and the event says so.
  */
 export const recordAnswer = companyMutation({
+  fullPlan: true,
   args: { assignmentId: v.id("assignments"), answer: v.union(v.literal("accepted"), v.literal("declined")) },
   handler: async (ctx, args) => respond(ctx, args.assignmentId, args.answer),
 });
@@ -75,6 +77,7 @@ export const recordAnswer = companyMutation({
  * example to move it to another time first.
  */
 export const release = companyMutation({
+  fullPlan: true,
   args: { assignmentId: v.id("assignments"), reason: v.string(), keepWithMe: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const assignment = await owned(ctx, args.assignmentId);
