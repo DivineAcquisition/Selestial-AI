@@ -25,9 +25,9 @@ real company or production.
 | Phase | Status | What closes it |
 | --- | --- | --- |
 | 1 — Entry and first value | **Repairs done; live checks outstanding.** Recruiter-only and Operate paths traced and fixed in code with tests. | Autumn sandbox: Recruiter purchase, upgrade proration, abandoned upgrade, cancel. Clerk dev instance: signup, verification, recovery, expired session (`tests/e2e/auth.mjs`). |
-| 2 — Agents | **Repair batch done; Dispatch and Quality traced less deeply.** Recruiter, Care, Sales handoffs fixed. | Remaining Recruiter intake defects (P2-008…P2-010), a provider-side Quo idempotency answer, signed-in runs on a test backend. |
+| 2 — Agents | **All confirmed defects fixed; Dispatch and Quality traced less deeply.** Recruiter, Care, Sales handoffs, record-only plans, Care while paused, Quo duplicate sends. | Signed-in runs on a test backend. |
 | 3 — Business operations | **`bookings.resend` fixed; rest inspected only.** Recurring, DST, agreements and finance have passing automated tests; not audited end to end here. | A linked customer → booking → agreement → job → invoice run on a test backend. |
-| 4 — Integrations | **Six fixes, including the QuickBooks confirmation gap.** Suspected items remain (P4-006…P4-008). | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
+| 4 — Integrations | **Eight fixes, including the QuickBooks confirmation gap.** P4-007 is low and left as is. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
 | 5 — Release | **Build and isolated smoke run; no signed-in visual review.** | Test backend + Clerk dev instance for signed-in screens at desktop and mobile; restore rehearsal; Novara pilot (novara-pilot.md). |
 
 ## Baseline (December 1, 2026)
@@ -65,14 +65,16 @@ real company or production.
 | — | Checkout result unknown, duplicate/out-of-order webhooks, unpaid lock and restore, cancel at period end | Existing behavior | `convex/billing.ts`, `convex/billingLock.ts` | Mock verified by existing suites (all pass). Live: **blocked externally** (Autumn sandbox, Stripe test cards; release-checks.md steps 1–5) |
 | — | Signup, verification, password recovery, expired session | Clerk-managed | `src/components/app/gate.tsx` | **Blocked externally**: needs the Clerk development instance (`tests/e2e/auth.mjs`) |
 
-Commercial rules re-read, not changed: Recruiter $39; Operate $299; Expand $499 and closed to new purchases
-(`PLANS_ON_SALE = ["operate"]`); $199 early price for the first 25 companies whose *first* plan payment succeeds,
-behind `EARLY_OFFER=on`. **Needs a decision:** a Recruiter subscriber upgrading is never offered $199 (they already
-have a plan and a paid invoice), which is consistent with the rule as written. Confirm that is intended.
+Commercial rules re-read: Recruiter $39; Operate $299; Expand $499 and closed to new purchases
+(`PLANS_ON_SALE = ["operate"]`); $199 early price for the first 25 companies, behind `EARLY_OFFER=on`.
 
-**Needs a decision:** the documented Recruiter scope (docs/sales/demo-confirmed.md) restricts agents, Chat, Studio,
-research, booking pages and non-recruiting messages, and those are enforced on the server. Manual records (clients,
-jobs, invoices) are not restricted by the server or the documentation.
+Owner's decisions of December 1, 2026 (merged in PR #181, each with server-side tests):
+
+| Decision | What the code does now | Evidence |
+| --- | --- | --- |
+| $199 on upgrade | A company on Recruiter alone that never paid for Operate or Expand previews and buys `operate_early` while places remain (Autumn prorates against $199) and claims a place on payment. Recruiter invoices and top-ups don't count as an earlier payment | `convex/lib/billing/earlyOffer.ts`, `convex/recruiterUpgrade.test.ts` |
+| Recruiter-only records | Clients, jobs, invoices and the other full-platform records are view and export only; adding or changing them, and Google Ads, need Operate. Refused on the server (`fullPlan` on 270 mutations); disconnects, revokes and exports stay open. A notice on those pages says so, with the way to upgrade. Records made earlier stay visible | `convex/lib/builders.ts`, `convex/planScope.test.ts`, `plan-scope.test.tsx` |
+| Record only | See P2-012 | `convex/recordOnly.test.ts` |
 
 ### Phase 2 — agents and handoffs
 
@@ -85,13 +87,13 @@ jobs, invoices) are not restricted by the server or the documentation.
 | P2-005 | Care | After a subscription **ended**, Care kept moving and cancelling visits (billing clears the plan, read as "no plan chosen yet") | `convex/clientCareWork.ts` recordOnly | **Fixed (reproduced: a visit was cancelled).** Shared `planEnded` rule (`convex/lib/billing/access.ts`) |
 | P2-006 | Recruiter | Sending days and hours applied only when queued; a message released later went at night | `convex/messaging.ts` claim | **Fixed (reproduced)** |
 | P2-007 | Sales | A reply or due reminder that met a pause was "skipped… picked up when resumed" but its key stayed taken: **never answered** | `convex/salesAgent.ts`, `convex/lib/sales/runs.ts` | **Fixed (reproduced).** Held runs restart once on resume. Additive schema fields |
-| P2-008 | Recruiter | An unconfirmed job-board relay address is stored as the applicant's own email and can become the agreement signer address | `convex/lib/recruiter/intake.ts:344`, `agreements/store.ts:158` | Confirmed, not fixed |
-| P2-009 | Recruiter | The public apply page matches only by typed email: an Indeed applicant (relay or no email) applying by link gets a second applicant and application, unflagged | `convex/applyPublic.ts:108-132` | Confirmed, not fixed |
-| P2-010 | Recruiter | "Check your email to continue" from the public page goes through the reminder path, so it is skipped for some stages and spends a reminder | `convex/applyPublic.ts:120-124` | Confirmed, not fixed |
-| P2-011 | Sales, Care via Quo | A Quo 5xx after Quo accepted a text is retried with no idempotency key: possible duplicate | `convex/lib/quo/send.ts` | Suspected; needs Quo's documented behavior |
-| P2-012 | Sales/Retention/Dispatch on Recruiter-only or ended plans | Rule-based work (records, tasks) still runs; their messages are now refused (P1-005, policy) | workers do not check plan | Confirmed, partly mitigated; decide whether records should be created at all |
-| — | Care while paused | Client texts open no person task | `convex/inbound.ts` | Confirmed, minor, not fixed |
-| — | Marketing | Agent **unreleased** (`RELEASED.marketing = false`), Chat tools blocked. Google Ads campaign drafting/activation is a separate Owner-run Google integration (two Owner approvals before spend) available on every plan, Recruiter-only included | `convex/googleAds.ts` | Unreleased (not a defect). **Needs a decision** on plan scope for Google Ads |
+| P2-008 | Recruiter | An unconfirmed job-board relay address was stored as the applicant's own email and could become the agreement signer address | `convex/lib/recruiter/intake.ts`, `agreements/store.ts` | **Fixed (reproduced)** in PR #180. Relay addresses are never the applicant's own email or a signer; the applicant is found by the relay through `applicantForSender` |
+| P2-009 | Recruiter | The public apply page matched only by typed email: an Indeed applicant applying by link got a second applicant and application, unflagged | `convex/applyPublic.ts` | **Fixed (reproduced)** in PR #180. Same name for the same role asks a person instead of silently duplicating |
+| P2-010 | Recruiter | "Check your email to continue" went through the reminder path: skipped for some stages, spent a reminder | `convex/applyPublic.ts` | **Fixed (reproduced)** in PR #180. Its own `application_invitation` purpose, answered at any hour because the applicant asked |
+| P2-011 | Sales, Care, Dispatch via Quo | A Quo server error (5xx) on a send was retried as a temporary failure. Quo has no idempotency key, so a text Quo had already taken was **sent again** | `convex/lib/quo/send.ts` treated `outage` as retryable | **Fixed (reproduced: the fake Quo took the text, answered 500, and it went twice).** A 5xx is now handled like a lost answer: checked against Quo's own message list before anything is sent again; found means sent, absent means not sent and never resent automatically. `quo.test.ts` |
+| P2-012 | Sales/Retention/Dispatch on Recruiter-only or ended plans | Rule-based work (reading, drafts, offers, tasks) still ran; only messages were refused | workers did not check plan | **Fixed** per the Owner's decision (record only, PR #181): what arrives is kept for a person and the agent takes no steps; every agent action reads as unavailable with why (`agentMayAct` in `convex/lib/authority.ts`). A company still choosing its plan is unchanged. `recordOnly.test.ts` |
+| P2-013 | Care while paused | A client's text while Care was paused was stored and waited, but no person was told: a cancellation or complaint could sit unseen until someone resumed Care | `convex/lib/clientCare/intake.ts` | **Fixed (reproduced).** Serious messages (cancel, complaint, refund…) open a person task due within the hour; one standing "Clients are writing while Care is paused" task covers the rest and closes when Care resumes. `clientCare.test.ts` |
+| — | Marketing | Agent **unreleased** (`RELEASED.marketing = false`), Chat tools blocked. Google Ads campaign drafting/activation is a separate Owner-run Google integration (two Owner approvals before spend); Operate and above since PR #181 | `convex/googleAds.ts` | Unreleased (not a defect) |
 
 Inbound ownership after these fixes: STOP/HELP/START → compliance; unknown number or prospect → Sales; known client →
 Care (Sales only during its own live conversation and not about existing service); cleaner → Dispatch reading plus a
@@ -115,9 +117,9 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P4-003 | Stripe Connect | A late dispute event moved a won/lost dispute back to under review | **Fixed (reproduced)** `convex/financeStripe.ts` |
 | P4-004 | Texting | An Owner could claim a number Selestial set up for another company and receive its customers' texts | **Fixed (reproduced)** `convex/compliance.ts` |
 | P4-005 | Resend inbound | A received email was lost on a temporary failure (webhook already answered, no retry) | **Fixed (reproduced)** bounded retries, `convex/salesInbound.ts` |
-| P4-006 | Square | Disconnect revokes by merchant without re-checking reuse | Suspected race |
-| P4-007 | Autumn auto top-up | Credits the event's quantity; repeat check only with an invoice id | Confirmed by reading, low (signed events only) |
-| P4-008 | Google Business Profile | Push and sweep read at most 2,000 resource rows across tenants | Scale suspicion |
+| P4-006 | Square | Disconnecting revoked Square's grant for the merchant even when another company still used that merchant (it re-checked use only when the disconnect began, not at the revoke), and a failure closing open payment attempts skipped forgetting the tokens | **Fixed (reproduced).** Use is re-checked right before the revoke; tokens are forgotten whatever happens to the attempts. `convex/financeSquarePay.ts`, `financeSquare.test.ts` |
+| P4-007 | Autumn auto top-up | Credits the event's quantity; repeat check only with an invoice id | Confirmed by reading, low (signed events only); left as is |
+| P4-008 | Google Business Profile | Push and sweep read at most 2,000 resource rows across all companies: past that, reviews and posts were silently skipped | **Fixed (P5-002 below)** |
 
 Verified by reading, unchanged: OAuth state bound to company and member with single use and expiry (Google, Gmail,
 Square, QuickBooks); sealed tokens; Telnyx Ed25519, Resend/Autumn Svix and Stripe signatures with time windows;
@@ -135,6 +137,11 @@ Environment variables were never taken as proof that an integration works.
   docs/launch/release-checks.md); a restore rehearsal is still outstanding.
 - Novara pilot: [novara-pilot.md](novara-pilot.md).
 
+| ID | Area | Problem | Status and evidence |
+| --- | --- | --- | --- |
+| P5-001 | Retention reconcile sweep | Read the first 500 companies only: every company past that was never reconciled | **Fixed (reproduced with 520 companies).** Pages through all companies 200 at a time, once per window; a paused company is skipped. `convex/retentionWork.ts`, `scaleSweeps.test.ts` |
+| P5-002 | Google Business Profile push and sweep | See P4-008 | **Fixed.** Both page through every row 1,000 at a time. `convex/googleBusiness.ts` |
+
 ## Verification
 
 Run on December 1, 2026 in an isolated container with the network guard on, `CONVEX_DEPLOY_KEY` unset:
@@ -149,11 +156,11 @@ delivery, QuickBooks, Square, provider approval of registrations, or anything ab
 
 ## Next
 
-1. P2-008 to P2-010: Recruiter contact and duplicate handling.
+1. Done: P2-008 to P2-013, P4-006, P4-008, P5-001, P5-002 and the three plan decisions.
 2. Autumn sandbox: Recruiter purchase → upgrade → abandon → cancel; compare amounts with the dialog. QuickBooks
    sandbox connect with the confirm step.
 3. Test backend + Clerk dev: signed-in desktop/mobile review; `tests/e2e/auth.mjs`, `applicant-pages.mjs`,
    `cleaner-pages.mjs`.
-4. Decisions listed above (Recruiter-only scope for records and Google Ads; $199 for upgrading Recruiter
-   subscribers; whether rule-based agent records should be created on a plan that excludes the agent).
+4. Test recipients (an applicant, a cleaner and a client number/email the Owner controls) for live sends on the
+   test backend.
 5. Novara pilot per novara-pilot.md, after 1–4.

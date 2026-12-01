@@ -8,6 +8,8 @@
  * an older revision than the company's is refused, so two owners or two tabs never overwrite each other.
  */
 import { resumeHeldRuns } from "../sales/runs";
+import { PAUSED_WAITING_KEY } from "../clientCare/pausedKey";
+import { liveTaskByKey, setTaskState } from "../taskState";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
@@ -173,6 +175,11 @@ export async function applyPolicy(
     await recordEvent(ctx, { companyId: company._id, type: "company.agents_paused_changed", actor: input.actor, subject: { table: "companies", id: company._id }, data: { paused: after.paused.join(","), before: before.paused.join(","), revision } });
     // What Sales was asked to do while paused (replies, due reminders) is started again now, once.
     if (before.paused.includes("sales") && !after.paused.includes("sales")) await resumeHeldRuns(ctx, company._id);
+    // Care resumed works the messages it kept; the task that said clients were waiting has done its job.
+    if (before.paused.includes("customer-care") && !after.paused.includes("customer-care")) {
+      const waiting = await liveTaskByKey(ctx, company._id, PAUSED_WAITING_KEY(company._id));
+      if (waiting) await setTaskState(ctx, waiting, "done", { outcome: "Care was resumed and is working the waiting messages.", closedAt: Date.now() }, input.actor);
+    }
   }
   return { revision, actions };
 }

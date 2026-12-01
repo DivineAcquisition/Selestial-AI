@@ -50,6 +50,13 @@ export async function sendThroughQuo(ctx: ActionCtx, messageId: Id<"messages">, 
     return { ok: true, providerMessageId: sent.data.id, delivered: sent.data.status === "delivered" };
   }
   if (sent.kind === "uncertain") return { ok: false, retryable: false, uncertain: true, problem: "Quo didn't answer, so it isn't known whether the text went. It is checked with Quo before anything is sent again." };
+  // A server error on a send may come after Quo took the text, and Quo has no idempotency key: sending again could
+  // text the person twice. It is handled like no answer at all: checked against Quo's own list before anything
+  // is sent again (platform review P2-011).
+  if (sent.kind === "outage") {
+    await ctx.runMutation(internal.quo.sendFailed, { connectionId: claim.connectionId, kind: sent.kind, words: sent.words, to: claim.to });
+    return { ok: false, retryable: false, uncertain: true, problem: "Quo had a problem answering, so it isn't known whether the text went. It is checked with Quo before anything is sent again." };
+  }
   if (CONNECTION.includes(sent.kind)) await ctx.runMutation(internal.quo.sendFailed, { connectionId: claim.connectionId, kind: sent.kind, words: sent.words, to: claim.to });
   return { ok: false, retryable: RETRYABLE.includes(sent.kind), problem: sent.words };
 }

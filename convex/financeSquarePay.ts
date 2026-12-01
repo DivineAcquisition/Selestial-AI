@@ -15,7 +15,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { addRefundCredit } from "./finance";
 import { connectionBinding, squareAccess } from "./financeSquare";
 import { paymentSettled } from "./financeStripe";
@@ -714,7 +714,21 @@ export const endAccess = internalAction({
     const row = await ctx.runQuery(internal.financeSquare.connectionFor, { connectionId: args.connectionId });
     if (!row || row.status !== "disconnected") return;
     const token = args.reachable && config?.environment === row.environment ? await unseal(row.sealedAccessToken, connectionBinding(row._id, "access")) : null;
-    for (const paymentId of await ctx.runQuery(internal.financeSquarePay.openAttempts, { connectionId: args.connectionId })) {
+    // The stored tokens are forgotten however this ends, and Square's grant is ended only if no connection (in any
+    // company) has started using the same Square account meanwhile: ending it by merchant would end theirs too
+    // (platform review P4-006; revokeMerchant asks the same question).
+    try {
+      await closeOpenAttempts(ctx, args.connectionId, token, config);
+    } finally {
+      if (token && config?.secret && !(await ctx.runQuery(internal.financeSquare.inUse, { environment: row.environment, merchantId: row.merchantId }))) await revokeToken(config, row.merchantId);
+      await ctx.runMutation(internal.financeSquare.forgetTokens, { connectionId: args.connectionId });
+    }
+  },
+});
+
+async function closeOpenAttempts(ctx: ActionCtx, connectionId: Id<"squareConnections">, token: string | null, config: ReturnType<typeof squareConfig>) {
+  {
+    for (const paymentId of await ctx.runQuery(internal.financeSquarePay.openAttempts, { connectionId })) {
       const found = await ctx.runQuery(internal.financeSquarePay.paymentFor, { paymentId });
       if (!found) continue;
       if (token && config && found.square.linkId && found.payment.status === "awaiting_customer") {
@@ -734,10 +748,8 @@ export const endAccess = internalAction({
         await ctx.runMutation(internal.financeSquarePay.markCanceled, { paymentId });
       }
     }
-    if (token && config?.secret) await revokeToken(config, row.merchantId);
-    await ctx.runMutation(internal.financeSquare.forgetTokens, { connectionId: args.connectionId });
-  },
-});
+  }
+}
 
 // ── Keeping records true when a webhook is late or missing ───────────────────────────────────────
 

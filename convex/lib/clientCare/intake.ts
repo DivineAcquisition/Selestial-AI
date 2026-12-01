@@ -20,6 +20,9 @@ import { recipientsAt } from "../compliance/recipients";
 import { seal } from "../recruiter/secrets";
 import { allow } from "../rateLimit";
 import { noteStatedWish } from "../retention/continuity";
+import { seriousReason } from "../retention/cases";
+import { liveTaskByKey, openTask } from "../taskState";
+import { PAUSED_WAITING_KEY } from "./pausedKey";
 import { writersAt } from "./context";
 import { withholdAccess, type Intent, type Reading } from "./read";
 import { addEntry, CARE, cancelOpenSteps, isOpen, moveRequest, openRequest, openRequestsFor, recentRequestsFor, reopenRequest, type Request } from "./requests";
@@ -90,8 +93,24 @@ export async function receive(ctx: MutationCtx, input: Incoming): Promise<Receiv
   if (!stale) {
     const runId = await ctx.db.insert("careRuns", { companyId: input.companyId, kind: "read", key: `read:${messageId}`, messageId, status: "queued", attempts: 0, queuedAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.clientCareWork.read, { runId });
+    if (company.pausedAgents.includes("customer-care")) await tellTeamWhilePaused(ctx, company._id, customer, input.text);
   }
   return { taken: true, messageId, customerId: customer._id, repeated: false };
+}
+
+/**
+ * Care is paused: the message is kept unread and worked when Care is resumed, but a person must know clients are
+ * waiting, and at once if what one wrote sounds serious (platform review P2-013). Before this, nothing told anyone.
+ * Only a task is opened: nothing is answered here, so nothing is answered twice when Care resumes.
+ */
+async function tellTeamWhilePaused(ctx: MutationCtx, companyId: Id<"companies">, customer: Doc<"customers">, text: string) {
+  const now = Date.now();
+  const actor = { kind: "agent" as const, agent: "customer-care" as const };
+  if (seriousReason(text)) {
+    await openTask(ctx, { companyId, agent: "customer-care", title: `${customer.name} may have reported something serious while Care is paused`, nextAction: "Read what they wrote in Care and answer them yourself. Care doesn't read or answer anything while it's paused.", dueAt: now + HOUR, completionCondition: "A person read the message and answered the client", actor });
+  }
+  if (await liveTaskByKey(ctx, companyId, PAUSED_WAITING_KEY(companyId))) return;
+  await openTask(ctx, { companyId, agent: "customer-care", title: "Clients are writing while Care is paused", nextAction: "Their messages are kept unread in Care. Resume Care to have it work them, or open Care and answer them yourself.", dueAt: now + 4 * HOUR, completionCondition: "Care was resumed, or a person answered the waiting messages", key: PAUSED_WAITING_KEY(companyId), actor });
 }
 
 function urgencyOf(intent: Intent, reading: Reading): { urgency: Request["urgency"]; reason?: string } {

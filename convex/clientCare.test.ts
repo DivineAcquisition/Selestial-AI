@@ -136,6 +136,27 @@ describe("Care: durable, once", () => {
   });
 });
 
+describe("Care while paused (platform review P2-013)", () => {
+  it("tells the team clients are waiting, flags a serious message at once, answers nobody, and closes the task on resume", async () => {
+    const s = await careSetup();
+    await s.visit(TUESDAY_10);
+    await s.as.mutation(api.companies.pauseAgent, { companyId: s.companyId, agent: "customer-care" });
+    const careTasks = () => s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((t) => t.companyId === s.companyId && t.agent === "customer-care"));
+    await s.text("When are you coming?");
+    await s.text("Your cleaner broke my grandmother's vase");
+    expect(s.replies()).toHaveLength(0);
+    let tasks = await careTasks();
+    // One standing task for the waiting messages, however many arrive, and one at once for the serious one.
+    expect(tasks.filter((t) => t.title === "Clients are writing while Care is paused" && t.status === "open")).toHaveLength(1);
+    expect(tasks.filter((t) => /may have reported something serious/.test(t.title))).toHaveLength(1);
+    await s.as.mutation(api.companies.resumeAgent, { companyId: s.companyId, agent: "customer-care" });
+    tasks = await careTasks();
+    expect(tasks.find((t) => t.title === "Clients are writing while Care is paused")).toMatchObject({ status: "done" });
+    // The serious one stays with a person.
+    expect(tasks.find((t) => /may have reported something serious/.test(t.title))!.status).not.toBe("done");
+  });
+});
+
 describe("Care: rescheduling", () => {
   it("offers only times capacity allows, and re-checks the chosen one when it is carried out", async () => {
     const s = await careSetup();

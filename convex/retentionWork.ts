@@ -133,17 +133,22 @@ export const run = internalMutation({
  * queued and never finished is tried again. After three tries it stops and a person is told.
  */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // A page of companies at a time: every company is reached, however many there are (platform review P5-001;
+  // it used to stop at the first 500). Later pages run as their own steps, with the same window.
+  args: { cursor: v.optional(v.union(v.string(), v.null())), window: v.optional(v.number()) },
+  handler: async (ctx, args) => {
     if (!AGENT_PROFILES.retention.built) return { queued: 0, retried: 0 };
     const now = Date.now();
-    const window = Math.floor(now / (10 * MINUTE));
+    const window = args.window ?? Math.floor(now / (10 * MINUTE));
     let queued = 0;
-    const companies = await ctx.db.query("companies").take(500);
-    for (const company of companies) {
+    const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const company of page.page) {
       if (company.suspendedAt || company.pausedAgents.includes("retention")) continue;
       if (await enqueueRun(ctx, { companyId: company._id, kind: "reconcile", key: `reconcile:${window}` })) queued += 1;
     }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.retentionWork.sweep, { cursor: page.continueCursor, window });
+    // Stuck work is retried once per sweep, on its first page.
+    if (args.cursor) return { queued, retried: 0 };
     let retried = 0;
     const stuck = await ctx.db
       .query("retentionRuns")
