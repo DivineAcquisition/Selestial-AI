@@ -88,7 +88,14 @@ export const decide = managerMutation({
     if (current.decision !== "pending") throw userError("That row was already decided.");
     let next = { ...current, decision: args.decision === "draft" ? ("drafted" as const) : ("skipped" as const) };
     if (args.decision === "draft") {
-      const corrected = { ...current, ...(args.name?.trim() ? { name: args.name.trim().slice(0, 80) } : {}), ...(args.priceCents !== undefined ? { priceCents: args.priceCents } : {}), ...(args.method !== undefined ? { method: args.method } : {}) };
+      // A row's price is in millicents for a per-area rate and in cents otherwise. Changing the unit without retyping the
+      // price keeps the price the person saw (platform review P3-011: "$0.12" became $0.00012 per sq ft).
+      let kept = current.priceCents;
+      if (args.priceCents === undefined && args.method !== undefined && args.method !== current.method && kept !== null) {
+        if (args.method === "per_area" && current.method !== "per_area") kept = kept * 1000;
+        else if (current.method === "per_area" && args.method !== "per_area") kept = Math.round(kept / 1000);
+      }
+      const corrected = { ...current, ...(args.name?.trim() ? { name: args.name.trim().slice(0, 80) } : {}), priceCents: args.priceCents !== undefined ? args.priceCents : kept, ...(args.method !== undefined ? { method: args.method } : {}) };
       // A corrected unit or price clears that flag: the person has now said what it is.
       if (args.method !== undefined && args.method !== null) corrected.flags = corrected.flags.filter((f) => f !== "unclear_unit");
       if (args.priceCents !== undefined && args.priceCents !== null) corrected.flags = corrected.flags.filter((f) => f !== "missing_price");

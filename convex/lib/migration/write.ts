@@ -267,6 +267,9 @@ async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: s
   if (typeof p.bedrooms === "number") details.bedrooms = p.bedrooms;
   if (typeof p.bathrooms === "number") details.bathrooms = p.bathrooms;
   if (typeof p.squareFeet === "number") details.squareFeet = p.squareFeet;
+  // The site contact is checked before anything is written: a row that fails leaves nothing half made (platform review
+  // P4-024: a mistyped email failed the row after its property was created, untracked by the migration).
+  const contact = values.siteContactName ? { name: values.siteContactName.slice(0, 160), email: optionalEmail(firstEmail(values.siteContactEmail)), phone: optionalText(firstPhone(values.siteContactPhone), "Phone", 40) } : null;
   const now = Date.now();
   const id = await ctx.db.insert("properties", {
     companyId: ctx.companyId,
@@ -282,8 +285,8 @@ async function writeProperty(ctx: WriteCtx, row: Doc<"migrationRows">, choice: s
     createdAt: now,
     updatedAt: now,
   });
-  if (values.siteContactName) {
-    const contactId = await ctx.db.insert("clientContacts", { companyId: ctx.companyId, customerId: customer._id, name: values.siteContactName.slice(0, 160), email: optionalEmail(firstEmail(values.siteContactEmail)), phone: optionalText(firstPhone(values.siteContactPhone), "Phone", 40), roles: ["site"], propertyIds: [id], status: "active", createdAt: now, updatedAt: now });
+  if (contact) {
+    const contactId = await ctx.db.insert("clientContacts", { companyId: ctx.companyId, customerId: customer._id, name: contact.name, email: contact.email, phone: contact.phone, roles: ["site"], propertyIds: [id], status: "active", createdAt: now, updatedAt: now });
     await ctx.db.patch(id, { siteContactId: contactId });
   }
   await refreshClient(ctx, customer._id);

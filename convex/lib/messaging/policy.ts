@@ -113,6 +113,8 @@ export function quietUntil(now: number, timezone: string, window: { start: strin
   const minute = localParts(now, timezone).minute;
   const start = clockMinutes(window.start);
   const end = clockMinutes(window.end);
+  // An equal start and end is an empty window, never "quiet all day until that time" (platform review P4-026).
+  if (start === end) return null;
   const inside = start < end ? minute >= start && minute < end : minute >= start || minute < end;
   if (!inside) return null;
   const wait = (end - minute + 1440) % 1440;
@@ -210,7 +212,8 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
     const teamWork = input.category === "operational" && people.length > 0 && people.every((row) => row.kind === "cleaner");
     // Answering someone who wrote in the last two hours isn't an unprompted text: the floor doesn't hold it.
     const conversation = input.channel === "sms" ? await conversationAt(ctx, input.companyId, address) : null;
-    const answering = conversation?.lastInboundAt !== undefined && input.now - conversation.lastInboundAt < ANSWERING_WINDOW_MS;
+    // Marketing is never an answer to anyone: it always waits for the floor (platform review P4-025).
+    const answering = input.category !== "marketing" && conversation?.lastInboundAt !== undefined && input.now - conversation.lastInboundAt < ANSWERING_WINDOW_MS;
     const zone = (await recipientTimezone(ctx, input.companyId, people)) ?? company.timezone;
     const waits: number[] = [];
     if (input.channel === "sms" && !teamWork && !answering) {

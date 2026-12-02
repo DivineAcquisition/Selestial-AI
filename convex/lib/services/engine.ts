@@ -591,7 +591,11 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
     let total = baseCents;
     const promo = applicablePromotion(m, input);
     if (promo.promotion) {
-      const off = Math.min(adjust(total, promo.promotion.discount), total);
+      // Held to the service's discount limit, as on a per-visit service (platform review P3-009).
+      const cap = percentOf(total, m.discounts.maxTotalPercent);
+      const wanted = Math.min(adjust(total, promo.promotion.discount), total);
+      if (wanted > cap) warnings.push({ code: "discount_capped", severity: "warning", message: `Discounts were held to ${trimNumber(m.discounts.maxTotalPercent)}% of the monthly price (${formatCents(cap)}).` });
+      const off = Math.min(wanted, cap);
       lines.push({ key: "promotion", kind: "discount", label: promo.promotion.label, detail: `${adjustmentWords(promo.promotion.discount)} off the monthly price`, amountCents: -off });
       total -= off;
     } else if (promo.note) lines.push({ key: "promotion", kind: "info", label: "Promotion not applied", detail: promo.note, amountCents: 0 });
@@ -714,8 +718,8 @@ export function quote(spec: Spec, input: QuoteInput): Quote {
     total = m.minimumCents;
   }
 
-  // 11. Rounding.
-  total = applyRounding(m, total, lines);
+  // 11. Rounding, never below the minimum charge (platform review P3-010).
+  total = applyRounding(m, total, lines, m.minimumCents ?? 0);
 
   // Billed after the visit, never part of the total.
   if (strFacts) {
@@ -741,10 +745,11 @@ function applicablePromotion(m: Modifiers, input: QuoteInput): { promotion: Modi
   return { promotion, note: null };
 }
 
-function applyRounding(m: Modifiers, total: number, lines: Line[]): number {
+function applyRounding(m: Modifiers, total: number, lines: Line[], floor = 0): number {
   const step = m.rounding.stepCents;
   if (step <= 1) return total;
-  const rounded = m.rounding.mode === "up" ? Math.ceil(total / step) * step : Math.floor(total / step + 0.5) * step;
+  let rounded = m.rounding.mode === "up" ? Math.ceil(total / step) * step : Math.floor(total / step + 0.5) * step;
+  if (rounded < floor) rounded = Math.ceil(floor / step) * step;
   if (rounded !== total) lines.push({ key: "rounding", kind: "rounding", label: "Rounding", detail: `${m.rounding.mode === "up" ? "Rounded up" : "Rounded"} to the nearest ${formatCents(step)}`, amountCents: rounded - total });
   return rounded;
 }

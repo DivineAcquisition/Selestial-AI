@@ -193,7 +193,13 @@ export async function sendAction(ctx: MutationCtx, company: Doc<"companies">, op
     // The draft is priced again with the time the customer chose, so the booking is made for that time.
     // A price that changed since they accepted is caught by the booking itself, and nothing is booked.
     const priced = await priceOpportunity(ctx, company, opportunity);
-    if (priced.kind === "priced") await draftFor(ctx, opportunity, priced.body, priced.bookingKind);
+    if (priced.kind === "priced") {
+      // Payment terms are the ones frozen with the quote the customer accepted, never a deposit the Playbook asks for
+      // since (platform review P3-014).
+      const accepted = opportunity.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
+      if (accepted?.status === "accepted") priced.body.payment = accepted.depositCents ? { policy: "deposit", depositCents: accepted.depositCents } : { policy: "after_service" };
+      await draftFor(ctx, opportunity, priced.body, priced.bookingKind);
+    }
     const booked = await requestFromAgent(ctx, company, await load(ctx, opportunity._id));
     if (!booked.ok) {
       await ctx.db.patch(action._id, { status: "failed", result: `Not booked. ${booked.problem}`.slice(0, 400), updatedAt: now });

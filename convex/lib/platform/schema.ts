@@ -33,6 +33,11 @@ export const platformTables = {
     dedupeKey: v.string(),
     /** The Clerk user it is for, when known. Never a company membership. */
     userId: v.optional(v.string()),
+    /**
+     * A member notice held for their quiet hours: whose notice it is and in which category, so it is checked again when
+     * it goes (still a member, that category's texts still on). Platform review P4-027.
+     */
+    recheck: v.optional(v.object({ companyId: v.id("companies"), memberId: v.id("members"), category: v.string() })),
     staffId: v.optional(v.id("staff")),
     /** Keyed hash of the destination (for limits) and its last four digits. */
     toKey: v.string(),

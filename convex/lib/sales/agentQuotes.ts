@@ -62,11 +62,14 @@ export function cadenceFor(schedule: Schedule, date: string | null): Cadence | n
       return { kind: "every_2_weeks", weekday };
     case "every_28_days":
       return { kind: "every_4_weeks", weekday };
+    // The chosen day itself, up to the 31st: months shorter than that use their last day. Capping it at the 28th
+    // moved the series off the visit the customer chose (platform review P3-015).
     case "once_per_month":
-      return { kind: "monthly", dayOfMonth: Math.min(day, 28) };
+      return { kind: "monthly", dayOfMonth: day };
     case "twice_per_month": {
+      // Always 14 days apart.
       const second = ((day + 13) % 28) + 1;
-      return { kind: "twice_monthly", days: [Math.min(day, second), Math.max(day, second)].map((d) => Math.min(d, 28)) };
+      return { kind: "twice_monthly", days: [Math.min(day, second), Math.max(day, second)] };
     }
     default:
       return null;
@@ -105,7 +108,9 @@ export async function priceOpportunity(ctx: Ctx, company: Doc<"companies">, oppo
   const settings = salesSettings(company);
   const body: DraftBody = {
     service: { key: found.service.key, input },
-    ...(cadence ? { recurring: { cadence, billing: "per_visit" as const }, firstVisit: { mode: firstVisit && spec.modifiers.firstClean.enabled ? ("first_clean" as const) : ("same" as const) } } : {}),
+    // A new customer's first visit is on the first-clean price, one-time or recurring, as on the online booking form.
+    ...(cadence ? { recurring: { cadence, billing: "per_visit" as const } } : {}),
+    firstVisit: { mode: firstVisit && spec.modifiers.firstClean.enabled ? ("first_clean" as const) : ("same" as const) },
     ...(slot && date ? { schedule: { date, arrivalMinute: minuteIn(slot.startsAt, company.timezone), windowMinutes: 60 } } : {}),
     agreement: { required: settings.booking.agreementRequired },
   };

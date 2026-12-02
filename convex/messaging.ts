@@ -9,6 +9,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { unsubscribeUrl } from "./lib/booking/unsubscribe";
 import { internalAction, internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { ensureConversation, smsRouteFor } from "./lib/quo/route";
 import { sendThroughQuo } from "./lib/quo/send";
@@ -357,6 +358,18 @@ export const claim = internalMutation({
       return null;
     }
     if (billed.kind === "reserve") body = billed.body;
+    // Marketing email always carries a working way to stop it (platform review P4-029: a Retention return offer went
+    // with none). The booking reminder writes its own; anything else gets one here, or does not go.
+    if (channel === "email" && message.purpose !== "booking_recovery" && (await isMarketing(ctx, message._id))) {
+      const url = await unsubscribeUrl(message._id);
+      if (!url) {
+        await ctx.db.patch(message._id, { status: "not_sent", problem: "Unsubscribe links aren't set up on this deployment, so the marketing email wasn't sent." });
+        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
+        if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The email could not be prepared, so it was not sent.");
+        return null;
+      }
+      body = `${body}\n\nStop marketing email from ${fromName || "us"}: ${url}`;
+    }
     // Email through Selestial's shared sender goes as "{Company} via Selestial", in the company's frame.
     let email: { from: string; html: string; text: string; headers: Record<string, string> } | null = null;
     if (channel === "email" && !via) {
@@ -846,4 +859,13 @@ async function interviewChanged(ctx: MutationCtx, dedupeKey: string | undefined)
   const interview = interviewId ? await ctx.db.get(interviewId) : null;
   if (!interview || interview.status !== "confirmed" || interview.startsAt !== Number(match[2])) return "The interview time was cancelled or changed after this reminder was planned.";
   return null;
+}
+
+/** Whether this message was sent as marketing (what its send intent recorded). */
+async function isMarketing(ctx: MutationCtx, messageId: Id<"messages">): Promise<boolean> {
+  const intent = await ctx.db
+    .query("sendIntents")
+    .withIndex("by_message", (q) => q.eq("messageId", messageId))
+    .first();
+  return intent?.category === "marketing";
 }

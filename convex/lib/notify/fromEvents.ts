@@ -128,21 +128,10 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       return;
     }
     case "approval.requested": {
-      // Routed to the people who can decide it (Agent Controls): a chosen person and backup, or Owners only.
       const approval = await ctx.db.get(event.subject.id as Id<"approvals">);
       const company = await ctx.db.get(event.companyId);
-      const row = approval
-        ? await ctx.db
-            .query("permissions")
-            .withIndex("by_company_action", (q) => q.eq("companyId", event.companyId).eq("action", approval.action))
-            .unique()
-        : null;
-      if (approval && company && (row?.approver || OWNER_DECIDES.has(approval.action))) {
-        const approvers = await approversFor(ctx, company, { action: approval.action, level: row?.level ?? "propose", approver: row?.approver, backupMemberId: row?.backupMemberId });
-        await notifyMembers(ctx, { ...base, event: "approval_needed", ref: event.subject.id, only: approvers.people.map((p) => p.memberId) });
-        return;
-      }
-      await notifyMembers(ctx, { ...base, event: "approval_needed", ref: event.subject.id });
+      const only = approval && company ? await approvalAudience(ctx, company, approval) : undefined;
+      await notifyMembers(ctx, { ...base, event: "approval_needed", ref: event.subject.id, ...(only ? { only } : {}) });
       return;
     }
     case "assignment.no_check_in_alerted":
@@ -249,4 +238,19 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
 function planWords(account: Doc<"billingAccounts"> | null): string {
   const plan = account?.plan;
   return plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : "Selestial";
+}
+
+/**
+ * Who is told about an approval: the people who can decide it (Agent Controls: a chosen person and backup, or Owners
+ * only), or everyone when the action has no routing. The first notice and its reminder use the same list (platform
+ * review P4-028: the reminder went to Managers who could not decide an Owner-only approval).
+ */
+export async function approvalAudience(ctx: MutationCtx, company: Doc<"companies">, approval: Doc<"approvals">): Promise<Id<"members">[] | undefined> {
+  const row = await ctx.db
+    .query("permissions")
+    .withIndex("by_company_action", (q) => q.eq("companyId", company._id).eq("action", approval.action))
+    .unique();
+  if (!row?.approver && !OWNER_DECIDES.has(approval.action)) return undefined;
+  const approvers = await approversFor(ctx, company, { action: approval.action, level: row?.level ?? "propose", approver: row?.approver, backupMemberId: row?.backupMemberId });
+  return approvers.people.map((p) => p.memberId);
 }

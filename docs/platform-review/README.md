@@ -26,8 +26,8 @@ real company or production.
 | --- | --- | --- |
 | 1 — Entry and first value | **Repairs done; live checks outstanding.** Recruiter-only and Operate paths traced and fixed in code with tests. | Autumn sandbox: Recruiter purchase, upgrade proration, abandoned upgrade, cancel. Clerk dev instance: signup, verification, recovery, expired session (`tests/e2e/auth.mjs`). |
 | 2 — Agents | **All confirmed defects fixed, including focused audits of Dispatch, Quality, Retention, Sales, Care and Recruiter (P2-014…P2-039). Chat's tool permissions reviewed: no defect.** | Signed-in runs on a test backend. |
-| 3 — Business operations | **Audited: plans, bookings and money (P3-002…P3-008) fixed.** | A linked customer → booking → agreement → job → invoice run on a test backend; real Stripe test cards. |
-| 4 — Integrations, pay and links | **Eighteen fixes, including the QuickBooks confirmation gap and three cleaner-link security fixes (P4-009…P4-011).** P4-007 is low and left as is. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
+| 3 — Business operations | **Audited: plans, bookings, money and pricing (P3-002…P3-016) fixed.** | A linked customer → booking → agreement → job → invoice run on a test backend; real Stripe test cards. |
+| 4 — Integrations, pay, links, data and messaging | **Twenty-nine fixes, including the QuickBooks confirmation gap, three cleaner-link security fixes (P4-009…P4-011), data-rights erasure gaps and messaging compliance (P4-019…P4-029).** P4-007 is low and left as is. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
 | 5 — Release | **Build and isolated smoke run; no signed-in visual review.** | Test backend + Clerk dev instance for signed-in screens at desktop and mobile; restore rehearsal; Novara pilot (novara-pilot.md). |
 
 ## Baseline (December 1, 2026)
@@ -138,6 +138,14 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P3-006 | Recurring plans, property prices | A property's own price with an end date (a spring offer) kept pricing the plan's visits after it ended | The plan's price was fixed from its first day | **Fixed (reproduced).** Days after that end are priced as any visit would be |
 | P3-007 | Recurring plans | A visit the client cancelled one-off (Calendar, Care) came back as booked after a pause and resume, or a series change: a crew would be sent to a client who cancelled | A cancelled, unskipped day read as free | **Fixed (reproduced).** The plan remembers the day as skipped |
 | P3-008 | Recurring plans, Calendar | Changing the whole series' time from Calendar moved a Tuesday client to Monday (it passes today as the first day) | The series restarted on the day of any change (`convex/servicePlans.ts`) | **Fixed (reproduced).** Only a new cadence restarts the series; skipped days stay skipped |
+| P3-009 | Pricing engine | A monthly package's promotion could take more off than the service's discount limit | The cap was applied to other discounts but not to a package's promotion (`convex/lib/services/engine.ts`) | **Fixed (reproduced).** Capped, with a "discount capped" note. `reviewPricing.test.ts` |
+| P3-010 | Pricing engine | Rounding could take a per-visit job below the service's minimum charge | Rounding ran after the minimum | **Fixed (reproduced).** Rounds up to the minimum instead |
+| P3-011 | Importing prices | Choosing "per sq ft" for a row whose unit was unclear turned the price shown into a price a thousand times off | The method changed but the stored amount kept the old unit (`convex/servicesImports.ts`) | **Fixed (reproduced).** The amount is converted with the method |
+| P3-012 | Proposals → agreements | The agreement prepared from an accepted proposal left out the one-time initial charge, and wrote the monthly estimate as a fixed monthly bill though every visit is invoiced as done | `convex/proposals.ts` prepareAgreement | **Fixed (reproduced).** Each site lists the initial charge once and the monthly figure as an estimate |
+| P3-013 | Sales agent bookings | A recurring series could be booked at a per-visit price the customer never accepted (only the first visit's price was compared) | `convex/bookings.ts` | **Fixed (reproduced).** Either price changed → a person reviews it, as the documented rule says |
+| P3-014 | Sales agent bookings | A deposit the Playbook asked for after the customer accepted was added to their booking | The booking re-read the current deposit rule (`convex/lib/sales/actions.ts`) | **Fixed (reproduced).** The terms frozen with the accepted quote are used |
+| P3-015 | Sales agent bookings | A monthly series starting on the 29th to 31st was moved to the 28th: the visit the customer chose and was told was booked was never created | The cadence capped the day at 28 (`convex/lib/sales/agentQuotes.ts`) | **Fixed (reproduced).** The chosen day; shorter months use their last day, as the workspace cadence already does |
+| P3-016 | Sales agent quotes | A new customer's one-time clean was quoted below what the company's own booking form charges (the first-clean reset was left out) | One-time drafts were always priced as a repeat visit (`convex/lib/sales/pricing.ts`) | **Fixed (reproduced).** A new customer's one-time visit uses the first-clean price; one-time drafts in the workspace show a Regular / First-clean choice |
 | — | Invoice maths, manual payments, refunds, voids, pay links, late provider events, cancellation, booking-page locks after payment, proposals, agreements' signed versions, plan DST times, skip/pause/end | Read and exercised by the audit | Verified correct |
 
 ### Phase 4 — integrations and communications
@@ -162,6 +170,17 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P4-016 | Team Pay, DST | In the first hour of the day the clocks go back, "today" was refused as a future date, and "paid this month" started an hour late | **Fixed (reproduced).** True local day starts |
 | P4-017 | Team Pay | The same job listed twice in one payment was recorded at twice the amount | **Fixed (reproduced).** Refused |
 | P4-018 | Team Pay | A tip that came while a payment was under way was marked paid with the next payment without being in it | **Fixed (reproduced).** Cancelling a payment works the earning out again; a changed total goes back for approval |
+| P4-019 | Company deletion | A customer's own erasure request about the company (or an unverified request) could start deleting the whole company | **Fixed (reproduced).** Only a privacy deletion request from the company itself, with how the requester was verified recorded. `reviewData.test.ts` |
+| P4-020 | Data rights, customers | Erasing a customer left her texts and phone number in the Inbox and in messages sent to her | **Fixed (reproduced).** Inbox texts blanked and the conversation's number removed (unless another client or cleaner shares it); sent messages lose body and address |
+| P4-021 | Data rights, customers | A follow-up the office scheduled before the erasure still went | **Fixed (reproduced).** Queued and held messages are stopped |
+| P4-022 | Data rights, cleaners | Erasing a cleaner kept how she is paid, the documents she uploaded and her portal link | **Fixed (reproduced).** Payout details and documents removed, links revoked; tax records are kept, as the law requires |
+| P4-023 | Support access | A View-mode support session showed customers' own texts before content was revealed with a reason | **Fixed (reproduced).** Inbound text bodies are redacted like other content |
+| P4-024 | Imports | A failing migration row left a half-made property, and correcting the row made a duplicate | **Fixed (reproduced).** The row's checks all run before anything is written |
+| P4-025 | Sending hours | A marketing text could go at night because the person had texted the company earlier (the reply allowance) | **Fixed (reproduced).** The allowance is for answers, never marketing |
+| P4-026 | Member text quiet hours | Equal start and end times were saved and read as a 24-hour hold | **Fixed (reproduced).** Refused when saved; read as no window |
+| P4-027 | Member texts | A held notice went to a member who had been removed, or who turned that category off, while it waited | **Fixed (reproduced).** Re-checked when it is sent. Additive field `platformMessages.recheck` |
+| P4-028 | Approval reminders | The hourly reminder for an Owner-only approval went to Managers who could not decide it | **Fixed (reproduced).** Reminders use the first notice's routing |
+| P4-029 | Marketing email | A Retention return offer (marketing email) had no way to unsubscribe | **Fixed (reproduced).** A working unsubscribe link is added; without `ACTION_LINK_SECRET` on the backend (already needed for booking-recovery emails and action links) a marketing email is not sent and says why |
 
 Verified by reading, unchanged: OAuth state bound to company and member with single use and expiry (Google, Gmail,
 Square, QuickBooks); sealed tokens; Telnyx Ed25519, Resend/Autumn Svix and Stripe signatures with time windows;
@@ -205,7 +224,7 @@ delivery, QuickBooks, Square, provider approval of registrations, or anything ab
 
 ## Next
 
-1. Done: P2-008 to P2-039, P3-002 to P3-008, P4-006, P4-008 to P4-018, P5-001 to P5-009 and the three plan decisions.
+1. Done: P2-008 to P2-039, P3-002 to P3-016, P4-006, P4-008 to P4-029, P5-001 to P5-009 and the three plan decisions.
 2. Autumn sandbox: Recruiter purchase → upgrade → abandon → cancel; compare amounts with the dialog. QuickBooks
    sandbox connect with the confirm step.
 3. Test backend + Clerk dev: signed-in desktop/mobile review; `tests/e2e/auth.mjs`, `applicant-pages.mjs`,

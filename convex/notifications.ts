@@ -23,6 +23,7 @@ import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { CATEGORY_INFO, EVENT_INFO, noticeCategoryValidator, noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
 import { DEFAULT_SMS_QUIET, noticeSuppression, preferenceView, preferencesOf, setEmail as storeEmail, setSms as storeSms, SMS_CATEGORIES, smsOn, SUPPRESSION_WORDS, type Via } from "./lib/notify/preferences";
+import { approvalAudience } from "./lib/notify/fromEvents";
 import { notifyMembers } from "./lib/notify/route";
 import { lastWeekStart } from "./lib/notify/digest";
 import { localParts } from "./lib/availability";
@@ -86,6 +87,8 @@ export const setTextQuiet = companyMutation({
   handler: async (ctx, args) => {
     const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
     if (!clock.test(args.start) || !clock.test(args.end)) throw userError("Use times like 21:00 and 07:00.");
+    // As for the company's own quiet hours: a window needs a start and an end that differ (platform review P4-026).
+    if (args.start === args.end) throw userError("Quiet hours need different start and end times.");
     const now = Date.now();
     const row = await preferencesOf(ctx, ctx.companyId, ctx.member._id);
     if (row) await ctx.db.patch(row._id, { smsQuiet: { start: args.start, end: args.end }, updatedAt: now });
@@ -195,7 +198,10 @@ export const hourly = internalMutation({
         .query("approvals")
         .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", company._id).eq("status", "pending").gt("decideBy", now + HOUR).lte("decideBy", now + 2 * HOUR))
         .take(50);
-      for (const approval of due) reminders += (await notifyMembers(ctx, { companyId: company._id, event: "approval_expiring", ref: approval._id })).planned.length;
+      for (const approval of due) {
+        const only = await approvalAudience(ctx, company, approval);
+        reminders += (await notifyMembers(ctx, { companyId: company._id, event: "approval_expiring", ref: approval._id, ...(only ? { only } : {}) })).planned.length;
+      }
     }
     return { digests, reminders };
   },

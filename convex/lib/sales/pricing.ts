@@ -68,9 +68,12 @@ export async function priceBooking(ctx: QueryCtx, company: Doc<"companies">, bod
   const postal = postalCode ? { postalCode } : {};
   const cadence = kind === "recurring" ? body.recurring?.cadence : undefined;
   const schedule = cadence ? pricingSchedule(cadence) : undefined;
-  const visit = await priceChoice(ctx, company, body.service, { ...postal, ...(schedule ? { schedule } : {}), firstVisit: false }, startsAt);
+  // A one-time visit is its own first visit: on the first-clean price when the draft asks for it, as the online booking
+  // form charges a new customer (platform review P3-016). The engine applies it only when the service has the rule.
+  const oneTimeFirstClean = kind === "one_time" && body.firstVisit?.mode === "first_clean";
+  const visit = await priceChoice(ctx, company, body.service, { ...postal, ...(schedule ? { schedule } : {}), firstVisit: oneTimeFirstClean }, startsAt);
   let first: PricedVisit | null = null;
-  let firstNote: string | null = null;
+  let firstNote: string | null = oneTimeFirstClean && visit ? (visit.quote.lines.some((l) => l.key === "first_clean") ? "This visit uses the service's first-clean price, as a new customer's does." : `${visit.name} has no first-clean price, so the visit is priced at its regular rate.`) : null;
   let recurringNote: string | null = null;
   if (kind === "recurring" && visit) {
     const spec = (await publishedByKey(ctx, company._id, visit.serviceKey))!.version.spec;
