@@ -20,6 +20,7 @@ import { notAllowed, userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { isManager, isOwner, type Role } from "./lib/roles";
 import { optionalText, text } from "./lib/text";
+import { freshUpload } from "./lib/uploads";
 
 // ── The template ─────────────────────────────────────────────────────────────────────────────────
 
@@ -293,7 +294,10 @@ export async function recordSubmission(
   if (input.storageIds.length > 5) throw userError("Send up to five files at a time.");
   const files = [...(row.status === "needs_changes" ? [] : (row.evidence?.files ?? []))];
   for (const storageId of input.storageIds) {
-    const meta = await ctx.db.system.get(storageId);
+    // Only a file just uploaded that no record keeps (platform review: another company's W-9 was attached by its id
+    // and read back through fileUrl). A file already submitted here is kept as it is.
+    if (files.some((file) => file.storageId === storageId)) continue;
+    const meta = await freshUpload(ctx, storageId);
     if (!meta) throw userError("A file did not finish uploading. Please try again.");
     if (!FILE_TYPES.includes(meta.contentType ?? "") || meta.size > MAX_FILE_BYTES) {
       await ctx.storage.delete(storageId);

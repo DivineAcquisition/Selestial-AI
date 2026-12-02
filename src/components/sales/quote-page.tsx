@@ -344,11 +344,13 @@ export function QuotePage({ token }: { token: string }) {
             {view.quote.acceptance.name} accepted this quote on {day(view.quote.acceptance.at, tz)}.{" "}
             {view.booking?.status === "confirmed"
               ? `Your visit is confirmed for ${day(view.booking.startsAt, tz)} at ${time(view.booking.startsAt, tz)}.`
-              : view.booking
-                ? `We’re holding ${day(view.booking.startsAt, tz)} at ${time(view.booking.startsAt, tz)} for you. It is confirmed once everything ${view.company.name} asked for is done.`
-                : view.chosen
-                  ? `You asked for ${slotWords(view.chosen, tz)}. ${view.company.name} is booking it now and will confirm.`
-                  : "Choose a time below so we can book your visit."}
+              : view.booking?.status === "cancelled"
+                ? `The booking for ${day(view.booking.startsAt, tz)} at ${time(view.booking.startsAt, tz)} was cancelled. Choose a time below and ${view.company.name} will book it.`
+                : view.booking
+                  ? `We’re holding ${day(view.booking.startsAt, tz)} at ${time(view.booking.startsAt, tz)} for you. It is confirmed once everything ${view.company.name} asked for is done.`
+                  : view.chosen
+                    ? `You asked for ${slotWords(view.chosen, tz)}. ${view.company.name} is booking it now and will confirm.`
+                    : "Choose a time below so we can book your visit."}
           </p>
         </Panel>
       ) : view.state === "declined" ? (
@@ -381,7 +383,7 @@ export function QuotePage({ token }: { token: string }) {
       <QuotePreview quote={view.quote} company={view.company.name} timezone={tz} className="rounded-3xl shadow-[0_24px_60px_-32px_rgba(27,14,69,0.35)]" />
 
       {view.state === "open" ? <Accept token={token} view={view} /> : null}
-      {view.state === "accepted" && !view.booking && (view.times.length > 0 || view.needsAddress || view.needsAccess) ? <Finish token={token} view={view} /> : null}
+      {view.state === "accepted" && (!view.booking || view.booking.status === "cancelled") && (view.times.length > 0 || view.needsAddress || view.needsAccess) ? <Finish token={token} view={view} /> : null}
       {view.state !== "withdrawn" && view.state !== "superseded" ? <AskOrDecline token={token} view={view} /> : null}
       <p className="px-2 text-center text-xs text-muted-foreground">This page is private to you. Anyone with the link can see this quote, so share it with care.</p>
     </Shell>

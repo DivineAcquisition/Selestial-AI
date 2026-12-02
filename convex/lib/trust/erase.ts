@@ -285,13 +285,25 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
       .withIndex("by_company_opportunity", (q) => q.eq("companyId", ctx.companyId).eq("opportunityId", opportunity._id))
       .take(MAX_ROWS);
     for (const message of outbox) await ctx.db.patch(message._id, { body: "Erased.", to: undefined, subject: undefined, ...(message.status === "queued" || message.status === "held" ? { status: "not_sent" as const, problem: "The customer's details were erased before it went." } : {}) });
-    // What the customer told Sales goes; the reply address stops naming this conversation.
-    await ctx.db.patch(opportunity._id, { inquiry: opportunity.inquiry === undefined ? undefined : "Erased.", facts: opportunity.facts === undefined ? undefined : [], asked: opportunity.asked === undefined ? undefined : [], timing: undefined, replyKey: undefined });
+    // What the customer told Sales goes; the reply address stops naming this conversation. A closed deal keeps why
+    // in a word ("Price"), not in the customer's own words.
+    await ctx.db.patch(opportunity._id, { inquiry: opportunity.inquiry === undefined ? undefined : "Erased.", facts: opportunity.facts === undefined ? undefined : [], asked: opportunity.asked === undefined ? undefined : [], timing: undefined, replyKey: undefined, closedReason: opportunity.closedReason === undefined ? undefined : opportunity.closedReason.split(": ")[0] });
     const open = view((await ctx.db.get(opportunity._id))!);
     if (open && open.agent.stage !== "won" && open.agent.stage !== "closed_lost") {
       await ctx.db.patch(opportunity._id, { followUps: "stopped", nextAction: undefined, nextActionAt: undefined, nextBy: undefined });
       await setStage(ctx, view((await ctx.db.get(opportunity._id))!)!, "closed_lost", SYSTEM, { reason: "other", note: "The customer's details were erased." });
     }
+  }
+  // Her quotes keep their amounts, for the company's records. What she wrote on them goes, and their links close
+  // (platform review: the public quote link still served her question and her reason for declining, word for word).
+  const quotes = await ctx.db
+    .query("salesQuotes")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+    .take(MAX_ROWS);
+  let quoteLinks = 0;
+  for (const quote of quotes) {
+    if (quote.publicId !== undefined) quoteLinks += 1;
+    await ctx.db.patch(quote._id, { publicId: undefined, question: undefined, declined: quote.declined ? { at: quote.declined.at } : undefined, acceptance: quote.acceptance ? { name: "Erased.", at: quote.acceptance.at } : undefined });
   }
   steps.push({ step: "Sales conversations", state: "done", detail: `${opportunities.length} inquir${opportunities.length === 1 ? "y" : "ies"} closed or cleared; the words of ${words} message${words === 1 ? "" : "s"} and what the customer told Sales removed; ${stopped} planned reminder${stopped === 1 ? "" : "s"} cancelled. Quotes keep their amounts, for the company's records.` });
 
@@ -310,7 +322,7 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   // someone else at the company still uses it (P4-021).
   const inboxCleared = phone ? await eraseInboxConversation(ctx, phone, customer._id) : 0;
   steps.push({ step: "Inbox", state: "done", detail: `${inboxCleared} text${inboxCleared === 1 ? "" : "s"} in the Inbox blanked, and her number removed from the conversation.` });
-  steps.push({ step: "Action links", state: "done", detail: "Customers have no action links." });
+  steps.push({ step: "Action links", state: "done", detail: `${quoteLinks} quote link${quoteLinks === 1 ? "" : "s"} closed.` });
 
   const withdrawn = await withdrawExports(ctx);
   steps.push({ step: "Earlier exports", state: "done", detail: `${withdrawn} earlier export${withdrawn === 1 ? "" : "s"} of the company's records deleted.` });

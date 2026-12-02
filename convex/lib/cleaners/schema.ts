@@ -375,6 +375,8 @@ export const cleanersTables = {
     messageId: v.optional(v.id("messages")),
     linkId: v.optional(v.id("portalLinks")),
     approvalId: v.optional(v.id("approvals")),
+    /** A person approved the next reminder, which then had to wait (another message went, or their question is open). */
+    approvedSend: v.optional(v.boolean()),
     taskId: v.optional(v.id("tasks")),
     stopReason: v.optional(v.string()),
     createdAt: v.number(),

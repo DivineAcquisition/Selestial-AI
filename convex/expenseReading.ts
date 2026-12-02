@@ -14,7 +14,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { REGISTRY } from "./lib/ai/registry";
 import { recordUsage } from "./lib/ai/usage";
 import { recordEvent } from "./lib/events";
-import { isDateKey, runAutomation, vendorKey } from "./lib/finance/expenses";
+import { isDateKey, MAX_EXPENSE_CENTS, runAutomation, vendorKey } from "./lib/finance/expenses";
 import { localDateKey } from "./lib/finance/settings";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -118,8 +118,10 @@ export const done = internalMutation({
       const future = isDateKey(f.date.value) && f.date.value > localDateKey(now + DAY, company.timezone);
       if (!expense.spentOn && isDateKey(f.date.value) && !future) patch.spentOn = f.date.value;
       if (!f.date.clear || !isDateKey(f.date.value) || future) unclear.push("date");
-      if (expense.amountCents === undefined && f.totalCents.value !== null && f.totalCents.value > 0) patch.amountCents = f.totalCents.value;
-      if (!f.totalCents.clear || f.totalCents.value === null || f.totalCents.value <= 0) unclear.push("amount");
+      // An amount a person couldn't enter (over $100,000) is a misreading too: it waits for the Owner (platform review).
+      const amountFits = f.totalCents.value !== null && Number.isSafeInteger(f.totalCents.value) && f.totalCents.value > 0 && f.totalCents.value <= MAX_EXPENSE_CENTS;
+      if (expense.amountCents === undefined && amountFits) patch.amountCents = f.totalCents.value!;
+      if (!f.totalCents.clear || !amountFits) unclear.push("amount");
       if (expense.taxCents === undefined && f.taxCents.value !== null && f.taxCents.value >= 0 && (f.totalCents.value === null || f.taxCents.value <= f.totalCents.value)) patch.taxCents = f.taxCents.value;
       if (f.taxCents.value !== null && !f.taxCents.clear) unclear.push("tax");
       if (!expense.paidWithNote && f.paidWith.value) patch.paidWithNote = f.paidWith.value;

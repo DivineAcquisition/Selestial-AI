@@ -476,7 +476,10 @@ export const financeTables = {
     .index("by_intent", ["stripe.paymentIntentId"])
     .index("by_square_order", ["square.orderId"])
     .index("by_square_payment", ["square.paymentId"])
-    .index("by_status_updated", ["status", "updatedAt"]),
+    .index("by_status_updated", ["status", "updatedAt"])
+    // Each provider's sweep reads only its own attempts (platform review: 50 stuck Square checkouts at the head of
+    // the shared index kept the Stripe sweep from closing any abandoned card payment).
+    .index("by_source_status_updated", ["source", "status", "updatedAt"]),
 
   /** Money given back on one payment. A Stripe refund follows Stripe's answer; a manual one is recorded. */
   refunds: defineTable({
