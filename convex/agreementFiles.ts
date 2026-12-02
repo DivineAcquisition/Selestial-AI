@@ -23,6 +23,7 @@ import { docType, SUPPORTING_KINDS } from "./lib/agreements/catalog";
 import { contentHash } from "./lib/agreements/compose";
 import { classify, checkFile, MAX_TEXT, supportingAccess } from "./lib/agreements/upload";
 import { createAgreement, load, prefill } from "./lib/agreements/store";
+import { freshUpload } from "./lib/uploads";
 
 const linkInput = v.object({ table: v.union(v.literal("customers"), v.literal("properties"), v.literal("cleaners"), v.literal("jobs"), v.literal("applications")), id: v.string() });
 const supportingKeys = SUPPORTING_KINDS.map((k) => k.key) as string[];
@@ -42,10 +43,11 @@ export const register = companyMutation({
   args: { storageId: v.id("_storage"), name: v.string() },
   handler: async (ctx, args) => {
     if (!can(ctx.role, "draft")) throw userError("Your role cannot upload agreements.", "not_allowed");
-    const meta = await ctx.db.system.get(args.storageId);
-    if (!meta) throw userError("That upload was not found. Try again.");
     const taken = await ctx.db.query("agreementFiles").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).first();
     if (taken) throw userError("That file was already added.");
+    // Only a file just uploaded that no record keeps: never another company's document taken by its id.
+    const meta = await freshUpload(ctx, args.storageId);
+    if (!meta) throw userError("That upload was not found. Try again.");
     const name = args.name.trim().slice(0, 200) || "Uploaded file";
     const early = checkFile({ name, contentType: meta.contentType ?? "", size: meta.size, head: new Uint8Array() });
     // An obviously wrong type or size is refused here. A type whose contents cannot be checked yet is checked in `inspect`.

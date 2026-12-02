@@ -69,8 +69,13 @@ export function DetailView({ detail, now, timezone, onOpen, actions, quality }: 
                   </span>
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {money(row.payCents)} pay{row.status === "offered" ? ` · answer due ${whenLabel(row.respondBy, now, timezone)}` : ""}
-                  {row.endReason && row.status !== "offered" && row.status !== "accepted" ? ` · ${row.endReason}` : ""}
+                  {[
+                    row.payCents !== null ? `${money(row.payCents)} pay` : null,
+                    row.status === "offered" ? `answer due ${whenLabel(row.respondBy, now, timezone)}` : null,
+                    row.endReason && row.status !== "offered" && row.status !== "accepted" ? row.endReason : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </li>
             ))}

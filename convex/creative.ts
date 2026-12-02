@@ -14,6 +14,7 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
 import { text } from "./lib/text";
+import { freshUpload } from "./lib/uploads";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
@@ -109,7 +110,8 @@ export const register = companyMutation({
       .withIndex("by_storage", (q) => q.eq("storageId", args.storageId))
       .first();
     if (claimed) notFound();
-    const meta = await ctx.db.system.get(args.storageId);
+    // Only a file just uploaded that no record keeps: never another company's file taken by its id.
+    const meta = await freshUpload(ctx, args.storageId);
     if (!meta) notFound();
     const type = (meta.contentType ?? "").toLowerCase();
     const isVideo = args.kind === "video";

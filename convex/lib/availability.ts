@@ -42,13 +42,16 @@ export function overlaps(a: Span, b: Span): boolean {
 
 /**
  * True when the whole span sits inside one of the cleaner's weekly windows. A span that crosses midnight
- * on the company's clock is not covered by any window: windows are per day.
+ * on the company's clock is not covered by any window: windows are per day. A span that ends exactly at
+ * midnight ends on its own day, at minute 1440, as a window may (platform review P2-045).
  */
 export function withinWeeklyWindows(windows: WeeklyWindow[], span: Span, timezone: string): boolean {
   const start = localParts(span.startsAt, timezone);
   const end = localParts(span.endsAt, timezone);
-  if (start.day !== end.day) return false;
-  return windows.some((window) => window.weekday === start.weekday && window.startMinute <= start.minute && end.minute <= window.endMinute);
+  const atMidnight = end.minute === 0 && end.day !== start.day && localParts(span.endsAt - 1, timezone).day === start.day;
+  if (start.day !== end.day && !atMidnight) return false;
+  const endMinute = atMidnight ? 1440 : end.minute;
+  return windows.some((window) => window.weekday === start.weekday && window.startMinute <= start.minute && endMinute <= window.endMinute);
 }
 
 export type AvailabilityAnswer = { available: true } | { available: false; reason: "outside_hours" | "time_off" | "already_booked" };

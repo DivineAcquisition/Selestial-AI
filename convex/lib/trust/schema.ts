@@ -226,7 +226,9 @@ export const trustTables = {
     problem: v.optional(v.string()),
   })
     .index("by_company_created", ["companyId", "createdAt"])
-    .index("by_status_expires", ["status", "expiresAt"]),
+    .index("by_status_expires", ["status", "expiresAt"])
+    /** So an export's file is never taken as someone's new upload (lib/uploads.ts). */
+    .index("by_storage", ["storageId"]),
 
   /** What an erasure did, step by step, and what it kept and why. Holds ids, never the erased details. */
   deletionRecords: defineTable({

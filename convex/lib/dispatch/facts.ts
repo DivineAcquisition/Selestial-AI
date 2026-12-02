@@ -35,27 +35,57 @@ export async function jobFacts(ctx: Db, company: Doc<"companies">, job: Doc<"job
   };
 }
 
-/** The times this cleaner is already holding: every other job they have an offer on or have accepted. */
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * The times this cleaner is already holding around `around`: every other job they have an offer on or have
+ * accepted that starts from two days before it to a day after (a job is at most a day long, so this holds every
+ * overlap, the time kept between jobs and the same day's other visits). Read by the job's start, so a long
+ * history never hides a current visit (platform review P2-040: the oldest 500 were read, and a finished
+ * visit's assignment stays accepted). Rows from before the start was kept are read as they were.
+ */
 export async function heldSpans(
   ctx: Db,
   companyId: Id<"companies">,
   cleanerId: Id<"cleaners">,
   exceptJob: Id<"jobs">,
+  around: Span,
   statuses: readonly ("offered" | "accepted")[] = ["offered", "accepted"],
 ): Promise<Span[]> {
   const spans: Span[] = [];
   for (const status of statuses) {
-    const rows = await ctx.db
+    const near = await ctx.db
       .query("assignments")
-      .withIndex("by_company_cleaner_status", (q) => q.eq("companyId", companyId).eq("cleanerId", cleanerId).eq("status", status))
+      .withIndex("by_company_cleaner_status_start", (q) =>
+        q.eq("companyId", companyId).eq("cleanerId", cleanerId).eq("status", status).gte("jobStartsAt", around.startsAt - 2 * DAY).lte("jobStartsAt", around.endsAt + DAY),
+      )
       .take(500);
-    for (const row of rows) {
+    const unknown = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", companyId).eq("cleanerId", cleanerId).eq("status", status).eq("jobStartsAt", undefined))
+      .take(500);
+    for (const row of [...near, ...unknown]) {
       if (row.jobId === exceptJob) continue;
       const job = await ctx.db.get(row.jobId);
       if (job && (job.status === "scheduled" || job.status === "in_progress")) spans.push({ startsAt: job.startsAt, endsAt: job.endsAt });
     }
   }
   return spans;
+}
+
+/** Calendar's own events (training, inspections, meetings…) around a job, read once for every cleaner. */
+export async function calendarEventsAround(ctx: Db, job: Pick<Doc<"jobs">, "companyId" | "startsAt" | "endsAt">): Promise<Doc<"calendarEvents">[]> {
+  const out: Doc<"calendarEvents">[] = [];
+  // Unavailable time runs up to 31 days; other events at most a day.
+  for await (const row of ctx.db.query("calendarEvents").withIndex("by_company_start", (q) => q.eq("companyId", job.companyId).gte("startsAt", job.startsAt - 32 * DAY).lt("startsAt", job.endsAt))) {
+    if (row.status !== "cancelled" && row.endsAt > job.startsAt) out.push(row);
+  }
+  return out;
+}
+
+/** The Calendar events this cleaner is on during the job (platform review P2-041: Calendar held them, Dispatch did not). */
+export function cleanerEvents(events: Doc<"calendarEvents">[], cleanerId: Id<"cleaners">): { startsAt: number; endsAt: number; kind: Doc<"calendarEvents">["kind"] }[] {
+  return events.filter((row) => row.cleanerIds.includes(cleanerId) || row.leadCleanerId === cleanerId).map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt, kind: row.kind }));
 }
 
 export type JobHistory = {
@@ -144,7 +174,7 @@ export async function standingProblem(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"c
   return null;
 }
 
-async function exceptionsAround(ctx: Db, job: Doc<"jobs">, cleanerId: Id<"cleaners">, timezone: string): Promise<{ off: Span[]; extra: Span[] }> {
+export async function exceptionsAround(ctx: Db, job: Doc<"jobs">, cleanerId: Id<"cleaners">, timezone: string): Promise<{ off: Span[]; extra: Span[] }> {
   const day = localParts(job.startsAt, timezone).day;
   const rows = await ctx.db
     .query("availabilityExceptions")
@@ -153,7 +183,7 @@ async function exceptionsAround(ctx: Db, job: Doc<"jobs">, cleanerId: Id<"cleane
   return { off: rows.filter((row) => row.kind === "unavailable").map((row) => exceptionSpan(row, timezone)), extra: rows.filter((row) => row.kind === "available").map((row) => exceptionSpan(row, timezone)) };
 }
 
-export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"cleaners">, history: JobHistory, known?: { company: Doc<"companies">; facts: CompanyFacts }): Promise<CleanerFacts> {
+export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"cleaners">, history: JobHistory, known?: { company: Doc<"companies">; facts: CompanyFacts; events?: Doc<"calendarEvents">[] }): Promise<CleanerFacts> {
   const windows = await ctx.db
     .query("availabilityWindows")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", job.companyId).eq("cleanerId", cleaner._id))
@@ -170,7 +200,8 @@ export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
     serviceAreas: cleaner.serviceAreas,
     windows: windows.map((row) => ({ weekday: row.weekday, startMinute: row.startMinute, endMinute: row.endMinute })),
     timeOff: timeOff.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt })),
-    held: await heldSpans(ctx, job.companyId, cleaner._id, job._id),
+    held: await heldSpans(ctx, job.companyId, cleaner._id, job._id, { startsAt: job.startsAt, endsAt: job.endsAt }),
+    events: cleanerEvents(known?.events ?? (await calendarEventsAround(ctx, job)), cleaner._id),
     ...(await jobReadiness(ctx, job, cleaner, known)),
     ...(await (async () => {
       const timezone = known?.company.timezone ?? (await ctx.db.get(job.companyId))?.timezone ?? "UTC";
@@ -192,7 +223,7 @@ export async function readyCleanerFacts(ctx: Db, job: Doc<"jobs">, history: JobH
     .take(200);
   // The company's requirement records are read once for every cleaner, not once each.
   const company = (await ctx.db.get(job.companyId))!;
-  const known = { company, facts: await companyFacts(ctx, company) };
+  const known = { company, facts: await companyFacts(ctx, company), events: await calendarEventsAround(ctx, job) };
   const facts: CleanerFacts[] = [];
   for (const cleaner of cleaners) facts.push(await cleanerFacts(ctx, job, cleaner, history, known));
   return { cleaners, facts };

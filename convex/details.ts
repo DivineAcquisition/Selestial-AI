@@ -62,7 +62,8 @@ export type Detail = {
       status: Doc<"assignments">["status"];
       role: Doc<"assignments">["role"] | null;
       respondBy: number;
-      payCents: number;
+      /** Null for anyone but the Owner. */
+      payCents: number | null;
       endReason: string | null;
       endCause: Doc<"assignments">["endCause"] | null;
       checkedInAt: number | null;
@@ -121,7 +122,7 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
       status: row.status,
       role: row.role ?? null,
       respondBy: row.respondBy,
-      payCents: row.payCents,
+      payCents: ctx.role === "owner" ? row.payCents : null,
       endReason: row.endReason ?? null,
       endCause: row.endCause ?? null,
       checkedInAt: row.checkIn?.at ?? null,

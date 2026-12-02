@@ -42,7 +42,8 @@ export function salesIntent(customer: Pick<Doc<"customers">, "_id">, actor: Acto
 
 export type PlannedSalesMessage = {
   company: Doc<"companies">;
-  customer: Doc<"customers">;
+  /** Null only for a message to a named address with no customer record (a signer on a business document). */
+  customer: Doc<"customers"> | null;
   /** The conversation it belongs to, when there is one. */
   opportunity?: Opp | null;
   /** The agent's prepared action it carries out. */
@@ -73,13 +74,13 @@ export async function queueSalesMessage(ctx: MutationCtx, planned: PlannedSalesM
   if (existing) return existing;
   const { company, customer, channel } = planned;
   const email = channel === "email";
-  const to = planned.to?.trim() ? planned.to.trim().toLowerCase() : addressFor(customer, channel);
+  const to = planned.to?.trim() ? planned.to.trim().toLowerCase() : customer ? addressFor(customer, channel) : null;
   const provider = email ? ((await ownMailbox(ctx, company._id)) ? { name: "gmail" } : emailProvider()) : await textingProvider(ctx, company._id, to);
   let problem: string | null = null;
   if (!to) problem = email ? "There is no valid email address to send to." : "There is no valid phone number to send to.";
   else if (!provider) problem = email ? "Email isn't connected for Selestial yet." : "Texting isn't connected for Selestial yet.";
   const now = Date.now();
-  const intent = salesIntent(customer, planned.actor, planned.purpose);
+  const intent: SendIntent = customer ? salesIntent(customer, planned.actor, planned.purpose) : { category: "operational", origin: "manual" };
   const opportunity = planned.opportunity ?? null;
   let code: PolicyCode | null = null;
   let retryAt: number | undefined;
@@ -100,7 +101,7 @@ export async function queueSalesMessage(ctx: MutationCtx, planned: PlannedSalesM
     subject: email ? planned.subject : undefined,
     // Replies come back to the conversation when the receiving domain is set up; otherwise to the company's own address.
     ...(email && opportunity ? { replyTo: (await replyAddressFor(ctx, opportunity)) ?? (await readProfile(ctx, company._id)).identity.supportEmail ?? undefined } : {}),
-    customerId: customer._id,
+    customerId: customer?._id,
     // Spending: carrying out one of the agent's prepared actions is Sales' work, even when a person edited it first.
     ...(planned.actionId || intent.agent ? { agent: "sales" } : {}),
     salesLinks: planned.links,
@@ -116,7 +117,7 @@ export async function queueSalesMessage(ctx: MutationCtx, planned: PlannedSalesM
     queuedAt: now,
   });
   if (status !== "not_sent" && to) await ctx.db.insert("sendIntents", { companyId: company._id, messageId, channel, address: to, at: now, ...intent });
-  if (opportunity) {
+  if (opportunity && customer) {
     await ctx.db.insert("salesMessages", {
       companyId: company._id,
       opportunityId: opportunity._id,

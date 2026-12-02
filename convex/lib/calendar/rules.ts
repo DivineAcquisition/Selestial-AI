@@ -38,13 +38,12 @@ export async function checkEvent(ctx: Ctx, span: { startsAt: number; endsAt: num
   const { members, cleaners } = peopleOf(people);
   const name = async (id: Id<"members"> | Id<"cleaners">) => ((await ctx.db.get(id)) as { name?: string } | null)?.name ?? "Someone";
 
-  // Other Calendar events in the window, read once.
-  const events = (
-    await ctx.db
-      .query("calendarEvents")
-      .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", span.startsAt - 15 * DAY).lt("startsAt", span.endsAt))
-      .take(500)
-  ).filter((row) => row._id !== options.ignore && row.status !== "cancelled" && overlap(row, span));
+  // Other Calendar events in the window, read once. Unavailable time runs up to 31 days, so the look back covers it
+  // (platform review P2-044: 15 days, so day 25 of a month's leave showed no conflict), and every event in it is read.
+  const events: Doc<"calendarEvents">[] = [];
+  for await (const row of ctx.db.query("calendarEvents").withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", span.startsAt - 32 * DAY).lt("startsAt", span.endsAt))) {
+    if (row._id !== options.ignore && row.status !== "cancelled" && overlap(row, span)) events.push(row);
+  }
 
   // ── Cleaners: hard ──
   if (cleaners.length > 0) {

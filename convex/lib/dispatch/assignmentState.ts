@@ -12,7 +12,7 @@ import { queueMessage } from "../messaging/outbox";
 import { assertChange, ASSIGNMENT_CHANGES, type AssignmentStatus, type EndCause } from "../statuses";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
 import { requiredCrew, staffing } from "./crew";
-import { heldSpans, jobAssignments, standingProblem } from "./facts";
+import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAssignments, standingProblem } from "./facts";
 import { issueLink, revokeAssignmentLinks } from "./links";
 import { dispatchPolicy } from "./policy";
 import { confirmedSms, endedSms, withdrawnSms } from "./sms";
@@ -118,7 +118,7 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
   const standing = await standingProblem(ctx, job, cleaner);
   if (standing) return { status: "refused", code: "not_ready", message: `This cleaner ${standing}, so the offer cannot be accepted.` };
   const span = { startsAt: job.startsAt, endsAt: job.endsAt };
-  const committed = await heldSpans(ctx, job.companyId, cleaner._id, job._id, ["accepted"]);
+  const committed = await heldSpans(ctx, job.companyId, cleaner._id, job._id, span, ["accepted"]);
   if (committed.some((other) => overlaps(other, span))) {
     return { status: "refused", code: "conflict", message: "This cleaner has already accepted another job at that time." };
   }
@@ -127,6 +127,14 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
     .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", job.companyId).eq("cleanerId", cleaner._id).gt("endsAt", job.startsAt))
     .take(200);
   if (timeOff.some((off) => overlaps(off, span))) return { status: "refused", code: "conflict", message: "This cleaner has time off then." };
+  // A date they said since that they cannot work, and Calendar's own events, are read again too (platform review
+  // P2-041, P2-042: an offer accepted after either went through).
+  if ((await exceptionsAround(ctx, job, cleaner._id, company.timezone)).off.some((off) => overlaps(off, span))) {
+    return { status: "refused", code: "conflict", message: "This cleaner said they cannot work that day." };
+  }
+  if (cleanerEvents(await calendarEventsAround(ctx, job), cleaner._id).some((row) => overlaps(row, span))) {
+    return { status: "refused", code: "conflict", message: "This cleaner is booked into something else on the Calendar then." };
+  }
 
   // A lead who was offered support, or the other way round, keeps what they were offered unless a lead is already on the job.
   const hasLead = all.some((row) => row.status === "accepted" && row.role === "lead");
@@ -135,16 +143,7 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
   await endAssignment(ctx, assignment, "accepted", actor, { data });
 
   // The last place is taken, so every other open offer for the job is withdrawn and its link closed.
-  if (before.open === 1) {
-    for (const other of all) {
-      if (other._id === assignment._id || other.status !== "offered") continue;
-      await endAssignment(ctx, other, "cancelled", actor, { endReason: "Another cleaner accepted the job.", endCause: "job_covered", data: { cause: "job_covered" } });
-      const otherCleaner = await ctx.db.get(other.cleanerId);
-      if (otherCleaner?.phone) {
-        await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner: otherCleaner, jobId: job._id, assignmentId: other._id, body: withdrawnSms({ company, job }), dedupeKey: `withdrawn:${other._id}`, actor });
-      }
-    }
-  }
+  if (before.open === 1) await withdrawOpenOffers(ctx, company, job, all.filter((row) => row._id !== assignment._id), actor, "Another cleaner accepted the job.");
   if (assignment.coverageRequestId) {
     const request = (await jobCoverageRequests(ctx, job)).find((row) => row._id === assignment.coverageRequestId);
     if (request) await settleCoverage(ctx, request, "filled", actor, { filledByAssignmentId: assignment._id });
@@ -166,4 +165,23 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
   });
   await coverJob(ctx, assignment.jobId);
   return { status: "accepted", jobLinkId: jobLink?._id ?? null };
+}
+
+/**
+ * Withdraws every open offer among `rows` for a job with no place left, closes its link and tells the cleaner.
+ * Used when the last place is taken, and when a person lowers the number of cleaners a visit needs (platform
+ * review P2-043: those offers were left open, holding the cleaner's time for a place that no longer existed).
+ */
+export async function withdrawOpenOffers(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, rows: Doc<"assignments">[], actor: Actor, endReason: string): Promise<number> {
+  let withdrawn = 0;
+  for (const other of rows) {
+    if (other.status !== "offered") continue;
+    await endAssignment(ctx, other, "cancelled", actor, { endReason, endCause: "job_covered", data: { cause: "job_covered" } });
+    withdrawn += 1;
+    const otherCleaner = await ctx.db.get(other.cleanerId);
+    if (otherCleaner?.phone) {
+      await queueMessage(ctx, { companyId: job.companyId, purpose: "offer_withdrawn", cleaner: otherCleaner, jobId: job._id, assignmentId: other._id, body: withdrawnSms({ company, job }), dedupeKey: `withdrawn:${other._id}`, actor });
+    }
+  }
+  return withdrawn;
 }

@@ -503,6 +503,7 @@ export async function createAmendment(ctx: Ctx, agreement: Doc<"agreements">, in
     origin: "amendment",
     provenance: "unsigned",
     supersedes: agreement._id,
+    amendmentKind: input.kind,
     searchText: "",
     createdBy: ctx.member._id,
     createdAt: Date.now(),

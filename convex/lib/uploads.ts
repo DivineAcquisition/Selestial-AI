@@ -7,7 +7,7 @@
  * files on any application and files on any Quality request are left exactly as they are.
  */
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 /** Longer than any upload-then-attach takes, shorter than a record anyone relies on. */
 const FRESH_MS = 2 * 60 * 60 * 1000;
@@ -33,4 +33,42 @@ export async function discardUpload(ctx: MutationCtx, storageId: Id<"_storage">)
   if (kept) return false;
   await ctx.storage.delete(storageId);
   return true;
+}
+
+/**
+ * Whether any record keeps this stored file: a photo, an attachment, an image, an agreement or its signed copy,
+ * a receipt, a Chat or migration upload, texting evidence, a data export or a tax form.
+ */
+export async function keptByARecord(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<boolean> {
+  const checks = [
+    () => ctx.db.query("evidence").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("applicantAttachments").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("qualityFiles").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("bookingImages").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("mediaAssets").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("agreementFiles").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("expenseReceipts").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("chatUploads").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("migrationFiles").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("textingEvidence").withIndex("by_storage", (q) => q.eq("file.storageId", storageId)).first(),
+    () => ctx.db.query("agreementSignatureRequests").withIndex("by_signed_file", (q) => q.eq("signedFileId", storageId)).first(),
+    () => ctx.db.query("dataExports").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("taxDocuments").withIndex("by_document", (q) => q.eq("documentId", storageId)).first(),
+  ];
+  for (const check of checks) if (await check()) return true;
+  return false;
+}
+
+/**
+ * A file a member says they just uploaded. A stored file has no owner of its own, so its id is taken only when it
+ * was uploaded recently and no record keeps it (platform review P3-022, P4-034: another company's signed contract
+ * or image was registered by its id, read, and left to be deleted with the unfiled uploads). Null otherwise.
+ */
+export type StoredFile = { _id: Id<"_storage">; _creationTime: number; contentType?: string; size: number; sha256: string };
+
+export async function freshUpload(ctx: MutationCtx, storageId: Id<"_storage">): Promise<StoredFile | null> {
+  const file = await ctx.db.system.get(storageId);
+  if (!file || Date.now() - file._creationTime > FRESH_MS) return null;
+  if (await keptByARecord(ctx, storageId)) return null;
+  return file;
 }
