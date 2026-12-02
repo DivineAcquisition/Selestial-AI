@@ -89,7 +89,14 @@ async function visitTerms(ctx: MutationCtx, plan: Doc<"servicePlans">, service: 
     .withIndex("by_company_property_service", (q) => q.eq("companyId", plan.companyId).eq("propertyId", plan.propertyId).eq("serviceId", plan.serviceId))
     .take(50);
   // A price the plan was priced with: approved before the plan, still in force then, and ending on or after its first day.
-  const endedBefore = prices.some((row) => row.until?.kind === "end" && row.until.date < day && row.until.date >= plan.startsOn && row.approvedAt <= plan.createdAt && (row.endedAt === undefined || row.endedAt > plan.createdAt));
+  const timezone = (await ctx.db.get(plan.companyId))?.timezone ?? "UTC";
+  const endedBefore = prices.some(
+    (row) =>
+      (row.until?.kind === "end" && row.until.date < day && row.until.date >= plan.startsOn && row.approvedAt <= plan.createdAt && (row.endedAt === undefined || row.endedAt > plan.createdAt)) ||
+      // Ended early by the Owner ("its next visits pay the service's price"): days after that pay as any visit would
+      // (platform review P3-036: only a price's own end date was noticed).
+      (row.endedAt !== undefined && row.approvedAt <= plan.createdAt && row.endedAt >= plan.createdAt && dayOf(row.endedAt, timezone) < day),
+  );
   if (!endedBefore) return agreed;
   const live = await publishedSpec(ctx, service);
   if (!live) return agreed;
@@ -121,7 +128,25 @@ export async function bookAhead(ctx: MutationCtx, plan: Doc<"servicePlans">, act
   if (plan.kind !== "recurring" || plan.state !== "active" || !plan.cadence || plan.migration?.held) return { booked: 0, problems: [] };
   const company = (await ctx.db.get(plan.companyId))!;
   const service = await ctx.db.get(plan.serviceId);
-  if (!service || service.status !== "active") return { booked: 0, problems: ["The plan's service is not live, so no visits were booked."] };
+  if (!service || service.status !== "active") {
+    // The client's recurring service stops being booked: a person is told, once, rather than the plan going quiet
+    // when the visits already booked run out (platform review P3-035).
+    const key = `plan.service:${plan._id}`;
+    if (!(await liveTaskByKey(ctx, plan.companyId, key))) {
+      await openTask(ctx, {
+        companyId: plan.companyId,
+        agent: "dispatch",
+        title: "A recurring plan's service is no longer offered",
+        nextAction: "This client's recurring plan books no more visits because its service was archived. Restore the service, move the plan to another service, or end the plan and tell the client.",
+        dueAt: Date.now() + 24 * 60 * 60 * 1000,
+        completionCondition: "The plan's service is live again, the plan uses another service, or the plan is ended.",
+        about: { table: "customers", id: plan.customerId },
+        key,
+        actor: { kind: "system" },
+      });
+    }
+    return { booked: 0, problems: ["The plan's service is not live, so no visits were booked."] };
+  }
   const today = dayOf(Date.now(), company.timezone);
   const through = addDays(today, HORIZON_DAYS);
   const after = plan.bookedThrough ? addDays(plan.bookedThrough, 1) : plan.startsOn;

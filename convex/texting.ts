@@ -246,6 +246,8 @@ export const chargeNumbers = internalMutation({
  * messaging balance under the owner's authorization, at most $500, posted once per key.
  */
 export const chargeRegistrationFee = staffMutation({
+  // Money moves only with billing adjustments, as every other charge staff make (platform review P4-056).
+  capability: "billing.adjust",
   args: { requestId: v.id("textingRequests"), cents: v.number(), description: v.string(), key: v.string() },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.requestId);

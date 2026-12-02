@@ -16,7 +16,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
-import { serviceKey } from "./lib/dispatch/templates";
+import { serviceTemplateKey } from "./lib/dispatch/templates";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
@@ -632,6 +632,19 @@ export const requestArchive = managerMutation({
     for (const change of await openChanges(ctx, ctx.companyId, service._id)) if (change.kind === "archive" || change.kind === "restore") await closeChange(ctx, change, "superseded", "A newer request replaced it.");
     const now = Date.now();
     const kind = restore ? "restore" : "archive";
+    // What archiving stops, named in the review (platform review P3-034: it warned about nothing, and plans and live
+    // booking forms on the service stopped quietly).
+    const uses: string[] = [];
+    if (!restore) {
+      let plans = 0;
+      for (const state of ["active", "paused"] as const) {
+        const rows = await ctx.db.query("servicePlans").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", state)).take(500);
+        plans += rows.filter((plan) => plan.serviceId === service._id).length;
+      }
+      if (plans) uses.push(`${plans} recurring plan${plans === 1 ? " uses" : "s use"} this service. ${plans === 1 ? "It books" : "They book"} no more visits once it is archived; a person is asked to decide each one.`);
+      const live = (await bookingForms(ctx, ctx.companyId, service.key)).filter((form) => form.live);
+      if (live.length) uses.push(`Live booking form${live.length === 1 ? "" : "s"} offering it: ${live.map((form) => form.name).join(", ")}. ${live.length === 1 ? "It stops" : "They stop"} offering it.`);
+    }
     const changeId = await ctx.db.insert("serviceChanges", {
       companyId: ctx.companyId,
       serviceId: service._id,
@@ -644,7 +657,7 @@ export const requestArchive = managerMutation({
       reason,
       evidence: [],
       agentNotes: [],
-      impact: restore ? ["New quotes and visits can choose this service again, at its last live version."] : ["New quotes and visits can no longer choose this service.", "Visits already booked keep it, with the scope and price they were booked with.", "Nothing is deleted. It can be restored."],
+      impact: restore ? ["New quotes and visits can choose this service again, at its last live version."] : ["New quotes and visits can no longer choose this service.", ...uses, "Visits already booked keep it, with the scope and price they were booked with.", "Nothing is deleted. It can be restored."],
       customerNotice: { required: false, note: "" },
       contractReview: { required: false, note: "" },
       submittedBy: byMember(ctx),
@@ -735,26 +748,31 @@ async function applyChange(ctx: MutationCtx, change: Doc<"serviceChanges">, acto
   }
   if (change.kind === "publish") {
     const version = (await ctx.db.get(change.versionId!))!;
-    await ctx.db.patch(service._id, { publishedVersion: version.version, publishedVersionId: version._id, publishedAt: now, status: "active", name: version.spec.name, category: version.spec.category, updatedAt: now });
+    // A new version of an archived service stays archived: only a restore review brings it back (platform review P3-037).
+    await ctx.db.patch(service._id, { publishedVersion: version.version, publishedVersionId: version._id, publishedAt: now, status: service.status === "archived" ? "archived" : "active", name: version.spec.name, category: version.spec.category, updatedAt: now });
     const draft = await draftOf(ctx, change.companyId, service._id);
     if (draft && draft.revision === change.draftRevision) await ctx.db.delete(draft._id);
-    await syncChecklist(ctx, change.companyId, version.spec, memberForChecklist);
+    await syncChecklist(ctx, change.companyId, version.spec, memberForChecklist, service.key);
   } else {
     await ctx.db.patch(service._id, { status: change.kind === "archive" ? "archived" : "active", updatedAt: now });
   }
   await ctx.db.patch(change._id, { state: "published", publishedAt: now, publishedBy: actor, updatedAt: now, scheduledFunctionId: undefined });
   for (const other of await openChanges(ctx, change.companyId, service._id)) {
-    // Only the same kind is replaced, so a catalog change never replaces a property's own price.
-    if (other._id !== change._id && other.kind === change.kind) await closeChange(ctx, other, "superseded", "Another change to this service went live first.");
+    // Only the same kind is replaced, so a catalog change never replaces a property's own price. Archiving also closes
+    // updates waiting in review or scheduled: they were for a service that is no longer offered (P3-037).
+    if (other._id !== change._id && (other.kind === change.kind || (change.kind === "archive" && other.kind === "publish"))) {
+      await closeChange(ctx, other, "superseded", other.kind === change.kind ? "Another change to this service went live first." : "The service was archived.");
+    }
   }
   await recordEvent(ctx, { companyId: change.companyId, type: change.kind === "publish" ? "service.published" : `service.${change.kind}d`, actor, subject: { table: "serviceChanges", id: change._id }, data: { version: change.version ?? null, service: service.name } });
 }
 
 /** The team's checklist for the service follows its published scope. Visits already made keep theirs. */
-async function syncChecklist(ctx: MutationCtx, companyId: Id<"companies">, spec: Spec, memberId: Id<"members">) {
+async function syncChecklist(ctx: MutationCtx, companyId: Id<"companies">, spec: Spec, memberId: Id<"members">, ownKey: string) {
   if (spec.included.length === 0) return;
   const items = spec.included.map((item) => ({ label: item.label, ...(item.section ? { section: item.section } : {}), requiresPhoto: item.requiresPhoto }));
-  const key = serviceKey(spec.name);
+  // Filed under the service itself, never its name (P3-038).
+  const key = serviceTemplateKey(ownKey);
   const latest = await ctx.db
     .query("checklistTemplates")
     .withIndex("by_company_service_version", (q) => q.eq("companyId", companyId).eq("serviceKey", key))

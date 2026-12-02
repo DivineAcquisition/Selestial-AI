@@ -140,7 +140,7 @@ export const checklist = companyQuery({
     if (work.waiting.approvals) items.push({ words: `Decide ${work.waiting.approvals === 1 ? "1 approval" : `${work.waiting.approvals} approvals`}`, href: "/app/approvals" });
     for (const gap of work.blockers) items.push({ words: gap.next, href: gap.href });
     // Drafts setup made that still need the Owner: a service to publish, a booking page to publish, a brief to open.
-    for (const item of work.prepared) if (/^(Service draft|Booking page|Hiring brief):/.test(item.label) && !/^(Published|Open)/.test(item.detail)) items.push({ words: `Finish ${item.label.toLowerCase()}`, href: item.href });
+    for (const item of work.prepared) if (/^(Service draft|Booking page|Hiring brief):/.test(item.label) && !/^(Published|Open|Archived|Closed)/.test(item.detail)) items.push({ words: `Finish ${item.label.toLowerCase()}`, href: item.href });
     const unique = items.filter((item, index) => items.findIndex((other) => other.words === item.words) === index);
     return unique.length ? { items: unique.slice(0, 4), more: Math.max(0, unique.length - 4) } : null;
   },

@@ -309,6 +309,13 @@ export const build = ownerMutation({
       started = { kind: added.length ? "extended" : "already", activationId: previous._id };
     } else {
       started = await startActivation(ctx, { source: "setup", focus: outcome, secondary: setup.secondary, exclude, trimBlocked: true });
+      // A batch for another outcome is still running: the new outcome's own work is added to it, rather than the new
+      // outcome being recorded against work that never includes it (platform review P1-007: no hiring role was ever
+      // drafted after switching to Recruiter while the Sales batch ran).
+      if (started.kind === "already") {
+        const running = await ctx.db.get(started.activationId);
+        if (running && running.focus !== outcome) await extendActivation(ctx, running._id, [outcome, ...setup.secondary], exclude);
+      }
     }
     const activationId = started.kind === "empty" ? undefined : started.activationId;
 

@@ -309,6 +309,8 @@ export async function paymentEvent(ctx: MutationCtx, input: { invoiceId: string;
  * invoice, and this deployment cannot read Stripe's charges). Applied once per dispute event id.
  */
 export const recordDispute = staffMutation({
+  // It takes a company's funds back: billing adjustments only (platform review P4-056).
+  capability: "billing.adjust",
   args: { topUpId: v.id("messagingTopUps"), eventId: v.string(), kind: v.union(v.literal("dispute_opened"), v.literal("dispute_won"), v.literal("dispute_lost")), cents: v.number() },
   handler: async (ctx, args) => {
     const topUp = await ctx.db.get(args.topUpId);
