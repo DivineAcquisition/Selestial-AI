@@ -358,8 +358,9 @@ export function parseFrequency(raw: string): { schedule: Schedule; note?: string
   if (/\bbi ?weekly\b/.test(value)) return { schedule: "every_14_days", note: `"${raw.trim()}" was read as every two weeks, which is what it usually means. Change it if it means twice a week.` };
   if (/\b(every 4 weeks|every four weeks|4 weeks|28 days|every 28 days|four weekly|4 weekly)\b/.test(value)) return { schedule: "every_28_days" };
   if (/\b(twice a month|twice monthly|semi ?monthly|2x month|2 times a month|bi ?monthly twice)\b/.test(value)) return { schedule: "twice_per_month" };
-  if (/\b(monthly|every month|once a month|once per month|1 month|each month)\b/.test(value)) return { schedule: "once_per_month" };
+  // Before "monthly", which would match inside "bi monthly" (platform review P4-038: "Bi-monthly" became once a month).
   if (/\bbi ?monthly\b/.test(value)) return { error: `"${raw.trim()}" can mean twice a month or every two months. Choose which.` };
+  if (/\b(monthly|every month|once a month|once per month|1 month|each month)\b/.test(value)) return { schedule: "once_per_month" };
   if (/twice a week|2x week|every 3 weeks|every three weeks|every 6 weeks|quarterly|every 2 months|daily|every day/.test(value)) return { error: `"${raw.trim()}" isn't a schedule Selestial plans yet (every week, two weeks, four weeks, twice a month or once a month). Import it as separate bookings, or choose the closest and review.` };
   return { error: `"${raw.trim().slice(0, 40)}" isn't a frequency Selestial can read.` };
 }

@@ -12,7 +12,7 @@ import { owned } from "./lib/access";
 import { ownerQuery } from "./lib/builders";
 import { requireFinance } from "./lib/finance/authority";
 import { amountRequested, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
-import { invoiceRows, REFUND_COUNTS } from "./lib/finance/ledger";
+import { invoiceRows, liveInvoiceForJob, REFUND_COUNTS } from "./lib/finance/ledger";
 import { localDateKey, settingsOf, settingsRow } from "./lib/finance/settings";
 
 const DAY = 86_400_000;
@@ -36,7 +36,9 @@ export const summary = ownerQuery({
     let collected = 0;
     let refunded = 0;
     const methods = new Set<string>();
-    for (const invoice of issued) {
+    // Money received is money received, even on an invoice voided since (platform review P3-023: a card payment that
+    // completed as the invoice was voided was left out).
+    for (const invoice of invoices.filter((i) => i.status !== "draft")) {
       const rows = await invoiceRows(ctx, invoice);
       for (const p of rows.payments) {
         if (p.status !== "succeeded") continue;
@@ -70,11 +72,9 @@ export const summary = ownerQuery({
     for (const job of jobs) {
       // A correction visit is never billed: it is left out of what is owed and what is estimated.
       if (job.status === "cancelled" || job.skipped || job.recovery) continue;
-      const invoice = await ctx.db
-        .query("invoices")
-        .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
-        .first();
-      if (invoice && invoice.status !== "void") continue;
+      // Billed is what Finance says is billed: a live invoice of its own or a monthly invoice that lists it, never the
+      // oldest one found, which can be void (platform review P3-026).
+      if (await liveInvoiceForJob(ctx, job)) continue;
       if (job.status === "completed") {
         notInvoicedCount += 1;
         notInvoiced += job.priceCents ?? 0;

@@ -312,7 +312,7 @@ export async function draftMonthlyInvoice(ctx: MutationCtx, plan: Doc<"recurring
     .withIndex("by_plan_date", (q) => q.eq("planId", plan._id).gte("date", `${from}-01`).lte("date", `${lastMonth}-31`))
     .take(200);
   const settings = settingsOf(await settingsRow(ctx, plan.companyId));
-  const months = new Map<string, { lines: InvoiceLine[]; jobIds: Id<"jobs">[] }>();
+  const months = new Map<string, { lines: InvoiceLine[]; jobIds: Id<"jobs">[]; covered: { lineId: string; jobId: Id<"jobs"> }[] }>();
   for (const visit of visits) {
     if (!visit.jobId) continue;
     const job = await ctx.db.get(visit.jobId);
@@ -330,15 +330,16 @@ export async function draftMonthlyInvoice(ctx: MutationCtx, plan: Doc<"recurring
     const month = visit.date.slice(0, 7);
     if (plan.billedThrough && plan.billedThrough >= month && (await legacyMonthlyLine(ctx, plan, job, lineId))) continue;
     const price = job.priceCents ?? 0;
-    const entry = months.get(month) ?? { lines: [], jobIds: [] };
+    const entry = months.get(month) ?? { lines: [], jobIds: [], covered: [] };
     entry.lines.push({ id: lineId, kind: "service" as const, description: `${job.serviceSnapshot?.name ?? job.serviceType} · ${visit.date}`, quantity: 1, unitCents: price, amountCents: price, taxable: job.serviceSnapshot?.serviceId ? settings.taxableServiceIds.includes(job.serviceSnapshot.serviceId) : false, serviceId: job.serviceSnapshot?.serviceId });
     entry.jobIds.push(job._id);
+    entry.covered.push({ lineId, jobId: job._id });
     months.set(month, entry);
   }
   if (!plan.billedThrough || plan.billedThrough < lastMonth) await ctx.db.patch(plan._id, { billedThrough: lastMonth, updatedAt: Date.now() });
   let latest: Id<"invoices"> | null = null;
   for (const month of [...months.keys()].sort()) {
-    const { lines, jobIds } = months.get(month)!;
+    const { lines, jobIds, covered } = months.get(month)!;
     const now = Date.now();
     const drafts = await ctx.db
       .query("invoices")
@@ -348,14 +349,14 @@ export async function draftMonthlyInvoice(ctx: MutationCtx, plan: Doc<"recurring
     const open = drafts.find((invoice) => invoice.status === "draft" && invoice.monthly?.planId === plan._id && invoice.monthly.month === month);
     if (open) {
       // The month's draft is still a draft: the late visits join it. The revision moves so an open editor can't save over them.
-      await ctx.db.patch(open._id, { lines: [...open.lines, ...lines], coveredJobIds: [...(open.coveredJobIds ?? []), ...jobIds], revision: open.revision + 1, updatedAt: now });
+      await ctx.db.patch(open._id, { lines: [...open.lines, ...lines], coveredJobIds: [...(open.coveredJobIds ?? []), ...jobIds], coveredLines: [...(open.coveredLines ?? []), ...covered], revision: open.revision + 1, updatedAt: now });
       await recompute(ctx, open._id);
       await recordEvent(ctx, { companyId: plan.companyId, type: "invoice.visits_added", actor: { kind: "system" }, subject: { table: "invoices", id: open._id }, data: { planId: plan._id, month, visits: jobIds.length } });
       latest = open._id;
       continue;
     }
     const base = linesTotal(lines, settings.taxRateBps ?? 0);
-    const invoiceId = await ctx.db.insert("invoices", { companyId: plan.companyId, customerId: plan.customerId, propertyId: plan.propertyId, status: "draft", lines, taxRateBps: settings.taxRateBps ?? 0, taxLabel: settings.taxLabel, totals: { ...emptyTotals(), ...base, balanceCents: base.totalCents }, memo: `Visits in ${month} under the recurring plan.`, revision: 0, coveredJobIds: jobIds, monthly: { planId: plan._id, month }, createdBy: plan.createdBy, createdAt: now, updatedAt: now });
+    const invoiceId = await ctx.db.insert("invoices", { companyId: plan.companyId, customerId: plan.customerId, propertyId: plan.propertyId, status: "draft", lines, taxRateBps: settings.taxRateBps ?? 0, taxLabel: settings.taxLabel, totals: { ...emptyTotals(), ...base, balanceCents: base.totalCents }, memo: `Visits in ${month} under the recurring plan.`, revision: 0, coveredJobIds: jobIds, coveredLines: covered, monthly: { planId: plan._id, month }, createdBy: plan.createdBy, createdAt: now, updatedAt: now });
     await recompute(ctx, invoiceId);
     await recordEvent(ctx, { companyId: plan.companyId, type: "invoice.created", actor: { kind: "system" }, subject: { table: "invoices", id: invoiceId }, data: { planId: plan._id, month } });
     latest = invoiceId;

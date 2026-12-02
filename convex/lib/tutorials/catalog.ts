@@ -1,6 +1,7 @@
 /**
- * Migration tutorials: the one list of every tutorial Selestial can offer an owner moving their records in,
- * and where each one is offered. Pure data, shared by the server (publication, analytics) and the screens.
+ * Tutorials: the one list of every tutorial Selestial can offer an owner, and where each one is offered. Two
+ * families share it: migration tutorials (moving records in from another system, below) and the setup
+ * guides (Selestial's own screens, in setup.ts, platform "selestial"). Pure data, shared by the server (publication, analytics) and the screens.
  *
  * What lives here is what a tutorial says and where its sources are. What staff change without a release
  * lives in Convex (tutorialSettings): the publication state and the media version. A screen asks for a
@@ -12,7 +13,9 @@
  * platform's own article and a way to ask for help, never a guess.
  */
 
-export const PLATFORMS = ["jobber", "housecall_pro", "bookingkoala", "gohighlevel", "spreadsheet"] as const;
+import { SETUP_TUTORIALS } from "./setup";
+
+export const PLATFORMS = ["jobber", "housecall_pro", "bookingkoala", "gohighlevel", "spreadsheet", "selestial"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export const PLATFORM_WORDS: Record<Platform, string> = {
@@ -21,10 +24,11 @@ export const PLATFORM_WORDS: Record<Platform, string> = {
   bookingkoala: "BookingKoala",
   gohighlevel: "GoHighLevel",
   spreadsheet: "a spreadsheet",
+  selestial: "Selestial",
 };
 
 /** What an owner is trying to bring in, or check. One tutorial does one task. */
-export const TASKS = ["customers", "properties", "appointments", "recurring", "team", "history", "spreadsheet_prep", "import_errors", "review", "company_setup"] as const;
+export const TASKS = ["customers", "properties", "appointments", "recurring", "team", "history", "spreadsheet_prep", "import_errors", "review", "company_setup", "setup_clients", "setup_cleaners", "setup_communication", "setup_agents"] as const;
 export type Task = (typeof TASKS)[number];
 
 export const TASK_WORDS: Record<Task, string> = {
@@ -38,6 +42,10 @@ export const TASK_WORDS: Record<Task, string> = {
   import_errors: "Fixing import errors",
   review: "Reviewing imported records",
   company_setup: "Setting up your company",
+  setup_clients: "Clients and upcoming work",
+  setup_cleaners: "Cleaners",
+  setup_communication: "Email and phone",
+  setup_agents: "Agents",
 };
 
 /** Publication states. Only "published" is ever shown to an owner. */
@@ -66,6 +74,15 @@ export const PLACEMENTS = [
   "import.history",
   "migration.review",
   "help",
+  // Setup guides (setup.ts): beside the task they teach, and in the getting-started collections.
+  "clients.directory",
+  "migration.start",
+  "cleaners.directory",
+  "integrations.apps",
+  "settings.messaging",
+  "texting.setup",
+  "agents.controls",
+  "home.getting_started",
   "welcome",
   "services.home",
 ] as const;
@@ -87,6 +104,8 @@ export type Media = {
   poster: string;
   captions: string;
   durationSeconds: number;
+  /** The plain-text transcript beside the video, for download. The catalog's `transcript` is the same text. */
+  transcript?: string;
 };
 
 export type Tutorial = {
@@ -124,6 +143,10 @@ export type Tutorial = {
   mapping?: { from: string; to: string }[];
   /** Problems owners meet with this export, and how to recover. */
   errors?: { problem: string; fix: string }[];
+  /** Setup guides: their place in the getting-started series (1 is first). */
+  order?: number;
+  /** Setup guides: the shorter name used in the getting-started lists and the help card ("set up your services"). */
+  short?: string;
 };
 
 /**
@@ -181,10 +204,13 @@ const SETUP_COMPANY_MEDIA: Media = {
   durationSeconds: 78.4,
 };
 
-export const TUTORIALS: Tutorial[] = [
+const BASE_TUTORIALS: Tutorial[] = [
   // ── Selestial itself ───────────────────────────────────────────────────────────────────────────
   {
     id: "setup-company",
+    // Setup guide 1 of 6 (the others are in setup.ts).
+    order: 1,
+    short: "set up your company",
     platform: "spreadsheet",
     task: "company_setup",
     title: "Set up your company",
@@ -214,6 +240,8 @@ export const TUTORIALS: Tutorial[] = [
   },
   {
     id: "setup-services",
+    order: 2,
+    short: "set up your services",
     platform: "spreadsheet",
     task: "company_setup",
     title: "Build your services and pricing",
@@ -765,6 +793,11 @@ export const NO_EXPORT: Partial<Record<Platform, Partial<Record<Task, string>>>>
   housecall_pro: { team: "Housecall Pro's help center has no export for employees. Use the cleaner template instead." },
 };
 
+export const TUTORIALS: Tutorial[] = [...BASE_TUTORIALS, ...SETUP_TUTORIALS];
+
+/** The six setup guides in series order: Set up your company and Build your services and pricing (above), then setup.ts. */
+export const SETUP_SERIES: Tutorial[] = TUTORIALS.filter((tutorial) => tutorial.order !== undefined).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
 const BY_ID = new Map(TUTORIALS.map((tutorial) => [tutorial.id, tutorial]));
 
 export function tutorialById(id: string): Tutorial | undefined {
@@ -775,6 +808,8 @@ export function tutorialById(id: string): Tutorial | undefined {
 export function matches(tutorial: Tutorial, placement: Placement, platform: Platform | null): boolean {
   if (!tutorial.placements.includes(placement)) return false;
   if (placement === "help") return true;
+  // A setup guide teaches Selestial itself, whatever system the owner came from.
+  if (tutorial.platform === "selestial") return true;
   // Selestial's own tutorials (fixing errors, reviewing) fit any source; export tutorials only their own.
   if (tutorial.platform === "spreadsheet") return platform === null || platform === "spreadsheet" || tutorial.task === "import_errors" || tutorial.task === "review" || tutorial.task === "team";
   return tutorial.platform === platform;

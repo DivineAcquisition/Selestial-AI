@@ -551,6 +551,9 @@ async function archiveBlockers(ctx: QueryCtx & { companyId: Id<"companies"> }, c
     .filter((f) => f.or(f.eq(f.field("status"), "scheduled"), f.eq(f.field("status"), "in_progress")))
     .take(50);
   const plans = (await plansOf(ctx, customer.companyId, customer._id)).filter((p) => p.state !== "ended");
+  // A recurring plan sold through Sales counts too, as it does in the directory (platform review P4-041: a paused one
+  // let the client be archived, and resuming it booked visits for an archived client).
+  const salesPlans = (await ctx.db.query("recurringPlans").withIndex("by_company_customer", (q) => q.eq("companyId", customer.companyId).eq("customerId", customer._id)).take(50)).filter((p) => p.status !== "ended");
   const invoices = await ctx.db
     .query("invoices")
     .withIndex("by_company_customer", (q) => q.eq("companyId", customer.companyId).eq("customerId", customer._id))
@@ -558,7 +561,7 @@ async function archiveBlockers(ctx: QueryCtx & { companyId: Id<"companies"> }, c
   const openInvoices = invoices.filter((i) => i.status === "open").length;
   const blockers = [
     ...(upcoming.length ? [`${upcoming.length} upcoming visit${upcoming.length === 1 ? "" : "s"}. Cancel or finish ${upcoming.length === 1 ? "it" : "them"} first.`] : []),
-    ...(plans.length ? [`${plans.length} plan${plans.length === 1 ? "" : "s"} still running or paused. End ${plans.length === 1 ? "it" : "them"} first.`] : []),
+    ...(plans.length + salesPlans.length ? [`${plans.length + salesPlans.length} plan${plans.length + salesPlans.length === 1 ? "" : "s"} still running or paused. End ${plans.length + salesPlans.length === 1 ? "it" : "them"} first.`] : []),
   ];
   const notes = [
     ...(openInvoices ? [`${openInvoices} open invoice${openInvoices === 1 ? "" : "s"} stay${openInvoices === 1 ? "s" : ""} open in Finance.`] : []),
