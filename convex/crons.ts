@@ -63,6 +63,10 @@ crons.interval("creative studio follows up quiet generations", { minutes: 5 }, i
 // Billing: settlements that failed are retried, holds left behind by stopped work are released, and work that never reported back is closed.
 crons.interval("billing settles and recovers AI work", { minutes: 5 }, internal.billing.sweep, {});
 // Selestial's own conversion events to Meta: retries that are due, sends interrupted mid-flight, held events once delivery is on.
+crons.interval("acquisition: reconcile iClosed calls and contacts", { minutes: 15 }, internal.iclosedSync.reconcile, {});
+crons.interval("acquisition: booking-incomplete grace period", { minutes: 10 }, internal.prospects.bookingIncompleteSweep, {});
+crons.interval("acquisition: GoHighLevel sync retries", { minutes: 5 }, internal.prospects.syncSweep, {});
+crons.interval("acquisition: Selestial-sent prospect messages", { minutes: 5 }, internal.prospects.messageSweep, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 crons.interval("unpaid plans: reminder before cancel, cancel after 30 days locked", { hours: 1 }, internal.billingLock.sweep, {});
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $299 at month 12.

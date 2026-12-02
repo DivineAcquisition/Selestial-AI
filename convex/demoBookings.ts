@@ -22,6 +22,7 @@ import { GHL_SECRET_GRACE_MS, ghlSecretHint, ghlSecretHash, isGhlUid, newGhlSecr
 import { demoFocusValidator } from "./lib/demo/schema";
 import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intro";
 import { recordEvent } from "./lib/events";
+import { ghlAppointment } from "./prospects";
 import { allow } from "./lib/rateLimit";
 import { recruiterProgress, recruiterTerms } from "./recruiterOffer";
 
@@ -131,6 +132,8 @@ export const ghlReceived = internalMutation({
     const event = args.event as GhlEvent;
     const row = await rowFor(ctx, event.uid);
     if (row?.events.includes(event.key)) return "ok";
+    // Selestial's own prospect record and pipeline (convex/prospects.ts): the same verified delivery, applied once.
+    await ghlAppointment(ctx, event);
     if (event.status === "cancelled" && row?.appointmentId && event.appointmentId && row.appointmentId !== event.appointmentId) {
       await ctx.db.patch(row._id, { events: [...row.events, event.key].slice(-30), updatedAt: now });
       return "ok";

@@ -29,7 +29,8 @@ export const touchValidator = v.object({
   at: v.number(),
 });
 
-export const META_EVENT_NAMES = ["CompleteRegistration", "InitiateCheckout", "Purchase"] as const;
+/** Schedule: a call booked with Selestial, verified with the calendar provider (a prospect, not a company). Never a purchase. */
+export const META_EVENT_NAMES = ["CompleteRegistration", "InitiateCheckout", "Purchase", "Schedule"] as const;
 export type MetaEventName = (typeof META_EVENT_NAMES)[number];
 
 /**
@@ -95,7 +96,9 @@ export const acquisitionTables = {
     /** Fixed when the row is made: `<kind>_<opaque id>`. Shared with the browser copy, reused by every retry. */
     eventId: v.string(),
     eventName: literals(META_EVENT_NAMES),
-    companyId: v.id("companies"),
+    /** Set for every company event. Absent only for Schedule, which belongs to a prospect (convex/lib/prospects). */
+    companyId: v.optional(v.id("companies")),
+    prospectId: v.optional(v.id("prospects")),
     revenueEventId: v.optional(v.id("revenueEvents")),
     product: v.optional(PRODUCT_VALIDATOR),
     valueCents: v.optional(v.number()),

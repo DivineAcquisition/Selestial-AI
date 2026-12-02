@@ -704,6 +704,17 @@ import type * as textingSetup from "../textingSetup.js";
 import type * as trust from "../trust.js";
 import type * as tutorials from "../tutorials.js";
 import type * as workforce from "../workforce.js";
+import type * as prospectSync from "../prospectSync.js";
+import type * as iclosedSync from "../iclosedSync.js";
+import type * as prospects from "../prospects.js";
+import type * as lib_prospects_scoring from "../lib/prospects/scoring.js";
+import type * as lib_prospects_pipeline from "../lib/prospects/pipeline.js";
+import type * as lib_prospects_followUp from "../lib/prospects/followUp.js";
+import type * as lib_prospects_schema from "../lib/prospects/schema.js";
+import type * as lib_prospects_ghl from "../lib/prospects/ghl.js";
+import type * as lib_prospects_iclosed from "../lib/prospects/iclosed.js";
+import type * as lib_prospects_calendar from "../lib/prospects/calendar.js";
+import type * as lib_prospects_records from "../lib/prospects/records.js";
 
 import type {
   ApiFromModules,
@@ -1408,6 +1419,17 @@ declare const fullApi: ApiFromModules<{
   trust: typeof trust;
   tutorials: typeof tutorials;
   workforce: typeof workforce;
+  prospectSync: typeof prospectSync;
+  iclosedSync: typeof iclosedSync;
+  prospects: typeof prospects;
+  "lib/prospects/scoring": typeof lib_prospects_scoring;
+  "lib/prospects/pipeline": typeof lib_prospects_pipeline;
+  "lib/prospects/followUp": typeof lib_prospects_followUp;
+  "lib/prospects/schema": typeof lib_prospects_schema;
+  "lib/prospects/ghl": typeof lib_prospects_ghl;
+  "lib/prospects/iclosed": typeof lib_prospects_iclosed;
+  "lib/prospects/calendar": typeof lib_prospects_calendar;
+  "lib/prospects/records": typeof lib_prospects_records;
 }>;
 
 /**

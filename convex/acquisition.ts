@@ -32,6 +32,7 @@ import { notAllowed } from "./lib/errors";
 import { getPlatformCustomer, getPlatformInvoice, type RawPlatformInvoice } from "./lib/finance/stripe";
 import { metaConfig } from "./lib/meta/capi";
 import { queueMetaEvent } from "./metaConversions";
+import { onFirstPayment, onPlanEnded } from "./prospects";
 
 const MINUTE = 60_000;
 /** Autumn's record can trail Stripe's event by a little: the plan is asked for again this many times. */
@@ -206,6 +207,8 @@ export const recordPaid = internalMutation({
       createdAt: Date.now(),
     });
     if (classification.kind === "first_payment") {
+      // Selestial's own acquisition pipeline: the opportunity is won only from this verified payment.
+      await onFirstPayment(ctx, args.companyId, invoice.paidAt);
       // Sandbox billing only ever reaches Meta as a test event.
       if (state.env === "production" || metaConfig().testEventCode) {
         await queueMetaEvent(ctx, { eventName: "Purchase", eventId: `purchase_${id}`, companyId: args.companyId, occurredAt: invoice.paidAt, sourcePath: "/app/settings/billing", product: classification.product, valueCents, currency: invoice.currency, revenueEventId: id });
@@ -270,6 +273,7 @@ export async function recordPlanEnded(ctx: MutationCtx, companyId: Id<"companies
     .withIndex("by_env_ref_kind", (q) => q.eq("env", env).eq("ref", ref).eq("kind", "cancellation"))
     .first();
   if (seen) return;
+  await onPlanEnded(ctx, companyId);
   await ctx.db.insert("revenueEvents", { companyId, env, kind: "cancellation", product: productOfPlan(plan) === "unknown" ? (plan === "recruiter" ? "recruiter" : "platform") : productOfPlan(plan), ref, amountCents: 0, valueCents: 0, taxCents: 0, currency: "usd", occurredAt: at, reason: "plan ended (Autumn)", createdAt: Date.now() });
 }
 

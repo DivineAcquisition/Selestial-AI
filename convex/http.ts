@@ -8,6 +8,8 @@
  * POST /webhooks/autumn         plan, purchase and balance changes from Autumn. Needs AUTUMN_WEBHOOK_SECRET.
  * POST /webhooks/cal            Selestial's own demo bookings from Cal.com. Needs CAL_WEBHOOK_SECRET.
  * POST /webhooks/ghl            Selestial's own demo bookings from its GoHighLevel calendar. Secret made in Staff › Setup funnel.
+ * POST /webhooks/iclosed?token=  iClosed's (unsigned) webhooks for Selestial's own prospects: a hint only, read back
+ *                               from iClosed's API before anything happens. Needs ICLOSED_WEBHOOK_TOKEN and ICLOSED_API_KEY.
  * GET  /oauth/google/callback   where Google sends an Owner back after they allowed access: the company's
  *                               Google connection (convex/google.ts) or a Gmail hiring inbox, told apart by the state.
  * GET  /oauth/highlevel/callback  where HighLevel sends an Owner back after installing Selestial's app (Quality reads it).
@@ -30,6 +32,7 @@ import { internal } from "./_generated/api";
 import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
+import { iclosedWebhookTokenOk, parseIclosedHint } from "./lib/prospects/iclosed";
 import { oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
@@ -198,6 +201,28 @@ http.route({
       if (!secretHash) return 401;
       const result = await ctx.runMutation(internal.demoBookings.ghlReceived, { secretHash, event: parseGhlEvent(body) });
       return result === "ok" ? 200 : 401;
+    },
+  }),
+});
+
+/**
+ * iClosed, the launch-period calendar for Selestial's own prospects (docs/sales/acquisition.md). iClosed doesn't sign
+ * its webhooks, so a delivery must carry our own random token in the address (ICLOSED_WEBHOOK_TOKEN, compared in
+ * constant time) and is still only a hint: the person's calls are read back from iClosed's API with the server-side
+ * key (convex/iclosedSync.ts) before any record changes. A repeat delivery is recognised and changes nothing.
+ * Answers within iClosed's 5 seconds: the read happens in the background.
+ */
+http.route({
+  path: "/webhooks/iclosed",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async (request) => iclosedWebhookTokenOk(new URL(request.url).searchParams.get("token")),
+    handler: async (ctx, body) => {
+      const hint = parseIclosedHint(body);
+      if (!hint) return 200;
+      const seen = await ctx.runMutation(internal.prospects.inboxSeen, { key: hint.key, provider: "iclosed", kind: hint.kind });
+      if (seen === "new") await ctx.scheduler.runAfter(0, internal.iclosedSync.hint, { key: hint.key, email: hint.email, contactId: hint.contactId, inviteeUuid: hint.inviteeUuid, attempt: 0 });
+      return 200;
     },
   }),
 });
