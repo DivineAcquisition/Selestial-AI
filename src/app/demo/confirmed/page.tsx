@@ -7,6 +7,7 @@ import { hostMap, hrefFor } from "@/lib/hosts";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 
 import { ghlUid } from "../../../../convex/lib/demo/ghl";
+import { isIclosedRedirect } from "../../../../convex/lib/prospects/iclosed";
 
 import { confirmBooking } from "./actions";
 
@@ -22,6 +23,9 @@ import { confirmBooking } from "./actions";
  * that id into a confirmation key and redirects to /demo/confirmed#<key> before anything renders, so names and
  * emails leave the address at once (and never reach the browser's history or any analytics). The booking itself
  * is confirmed only by the calendar's webhook (/webhooks/ghl with the secret made in Staff › Setup funnel, or Cal.com's).
+ * iClosed (the launch-period calendar, docs/sales/acquisition.md) is the exception: its call-details widget reads the
+ * booking context from this address, so its query (invitee_uuid, event_type_uuid, …) is kept and the page shows that
+ * widget. The query names the invitee, so tracking never runs here with it (src/lib/consent/pages.ts).
  */
 export const metadata: Metadata = {
   title: "Your call with Selestial",
@@ -35,15 +39,22 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 
 export default async function DemoConfirmedPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
-  if (Object.keys(params).length > 0) {
+  const hosts = hostMap(process.env);
+  // iClosed's confirmation redirect: its call-details widget reads this query, so it stays as iClosed wrote it.
+  const iclosed = isIclosedRedirect(params) ? { inviteeUuid: (() => {
+    const entry = Object.entries(params).find(([key]) => key.toLowerCase() === "invitee_uuid");
+    const value = entry ? first(entry[1]) : undefined;
+    return value && /^[A-Za-z0-9-]{8,80}$/.test(value) ? value : null;
+  })() } : null;
+  if (!iclosed && Object.keys(params).length > 0) {
     const uid = ghlUid(first(params.ghl_contact) ?? first(params.contact_id)) ?? first(params.uid) ?? first(params.bookingUid);
     const result = uid ? await confirmBooking(uid, { source: first(params.utm_source), medium: first(params.utm_medium), campaign: first(params.utm_campaign) }) : null;
     // Outside any try: redirect() works by throwing. Every query is dropped either way.
     redirect(result?.status === "ok" ? `/demo/confirmed#${result.key}` : uid ? "/demo/confirmed#booked" : "/demo/confirmed");
   }
-  const hosts = hostMap(process.env);
   return (
     <DemoConfirmed
+      iclosed={iclosed}
       links={{
         home: hrefFor("/", hosts),
         rebook: hrefFor(BOOK_CALL_PATH, hosts),

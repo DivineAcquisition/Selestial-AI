@@ -19,18 +19,21 @@ import { useQuery } from "convex/react";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { startRecruiter as startRecruiterAction, saveFocus as saveFocusAction } from "@/app/demo/confirmed/actions";
+import { noteIclosedVisit, startRecruiter as startRecruiterAction, saveFocus as saveFocusAction } from "@/app/demo/confirmed/actions";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { WelcomeVideo } from "@/components/media/welcome-video";
 import { Button } from "@/components/ui/button";
 import { SelectionCards } from "@/components/ui/selection/cards";
 import { Skeleton } from "@/components/ui/skeleton";
+import { journeyArgs } from "@/lib/attribution/browser";
 import { trackDemo, trackOnce } from "@/lib/demo/analytics";
+import { trackPixel } from "@/lib/meta/pixel";
 import { DEMO_WELCOME_VIDEO } from "@/lib/demo/video";
 import { cn } from "@/lib/utils";
 
 import { DEMO_FOCUS, DEMO_FOCUS_WORDS, type DemoFocus } from "../../../convex/lib/demo/booking";
 import { api } from "../../../convex/_generated/api";
+import { IclosedCallDetails } from "./iclosed-details";
 import { DemoProviders } from "./providers";
 
 export type DemoLinks = { home: string; rebook: string; privacy: string; terms: string; recruiterSetup: string; recruiterHome: string; recruiterApplicants: string; recruiterForms: string; recruiterStart: string; signIn: string };
@@ -69,7 +72,8 @@ function useConfirmationKey(): string | null | undefined {
   return key;
 }
 
-export function DemoConfirmed({ links }: { links: DemoLinks }) {
+/** `iclosed`: iClosed redirected here after a booking; its query is left in place for the call-details widget. */
+export function DemoConfirmed({ links, iclosed = null }: { links: DemoLinks; iclosed?: { inviteeUuid: string | null } | null }) {
   return (
     <div className="flex min-h-dvh flex-col bg-[#f8f9fc] text-strong">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
@@ -87,7 +91,7 @@ export function DemoConfirmed({ links }: { links: DemoLinks }) {
       </header>
       <main id="main" className="flex-1">
         <DemoProviders unavailable={<Notice title="This page isn’t available right now" body="Your booking is unaffected. Your confirmation email from the calendar has the details." links={links} />}>
-          <Body links={links} />
+          {iclosed ? <IclosedBody links={links} inviteeUuid={iclosed.inviteeUuid} /> : <Body links={links} />}
         </DemoProviders>
       </main>
       <footer className="border-t border-border bg-white">
@@ -139,6 +143,48 @@ function Loading() {
 }
 
 /** The pre-call page for anyone: no appointment details and no Recruiter offer, which comes only with a confirmed booking. */
+/**
+ * After an iClosed booking: iClosed's own appointment card (its manage links included), then the pre-call video and
+ * what the call covers. The visitor's consent and campaign record are sent through our server for this booking, once;
+ * a Schedule event id comes back only when the booking is already verified with iClosed and advertising is allowed.
+ */
+function IclosedBody({ links, inviteeUuid }: { links: DemoLinks; inviteeUuid: string | null }) {
+  const noted = useRef(false);
+  useEffect(() => {
+    if (noted.current) return;
+    noted.current = true;
+    trackDemo("demo_confirmation_viewed", { state: "iclosed" });
+    if (!inviteeUuid) return;
+    void noteIclosedVisit(inviteeUuid, journeyArgs()).then((result) => {
+      if (result.scheduleEventId) trackPixel("Schedule", { once: result.scheduleEventId, eventId: result.scheduleEventId });
+    });
+  }, [inviteeUuid]);
+  return (
+    <Shell>
+      <section aria-labelledby="iclosed-title" className="max-w-2xl">
+        <p className="inline-flex items-center gap-2 rounded-full bg-[#eee8ff] px-3 py-1 text-xs font-semibold text-[#5126c7]">
+          <span aria-hidden className="size-1.5 rounded-full bg-[#6838ef]" />
+          Your call with Selestial
+        </p>
+        <h1 id="iclosed-title" className="mt-4 font-heading text-[34px] leading-[1.08] tracking-[-0.02em] text-balance sm:text-[44px]">
+          Thanks for booking. Let’s put your cleaning business to work.
+        </h1>
+        <p className="mt-4 text-[16px] leading-relaxed text-muted-foreground sm:text-lg">Your appointment is below, and your confirmation email has the same details and the links to change them.</p>
+      </section>
+      <IclosedCallDetails />
+      <Welcome />
+      <Expectations />
+      <p className="text-sm text-muted-foreground">
+        Need a different time? Use the links in your confirmation email, or{" "}
+        <a href={links.rebook} className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+          book a new call
+        </a>
+        .
+      </p>
+    </Shell>
+  );
+}
+
 function Open({ links, confirming = false }: { links: DemoLinks; confirming?: boolean }) {
   const viewed = useRef(false);
   useEffect(() => {

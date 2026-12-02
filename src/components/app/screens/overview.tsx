@@ -1,5 +1,6 @@
 "use client";
 
+import { IntakeReview } from "@/components/app/intake/review";
 import { MigrationBanner } from "@/components/app/migration/entry";
 import { SetupContinuation } from "@/components/app/setup/checklist";
 import { useUser } from "@clerk/nextjs";
@@ -89,6 +90,7 @@ export function OverviewScreen() {
       checklist={
         <>
           <MigrationBanner />
+          <IntakeReview />
           <SetupContinuation />
         </>
       }

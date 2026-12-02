@@ -715,6 +715,11 @@ import type * as lib_prospects_ghl from "../lib/prospects/ghl.js";
 import type * as lib_prospects_iclosed from "../lib/prospects/iclosed.js";
 import type * as lib_prospects_calendar from "../lib/prospects/calendar.js";
 import type * as lib_prospects_records from "../lib/prospects/records.js";
+import type * as acquisitionPublic from "../acquisitionPublic.js";
+import type * as acquisitionIntake from "../acquisitionIntake.js";
+import type * as prospectBrief from "../prospectBrief.js";
+import type * as acquisitionWorkspace from "../acquisitionWorkspace.js";
+import type * as lib_prospects_brief from "../lib/prospects/brief.js";
 
 import type {
   ApiFromModules,
@@ -1430,6 +1435,11 @@ declare const fullApi: ApiFromModules<{
   "lib/prospects/iclosed": typeof lib_prospects_iclosed;
   "lib/prospects/calendar": typeof lib_prospects_calendar;
   "lib/prospects/records": typeof lib_prospects_records;
+  acquisitionPublic: typeof acquisitionPublic;
+  acquisitionIntake: typeof acquisitionIntake;
+  prospectBrief: typeof prospectBrief;
+  acquisitionWorkspace: typeof acquisitionWorkspace;
+  "lib/prospects/brief": typeof lib_prospects_brief;
 }>;
 
 /**

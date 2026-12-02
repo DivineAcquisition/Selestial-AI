@@ -13,6 +13,7 @@ import {
   MessagesSquare,
   Rocket,
   ShieldCheck,
+  Target,
   TableIcon,
   Users,
   Wallet,
@@ -72,6 +73,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     label: "Revenue & growth",
     items: [
       { href: "/staff/unpaid", label: "Unpaid plans", hint: "Accounts locked after failed payments", icon: Wallet, count: "unpaid", keywords: "billing dunning locked payment" },
+      { href: "/staff/acquisition", label: "Acquisition", hint: "Selestial’s own prospects, calls and pipeline", icon: Target, keywords: "prospects pipeline iclosed ghl gohighlevel calls leads sales crm" },
       { href: "/staff/setup", label: "Setup funnel", hint: "Demo bookings and setup progress", icon: FunnelIcon, keywords: "demo onboarding activation ghl" },
       { href: "/staff/agent-requests", label: "Agent requests", hint: "Early access asks for unreleased agents", icon: Rocket, count: "agentRequests", keywords: "early access beta" },
       { href: "/staff/tracking", label: "Tracking", hint: "Pixels, attribution and event health", icon: Activity, keywords: "meta pixel attribution events" },
