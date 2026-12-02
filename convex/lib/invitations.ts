@@ -162,6 +162,10 @@ export type Joined = { status: "joined" | "already_member"; memberId: Id<"member
  * company never has two rows for one person. Null means the invited row is gone, so there is nothing to join.
  */
 export async function joinByInvitation(ctx: MutationCtx, invitation: Doc<"invitations">, userId: string, userIssuer: string): Promise<Joined | null> {
+  // A company being deleted takes no one new (platform review P4-035: its Owner was shut out, but an invited person
+  // still joined, a row the deletion may already have passed). The same test as `isClosing` in builders.ts.
+  const company = await ctx.db.get(invitation.companyId);
+  if (!company || company.closingAt !== undefined || company.deletedAt !== undefined) return null;
   const now = Date.now();
   const seat = await ctx.db.get(invitation.memberId);
   const rows = await ctx.db

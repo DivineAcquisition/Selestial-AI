@@ -689,6 +689,8 @@ export default defineSchema({
   })
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_cleaner_status", ["companyId", "cleanerId", "status"])
+    /** A cleaner's offers and visits around a time, however long their history (platform review P2-040). */
+    .index("by_company_cleaner_status_start", ["companyId", "cleanerId", "status", "jobStartsAt"])
     .index("by_status_respondBy", ["status", "respondBy"]),
 
   // ── Tasks carry the work (brief, section 10) ───────────────────────────────────────────────────

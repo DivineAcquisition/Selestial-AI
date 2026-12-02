@@ -131,6 +131,8 @@ export const agreementTables = {
     externalVerification: v.optional(v.object({ verifiedBy: v.id("members"), verifiedAt: v.number(), signedOn: v.optional(v.string()), signers: v.array(v.string()), note: v.string() })),
     originalFileId: v.optional(v.id("agreementFiles")),
     supersedes: v.optional(v.id("agreements")),
+    /** For a draft started from another agreement: an amendment adds to it; a replacement, once signed, supersedes it. */
+    amendmentKind: v.optional(v.union(v.literal("amendment"), v.literal("replacement"))),
     /** Names, types, party names and linked-record labels. Never the document's words or any term. */
     searchText: v.string(),
     createdBy: v.id("members"),
@@ -275,7 +277,9 @@ export const agreementTables = {
     .index("by_company_agreement", ["companyId", "agreementId", "createdAt"])
     .index("by_company_status", ["companyId", "status", "expiresAt"])
     .index("by_provider_request", ["provider", "providerRequestId"])
-    .index("by_status_expires", ["status", "expiresAt"]),
+    .index("by_status_expires", ["status", "expiresAt"])
+    /** So a signed copy is never taken as someone's new upload (lib/uploads.ts). */
+    .index("by_signed_file", ["signedFileId"]),
 
   /**
    * Selestial-hosted signing: one link per signer of a request. The public id is half of the signer's

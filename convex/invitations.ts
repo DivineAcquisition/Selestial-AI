@@ -15,7 +15,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { inviteQuery, ownerMutation, ownerQuery, signedInMutation, type MemberAccess } from "./lib/builders";
+import { inviteQuery, isClosing, ownerMutation, ownerQuery, signedInMutation, type MemberAccess } from "./lib/builders";
 import { invitationEmail } from "./lib/email/invitation";
 import { emailProvider } from "./lib/email/provider";
 import { notFound, userError } from "./lib/errors";
@@ -256,7 +256,8 @@ export const accept = signedInMutation({
     if (!(await allow(ctx, `invitations:accept:${ctx.userId}`, ACCEPTS_PER_USER, ACCEPT_WINDOW))) return { status: "limited" };
 
     const invitation = await invitationForToken(ctx, args.token);
-    if (!invitation || !(await ctx.db.get(invitation.companyId))) return { status: "not_found" };
+    const invited = invitation ? await ctx.db.get(invitation.companyId) : null;
+    if (!invitation || !invited || isClosing(invited)) return { status: "not_found" };
     const companyId = invitation.companyId;
     if (invitation.status === "revoked") return { status: "revoked" };
     if (invitation.status === "accepted") {

@@ -59,7 +59,18 @@ export const forDispatch = internalQuery({
 
 export const dispatchResult = internalMutation({
   args: { requestId: v.id("agreementSignatureRequests"), providerRequestId: v.optional(v.string()), problem: v.optional(v.string()) },
-  handler: async (ctx, args) => (args.providerRequestId ? markDispatched(ctx, args.requestId, args.providerRequestId) : markDispatchFailed(ctx, args.requestId, args.problem ?? "The signing service did not accept the request.")),
+  handler: async (ctx, args) => {
+    if (!args.providerRequestId) return markDispatchFailed(ctx, args.requestId, args.problem ?? "The signing service did not accept the request.");
+    if (await markDispatched(ctx, args.requestId, args.providerRequestId)) return true;
+    // Withdrawn (or expired) while the provider was accepting it: the provider now holds a live request, so its id is
+    // kept and the provider is told to stop (platform review P3-020: the client could still sign a withdrawn agreement).
+    const request = await ctx.db.get(args.requestId);
+    if (request && request.status !== "queued" && !request.providerRequestId) {
+      await ctx.db.patch(request._id, { providerRequestId: args.providerRequestId });
+      await ctx.scheduler.runAfter(0, internal.agreementSigning.withdrawAtProvider, { requestId: request._id });
+    }
+    return false;
+  },
 });
 
 /** Hands the request to the provider. The provider's acceptance is "sent", not delivered and not signed. */

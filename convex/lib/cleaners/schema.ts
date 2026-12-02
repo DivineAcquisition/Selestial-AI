@@ -555,7 +555,9 @@ export const cleanersTables = {
     updatedAt: v.number(),
   })
     .index("by_company_cleaner", ["companyId", "cleanerId"])
-    .index("by_company_status", ["companyId", "status", "updatedAt"]),
+    .index("by_company_status", ["companyId", "status", "updatedAt"])
+    /** So a tax form is never taken as someone's new upload (lib/uploads.ts). */
+    .index("by_document", ["documentId"]),
 
   /** Each compensation arrangement and when it applied. The current one is copied to `cleaners.pay`. */
   payArrangements: defineTable({

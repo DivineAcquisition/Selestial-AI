@@ -9,6 +9,7 @@ import type { Doc } from "./_generated/dataModel";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
+import { mayDecide } from "./lib/controls/readiness";
 import { byMember, recordEvent } from "./lib/events";
 import { batchPreview, batchRefusal, type BatchItem } from "./lib/messagingBilling/batch";
 import { batchActions, decideAction, staleReason, syncBatchTask } from "./lib/sales/actions";
@@ -106,6 +107,11 @@ export const decide = managerMutation({
     if (!action || action.companyId !== ctx.companyId) return { ok: false, detail: "Not found." };
     // The first batch is the Owner's to decide, as one review.
     if (action.batchId && salesSettings(ctx.company).firstBatchDecidedAt === null) throw userError("This is part of the agent's first review batch. The Owner decides it from the Sales overview.", "not_allowed");
+    // Who decides is the Owner's routing for this action, here as in the approvals queue (platform review P4-032: a
+    // Manager sent a draft the Owner kept for Owners only by deciding it on this page).
+    const approval = action.approvalId ? await ctx.db.get(action.approvalId) : null;
+    const routed = await mayDecide(ctx, ctx.company, approval?.action ?? action.permission, ctx.member);
+    if (!routed.ok) throw userError(routed.words, "not_allowed");
     if (args.decision === "send" && args.body !== undefined && action.body?.includes("{link}") && !args.body.includes("{link}")) return { ok: false, detail: "Keep {link} in the message: it becomes the customer's quote link." };
     return decideAction(ctx, ctx.company, action, ctx.member, args.decision === "send" ? { kind: "send", body: args.body, subject: args.subject } : { kind: "skip", note: args.note });
   },

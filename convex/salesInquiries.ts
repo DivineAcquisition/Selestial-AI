@@ -497,10 +497,15 @@ export const setProperty = companyMutation({
   handler: async (ctx, args) => {
     const row = await ownedOpportunity(ctx, ctx.companyId, args.opportunityId);
     let propertyId: Id<"properties"> | undefined = args.propertyId ?? row.propertyId;
+    // Access instructions (door, lockbox and alarm codes) are recorded by an Owner or Manager, here as on the property
+    // page (platform review P4-033: Office replaced them through an inquiry).
+    const refuseAccess = () => userError("Only an Owner or Manager can record access instructions.", "not_allowed");
     if (args.propertyId) {
       const property = await ctx.db.get(args.propertyId);
       if (!property || property.companyId !== ctx.companyId || property.customerId !== row.customerId) throw userError("That property belongs to a different customer.");
+      if (args.accessInstructions !== undefined && args.accessInstructions.trim() !== (property.accessInstructions ?? "").trim() && !isManager(ctx.role)) throw refuseAccess();
     } else if (args.address) {
+      if (args.accessInstructions?.trim() && !isManager(ctx.role)) throw refuseAccess();
       const address = { line1: text(args.address.line1, "Street address", 200), line2: optionalText(args.address.line2, "Address line 2", 200), city: text(args.address.city, "City", 100), region: text(args.address.region, "State or region", 60), postalCode: text(args.address.postalCode, "Postal code", 12).toUpperCase(), placeId: args.address.placeId, lat: args.address.lat, lng: args.address.lng };
       propertyId = await ctx.db.insert("properties", { companyId: ctx.companyId, customerId: row.customerId, address, kind: row.agent.kind === "commercial" ? "commercial" : row.agent.kind === "short_term_rental" ? "short_term_rental" : "home", accessInstructions: optionalText(args.accessInstructions, "Access instructions", 1000), status: "active", createdAt: Date.now() });
       await recordEvent(ctx, { companyId: ctx.companyId, type: "property.created", actor: byMember(ctx), subject: { table: "properties", id: propertyId } });

@@ -25,9 +25,9 @@ real company or production.
 | Phase | Status | What closes it |
 | --- | --- | --- |
 | 1 — Entry and first value | **Repairs done; live checks outstanding.** Recruiter-only and Operate paths traced and fixed in code with tests. | Autumn sandbox: Recruiter purchase, upgrade proration, abandoned upgrade, cancel. Clerk dev instance: signup, verification, recovery, expired session (`tests/e2e/auth.mjs`). |
-| 2 — Agents | **All confirmed defects fixed, including focused audits of Dispatch, Quality, Retention, Sales, Care and Recruiter (P2-014…P2-039). Chat's tool permissions reviewed: no defect.** | Signed-in runs on a test backend. |
-| 3 — Business operations | **Audited: plans, bookings, money and pricing (P3-002…P3-016) fixed.** | A linked customer → booking → agreement → job → invoice run on a test backend; real Stripe test cards. |
-| 4 — Integrations, pay, links, data and messaging | **Twenty-nine fixes, including the QuickBooks confirmation gap, three cleaner-link security fixes (P4-009…P4-011), data-rights erasure gaps and messaging compliance (P4-019…P4-029).** P4-007 is low and left as is. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
+| 2 — Agents | **All confirmed defects fixed, including focused audits of Dispatch, Quality, Retention, Sales, Care, Recruiter and Calendar (P2-014…P2-045). Chat's tool permissions reviewed: no defect.** | Signed-in runs on a test backend. |
+| 3 — Business operations | **Audited: plans, bookings, money, pricing and agreements (P3-002…P3-022) fixed.** | A linked customer → booking → agreement → job → invoice run on a test backend; real Stripe test cards. |
+| 4 — Integrations, pay, links, data, messaging and access | **Thirty-five fixes, including the QuickBooks confirmation gap, three cleaner-link security fixes (P4-009…P4-011), data-rights erasure gaps, messaging compliance (P4-019…P4-029) and access control (P4-030…P4-035).** P4-007 is low and left as is. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
 | 5 — Release | **Build and isolated smoke run; no signed-in visual review.** | Test backend + Clerk dev instance for signed-in screens at desktop and mobile; restore rehearsal; Novara pilot (novara-pilot.md). |
 
 ## Baseline (December 1, 2026)
@@ -119,6 +119,12 @@ Owner's decisions of December 1, 2026 (merged in PR #181, each with server-side 
 | P2-037 | Recruiter | Pausing a role stopped reminders for interviews already booked | The "role not open" check came first | **Fixed (reproduced)** |
 | P2-038 | Recruiter | A contractor role edited to employee kept its 45% share and offered it to an employee | Editing a role didn't check its approved pay | **Fixed (reproduced).** Pay that no longer fits is cleared for the Owner to approve again |
 | P2-039 | Recruiter | A hire who withdrew after accepting kept getting onboarding reminders | Withdrawal never touched the onboarding hand-off | **Fixed (reproduced).** Onboarding stops; a person decides the worker record (ending is a personnel decision) |
+| P2-040 | Dispatch, double-booking | Once a cleaner had 500 accepted visits (about six months at three a day), the overlap check stopped seeing their current ones: Dispatch, a person and the cleaner could book two homes at once | The oldest 500 assignments were read, and a finished visit's stays accepted (`convex/lib/dispatch/facts.ts`) | **Fixed (reproduced).** Read by the visit's start, around the visit being offered (new index on assignments, additive). `reviewCalendar.test.ts` |
+| P2-041 | Dispatch, Calendar | A cleaner booked into a Calendar training or inspection was offered, and could accept, a visit at the same time | Dispatch never read Calendar's events (Calendar checked the reverse) | **Fixed (reproduced).** Calendar events hold in offers, Dispatch's choices and acceptance |
+| P2-042 | Dispatch, acceptance | An offer accepted after the cleaner said they can't work that day was confirmed | Acceptance re-read time off but not dates they can't work | **Fixed (reproduced)** |
+| P2-043 | Dispatch, crews | Lowering a visit's crew size left the extra offers open: the cleaner wasn't told, their time stayed held, and accepting was refused | Only taking the last place withdrew the other offers | **Fixed (reproduced).** Fewer places with all taken withdraws them and tells the cleaner |
+| P2-044 | Calendar | A meeting on day 25 of a member's 30-day leave saved with no conflict | Conflicts looked back 15 days; unavailable time runs up to 31 | **Fixed (reproduced).** Looks back 32 days and reads every event in it |
+| P2-045 | Availability | A visit ending at midnight was refused for a cleaner whose hours run until midnight | An end of 00:00 the next day was read as another day | **Fixed (reproduced)** |
 | — | Marketing | Agent **unreleased** (`RELEASED.marketing = false`), Chat tools blocked. Google Ads campaign drafting/activation is a separate Owner-run Google integration (two Owner approvals before spend); Operate and above since PR #181 | `convex/googleAds.ts` | Unreleased (not a defect) |
 
 Inbound ownership after these fixes: STOP/HELP/START → compliance; unknown number or prospect → Sales; known client →
@@ -128,9 +134,9 @@ Propose; automatic decline only for a published fixed requirement and only if th
 
 ### Phase 3 — business operations
 
-| ID | Journey | Problem | Status and evidence |
-| --- | --- | --- | --- |
-| P3-001 | Booking "Send again" | **Reproduced:** an agreement-only booking's reminder reached the customer as "Complete it here: {pay}". A paid or confirmed booking was asked to "complete" again; a voided invoice was queued and then silently dropped | **Fixed (reproduced)** `convex/bookings.ts` resend; `convex/bookingResend.test.ts` covers payment due, no payment, agreement-only, paid, cancelled, voided invoice, other company |
+| ID | Journey | Problem | Root cause / files | Status and evidence |
+| --- | --- | --- | --- | --- |
+| P3-001 | Booking "Send again" | **Reproduced:** an agreement-only booking's reminder reached the customer as "Complete it here: {pay}". A paid or confirmed booking was asked to "complete" again; a voided invoice was queued and then silently dropped | — | **Fixed (reproduced)** `convex/bookings.ts` resend; `convex/bookingResend.test.ts` covers payment due, no payment, agreement-only, paid, cancelled, voided invoice, other company |
 | P3-002 | Public booking page | After Stripe confirmed the deposit, opening the link again and pressing Pay started a **second charge** for it, and the booking stopped confirming | `convex/lib/booking/payments.ts` never checked what was already received | **Fixed (reproduced).** A received or processing payment is never asked for again. `reviewOperations.test.ts` |
 | P3-003 | Bookings | A refunded deposit still confirmed the booking (and created the visit); a pay-in-full booking with a credit could never confirm | `paidUpFront` compared gross payments with the total (`convex/lib/sales/invoices.ts`) | **Fixed (reproduced).** Refunds don't count as kept; credits lower what is owed |
 | P3-004 | Recurring plans | From month 37 a plan stayed active and booked nothing | The schedule was read from the plan's first day, capped at 36 months (`convex/lib/clients/plans.ts`) | **Fixed (reproduced).** Read from a start near the day asked, on the plan's own days |
@@ -146,7 +152,13 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P3-014 | Sales agent bookings | A deposit the Playbook asked for after the customer accepted was added to their booking | The booking re-read the current deposit rule (`convex/lib/sales/actions.ts`) | **Fixed (reproduced).** The terms frozen with the accepted quote are used |
 | P3-015 | Sales agent bookings | A monthly series starting on the 29th to 31st was moved to the 28th: the visit the customer chose and was told was booked was never created | The cadence capped the day at 28 (`convex/lib/sales/agentQuotes.ts`) | **Fixed (reproduced).** The chosen day; shorter months use their last day, as the workspace cadence already does |
 | P3-016 | Sales agent quotes | A new customer's one-time clean was quoted below what the company's own booking form charges (the first-clean reset was left out) | One-time drafts were always priced as a repeat visit (`convex/lib/sales/pricing.ts`) | **Fixed (reproduced).** A new customer's one-time visit uses the first-clean price; one-time drafts in the workspace show a Regular / First-clean choice |
-| — | Invoice maths, manual payments, refunds, voids, pay links, late provider events, cancellation, booking-page locks after payment, proposals, agreements' signed versions, plan DST times, skip/pause/end | Read and exercised by the audit | Verified correct |
+| P3-017 | Agreements, hosted signing | "Remind signers" told the Owner reminders went; nothing was sent | The hosted service's reminder did nothing (`convex/lib/agreements/signing.ts`) | **Fixed (reproduced).** Each waiting signer gets a reminder email with their own link. `reviewAgreements.test.ts` |
+| P3-018 | Agreements | An agreement whose request expired, was withdrawn, declined or not delivered couldn't be sent again without editing its text and approving it again | Sending needed the "approved" state, which only a replacement restored | **Fixed (reproduced).** The approved version can be sent again as it is |
+| P3-019 | Agreements, renewals | A signed replacement never marked the original superseded: both stayed in force, and the replaced one kept asking for a renewal decision | Nothing set it | **Fixed (reproduced).** A signed replacement supersedes the original and closes its end-of-term task; an amendment leaves it standing (additive field `agreements.amendmentKind`) |
+| P3-020 | Agreements, signing provider | Withdrawing while the request was being handed to the provider left it live there: the client could still sign | The provider's late answer was dropped | **Fixed (reproduced).** Its id is kept and the provider is told to stop |
+| P3-021 | Agreements, hosted signing | An agreement with no linked customer (a new client, a vendor agreement) said "Sent" and nobody received a link | Links were emailed only through a customer record | **Fixed (reproduced).** Each signer is emailed at their own address |
+| P3-022 | Agreement uploads, security | A member could register another company's stored file by its id (a signed contract), read it, and leave it to be deleted with unfiled uploads | Only agreement files were checked | **Fixed (reproduced).** Only a file uploaded in the last two hours that no record keeps (shared check in `convex/lib/uploads.ts`, three additive indexes) |
+| — | Invoice maths, manual payments, refunds, voids, pay links, late provider events, cancellation, booking-page locks after payment, proposals, agreements' signed versions, plan DST times, skip/pause/end | Read and exercised by the audit | — | Verified correct |
 
 ### Phase 4 — integrations and communications
 
@@ -181,6 +193,12 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P4-027 | Member texts | A held notice went to a member who had been removed, or who turned that category off, while it waited | **Fixed (reproduced).** Re-checked when it is sent. Additive field `platformMessages.recheck` |
 | P4-028 | Approval reminders | The hourly reminder for an Owner-only approval went to Managers who could not decide it | **Fixed (reproduced).** Reminders use the first notice's routing |
 | P4-029 | Marketing email | A Retention return offer (marketing email) had no way to unsubscribe | **Fixed (reproduced).** A working unsubscribe link is added; without `ACTION_LINK_SECRET` on the backend (already needed for booking-recovery emails and action links) a marketing email is not sent and says why |
+| P4-030 | Event log, access | Office and Managers could read Finance amounts (invoices, payments, refunds, expenses) and cleaner pay from the raw activity log (`events.recent` and `events.forSubject` returned event data unfiltered) | **Fixed (reproduced).** Money fields are removed for anyone but the Owner. `reviewAccess.test.ts` |
+| P4-031 | Jobs, access | Office and Managers saw each cleaner's pay on the job record and its detail panel (`jobs.get` and `details.get` returned it; the cleaner's record and Dispatch hid it) | **Fixed (reproduced).** Owner only; the panel leaves it out |
+| P4-032 | Sales, approvals | A Manager sent a draft the Owner kept for Owners only by deciding it on the Sales page (the queue refused) (the Sales page never checked the routing) | **Fixed (reproduced).** Same routing as the queue |
+| P4-033 | Properties, access | Office replaced a property's access instructions (lockbox and alarm codes) through a Sales inquiry (`salesInquiries.setProperty` had no role check) | **Fixed (reproduced).** Owner or Manager, as on the property page |
+| P4-034 | Creative Studio, security | Another company's stored file could be taken into a company's library by its id (only the library itself was checked) | **Fixed (reproduced).** The shared fresh-upload check (P3-022) |
+| P4-035 | Members | After a company's deletion started, an invited person could still join it (joining never checked the deletion) | **Fixed (reproduced).** Refused |
 
 Verified by reading, unchanged: OAuth state bound to company and member with single use and expiry (Google, Gmail,
 Square, QuickBooks); sealed tokens; Telnyx Ed25519, Resend/Autumn Svix and Stripe signatures with time windows;
@@ -224,7 +242,7 @@ delivery, QuickBooks, Square, provider approval of registrations, or anything ab
 
 ## Next
 
-1. Done: P2-008 to P2-039, P3-002 to P3-016, P4-006, P4-008 to P4-029, P5-001 to P5-009 and the three plan decisions.
+1. Done: P2-008 to P2-045, P3-002 to P3-022, P4-006, P4-008 to P4-035, P5-001 to P5-009 and the three plan decisions.
 2. Autumn sandbox: Recruiter purchase → upgrade → abandon → cancel; compare amounts with the dialog. QuickBooks
    sandbox connect with the confirm step.
 3. Test backend + Clerk dev: signed-in desktop/mobile review; `tests/e2e/auth.mjs`, `applicant-pages.mjs`,

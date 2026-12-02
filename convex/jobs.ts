@@ -17,6 +17,7 @@ import { dispatchPolicy } from "./lib/dispatch/policy";
 import { returnedSms } from "./lib/dispatch/sms";
 import { queueMessage } from "./lib/messaging/outbox";
 import { commitMove, planMove } from "./lib/dispatch/reschedule";
+import { withdrawOpenOffers } from "./lib/dispatch/assignmentState";
 import { coverJob } from "./lib/dispatch/workflow";
 import { userError } from "./lib/errors";
 import { rememberCancelledDay } from "./lib/clients/plans";
@@ -83,7 +84,9 @@ export const get = companyQuery({
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
     const assignments = await assignmentsOf(ctx, job);
-    return { job, assignments, coverage: coverageOf(assignments, job), staffing: staffing(job, assignments) };
+    // A cleaner's pay is the Owner's to see, as on the cleaner's own record and Dispatch's (platform review P4-031).
+    const shown = ctx.role === "owner" ? assignments : assignments.map((row) => ({ ...row, payCents: null }));
+    return { job, assignments: shown, coverage: coverageOf(assignments, job), staffing: staffing(job, assignments) };
   },
 });
 
@@ -207,6 +210,10 @@ export const edit = companyMutation({
     if (changed.length === 0) return { changed };
     await ctx.db.patch(job._id, patch);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "job.edited", actor: byMember(ctx), subject: { table: "jobs", id: job._id }, data: { changed: changed.join(", ") } });
+    // Fewer places with every one of them taken: the offers still open are for places that no longer exist.
+    if (patch.requiredCrew !== undefined && staffing({ ...job, ...patch }, assignments).open === 0) {
+      await withdrawOpenOffers(ctx, ctx.company, job, assignments, byMember(ctx), "The visit needs fewer cleaners now.");
+    }
     // More places, or fewer, changes what Dispatch still has to fill.
     await coverJob(ctx, job._id);
     return { changed };
