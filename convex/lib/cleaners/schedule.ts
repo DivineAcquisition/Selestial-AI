@@ -15,8 +15,11 @@ export function jobLabel(job: Pick<Doc<"jobs">, "serviceType" | "startsAt">, cus
   return `${job.serviceType} for ${customer ?? "a customer"}, ${dayName(job.startsAt, timezone)} ${clock(job.startsAt, timezone)}`;
 }
 
-/** Live jobs from `from` to `to`, and every offered or accepted assignment on them, by cleaner. */
-export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, from: number, to: number): Promise<Map<string, Commitment[]>> {
+/**
+ * Live jobs from `from` to `to`, and every offered or accepted assignment on them, by cleaner. `clientNames: false`
+ * labels a job without the customer's name, for someone outside the company.
+ */
+export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, from: number, to: number, clientNames = true): Promise<Map<string, Commitment[]>> {
   const jobs = await ctx.db
     .query("jobs")
     .withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", from).lt("startsAt", to))
@@ -26,7 +29,7 @@ export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, fr
   for (const job of jobs) {
     if (job.status === "cancelled") continue;
     if (!customers.has(job.customerId)) customers.set(job.customerId, (await ctx.db.get(job.customerId))?.name ?? null);
-    const label = jobLabel(job, customers.get(job.customerId) ?? null, company.timezone);
+    const label = jobLabel(job, clientNames ? (customers.get(job.customerId) ?? null) : null, company.timezone);
     const assignments = await ctx.db
       .query("assignments")
       .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
@@ -110,11 +113,11 @@ export async function cleanerTime(ctx: Ctx, company: Doc<"companies">, cleanerId
  * Booked and offered work in the next 60 days that clashes with this cleaner's time as it stands now, in
  * words for a task or a reply. A clash is reported, never resolved here: a person keeps or covers the job.
  */
-export async function currentClashes(ctx: Ctx, company: Doc<"companies">, cleanerId: Id<"cleaners">): Promise<string[]> {
+export async function currentClashes(ctx: Ctx, company: Doc<"companies">, cleanerId: Id<"cleaners">, clientNames = true): Promise<string[]> {
   const tz = company.timezone;
   const now = Date.now();
   const today = startOfLocalDay(now, tz);
-  const commitments = ((await commitmentsBetween(ctx, company, today, addLocalDays(today, 60, tz))).get(cleanerId) ?? []).filter((row) => row.endsAt > now);
+  const commitments = ((await commitmentsBetween(ctx, company, today, addLocalDays(today, 60, tz), clientNames)).get(cleanerId) ?? []).filter((row) => row.endsAt > now);
   if (commitments.length === 0) return [];
   const time = await cleanerTime(ctx, company, cleanerId, today);
   const windows = (

@@ -24,6 +24,7 @@ import { dateIn, openTimes, pageState, quoteView } from "./lib/sales/agentQuotes
 import { withFact } from "./lib/sales/facts";
 import { lostReasonFrom } from "./lib/sales/interpret";
 import { enqueueRun } from "./lib/sales/runs";
+import { openTask } from "./lib/taskState";
 import { optionalText, text } from "./lib/text";
 
 const HOUR = 60 * 60_000;
@@ -52,9 +53,10 @@ export const view = salesLinkQuery({
     const customer = await ctx.db.get(quote.customerId);
     const profile = await readProfile(ctx, company._id);
     const property = opportunity?.propertyId ? await ctx.db.get(opportunity.propertyId) : null;
+    // A cancelled booking holds no time (platform review: the page froze on it and the customer couldn't choose again).
     const booking = opportunity?.bookingId ? await ctx.db.get(opportunity.bookingId) : null;
     // Times are offered while the quote is open, and after acceptance until the booking holds one.
-    const choosing = (state === "open" || state === "accepted") && !booking;
+    const choosing = (state === "open" || state === "accepted") && (!booking || booking.status === "cancelled");
     const times = choosing ? await openTimes(ctx, company, quote) : [];
     return {
       state,
@@ -160,7 +162,8 @@ export const finish = salesLinkMutation({
     if (quote.status !== "accepted" || !quote.opportunityId) return { ok: false as const, message: "Accept the quote first." };
     if (!(await allow(ctx, `quote-finish:${quote._id}`, 20, HOUR))) return { ok: false as const, message: "That's a lot of changes at once. Give it a minute, or call us." };
     const row = await ctx.db.get(quote.opportunityId);
-    if (!row || row.bookingId) return { ok: false as const, message: "Your booking is already in progress. Contact the company to change it." };
+    const held = row?.bookingId ? await ctx.db.get(row.bookingId) : null;
+    if (!row || (held && held.status !== "cancelled")) return { ok: false as const, message: "Your booking is already in progress. Contact the company to change it." };
     await recordDetails(ctx, quote, { address: args.address, access: args.access });
     let chosen = true;
     if (args.startsAt !== undefined) chosen = await chooseTime(ctx, company, (await ctx.db.get(quote._id))!, args.startsAt);
@@ -215,7 +218,24 @@ export const ask = salesLinkMutation({
     await quiet(ctx, opportunity, "The customer asked a question.", SYSTEM);
     await recordEvent(ctx, { companyId: company._id, type: "opportunity.reply_received", actor: SYSTEM, subject: { table: "salesOpportunities", id: opportunity._id }, data: { channel: "quote_page" } });
     const fresh = await load(ctx, row._id);
-    if (fresh.intake && !fresh.agent.takeover && fresh.agent.stage !== "won" && fresh.agent.stage !== "closed_lost") await enqueueRun(ctx, fresh, { trigger: "reply", key: `reply:${messageId}`, messageId });
+    const ended = fresh.agent.stage === "won" || fresh.agent.stage === "closed_lost";
+    if (fresh.intake && !fresh.agent.takeover && !ended) await enqueueRun(ctx, fresh, { trigger: "reply", key: `reply:${messageId}`, messageId });
+    else if (ended) {
+      // Sales doesn't work a won or lost deal, and Conversations doesn't list it as waiting, so a person is asked to
+      // answer: the page has told the customer someone will (platform review: the question reached nobody).
+      const customer = await ctx.db.get(row.customerId);
+      await openTask(ctx, {
+        companyId: company._id,
+        agent: "sales",
+        title: `Answer ${customer?.name ?? "the customer"}'s question about their quote`,
+        nextAction: `They asked on the quote page: "${question.slice(0, 300)}". The deal is ${fresh.agent.stage === "won" ? "booked" : "closed"}, so the Sales agent won't answer. Reply to them.`,
+        dueAt: now + 4 * HOUR,
+        completionCondition: "A person answered the customer's question",
+        about: { table: "salesOpportunities", id: row._id },
+        key: `quote-question:${messageId}`,
+        actor: SYSTEM,
+      });
+    }
     return { ok: true as const, message: "Thanks. We'll reply shortly." };
   },
 });

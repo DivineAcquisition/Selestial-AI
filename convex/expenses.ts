@@ -17,17 +17,18 @@ import { ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { categoryById, type ExpenseCategory } from "./lib/finance/categories";
-import { findRepeat, isDateKey, missingFor, PAID_WITH_WORDS, ruleFor, rulesOf, runAutomation, shortDate, SOURCE_WORDS, vendorKey } from "./lib/finance/expenses";
+import { findRepeat, isDateKey, MAX_EXPENSE_CENTS, missingFor, PAID_WITH_WORDS, repeatCandidates, ruleFor, rulesOf, runAutomation, shortDate, SOURCE_WORDS, vendorKey } from "./lib/finance/expenses";
 import { requireFinance } from "./lib/finance/authority";
 import { MAX_RECEIPT_BYTES } from "./lib/finance/receiptReader";
 import { expenseCategoryValidator, expenseLinkValidator, paidWithValidator, PAID_WITH } from "./lib/finance/schema";
 import { companyServices } from "./lib/finance/services";
 import { localDateKey, periodRange, periodValidator, settingsOf, settingsRow } from "./lib/finance/settings";
 import { allow } from "./lib/rateLimit";
+import { freshUpload } from "./lib/uploads";
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 const DAY = 86_400_000;
-const MAX_AMOUNT = 10_000_000; // $100,000
+const MAX_AMOUNT = MAX_EXPENSE_CENTS;
 
 const STATUS_WORDS: Record<Doc<"expenses">["status"], string> = { to_review: "To review", recorded: "Recorded", void: "Voided" };
 const UNCLEAR_WORDS: Record<string, string> = { vendor: "who it was paid to", date: "the date", amount: "the amount", tax: "the tax" };
@@ -270,17 +271,19 @@ export const addReceipts = ownerMutation({
     const now = Date.now();
     for (const file of args.files) {
       const name = file.name.trim().slice(0, 120) || "Receipt";
-      const meta = await ctx.db.system.get(file.storageId);
-      if (!meta) {
-        results.push({ name, expenseId: null, problem: "The upload wasn't found. Try again." });
-        continue;
-      }
       const taken = await ctx.db
         .query("expenseReceipts")
         .withIndex("by_storage", (q) => q.eq("storageId", file.storageId))
         .first();
-      if (taken) {
+      if (taken && taken.companyId === ctx.companyId) {
         results.push({ name, expenseId: taken.expenseId ?? null, problem: null });
+        continue;
+      }
+      // Only a file just uploaded that no record keeps (platform review: another company's signed contract was
+      // taken as a receipt by its id, and a file of theirs of the wrong type was deleted).
+      const meta = taken ? null : await freshUpload(ctx, file.storageId);
+      if (!meta) {
+        results.push({ name, expenseId: null, problem: "The upload wasn't found. Try again." });
         continue;
       }
       const type = (meta.contentType ?? "").split(";")[0].trim().toLowerCase();
@@ -689,8 +692,8 @@ async function previewRows(ctx: Ctx, rows: StatementRow[]) {
       out.push({ ...base, status: "imported" as const, words: "Already imported." });
       continue;
     }
-    const match = await findRepeat(ctx, ctx.companyId, { amountCents: r.amountCents, spentOn: r.on, vendorKey: undefined });
-    if (match && !match.statementLine && !claimed.has(match._id)) {
+    const match = (await repeatCandidates(ctx, ctx.companyId, { amountCents: r.amountCents, spentOn: r.on, vendorKey: undefined })).find((e) => !e.statementLine && !claimed.has(e._id));
+    if (match) {
       claimed.add(match._id);
       out.push({ ...base, status: "matches" as const, words: `Matches ${match.vendor ?? "an expense"} on ${shortDate(match.spentOn!)}, already added${match.source === "receipt" ? " from a receipt" : ""}.`, matchId: match._id });
       continue;

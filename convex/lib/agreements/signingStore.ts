@@ -46,6 +46,16 @@ export async function sendBlockers(ctx: Ctx, agreement: Doc<"agreements">): Prom
   const signers = agreement.parties.filter((party) => party.signer);
   if (signers.length === 0) out.push("No signer is named.");
   for (const signer of signers) if (!signer.email || !isEmailAddress(signer.email)) out.push(`${signer.name || "A signer"} needs a valid email address.`);
+  // A signer is known by their address (their link, their reminders, the provider's reports), so two signers on one
+  // address could never both sign (platform review: the agreement stayed partly signed until it expired).
+  const byAddress = new Map<string, string>();
+  for (const signer of signers) {
+    const email = signer.email?.trim().toLowerCase();
+    if (!email) continue;
+    const first = byAddress.get(email);
+    if (first !== undefined) out.push(`${first} and ${signer.name || "another signer"} have the same email address. Each signer needs their own address to sign.`);
+    else byAddress.set(email, signer.name || "A signer");
+  }
   if (await openRequest(ctx, agreement)) out.push("A signature request is already open. Withdraw it first.");
   void typeOf;
   return out;
@@ -102,7 +112,7 @@ async function deliverHostedLinks(ctx: MutationCtx, request: Doc<"agreementSigna
       channel: "email",
       to: signer.email,
       subject: `Please review and sign: ${agreement.title}`,
-      body: `Hi ${signer.name.split(" ")[0] || "there"},\n\n${company.name} has sent "${agreement.title}" for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.`,
+      body: `Hi ${signer.name.split(" ")[0] || "there"},\n\n${company.name} has sent "${agreement.title}" for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
       links: [{ placeholder: "{sign}", kind: "sign", id: linkId }],
       dedupeKey: `sign:${request._id}:${signer.email}`,
       actor: { kind: "system" },
@@ -134,7 +144,7 @@ async function remindHosted(ctx: MutationCtx, request: Doc<"agreementSignatureRe
       channel: "email",
       to: signer.email,
       subject: `Reminder: please review and sign ${agreement.title}`,
-      body: `Hi ${signer.name.split(" ")[0] || "there"},\n\nA reminder from ${company.name}: "${agreement.title}" is waiting for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.`,
+      body: `Hi ${signer.name.split(" ")[0] || "there"},\n\nA reminder from ${company.name}: "${agreement.title}" is waiting for your review and signature. Read it in full and sign here:\n{sign}\n\nThis link is just for you. It expires ${new Date(request.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: company.timezone })}.`,
       links: [{ placeholder: "{sign}", kind: "sign", id: link._id }],
       dedupeKey: `sign-reminder:${request._id}:${signer.email}:${round}`,
       actor: { kind: "system" },

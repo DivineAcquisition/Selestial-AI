@@ -359,6 +359,9 @@ export async function openTimes(ctx: QueryCtx | MutationCtx, company: Doc<"compa
   const hours = businessSettingsOf(company).hours;
   const first = earliestDate(company);
   const now = Date.now();
+  // The notice runs from this moment, not from the start of the first day (platform review: with 24 hours' notice,
+  // tomorrow morning's times 18 hours away were offered and could be accepted).
+  const notBefore = now + salesSettings(company).booking.minimumNoticeHours * 60 * 60_000;
   const out: { startsAt: number; endsAt: number }[] = [];
   for (let day = 0; day < 14 && out.length < limit; day += 1) {
     const date = addDays(first, day);
@@ -367,7 +370,7 @@ export async function openTimes(ctx: QueryCtx | MutationCtx, company: Doc<"compa
     for (const window of windows) {
       for (let minute = window.startMinute; minute + minutes <= window.endMinute && out.length < limit; minute += 120) {
         const startsAt = localInstant(date, minute, company.timezone);
-        if (startsAt <= now) continue;
+        if (startsAt <= now || startsAt < notBefore) continue;
         const span = { startsAt, endsAt: startsAt + minutes * 60_000 };
         const answer = await checkCapacity(ctx, company, span, crew);
         // A time on a busy block of the Owner's Google Calendar is not offered (convex/lib/google/busy.ts).

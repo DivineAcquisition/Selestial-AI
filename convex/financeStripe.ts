@@ -242,7 +242,9 @@ export const createIntent = internalAction({
     if (!found?.payment.stripe || found.payment.stripe.paymentIntentId) return;
     const { payment, invoice } = found;
     const stripe = payment.stripe!;
-    if (payment.status === "canceled") return;
+    // Canceled before Stripe was ever asked: nothing to do. Canceled after an unclear answer: ask again with the same
+    // request key, so the payment Stripe may have made is found and canceled there too (intentCreated).
+    if (payment.status === "canceled" && stripe.createTries === 0) return;
     if (Date.now() - payment.createdAt > REPLAY_WINDOW) {
       // Stripe no longer replays the first answer: look for the payment instead of creating it again.
       const search = await searchPaymentIntents(stripe.accountId, payment._id);
@@ -313,7 +315,7 @@ export const intentRefused = internalMutation({
   args: { paymentId: v.id("payments"), problem: v.string() },
   handler: async (ctx, args) => {
     const payment = (await ctx.db.get(args.paymentId))!;
-    if (payment.status === "succeeded" || payment.status === "processing") return;
+    if (payment.status === "succeeded" || payment.status === "processing" || payment.status === "canceled") return;
     await ctx.db.patch(payment._id, { status: "failed", problem: args.problem, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: payment.companyId, type: "payment.failed", actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: payment.amountCents } });
   },
@@ -325,10 +327,15 @@ export const intentUnclear = internalMutation({
   handler: async (ctx, args) => {
     const payment = (await ctx.db.get(args.paymentId))!;
     if (!payment.stripe || payment.stripe.paymentIntentId) return;
+    const wait = BACKOFF[Math.min(payment.stripe.createTries - 1, BACKOFF.length - 1)] ?? BACKOFF[0];
+    if (payment.status === "canceled") {
+      // Stopped meanwhile: it stays canceled, and is asked about again only to cancel what Stripe may have made.
+      await ctx.scheduler.runAfter(wait, internal.financeStripe.createIntent, { paymentId: payment._id });
+      return;
+    }
     const first = payment.status !== "checking";
     await ctx.db.patch(payment._id, { status: "checking", problem: "Stripe didn't answer clearly. Selestial is checking before anything is tried again.", updatedAt: Date.now() });
     if (first) await recordEvent(ctx, { companyId: payment.companyId, type: "payment.checking", actor: SYSTEM, subject: { table: "payments", id: payment._id }, data: { amountCents: payment.amountCents } });
-    const wait = BACKOFF[Math.min(payment.stripe.createTries - 1, BACKOFF.length - 1)] ?? BACKOFF[0];
     await ctx.scheduler.runAfter(wait, internal.financeStripe.createIntent, { paymentId: payment._id });
   },
 });
@@ -735,31 +742,39 @@ export const webhookReceived = internalMutation({
 // ── Keeping records true when a webhook is late or missing ───────────────────────────────────────
 
 /** Every few minutes: read back anything still in flight, and stop payments customers abandoned. */
+/**
+ * One provider's unsettled refunds, oldest first. Refunds don't carry their provider, so the other provider's rows
+ * are read past (up to a bound) rather than counted against this sweep's share.
+ */
+export async function refundsDue(ctx: MutationCtx, source: "stripe" | "square", status: Doc<"refunds">["status"], before: number, limit: number) {
+  const found: Doc<"refunds">[] = [];
+  let read = 0;
+  for await (const refund of ctx.db.query("refunds").withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", before))) {
+    if (++read > limit * 10) break;
+    const payment = await ctx.db.get(refund.paymentId);
+    if (payment?.source === source) found.push(refund);
+    if (found.length >= limit) break;
+  }
+  return found;
+}
+
 export const reconcile = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
+    // Square's attempts are read back by financeSquarePay.reconcile.
     const due = async (status: Doc<"payments">["status"], olderThan: number, limit = 50) =>
       ctx.db
         .query("payments")
-        .withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - olderThan))
-        .take(limit)
-        // Square's attempts are read back by financeSquarePay.reconcile.
-        .then((rows) => rows.filter((p) => p.source === "stripe"));
+        .withIndex("by_source_status_updated", (q) => q.eq("source", "stripe").eq("status", status).lt("updatedAt", now - olderThan))
+        .take(limit);
     for (const payment of await due("processing", 20 * MINUTE)) {
       if (!payment.checkedAt || now - payment.checkedAt > 20 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
     }
     for (const payment of await due("checking", 30 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeStripe.syncPayment, { paymentId: payment._id });
     for (const payment of await due("awaiting_customer", 24 * 60 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeStripe.cancelStarted, { paymentId: payment._id });
     for (const status of ["pending", "checking", "sending"] as const) {
-      const rows = await ctx.db
-        .query("refunds")
-        .withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - 15 * MINUTE))
-        .take(50);
-      for (const refund of rows) {
-        const payment = await ctx.db.get(refund.paymentId);
-        if (payment?.source === "stripe") await ctx.scheduler.runAfter(0, internal.financeStripe.syncRefund, { refundId: refund._id });
-      }
+      for (const refund of await refundsDue(ctx, "stripe", status, now - 15 * MINUTE, 50)) await ctx.scheduler.runAfter(0, internal.financeStripe.syncRefund, { refundId: refund._id });
     }
   },
 });

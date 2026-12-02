@@ -23,7 +23,7 @@ import { calendarProvider } from "./calendar";
 import { issueApplicantLink, liveApplicantLink } from "./links";
 import { queueApplicantMessage } from "./outbox";
 import { DAY, HOUR, recruiterSettings } from "./settings";
-import { interviewConfirmationEmail, interviewInvitationEmail, interviewReminderEmail, interviewReminderText, partsFor } from "./words";
+import { interviewCancelledEmail, interviewConfirmationEmail, interviewInvitationEmail, interviewReminderEmail, interviewReminderText, partsFor } from "./words";
 import { notifyMembers } from "../notify/route";
 
 export const RUN_INTERVIEW = "recruiter.run_interview";
@@ -50,6 +50,22 @@ export async function liveInterview(ctx: QueryCtx | MutationCtx, application: Pi
   return rows.find((row) => row.status === "awaiting_slots" || row.status === "proposed" || row.status === "reserving" || row.status === "confirmed") ?? null;
 }
 
+/**
+ * Time members marked themselves away in Calendar between `from` and `to` (Calendar treats it as a hard conflict for a
+ * member, lib/calendar/rules.ts). Unavailable time runs up to 31 days, so it is read from a month before.
+ */
+async function awayTime(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, from: number, to: number): Promise<{ memberIds: Id<"members">[]; startsAt: number; endsAt: number }[]> {
+  const rows = await ctx.db
+    .query("calendarEvents")
+    .withIndex("by_company_kind_start", (q) => q.eq("companyId", companyId).eq("kind", "unavailable").gte("startsAt", from - 32 * DAY).lt("startsAt", to))
+    .take(500);
+  return rows.filter((row) => row.status !== "cancelled" && row.endsAt > from);
+}
+
+function interviewerAway(away: { memberIds: Id<"members">[]; startsAt: number; endsAt: number }[], slot: Pick<Doc<"interviewSlots">, "interviewerId" | "startsAt" | "endsAt">): boolean {
+  return away.some((row) => row.memberIds.includes(slot.interviewerId) && row.startsAt < slot.endsAt && slot.startsAt < row.endsAt);
+}
+
 /** The times an applicant can be offered: open, far enough ahead, and not across another booking of the same interviewer. */
 export async function openSlots(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number): Promise<Doc<"interviewSlots">[]> {
   const rows = await ctx.db
@@ -58,9 +74,14 @@ export async function openSlots(ctx: QueryCtx | MutationCtx, companyId: Id<"comp
     .take(300);
   const booked = rows.filter((row) => row.status === "booked");
   const open = rows.filter((row) => row.status === "open" && !booked.some((other) => other.interviewerId === row.interviewerId && other.startsAt < row.endsAt && row.startsAt < other.endsAt));
-  // A time on a busy block of the Owner's Google Calendar is not offered to applicants (convex/lib/google/busy.ts).
-  const busy = open.length ? await calendarBusy(ctx, companyId, Math.min(...open.map((row) => row.startsAt)), Math.max(...open.map((row) => row.endsAt))) : [];
-  return open.filter((row) => !isBusy(busy, row)).slice(0, 40);
+  if (!open.length) return [];
+  const from = Math.min(...open.map((row) => row.startsAt));
+  const to = Math.max(...open.map((row) => row.endsAt));
+  // A time on a busy block of the Owner's Google Calendar is not offered to applicants (convex/lib/google/busy.ts), nor
+  // a time the interviewer marked themselves away for in Calendar (platform review).
+  const busy = await calendarBusy(ctx, companyId, from, to);
+  const away = await awayTime(ctx, companyId, from, to);
+  return open.filter((row) => !isBusy(busy, row) && !interviewerAway(away, row)).slice(0, 40);
 }
 
 async function send(ctx: MutationCtx, loaded: Loaded, purpose: "interview_invitation" | "interview_confirmation" | "interview_reminder", email: { subject: string; body: string }, dedupeKey: string, actor: Actor, immediate: boolean) {
@@ -149,7 +170,10 @@ async function confirm(ctx: MutationCtx, interviewId: Id<"interviews">, actor: A
   await recordEvent(ctx, { companyId: company._id, type: "interview.confirmed", actor, subject: { table: "interviews", id: interview._id }, data: { applicationId: application._id, startsAt: interview.startsAt! } });
   const settings = recruiterSettings(company);
   const at = when(interview.startsAt!, Date.now(), company.timezone);
-  await send(ctx, loaded, "interview_confirmation", interviewConfirmationEmail({ ...partsFor(company, settings.fromName, applicant, need.title), when: `${at} (${company.timezone})`, how: interview.how }), `interview-confirm:${interview._id}:${interview.startsAt}`, actor, true);
+  // The day by name, never "tomorrow": a confirmation held for quiet hours can arrive on the day itself (as P2-035 for
+  // reminders). Checked against the interview again when it goes (convex/messaging.ts).
+  const named = `${dayName(interview.startsAt!, company.timezone)} at ${clock(interview.startsAt!, company.timezone)}`;
+  await send(ctx, loaded, "interview_confirmation", interviewConfirmationEmail({ ...partsFor(company, settings.fromName, applicant, need.title), when: `${named} (${company.timezone})`, how: interview.how }), `interview-confirm:${interview._id}:${interview.startsAt}`, actor, true);
   await settleTask(ctx, application, "interview", "An interview time is reserved.");
   await setNextAction(ctx, application, { what: `Interview ${at}. Record how it went afterwards.`, by: "owner", dueAt: interview.endsAt });
   await notifyMembers(ctx, { companyId: company._id, event: "recruiter_activity", ref: application._id, key: `interview:${interview._id}:${interview.startsAt}`, facts: { kind: "interview", startsAt: interview.startsAt! } });
@@ -174,6 +198,7 @@ export async function bookSlot(ctx: MutationCtx, interviewId: Id<"interviews">, 
   if (others.some((row) => row._id !== slot._id && row.status === "booked" && row.interviewId !== interview._id && row.startsAt < slot.endsAt && slot.startsAt < row.endsAt)) throw userError("That time is no longer available. Please choose another.");
   // An applicant (or an agent) cannot take a time that became busy on the Owner's Google Calendar; a person may.
   if (actor.kind !== "member" && isBusy(await calendarBusy(ctx, company._id, slot.startsAt, slot.endsAt), slot)) throw userError("That time is no longer available. Please choose another.");
+  if (actor.kind !== "member" && interviewerAway(await awayTime(ctx, company._id, slot.startsAt, slot.endsAt), slot)) throw userError("That time is no longer available. Please choose another.");
   const moving = interview.slotId !== undefined && interview.slotId !== slot._id;
   if (moving && interview.reschedules >= MAX_RESCHEDULES) throw userError("This interview has been moved as often as it can be. Reply to the email to arrange another time.");
   if (moving) await releaseSlot(ctx, interview);
@@ -212,7 +237,17 @@ export async function cancelInterviewTime(ctx: MutationCtx, interviewId: Id<"int
   await ctx.db.patch(interview._id, { status: "proposed", slotId: undefined, startsAt: undefined, endsAt: undefined, calendarEventId: undefined, cancelReason: reason.slice(0, 500) });
   await recordEvent(ctx, { companyId: application.companyId, type: "interview.time_cancelled", actor, subject: { table: "interviews", id: interview._id }, data: { applicationId: application._id } });
   if (!isActive(application)) return;
-  await setNextAction(ctx, application, { what: `${applicant.name ?? "The applicant"} cancelled their interview time and has not chosen another.`, by: "owner", dueAt: Date.now() + 2 * DAY });
+  if (actor.kind !== "member") {
+    await setNextAction(ctx, application, { what: `${applicant.name ?? "The applicant"} cancelled their interview time and has not chosen another.`, by: "owner", dueAt: Date.now() + 2 * DAY });
+    return;
+  }
+  // The company cancelled it: the applicant is told and asked to choose another time (platform review: they were never
+  // told, and the next action said they had cancelled).
+  const settings = recruiterSettings(loaded.company);
+  const was = interview.startsAt ? `${dayName(interview.startsAt, loaded.company.timezone)} at ${clock(interview.startsAt, loaded.company.timezone)} (${loaded.company.timezone})` : "your interview time";
+  const message = await send(ctx, loaded, "interview_invitation", interviewCancelledEmail({ ...partsFor(loaded.company, settings.fromName, applicant, loaded.need.title), when: was }), `interview-cancelled:${interview._id}:${interview.startsAt ?? 0}`, actor, true);
+  const told = message.status !== "not_sent";
+  await setNextAction(ctx, application, told ? { what: `Your team cancelled the interview time. ${applicant.name ?? "The applicant"} was asked to choose another.`, by: "applicant", dueAt: Date.now() + settings.linkTtlDays * DAY } : { what: `Your team cancelled the interview time, and ${applicant.name ?? "the applicant"} could not be emailed: ${message.problem ?? "it was not sent"}. Let them know and offer another time.`, by: "owner", dueAt: Date.now() + DAY });
 }
 
 /** A person set the time themselves. The same double-booking check applies. */

@@ -174,7 +174,7 @@ export const send = companyMutation({
       purpose: "proposal_sent",
       channel: "email",
       subject: `${row.version > 1 ? "Updated proposal" : "Your proposal"} from ${ctx.company.name}`,
-      body: `Hi ${customer.name.split(" ")[0] || "there"},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.`,
+      body: `Hi ${customer.name.split(" ")[0] || "there"},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: ctx.company.timezone })}.`,
       links: [{ placeholder: "{proposal}", kind: "proposal", id: proposal._id }],
       dedupeKey: `proposal:${proposal._id}:v${row.version}`,
       actor: byMember(ctx),

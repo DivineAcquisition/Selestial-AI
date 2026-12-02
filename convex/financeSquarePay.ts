@@ -18,7 +18,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { addRefundCredit } from "./finance";
 import { connectionBinding, squareAccess } from "./financeSquare";
-import { paymentSettled } from "./financeStripe";
+import { paymentSettled, refundsDue } from "./financeStripe";
 import { recordEvent, type Actor } from "./lib/events";
 import { recompute } from "./lib/finance/ledger";
 import {
@@ -395,6 +395,7 @@ export const refundRefused = internalMutation({
     if (refund.status === "succeeded" || refund.squareRefundId) return;
     await ctx.db.patch(refund._id, { status: "failed", problem: args.problem.slice(0, 300), updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: refund.companyId, type: "refund.failed", actor: SYSTEM, subject: { table: "refunds", id: refund._id }, data: { amountCents: refund.amountCents, provider: "square" } });
+    if (refund.origin !== "square_dashboard") await ownRefundSettled(ctx, refund);
   },
 });
 
@@ -419,6 +420,14 @@ export const refundRead = internalMutation({
 /** Writes what Square says about a refund, then adds the payment and the invoice up again. */
 async function applySquareRefund(ctx: MutationCtx, refund: Doc<"refunds">, squareRefundId: string, facts: typeof refundFactsValidator.type) {
   if (refund.squareRefundId && refund.squareRefundId !== squareRefundId) return;
+  // One record per Square refund: one already written under this id is never counted again on another row.
+  const holder = refund.squareRefundId
+    ? null
+    : await ctx.db
+        .query("refunds")
+        .withIndex("by_square_refund", (q) => q.eq("squareRefundId", squareRefundId))
+        .first();
+  if (holder && holder._id !== refund._id) return;
   const now = Date.now();
   const wasDone = refund.status === "succeeded";
   const status = facts.status;
@@ -435,6 +444,25 @@ async function applySquareRefund(ctx: MutationCtx, refund: Doc<"refunds">, squar
     await recordEvent(ctx, { companyId: refund.companyId, type: "refund.failed", actor: SYSTEM, subject: { table: "refunds", id: refund._id }, data: { amountCents: refund.amountCents, provider: "square" } });
   }
   await recompute(ctx, refund.invoiceId);
+  if (!refund.squareRefundId && refund.origin !== "square_dashboard") await ownRefundSettled(ctx, refund);
+}
+
+/**
+ * Selestial's own refund now has Square's answer (or failed): refunds on the payment that were waiting for it are
+ * read again, so one made in Square meanwhile is recorded then, and Selestial's own is never recorded twice.
+ */
+async function ownRefundSettled(ctx: MutationCtx, refund: Doc<"refunds">) {
+  await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncDashboardRefunds, { paymentId: refund.paymentId });
+}
+
+/** Selestial's own refunds on a payment whose answer from Square is still coming, of this amount. */
+async function ownRefundsInFlight(ctx: MutationCtx, payment: Doc<"payments">, amountCents: number) {
+  return (
+    await ctx.db
+      .query("refunds")
+      .withIndex("by_company_payment", (q) => q.eq("companyId", payment.companyId).eq("paymentId", payment._id))
+      .take(100)
+  ).filter((r) => r.origin !== "square_dashboard" && !r.squareRefundId && (r.status === "sending" || r.status === "checking") && r.amountCents === amountCents);
 }
 
 export const syncRefund = internalAction({
@@ -504,6 +532,10 @@ export const squareRefundRead = internalMutation({
       }
     }
     if (args.facts.status === "failed" || args.facts.status === "canceled" || payment.status !== "succeeded") return;
+    // Square's notice of a refund can arrive before Selestial hears back about its own refund of the same amount
+    // (platform review: written once as made in Square, then again as Selestial's own; $100 refunded for $50). It is
+    // read again once Selestial's own has its answer.
+    if ((await ownRefundsInFlight(ctx, payment, args.amountCents)).length > 0) return;
     const amountCents = Math.min(args.amountCents, payment.amountCents - payment.refundedCents);
     if (amountCents <= 0) return;
     const now = Date.now();
@@ -534,6 +566,7 @@ export const adoptionDone = internalMutation({
     const refund = (await ctx.db.get(args.refundId))!;
     if (refund.squareRefundId || !["sending", "checking"].includes(refund.status)) return;
     await ctx.db.patch(refund._id, { status: "failed", problem: "Square has no record of this refund, so no money was returned. Start it again if it's still needed.", updatedAt: Date.now() });
+    await ownRefundSettled(ctx, refund);
   },
 });
 
@@ -762,12 +795,10 @@ export const reconcile = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     const due = async (status: Doc<"payments">["status"], olderThan: number) =>
-      (
-        await ctx.db
-          .query("payments")
-          .withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - olderThan))
-          .take(100)
-      ).filter((p) => p.source === "square");
+      ctx.db
+        .query("payments")
+        .withIndex("by_source_status_updated", (q) => q.eq("source", "square").eq("status", status).lt("updatedAt", now - olderThan))
+        .take(100);
     for (const payment of await due("processing", 10 * MINUTE)) if (!payment.checkedAt || now - payment.checkedAt > 10 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
     for (const payment of await due("checking", 30 * MINUTE)) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
     for (const payment of await due("awaiting_customer", 30 * MINUTE)) {
@@ -776,14 +807,7 @@ export const reconcile = internalMutation({
       else if (!payment.checkedAt || now - payment.checkedAt > 30 * MINUTE) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncPayment, { paymentId: payment._id });
     }
     for (const status of ["pending", "checking", "sending"] as const) {
-      const rows = await ctx.db
-        .query("refunds")
-        .withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - 15 * MINUTE))
-        .take(100);
-      for (const refund of rows) {
-        const payment = await ctx.db.get(refund.paymentId);
-        if (payment?.source === "square") await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncRefund, { refundId: refund._id });
-      }
+      for (const refund of await refundsDue(ctx, "square", status, now - 15 * MINUTE, 100)) await ctx.scheduler.runAfter(0, internal.financeSquarePay.syncRefund, { refundId: refund._id });
     }
   },
 });

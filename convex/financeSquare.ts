@@ -349,17 +349,33 @@ export const connectionFor = internalQuery({
 export type Access = { kind: "ok"; config: SquareConfig; token: string; connection: Doc<"squareConnections"> } | { kind: "lost"; connection: Doc<"squareConnections"> | null } | { kind: "unavailable" };
 
 /**
+ * The connection that now speaks for this one's Square account: itself, or, once it was disconnected and the
+ * company connected the same Square account again (a new row), that new connection. Payments taken before still
+ * belong to that account (platform review: their refunds failed with "Square needs to be reconnected").
+ */
+export const connectionInUse = internalQuery({
+  args: { connectionId: v.id("squareConnections") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.connectionId);
+    if (!row || row.status !== "disconnected") return row;
+    const current = await currentSquareConnection(ctx, row.companyId, row.environment);
+    return current && current._id !== row._id && current.status !== "disconnected" && current.merchantId === row.merchantId ? current : row;
+  },
+});
+
+/**
  * The company's access token, for an action that calls Square for it. Refreshed first when it is close to
- * expiring. A connection that was disconnected, or a token that can't be unsealed, is never used.
+ * expiring. A connection that was disconnected, or a token that can't be unsealed, is never used; a later
+ * connection to the same Square account is.
  */
 export async function squareAccess(ctx: ActionCtx, connectionId: Id<"squareConnections">): Promise<Access> {
   const config = squareConfig();
-  let connection = await ctx.runQuery(internal.financeSquare.connectionFor, { connectionId });
+  let connection = await ctx.runQuery(internal.financeSquare.connectionInUse, { connectionId });
   if (!config || !connection || connection.environment !== config.environment) return { kind: "unavailable" };
   if (connection.status === "disconnected" || connection.status === "needs_reconnect") return { kind: "lost", connection };
   if (connection.accessExpiresAt - Date.now() < DAY) {
-    await ctx.runAction(internal.financeSquare.refreshTokens, { connectionId });
-    connection = await ctx.runQuery(internal.financeSquare.connectionFor, { connectionId });
+    await ctx.runAction(internal.financeSquare.refreshTokens, { connectionId: connection._id });
+    connection = await ctx.runQuery(internal.financeSquare.connectionFor, { connectionId: connection._id });
     if (!connection || connection.status === "needs_reconnect" || connection.status === "disconnected") return { kind: "lost", connection };
     if (connection.accessExpiresAt <= Date.now()) return { kind: "unavailable" };
   }
