@@ -10,7 +10,7 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { accessTokenFor } from "./google";
 import { companyQuery, managerMutation } from "./lib/builders";
@@ -55,7 +55,7 @@ export const draftReply = managerMutation({
   handler: async (ctx, args) => {
     const review = await ctx.db.get(args.reviewId);
     if (!review || review.companyId !== ctx.companyId) notFound();
-    if (review.state === "publishing") throw userError("This reply is being published. Wait for it to finish.");
+    if (review.state === "publishing" && (await publishingNow(ctx, review))) throw userError("This reply is being published. Wait for it to finish.");
     await ctx.db.patch(review._id, { draft: text(args.text, "The reply", 4000), draftBy: "person", state: "drafted", problem: undefined });
     return null;
   },
@@ -71,7 +71,7 @@ export async function approveAndQueue(ctx: MutationCtx, companyId: Id<"companies
   if (!review || review.companyId !== companyId) notFound();
   const location = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "business_location")).take(50)).find((r) => r.externalId === review.location && r.access !== "lost");
   if (!location) throw userError("This location is no longer authorized for replies. The Owner chooses locations under Settings › Integrations (each Google card).");
-  if (review.state === "publishing") throw userError("This reply is already being published.");
+  if (review.state === "publishing" && (await publishingNow(ctx, review))) throw userError("This reply is already being published.");
   const approved = text(words, "The reply", 4000);
   await ctx.db.patch(review._id, { draft: approved, approvedText: approved, approvedBy: memberId, state: "publishing", problem: undefined });
   const queued = await enqueue(ctx, { companyId, connectionId: connection._id, kind: "review_reply", key: `review_reply:${review._id}:${(await hashToken(approved)).slice(0, 24)}`, payload: { reviewId: review._id }, requestedBy: memberId });
@@ -129,15 +129,28 @@ export const replyResult = internalMutation({
   },
 });
 
-/** A publish job that gave up leaves the review marked failed, never "publishing" forever. */
+/**
+ * A review is publishing only while a reply job for it can still run (queued, running, or not yet known). A job that
+ * was cancelled (Google disconnected or access lapsed) or gave up leaves it free to approve again (platform review
+ * P4-052: it stayed "publishing" forever and could never be approved or redrafted).
+ */
+async function publishingNow(ctx: MutationCtx, review: Doc<"googleReviews">): Promise<boolean> {
+  for (const status of ["queued", "running", "uncertain"] as const) {
+    const jobs = await ctx.db.query("googleJobs").withIndex("by_company_status", (q) => q.eq("companyId", review.companyId).eq("status", status)).take(200);
+    if (jobs.some((job) => job.kind === "review_reply" && (JSON.parse(job.payload) as { reviewId?: string }).reviewId === review._id)) return true;
+  }
+  return false;
+}
+
+/** A publish job that gave up or was cancelled leaves the review marked failed, never "publishing" forever. */
 async function settleFailed(ctx: MutationCtx) {
-  {
-    const failed = await ctx.db.query("googleJobs").withIndex("by_status_next", (q) => q.eq("status", "failed")).order("desc").take(50);
-    for (const job of failed) {
+  for (const status of ["failed", "cancelled"] as const) {
+    const ended = await ctx.db.query("googleJobs").withIndex("by_status_next", (q) => q.eq("status", status)).order("desc").take(50);
+    for (const job of ended) {
       if (job.kind !== "review_reply") continue;
       const reviewId = (JSON.parse(job.payload) as { reviewId?: Id<"googleReviews"> }).reviewId;
       const review = reviewId ? await ctx.db.get(reviewId) : null;
-      if (review?.state === "publishing") await ctx.db.patch(review._id, { state: "failed", problem: job.lastError ?? "Google did not accept the reply." });
+      if (review?.state === "publishing") await ctx.db.patch(review._id, { state: "failed", problem: status === "cancelled" ? "Publishing was stopped before it reached Google. Approve the reply again to publish it." : (job.lastError ?? "Google did not accept the reply.") });
     }
   }
 }

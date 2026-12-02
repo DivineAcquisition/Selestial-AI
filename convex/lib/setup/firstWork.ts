@@ -55,13 +55,14 @@ export async function firstWork(ctx: QueryCtx, company: Doc<"companies">, setup:
   const prepared: { label: string; detail: string; href: string }[] = [];
   const p = setup.prepared ?? {};
   const service = p.serviceId ? await ctx.db.get(p.serviceId) : null;
-  if (service) prepared.push({ label: `Service draft: ${service.name}`, detail: service.status === "active" ? "Published." : "A draft to review before it is published.", href: `/app/services/${service._id}` });
+  // What the Owner since archived or closed is said to be so, never "a draft" waiting for them (platform review P1-009).
+  if (service) prepared.push({ label: `Service draft: ${service.name}`, detail: service.status === "active" ? "Published." : service.status === "archived" ? "Archived." : "A draft to review before it is published.", href: `/app/services/${service._id}` });
   const agreement = p.agreementId ? await ctx.db.get(p.agreementId) : null;
   if (agreement) prepared.push({ label: `Agreement draft: ${agreement.title}`, detail: "A draft nobody has reviewed or approved.", href: `/app/agreements/${agreement._id}` });
   const booking = p.experienceId ? await ctx.db.get(p.experienceId) : null;
-  if (booking) prepared.push({ label: `Booking page: ${booking.name}`, detail: booking.status === "published" ? "Published." : "A draft; it takes no bookings until published.", href: `/app/agents/sales/booking-forms/${booking._id}` });
+  if (booking) prepared.push({ label: `Booking page: ${booking.name}`, detail: booking.status === "published" ? "Published." : booking.status === "archived" ? "Archived." : "A draft; it takes no bookings until published.", href: `/app/agents/sales/booking-forms/${booking._id}` });
   const need = p.hiringNeedId ? await ctx.db.get(p.hiringNeedId) : null;
-  if (need) prepared.push({ label: `Hiring brief: ${need.title}`, detail: need.status === "open" ? "Open: taking applications." : "Paused until you open it.", href: "/app/agents/recruiter/hiring-needs" });
+  if (need) prepared.push({ label: `Hiring brief: ${need.title}`, detail: need.status === "open" ? "Open: taking applications." : need.status === "closed" ? "Closed." : "Paused until you open it.", href: "/app/agents/recruiter/hiring-needs" });
   const reviews: { agent: Doc<"setupWork">["agent"]; title: string; summary: string; next: { words: string; href: string } }[] = [];
   for (const agent of ["sales", "recruiter", "dispatch", "retention"] as const) {
     const row = await ctx.db

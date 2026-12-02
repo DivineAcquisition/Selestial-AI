@@ -30,6 +30,7 @@ import { DAY, HOUR } from "./lib/recruiter/settings";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { inboxBroke } from "./lib/inbox/events";
 import { purposesOf } from "./lib/inbox/mailboxes";
+import { resumeWaiting } from "./lib/inbox/events";
 
 const LEASE = 3 * 60 * 1000;
 
@@ -175,6 +176,9 @@ export const commit = internalMutation({
     // A person disconnected it while this run was reading. The run must not bring it back.
     if (!connection || connection.status === "disconnected") return null;
     await ctx.db.patch(connection._id, { cursor: args.cursor ?? connection.cursor, lastSyncAt: Date.now(), failures: 0, status: "connected", problem: undefined });
+    // Back from "not answering" on its own: the mail that waited for it goes now, as after a reconnect (platform review
+    // P4-051: it stayed held, though the inbox showed Connected).
+    if (connection.status !== "connected") await resumeWaiting(ctx, connection.companyId);
     const task = await liveTaskByKey(ctx, connection.companyId, `recruiter.mailbox:${connection._id}`);
     if (task) await setTaskState(ctx, task, "done", { outcome: "The hiring inbox is being read again.", closedAt: Date.now() }, { kind: "system" });
     return null;

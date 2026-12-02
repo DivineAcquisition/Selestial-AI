@@ -423,8 +423,10 @@ describe("Cleaners: crews, availability and Dispatch", () => {
     expect(question).toContain("working through Bright Crew LLC, whose working relationship with you ended");
     expect(question).toContain("Nothing was changed on this job: ");
     expect(question).toContain(impact.workers[0].accepted[0].label);
-    // The open offer can no longer be accepted, and nobody can offer him new work.
-    expect(await refusal(s.as.mutation(api.assignments.recordAnswer, { companyId: s.companyId, assignmentId: open, answer: "accepted" }))).toContain("works through Bright Crew LLC, whose working relationship with you has ended");
+    // The open offer is withdrawn, so the visit goes back to Dispatch now instead of waiting out the offer window
+    // (platform review P2-048); it can no longer be accepted, and nobody can offer him new work.
+    expect((await s.job(afternoon)).assignments.find((row) => row._id === open)!.status).toBe("cancelled");
+    expect(await refusal(s.as.mutation(api.assignments.recordAnswer, { companyId: s.companyId, assignmentId: open, answer: "accepted" }))).toContain("This offer is cancelled");
     const later = await heldJob(s, { startsAt: JOB_START + 7 * DAY, endsAt: JOB_END + 7 * DAY });
     expect(await excluded(s, later)).toContainEqual({ name: "Tomas Reyes", code: "not_ready" });
     expect(await refusal(s.as.mutation(api.assignments.offer, { companyId: s.companyId, jobId: later, cleanerId: tomas, respondBy: NOW + 4 * HOUR, payCents: 9000 }))).toContain("Bright Crew LLC");

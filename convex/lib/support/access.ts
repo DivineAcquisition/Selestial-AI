@@ -41,11 +41,14 @@ export function supportEnabled(): boolean {
 /** The staff row of the person signed in, active, matched by their sign-in and confirmed email. */
 export async function activeStaff(ctx: Ctx, identity: UserIdentity): Promise<Doc<"staff"> | null> {
   if (identity.emailVerified !== true) return null;
-  const row = await ctx.db
+  // Someone removed and added back has an old, removed row under the same sign-in: the active one is theirs
+  // (platform review P4-060: the old row was read, so every support read answered "Not found").
+  const rows = await ctx.db
     .query("staff")
     .withIndex("by_user", (q) => q.eq("userId", identity.subject))
-    .first();
-  if (!row || row.status !== "active") return null;
+    .take(10);
+  const row = rows.find((candidate) => candidate.status === "active") ?? null;
+  if (!row) return null;
   if (row.email !== identity.email?.trim().toLowerCase()) return null;
   return row;
 }

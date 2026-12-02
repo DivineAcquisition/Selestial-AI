@@ -30,7 +30,7 @@ import { salesSettings } from "../sales/settings";
 import { CATEGORY_CHOICES } from "../setup/facts";
 import { createDraft } from "../services/workflow";
 import { TEMPLATES as SERVICE_TEMPLATES } from "../services/templates";
-import { liveTaskByKey, openTask } from "../taskState";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import type { Agent } from "../statuses";
 import { BATCH_LIMIT, type Snapshot, type TemplateId } from "./plan";
 import type { Blocker, Output } from "./schema";
@@ -477,9 +477,21 @@ async function gapTask(env: Env, agent: Agent, key: string, title: string, nextA
   return { kind: "checklist_item", ref: { table: "tasks", id: taskId, label: title, href: `/app/agents/${agent}?open=task:${taskId}` }, state: "open", created: !existing };
 }
 
+/**
+ * A gap found earlier and since fixed: its item is closed, rather than left open and overdue in the agent's queue
+ * (platform review P1-008: nothing ever closed these items).
+ */
+async function closeGap(env: Env, key: string, outcome: string) {
+  const task = await liveTaskByKey(env.ctx, env.company._id, key);
+  if (task && task.status !== "done" && task.status !== "cancelled") await setTaskState(env.ctx, task, "done", { outcome, closedAt: env.now, withPersonSince: null }, { kind: "system" });
+}
+
 async function readiness(env: Env): Promise<Result> {
   const s = env.snapshot;
   const outputs: Output[] = [];
+  if (s.dispatch.readyCleaners > 0) await closeGap(env, "activation.ready:cleaners", "A cleaner is ready for work.");
+  if (s.dispatch.cleanersWithoutAvailability === 0) await closeGap(env, "activation.ready:availability", "Every ready cleaner has weekly availability.");
+  if (s.dispatch.canText) await closeGap(env, "activation.ready:texting", "Texting is ready to send job offers.");
   if (s.dispatch.readyCleaners === 0) outputs.push(await gapTask(env, "dispatch", "activation.ready:cleaners", "Add cleaners who are ready for work", "Add your cleaners and mark the ones ready for assignments.", "At least one cleaner is ready for work."));
   if (s.dispatch.cleanersWithoutAvailability > 0) outputs.push(await gapTask(env, "dispatch", "activation.ready:availability", `Set weekly availability for ${plural(s.dispatch.cleanersWithoutAvailability, "cleaner")}`, "Confirm the days and hours each ready cleaner can work.", "Every ready cleaner has weekly availability."));
   if (!s.dispatch.canText) outputs.push(await gapTask(env, "dispatch", "activation.ready:texting", "Set up texting so job offers reach cleaners", "Finish the texting number and registration in Settings › Compliance.", "Texting is ready to send job offers."));
@@ -556,6 +568,8 @@ async function retentionReview(env: Env, phase: "start" | "check"): Promise<Resu
 async function careSetup(env: Env): Promise<Result> {
   const s = env.snapshot;
   const outputs: Output[] = [];
+  if (s.retention.guaranteeWritten) await closeGap(env, "activation.care:guarantee", "The guarantee is written in the Retention Playbook.");
+  if (s.retention.reviewLink) await closeGap(env, "activation.care:review_link", "A review link is set in the Retention Playbook.");
   if (!s.retention.guaranteeWritten) outputs.push(await gapTask(env, "retention", "activation.care:guarantee", "Write your service guarantee in your own words", "Add the guarantee Retention may offer when a visit falls short, in the Retention Playbook.", "The guarantee is written in the Retention Playbook."));
   if (!s.retention.reviewLink) outputs.push(await gapTask(env, "retention", "activation.care:review_link", "Add the link where customers leave reviews", "Add your review link in the Retention Playbook, so every customer's feedback invitation can point to it.", "A review link is set in the Retention Playbook."));
   const feedback: Output = {

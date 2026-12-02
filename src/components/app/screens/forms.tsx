@@ -143,8 +143,9 @@ const minutesOf = (time: string) => {
 /** A cleaner with the hours they said they can work. Nobody is offered a visit outside those hours. */
 export function NewCleanerForm({ onDone }: { onDone: () => void }) {
   const { companyId } = useCompany();
-  const create = useMutation(api.cleaners.create);
-  const setWeek = useMutation(api.availability.setWeek);
+  // The documented way to add a worker: the company's onboarding checklist is applied and duplicates are caught
+  // (platform review P2-046: this form skipped both, so a new cleaner could be offered work with no agreement).
+  const add = useMutation(api.workforce.add);
   const setStatus = useMutation(api.cleaners.setStatus);
   const { busy, error, run, setError } = useRun();
   const [form, setForm] = useState({ name: "", engagement: "contractor" as "contractor" | "employee", phone: "", skills: "", areas: "", from: "", to: "" });
@@ -161,8 +162,8 @@ export function NewCleanerForm({ onDone }: { onDone: () => void }) {
         // Hours are recorded only as the cleaner gave them. With no days chosen, none are recorded.
         if (days.length > 0 && (startMinute === null || endMinute === null || startMinute >= endMinute)) return setError("Give the hours for the chosen days, with the start before the end.");
         void run(async () => {
-          const cleanerId = await create({ companyId, name: form.name, engagement: form.engagement, phone: form.phone || undefined, skills: list(form.skills), serviceAreas: list(form.areas) });
-          if (days.length > 0 && startMinute !== null && endMinute !== null) await setWeek({ companyId, cleanerId, windows: days.map((weekday) => ({ weekday, startMinute, endMinute })) });
+          const windows = days.length > 0 && startMinute !== null && endMinute !== null ? days.map((weekday) => ({ weekday, startMinute, endMinute })) : undefined;
+          const { cleanerId } = await add({ companyId, person: { name: form.name, engagement: form.engagement, phone: form.phone || undefined, skills: list(form.skills), serviceAreas: list(form.areas) }, windows });
           if (ready) await setStatus({ companyId, cleanerId, status: "ready" });
           onDone();
         });

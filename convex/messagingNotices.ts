@@ -18,6 +18,7 @@ const SUBJECTS: Record<string, string> = {
   messaging_empty: "Your messaging balance is used up",
   messaging_overdraft: "Your messaging balance is below zero",
   messaging_held: "Messages are waiting to be sent",
+  messaging_limit_held: "Messages are waiting: a spending limit is reached",
   messaging_topup_failed: "A messaging top-up didn't go through",
 };
 

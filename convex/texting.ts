@@ -246,6 +246,8 @@ export const chargeNumbers = internalMutation({
  * messaging balance under the owner's authorization, at most $500, posted once per key.
  */
 export const chargeRegistrationFee = staffMutation({
+  // Money moves only with billing adjustments, as every other charge staff make (platform review P4-056).
+  capability: "billing.adjust",
   args: { requestId: v.id("textingRequests"), cents: v.number(), description: v.string(), key: v.string() },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.requestId);
@@ -378,6 +380,14 @@ export const retry = staffMutation({
     const row = await ctx.db.get(args.requestId);
     if (!row) notFound();
     if (row.status !== "failed" && row.status !== "interrupted") throw userError("Only a request that stopped can be run again.");
+    // Stopped by the carriers after it was live: only the carriers can lift that. Running it again asks them now, and
+    // texting comes back only if they lifted it (platform review P4-050: running it again switched texting back on
+    // while the campaign was still suspended).
+    if (row.status === "interrupted" && (await readProfile(ctx, row.companyId)).messaging.registration.status === "suspended") {
+      await ctx.scheduler.runAfter(0, internal.texting.checkActive, { requestId: row._id });
+      await recordEvent(ctx, { companyId: row.companyId, type: "texting.recheck_requested", actor: SYSTEM, subject: { table: "textingRequests", id: row._id }, data: { staffId: ctx.staff._id } });
+      return null;
+    }
     await ctx.db.patch(row._id, { status: "provisioning", problem: undefined, step: "Running again from where it stopped.", leaseUntil: undefined, leaseToken: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: row.companyId, type: "texting.retried", actor: SYSTEM, subject: { table: "textingRequests", id: row._id }, data: { staffId: ctx.staff._id } });
     await ctx.scheduler.runAfter(0, internal.texting.provision, { requestId: row._id });

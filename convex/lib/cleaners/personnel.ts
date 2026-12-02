@@ -8,6 +8,10 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { payWords } from "../recruiter/offers";
+import { endAssignment } from "../dispatch/assignmentState";
+import { withdrawnSms } from "../dispatch/sms";
+import { coverJob } from "../dispatch/workflow";
+import { queueMessage } from "../messaging/outbox";
 import { recordEvent, type Actor } from "../events";
 import { openTask, setTaskState } from "../taskState";
 import { addLocalDays, startOfLocalDay } from "../time";
@@ -67,7 +71,10 @@ export async function upcomingWork(ctx: QueryCtx | MutationCtx, company: Doc<"co
 /** Upcoming accepted jobs go to a person, in Dispatch's queue, never removed by this workspace. */
 export async function handOverJobs(ctx: MutationCtx, company: Doc<"companies">, cleaner: Doc<"cleaners">, why: string, actor: Actor): Promise<string> {
   const work = await upcomingWork(ctx, company, cleaner._id);
-  if (work.accepted.length === 0) return work.offered > 0 ? ` ${work.offered} open offer${work.offered === 1 ? "" : "s"} can no longer be accepted.` : "";
+  // Open offers they can no longer accept are withdrawn, and each visit goes back to Dispatch now (platform review
+  // P2-048: they were left open, so the visit waited out the whole offer window for an answer that couldn't come).
+  const withdrawn = await withdrawOffers(ctx, company, cleaner, why, actor);
+  if (work.accepted.length === 0) return withdrawn > 0 ? ` ${withdrawn} open offer${withdrawn === 1 ? " was" : "s were"} withdrawn and offered to others.` : "";
   const taskId = await openTask(ctx, {
     companyId: company._id,
     agent: "dispatch",
@@ -86,6 +93,23 @@ export async function handOverJobs(ctx: MutationCtx, company: Doc<"companies">, 
   const openQuestion = `${cleaner.name} was ${why}. Nothing was changed on ${one ? "this job" : "these jobs"}: ${shown}${more}. Keep ${cleaner.name} on ${one ? "it" : "each"}, or cover ${one ? "it" : "them"} in Dispatch.`;
   await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion, dueAt: Date.now() + 24 * 60 * 60 * 1000, withPersonSince: Date.now() }, actor);
   return ` ${work.accepted.length} accepted job${work.accepted.length === 1 ? " was" : "s were"} left as they are and handed to a person to decide.`;
+}
+
+async function withdrawOffers(ctx: MutationCtx, company: Doc<"companies">, cleaner: Doc<"cleaners">, why: string, actor: Actor): Promise<number> {
+  const offers = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_cleaner_status", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id).eq("status", "offered"))
+    .take(200);
+  let withdrawn = 0;
+  for (const offer of offers) {
+    const job = await ctx.db.get(offer.jobId);
+    if (!job || job.status !== "scheduled") continue;
+    await endAssignment(ctx, offer, "cancelled", actor, { endReason: `${cleaner.name} was ${why}.`, endCause: "released", data: { cause: "released" } });
+    withdrawn += 1;
+    if (cleaner.phone) await queueMessage(ctx, { companyId: company._id, purpose: "offer_withdrawn", cleaner, jobId: job._id, assignmentId: offer._id, body: withdrawnSms({ company, job }), dedupeKey: `withdrawn:${offer._id}`, actor });
+    await coverJob(ctx, job._id);
+  }
+  return withdrawn;
 }
 
 async function revokePortal(ctx: MutationCtx, company: Doc<"companies">, cleanerId: Id<"cleaners">, reason: string, actor: Actor): Promise<number> {
@@ -182,7 +206,13 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, requ
     case "remove_record": {
       if (cleaner.status !== "ended") return { ok: false, detail: "Only an ended engagement's personal details can be removed." };
       if (cleaner.photoStorageId) await ctx.storage.delete(cleaner.photoStorageId);
-      await ctx.db.patch(cleaner._id, { name: "Former worker", email: undefined, phone: undefined, photoStorageId: undefined, updatedAt: Date.now() });
+      // Every copy of a contact detail goes: the verified phone and the payout handle too (platform review P2-050).
+      await ctx.db.patch(cleaner._id, { name: "Former worker", email: undefined, phone: undefined, phoneVerified: undefined, photoStorageId: undefined, updatedAt: Date.now() });
+      const payouts = await ctx.db
+        .query("payoutPreferences")
+        .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id))
+        .take(50);
+      for (const row of payouts) await ctx.db.patch(row._id, { handle: undefined, mailingAddress: undefined });
       await revokePortal(ctx, company, cleaner._id, "Personal details were removed.", actor);
       return { ok: true, detail: "Name, contact details and photo were removed. Job history is kept without them." };
     }

@@ -28,6 +28,7 @@ import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
 import { isOwner } from "./lib/roles";
 import { text as requiredText } from "./lib/text";
+import { freshUpload } from "./lib/uploads";
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 
@@ -504,7 +505,9 @@ export const registerUpload = companyMutation({
       if (existing.memberId !== ctx.member._id || existing.companyId !== ctx.companyId) notFound();
       return null;
     }
-    const meta = await ctx.db.system.get(args.storageId);
+    // Only a file just uploaded that no record keeps: never another company's (or the Owner's) file taken by its id,
+    // read through Chat and deleted with the chat (platform review P4-062, as P3-022/P4-034).
+    const meta = await freshUpload(ctx, args.storageId);
     if (!meta) notFound();
     if (meta.size > PDF_MAX_BYTES) {
       await ctx.storage.delete(args.storageId);

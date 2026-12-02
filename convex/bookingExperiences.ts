@@ -26,7 +26,7 @@ import { allow } from "./lib/rateLimit";
 import { queueBookingMessage } from "./lib/booking/messages";
 import { blockersOf, catalogOf, FIX_LINKS, readiness } from "./lib/booking/readiness";
 import { bookingAgreementValidator, paymentPolicyValidator } from "./lib/booking/schema";
-import { bookingSettingsOf, normalizeSettings, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS } from "./lib/booking/settings";
+import { bookingSettingsOf, normalizeSettings, RESERVED, settingsRow, slugify, normalizeSlug, SCHEDULING_LIMITS } from "./lib/booking/settings";
 import { unsubscribeLinksConfigured } from "./lib/booking/unsubscribe";
 import { customerName } from "./lib/booking/session";
 import { newToken, OPEN_SESSION_LIFE, tokenHash } from "./lib/booking/tokens";
@@ -61,7 +61,8 @@ async function uniqueSlug(ctx: QueryCtx, companyId: Id<"companies">, base: strin
       .query("bookingExperiences")
       .withIndex("by_company_slug", (q) => q.eq("companyId", companyId).eq("slug", slug))
       .unique();
-    if (!taken || taken._id === except) return slug;
+    // An address the public site keeps for its own pages is never given to a booking page (platform review P3-039).
+    if ((!taken || taken._id === except) && !RESERVED.has(slug)) return slug;
     slug = `${slugify(base).slice(0, 36)}-${i}`;
   }
   throw userError("Choose a different page address.");

@@ -131,6 +131,9 @@ export type OutboundPlan =
  * plan), held (funds, limits, billing unreachable), or reserved: priced on the card in force now, with its
  * charge recorded and a hold to ask Autumn for.
  */
+/** A hold this close to expiring is treated as gone: the send and its confirmation must fit inside it. */
+const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
+
 export async function planOutbound(ctx: Ctx, message: Message, input: { body: string; viaGmail: boolean; viaQuo?: boolean; agent?: string; memberId?: Id<"members">; origin?: string }): Promise<OutboundPlan> {
   if (billingClassOf(message.purpose) === "included") return { kind: "free" };
   // What the plan covers is a question of access, not of price: it is decided before anything about charging,
@@ -173,10 +176,17 @@ export async function planOutbound(ctx: Ctx, message: Message, input: { body: st
   const { unitPrice, amount } = priceOf(card, kind, count);
   await ctx.db.patch(message._id, { ...(segments ? { segments: segments.segments, encoding: segments.encoding } : { recipients: count }), ...(input.agent ? { agent: input.agent } : {}) });
 
-  const existing = await ctx.db
+  let existing = await ctx.db
     .query("messagingCharges")
     .withIndex("by_message", (q) => q.eq("messageId", message._id))
     .first();
+  // A hold that expired while the message waited (an owner pause, quiet hours, sending hours) is gone at Autumn: it is
+  // given back and the message is held again, checked against the balance like a first try (platform review P4-044:
+  // the old hold was reused, so the text went past the balance and was never billed).
+  if (existing && existing.state === "reserved" && existing.lockExpiresAt !== undefined && existing.lockExpiresAt <= now + EXPIRY_MARGIN_MS) {
+    await releaseCharge(ctx, existing._id, "The hold expired while the message waited; a new one is asked for.");
+    existing = await ctx.db.get(existing._id);
+  }
   // The same logical message, tried again: its hold (or its charge) carries over. Never a second charge.
   if (existing && (existing.state === "reserved" || existing.state === "pending" || existing.state === "captured")) return { kind: "reserve", chargeId: existing._id, needsLock: false, body };
 
@@ -511,5 +521,7 @@ export async function heldNotice(ctx: Ctx, companyId: Id<"companies">, reason: "
   const state = billingState();
   if (!state.connected) return;
   const account = await accountFor(ctx, companyId, state.env);
-  if (account) await noticeOnce(ctx, account, "messaging_held", HELD_WORDS[reason]);
+  // Each reason is its own notice: a limit reached earlier in the day never hides that messages now wait for funds
+  // (platform review P4-048).
+  if (account) await noticeOnce(ctx, account, reason === "messaging_limit" ? "messaging_limit_held" : "messaging_held", HELD_WORDS[reason]);
 }

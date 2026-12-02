@@ -162,8 +162,9 @@ export const recordRegistration = ownerMutation({
   },
 });
 
-/** Selestial staff, after checking with the provider. */
+/** Selestial staff, after checking with the provider. Admins only, as approving a registration is (platform review P4-056). */
 export const setRegistration = staffMutation({
+  adminOnly: true,
   args: { companyId: v.id("companies"), status: registrationStatusValidator, reference: v.optional(v.string()), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     if (!(await ctx.db.get(args.companyId))) notFound();

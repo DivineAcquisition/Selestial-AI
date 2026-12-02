@@ -195,8 +195,23 @@ export const sweep = internalMutation({
       .withIndex("by_state_updated", (q) => q.eq("state", "reserving").lt("updatedAt", now - 10 * MINUTE))
       .take(100);
     for (const charge of stuck) {
-      await ctx.db.patch(charge._id, { state: "reserved", updatedAt: now });
-      await releaseCharge(ctx, charge._id, "The hold was asked for and never answered; it was released.");
+      // Never taken out of the balance shown (that happens when Autumn answers), so nothing is added back to it; any
+      // hold Autumn did make is released there (platform review P4-049: the balance shown rose by the hold).
+      await ctx.db.patch(charge._id, { state: "released", amount: 0, settlement: "pending_release", nextSettleAt: now, updatedAt: now, history: [...charge.history, { at: now, kind: "released", amount: 0, note: "The hold was asked for and never answered; it was released." }].slice(-30) });
+      await ctx.scheduler.runAfter(0, internal.messagingBilling.settle, { chargeId: charge._id });
+    }
+    // A hold on a message that ended without going (refused on a retry, taken over by a person, erased) or whose
+    // hold expired is given back (platform review P4-045: it stayed on the statement and counted against limits).
+    const holding = await ctx.db
+      .query("messagingCharges")
+      .withIndex("by_state_updated", (q) => q.eq("state", "reserved").lt("updatedAt", now - 10 * MINUTE))
+      .take(100);
+    for (const charge of holding) {
+      const message = charge.messageId ? await ctx.db.get(charge.messageId) : null;
+      if (!charge.messageId) continue;
+      const ended = !message || message.status === "not_sent" || message.status === "failed";
+      const expired = charge.lockExpiresAt !== undefined && charge.lockExpiresAt <= now;
+      if (ended || expired) await releaseCharge(ctx, charge._id, ended ? "The message ended without being sent, so its hold was given back." : "The hold expired before the message was sent; it was given back.");
     }
     const uncertain = await ctx.db
       .query("messagingCharges")

@@ -354,7 +354,14 @@ async function closePaidIntents(ctx: MutationCtx, companyId: Id<"companies">, en
   for (const intent of recent) {
     if (intent.stage !== "done" || !isTopUp(intent) || intent.invoiceId !== undefined) continue;
     const invoice = invoiceFor(intent);
-    if (invoice) await ctx.db.patch(intent._id, { invoiceId: invoice.id });
+    if (invoice) {
+      await ctx.db.patch(intent._id, { invoiceId: invoice.id });
+      // The top-up it bought carries the invoice too, so a refund of it is matched (platform review P4-046).
+      if (intent.kind === "messaging_top_up") {
+        const topUp = await ctx.db.query("messagingTopUps").withIndex("by_intent", (q) => q.eq("intentId", intent._id)).first();
+        if (topUp && !topUp.invoiceId) await ctx.db.patch(topUp._id, { invoiceId: invoice.id });
+      }
+    }
   }
   for (const intent of recent) {
     if (intent.stage !== "payment_needed" && !(intent.stage === "failed" && intent.unconfirmed)) continue;
