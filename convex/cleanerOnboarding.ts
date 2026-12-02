@@ -25,7 +25,7 @@ import { agreementForWorker, askOfficeToReview, completedModules, journeyOf, pay
 import { askedSupplies, fingerprint, PAY_METHOD_WORDS, partsOf, requiredModules, type PayMethod } from "./lib/cleaners/onboarding";
 import { queueCleanerMessage } from "./lib/cleaners/outbox";
 import { CODE_ATTEMPTS, CODE_LIFETIME, CODE_WINDOW, CODES_PER_WINDOW, codeHash, isVerified, isVerifiedAsOf, maskAddress, newCode, VERIFIED_FOR } from "./lib/cleaners/portal";
-import { agreementTypeFor, companyOnboarding } from "./lib/cleaners/records";
+import { agreementTypeFor, companyDefinitions, companyOnboarding } from "./lib/cleaners/records";
 import { DAY } from "./lib/cleaners/settings";
 import { cleanTin, sealTin, taxKeyConfigured, taxPlan, TIN_WORDS, unsealTin, US_STATES, W9_CERTIFICATION, w9Markdown } from "./lib/cleaners/tax";
 import { ENGAGEMENT_WORDS } from "./lib/cleaners/enroll";
@@ -77,7 +77,11 @@ async function stepOf(ctx: Portal, kind: Doc<"requirementDefinitions">["kind"], 
 
 async function markAccepted(ctx: Portal, row: Doc<"workerRequirements">, patch: Partial<Doc<"workerRequirements">>, note: string) {
   const now = Date.now();
-  await ctx.db.patch(row._id, { status: "accepted", submittedAt: now, submittedBy: by(ctx), acceptedAt: now, reviewNote: note, waiver: undefined, updatedAt: now, ...patch });
+  // A requirement the Owner made valid for a time expires that long after it is met here too, as when the office
+  // accepts it (platform review P2-051: training done in the portal never expired).
+  const validFor = "expiresAt" in patch ? undefined : (await companyDefinitions(ctx, ctx.company)).find((def) => def.key === row.key)?.validForDays;
+  const expiry = validFor ? { expiresAt: now + validFor * DAY } : {};
+  await ctx.db.patch(row._id, { status: "accepted", submittedAt: now, submittedBy: by(ctx), acceptedAt: now, reviewNote: note, waiver: undefined, updatedAt: now, ...expiry, ...patch });
   await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.requirement_accepted", actor: actorOf(ctx), subject: { table: "cleaners", id: row.cleanerId }, data: { key: row.key, via: "onboarding" } });
   await syncHandoffRequirement(ctx, cleanerOf(ctx), row.key, true, actorOf(ctx), note);
 }

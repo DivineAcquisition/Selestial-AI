@@ -109,9 +109,11 @@ export const exportsFor = companyQuery({
 });
 
 /** The folder chosen for this purpose (or a general one), or null. Never throws: for saving on Selestial's own initiative. */
-async function chosenFolder(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, purpose: (typeof PURPOSES)[number]): Promise<Doc<"googleResources"> | null> {
+async function chosenFolder(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, purpose: (typeof PURPOSES)[number], options: { ownFolderOnly?: boolean } = {}): Promise<Doc<"googleResources"> | null> {
   const rows = await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "drive_output")).take(50);
-  return rows.find((r) => r.purpose === purpose && r.access !== "lost") ?? rows.find((r) => !r.purpose && r.access !== "lost") ?? null;
+  const own = rows.find((r) => r.purpose === purpose && r.access !== "lost") ?? null;
+  if (options.ownFolderOnly) return own;
+  return own ?? rows.find((r) => !r.purpose && r.access !== "lost") ?? null;
 }
 
 /**
@@ -120,10 +122,10 @@ async function chosenFolder(ctx: QueryCtx | MutationCtx, companyId: Id<"companie
  * its own key, so asking twice saves it once, and a lost answer is looked up by that key before any retry
  * (googleExecutors.driveUpload). A backend that is not production never writes it (convex/lib/google/http.ts).
  */
-export async function copyToDrive(ctx: MutationCtx, companyId: Id<"companies">, input: { record: string; storageId: Id<"_storage">; name: string; mimeType: string; purpose: (typeof PURPOSES)[number] }): Promise<boolean> {
+export async function copyToDrive(ctx: MutationCtx, companyId: Id<"companies">, input: { record: string; storageId: Id<"_storage">; name: string; mimeType: string; purpose: (typeof PURPOSES)[number]; /** Only the folder chosen for this purpose, never the general one. */ ownFolderOnly?: boolean }): Promise<boolean> {
   const connection = await activeConnection(ctx, companyId, "drive");
   if (!connection || connection.status !== "connected" || !enabledFeatures(connection.grantedScopes).includes("drive")) return false;
-  const folder = await chosenFolder(ctx, companyId, input.purpose);
+  const folder = await chosenFolder(ctx, companyId, input.purpose, { ownFolderOnly: input.ownFolderOnly });
   if (!folder) return false;
   await enqueue(ctx, { companyId, connectionId: connection._id, kind: "drive_upload", key: `drive_upload:${input.record}:${folder.externalId}`, payload: { resourceId: folder._id, storageId: input.storageId, name: input.name, mimeType: input.mimeType } });
   return true;

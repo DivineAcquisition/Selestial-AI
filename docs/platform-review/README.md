@@ -25,9 +25,9 @@ real company or production.
 | Phase | Status | What closes it |
 | --- | --- | --- |
 | 1 — Entry and first value | **Repairs done; live checks outstanding.** Recruiter-only and Operate paths traced and fixed in code with tests. | Autumn sandbox: Recruiter purchase, upgrade proration, abandoned upgrade, cancel. Clerk dev instance: signup, verification, recovery, expired session (`tests/e2e/auth.mjs`). |
-| 2 — Agents | **All confirmed defects fixed, including focused audits of Dispatch, Quality, Retention, Sales, Care, Recruiter and Calendar (P2-014…P2-045). Chat's tool permissions reviewed: no defect.** | Signed-in runs on a test backend. |
+| 2 — Agents | **All confirmed defects fixed, including focused audits of Dispatch, Quality, Retention, Sales, Care, Recruiter and Calendar (P2-014…P2-051). Cleaner onboarding and records (P2-046…P2-051). Chat's tool permissions reviewed: no defect.** | Signed-in runs on a test backend. |
 | 3 — Business operations | **Audited: plans, bookings, money, pricing, agreements, finance and online booking (P3-002…P3-033) fixed.** | A linked customer → booking → agreement → job → invoice run on a test backend; real Stripe test cards. |
-| 4 — Integrations, pay, links, data, messaging, access and client records | **Forty-three fixes, including the QuickBooks confirmation gap, three cleaner-link security fixes (P4-009…P4-011), data-rights erasure gaps, messaging compliance (P4-019…P4-029), access control (P4-030…P4-035), conversion consent (P4-036) and client records and migration (P4-037…P4-043).** P4-007 is low and left as is. QuickBooks syncs nothing yet (it only connects), so there is no sync to audit. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
+| 4 — Integrations, pay, links, data, messaging, access, client records and billing | **Fifty-five fixes, including the QuickBooks confirmation gap, three cleaner-link security fixes (P4-009…P4-011), data-rights erasure gaps, messaging compliance (P4-019…P4-029), access control (P4-030…P4-035), conversion consent (P4-036), client records and migration (P4-037…P4-043), message billing (P4-044…P4-049) and texting, Gmail and Google (P4-050…P4-055).** P4-007 is low and left as is. QuickBooks syncs nothing yet (it only connects), so there is no sync to audit. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
 | 5 — Release | **Build and isolated smoke run; no signed-in visual review.** | Test backend + Clerk dev instance for signed-in screens at desktop and mobile; restore rehearsal; Novara pilot (novara-pilot.md). |
 
 ## Baseline (December 1, 2026)
@@ -125,6 +125,12 @@ Owner's decisions of December 1, 2026 (merged in PR #181, each with server-side 
 | P2-043 | Dispatch, crews | Lowering a visit's crew size left the extra offers open: the cleaner wasn't told, their time stayed held, and accepting was refused | Only taking the last place withdrew the other offers | **Fixed (reproduced).** Fewer places with all taken withdraws them and tells the cleaner |
 | P2-044 | Calendar | A meeting on day 25 of a member's 30-day leave saved with no conflict | Conflicts looked back 15 days; unavailable time runs up to 31 | **Fixed (reproduced).** Looks back 32 days and reads every event in it |
 | P2-045 | Availability | A visit ending at midnight was refused for a cleaner whose hours run until midnight | An end of 00:00 the next day was read as another day | **Fixed (reproduced)** |
+| P2-046 | Cleaners, onboarding | A cleaner added from Operations › "Add a cleaner" got no onboarding checklist (no agreement, contact, guides or W-9) and could be offered work at once; the duplicate check was skipped too | The form used `cleaners.create`, not the documented `workforce.add` | **Fixed (reproduced).** The form adds workers through `workforce.add`. `src/components/app/screens/new-cleaner.test.tsx` |
+| P2-047 | Cleaners, relationships | Engaging a subcontractor's worker directly (or an employee as a contractor) added none of the new relationship's requirements: no agreement, pay or tax setup | `changeEngagementType` never applied the checklist | **Fixed (reproduced).** The new relationship's checklist applies. `reviewWorkforce.test.ts` |
+| P2-048 | Personnel, Dispatch | A suspended, paused or ended cleaner's open offers stayed open: the visit waited out the whole offer window for an answer that couldn't come | Offers were only counted | **Fixed (reproduced).** Withdrawn, the cleaner told, and the visit goes back to Dispatch |
+| P2-049 | Cleaner portal | A date marked unavailable, or weekly hours changed, over an accepted visit told nobody (time away did) | No task was opened | **Fixed (reproduced).** The office gets the same task as for time away |
+| P2-050 | Personnel, data rights | "Remove personal details" and erasure left the verified phone number on the record, and the payout handle after "Remove personal details" | Only some fields were cleared | **Fixed (reproduced)** |
+| P2-051 | Cleaner portal, requirements | Training valid for a year, completed in the portal, never expired | Portal steps set no expiry | **Fixed (reproduced).** The requirement's validity applies, as when the office accepts it |
 | — | Marketing | Agent **unreleased** (`RELEASED.marketing = false`), Chat tools blocked. Google Ads campaign drafting/activation is a separate Owner-run Google integration (two Owner approvals before spend); Operate and above since PR #181 | `convex/googleAds.ts` | Unreleased (not a defect) |
 
 Inbound ownership after these fixes: STOP/HELP/START → compliance; unknown number or prospect → Sales; known client →
@@ -218,6 +224,18 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P4-041 | Clients, archive | A client with a paused Sales recurring plan could be archived; resuming it booked visits for an archived client | **Fixed (reproduced).** Sales plans count, as in the directory |
 | P4-042 | Properties | The plain property update archived a property with a visit to come, for any role | **Fixed (reproduced).** Archiving goes through the property's page and its checks |
 | P4-043 | Messaging, phone numbers | "(512) 555-0100 ext. 4" was texted as +51255501004, a number abroad | **Fixed (reproduced).** An extension is never part of the number |
+| P4-044 | Message billing | A text retried after its 6-hour hold expired (a pause, quiet hours, sending hours) reused the dead hold: it went past the balance and was never billed | **Fixed (reproduced).** An expired hold is given back and a new one asked for, against the balance. `reviewUsage.test.ts` |
+| P4-045 | Message billing | A retried text refused or cancelled on its next try (or taken over, or erased) kept its hold: it showed on the statement and counted against limits | **Fixed (reproduced).** The sweep gives back holds on messages that ended unsent or whose hold expired |
+| P4-046 | Messaging top-ups | A top-up the Owner bought and Stripe refunded kept its funds in the balance | **Fixed (reproduced).** The top-up carries the invoice that paid for it |
+| P4-047 | Messaging limits | Saving spending controls failed if the Quality limit the tab shows was filled in | **Fixed (reproduced)** |
+| P4-048 | Messaging notices | After a limit notice, the Owner wasn't told the same day that messages waited for funds | **Fixed (reproduced).** Each reason is its own notice |
+| P4-049 | Message billing | Releasing a hold that was asked for and never answered raised the balance shown above Autumn's | **Fixed (reproduced).** Nothing is added back that was never taken |
+| P4-050 | Texting registration | "Run again" on a carrier-suspended campaign switched texting back on while the carriers still had it suspended | **Fixed (reproduced).** It asks the carriers; texting returns only if they lifted it. `reviewTexting.test.ts` |
+| P4-051 | Gmail | Emails waiting for an inbox that stopped answering stayed held after Gmail recovered on its own and showed Connected | **Fixed (reproduced).** They go when it reads again |
+| P4-052 | Google Business Profile | A reply whose publish job was cancelled (Google disconnected) was locked as "publishing" forever | **Fixed (reproduced).** Publishing means a live job; a cancelled one is settled |
+| P4-053 | Google Calendar | Past about 2,000 synced visits, a cancelled visit stayed on the shared calendar (customer name and address) | **Fixed (reproduced).** Every link written within the horizon is read (new index, additive) |
+| P4-054 | Quo | Texts to Quo numbers the Owner removed from Selestial were still filed and acted on | **Fixed (reproduced).** Ignored |
+| P4-055 | Google Drive, privacy | Signed Owner-only agreements (employment, background check) were copied into the general Drive folder when no agreements folder was chosen | **Fixed (reproduced).** Only the agreements folder, for any document not open to the whole company |
 
 Verified by reading, unchanged: OAuth state bound to company and member with single use and expiry (Google, Gmail,
 Square, QuickBooks); sealed tokens; Telnyx Ed25519, Resend/Autumn Svix and Stripe signatures with time windows;
@@ -261,7 +279,7 @@ delivery, QuickBooks, Square, provider approval of registrations, or anything ab
 
 ## Next
 
-1. Done: P2-008 to P2-045, P3-002 to P3-033, P4-006, P4-008 to P4-043, P5-001 to P5-009 and the three plan decisions.
+1. Done: P2-008 to P2-051, P3-002 to P3-033, P4-006, P4-008 to P4-055, P5-001 to P5-009 and the three plan decisions.
 2. Autumn sandbox: Recruiter purchase → upgrade → abandon → cancel; compare amounts with the dialog. QuickBooks
    sandbox connect with the confirm step.
 3. Test backend + Clerk dev: signed-in desktop/mobile review; `tests/e2e/auth.mjs`, `applicant-pages.mjs`,

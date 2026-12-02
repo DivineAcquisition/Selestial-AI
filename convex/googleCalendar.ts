@@ -118,7 +118,13 @@ export const plan = internalQuery({
         subject: { table: "calendarEvents", id: event._id },
       });
     }
-    const links = (await ctx.db.query("googleCalendarLinks").withIndex("by_company_subject", (q) => q.eq("companyId", args.companyId)).take(2000)).filter((l) => l.calendarId === target.externalId);
+    // Every link that can matter now, however many past ones there are: an upcoming visit's, interview's or event's link
+    // was written within the horizon before it starts, and older ones are past visits that stay (platform review
+    // P4-053: the first 2,000 links were read, so after about 200 days a cancelled visit stayed on the calendar).
+    const links: Doc<"googleCalendarLinks">[] = [];
+    for await (const link of ctx.db.query("googleCalendarLinks").withIndex("by_company_updated", (q) => q.eq("companyId", args.companyId).gte("updatedAt", now - HORIZON - 7 * DAY))) {
+      if (link.calendarId === target.externalId) links.push(link);
+    }
     // Removed from the calendar: a record that is gone or cancelled, an interview whose time was cancelled
     // (it goes back to waiting for a time), and a visit or event moved past the horizon. Past ones stay.
     const stale: string[] = [];

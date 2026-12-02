@@ -8,7 +8,7 @@ import { v } from "convex/values";
 import { owned } from "./lib/access";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { attentionFor, conflictsOf, weekSummary } from "./lib/cleaners/attention";
-import { ENGAGEMENT_WORDS, STATUS_WORDS } from "./lib/cleaners/enroll";
+import { applyTemplate, ENGAGEMENT_WORDS, STATUS_WORDS } from "./lib/cleaners/enroll";
 import { cleanerReadiness, companyDefinitions, initialsOf } from "./lib/cleaners/records";
 import { engagementValidator } from "./lib/cleaners/schema";
 import { cleanerTime, commitmentsBetween, jobLabel } from "./lib/cleaners/schedule";
@@ -328,6 +328,9 @@ export const changeEngagementType = ownerMutation({
     await ctx.db.patch(cleaner._id, { engagement: args.engagement, subcontractorId: args.subcontractorId, pay, updatedAt: now });
     if (args.engagement !== cleaner.engagement) await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.engagement_type_changed", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { from: cleaner.engagement, to: args.engagement, reason } });
     if (changingSub) await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.affiliation_changed", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { to: args.subcontractorId ?? null, reason } });
+    // The new relationship's checklist applies: a direct contractor needs their own agreement, pay and tax setup
+    // (platform review P2-047: none was added, so they could be offered work and paid without them).
+    if (args.engagement !== cleaner.engagement) await applyTemplate(ctx, ctx.company, (await ctx.db.get(cleaner._id))!, byMember(ctx));
     return null;
   },
 });

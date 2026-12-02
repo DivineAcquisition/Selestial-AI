@@ -182,7 +182,8 @@ export const setControls = ownerMutation({
     const account = await accountFor(ctx, ctx.companyId, state.env);
     if (!account) throw userError("Billing hasn't loaded for this company yet. Refresh Plan & usage and try again.");
     const units = (cents: number, label: string) => centsToUnits(wholeDollars(cents, label, 0, 1_000_000));
-    const agents = ["sales", "dispatch", "recruiter", "retention"];
+    // Every agent the Messaging tab offers a limit for, Quality included (platform review P4-047: saving it failed).
+    const agents = ["sales", "dispatch", "recruiter", "retention", "quality"];
     const agentLimits: Record<string, number> = {};
     for (const [agent, cents] of Object.entries(args.agentLimitsCents)) {
       if (!agents.includes(agent)) throw userError("That agent has no messaging limit.");
@@ -219,10 +220,13 @@ export const purchaseAnswered = internalMutation({
       .first();
     const now = Date.now();
     const status = args.paid ? ("paid" as const) : args.problem ? ("failed" as const) : ("payment_needed" as const);
+    // The invoice that paid for it is kept with it, so a refund or dispute of that invoice takes the funds back
+    // (platform review P4-046: only automatic top-ups had it, so a refunded purchase kept its funds).
     if (existing) {
       if (existing.status !== "paid") await ctx.db.patch(existing._id, { status, invoiceUrl: args.url ?? existing.invoiceUrl, problem: args.problem, updatedAt: now });
+      if (!existing.invoiceId && intent.invoiceId) await ctx.db.patch(existing._id, { invoiceId: intent.invoiceId });
     } else {
-      await ctx.db.insert("messagingTopUps", { companyId: intent.companyId, env: intent.env, source: "manual", amount: intent.quantity, cents: intent.quantity / UNITS_PER_CENT, status, intentId: intent._id, memberId: intent.memberId, invoiceUrl: args.url, problem: args.problem, applied: [], clawedBack: 0, createdAt: now, updatedAt: now });
+      await ctx.db.insert("messagingTopUps", { companyId: intent.companyId, env: intent.env, source: "manual", amount: intent.quantity, cents: intent.quantity / UNITS_PER_CENT, status, intentId: intent._id, memberId: intent.memberId, invoiceId: intent.invoiceId, invoiceUrl: args.url, problem: args.problem, applied: [], clawedBack: 0, createdAt: now, updatedAt: now });
     }
     if (args.paid) await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: intent.companyId });
   },
