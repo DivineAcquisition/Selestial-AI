@@ -11,6 +11,17 @@ import { DEMO_FOCUS } from "./booking";
 
 export const demoFocusValidator = literals(DEMO_FOCUS);
 
+export const fitValidator = v.object({
+  version: v.string(),
+  complete: v.boolean(),
+  answers: v.object({ time_drain: v.optional(v.string()), team_size: v.optional(v.string()), current_system: v.optional(v.string()) }),
+  score: v.optional(v.number()),
+  tier: v.optional(v.union(v.literal("strong"), v.literal("potential"), v.literal("focused"))),
+  missing: v.optional(v.array(v.string())),
+  flags: v.array(v.string()),
+  at: v.number(),
+});
+
 export const demoTables = {
   /**
    * One Cal.com booking, as Cal.com's signed webhook reported it. A row the browser announced (the embed's
@@ -50,6 +61,14 @@ export const demoTables = {
     attendedBy: v.optional(v.id("staff")),
     attendedAt: v.optional(v.number()),
     attribution: v.optional(v.object({ source: v.optional(v.string()), medium: v.optional(v.string()), campaign: v.optional(v.string()) })),
+    /** Which calendar took the booking. Older rows have none: a `ghl_` uid is GoHighLevel, any other Cal.com. */
+    provider: v.optional(v.union(v.literal("cal"), v.literal("ghl"), v.literal("iclosed"))),
+    /**
+     * The /ai-team booking questions and Selestial's internal fit score (convex/lib/demo/fit.ts). Stable answer
+     * ids and the scoring version; `complete: false` (with `missing`) when an answer didn't arrive, never a zero.
+     * Staff only: never shown to the prospect, never used to refuse or redirect a booking.
+     */
+    fit: v.optional(fitValidator),
     /** Webhook deliveries already applied, so a repeat changes nothing. */
     events: v.array(v.string()),
     firstSeenAt: v.number(),

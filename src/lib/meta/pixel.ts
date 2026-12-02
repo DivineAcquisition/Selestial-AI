@@ -41,7 +41,7 @@ function safe(data: Data | undefined): Data {
  * A standard event, once per `once` key per page load. `eventId` is the business event's own id, shared with
  * the server copy so Meta keeps one (event name + event id, within 48 hours).
  */
-export function trackPixel(event: "PageView" | "ViewContent" | "CompleteRegistration" | "InitiateCheckout" | "Purchase", input: { once: string; data?: Data; eventId?: string }): boolean {
+export function trackPixel(event: "PageView" | "ViewContent" | "CompleteRegistration" | "InitiateCheckout" | "Purchase" | "Schedule", input: { once: string; data?: Data; eventId?: string }): boolean {
   const f = fbq();
   if (!f) return false;
   const key = `${event}:${input.once}`;

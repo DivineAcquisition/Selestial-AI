@@ -20,3 +20,10 @@ export const DEMO_WELCOME_VIDEO: VideoSource = { kind: "wistia", mediaId: "liyug
 
 /** /recruiter: the Recruiter video (Wistia media 2er6m6dxoj, from the embed code supplied on November 28, 2026). */
 export const RECRUITER_VIDEO: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Selestial Recruiter in two minutes" };
+
+/**
+ * /ai-team: the campaign's sales video. NOT SUPPLIED YET (a release dependency, docs/marketing/ai-team-campaign.md).
+ * Until it is, the page shows its unpublished preview panel. Never set this to the pre-call video (liyugmddy3):
+ * that one is for people who have already booked.
+ */
+export const AI_TEAM_VSL: VideoSource = { kind: "none" };

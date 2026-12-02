@@ -15,6 +15,7 @@ import { api } from "../../../convex/_generated/api";
 
 const STATUS: Record<string, string> = { accepted: "Booked", requested: "Waiting for host", cancelled: "Cancelled" };
 const INTRO: Record<string, string> = { reserved: "Checkout open", claimed: "Paid $29 month", ended: "Intro ended", released: "Checkout abandoned" };
+const PROVIDER: Record<string, string> = { iclosed: "iClosed", ghl: "GoHighLevel", cal: "Cal.com" };
 
 function when(at: number | null, timeZone: string | null): string {
   if (at === null) return "—";
@@ -35,12 +36,13 @@ export function DemoBookingsPanel() {
         <p className="text-sm text-muted-foreground">No demos booked in the last 60 days. Bookings appear once the calendar’s webhook confirms them.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[46rem] text-sm">
+          <table className="w-full min-w-[56rem] text-sm">
             <thead className="text-left text-xs text-muted-foreground">
               <tr>
                 <th className="py-1.5 font-medium">When</th>
                 <th className="py-1.5 font-medium">Who</th>
                 <th className="py-1.5 font-medium">Wants help with</th>
+                <th className="py-1.5 font-medium">Fit (internal)</th>
                 <th className="py-1.5 font-medium">Recruiter</th>
                 <th className="py-1.5 font-medium">Attended</th>
               </tr>
@@ -63,6 +65,21 @@ export function DemoBookingsPanel() {
                   <td className="py-2">
                     {row.focus ?? <span className="text-muted-foreground">Not answered</span>}
                     {row.focusSource === "booking" ? <span className="block text-xs text-muted-foreground">From the booking form</span> : null}
+                  </td>
+                  <td className="py-2">
+                    {row.fit ? (
+                      row.fit.complete ? (
+                        <>
+                          <span className="font-medium tabular-nums">{row.fit.score}</span> · {row.fit.tier}
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">Incomplete · {row.fit.missing} missing</span>
+                      )
+                    ) : (
+                      <span className="text-muted-foreground">Not scored</span>
+                    )}
+                    {row.fit?.flags.length ? <span className="block text-xs text-muted-foreground">{row.fit.flags.join(" · ")}</span> : null}
+                    <span className="block text-xs text-muted-foreground">{PROVIDER[row.provider]}</span>
                   </td>
                   <td className="py-2">{row.recruiterIntro ? INTRO[row.recruiterIntro] : <span className="text-muted-foreground">—</span>}</td>
                   <td className="py-2">

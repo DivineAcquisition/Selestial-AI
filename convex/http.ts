@@ -8,6 +8,7 @@
  * POST /webhooks/autumn         plan, purchase and balance changes from Autumn. Needs AUTUMN_WEBHOOK_SECRET.
  * POST /webhooks/cal            Selestial's own demo bookings from Cal.com. Needs CAL_WEBHOOK_SECRET.
  * POST /webhooks/ghl            Selestial's own demo bookings from its GoHighLevel calendar. Secret made in Staff › Setup funnel.
+ * POST /webhooks/iclosed?key=…  Selestial's own call bookings from its iClosed scheduler (/ai-team). Needs ICLOSED_WEBHOOK_SECRET.
  * GET  /oauth/google/callback   where Google sends an Owner back after they allowed access: the company's
  *                               Google connection (convex/google.ts) or a Gmail hiring inbox, told apart by the state.
  * GET  /oauth/highlevel/callback  where HighLevel sends an Owner back after installing Selestial's app (Quality reads it).
@@ -30,6 +31,7 @@ import { internal } from "./_generated/api";
 import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
+import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
 import { oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
@@ -201,6 +203,25 @@ http.route({
     },
   }),
 });
+
+/**
+ * iClosed, the scheduler on /ai-team for its first seven days (docs/marketing/ai-team-campaign.md). iClosed's
+ * webhooks are not signed, so a delivery is read only when it carries ICLOSED_WEBHOOK_SECRET: as the last part of
+ * the address iClosed posts to (/webhooks/iclosed?key=<secret>; a query, so failure records, which keep only the
+ * path, never hold it), or in the header `x-selestial-secret`. Without the
+ * setting every delivery is refused. Call booked, Call rescheduled and Call cancelled each update one booking.
+ */
+const iclosedWebhook = providerWebhook({
+  verify: async (request) => {
+    const fromQuery = new URL(request.url).searchParams.get("key");
+    return iclosedSecretOk(process.env.ICLOSED_WEBHOOK_SECRET, fromQuery ?? request.headers.get("x-selestial-secret"));
+  },
+  handler: async (ctx, body) => {
+    const event = parseIclosedEvent(body);
+    if (event) await ctx.runMutation(internal.demoBookings.iclosedReceived, { event });
+  },
+});
+http.route({ path: "/webhooks/iclosed", method: "POST", handler: iclosedWebhook });
 
 /**
  * Stripe, Selestial's own account (the one Autumn charges through), needs STRIPE_BILLING_WEBHOOK_SECRET:

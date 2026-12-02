@@ -18,9 +18,12 @@ import { accountFor, billingState } from "./lib/billing/access";
 import { AUTUMN } from "./lib/billing/catalog";
 import { publicQuery, serverMutation, staffMutation, staffQuery } from "./lib/builders";
 import { CONFIRM_KEY_LIFE_MS, DEMO_FOCUS, DEMO_FOCUS_WORDS, HANDOFF_KEY_LIFE_MS, keyHash, manageLinks, newKey, phaseOf, type CalEvent, type DemoFocus } from "./lib/demo/booking";
+import { FIT_FLAG_WORDS, FIT_TIER_WORDS, type FitResult } from "./lib/demo/fit";
+import { isIclosedUid, type IclosedEvent } from "./lib/demo/iclosed";
 import { GHL_SECRET_GRACE_MS, ghlSecretHint, ghlSecretHash, isGhlUid, newGhlSecret, type GhlEvent } from "./lib/demo/ghl";
 import { demoFocusValidator } from "./lib/demo/schema";
 import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intro";
+import { sha256 } from "./lib/agreements/hash";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
 import { recruiterProgress, recruiterTerms } from "./recruiterOffer";
@@ -150,10 +153,13 @@ export const ghlReceived = internalMutation({
     // A new appointment for the same contact replaces the old one's time: an end time it didn't send isn't kept.
     const moved = row?.appointmentId && event.appointmentId && row.appointmentId !== event.appointmentId;
     const focus = event.focus && row?.focus === undefined ? { focus: event.focus, focusSource: "booking" as const, focusAt: now } : {};
+    const fit = event.fit ? { fit: storedFit(event.fit, now) } : {};
     if (row) {
       await ctx.db.patch(row._id, {
         ...(moved ? { endTime: undefined, location: undefined, meetingUrl: undefined } : {}),
         ...facts,
+        ...fit,
+        provider: "ghl",
         status,
         ...(status === "accepted" ? { verifiedAt: row.verifiedAt ?? now } : {}),
         ...focus,
@@ -161,9 +167,52 @@ export const ghlReceived = internalMutation({
         updatedAt: now,
       });
     } else {
-      await ctx.db.insert("demoBookings", { uid: event.uid, status, ...facts, ...(status === "accepted" ? { verifiedAt: now } : {}), ...focus, events: [event.key], firstSeenAt: now, updatedAt: now });
+      await ctx.db.insert("demoBookings", { uid: event.uid, provider: "ghl", status, ...facts, ...fit, ...(status === "accepted" ? { verifiedAt: now } : {}), ...focus, events: [event.key], firstSeenAt: now, updatedAt: now });
     }
     return "ok";
+  },
+});
+
+/** A fit result as the booking keeps it (convex/lib/demo/schema.ts fitValidator). */
+function storedFit(fit: FitResult, at: number): NonNullable<Doc<"demoBookings">["fit"]> {
+  return fit.complete
+    ? { version: fit.version, complete: true, answers: fit.answers, score: fit.score, tier: fit.tier, flags: fit.flags, at }
+    : { version: fit.version, complete: false, answers: fit.answers, missing: fit.missing, flags: fit.flags, at };
+}
+
+// ── iClosed's webhook ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * An iClosed delivery that carried Selestial's secret (convex/http.ts, /webhooks/iclosed). One row per iClosed
+ * call: a booking or a reschedule (re)confirms it with the latest time; a cancellation cancels it. The answers
+ * are scored on every delivery that carries them, and a delivery without them never erases a stored score. A
+ * repeat delivery changes nothing.
+ */
+export const iclosedReceived = internalMutation({
+  args: { event: v.any() },
+  handler: async (ctx, args) => {
+    const event = args.event as IclosedEvent;
+    const now = Date.now();
+    const row = await rowFor(ctx, event.uid);
+    if (row?.events.includes(event.key)) return null;
+    const facts = {
+      ...(event.title ? { title: event.title } : {}),
+      ...(event.startTime !== null ? { startTime: event.startTime } : {}),
+      ...(event.endTime !== null ? { endTime: event.endTime } : {}),
+      ...(event.timeZone ? { timeZone: event.timeZone } : {}),
+      ...(event.location ? { location: event.location } : {}),
+      ...(event.meetingUrl ? { meetingUrl: event.meetingUrl } : {}),
+      ...(event.attendeeName ? { attendeeName: event.attendeeName } : {}),
+      ...(event.attendeeEmail ? { attendeeEmail: event.attendeeEmail.toLowerCase() } : {}),
+    };
+    const answered = Object.keys(event.fit.answers).length > 0;
+    const fit = answered || !row?.fit ? { fit: storedFit(event.fit, now) } : {};
+    if (row) {
+      await ctx.db.patch(row._id, { ...facts, ...fit, provider: "iclosed", status: event.status, ...(event.status === "accepted" ? { verifiedAt: row.verifiedAt ?? now } : {}), events: [...row.events, event.key].slice(-30), updatedAt: now });
+    } else {
+      await ctx.db.insert("demoBookings", { uid: event.uid, provider: "iclosed", status: event.status, ...facts, ...fit, ...(event.status === "accepted" ? { verifiedAt: now } : {}), events: [event.key], firstSeenAt: now, updatedAt: now });
+    }
+    return null;
   },
 });
 
@@ -302,13 +351,28 @@ export const view = publicQuery({
         // A join link is the appointment's own, shown only while the appointment is on.
         meetingUrl: verified ? (row.meetingUrl ?? null) : null,
         // GHL appointments are changed from the links in GHL's own confirmation email: there is no public URL for them.
-        links: verified && !isGhlUid(row.uid) ? manageLinks(row.uid) : null,
+        links: verified && !isGhlUid(row.uid) && !isIclosedUid(row.uid) ? manageLinks(row.uid) : null,
       },
+      /**
+       * For the confirmed-booking conversion (Meta Pixel "Schedule"): an opaque reference to this booking, the
+       * same on every visit, so the browser and Meta can count it once; and whether it was confirmed recently
+       * enough (48 hours, Meta's deduplication window) to count at all. Never the uid itself.
+       */
+      conversion: phase === "confirmed" && row.verifiedAt !== undefined ? { ref: conversionRef(row.uid), fresh: now - row.verifiedAt < 48 * HOUR, provider: providerOf(row) } : null,
       focus: row.focus ?? null,
       offer: await offerView(ctx, row, now),
     };
   },
 });
+
+function providerOf(row: Doc<"demoBookings">): "cal" | "ghl" | "iclosed" {
+  return row.provider ?? (isGhlUid(row.uid) ? "ghl" : isIclosedUid(row.uid) ? "iclosed" : "cal");
+}
+
+/** A short, stable, non-reversible reference to a booking (letters and digits only). */
+function conversionRef(uid: string): string {
+  return sha256(`selestial.booking-conversion.v1:${uid}`).slice(0, 24);
+}
 
 // ── What the page writes ─────────────────────────────────────────────────────────────────────────
 
@@ -386,6 +450,17 @@ export const staffList = staffQuery({
         /** The call's time has come: attendance can be recorded. */
         past: row.startTime !== undefined && row.startTime < now,
         source: row.attribution?.source ?? null,
+        provider: providerOf(row),
+        fit: row.fit
+          ? {
+              complete: row.fit.complete,
+              score: row.fit.score ?? null,
+              tier: row.fit.tier ? FIT_TIER_WORDS[row.fit.tier] : null,
+              flags: row.fit.flags.map((flag) => FIT_FLAG_WORDS[flag as keyof typeof FIT_FLAG_WORDS] ?? flag),
+              missing: row.fit.missing?.length ?? 0,
+              version: row.fit.version,
+            }
+          : null,
       });
     }
     return { rows: out, focusOptions: DEMO_FOCUS.map((code) => ({ code, label: DEMO_FOCUS_WORDS[code] })) };

@@ -59,7 +59,9 @@ describe("what may run", () => {
 
 describe("where tracking may run", () => {
   it("only on the public marketing pages", () => {
-    for (const path of ["/", "/security", "/privacy", "/terms", "/cookies", "/messaging", "/book-a-call", "/security/subprocessors"]) expect(trackingAllowedOn(path), path).toBe(true);
+    for (const path of ["/", "/ai-team", "/security", "/privacy", "/terms", "/cookies", "/messaging", "/book-a-call", "/security/subprocessors"]) expect(trackingAllowedOn(path), path).toBe(true);
+    expect(trackingAllowedOn("/demo/confirmed", "?previewId=abc&invitee_uuid=u")).toBe(false);
+    expect(trackingAllowedOn("/ai-team", "?utm_source=meta&utm_campaign=x")).toBe(true);
     for (const path of ["/app", "/app/settings", "/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/invite/abc.def", "/c/offer/abc", "/c/job/abc/photos", "/privacy/requests", "/security/report", "/security/review", "/apply/abc"]) expect(trackingAllowedOn(path), path).toBe(false);
   });
 

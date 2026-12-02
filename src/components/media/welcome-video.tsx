@@ -116,7 +116,13 @@ function WistiaPlayer({ mediaId, title, onStart, onComplete }: { mediaId: string
 
   return (
     <Frame label={title}>
-      <div ref={box} className="absolute inset-0" style={{ background: `center / contain no-repeat url('https://fast.wistia.com/embed/medias/${id}/swatch')` }}>
+      {/*
+        Wistia's pre-initialization style, scoped to this one media id: until <wistia-player> is defined it shows
+        the swatch, centered and contained, blurred 5px, holding the 16:9 space (the frame is already 16:9, so
+        the 56.25% padding fallback is only needed outside it). Once defined, the player draws itself.
+      */}
+      <style>{`wistia-player[media-id='${id}']:not(:defined){background:center / contain no-repeat url('https://fast.wistia.com/embed/medias/${id}/swatch');display:block;filter:blur(5px);height:100%}`}</style>
+      <div ref={box} className="absolute inset-0">
         {createElement("wistia-player", { "media-id": id, aspect: "1.7777777777777777", title, class: "block h-full w-full" })}
       </div>
       {state === "loading" ? (

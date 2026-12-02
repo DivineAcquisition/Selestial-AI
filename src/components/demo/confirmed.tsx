@@ -14,18 +14,34 @@
  *
  * Buying Recruiter is never needed to see the booking or manage it: the appointment card is the same whatever
  * happens to the offer.
+ *
+ * An iClosed booking (/ai-team) also shows iClosed's own call-details widget near the top. It reads the booking from
+ * the page's query string (iClosed's opaque ids only; the server dropped the rest), so the key in the fragment is
+ * removed first, then the query once the widget's frame exists. Its context is kept for this tab so a refresh
+ * shows it again. Without that context no widget is shown and nothing claims a booking.
+ *
+ * Consent-gated tools (src/components/consent) load here only once the address is clean, so no tool ever sees a
+ * confirmation key or a booking id. A booking the calendar's webhook confirmed counts once as Meta's "Schedule"
+ * (src/lib/campaign/analytics.ts).
  */
 import { useQuery } from "convex/react";
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { startRecruiter as startRecruiterAction, saveFocus as saveFocusAction } from "@/app/demo/confirmed/actions";
 import { Logo, LogoMark } from "@/components/brand/logo";
+import { IclosedWidget, type WidgetState } from "@/components/campaign/iclosed-widget";
+import { ConsentControls } from "@/components/consent/banner";
+import { Trackers } from "@/components/consent/trackers";
 import { WelcomeVideo } from "@/components/media/welcome-video";
 import { Button } from "@/components/ui/button";
 import { SelectionCards } from "@/components/ui/selection/cards";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ICLOSED } from "@/lib/campaign/ai-team";
+import { trackConfirmedBooking } from "@/lib/campaign/analytics";
+import type { TrackingTool } from "@/lib/consent/tools";
 import { trackDemo, trackOnce } from "@/lib/demo/analytics";
+import { pixelLoaded } from "@/lib/meta/pixel";
 import { DEMO_WELCOME_VIDEO } from "@/lib/demo/video";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +67,7 @@ function useConfirmationKey(): string | null | undefined {
     const fromHash = window.location.hash.replace(/^#/, "").trim();
     // Cal.com redirected here after a booking, but no confirmation page could be made for it just now.
     if (fromHash === "booked") {
-      window.history.replaceState(null, "", window.location.pathname);
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after mount
       setKey(BOOKED_WITHOUT_PAGE);
       return;
@@ -63,13 +79,15 @@ function useConfirmationKey(): string | null | undefined {
     } catch {
       // Storage refused: the key in this load still works.
     }
-    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+    // The fragment goes at once; an iClosed query stays until its widget has read it (CallDetails).
+    if (window.location.hash) window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
     setKey(found);
   }, []);
   return key;
 }
 
-export function DemoConfirmed({ links }: { links: DemoLinks }) {
+export function DemoConfirmed({ links, tools, iclosed }: { links: DemoLinks; tools: TrackingTool[]; /** iClosed's booking context from the server, or null. */ iclosed: string | null }) {
+  const [clean, setClean] = useState(false);
   return (
     <div className="flex min-h-dvh flex-col bg-[#f8f9fc] text-strong">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
@@ -87,7 +105,7 @@ export function DemoConfirmed({ links }: { links: DemoLinks }) {
       </header>
       <main id="main" className="flex-1">
         <DemoProviders unavailable={<Notice title="This page isn’t available right now" body="Your booking is unaffected. Your confirmation email from the calendar has the details." links={links} />}>
-          <Body links={links} />
+          <Body links={links} iclosed={iclosed} onClean={() => setClean(true)} />
         </DemoProviders>
       </main>
       <footer className="border-t border-border bg-white">
@@ -106,18 +124,100 @@ export function DemoConfirmed({ links }: { links: DemoLinks }) {
           </nav>
         </div>
       </footer>
+      <ConsentControls tools={tools} />
+      {clean ? (
+        <Suspense fallback={null}>
+          <Trackers tools={tools} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }
 
-function Body({ links }: { links: DemoLinks }) {
+function Body({ links, iclosed, onClean }: { links: DemoLinks; iclosed: string | null; onClean: () => void }) {
   const key = useConfirmationKey();
   const view = useQuery(api.demoBookings.view, key && key !== BOOKED_WITHOUT_PAGE ? { key } : "skip");
+  const context = useIclosedContext(iclosed, key !== undefined);
+  const [details, setDetails] = useState<WidgetState | null>(null);
+  // The address is clean once the fragment is gone and, for an iClosed booking, its widget has read the query.
+  const settled = key !== undefined && context !== undefined && (context === null || (details !== null && details !== "loading"));
+  useEffect(() => {
+    if (!settled) return;
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+    onClean();
+  }, [settled, onClean]);
+  const onFrame = useCallback(() => {
+    // The frame's address is fixed now: iClosed's ids can leave the address bar.
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+  const top = context ? <CallDetails onState={setDetails} onFrame={onFrame} /> : null;
   if (key === undefined || (key && key !== BOOKED_WITHOUT_PAGE && view === undefined)) return <Loading />;
   // No booking, a link that isn't valid any more, or one the calendar hasn't confirmed: the open pre-call page.
-  if (!view || view.state === "invalid" || view.state === "expired" || view.state === "unconfirmed") return <Open links={links} />;
-  if (view.state === "confirming") return <Open links={links} confirming />;
-  return <Confirmed view={view} links={links} confirmationKey={key!} />;
+  if (!view || view.state === "invalid" || view.state === "expired" || view.state === "unconfirmed") return <Open links={links} top={top} />;
+  if (view.state === "confirming") return <Open links={links} confirming top={top} />;
+  return <Confirmed view={view} links={links} confirmationKey={key!} top={top} providerDetails={details === "ready"} />;
+}
+
+const ICLOSED_STORE = "selestial.demo.iclosed";
+
+/**
+ * iClosed's booking context for this tab: from the server (just redirected here) or, after a refresh, from this
+ * tab's memory, put back in the address for the moment the widget is created. Undefined until known; null when none.
+ */
+function useIclosedContext(fromServer: string | null, keyRead: boolean): string | null | undefined {
+  const [context, setContext] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!keyRead) return;
+    let value = fromServer;
+    try {
+      if (value) window.sessionStorage.setItem(ICLOSED_STORE, value);
+      else value = window.sessionStorage.getItem(ICLOSED_STORE);
+    } catch {
+      // Storage refused: only this load has the context.
+    }
+    const usable = value && /^[\w .:+\-/=&%]{1,1500}$/.test(value) && new URLSearchParams(value).get("previewId") ? value : null;
+    if (usable && window.location.search !== `?${usable}`) window.history.replaceState(null, "", `${window.location.pathname}?${usable}`);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the tab's memory is only readable after mount
+    setContext(usable);
+  }, [fromServer, keyRead]);
+  return context;
+}
+
+/** iClosed's own booking details, provider-rendered. Never claims a booking itself: if iClosed shows none, it says so. */
+function CallDetails({ onState, onFrame }: { onState: (state: WidgetState) => void; onFrame: () => void }) {
+  return (
+    <section aria-labelledby="call-details-title" className="grid gap-3">
+      <h2 id="call-details-title" className="font-heading text-xl tracking-tight sm:text-2xl">
+        Your call details
+      </h2>
+      <div className="overflow-hidden rounded-3xl border border-[#e2d9ff] bg-white p-2 shadow-[0_24px_60px_-40px_rgba(81,38,199,0.45)] sm:p-3">
+        <IclosedWidget
+          kind="details"
+          dataUrl={ICLOSED.details.dataUrl}
+          title={ICLOSED.details.title}
+          height={ICLOSED.details.height}
+          onState={onState}
+          onFrame={onFrame}
+          renderStatus={(state, retry) =>
+            state === "loading" ? (
+              <div role="status" aria-label="Loading your call details" className="h-full animate-pulse rounded-2xl bg-[#f8f9fc] motion-reduce:animate-none" />
+            ) : (
+              <div role="status" className="grid gap-3 p-4 text-sm text-muted-foreground sm:p-5">
+                <p>
+                  {state === "hidden" ? "We couldn’t find the details of this booking here." : "Your booking details couldn’t load."} Your confirmation email from the calendar has the time and the links to change it.
+                </p>
+                {state === "failed" ? (
+                  <button type="button" onClick={retry} className={cn(secondaryLink, "h-10 w-fit px-4 text-sm")}>
+                    Try again
+                  </button>
+                ) : null}
+              </div>
+            )
+          }
+        />
+      </div>
+    </section>
+  );
 }
 
 // ── Page states ──────────────────────────────────────────────────────────────────────────────────
@@ -139,7 +239,7 @@ function Loading() {
 }
 
 /** The pre-call page for anyone: no appointment details and no Recruiter offer, which comes only with a confirmed booking. */
-function Open({ links, confirming = false }: { links: DemoLinks; confirming?: boolean }) {
+function Open({ links, confirming = false, top }: { links: DemoLinks; confirming?: boolean; top?: React.ReactNode }) {
   const viewed = useRef(false);
   useEffect(() => {
     if (viewed.current) return;
@@ -170,6 +270,7 @@ function Open({ links, confirming = false }: { links: DemoLinks; confirming?: bo
           </p>
         ) : null}
       </section>
+      {top}
       <Welcome />
       <Expectations />
     </Shell>
@@ -204,13 +305,14 @@ function Notice({ title, body, links, rebook, support }: { title: string; body: 
 const primaryLink = "inline-flex h-11 items-center justify-center rounded-[10px] bg-[#6838ef] px-5 text-[15px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition-colors hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 const secondaryLink = "inline-flex h-11 items-center justify-center rounded-[10px] border border-border bg-white px-5 text-[15px] font-medium text-strong transition-colors hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
 
-function Confirmed({ view, links, confirmationKey }: { view: Verified; links: DemoLinks; confirmationKey: string }) {
+function Confirmed({ view, links, confirmationKey, top, providerDetails }: { view: Verified; links: DemoLinks; confirmationKey: string; top?: React.ReactNode; /** iClosed's widget is showing the appointment. */ providerDetails?: boolean }) {
   const viewed = useRef(false);
   useEffect(() => {
     if (viewed.current) return;
     viewed.current = true;
     trackDemo("demo_confirmation_viewed", { state: view.state });
   }, [view.state]);
+  useConfirmedConversion(view.state === "confirmed" ? view.conversion : null);
   const cancelled = view.state === "cancelled";
   return (
     <Shell>
@@ -229,8 +331,9 @@ function Confirmed({ view, links, confirmationKey }: { view: Verified; links: De
               : "We’ll explore how Selestial can help with your hiring, sales follow-up, team coordination, and customer retention—starting with what matters most to your business."}
           </p>
         </div>
-        <Appointment view={view} links={links} />
+        {providerDetails ? null : <Appointment view={view} links={links} />}
       </section>
+      {top}
 
       {!cancelled ? <Welcome /> : null}
       <Offer view={view} links={links} confirmationKey={confirmationKey} />
@@ -238,6 +341,28 @@ function Confirmed({ view, links, confirmationKey }: { view: Verified; links: De
       {!cancelled ? <Expectations /> : null}
     </Shell>
   );
+}
+
+/**
+ * The primary conversion: a booking the calendar's own webhook confirmed, counted once (Meta "Schedule"). Only
+ * within 48 hours of confirmation, and only if the visitor's choice loaded the Pixel; it waits up to a minute for
+ * the Pixel after a choice is made on this page.
+ */
+function useConfirmedConversion(conversion: { ref: string; fresh: boolean; provider: string } | null | undefined) {
+  useEffect(() => {
+    if (!conversion?.fresh) return;
+    let tries = 0;
+    const attempt = () => {
+      if (pixelLoaded()) {
+        trackConfirmedBooking({ ref: conversion.ref, provider: conversion.provider });
+        return true;
+      }
+      return ++tries > 30;
+    };
+    if (attempt()) return;
+    const timer = window.setInterval(() => attempt() && window.clearInterval(timer), 2000);
+    return () => window.clearInterval(timer);
+  }, [conversion?.ref, conversion?.fresh, conversion?.provider]);
 }
 
 // ── The appointment ──────────────────────────────────────────────────────────────────────────────
@@ -366,9 +491,9 @@ function Welcome() {
     <section aria-labelledby="welcome-title" className="grid gap-6">
       <div className="max-w-2xl">
         <h2 id="welcome-title" className="font-heading text-2xl tracking-tight sm:text-3xl">
-          Before we meet, see what your AI team could handle.
+          Before we talk, meet your AI team.
         </h2>
-        <p className="mt-2 text-muted-foreground">A short introduction to Selestial and what we’ll cover together.</p>
+        <p className="mt-2 text-muted-foreground">Watch this short video so we can spend our time discussing your business, the work you want to delegate and how Selestial could fit.</p>
       </div>
       <WelcomeVideo
         source={DEMO_WELCOME_VIDEO}
