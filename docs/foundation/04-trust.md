@@ -60,8 +60,10 @@ no outside legal review. That is recorded on each publication row.
 
 - One cookie holds the choice: `selestial_consent` (version, analytics, advertising, time, GPC). Version
   1, kept 365 days, then asked again. A new version asks again.
-- Nothing optional loads before a choice. Accept, Reject and Manage carry equal weight. Closing the
-  banner is not a choice: it hides it for the tab only.
+- Nothing optional loads before a choice. Accept, Reject and Manage are the same size, side by side, one
+  click each. Since December 1, 2026 "Accept optional" carries the brand gradient while Reject and Manage
+  are outlined: the owner's decision, made knowing that EU and California regulators can treat a
+  highlighted Accept as steering. Closing the banner is not a choice: it hides it for the tab only.
 - A Global Privacy Control signal turns advertising off, even if everything is accepted. Analytics
   stays off under GPC unless chosen with the signal on.
 - Tools: Vercel Analytics (analytics), Google Analytics 4 (analytics), Google Ads conversions and Meta

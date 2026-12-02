@@ -13,9 +13,11 @@ const button = "inline-flex h-11 items-center justify-center rounded-xl border p
 const quiet = cn(button, "border-[#d5dae5] bg-white text-[#211a35] hover:bg-[#f8f9fc]");
 
 /**
- * The cookie banner and the preferences dialog. Accepting and rejecting are equally easy: same size,
- * same weight, side by side. Closing is not accepting. The dialog can always be reopened from the
- * footer's "Cookie preferences".
+ * The cookie banner and the preferences dialog. Accepting and rejecting are equally easy: same size, side
+ * by side, one click each. "Accept optional" carries the brand gradient; "Reject optional" and "Manage
+ * preferences" are outlined (the owner's decision of December 1, 2026, made knowing EU and California rules
+ * can treat a highlighted Accept as steering; docs/foundation/04-trust.md). Closing is not accepting. The
+ * dialog can always be reopened from the footer's "Cookie preferences".
  */
 export function ConsentControls({ tools }: { tools: TrackingTool[] }) {
   const snap = useConsent();
@@ -84,7 +86,7 @@ export function ConsentControls({ tools }: { tools: TrackingTool[] }) {
             </button>
           </div>
           <div className="mt-4 grid gap-2 sm:grid-cols-3">
-            <button type="button" className={quiet} onClick={() => save(true, true)}>
+            <button type="button" className={cn(button, "icon-gradient border-[#5126c7]/40")} onClick={() => save(true, true)}>
               Accept optional
             </button>
             <button type="button" className={quiet} onClick={() => save(false, false)}>
