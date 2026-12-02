@@ -171,6 +171,6 @@ None is `NEXT_PUBLIC_*`; no credential reaches a browser, a URL we generate, or 
 2. **GoHighLevel:** create the pipeline and 12 stages exactly as named; create a Private Integration token with the
    scopes in `convex/lib/prospects/ghl.ts`; Settings › "Check GHL pipeline and fields", then "Create missing GHL fields"
    if wanted; build the GHL workflows listed above on stage changes, inactive until reviewed; keep the existing GHL
-   calendar webhook (Staff › Setup funnel) — it now also files bookings into the pipeline after the switch.
+   calendar webhook (Staff › Setup funnel) — it now also files bookings into the pipeline.
 3. **Production:** supply the sales VSL (main's `/ai-team` VSL slot).
 4. **Meta:** add `Schedule` as a conversion if wanted; Purchase stays billing-only.
