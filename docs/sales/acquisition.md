@@ -189,7 +189,7 @@ restated: checkout uses the billing configuration as it is.
 | --- | --- | --- |
 | `ICLOSED_API_KEY` | Convex | `iclosed_…` key (Settings → Developer → API Keys). Server-side only. |
 | `ICLOSED_WEBHOOK_TOKEN` | Convex | ≥24 random characters; appended to the webhook URL as `?token=`. |
-| `ACQUISITION_ICLOSED_LAUNCH_AT` | Convex | ISO time with offset (e.g. `2026-12-08T09:00:00-06:00`). Unset = no switch. |
+| `ACQUISITION_ICLOSED_LAUNCH_AT` | Convex | **`2026-12-08T09:00:00-06:00`** (December 8, 2026, 9:00 AM Central, given by the owner). New sessions switch to GHL at **December 15, 2026, 9:00 AM Central** (15:00 UTC). Unset = no switch. |
 | `GHL_PRIVATE_INTEGRATION_TOKEN` | Convex | Private Integration token for Selestial's sub-account. |
 | `GHL_LOCATION_ID` | Convex | That sub-account's location id. |
 | `ACQUISITION_BOOKING_GRACE_MINUTES` | Convex | Optional, default 60. |
@@ -209,5 +209,6 @@ None is `NEXT_PUBLIC_*`; no credential reaches a browser, a URL we generate, or 
    scopes in `convex/lib/prospects/ghl.ts`; Settings › "Check GHL pipeline and fields", then "Create missing GHL fields"
    if wanted; build the GHL workflows listed above on stage changes, inactive until reviewed; keep the existing GHL
    calendar webhook (Staff › Setup funnel) — it now also files bookings into the pipeline after the switch.
-3. **Production:** set `ACQUISITION_ICLOSED_LAUNCH_AT` to the real launch; supply the sales VSL's Wistia id.
+3. **Production:** set `ACQUISITION_ICLOSED_LAUNCH_AT=2026-12-08T09:00:00-06:00` on the production Convex deployment
+   (set on the dev deployment already); supply the sales VSL's Wistia id.
 4. **Meta:** add `Schedule` as a conversion if wanted; Purchase stays billing-only.
