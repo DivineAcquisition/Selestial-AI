@@ -1,5 +1,4 @@
 import { BOOK_PAGE, BOOKING_ANCHOR, HERO } from "@/lib/campaign/ai-team";
-import type { CalendarDecision } from "@/lib/campaign/calendar";
 import { ACCESS_HOME_PATH, hostMap, hrefFor } from "@/lib/hosts";
 
 import { CalendarPanel } from "./booking";
@@ -11,7 +10,7 @@ import { CampaignFooter } from "./page";
  * Recruiter offer's "Book a call", ads that point straight at booking). After booking, iClosed sends the visitor
  * to the one pre-call page, www.selestial.io/demo/confirmed.
  */
-export function AccessBookPage({ decision, serverNow }: { decision: CalendarDecision; serverNow: number }) {
+export function AccessBookPage() {
   const home = hrefFor(ACCESS_HOME_PATH, hostMap(process.env));
   return (
     <div className="min-h-dvh bg-[#f8f9fc] text-strong">
@@ -35,7 +34,7 @@ export function AccessBookPage({ decision, serverNow }: { decision: CalendarDeci
             </a>
           </div>
           <section id={BOOKING_ANCHOR} aria-label="Book a call" className="scroll-mt-24">
-            <CalendarPanel decision={decision} serverNow={serverNow} />
+            <CalendarPanel />
           </section>
         </div>
       </main>

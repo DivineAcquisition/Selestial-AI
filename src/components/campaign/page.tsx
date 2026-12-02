@@ -5,7 +5,6 @@ import { CookiePreferencesLink } from "@/components/consent/banner";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { BURDEN, CONTROL, COORDINATED, CTA, FAQ, FINAL, FOOTER, HERO } from "@/lib/campaign/ai-team";
 import { hostMap, hrefFor } from "@/lib/hosts";
-import type { CalendarDecision } from "@/lib/campaign/calendar";
 import { cn } from "@/lib/utils";
 
 import { BookingSection } from "./booking";
@@ -152,7 +151,7 @@ const LEGAL = [
 ];
 
 /** /ai-team. One goal: a booked call. Every action scrolls to the one booking section. */
-export function AiTeamPage({ decision, serverNow }: { decision: CalendarDecision; serverNow: number }) {
+export function AiTeamPage() {
   return (
     <div className="min-h-dvh bg-[#f8f9fc] text-strong">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
@@ -161,7 +160,7 @@ export function AiTeamPage({ decision, serverNow }: { decision: CalendarDecision
       <CampaignHeader />
       <main id="content">
         <Hero />
-        <BookingSection decision={decision} serverNow={serverNow} />
+        <BookingSection />
         <Section id={BURDEN.id} title={BURDEN.headline} className="bg-white">
           <BurdenCards />
         </Section>

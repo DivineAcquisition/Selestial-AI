@@ -10,7 +10,7 @@ import { CAMPAIGN_PARAMS } from "@/lib/recruiter-offer/content";
  * GHL's form_embed.js, which sizes the frame to its content). Campaign parameters on this page (utm_*) are
  * passed on to the calendar. After a booking, the calendar's own redirect opens /demo/confirmed. If the
  * calendar can't load (an ad blocker, no network), it says so with "Try again" and a plain link to the booking page.
- * Used by /book-a-call and, after the calendar cutover, by /ai-team.
+ * Used by the main site's /book-a-call.
  */
 export function GhlEmbed({ onState }: { onState?: (state: "loading" | "ready" | "failed") => void } = {}) {
   const [src, setSrc] = useState<string | null>(null);

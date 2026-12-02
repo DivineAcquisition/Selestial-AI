@@ -1,56 +1,27 @@
 "use client";
 
 /**
- * The booking section on /ai-team: the campaign video on the left, the calendar on the right (stacked, video first,
- * below the xl breakpoint so the calendar never gets cramped). Booking happens here; nothing navigates away until
- * the calendar itself finishes a booking.
- *
- * Which calendar: the server decides per page load (src/lib/campaign/calendar.ts) and this component keeps that
- * decision for the tab, so a booking in progress is never swapped. Only one provider is mounted, and only after
- * the decision is made in the browser.
+ * The booking section on the access host's root: the campaign video on the left, the iClosed calendar on the right
+ * (stacked, video first, below the xl breakpoint so the calendar never gets cramped). Booking happens here; nothing
+ * navigates away until iClosed finishes a booking and opens the one pre-call page.
  */
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 
 import { AgentMark } from "@/components/marketing/agent-mark";
-import { GhlEmbed } from "@/components/marketing/ghl-embed";
 import { WelcomeVideo } from "@/components/media/welcome-video";
 import { BOOKING, BOOKING_ANCHOR, BURDEN, ICLOSED } from "@/lib/campaign/ai-team";
 import { trackCampaign } from "@/lib/campaign/analytics";
-import { parseStoredChoice, stickyProvider, type CalendarDecision, type CalendarProvider } from "@/lib/campaign/calendar";
 import { AI_TEAM_VSL } from "@/lib/demo/video";
 import { cn } from "@/lib/utils";
 
 import { IclosedWidget, type WidgetState } from "./iclosed-widget";
 
-const STORE = "selestial.ai-team.calendar";
-
-function useProvider(decision: CalendarDecision, serverNow: number): CalendarProvider | null {
-  const [provider, setProvider] = useState<CalendarProvider | null>(null);
-  useEffect(() => {
-    let stored = null;
-    try {
-      stored = parseStoredChoice(window.sessionStorage.getItem(STORE));
-    } catch {
-      // Storage refused: the server's decision stands.
-    }
-    const chosen = stickyProvider(decision, stored, serverNow);
-    try {
-      if (!stored || stored.provider !== chosen) window.sessionStorage.setItem(STORE, JSON.stringify({ provider: chosen, at: serverNow }));
-    } catch {
-      // As above.
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the tab's memory is only readable after mount
-    setProvider(chosen);
-  }, [decision, serverNow]);
-  return provider;
-}
-
-export function BookingSection({ decision, serverNow }: { decision: CalendarDecision; serverNow: number }) {
+export function BookingSection() {
   return (
     <section id={BOOKING_ANCHOR} aria-label="Watch and book" className="scroll-mt-20 px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8">
       <div className="mx-auto grid max-w-[1240px] gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] xl:gap-8">
         <VideoPanel />
-        <CalendarPanel decision={decision} serverNow={serverNow} />
+        <CalendarPanel />
       </div>
     </section>
   );
@@ -100,18 +71,18 @@ function VideoPreview() {
   );
 }
 
-export function CalendarPanel({ decision, serverNow }: { decision: CalendarDecision; serverNow: number }) {
-  const provider = useProvider(decision, serverNow);
+/** The iClosed calendar: the access host's only booking calendar. */
+export function CalendarPanel() {
+  const provider = "iclosed";
   const announced = useRef<string | null>(null);
-  const onState = (state: WidgetState | "loading" | "ready" | "failed") => {
-    if (!provider || (state !== "ready" && state !== "failed")) return;
-    const key = `${provider}:${state}`;
-    if (announced.current === key) return;
-    announced.current = key;
+  const onState = (state: WidgetState) => {
+    if (state !== "ready" && state !== "failed") return;
+    if (announced.current === state) return;
+    announced.current = state;
     trackCampaign(state === "ready" ? "ai_team_calendar_shown" : "ai_team_calendar_failed", { provider });
   };
   return (
-    <div className={cn(panel, "p-4 sm:p-6")} data-calendar-provider={provider ?? "pending"}>
+    <div className={cn(panel, "p-4 sm:p-6")} data-calendar-provider={provider}>
       <h2 id={`${BOOKING_ANCHOR}-calendar-title`} tabIndex={-1} className="font-heading text-[22px] leading-tight tracking-tight text-strong outline-none sm:text-[26px]">
         {BOOKING.calendar.heading}
       </h2>
@@ -127,7 +98,6 @@ export function CalendarPanel({ decision, serverNow }: { decision: CalendarDecis
         ))}
       </ul>
       <div className="mt-5 overflow-hidden rounded-2xl border border-border">
-        {provider === "iclosed" ? (
           <IclosedWidget
             kind="scheduler"
             dataUrl={ICLOSED.scheduler.dataUrl}
@@ -149,13 +119,7 @@ export function CalendarPanel({ decision, serverNow }: { decision: CalendarDecis
               )
             }
           />
-        ) : provider === "ghl" ? (
-          <GhlEmbed onState={onState} />
-        ) : (
-          <div role="status" aria-label={BOOKING.calendar.loading} className="h-[620px] animate-pulse bg-[#f8f9fc] motion-reduce:animate-none" />
-        )}
       </div>
-      {provider === "ghl" ? <p className="mt-3 text-xs text-muted-foreground">{BOOKING.calendar.ghlAfter}</p> : null}
     </div>
   );
 }

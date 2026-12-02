@@ -61,8 +61,6 @@ export const BOOKING = {
     loading: "Loading available times…",
     failed: "The calendar didn’t load. Check your connection, or an ad blocker, and try again.",
     retry: "Try again",
-    /** Shown under GoHighLevel: its own redirect opens the pre-call page after booking. */
-    ghlAfter: "After you book, you’ll go straight to a short page to prepare for the call.",
   },
   /** The campaign's own sales video is not supplied yet (release dependency). Never the pre-call video. */
   preview: {

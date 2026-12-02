@@ -29,7 +29,7 @@ copy of the main site, which is what it did on December 2, 2026.
 |---|---|---|
 | For | Cleaning company owners who haven't booked | People who have booked |
 | Video | The campaign sales VSL (`AI_TEAM_VSL`, **not supplied yet**) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
-| Calendar | iClosed for 7 days after launch, then the existing GHL calendar | None |
+| Calendar | iClosed, always | None |
 | Booking details | — | iClosed's call-details widget (iClosed bookings) and Selestial's appointment card (webhook-verified) |
 
 The pre-call video is never used on `/ai-team`. Until the campaign video is supplied, `/ai-team` shows an
@@ -45,20 +45,10 @@ so it never covers the calendar; it sits above the safe-area inset and hides whi
 No site navigation; footer keeps Privacy, Terms, Cookies, Security, Contact and Cookie preferences. The page is
 `noindex, follow` (a paid landing page) and listed in the consent allow-list (`src/lib/consent/pages.ts`).
 
-## Calendar switch
+## Calendar
 
-Settings on the **web app (Vercel)**, server-side only:
-
-| Setting | Meaning |
-|---|---|
-| `AI_TEAM_LAUNCH_AT` | The production launch, ISO 8601 with `Z` or an offset, e.g. `2026-12-07T14:00:00Z`. **Not set yet: launch dependency.** Until it is set, iClosed is shown and no timer runs. |
-| `AI_TEAM_CALENDAR_CUTOVER_AT` | Optional explicit cutover. Default: launch + 7 days. |
-| `AI_TEAM_CALENDAR_PROVIDER` | `iclosed`, `ghl` or `auto` (default). Forces a provider for everyone: rollback. |
-| `?calendar=iclosed\|ghl` | Outside production only (`VERCEL_ENV` ≠ `production`): forces one for that visit, for testing. |
-
-The server decides per request (`dynamic = "force-dynamic"`). The browser keeps the decision for the tab
-(`sessionStorage`); a tab that began on iClosed before the cutover keeps iClosed for up to 2 hours after it, so a
-refresh mid-booking doesn't swap calendars. New visits after the cutover get GHL. Only one provider is mounted.
+The access host always uses iClosed (the 7-day switch to GHL was removed on December 2, 2026, at the owner's
+request). The main site keeps its GHL calendar at `www.selestial.io/book-a-call`.
 
 ## iClosed embed (verified against `https://app.iclosed.io/assets/widget.js`, December 2, 2026)
 
@@ -91,11 +81,9 @@ refresh mid-booking doesn't swap calendars. New visits after the cutover get GHL
   *Alternative:* keep iClosed's own confirmation page inside the embed (inline confirmation on `/ai-team`). Then
   nobody reaches the pre-call page automatically and no browser conversion is counted; only the webhook records
   the booking. We recommend External URL.
-- **GoHighLevel** (after cutover) — unchanged: the calendar's redirect opens
+- **GoHighLevel** (main site) — unchanged: the calendar's redirect opens
   `/demo/confirmed?ghl_contact={{contact.id}}` (docs/sales/demo-confirmed.md). The GHL embed is the same one as
   `/book-a-call`, now with an inline "Try again".
-- Old iClosed bookings keep working after the cutover: the pre-call page handles iClosed parameters whatever
-  the campaign currently shows.
 - The Wistia pre-call video keeps the existing player (`src/components/media/welcome-video.tsx`): `player.js` and
   the media's module script loaded once each, never autoplayed, plus a scoped pre-initialization style for
   `wistia-player[media-id='liyugmddy3']:not(:defined)` (swatch, centered, contain, no repeat, 5px blur, 16:9).
@@ -133,7 +121,7 @@ see it in Staff › Setup funnel › Demo bookings. Never shown to prospects; no
    webhook's call id, which parameters the call-details widget needs (we keep no name/email), and that the External
    URL opens in the top window from the embed.
 
-### GoHighLevel setup (outstanding, before the cutover)
+### GoHighLevel setup (optional, main-site calendar)
 
 1. Add the same three questions to the demo calendar's form as required single-select custom fields, with the same
    wording and options.
@@ -162,6 +150,6 @@ consent record captured at booking time. Lead-score sync back to iClosed/GHL is 
 ## Launch checklist
 
 - [ ] Supply the campaign VSL and set `AI_TEAM_VSL` in `src/lib/demo/video.ts` (never `liyugmddy3`).
-- [ ] Set `AI_TEAM_LAUNCH_AT` in production at launch.
+- [ ] Set `FOUNDING_ORIGIN=https://access.selestial.io` in Vercel production.
 - [ ] iClosed steps 1–5 above; `ICLOSED_WEBHOOK_SECRET` on Convex.
-- [ ] GHL questions and webhook body before the cutover.
+- [ ] Optional: GHL questions and webhook body, to score main-site bookings too.

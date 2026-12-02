@@ -1,8 +1,8 @@
 /**
  * The /ai-team booking questions and Selestial's internal fit score (docs/marketing/ai-team-campaign.md).
  *
- * Three required single-select questions are asked INSIDE the scheduler (iClosed first, GoHighLevel after the
- * calendar cutover). Selestial never shows the score to the prospect, never disqualifies or redirects anyone
+ * Three required single-select questions are asked INSIDE the scheduler (iClosed on the access host; the main
+ * site's GoHighLevel calendar may ask them too). Selestial never shows the score to the prospect, never disqualifies or redirects anyone
  * because of it, and treats it as an initial fit assumption, not a validated purchase prediction.
  *
  * Every question has weight 100 in iClosed. The different maximum answer points (30 / 50 / 20) give the
