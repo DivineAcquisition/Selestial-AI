@@ -304,7 +304,7 @@ async function offerView(ctx: QueryCtx, row: Doc<"demoBookings">, now: number) {
   if (!row.companyId || !billing.connected) {
     // Not linked to a company yet: whether the offer can be bought is decided after sign-in.
     const open = recruiterCheckoutOn() && billing.connected;
-    return { state: row.status === "cancelled" ? ("booking_cancelled" as const) : open ? ("available" as const) : ("closed" as const), terms, progress: null };
+    return { state: open ? ("available" as const) : ("closed" as const), terms, progress: null };
   }
   const account = await accountFor(ctx, row.companyId, billing.env);
   if (account?.plan === "recruiter" || account?.plan === "operate" || account?.plan === "expand") {
@@ -315,7 +315,7 @@ async function offerView(ctx: QueryCtx, row: Doc<"demoBookings">, now: number) {
   if (intro?.state === "reserved" && intro.reservedUntil > now) return { state: "processing" as const, terms, progress: null };
   if (account?.autumnPlanId === AUTUMN.recruiterIntroPlan) return { state: "purchased" as const, terms, progress: await recruiterProgress(ctx, row.companyId) };
   const verdict = await introEligibility(ctx, { companyId: row.companyId, env: billing.env, account, now });
-  const state = verdict.kind === "eligible" ? ("available" as const) : verdict.kind === "booking_cancelled" ? ("booking_cancelled" as const) : verdict.kind === "closed" ? ("closed" as const) : ("unavailable" as const);
+  const state = verdict.kind === "eligible" ? ("available" as const) : verdict.kind === "closed" ? ("closed" as const) : ("unavailable" as const);
   return { state, terms, progress: null };
 }
 

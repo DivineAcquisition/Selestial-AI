@@ -22,7 +22,7 @@ export const revalidate = 300;
 export default async function BookCallPage() {
   const trust = await loadPublicTrust();
   return (
-    <PublicPage trust={trust}>
+    <PublicPage trust={trust} offer="platform">
       <div className={cn(marketingPageGutter, "pb-20 pt-10 sm:pb-28 sm:pt-16")}>
         <div className="mx-auto max-w-2xl">
           <LogoMark className="size-14 shadow-[0_12px_30px_-14px_rgba(104,56,239,0.8)]" />

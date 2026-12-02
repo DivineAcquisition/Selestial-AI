@@ -19,6 +19,7 @@ import {
   PROBLEM,
   RECRUITER_CTA,
   RECRUITER_PRICE,
+  RECRUITER_RENEWAL,
   SUPPORT_EMAIL,
   WORKFLOW,
 } from "@/lib/recruiter-offer/content";
@@ -104,7 +105,7 @@ function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
         <p className="mt-6 max-w-2xl text-[16px] leading-relaxed text-muted-foreground sm:text-lg">{HERO.supporting}</p>
         <p className="mt-4 text-sm text-strong">
           <span className="font-heading text-lg">{RECRUITER_PRICE}</span>
-          <span className="text-muted-foreground">/month · {HERO.reassurance}</span>
+          <span className="text-muted-foreground"> first month, {RECRUITER_RENEWAL} · {HERO.reassurance}</span>
         </p>
 
         <div className="mt-12 w-full max-w-3xl text-left">
@@ -227,7 +228,7 @@ function currentRates() {
 function Pricing({ ctaHref }: { ctaHref: string }) {
   const card = currentRates();
   return (
-    <Section id="pricing" label="Pricing" title="One price for your hiring workspace." className="border-t border-border bg-[#f8f9fc]">
+    <Section id="pricing" label="Pricing" title="Simple pricing for your hiring workspace." className="border-t border-border bg-[#f8f9fc]">
       <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
         <div className="rounded-3xl border border-[#d9ccff] bg-white p-7 shadow-[0_30px_80px_-55px_rgba(81,38,199,0.7)] sm:p-9">
           <div className="flex items-center gap-3">
@@ -239,7 +240,7 @@ function Pricing({ ctaHref }: { ctaHref: string }) {
           </div>
           <p className="mt-7 flex items-baseline gap-1.5">
             <span className="font-heading text-[52px] leading-none tracking-[-0.03em] text-strong">{RECRUITER_PRICE}</span>
-            <span className="text-[15px] text-muted-foreground">/month</span>
+            <span className="text-[15px] text-muted-foreground">first month, {RECRUITER_RENEWAL}</span>
           </p>
           <p className="mt-2 text-sm text-muted-foreground">{PRICING.billing}</p>
           <ul className="mt-7 grid gap-2.5">

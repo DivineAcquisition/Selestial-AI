@@ -15,7 +15,7 @@ export function footerEntity(trust: PublicTrust) {
  * Every public page: header, content, footer with the trust and legal links, and the cookie controls.
  * The optional tools are listed here but load only after a choice allows them (src/lib/consent).
  */
-export function PublicPage({ trust, onHome = false, children }: { trust: PublicTrust; onHome?: boolean; children: React.ReactNode }) {
+export function PublicPage({ trust, onHome = false, offer, children }: { trust: PublicTrust; onHome?: boolean; /** The product the page offers: sends Meta's ViewContent, like the access host's pages. */ offer?: "platform" | "recruiter"; children: React.ReactNode }) {
   const tools = trackingTools();
   return (
     <>
@@ -25,7 +25,7 @@ export function PublicPage({ trust, onHome = false, children }: { trust: PublicT
       <SiteFooter entity={footerEntity(trust)} />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>
-        <Trackers tools={tools} />
+        <Trackers tools={tools} offer={offer} />
       </Suspense>
     </>
   );

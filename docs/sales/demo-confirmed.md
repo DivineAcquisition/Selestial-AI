@@ -4,6 +4,11 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 `src/app/demo/confirmed/*`, `src/components/demo/*`, `src/components/app/recruiter-start.tsx`,
 `src/components/media/welcome-video.tsx`, `src/lib/demo/*`. Screenshots: `docs/screenshots/demo/`.
 
+**December 2, 2026 (owner):** the $29 first month (then $39) is no longer tied to a booked call. It is offered on
+the `/recruiter` landing page too, to any company new to Recruiter, once per company (`convex/lib/demo/intro.ts`).
+The pre-call page copy is generic (it serves every booking: GHL from the main site, iClosed from the access host),
+its "Book a call" link is gone, and "What happens on the call" is three illustrated steps.
+
 Since December 2, 2026 the page also serves iClosed bookings from `/ai-team` (its call-details widget, and
 `/webhooks/iclosed`): see docs/marketing/ai-team-campaign.md.
 

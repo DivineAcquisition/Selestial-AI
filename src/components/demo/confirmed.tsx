@@ -153,8 +153,8 @@ function Body({ links, iclosed, onClean }: { links: DemoLinks; iclosed: string |
   const top = context ? <CallDetails onState={setDetails} onFrame={onFrame} /> : null;
   if (key === undefined || (key && key !== BOOKED_WITHOUT_PAGE && view === undefined)) return <Loading />;
   // No booking, a link that isn't valid any more, or one the calendar hasn't confirmed: the open pre-call page.
-  if (!view || view.state === "invalid" || view.state === "expired" || view.state === "unconfirmed") return <Open links={links} top={top} />;
-  if (view.state === "confirming") return <Open links={links} confirming top={top} />;
+  if (!view || view.state === "invalid" || view.state === "expired" || view.state === "unconfirmed") return <Open top={top} />;
+  if (view.state === "confirming") return <Open confirming top={top} />;
   return <Confirmed view={view} links={links} confirmationKey={key!} top={top} providerDetails={details === "ready"} />;
 }
 
@@ -238,8 +238,11 @@ function Loading() {
   );
 }
 
+/** What every booking's pre-call page leads with, whichever calendar and offer it came from. */
+const HEADLINE = "You’re booked. Here’s how to get the most from your call.";
+
 /** The pre-call page for anyone: no appointment details and no Recruiter offer, which comes only with a confirmed booking. */
-function Open({ links, confirming = false, top }: { links: DemoLinks; confirming?: boolean; top?: React.ReactNode }) {
+function Open({ confirming = false, top }: { confirming?: boolean; top?: React.ReactNode }) {
   const viewed = useRef(false);
   useEffect(() => {
     if (viewed.current) return;
@@ -254,21 +257,13 @@ function Open({ links, confirming = false, top }: { links: DemoLinks; confirming
           {confirming ? "Confirming your booking" : "Your call with Selestial"}
         </p>
         <h1 id="open-title" className="mt-4 font-heading text-[34px] leading-[1.08] tracking-[-0.02em] text-balance sm:text-[44px]">
-          Thanks for booking. Let’s put your cleaning business to work.
+          {HEADLINE}
         </h1>
         <p role={confirming ? "status" : undefined} className="mt-4 text-[16px] leading-relaxed text-muted-foreground sm:text-lg">
           {confirming
             ? "The calendar is sending us your appointment. This page updates by itself, and your confirmation email has the time and the links to change it."
-            : "Your confirmation email from the calendar has the time and the links to change it. Here’s how to get the most out of the call."}
+            : "Your confirmation email has the time and the links to join or reschedule. A few minutes here will help us make the most of our time together."}
         </p>
-        {!confirming ? (
-          <p className="mt-4 text-sm text-muted-foreground">
-            Haven’t picked a time yet?{" "}
-            <a href={links.rebook} className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
-              Book a call
-            </a>
-          </p>
-        ) : null}
       </section>
       {top}
       <Welcome />
@@ -320,15 +315,15 @@ function Confirmed({ view, links, confirmationKey, top, providerDetails }: { vie
         <div className="max-w-xl">
           <p className={cn("inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold", cancelled ? "bg-muted text-muted-foreground" : "bg-[#eee8ff] text-[#5126c7]")}>
             <span aria-hidden className={cn("size-1.5 rounded-full", cancelled ? "bg-muted-foreground" : "bg-[#6838ef]")} />
-            {cancelled ? "This demo was cancelled" : view.state === "requested" ? "Your demo is requested" : view.state === "past" ? "Your demo has taken place" : view.rescheduled ? "Your demo is rescheduled" : "Your demo is confirmed"}
+            {cancelled ? "This call was cancelled" : view.state === "requested" ? "Your call is requested" : view.state === "past" ? "Your call has taken place" : view.rescheduled ? "Your call is rescheduled" : "Your call is confirmed"}
           </p>
           <h1 id="booking-title" className="mt-4 font-heading text-[34px] leading-[1.08] tracking-[-0.02em] text-balance sm:text-[44px]">
-            {cancelled ? "Your demo was cancelled." : "You’re booked. Let’s put your cleaning business to work."}
+            {cancelled ? "Your call was cancelled." : HEADLINE}
           </h1>
           <p className="mt-4 text-[16px] leading-relaxed text-muted-foreground sm:text-lg">
             {cancelled
               ? "Pick a new time whenever it suits you. Nothing else needs to change."
-              : "We’ll explore how Selestial can help with your hiring, sales follow-up, team coordination, and customer retention—starting with what matters most to your business."}
+              : "We’ll start with how your business runs today, then focus on where Selestial could help most."}
           </p>
         </div>
         {providerDetails ? null : <Appointment view={view} links={links} />}
@@ -491,9 +486,9 @@ function Welcome() {
     <section aria-labelledby="welcome-title" className="grid gap-6">
       <div className="max-w-2xl">
         <h2 id="welcome-title" className="font-heading text-2xl tracking-tight sm:text-3xl">
-          Before we talk, meet your AI team.
+          Before your call, watch this short overview.
         </h2>
-        <p className="mt-2 text-muted-foreground">Watch this short video so we can spend our time discussing your business, the work you want to delegate and how Selestial could fit.</p>
+        <p className="mt-2 text-muted-foreground">It covers the basics, so we can spend the call on your business and your questions.</p>
       </div>
       <WelcomeVideo
         source={DEMO_WELCOME_VIDEO}
@@ -572,7 +567,7 @@ function Offer({ view, links, confirmationKey }: { view: Verified; links: DemoLi
     );
   }
 
-  const unavailable = offer.state === "closed" || offer.state === "unavailable" || offer.state === "booking_cancelled";
+  const unavailable = offer.state === "closed" || offer.state === "unavailable";
   return (
     <section aria-labelledby="offer-title" className="overflow-hidden rounded-3xl border border-[#e2d9ff] bg-white shadow-[0_30px_80px_-50px_rgba(81,38,199,0.55)]">
       <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10">
@@ -634,11 +629,7 @@ function Offer({ view, links, confirmationKey }: { view: Verified; links: DemoLi
             </div>
           ) : (
             <p role="status" className="mt-5 rounded-xl border border-border bg-white p-4 text-sm text-muted-foreground">
-              {offer.state === "booking_cancelled"
-                ? "The introductory month comes with an active demo booking. Book a new time to get it."
-                : offer.state === "closed"
-                  ? "Online checkout for Recruiter isn’t open yet. We’ll talk about Recruiter on the call."
-                  : "The introductory month isn’t available for your company. We can talk about Recruiter on the call."}
+              {offer.state === "closed" ? "Online checkout for Recruiter isn’t open yet. We’ll talk about Recruiter on the call." : "The introductory month isn’t available for your company. We can talk about Recruiter on the call."}
             </p>
           )}
           {problem ? (
@@ -714,21 +705,95 @@ function Prep({ initial, confirmationKey }: { initial: DemoFocus | null; confirm
 
 // ── What the call covers ─────────────────────────────────────────────────────────────────────────
 
+const STEPS = [
+  { title: "How you work today", body: "We start with your current workflow and the part of it that takes the most of your time.", visual: "workflow" },
+  { title: "What’s relevant to you", body: "A walkthrough focused on that work, not a tour of every feature.", visual: "walkthrough" },
+  { title: "Where to start", body: "You leave with a clear first step, what it involves and what it costs.", visual: "plan" },
+] as const;
+
 function Expectations() {
-  const items = ["Your current workflow and biggest bottleneck.", "A relevant walkthrough of Selestial.", "The best starting point for your business."];
   return (
-    <section aria-labelledby="expect-title" className="rounded-3xl border border-border bg-white p-6 sm:p-8">
-      <h2 id="expect-title" className="font-heading text-2xl tracking-tight">
-        Here’s what we’ll cover
-      </h2>
-      <ol className="mt-5 grid gap-4 sm:grid-cols-3">
-        {items.map((item, index) => (
-          <li key={item} className="rounded-2xl bg-[#f8f9fc] p-4">
-            <span className="font-heading text-sm text-[#5126c7] tabular-nums">0{index + 1}</span>
-            <p className="mt-2 text-[15px] font-medium text-strong">{item}</p>
+    <section aria-labelledby="expect-title" className="grid gap-6">
+      <div className="max-w-2xl">
+        <h2 id="expect-title" className="font-heading text-2xl tracking-tight sm:text-3xl">
+          What happens on the call
+        </h2>
+        <p className="mt-2 text-muted-foreground">Here’s how we’ll spend the time.</p>
+      </div>
+      <ol className="grid gap-4 sm:grid-cols-3">
+        {STEPS.map((step, index) => (
+          <li key={step.title} className="flex flex-col overflow-hidden rounded-3xl border border-[#ebe6fb] bg-white shadow-[0_18px_50px_-38px_rgba(81,38,199,0.5)]">
+            <div className="relative grid h-40 place-items-center bg-[linear-gradient(160deg,#f3efff_0%,#f8f9fc_70%)] px-6">
+              <span className="absolute top-3 left-3 grid size-7 place-items-center rounded-full bg-white font-heading text-xs text-[#5126c7] tabular-nums shadow-sm ring-1 ring-[#e2d9ff]">{index + 1}</span>
+              <StepVisual kind={step.visual} />
+            </div>
+            <div className="grid gap-1.5 p-5">
+              <h3 className="font-heading text-[17px] tracking-tight text-strong">{step.title}</h3>
+              <p className="text-[14.5px] leading-relaxed text-muted-foreground">{step.body}</p>
+            </div>
           </li>
         ))}
       </ol>
     </section>
+  );
+}
+
+/** Small illustrations for the three steps. Decorative: the step's own words say everything. */
+function StepVisual({ kind }: { kind: (typeof STEPS)[number]["visual"] }) {
+  const svg = "h-28 w-full max-w-[220px]";
+  if (kind === "workflow")
+    // A day's work as connected steps, one of them holding everything up.
+    return (
+      <svg aria-hidden viewBox="0 0 220 112" className={svg} fill="none">
+        <path d="M38 56h40M118 56h40" stroke="#d9ccff" strokeWidth="2" strokeDasharray="4 4" />
+        <rect x="8" y="38" width="36" height="36" rx="10" fill="#fff" stroke="#e2d9ff" />
+        <rect x="18" y="50" width="16" height="3" rx="1.5" fill="#c9bbf7" />
+        <rect x="18" y="58" width="10" height="3" rx="1.5" fill="#e2d9ff" />
+        <rect x="76" y="28" width="44" height="56" rx="12" fill="#fff8ea" stroke="#f3c56b" strokeWidth="1.5" />
+        <circle cx="98" cy="48" r="8" fill="#f3c56b" />
+        <path d="M98 44v5M98 52v.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+        <rect x="86" y="62" width="24" height="3" rx="1.5" fill="#f3d9a4" />
+        <rect x="90" y="69" width="16" height="3" rx="1.5" fill="#f3d9a4" />
+        <rect x="156" y="38" width="36" height="36" rx="10" fill="#fff" stroke="#e2d9ff" />
+        <rect x="166" y="50" width="16" height="3" rx="1.5" fill="#c9bbf7" />
+        <rect x="166" y="58" width="10" height="3" rx="1.5" fill="#e2d9ff" />
+        <circle cx="204" cy="56" r="4" fill="#e2d9ff" />
+      </svg>
+    );
+  if (kind === "walkthrough")
+    // A product window with one area highlighted.
+    return (
+      <svg aria-hidden viewBox="0 0 220 112" className={svg} fill="none">
+        <rect x="20" y="8" width="180" height="96" rx="12" fill="#fff" stroke="#e2d9ff" />
+        <path d="M20 26h180" stroke="#ebe6fb" />
+        <circle cx="32" cy="17" r="3" fill="#e2d9ff" />
+        <circle cx="42" cy="17" r="3" fill="#e2d9ff" />
+        <circle cx="52" cy="17" r="3" fill="#e2d9ff" />
+        <rect x="30" y="36" width="40" height="58" rx="6" fill="#f8f9fc" />
+        <rect x="36" y="44" width="28" height="3" rx="1.5" fill="#d9ccff" />
+        <rect x="36" y="52" width="20" height="3" rx="1.5" fill="#e2d9ff" />
+        <rect x="36" y="60" width="24" height="3" rx="1.5" fill="#e2d9ff" />
+        <rect x="80" y="36" width="110" height="34" rx="8" fill="#eee8ff" stroke="#6838ef" strokeWidth="1.5" />
+        <rect x="90" y="46" width="52" height="4" rx="2" fill="#6838ef" />
+        <rect x="90" y="55" width="76" height="3" rx="1.5" fill="#b9a5f5" />
+        <rect x="80" y="76" width="52" height="18" rx="6" fill="#f8f9fc" />
+        <rect x="138" y="76" width="52" height="18" rx="6" fill="#f8f9fc" />
+        <path d="M172 60l12 10-6 1 3 7-3 1-3-7-4 4z" fill="#0f0b1e" stroke="#fff" strokeWidth="1" strokeLinejoin="round" />
+      </svg>
+    );
+  // A short plan with the first step ready to go.
+  return (
+    <svg aria-hidden viewBox="0 0 220 112" className={svg} fill="none">
+      <rect x="44" y="8" width="132" height="96" rx="12" fill="#fff" stroke="#e2d9ff" />
+      <circle cx="64" cy="32" r="8" fill="#6838ef" />
+      <path d="M60.5 32.5l2.5 2.5 5-5.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="80" y="28" width="62" height="4" rx="2" fill="#6838ef" />
+      <rect x="80" y="36" width="40" height="3" rx="1.5" fill="#c9bbf7" />
+      <circle cx="64" cy="58" r="7.5" stroke="#d9ccff" strokeWidth="1.5" />
+      <rect x="80" y="55" width="54" height="4" rx="2" fill="#d9ccff" />
+      <circle cx="64" cy="82" r="7.5" stroke="#e2d9ff" strokeWidth="1.5" />
+      <rect x="80" y="79" width="46" height="4" rx="2" fill="#e2d9ff" />
+      <path d="M176 20l14-8v28l-14-8" fill="#eee8ff" stroke="#6838ef" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
   );
 }
