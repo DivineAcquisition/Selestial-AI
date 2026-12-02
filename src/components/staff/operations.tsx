@@ -5,17 +5,18 @@ import { useMutation, useQuery } from "convex/react";
 import { OPERATIONS_VIEWS, type OperationsView } from "@/lib/staff/operations-views";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { PageTabs } from "@/components/app/layout";
+import { StatTile } from "@/components/staff/ui";
 import { SecondFactor } from "@/components/app/support/verify";
 import { CancellationsPanel } from "@/components/staff/cancellations";
 import { EarlyOfferPanel } from "@/components/staff/early-offer";
 import { useNow } from "@/components/app/use-now";
-import { Activity, AlertTriangle, Building2, CheckCircle2, Clock, ExternalLink, RefreshCw, ShieldCheck } from "@/components/icons";
+import { Activity, AlertTriangle, Building2, CheckCircle2, Clock, ExternalLink, Hourglass, RefreshCw, ShieldCheck } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -91,7 +92,7 @@ export function OperationsWorkspace({ view }: { view: OperationsView }) {
   const title = OPERATIONS_VIEWS.find((item) => item.slug === view)?.label ?? "Operations";
   return (
     <>
-      <PageHeader title={view === "" ? "Operations" : title} lead={VIEW_LEAD[view]} />
+      <PageHeader eyebrow="Operate" title={view === "" ? "Operations" : title} lead={VIEW_LEAD[view]} />
       <OperationsTabs current={view} />
       {view === "billing" ? (
         <>
@@ -106,19 +107,17 @@ export function OperationsWorkspace({ view }: { view: OperationsView }) {
 }
 
 function OperationsTabs({ current }: { current: OperationsView }) {
-  const pathname = usePathname();
+  const overview = useQuery(api.operations.overview, {});
+  const count = (slug: OperationsView) => {
+    if (!overview) return null;
+    const area = VIEW_AREA[slug];
+    const value = slug === "attention" ? overview.openCount : area ? overview.byArea[area] : 0;
+    return value ? <span className="rounded-md bg-overlay/[0.06] px-1.5 text-[11px] text-muted-foreground tabular-nums">{value}</span> : null;
+  };
   return (
-    <nav aria-label="Operations views" className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
-      {OPERATIONS_VIEWS.map((item) => {
-        const href = item.slug ? `/staff/operations/${item.slug}` : "/staff/operations";
-        const active = item.slug === current || pathname === href;
-        return (
-          <Link key={item.slug} href={href} aria-current={active ? "page" : undefined} className={cn("-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-500", active ? "border-brand-500 font-semibold text-strong" : "border-transparent text-muted-foreground hover:text-strong")}>
-            {item.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="mb-5">
+      <PageTabs label="Operations views" activeId={current || "overview"} tabs={OPERATIONS_VIEWS.map((item) => ({ id: item.slug || "overview", label: item.label, href: item.slug ? `/staff/operations/${item.slug}` : "/staff/operations", trailing: count(item.slug) }))} />
+    </div>
   );
 }
 
@@ -135,13 +134,13 @@ function OverviewView({ onOpen }: { onOpen: (id: Id<"incidents">) => void }) {
     <div className="grid gap-5 [&>*]:min-w-0">
       <MonitoringStrip checks={data.checks} now={data.now} healthy={data.monitoringHealthy} />
       {data.alerts.delivering ? null : <AlertsNotDelivered alerts={data.alerts} now={data.now} />}
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Count label="Open incidents" value={data.openCount} note={data.complete ? null : "First 500 shown"} />
-        <Count label="Need Selestial staff" value={needsStaff} tone={needsStaff > 0 ? "warning" : undefined} />
-        <Count label="Recovering automatically" value={automatic} />
-        <Count label="Waiting for owners" value={waitingOwner} />
-        <Count label="Companies affected" value={data.affectedCompanies.length} note={waitingProvider ? `${waitingProvider} waiting for a provider` : null} />
-      </dl>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatTile label="Open incidents" value={data.openCount} icon={Activity} tone={data.openCount ? "brand" : "neutral"} hint={data.complete ? null : "First 500 shown"} href="/staff/operations/attention" />
+        <StatTile label="Need Selestial staff" value={needsStaff} icon={AlertTriangle} tone={needsStaff > 0 ? "warning" : "neutral"} />
+        <StatTile label="Recovering automatically" value={automatic} icon={RefreshCw} tone={automatic ? "info" : "neutral"} />
+        <StatTile label="Waiting for owners" value={waitingOwner} icon={Hourglass} />
+        <StatTile label="Companies affected" value={data.affectedCompanies.length} icon={Building2} hint={waitingProvider ? `${waitingProvider} waiting for a provider` : null} />
+      </div>
       {data.platform.length > 0 ? (
         <Panel title="Platform and provider incidents" flush>
           <IncidentTable rows={data.platform} now={data.now} onOpen={onOpen} />
@@ -253,16 +252,6 @@ function ReadinessPanel({ readiness }: { readiness: Overview["readiness"] }) {
   );
 }
 
-function Count({ label, value, note, tone }: { label: string; value: number; note?: string | null; tone?: "warning" }) {
-  return (
-    <div className={cn("rounded-2xl border bg-card px-4 py-3", tone === "warning" ? "border-warning/40" : "border-border")}>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 font-heading text-2xl tracking-tight text-strong tabular-nums">{value}</dd>
-      {note ? <dd className="text-xs text-muted-foreground">{note}</dd> : null}
-    </div>
-  );
-}
-
 /** Each check's last finish. A check that stopped is never shown as fine. */
 function MonitoringStrip({ checks, now, healthy }: { checks: Overview["checks"]; now: number; healthy: boolean }) {
   const [open, setOpen] = useState(!healthy);
@@ -318,7 +307,7 @@ function IncidentsView({ area, onOpen }: { area?: Area; onOpen: (id: Id<"inciden
   );
 }
 
-function IncidentTable({ rows, now, onOpen, compact = false }: { rows: Row[]; now: number; onOpen: (id: Id<"incidents">) => void; compact?: boolean }) {
+export function IncidentTable({ rows, now, onOpen, compact = false }: { rows: Row[]; now: number; onOpen: (id: Id<"incidents">) => void; compact?: boolean }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -400,7 +389,7 @@ function ActivityView({ onOpen }: { onOpen: (id: Id<"incidents">) => void }) {
 
 // ── One incident ─────────────────────────────────────────────────────────────────────────────────
 
-function IncidentPanel({ id, onClose }: { id: Id<"incidents"> | null; onClose: () => void }) {
+export function IncidentPanel({ id, onClose }: { id: Id<"incidents"> | null; onClose: () => void }) {
   return (
     <Sheet open={id !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
       <SheetPopup side="right" className="max-w-xl bg-card">

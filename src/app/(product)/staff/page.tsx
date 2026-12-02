@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
-import { RequestQueue } from "@/components/staff/console";
+import { StaffDashboard } from "@/components/staff/overview";
 
-export const metadata: Metadata = { title: "Requests" };
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default function Page() {
-  return <RequestQueue />;
+  return <StaffDashboard />;
 }
