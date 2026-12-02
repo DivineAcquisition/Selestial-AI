@@ -109,7 +109,7 @@ describe("acquisition workspace", () => {
     await staff.mutation(api.acquisitionWorkspace.setWorkflowEnabled, { key: "paid_onboarding", enabled: true });
     const prospectId = await seedProspect(t);
     const { companyId } = await company(t, "owner-2", "Lena Cleaning");
-    await staff.mutation(api.acquisitionWorkspace.associateAccount, { prospectId, companyId });
+    await staff.mutation(api.acquisitionWorkspace.associateAccount, { prospectId, accountId: companyId });
     await t.run(async (ctx) => {
       const { markPaid } = await import("./lib/prospects/records");
       await markPaid(ctx, prospectId, companyId, NOW);

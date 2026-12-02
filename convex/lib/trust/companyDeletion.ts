@@ -153,6 +153,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("messagingAttention", "Selestial staff's review of the company's messaging balance.", { personal: ["detail", "note"] }),
   keep("aiUsage", "AI usage counted against the plan, kept for billing reconciliation with the AI providers.", { personal: ["raw"] }),
   del("foundingClaims", "Business answers from a Founding Access claim (booking tool, team size, first priority), used to start setup. Billing keeps its own record of the founding price in earlyOffers."),
+  del("companyIntakes", "What the Owner said about the business before their sales call (main constraint, team size, current tools) and their corrections, to order setup. Business context only."),
   del("acquisitionJourneys", "Where the company came from (campaign parameters), the advertising choice that came with it, Meta's browser cookies and the browser's user agent. Only used for Selestial's own advertising measurement."),
   keep("revenueEvents", "Selestial's own record of each plan payment, renewal, top-up, refund and cancellation, by kind and amount: accounting. No personal data, and the campaign labels kept with a first payment name a campaign, never a person."),
   keep("metaEvents", "Which conversion events Selestial sent to Meta, when, and Meta's answer. Holds no email, browser data or personal text: what was sent is rebuilt from acquisitionJourneys at the moment of sending."),

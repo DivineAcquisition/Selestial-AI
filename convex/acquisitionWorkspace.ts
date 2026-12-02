@@ -448,25 +448,26 @@ export const recordOptOut = staffMutation({
 
 /** Ties a prospect to the Selestial account they bought. If that account already paid, the opportunity is won. */
 export const associateAccount = staffMutation({
-  args: { prospectId: v.id("prospects"), companyId: v.id("companies") },
+  // `accountId`, not `companyId`: this is staff acting on Selestial's own record, not a company function.
+  args: { prospectId: v.id("prospects"), accountId: v.id("companies") },
   adminOnly: true,
   handler: async (ctx, args) => {
     const p = await prospectOr404(ctx, args.prospectId);
-    const company = await ctx.db.get(args.companyId);
+    const company = await ctx.db.get(args.accountId);
     if (!company) throw userError("That account doesn't exist.");
     const taken = await ctx.db
       .query("prospects")
-      .withIndex("by_account", (q) => q.eq("accountCompanyId", args.companyId))
+      .withIndex("by_account", (q) => q.eq("accountCompanyId", args.accountId))
       .first();
     if (taken && taken._id !== p._id) throw userError("That account is already associated with another prospect.");
-    await ctx.db.patch(p._id, { accountCompanyId: args.companyId, associationMethod: "staff", associatedAt: Date.now(), suggestedCompanyId: undefined, updatedAt: Date.now() });
+    await ctx.db.patch(p._id, { accountCompanyId: args.accountId, associationMethod: "staff", associatedAt: Date.now(), suggestedCompanyId: undefined, updatedAt: Date.now() });
     await activity(ctx, p._id, "associated", `Associated with the account ${company.name}`, { kind: "staff", staffId: ctx.staff._id });
     const paid = await ctx.db
       .query("revenueEvents")
-      .withIndex("by_company", (q) => q.eq("companyId", args.companyId))
+      .withIndex("by_company", (q) => q.eq("companyId", args.accountId))
       .filter((q) => q.eq(q.field("kind"), "first_payment"))
       .first();
-    if (paid) await markPaid(ctx, p._id, args.companyId, paid.occurredAt);
+    if (paid) await markPaid(ctx, p._id, args.accountId, paid.occurredAt);
     else await queueSync(ctx, p._id);
     return null;
   },

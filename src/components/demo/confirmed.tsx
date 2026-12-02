@@ -90,9 +90,14 @@ export function DemoConfirmed({ links, iclosed = null }: { links: DemoLinks; icl
         </div>
       </header>
       <main id="main" className="flex-1">
-        <DemoProviders unavailable={<Notice title="This page isn’t available right now" body="Your booking is unaffected. Your confirmation email from the calendar has the details." links={links} />}>
-          {iclosed ? <IclosedBody links={links} inviteeUuid={iclosed.inviteeUuid} /> : <Body links={links} />}
-        </DemoProviders>
+        {/* iClosed's widget and the video don't need Selestial's backend, so this view works even when it can't be reached. */}
+        {iclosed ? (
+          <IclosedBody links={links} inviteeUuid={iclosed.inviteeUuid} />
+        ) : (
+          <DemoProviders unavailable={<Notice title="This page isn’t available right now" body="Your booking is unaffected. Your confirmation email from the calendar has the details." links={links} />}>
+            <Body links={links} />
+          </DemoProviders>
+        )}
       </main>
       <footer className="border-t border-border bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-muted-foreground sm:px-6">

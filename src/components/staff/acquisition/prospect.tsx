@@ -294,7 +294,7 @@ function Account({ data }: { data: DetailData }) {
           <span>
             Possible match: <span className="font-medium text-strong">{data.suggestedAccount.name}</span>
           </span>
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => void run(() => associate({ prospectId: data.id, companyId: data.suggestedAccount!.id }))}>
+          <Button size="xs" variant="outline" disabled={busy} onClick={() => void run(() => associate({ prospectId: data.id, accountId: data.suggestedAccount!.id }))}>
             Confirm association
           </Button>
         </div>
@@ -303,7 +303,7 @@ function Account({ data }: { data: DetailData }) {
         <div className="grid gap-2">
           <Input placeholder="Find an account by name to associate (admins)" value={search} onChange={(e) => setSearch(e.target.value)} />
           {found?.map((row) => (
-            <button key={row.id} type="button" disabled={busy} onClick={() => void run(() => associate({ prospectId: data.id, companyId: row.id }))} className="rounded-lg border border-border px-3 py-2 text-left text-sm hover:border-brand-500/45">
+            <button key={row.id} type="button" disabled={busy} onClick={() => void run(() => associate({ prospectId: data.id, accountId: row.id }))} className="rounded-lg border border-border px-3 py-2 text-left text-sm hover:border-brand-500/45">
               Associate with {row.name}
             </button>
           ))}

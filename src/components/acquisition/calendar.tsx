@@ -110,7 +110,7 @@ export function BookingCalendar() {
   return (
     <div className="relative">
       {state !== "ready" ? (
-        <div role="status" aria-live="polite" className={cn("absolute inset-x-0 top-0 z-10 grid place-items-center gap-3 bg-white px-4 py-16 text-center text-sm text-muted-foreground", state === "failed" ? "min-h-[620px]" : "")}>
+        <div role="status" aria-live="polite" className={cn("absolute inset-x-0 top-0 z-10 grid content-center justify-items-center gap-3 bg-white px-4 py-16 text-center text-sm text-muted-foreground", state === "failed" ? "min-h-[620px]" : "")}>
           {state === "failed" ? (
             <>
               <span>{CALL_PAGE.book.failed}</span>

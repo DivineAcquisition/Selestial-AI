@@ -86,6 +86,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "earlyOffers", index: "by_company_env" },
   // Selestial's own acquisition records (convex/lib/acquisition/schema.ts).
   { table: "acquisitionJourneys", index: "by_company" },
+  { table: "companyIntakes", index: "by_company" },
   { table: "revenueEvents", index: "by_company" },
   { table: "metaEvents", index: "by_company", omit: ["traceId"], why: "Meta's internal reference for a delivery." },
   { table: "cancelFlows", index: "by_company_started", omit: ["facts"], why: "Billing provider details read for the offer, not the company's own data." },
