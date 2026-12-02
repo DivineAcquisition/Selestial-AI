@@ -32,6 +32,9 @@ export async function applyQuoEvent(ctx: MutationCtx, connection: Doc<"quoConnec
   }
   const number = [...connection.selected, ...connection.available].find((row) => row.id === context.phoneNumberId);
   if (!number) return "not_our_number";
+  // A text to a number the Owner took back from Selestial is not Selestial's to file or act on (platform review
+  // P4-054). Delivery updates for texts already sent from it still arrive.
+  if (event.type === "message.received" && !connection.selected.some((row) => row.id === context.phoneNumberId)) return "not_selected";
   // The workspace is learned from the first verified event; an event from another workspace is never this company's.
   if (connection.orgId && context.orgId && context.orgId !== connection.orgId) {
     await recordEvent(ctx, { companyId: connection.companyId, type: "quo.event_rejected", actor: { kind: "system" }, subject: { table: "companies", id: connection.companyId }, data: { reason: "workspace" } });

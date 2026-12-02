@@ -19,7 +19,9 @@
  *                (lib/recruiter/interviews.ts).
  *   Onboarding   offers, agreements and a readiness checklist a person approves (lib/recruiter/settings.ts).
  *
- * BILLING: Recruiter is its own plan ($39/month, convex/lib/billing/catalog.ts) with a Recruiter-only entry,
+ * BILLING: Recruiter is its own plan ($39/month, convex/lib/billing/catalog.ts). New Recruiter companies get the
+ * introductory month first: $29, then $39 a month (RECRUITER_INTRO; offered here since December 2, 2026, booked call
+ * or not; convex/lib/demo/intro.ts). Recruiter has a Recruiter-only entry,
  * /app/recruiter-start (convex/recruiterOffer.ts), which checks everything on the server: account creation or
  * sign-in, then the exact charge in the existing purchase dialog, then Recruiter's hiring setup. The page runs
  * in "checkout" mode (the Owner's decision of November 28, 2026: people can start straight from this page).
@@ -29,8 +31,12 @@
 import { AUTH, withNext } from "@/lib/auth/routes";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 
-export const RECRUITER_PRICE = "$39";
-export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE}/month`;
+/** Must match convex/lib/billing/catalog.ts: RECRUITER_INTRO.firstMonthCents and PLANS.recruiter.monthlyCents. */
+export const RECRUITER_PRICE = "$29";
+export const RECRUITER_REGULAR_PRICE = "$39";
+export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE} first month`;
+/** Said wherever the $29 is shown: what it renews at. */
+export const RECRUITER_RENEWAL = `then ${RECRUITER_REGULAR_PRICE}/month`;
 export const SUPPORT_EMAIL = "support@selestial.io";
 
 /**
@@ -82,8 +88,9 @@ export const NAV = [
 
 export const HERO = {
   eyebrow: "AI recruiting for cleaning companies",
-  headline: "Your next great cleaner shouldn’t get lost in your inbox.",
-  highlight: "lost in your inbox.",
+  headline: "Hiring Cleaners Shouldn’t Become Your Second Job, Get Your Own AI Agent To Automate Your Hiring.",
+  /** Must be the end of `headline`: it is shown in violet. */
+  highlight: "Get Your Own AI Agent To Automate Your Hiring.",
   supporting: "Organize applicants, keep follow-ups moving, and bring new cleaners onboard with your own AI recruiter. You make the hiring decisions.",
   secondary: "See how it works",
   reassurance: "Start with recruiting. Keep your existing cleaning software.",
@@ -202,7 +209,7 @@ export const PRICING = {
     "Interview times, booking and reminders",
     "Offers, agreements and your onboarding checklist through readiness",
   ],
-  billing: "Billed monthly.",
+  billing: `Your first month is ${RECRUITER_PRICE}, then ${RECRUITER_REGULAR_PRICE}/month. Billed monthly; cancel any time. New Recruiter customers only, once per company.`,
   aiUsage: "AI work uses Selestial Credits. Recruiter’s monthly allowance hasn’t been published yet and will be shown here before checkout opens.",
   upsell: { title: "Need more than recruiting?", body: "Expand into the full Selestial workspace when you’re ready. Your recruiting records come with you." },
 };
@@ -235,8 +242,8 @@ export const FAQ = {
       a: "No. Recruiter organizes, checks answers against your requirements and prepares messages, always showing its evidence. Offers, holds and declines are decided by a person. You choose which routine messages may send by themselves.",
     },
     {
-      q: "What is included in $39?",
-      a: "Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.",
+      q: "What does Recruiter cost, and what’s included?",
+      a: "Your first month is $29, then $39 a month until you cancel (the $29 month is for companies new to Recruiter, once per company). That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.",
     },
     {
       q: "Can I upgrade later?",

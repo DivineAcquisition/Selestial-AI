@@ -91,6 +91,12 @@ export async function upsertIncident(ctx: MutationCtx, check: Check, key: string
     .withIndex("by_key_resolved", (q) => q.eq("key", key).gt("resolvedAt", now - REOPEN_WITHIN_MS))
     .order("desc")
     .first();
+  // Closed by staff while the same failure stood (it was first seen before they closed it): it stays closed, with no
+  // second round of alerts, until something new fails (platform review P4-058: it reopened within minutes).
+  if (recent && recent.resolvedBy !== undefined && recent.resolvedBy !== "system" && next.firstSeenAt <= recent.resolvedAt) {
+    await ctx.db.patch(recent._id, { lastCheckedAt: now });
+    return recent._id;
+  }
   if (recent) {
     // A new open period: who was told last time is forgotten, so this time is told once again.
     await ctx.db.patch(recent._id, { ...next, firstSeenAt: Math.min(recent.firstSeenAt, next.firstSeenAt), lastSeenAt: now, lastCheckedAt: now, openedAt: now, notified: undefined, resolvedAt: 0, resolvedBy: undefined, resolution: undefined, evidence: undefined, updatedAt: now });

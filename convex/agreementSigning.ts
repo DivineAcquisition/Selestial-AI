@@ -198,7 +198,9 @@ export const saveSigned = internalMutation({
       const agreement = await ctx.db.get(request.agreementId);
       const file = await ctx.db.system.get(args.storageId);
       const type = file?.contentType ?? "application/pdf";
-      await copyToDrive(ctx, request.companyId, { record: `signed:${request._id}`, storageId: args.storageId, name: `${agreement?.title ?? "Agreement"} (signed, v${request.version})${type === "application/pdf" ? ".pdf" : ""}`, mimeType: type, purpose: "agreements" });
+      // A document not open to the whole company goes only to the agreements folder the Owner chose, never the general
+      // folder visit photos go to (platform review P4-055: Owner-only employment agreements landed there).
+      await copyToDrive(ctx, request.companyId, { record: `signed:${request._id}`, storageId: args.storageId, name: `${agreement?.title ?? "Agreement"} (signed, v${request.version})${type === "application/pdf" ? ".pdf" : ""}`, mimeType: type, purpose: "agreements", ownFolderOnly: agreement?.access !== "company" });
     }
     return null;
   },

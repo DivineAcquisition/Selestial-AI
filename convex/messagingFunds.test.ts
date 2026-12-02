@@ -240,6 +240,9 @@ describe("Messaging funds", () => {
     expect(await refusal(s.as.mutation(api.messagingFunds.recordDispute, { topUpId: topUp._id, eventId: "dp_1", kind: "dispute_opened", cents: 5_000 }))).toBe("Not found.");
     process.env.STAFF_BOOTSTRAP_EMAIL = STAFF.email;
     const staff = s.t.withIdentity(STAFF);
+    // Taking a company's funds back is a billing adjustment, granted to a person (platform review P4-056).
+    expect(await refusal(staff.mutation(api.messagingFunds.recordDispute, { topUpId: topUp._id, eventId: "dp_0", kind: "dispute_opened", cents: 5_000 }))).toBe("Not allowed.");
+    await staffWith(s.t, STAFF, ["billing.adjust"]);
     await staff.mutation(api.messagingFunds.recordDispute, { topUpId: topUp._id, eventId: "dp_1", kind: "dispute_opened", cents: 5_000 });
     await settle(s.t);
     expect(left(s)).toBe(0);

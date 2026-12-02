@@ -226,7 +226,15 @@ async function resolve(ctx: MutationCtx, rowId: Id<"billingDunning">, resolution
   if (company.billingLockedAt !== undefined && stillLocked.length === 0) {
     const holder = row.priorPausedAgents ? row : await priorHolder(ctx, company._id);
     const prior = (holder?.priorPausedAgents ?? []).filter((agent): agent is (typeof AGENTS)[number] => (AGENTS as readonly string[]).includes(agent));
-    await ctx.db.patch(company._id, { billingLockedAt: undefined, pausedAgents: prior });
+    // During a restore lock-down agents stay paused until it is released; the release then restores what the
+    // billing lock would have (platform review P4-059: paying during it turned the agents back on).
+    const lockdown = await openLockdownRow(ctx, company._id);
+    if (lockdown) {
+      await ctx.db.patch(company._id, { billingLockedAt: undefined });
+      await ctx.db.patch(lockdown._id, { priorPausedAgents: prior });
+    } else {
+      await ctx.db.patch(company._id, { billingLockedAt: undefined, pausedAgents: prior });
+    }
     await recordEvent(ctx, { companyId: company._id, type: "billing.account_reinstated", actor: { kind: "system" }, subject: { table: "billingDunning", id: row._id }, data: { resolution, ...(note ? { note } : {}) } });
     if (resolution === "paid" || resolution === "voided" || resolution === "lifted") {
       await notifyMembers(ctx, { companyId: company._id, event: "plan_access", ref: row._id, key: "reinstated", facts: { kind: "reinstated" } });
@@ -438,3 +446,13 @@ export const lift = staffMutation({
     return null;
   },
 });
+
+/** This company's row in a restore lock-down that hasn't been released (convex/restoration.ts), or null. */
+async function openLockdownRow(ctx: MutationCtx, companyId: Id<"companies">) {
+  const open = (await ctx.db.query("lockdowns").withIndex("by_started").order("desc").take(5)).find((row) => row.releasedAt === undefined);
+  if (!open) return null;
+  return ctx.db
+    .query("lockdownCompanies")
+    .withIndex("by_lockdown_company", (q) => q.eq("lockdownId", open._id).eq("companyId", companyId))
+    .first();
+}

@@ -23,7 +23,7 @@ export default async function Image() {
             <span style={{ fontSize: 22, color: "#5126c7" }}>{HERO.eyebrow}</span>
           </div>
         </div>
-        <div style={{ display: "flex", fontSize: 64, fontWeight: 700, lineHeight: 1.05, letterSpacing: -2, color: "#0f0b1e", maxWidth: 980 }}>{HERO.headline}</div>
+        <div style={{ display: "flex", fontSize: 52, fontWeight: 700, lineHeight: 1.08, letterSpacing: -2, color: "#0f0b1e", maxWidth: 980 }}>{HERO.headline}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <span style={{ display: "flex", fontSize: 28, fontWeight: 700, color: "#ffffff", background: "#6838ef", borderRadius: 14, padding: "10px 22px" }}>{RECRUITER_PRICE_LINE}</span>
           <span style={{ fontSize: 24, color: "#5f5b6b" }}>{HERO.reassurance}</span>

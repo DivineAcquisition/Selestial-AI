@@ -342,7 +342,9 @@ export const setAvailability = portalMutation({
     if (args.areas !== undefined) patch.serviceAreas = tags(args.areas, "Service areas", 50).map((code) => code.toUpperCase());
     await ctx.db.patch(cleaner._id, patch);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.availability_set", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { windows: args.windows.length, from: "portal" } });
-    return { impact: await impactOf(ctx, cleaner) };
+    const impact = await impactOf(ctx, cleaner);
+    await tellOffice(ctx, cleaner, impact, { title: "changed their hours around accepted work", did: "changed their weekly hours", key: `cleaners.hours_changed:${cleaner._id}:${Date.now()}` });
+    return { impact };
   },
 });
 
@@ -363,6 +365,25 @@ async function impactOf(ctx: MutationCtx & PortalAccess, cleaner: Doc<"cleaners"
   return currentClashes(ctx, ctx.company, cleaner._id);
 }
 
+/**
+ * Jobs they accepted are not dropped by what they change in the portal. The office is told, and decides: for time
+ * away, a date they can't work and changed weekly hours alike (platform review P2-049: only time away told anyone).
+ */
+async function tellOffice(ctx: MutationCtx & PortalAccess, cleaner: Doc<"cleaners">, impact: string[], what: { title: string; did: string; key: string }) {
+  if (impact.length === 0) return;
+  await openTask(ctx, {
+    companyId: ctx.companyId,
+    agent: "dispatch",
+    title: `${cleaner.name} ${what.title}`,
+    nextAction: `They ${what.did} that clashes with: ${impact.join("; ")}. Talk with them, then keep or cover each job in Dispatch.`,
+    dueAt: Date.now() + 12 * HOUR,
+    completionCondition: "Each clashing job is kept or covered by a person",
+    about: { table: "cleaners", id: cleaner._id },
+    key: what.key,
+    actor: actorOf(ctx),
+  });
+}
+
 export const addTimeAway = portalMutation({
   action: "add_time_away",
   args: { startsAt: v.number(), endsAt: v.number(), note: v.optional(v.string()) },
@@ -374,20 +395,7 @@ export const addTimeAway = portalMutation({
     await ctx.db.insert("timeOff", { companyId: ctx.companyId, cleanerId: cleaner._id, startsAt: args.startsAt, endsAt: args.endsAt, note: optionalText(args.note, "Note", 300), source: "cleaner", createdAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.time_off_added", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { startsAt: args.startsAt, endsAt: args.endsAt, from: "portal" } });
     const impact = await impactOf(ctx, cleaner);
-    // Jobs they accepted are not dropped by this. The office is told, and decides.
-    if (impact.length > 0) {
-      await openTask(ctx, {
-        companyId: ctx.companyId,
-        agent: "dispatch",
-        title: `${cleaner.name} will be away during accepted work`,
-        nextAction: `They added time away that clashes with: ${impact.join("; ")}. Talk with them, then keep or cover each job in Dispatch.`,
-        dueAt: Date.now() + 12 * HOUR,
-        completionCondition: "Each clashing job is kept or covered by a person",
-        about: { table: "cleaners", id: cleaner._id },
-        key: `cleaners.time_away:${cleaner._id}:${args.startsAt}`,
-        actor: actorOf(ctx),
-      });
-    }
+    await tellOffice(ctx, cleaner, impact, { title: "will be away during accepted work", did: "added time away", key: `cleaners.time_away:${cleaner._id}:${args.startsAt}` });
     return { impact };
   },
 });
@@ -402,7 +410,9 @@ export const addException = portalMutation({
     if (args.startMinute !== undefined && (!Number.isInteger(args.startMinute) || !Number.isInteger(args.endMinute) || args.startMinute < 0 || args.endMinute! > 1440 || args.startMinute >= args.endMinute!)) throw userError("The start must be before the end.");
     await ctx.db.insert("availabilityExceptions", { companyId: ctx.companyId, cleanerId: cleaner._id, date: args.date, kind: args.kind, startMinute: args.startMinute, endMinute: args.endMinute, note: optionalText(args.note, "Note", 300), by: { kind: "cleaner", linkId: ctx.link._id }, createdAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.exception_added", actor: actorOf(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { date: args.date, kind: args.kind } });
-    return { impact: await impactOf(ctx, cleaner) };
+    const impact = args.kind === "unavailable" ? await impactOf(ctx, cleaner) : [];
+    await tellOffice(ctx, cleaner, impact, { title: "can't work a day they accepted work", did: `marked ${args.date} as a day they can't work`, key: `cleaners.exception:${cleaner._id}:${args.date}` });
+    return { impact };
   },
 });
 

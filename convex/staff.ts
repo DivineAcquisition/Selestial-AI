@@ -42,7 +42,10 @@ export const add = staffMutation({
       .withIndex("by_email", (q) => q.eq("email", address))
       .take(5);
     if (rows.some((row) => row.status === "active")) throw userError("That person is already staff.");
-    return ctx.db.insert("staff", { email: address, name: text(args.name, "Name", 120), role: args.role, status: "active", addedAt: Date.now(), addedBy: ctx.staff._id });
+    const staffId = await ctx.db.insert("staff", { email: address, name: text(args.name, "Name", 120), role: args.role, status: "active", addedAt: Date.now(), addedBy: ctx.staff._id });
+    // Every change to who is staff is recorded, adding someone (a new admin included) too (platform review P4-061).
+    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId, kind: "added", reason: args.role, at: Date.now() });
+    return staffId;
   },
 });
 

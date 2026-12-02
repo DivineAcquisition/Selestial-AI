@@ -21,7 +21,7 @@ calendar shows its failure state with "Try again").
 `access.selestial.io` sends anything else (legal pages, sign-up, `/demo/confirmed`) to the host that serves it;
 `www.selestial.io/recruiter` and `/ai-team` redirect to the access host. **This needs `FOUNDING_ORIGIN=
 https://access.selestial.io` in Vercel production.** Without it the access host isn't recognised and serves a
-copy of the main site, which is what it did on December 2, 2026.
+copy of the main site, which is what it did on December 2, 2026. Set in production on December 2, 2026.
 
 ## Two separate experiences
 
@@ -150,6 +150,6 @@ consent record captured at booking time. Lead-score sync back to iClosed/GHL is 
 ## Launch checklist
 
 - [ ] Supply the campaign VSL and set `AI_TEAM_VSL` in `src/lib/demo/video.ts` (never `liyugmddy3`).
-- [ ] Set `FOUNDING_ORIGIN=https://access.selestial.io` in Vercel production.
+- [x] Set `FOUNDING_ORIGIN=https://access.selestial.io` in Vercel production (December 2, 2026).
 - [ ] iClosed steps 1–5 above; `ICLOSED_WEBHOOK_SECRET` on Convex.
 - [ ] Optional: GHL questions and webhook body, to score main-site bookings too.

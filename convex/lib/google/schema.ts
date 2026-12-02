@@ -140,7 +140,9 @@ export const googleTables = {
     updatedAt: v.number(),
   })
     .index("by_company_subject", ["companyId", "subjectId"])
-    .index("by_company_event", ["companyId", "eventId"]),
+    .index("by_company_event", ["companyId", "eventId"])
+    /** The links written lately: every upcoming subject's link is written within the horizon before it starts. */
+    .index("by_company_updated", ["companyId", "updatedAt"]),
 
   /** Push channels: Calendar watch channels, Gmail and Business Profile notifications. */
   googleWatches: defineTable({
