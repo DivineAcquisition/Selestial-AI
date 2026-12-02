@@ -3,7 +3,7 @@
 import { useAuth } from "@clerk/nextjs";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -11,9 +11,7 @@ import { useNow } from "@/components/app/use-now";
 import { Modal } from "@/components/app/modal";
 import { missingSetup } from "@/components/app/not-set-up";
 import { PageHeader, Panel } from "@/components/app/shell";
-import { UserMenu } from "@/components/auth/user-menu";
-import { LogoMark } from "@/components/brand/logo";
-import { ArrowLeft } from "@/components/icons";
+import { ArrowLeft, Building2, ExternalLink, Search } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +25,8 @@ import { Checkbox, Select } from "@/components/ui/selection";
 import { Disclosure, EmailInput, NumberField } from "@/components/ui/fields";
 import { TextingCasePanel, TextingReadiness } from "@/components/staff/texting-case";
 import { CompanyDeletionPanel } from "@/components/staff/company-deletion";
+import { StaffShell } from "@/components/staff/shell";
+import { Detail, EmptyState, FilterTabs, ListSkeleton, Monogram, QueueCard, StatTile, ago } from "@/components/staff/ui";
 
 /**
  * Selestial's own staff console: the public request queues, the trust records the public pages are
@@ -68,65 +68,27 @@ function StaffCheck({ children }: { children: React.ReactNode }) {
   if (isLoaded && !isSignedIn) return <ToSignIn />;
   if (isLoading || !isLoaded || (isAuthenticated && me === undefined)) {
     return (
-      <div className="mx-auto max-w-6xl p-6" aria-busy="true" aria-label="Loading">
-        <Skeleton className="h-10 w-60" />
-        <Skeleton className="mt-6 h-64 w-full rounded-2xl" />
+      <div className="flex min-h-dvh bg-muted/50" aria-busy="true" aria-label="Loading">
+        <div className="hidden w-64 shrink-0 border-r border-border bg-card p-4 lg:grid lg:content-start lg:gap-3">
+          <Skeleton className="h-8 w-36" />
+          {Array.from({ length: 9 }, (_, index) => (
+            <Skeleton key={index} className="h-7 w-full" />
+          ))}
+        </div>
+        <div className="flex-1 p-6">
+          <Skeleton className="h-9 w-64" />
+          <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            <Skeleton className="h-28 rounded-2xl" />
+            <Skeleton className="h-28 rounded-2xl" />
+            <Skeleton className="h-28 rounded-2xl" />
+          </div>
+          <Skeleton className="mt-5 h-72 w-full rounded-2xl" />
+        </div>
       </div>
     );
   }
   if (!me) return <NotFound />;
-  return <StaffShell role={me.role}>{children}</StaffShell>;
-}
-
-const NAV = [
-  { href: "/staff/operations", label: "Operations" },
-  { href: "/staff", label: "Requests" },
-  { href: "/staff/trust", label: "Trust records" },
-  { href: "/staff/companies", label: "Companies" },
-  { href: "/staff/setup", label: "Setup funnel" },
-  { href: "/staff/tutorials", label: "Tutorials" },
-  { href: "/staff/selection", label: "Selection system" },
-  { href: "/staff/fields", label: "Form fields" },
-  { href: "/staff/texting", label: "Texting" },
-  { href: "/staff/texting-config", label: "Texting forms" },
-  { href: "/staff/sms", label: "Texting operations" },
-  { href: "/staff/messaging", label: "Messaging money" },
-  { href: "/staff/unpaid", label: "Unpaid plans" },
-  { href: "/staff/tracking", label: "Tracking" },
-  { href: "/staff/agent-requests", label: "Agent requests" },
-  { href: "/staff/people", label: "Staff" },
-  { href: "/staff/ai", label: "AI models" },
-];
-
-function StaffShell({ role, children }: { role: "admin" | "support" | "reviewer"; children: React.ReactNode }) {
-  const pathname = usePathname();
-  return (
-    <div className="min-h-dvh bg-muted/50">
-      <header className="sticky top-0 z-header border-b border-border bg-card/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5 sm:px-6">
-          <Link href="/staff/operations" className="flex items-center gap-2 font-heading text-base text-strong">
-            <LogoMark className="size-7" />
-            Selestial staff
-          </Link>
-          <Badge variant={role === "admin" ? "info" : "outline"}>{role === "admin" ? "Admin" : role === "support" ? "Support" : "Reviewer"}</Badge>
-          <nav aria-label="Staff" className="order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
-            {NAV.map((item) => {
-              const active = item.href === "/staff" ? pathname === "/staff" || pathname.startsWith("/staff/requests") : pathname.startsWith(item.href);
-              return (
-                <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn("rounded-lg px-3 py-1.5 text-sm whitespace-nowrap", active ? "bg-brand-500/10 font-semibold text-brand-700" : "text-muted-foreground hover:text-strong")}>
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="ml-auto">
-            <UserMenu />
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">{children}</main>
-    </div>
-  );
+  return <StaffShell me={me}>{children}</StaffShell>;
 }
 
 // ── Requests ──────────────────────────────────────────────────────────────────────────────────────
@@ -158,45 +120,105 @@ function statusBadge(status: string) {
   return <Badge variant={variant}>{STATUS_LABEL[status] ?? status}</Badge>;
 }
 
+type QueueView = "open" | "unassigned" | "overdue" | "closed" | "all";
+
 export function RequestQueue() {
   const [kind, setKind] = useState<"" | "privacy" | "vulnerability" | "security_review">("");
-  const [status, setStatus] = useState("");
-  const rows = useQuery(api.requests.queue, { ...(kind ? { kind } : {}), ...(status ? { status: status as keyof typeof STATUS_LABEL & never } : {}) });
+  const [view, setView] = useState<QueueView>("open");
+  const [search, setSearch] = useState("");
+  const rows = useQuery(api.requests.queue, {});
+  const now = useNow();
+  const today = now ? new Date(now).toISOString().slice(0, 10) : "";
+  const all = rows ?? [];
+  const overdue = (row: (typeof all)[number]) => OPEN.has(row.status) && !!row.dueOn && !!today && row.dueOn < today;
+  const ofKind = all.filter((row) => !kind || row.kind === kind);
+  const inView = (row: (typeof all)[number], which: QueueView) =>
+    which === "open" ? OPEN.has(row.status) : which === "unassigned" ? OPEN.has(row.status) && !row.assignedTo : which === "overdue" ? overdue(row) : which === "closed" ? !OPEN.has(row.status) : true;
+  const needle = search.trim().toLowerCase();
+  const shown = ofKind.filter((row) => inView(row, view)).filter((row) => !needle || `${row.reference} ${row.requester.email} ${row.requester.name ?? ""} ${row.businessName ?? ""}`.toLowerCase().includes(needle));
+  const openRows = all.filter((row) => OPEN.has(row.status));
   return (
     <>
-      <PageHeader title="Requests" lead="Privacy requests, vulnerability reports and security questions from the public site. Each one was saved before anyone was told." />
-      <div className="mb-4 flex flex-wrap gap-3">
-        <Field label="Kind" className="w-48">
-          <Select value={kind} onValueChange={(next) => setKind((next ?? "") as typeof kind)} options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value: value, label: label }))} emptyLabel="All kinds" placeholder="All kinds" />
-        </Field>
-        <Field label="Status" className="w-56">
-          <Select value={status} onValueChange={(next) => setStatus(next ?? "")} options={Object.entries(STATUS_LABEL).map(([value, label]) => ({ value: value, label: label }))} emptyLabel="Any status" placeholder="Any status" />
-        </Field>
+      <PageHeader eyebrow="Operate" title="Requests" lead="Privacy requests, vulnerability reports and security questions from the public site. Each one was saved before anyone was told." />
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Open" value={rows ? openRows.length : undefined} tone={openRows.length ? "brand" : "neutral"} hint="Received, verifying, in progress or waiting" />
+        <StatTile label="New, not started" value={rows ? openRows.filter((row) => row.status === "received").length : undefined} tone={openRows.some((row) => row.status === "received") ? "warning" : "neutral"} hint="Nobody has moved these yet" />
+        <StatTile label="Unassigned" value={rows ? openRows.filter((row) => !row.assignedTo).length : undefined} hint="Open with no owner" />
+        <StatTile label="Past due" value={rows ? all.filter(overdue).length : undefined} tone={all.some(overdue) ? "danger" : "neutral"} hint="Past the due date you set" />
       </div>
       <Panel flush>
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
+          <FilterTabs
+            label="Which requests"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "open", label: "Open", count: rows ? ofKind.filter((row) => inView(row, "open")).length : undefined },
+              { value: "unassigned", label: "Unassigned", count: rows ? ofKind.filter((row) => inView(row, "unassigned")).length : undefined },
+              { value: "overdue", label: "Past due", count: rows ? ofKind.filter((row) => inView(row, "overdue")).length : undefined },
+              { value: "closed", label: "Closed" },
+              { value: "all", label: "All" },
+            ]}
+          />
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="w-44">
+              <Select value={kind} onValueChange={(next) => setKind((next ?? "") as typeof kind)} options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value: value, label: label }))} emptyLabel="All kinds" placeholder="All kinds" aria-label="Kind" />
+            </div>
+            <label className="relative block w-full sm:w-60">
+              <span className="sr-only">Search requests</span>
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Reference, email or business" type="search" className="pl-9" />
+            </label>
+          </div>
+        </div>
         {rows === undefined ? (
           <div className="p-4">
             <Skeleton className="h-40" />
           </div>
-        ) : rows.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-muted-foreground">Nothing here.</p>
+        ) : shown.length === 0 ? (
+          <EmptyState className="m-4 border-none" title={view === "open" && !needle ? "No open requests" : "Nothing matches"} body={view === "open" && !needle ? "Every request from the public site has been handled." : "Try another view, kind or search."} />
         ) : (
-          <ul className="divide-y divide-border">
-            {rows.map((row) => (
-              <li key={row.id}>
-                <Link href={`/staff/requests/${row.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-overlay/[0.03] sm:px-5">
-                  <span className="font-mono text-xs text-muted-foreground">{row.reference}</span>
-                  <span className="text-sm font-medium text-strong">
-                    {KIND_LABEL[row.kind]}
-                    {row.subtype ? ` · ${SUBTYPE_LABEL[row.subtype] ?? row.subtype}` : ""}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{row.requester.email}</span>
-                  <span className="text-xs text-muted-foreground">{when(row.receivedAt)}</span>
-                  {statusBadge(row.status)}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted/40 text-xs text-muted-foreground">
+                <tr className="border-b border-border">
+                  <th scope="col" className="px-4 py-2.5 font-medium sm:pl-5">Request</th>
+                  <th scope="col" className="hidden px-3 py-2.5 font-medium md:table-cell">From</th>
+                  <th scope="col" className="hidden px-3 py-2.5 font-medium lg:table-cell">Owner</th>
+                  <th scope="col" className="hidden px-3 py-2.5 font-medium sm:table-cell">Received</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium sm:pr-5">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {shown.map((row) => (
+                  <tr key={row.id} className="group relative hover:bg-muted/40">
+                    <td className="px-4 py-3 sm:pl-5">
+                      <Link href={`/staff/requests/${row.id}`} className="grid gap-0.5 focus-visible:outline-2 focus-visible:outline-brand-500 after:absolute after:inset-0">
+                        <span className="font-medium text-strong group-hover:underline">
+                          {KIND_LABEL[row.kind]}
+                          {row.subtype ? ` · ${SUBTYPE_LABEL[row.subtype] ?? row.subtype}` : ""}
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {row.reference}
+                          <span className="font-sans md:hidden"> · {row.requester.email}</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="hidden max-w-64 px-3 py-3 md:table-cell">
+                      <span className="block truncate text-strong">{row.requester.email}</span>
+                      {row.businessName ? <span className="block truncate text-xs text-muted-foreground">re: {row.businessName}</span> : null}
+                    </td>
+                    <td className="hidden px-3 py-3 lg:table-cell">{row.assignedName ? <span className="flex items-center gap-2 text-strong"><Monogram name={row.assignedName} className="size-6 text-[10px]" />{row.assignedName}</span> : <span className="text-muted-foreground">Unassigned</span>}</td>
+                    <td className="hidden px-3 py-3 text-xs whitespace-nowrap text-muted-foreground sm:table-cell">
+                      {ago(row.receivedAt, now)}
+                      {row.dueOn ? <span className={cn("block", overdue(row) ? "font-medium text-destructive-foreground" : "")}>due {row.dueOn}</span> : null}
+                    </td>
+                    <td className="px-3 py-3 sm:pr-5">{statusBadge(row.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Panel>
     </>
@@ -212,7 +234,7 @@ export function RequestDetail() {
   const open = OPEN.has(request.status);
   return (
     <>
-      <Link href="/staff" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-strong">
+      <Link href="/staff/requests" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-strong">
         <ArrowLeft className="size-4" aria-hidden />
         All requests
       </Link>
@@ -475,8 +497,14 @@ export function TrustRecords() {
   const canEdit = data.viewer.canEdit;
   return (
     <>
-      <PageHeader title="Trust records" lead="What the public pages say about Selestial. Only rows marked verified and public are shown on the site. Every change needs a note and is logged with before and after." />
+      <PageHeader eyebrow="Trust & content" title="Trust records" lead="What the public pages say about Selestial. Only rows marked verified and public are shown on the site. Every change needs a note and is logged with before and after." />
       {!data.seeded ? <p className="mb-4 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-strong">The record has not been seeded, so the site shows the built-in starting facts.</p> : null}
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Published documents" value={data.publications.filter((row) => row.status === "published").length} tone="success" hint={`${data.publications.length} in all`} />
+        <StatTile label="Claims on the site" value={data.claims.filter((claim) => claim.public && claim.status === "implemented_verified").length} tone="brand" hint={`${data.claims.length} claims recorded`} />
+        <StatTile label="Providers needing review" value={data.providers.filter((provider) => provider.reviewStatus !== "verified").length} tone={data.providers.some((provider) => provider.reviewStatus !== "verified") ? "warning" : "neutral"} hint={`${data.providers.length} providers`} />
+        <StatTile label="Changes logged" value={changes?.length} hint="The last 50" />
+      </div>
       <div className="grid gap-5">
         {data.settings ? <OperatorSettings settings={data.settings} canEdit={canEdit} /> : null}
         <Panel title="Documents">
@@ -770,28 +798,66 @@ function ClaimRow({ claim, canEdit }: { claim: Claim; canEdit: boolean }) {
 
 // ── Companies (texting registration and suspension) ───────────────────────────────────────────────
 
+type PickedCompany = { id: Id<"companies">; name: string; plan: "operate" | "expand" | "recruiter" | "growth" | "scale" };
+
 export function Companies() {
-  const [search, setSearch] = useState("");
+  const params = useSearchParams();
+  const [search, setSearch] = useState(params.get("q") ?? "");
+  const wanted = params.get("company");
   const found = useQuery(api.requests.findCompanies, { search });
-  const [picked, setPicked] = useState<{ id: Id<"companies">; name: string; plan: "operate" | "expand" | "recruiter" | "growth" | "scale" } | null>(null);
+  const [picked, setPicked] = useState<PickedCompany | null>(null);
+  // Arriving from the jump menu with a company named: pick it once the search finds it.
+  const fromLink = !picked && wanted ? (found ?? []).find((company) => company.id === wanted) ?? null : null;
+  const current = picked ?? fromLink;
+  const searching = search.trim().length >= 2;
   return (
     <>
-      <PageHeader title="Companies" lead="Confirm a carrier registration after checking it with the texting provider, suspend a company's sending, or open its workspace in an Admin Support Session. Outside a session, staff see names only." />
-      <Panel>
-        <Field label="Find a company">
-          <TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Two letters or more" />
-        </Field>
-        <ul className="mt-2 grid gap-1">
-          {(found ?? []).map((company) => (
-            <li key={company.id}>
-              <button type="button" onClick={() => setPicked(company)} className={cn("w-full rounded-lg border px-3 py-2 text-left text-sm", picked?.id === company.id ? "border-brand-500/50 bg-brand-500/5" : "border-border")}>
-                {company.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-      {picked ? <CompanyActions key={picked.id} company={picked} /> : null}
+      <PageHeader eyebrow="Operate" title="Companies" lead="Confirm a carrier registration after checking it with the texting provider, suspend a company's sending, or open its workspace in an Admin Support Session. Outside a session, staff see names only." />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] [&>*]:min-w-0">
+        <Panel flush className="h-fit lg:sticky lg:top-20">
+          <div className="border-b border-border p-3">
+            <label className="relative block">
+              <span className="sr-only">Find a company</span>
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <TextInput autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a company by name" type="search" className="pl-9" />
+            </label>
+          </div>
+          {!searching ? (
+            <p className="px-4 py-8 text-center text-sm text-muted-foreground">Type two letters or more.</p>
+          ) : found === undefined ? (
+            <div className="p-3">
+              <Skeleton className="h-24" />
+            </div>
+          ) : found.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-muted-foreground">No company by that name.</p>
+          ) : (
+            <ul className="max-h-[60dvh] divide-y divide-border overflow-y-auto">
+              {found.map((company) => {
+                const on = current?.id === company.id;
+                return (
+                  <li key={company.id}>
+                    <button type="button" onClick={() => setPicked(company)} aria-pressed={on} className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500", on ? "bg-brand-500/10" : "hover:bg-muted/50")}>
+                      <Monogram name={company.name} />
+                      <span className="min-w-0 flex-1 truncate font-medium text-strong">{company.name}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+        {current ? (
+          <CompanyActions key={current.id} company={current} />
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
+            <span className="flex size-11 items-center justify-center rounded-full bg-brand-950 text-brand-300">
+              <Building2 className="size-5" aria-hidden />
+            </span>
+            <p className="text-sm font-semibold text-strong">Choose a company</p>
+            <p className="max-w-sm text-sm text-muted-foreground">Find it on the left. You&rsquo;ll see its texting registration, sending suspension, and the way into its workspace.</p>
+          </div>
+        )}
+      </div>
     </>
   );
 }
@@ -806,8 +872,17 @@ function CompanyActions({ company }: { company: { id: Id<"companies">; name: str
   const [done, setDone] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   return (
-    <Panel title={company.name} className="mt-5" action={<Button size="sm" variant="primary" onClick={() => setOpening(true)}>Open company workspace</Button>}>
+    <Panel
+      title={company.name}
+      action={
+        <Button size="sm" variant="primary" onClick={() => setOpening(true)}>
+          <ExternalLink aria-hidden className="size-4" />
+          Open company workspace
+        </Button>
+      }
+    >
       <OpenWorkspaceDialog open={opening} onClose={() => setOpening(false)} company={{ id: company.id, name: company.name }} />
+      <h3 className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Carrier registration</h3>
       <form
         className="grid gap-3 sm:grid-cols-3"
         onSubmit={(event) => {
@@ -833,15 +908,16 @@ function CompanyActions({ company }: { company: { id: Id<"companies">; name: str
           </Button>
         </div>
       </form>
-      <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
+      <h3 className="mt-6 mb-3 border-t border-border pt-5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Emergency suspension</h3>
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="destructive-outline" loading={busy} disabled={!note.trim()} onClick={() => void run(async () => (await setSuspended({ companyId: company.id, suspended: true, note }), setDone("Sending suspended.")))}>
           Suspend sending
         </Button>
         <Button size="sm" variant="outline" loading={busy} disabled={!note.trim()} onClick={() => void run(async () => (await setSuspended({ companyId: company.id, suspended: false, note }), setDone("Sending resumed.")))}>
           Lift suspension
         </Button>
-        <p className="w-full text-xs text-muted-foreground">
-          Emergency suspension (needs the Emergency suspension capability and a note above): every outbound text and email for this company, from people and agents, is refused at the moment it would go, until lifted. Incoming texts are still received and opt-outs (STOP) are still recorded and honored, but their confirmation replies aren&rsquo;t sent while suspended. Delivery reports and billing keep working. A message the provider already accepted can&rsquo;t be recalled. Lifting it releases nothing that was refused.
+        <p className="w-full rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          Needs the Emergency suspension capability and a note above. Every outbound text and email for this company, from people and agents, is refused at the moment it would go, until lifted. Incoming texts are still received and opt-outs (STOP) are still recorded and honored, but their confirmation replies aren&rsquo;t sent while suspended. Delivery reports and billing keep working. A message the provider already accepted can&rsquo;t be recalled. Lifting it releases nothing that was refused.
         </p>
       </div>
       <p className="mt-5 border-t border-border pt-4 text-sm text-muted-foreground">
@@ -880,17 +956,34 @@ export function StaffPeople() {
   const admin = me?.role === "admin";
   return (
     <>
-      <PageHeader title="Staff" lead="Selestial people who handle requests, trust records and operations. Admins and Support can open a company's workspace only in an Admin Support Session; sensitive capabilities are granted to each person." />
-      <Panel>
+      <PageHeader eyebrow="Platform" title="Staff" lead="Selestial people who handle requests, trust records and operations. Admins and Support can open a company's workspace only in an Admin Support Session; sensitive capabilities are granted to each person." />
+      {people ? (
+        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile label="People" value={people.length} />
+          <StatTile label="Admins" value={people.filter((person) => person.role === "admin").length} tone="brand" />
+          <StatTile label="Sensitive grants" value={people.reduce((sum, person) => sum + person.granted.length, 0)} tone={people.some((person) => person.granted.length) ? "warning" : "neutral"} hint="Granted one person at a time" />
+          <StatTile label="Not signed in yet" value={people.filter((person) => !person.joined).length} />
+        </div>
+      ) : null}
+      <Panel title="Team" flush>
         {people === undefined ? (
-          <Skeleton className="h-24" />
+          <div className="p-4">
+            <Skeleton className="h-24" />
+          </div>
         ) : (
-          <ul className="grid gap-1.5">
+          <ul className="divide-y divide-border">
             {people.map((person) => (
-              <li key={person.id} className="grid gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+              <li key={person.id} className="grid gap-2.5 px-4 py-3.5 text-sm sm:px-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <span className="font-medium text-strong">{person.name}</span> <span className="text-muted-foreground">{person.email}</span>
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Monogram name={person.name || person.email} className="size-9" />
+                    <span className="min-w-0">
+                      <span className="block font-medium text-strong">
+                        {person.name}
+                        {person.email === me?.email ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">(you)</span> : null}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">{person.email}</span>
+                    </span>
                   </span>
                   <span className="flex items-center gap-2">
                     {admin && person.email !== me?.email ? (
@@ -906,7 +999,7 @@ export function StaffPeople() {
                     ) : null}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 sm:pl-12">
                   {person.capabilities.length === 0 ? <span className="text-xs text-muted-foreground">Request queues only. Opens no company workspace.</span> : null}
                   {person.capabilities.map((capability) => {
                     const granted = person.granted.includes(capability);
@@ -933,7 +1026,7 @@ export function StaffPeople() {
         )}
         {admin ? (
           <form
-            className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-4"
+            className="grid gap-3 border-t border-border bg-muted/30 px-4 py-4 sm:grid-cols-4 sm:px-5"
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
@@ -951,14 +1044,17 @@ export function StaffPeople() {
             <Field label="Role">
               <Select value={form.role} onValueChange={(next) => setForm({ ...form, role: (next ?? "") as StaffRole })} options={[{ value: "reviewer", label: "Reviewer" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} />
             </Field>
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:order-first sm:col-span-4">Add someone</p>
             <div className="sm:col-span-4">
-              <Button type="submit" size="sm" loading={busy}>
+              <Button type="submit" size="sm" variant="primary" loading={busy}>
                 Add to staff
               </Button>
             </div>
           </form>
         ) : null}
-        <FormError message={error} />
+        <div className="px-4 pb-3 sm:px-5">
+          <FormError message={error} />
+        </div>
       </Panel>
       <Modal open={granting !== null} onClose={() => setGranting(null)} title={`Grant a capability to ${granting?.name ?? ""}`} description="Sensitive capabilities are never part of a role. Each grant is recorded with your reason. No support-session action uses them yet; they are ready for the actions that will.">
         {granting ? <GrantForm staffId={granting.staffId} onDone={() => setGranting(null)} /> : null}
@@ -1017,31 +1113,30 @@ export function TextingQueue() {
   const [note, setNote] = useState("");
   return (
     <>
-      <PageHeader title="Texting" lead="Selestial review for business texting. Each company registers in its own name, with its own privacy policy and texting terms. Approving files the registration with the carriers; the number is bought only after they approve." />
-      <TextingReadiness />
-      <TelnyxCheck />
+      <PageHeader eyebrow="Messaging" title="Texting reviews" lead="Selestial review for business texting. Each company registers in its own name, with its own privacy policy and texting terms. Approving files the registration with the carriers; the number is bought only after they approve." />
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Waiting for review" value={rows?.filter((row) => row.status === "requested").length} tone={rows?.some((row) => row.status === "requested") ? "warning" : "neutral"} />
+        <StatTile label="With the carriers" value={rows?.filter((row) => ["approved", "provisioning", "waiting_on_carriers"].includes(row.status)).length} tone="info" />
+        <StatTile label="Waiting on the owner" value={rows?.filter((row) => row.status === "needs_you").length} />
+        <StatTile label="Stopped or suspended" value={rows?.filter((row) => row.status === "failed" || row.status === "interrupted").length} tone={rows?.some((row) => row.status === "failed" || row.status === "interrupted") ? "danger" : "neutral"} />
+      </div>
+      <div className="mb-5 grid gap-5 xl:grid-cols-2 [&>*]:min-w-0 [&>*]:mb-0!">
+        <TextingReadiness />
+        <TelnyxCheck />
+      </div>
       <FormError message={error} />
       {rows === undefined ? (
-        <Skeleton className="h-40 rounded-2xl" />
+        <ListSkeleton />
       ) : rows.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm text-muted-foreground">No request is open.</p>
-        </Panel>
+        <EmptyState title="No request is open" body="New texting registrations appear here for Selestial review." />
       ) : (
         <div className="grid gap-3">
           {rows.map((row) => {
             const status = TEXTING_STATUS[row.status] ?? { label: row.status, variant: "outline" as const };
+            const tone = row.status === "requested" ? "warning" : row.status === "failed" || row.status === "interrupted" ? "danger" : status.variant === "info" ? "info" : "neutral";
             return (
-              <Panel key={row.requestId}>
+              <QueueCard key={row.requestId} tone={tone} title={row.company} meta={`${row.phoneNumber}${row.version > 1 ? ` · correction ${row.version - 1}` : ""} · asked ${new Date(row.requestedAt).toLocaleString()}`} status={<Badge variant={status.variant}>{status.label}</Badge>}>
                 <div className="grid gap-2 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p>
-                      <span className="font-semibold text-strong">{row.company}</span>
-                      <span className="text-muted-foreground"> · {row.phoneNumber}</span>
-                      {row.version > 1 ? <span className="text-muted-foreground"> · correction {row.version - 1}</span> : null}
-                    </p>
-                    <Badge variant={status.variant}>{status.label}</Badge>
-                  </div>
                   {!row.guided ? <p className="text-xs text-warning-foreground">From the older form. It can&apos;t be approved: ask the company to finish Set up business texting.</p> : null}
                   <dl className="grid gap-x-4 gap-y-0.5 text-xs text-muted-foreground sm:grid-cols-2">
                     <div>
@@ -1160,7 +1255,7 @@ export function TextingQueue() {
                     </div>
                   ) : null}
                 </div>
-              </Panel>
+              </QueueCard>
             );
           })}
         </div>
@@ -1272,13 +1367,11 @@ export function MessagingAttention() {
   const rows = useQuery(api.messagingFunds.attention, {});
   return (
     <>
-      <PageHeader title="Messaging money" lead="Balances incoming texts took to the overdraft floor, and bursts of incoming texts that may be abuse. Incoming texts and opt-outs keep working for these companies; a number is never released for a low balance." />
+      <PageHeader eyebrow="Messaging" title="Messaging money" lead="Balances incoming texts took to the overdraft floor, and bursts of incoming texts that may be abuse. Incoming texts and opt-outs keep working for these companies; a number is never released for a low balance." />
       {rows === undefined ? (
-        <Skeleton className="h-40 rounded-2xl" />
+        <ListSkeleton />
       ) : rows.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm text-muted-foreground">Nothing needs a look.</p>
-        </Panel>
+        <EmptyState title="Nothing needs a look" body="No balance is at the overdraft floor and no burst of incoming texts is open." />
       ) : (
         <div className="grid gap-3">
           {rows.map((row) => (
@@ -1301,17 +1394,14 @@ function AttentionItem({ row }: { row: AttentionRow }) {
   const cents = amountCents(amount);
   const balance = row.balance === null ? "not known" : `${row.balance < 0 ? "-" : ""}$${(Math.abs(row.balance) / 10_000).toFixed(2)}`;
   return (
-    <Panel>
-      <div className="grid gap-2 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p>
-            <span className="font-semibold text-strong">{row.company}</span>
-            <span className="text-muted-foreground"> · {new Date(row.at).toLocaleString()}</span>
-          </p>
-          <Badge variant={row.kind === "overdraft_floor" ? "error" : "warning"}>{ATTENTION_LABEL[row.kind] ?? row.kind}</Badge>
-        </div>
+    <QueueCard tone={row.kind === "overdraft_floor" ? "danger" : "warning"} title={row.company} meta={new Date(row.at).toLocaleString()} status={<Badge variant={row.kind === "overdraft_floor" ? "error" : "warning"}>{ATTENTION_LABEL[row.kind] ?? row.kind}</Badge>}>
+      <div className="grid gap-3 text-sm">
         <p className="text-strong">{row.detail}</p>
-        <p className="text-xs text-muted-foreground">Balance now: {balance}</p>
+        <dl className="flex flex-wrap gap-6">
+          <Detail label="Balance now">
+            <span className={cn("font-heading text-lg tabular-nums", row.balance !== null && row.balance < 0 ? "text-destructive-foreground" : "")}>{balance}</span>
+          </Detail>
+        </dl>
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
@@ -1330,7 +1420,7 @@ function AttentionItem({ row }: { row: AttentionRow }) {
         </form>
         <FormError message={error} />
       </div>
-    </Panel>
+    </QueueCard>
   );
 }
 
@@ -1341,16 +1431,21 @@ export function UnpaidPlans() {
   const rows = useQuery(api.billingLock.lockedAccounts, {});
   return (
     <>
-      <PageHeader title="Unpaid plans" lead="Companies whose Selestial plan payment failed twice. Their team can't open the workspace and their agents are paused; their customers' booking pages and links keep working. Paying reopens it at once; after 30 days locked the plan is canceled. Lift a lock only when it was paid another way or locked by mistake." />
+      <PageHeader eyebrow="Revenue & growth" title="Unpaid plans" lead="Companies whose Selestial plan payment failed twice. Their team can't open the workspace and their agents are paused; their customers' booking pages and links keep working. Paying reopens it at once; after 30 days locked the plan is canceled. Lift a lock only when it was paid another way or locked by mistake." />
+      {rows && rows.length > 0 ? (
+        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <StatTile label="Locked accounts" value={rows.length} tone="warning" />
+          <StatTile label="Unpaid in total" value={dollars(rows.reduce((sum, row) => sum + row.amountCents, 0))} />
+          <StatTile label="Next cancellation" value={new Date(Math.min(...rows.map((row) => row.cancelAt))).toLocaleDateString("en-US", { month: "short", day: "numeric" })} tone="danger" />
+        </div>
+      ) : null}
       {rows === undefined ? (
-        <Skeleton className="h-40 rounded-2xl" />
+        <ListSkeleton />
       ) : rows.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm text-muted-foreground">No account is locked for an unpaid plan.</p>
-        </Panel>
+        <EmptyState title="No account is locked" body="Every Selestial plan payment has gone through." />
       ) : (
         <div className="grid gap-3">
-          {rows.map((row) => (
+          {[...rows].sort((a, b) => a.cancelAt - b.cancelAt).map((row) => (
             <UnpaidItem key={row.id} row={row} />
           ))}
         </div>
@@ -1368,18 +1463,21 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
   const now = useNow();
   const daysLeft = now ? Math.max(0, Math.ceil((row.cancelAt - now) / 86_400_000)) : null;
   return (
-    <Panel>
-      <div className="grid gap-2 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p>
-            <span className="font-semibold text-strong">{row.company}</span>
-            <span className="text-muted-foreground"> · locked {new Date(row.lockedAt).toLocaleDateString()}</span>
-          </p>
-          {daysLeft !== null ? <Badge variant={daysLeft <= 7 ? "error" : "warning"}>{daysLeft} day{daysLeft === 1 ? "" : "s"} to cancellation</Badge> : null}
-        </div>
-        <p className="text-strong">
-          {dollars(row.amountCents)} unpaid after {row.attempts} failed attempts{row.reminded ? " · 7-day reminder sent" : ""}
-        </p>
+    <QueueCard
+      tone={daysLeft !== null && daysLeft <= 7 ? "danger" : "warning"}
+      title={row.company}
+      meta={`Locked ${new Date(row.lockedAt).toLocaleDateString()}${row.reminded ? " · 7-day reminder sent" : ""}`}
+      status={daysLeft !== null ? <Badge variant={daysLeft <= 7 ? "error" : "warning"}>{daysLeft} day{daysLeft === 1 ? "" : "s"} to cancellation</Badge> : null}
+    >
+      <div className="grid gap-3 text-sm">
+        <dl className="flex flex-wrap gap-6">
+          <Detail label="Unpaid">
+            <span className="font-heading text-lg tabular-nums">{dollars(row.amountCents)}</span>
+          </Detail>
+          <Detail label="Failed attempts">
+            <span className="font-heading text-lg tabular-nums">{row.attempts}</span>
+          </Detail>
+        </dl>
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
@@ -1394,7 +1492,7 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
         </form>
         <FormError message={error} />
       </div>
-    </Panel>
+    </QueueCard>
   );
 }
 
@@ -1414,31 +1512,37 @@ export function AgentRequests() {
   const { busy, error, run } = useRun();
   return (
     <>
-      <PageHeader title="Agent requests" lead="Companies asking for early access to an agent that isn't released yet, and what they'd use it for. Marking a company invited records the decision; it doesn't turn the agent on." />
+      <PageHeader eyebrow="Revenue & growth" title="Agent requests" lead="Companies asking for early access to an agent that isn't released yet, and what they'd use it for. Marking a company invited records the decision; it doesn't turn the agent on." />
+      {rows && rows.length > 0 ? (
+        <div className="mb-5 flex flex-wrap gap-2">
+          {Object.entries(
+            rows.reduce<Record<string, number>>((tally, row) => ((tally[row.agent] = (tally[row.agent] ?? 0) + 1), tally), {}),
+          ).map(([agent, total]) => (
+            <span key={agent} className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-sm text-strong">
+              {AGENT_LABEL[agent] ?? agent}
+              <span className="rounded-full bg-brand-500/10 px-2 text-xs font-semibold text-brand-300 tabular-nums">{total}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <FormError message={error} />
       {rows === undefined ? (
-        <Skeleton className="h-40 rounded-2xl" />
+        <ListSkeleton />
       ) : rows.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm text-muted-foreground">No requests yet.</p>
-        </Panel>
+        <EmptyState title="No requests yet" body="When a company asks to try an agent before release, it shows here." />
       ) : (
         <div className="grid gap-3">
           {rows.map((row) => {
             const status = REQUEST_STATUS[row.status] ?? { label: row.status, variant: "outline" as const };
             return (
-              <Panel key={row.id}>
+              <QueueCard
+                key={row.id}
+                tone={row.status === "requested" ? "brand" : row.status === "invited" ? "success" : "neutral"}
+                title={row.company}
+                meta={`${AGENT_LABEL[row.agent] ?? row.agent} · ${row.people} ${row.people === 1 ? "person" : "people"} · ${row.plan ? `on ${row.plan === "expand" ? "Expand" : "Operate"}` : "no plan"}`}
+                status={<Badge variant={status.variant}>{status.label}</Badge>}
+              >
                 <div className="grid gap-2 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p>
-                      <span className="font-semibold text-strong">{row.company}</span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        · {AGENT_LABEL[row.agent] ?? row.agent} · {row.people} {row.people === 1 ? "person" : "people"} · {row.plan ? `on ${row.plan === "expand" ? "Expand" : "Operate"}` : "no plan"}
-                      </span>
-                    </p>
-                    <Badge variant={status.variant}>{status.label}</Badge>
-                  </div>
                   {row.uses.length ? <p className="text-strong">Would use it for: {row.uses.join(" · ")}</p> : null}
                   {row.notes.map((note, index) => (
                     <p key={index} className="rounded-lg bg-muted px-3 py-2 text-xs text-strong">
@@ -1467,7 +1571,7 @@ export function AgentRequests() {
                     ) : null}
                   </div>
                 </div>
-              </Panel>
+              </QueueCard>
             );
           })}
         </div>

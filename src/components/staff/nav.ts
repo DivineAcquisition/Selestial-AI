@@ -1,0 +1,120 @@
+import {
+  Activity,
+  BookOpen,
+  Brain,
+  Building2,
+  DashboardIcon,
+  FunnelIcon,
+  Gauge,
+  ClipboardList,
+  LayoutList,
+  ListChecks,
+  MessageSquareText,
+  MessagesSquare,
+  Rocket,
+  ShieldCheck,
+  TableIcon,
+  Users,
+  Wallet,
+} from "@/components/icons";
+
+/** A live count the shell reads from the staff queues (useStaffCounts in shell.tsx). */
+/** Any icon from the app's icon set. */
+export type StaffIcon = typeof Gauge;
+
+export type CountKey = "incidents" | "requests" | "texting" | "messaging" | "unpaid" | "agentRequests";
+
+export type StaffNavItem = {
+  href: string;
+  label: string;
+  /** One line, shown in the jump menu and on the dashboard. */
+  hint: string;
+  icon: StaffIcon;
+  count?: CountKey;
+  /** Extra words the jump menu matches on. */
+  keywords?: string;
+};
+
+export type StaffNavGroup = { id: string; label: string; items: StaffNavItem[] };
+
+/**
+ * The staff console's map. The sidebar, the jump menu (⌘K) and the dashboard's shortcuts are all drawn
+ * from this list, so a new page is added here once. Showing a link is a courtesy: every read and write
+ * is checked again on the server (staffQuery, staffMutation).
+ */
+export const STAFF_NAV: StaffNavGroup[] = [
+  {
+    id: "home",
+    label: "Home",
+    items: [{ href: "/staff", label: "Dashboard", hint: "Everything waiting on Selestial, in one place", icon: DashboardIcon, keywords: "home overview command center" }],
+  },
+  {
+    id: "operate",
+    label: "Operate",
+    items: [
+      { href: "/staff/operations", label: "Operations", hint: "Open incidents, recovery and who acts next", icon: Gauge, count: "incidents", keywords: "incidents monitoring health alerts" },
+      { href: "/staff/requests", label: "Requests", hint: "Privacy, vulnerability and security requests", icon: ClipboardList, count: "requests", keywords: "privacy gdpr ccpa deletion vulnerability security" },
+      { href: "/staff/companies", label: "Companies", hint: "Registration, suspension and support sessions", icon: Building2, keywords: "workspace support session suspend" },
+    ],
+  },
+  {
+    id: "messaging",
+    label: "Messaging",
+    items: [
+      { href: "/staff/texting", label: "Texting reviews", hint: "Carrier registrations waiting for Selestial", icon: MessageSquareText, count: "texting", keywords: "10dlc telnyx brand campaign number" },
+      { href: "/staff/sms", label: "Texting operations", hint: "Numbers, delivery and sending health", icon: MessagesSquare, keywords: "sms delivery numbers" },
+      { href: "/staff/messaging", label: "Messaging money", hint: "Balances at the floor and inbound bursts", icon: Wallet, count: "messaging", keywords: "balance overdraft credit abuse" },
+      { href: "/staff/texting-config", label: "Texting forms", hint: "The forms owners fill in to register", icon: LayoutList, keywords: "config registration form" },
+    ],
+  },
+  {
+    id: "revenue",
+    label: "Revenue & growth",
+    items: [
+      { href: "/staff/unpaid", label: "Unpaid plans", hint: "Accounts locked after failed payments", icon: Wallet, count: "unpaid", keywords: "billing dunning locked payment" },
+      { href: "/staff/setup", label: "Setup funnel", hint: "Demo bookings and setup progress", icon: FunnelIcon, keywords: "demo onboarding activation ghl" },
+      { href: "/staff/agent-requests", label: "Agent requests", hint: "Early access asks for unreleased agents", icon: Rocket, count: "agentRequests", keywords: "early access beta" },
+      { href: "/staff/tracking", label: "Tracking", hint: "Pixels, attribution and event health", icon: Activity, keywords: "meta pixel attribution events" },
+    ],
+  },
+  {
+    id: "trust",
+    label: "Trust & content",
+    items: [
+      { href: "/staff/trust", label: "Trust records", hint: "What the public pages say about Selestial", icon: ShieldCheck, keywords: "claims providers subprocessors documents legal" },
+      { href: "/staff/tutorials", label: "Tutorials", hint: "Videos and guides shown in the workspace", icon: BookOpen, keywords: "help videos guides" },
+    ],
+  },
+  {
+    id: "platform",
+    label: "Platform",
+    items: [
+      { href: "/staff/ai", label: "AI models", hint: "Which model each task runs on", icon: Brain, keywords: "llm claude model routing" },
+      { href: "/staff/people", label: "Staff", hint: "Who is staff, roles and capabilities", icon: Users, keywords: "people team roles permissions capabilities" },
+    ],
+  },
+  {
+    id: "design",
+    label: "Design system",
+    items: [
+      { href: "/staff/selection", label: "Selection system", hint: "Every choice control and state", icon: ListChecks, keywords: "select checkbox radio" },
+      { href: "/staff/fields", label: "Form fields", hint: "Every field control and state", icon: TableIcon, keywords: "inputs forms" },
+    ],
+  },
+];
+
+export const STAFF_NAV_ITEMS: StaffNavItem[] = STAFF_NAV.flatMap((group) => group.items);
+
+/** The item that holds a path: the longest href that is the path or a parent of it. */
+export function activeStaffItem(pathname: string): StaffNavItem | null {
+  let best: StaffNavItem | null = null;
+  for (const item of STAFF_NAV_ITEMS) {
+    const holds = item.href === "/staff" ? pathname === "/staff" : pathname === item.href || pathname.startsWith(`${item.href}/`);
+    if (holds && (!best || item.href.length > best.href.length)) best = item;
+  }
+  return best;
+}
+
+export function groupOf(item: StaffNavItem): StaffNavGroup | undefined {
+  return STAFF_NAV.find((group) => group.items.includes(item));
+}
