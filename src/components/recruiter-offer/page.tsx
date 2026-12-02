@@ -89,7 +89,7 @@ function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
           <span aria-hidden className="size-1.5 rounded-full bg-[#6838ef]" />
           {HERO.eyebrow}
         </p>
-        <h1 id="recruiter-hero-title" className="mt-6 max-w-3xl font-heading font-semibold text-[40px] leading-[1.03] tracking-[-0.03em] text-strong text-balance sm:text-[56px]">
+        <h1 id="recruiter-hero-title" className="mt-6 max-w-3xl font-heading font-semibold text-[34px] leading-[1.06] tracking-[-0.03em] text-strong text-balance sm:text-[52px]">
           {before}
           <span className="text-[#6838ef]">{HERO.highlight}</span>
         </h1>

@@ -88,8 +88,9 @@ export const NAV = [
 
 export const HERO = {
   eyebrow: "AI recruiting for cleaning companies",
-  headline: "Your next great cleaner shouldn’t get lost in your inbox.",
-  highlight: "lost in your inbox.",
+  headline: "Hiring Cleaners Shouldn’t Become Your Second Job, Get Your Own AI Agent To Automate Your Hiring.",
+  /** Must be the end of `headline`: it is shown in violet. */
+  highlight: "Get Your Own AI Agent To Automate Your Hiring.",
   supporting: "Organize applicants, keep follow-ups moving, and bring new cleaners onboard with your own AI recruiter. You make the hiring decisions.",
   secondary: "See how it works",
   reassurance: "Start with recruiting. Keep your existing cleaning software.",
