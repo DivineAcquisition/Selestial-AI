@@ -169,7 +169,7 @@ describe("the staff host", () => {
   });
 
   it("opens Operations from its root", () => {
-    expect(get("admin.example.test", "/")).toEqual(goesTo("https://admin.example.test/staff/operations"));
+    expect(get("admin.example.test", "/")).toEqual(goesTo("https://admin.example.test/staff"));
   });
 
   it("sends sign-in to the workspace host, remembering where staff were going", () => {

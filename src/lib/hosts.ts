@@ -45,8 +45,8 @@ export const FOUNDING_PATH = "/founding";
 /** The standalone Recruiter offer, served on the public site. */
 export const RECRUITER_OFFER_PATH = "/recruiter";
 
-/** Where the staff host opens: the Operations workspace. */
-export const ADMIN_LANDING = "/staff/operations";
+/** Where the staff host opens: the staff dashboard. */
+export const ADMIN_LANDING = "/staff";
 
 /** The origin configured for each role. A role with no valid setting is absent. */
 export type HostMap = Partial<Record<HostRole, string>>;
