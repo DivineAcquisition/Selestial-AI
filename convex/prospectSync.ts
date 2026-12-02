@@ -154,9 +154,9 @@ const when = (at: number | undefined | null, zone?: string | null) => {
 export function fieldValues(p: Doc<"prospects">, appointment: Doc<"prospectAppointments"> | null, ownerName: string | null, companyName: string | null): Partial<Record<GhlFieldKey, string | number | null>> {
   const q = p.qualification;
   return {
-    operational_constraint: answerLabel("constraint", q?.answers.constraint),
-    cleaner_count: answerLabel("cleaners", q?.answers.cleaners),
-    current_platform: answerLabel("platform", q?.answers.platform),
+    operational_constraint: answerLabel("time_drain", q?.answers.time_drain),
+    cleaner_count: answerLabel("team_size", q?.answers.team_size),
+    current_platform: answerLabel("current_system", q?.answers.current_system),
     qualification_status: q?.status ?? null,
     qualification_score: q?.score ?? null,
     qualification_category: q?.category ? CATEGORY_WORDS[q.category] : null,

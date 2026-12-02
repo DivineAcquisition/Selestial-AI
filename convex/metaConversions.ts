@@ -38,10 +38,7 @@ export type QueueInput = {
   eventName: MetaEventName;
   /** The business event's own opaque id, e.g. `purchase_<revenueEvents id>`. */
   eventId: string;
-  /** A company event. Exactly one of companyId and prospectId is given. */
-  companyId?: Id<"companies">;
-  /** A prospect event (Schedule): consent is the prospect's own choice from our site. */
-  prospectId?: Id<"prospects">;
+  companyId: Id<"companies">;
   occurredAt: number;
   sourcePath: string;
   product?: Product;
@@ -60,23 +57,16 @@ export async function queueMetaEvent(ctx: MutationCtx, input: QueueInput): Promi
     .withIndex("by_event_id", (q) => q.eq("eventId", input.eventId))
     .first();
   if (existing) return { eventId: existing.eventId, created: false, status: existing.status };
-  const adsAllowed = input.companyId
-    ? (
-        await ctx.db
-          .query("acquisitionJourneys")
-          .withIndex("by_company", (q) => q.eq("companyId", input.companyId!))
-          .first()
-      )?.adsAllowed === true
-    : input.prospectId
-      ? (await ctx.db.get(input.prospectId))?.adsAllowed === true
-      : false;
+  const journey = await ctx.db
+    .query("acquisitionJourneys")
+    .withIndex("by_company", (q) => q.eq("companyId", input.companyId))
+    .first();
   const now = Date.now();
-  const status: Doc<"metaEvents">["status"] = adsAllowed ? "pending" : "suppressed_consent";
+  const status: Doc<"metaEvents">["status"] = journey?.adsAllowed ? "pending" : "suppressed_consent";
   const id = await ctx.db.insert("metaEvents", {
     eventId: input.eventId,
     eventName: input.eventName,
-    ...(input.companyId ? { companyId: input.companyId } : {}),
-    ...(input.prospectId ? { prospectId: input.prospectId } : {}),
+    companyId: input.companyId,
     ...(input.revenueEventId ? { revenueEventId: input.revenueEventId } : {}),
     ...(input.product ? { product: input.product } : {}),
     ...(input.valueCents !== undefined ? { valueCents: input.valueCents } : {}),
@@ -131,22 +121,15 @@ export const material = internalQuery({
   handler: async (ctx, args): Promise<Material | null> => {
     const row = await ctx.db.get(args.id);
     if (!row) return null;
-    if (!row.companyId) {
-      // A prospect's Schedule: only the prospect's own choice and the ids collected under it.
-      const prospect = row.prospectId ? await ctx.db.get(row.prospectId) : null;
-      const allowed = prospect?.adsAllowed === true && prospect.unsubscribedAt === undefined;
-      return { row, adsAllowed: allowed, email: allowed ? (prospect?.email ?? null) : null, fbp: allowed ? (prospect?.fbp ?? null) : null, fbc: allowed ? (prospect?.fbc ?? null) : null, userAgent: null };
-    }
-    const companyId = row.companyId;
     const journey = await ctx.db
       .query("acquisitionJourneys")
-      .withIndex("by_company", (q) => q.eq("companyId", companyId))
+      .withIndex("by_company", (q) => q.eq("companyId", row.companyId))
       .first();
     const owner = journey?.ownerMemberId ? await ctx.db.get(journey.ownerMemberId) : null;
     return {
       row,
       adsAllowed: journey?.adsAllowed === true,
-      email: owner && owner.companyId === companyId ? owner.email : null,
+      email: owner && owner.companyId === row.companyId ? owner.email : null,
       fbp: journey?.fbp ?? null,
       fbc: journey?.fbc ?? null,
       userAgent: journey?.userAgent ?? null,
@@ -203,7 +186,7 @@ export async function buildServerEvent(input: { row: Doc<"metaEvents">; email: s
     event_source_url: eventSourceUrl(input.origin, row.sourcePath),
     user_data: {
       ...(em ? { em: [em] } : {}),
-      external_id: [await hashedExternalId(row.companyId ?? `prospect:${row.prospectId ?? row.eventId}`)],
+      external_id: [await hashedExternalId(row.companyId)],
       ...(fbp ? { fbp } : {}),
       ...(fbc ? { fbc } : {}),
       ...(ua ? { client_user_agent: ua } : {}),
@@ -287,7 +270,7 @@ export const health = staffQuery({
     const lastAccepted = recent.find((row) => row.status === "accepted") ?? null;
     const companies = new Map<string, string>();
     for (const row of recent.slice(0, 50)) {
-      if (row.companyId && !companies.has(row.companyId)) companies.set(row.companyId, (await ctx.db.get(row.companyId))?.name ?? "Deleted company");
+      if (!companies.has(row.companyId)) companies.set(row.companyId, (await ctx.db.get(row.companyId))?.name ?? "Deleted company");
     }
     const now = Date.now();
     return {
@@ -306,7 +289,7 @@ export const health = staffQuery({
         id: row._id,
         eventName: row.eventName,
         eventId: row.eventId,
-        company: row.companyId ? (companies.get(row.companyId) ?? "") : "Prospect (call booked)",
+        company: companies.get(row.companyId) ?? "",
         product: row.product ?? null,
         valueCents: row.valueCents ?? null,
         currency: row.currency ?? null,

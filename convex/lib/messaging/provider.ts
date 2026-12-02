@@ -101,7 +101,10 @@ export function messagingProvider(): MessagingProvider | null {
 /** A number a text can be sent to, in +digits form, or null. */
 export function sendablePhone(phone: string | undefined): string | null {
   if (!phone) return null;
-  const digits = phone.replace(/[^\d]/g, "");
+  // An extension is dialled after the call connects: it is never part of the number (platform review P4-043:
+  // "(512) 555-0100 ext. 4" became +51255501004, someone else's phone abroad).
+  const number = phone.replace(/\s*(?:,|;)?\s*(?:ext\.?|extension|x|#)\s*\d{1,6}\s*$/i, "");
+  const digits = number.replace(/[^\d]/g, "");
   if (digits.length < 10 || digits.length > 15) return null;
   return `+${digits.length === 10 ? `1${digits}` : digits}`;
 }

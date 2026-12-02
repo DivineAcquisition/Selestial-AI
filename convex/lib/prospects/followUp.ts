@@ -2,7 +2,7 @@
  * Coordinated follow-up for Selestial's own prospects (docs/sales/acquisition.md, "Follow-up"). Pure rules.
  *
  *   One sending system per message type, so a prospect never gets two confirmations or two reminders. The calendar
- *   that took the booking sends its own confirmation and reminders (iClosed during the launch window, GHL after);
+ *   that took the booking sends its own confirmation and reminders (iClosed on /ai-team, GHL on www /book-a-call);
  *   GHL runs sales follow-up from the pipeline stage Selestial syncs; Selestial itself (Resend) sends only the
  *   paid-customer onboarding message, from the product.
  *
@@ -28,7 +28,7 @@ export type WorkflowKey = (typeof WORKFLOW_KEYS)[number];
 export const SENDERS = ["scheduling_provider", "ghl", "selestial_resend", "selestial_telnyx", "none"] as const;
 export type Sender = (typeof SENDERS)[number];
 export const SENDER_WORDS: Record<Sender, string> = {
-  scheduling_provider: "The calendar that took the booking (iClosed, then GHL)",
+  scheduling_provider: "The calendar that took the booking (iClosed or GHL)",
   ghl: "GoHighLevel workflow",
   selestial_resend: "Selestial (Resend email)",
   selestial_telnyx: "Selestial (Telnyx text)",

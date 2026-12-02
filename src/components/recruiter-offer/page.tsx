@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { Logo } from "@/components/brand/logo";
 import { AgentMark } from "@/components/marketing/agent-mark";
-import { hostMap, hrefFor } from "@/lib/hosts";
-import { BOOK_CALL_PATH } from "@/lib/marketing/content";
+import { ACCESS_BOOK_PATH, hostMap, hrefFor } from "@/lib/hosts";
+import { MetaDisclaimer } from "@/components/campaign/meta-disclaimer";
 import {
   CONTROL,
   CTA_LABELS,
@@ -340,6 +340,7 @@ function Footer({ ctaHref, signInHref, links }: { ctaHref: string; signInHref: s
         </nav>
       </div>
       <p className={cn(shell, "mt-8 text-xs text-muted-foreground")}>© {new Date().getUTCFullYear()} Selestial</p>
+      <MetaDisclaimer className={cn(shell, "mt-3")} />
     </footer>
   );
 }
@@ -350,7 +351,8 @@ export function RecruiterOfferPage() {
   // Each link points at the host that serves it (sign-in and the workspace live on the app host).
   const ctaHref = hrefFor(RECRUITER_CTA.path, hosts);
   // The hero's button always books a call, whatever mode the other actions are in.
-  const bookHref = hrefFor(BOOK_CALL_PATH, hosts);
+  // The Recruiter offer runs on the access host, so its call is booked on that host's iClosed page.
+  const bookHref = hrefFor(ACCESS_BOOK_PATH, hosts);
   const signInHref = hrefFor(`/login?next=${encodeURIComponent("/app/agents/recruiter")}`, hosts);
   const links = FOOTER.links.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
   return (

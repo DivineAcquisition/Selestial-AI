@@ -8,11 +8,10 @@
  *     There is no "updated after" filter: reconciliation pages newest-first by updatedAt until it passes its cursor.
  *   - GET /v1/contacts (search, statuses, orderColumn, page, limit) → data.{contacts, count}.
  *   - Rate limits are per account and endpoint per 10 seconds (20 Startup, 100 Business); 429 may carry retryAfter.
- *   - Webhooks (newContactCreated, contactDetailChanged, contactByStatus, newCallScheduled, callCancelled,
- *     callRescheduled, callOutcome) are configured in the iClosed UI and are NOT signed: "HMAC-SHA256 signature
- *     verification is on the roadmap (not yet implemented)". So a delivery is only a hint: it must carry our own
- *     token (ICLOSED_WEBHOOK_TOKEN), and nothing consequential happens until the call is read back from the API with
- *     the server-side key.
+ *   - Webhooks are configured in the iClosed UI and are NOT signed ("HMAC-SHA256 signature verification is on the
+ *     roadmap"). The route is main's /webhooks/iclosed (ICLOSED_WEBHOOK_SECRET, convex/lib/demo/iclosed.ts); for the
+ *     acquisition pipeline a delivery is only a hint, and nothing changes a prospect until the call is read back from
+ *     the API with the server-side key (convex/iclosedSync.ts).
  *   - A no-show is an outcome NO_SALE with noSaleReason NO_SHOW (host-entered), not a time that passed.
  * NOT verified against a live account: exact value types of `id`/`dateTimeUTC`, whether a reschedule keeps the call
  * id, and the plan's API access. The parsers below accept both strings and numbers and never guess a missing value.
@@ -27,16 +26,6 @@ export type IclosedConfig = { apiKey: string };
 export function iclosedConfig(): IclosedConfig | null {
   const apiKey = process.env.ICLOSED_API_KEY?.trim();
   return apiKey && /^iclosed_[A-Za-z0-9_-]{8,}$/.test(apiKey) ? { apiKey } : null;
-}
-
-/** The token the webhook URL must carry. Compared in constant time. */
-export function iclosedWebhookTokenOk(given: string | null): boolean {
-  const expected = process.env.ICLOSED_WEBHOOK_TOKEN?.trim();
-  if (!expected || expected.length < 24 || !given) return false;
-  if (given.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < given.length; i += 1) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
-  return diff === 0;
 }
 
 export type ApiResult<T> = { kind: "ok"; data: T } | { kind: "unauthorized" | "forbidden" | "not_found" | "invalid"; message: string } | { kind: "rate_limited"; retryAfterMs: number; message: string } | { kind: "unavailable"; message: string };
@@ -169,34 +158,3 @@ export function parseApiContact(raw: unknown): IclosedContact | null {
   };
 }
 
-/**
- * What an (unsigned) webhook delivery points at: an email and/or a contact id, and a key that identifies this
- * delivery for de-duplication. Nothing else from the body is trusted or stored.
- */
-export type IclosedHint = { key: string; kind: string; email: string | null; contactId: string | null; inviteeUuid: string | null };
-
-export function parseIclosedHint(body: string): IclosedHint | null {
-  let parsed: Obj;
-  try {
-    parsed = obj(JSON.parse(body));
-  } catch {
-    return null;
-  }
-  const invitee = obj(parsed.invitee);
-  const event = obj(parsed.event);
-  const email = normalEmail(invitee.email ?? parsed.email ?? obj(parsed.contact).email);
-  const contactId = str(parsed.contactId, 120) ?? str(parsed.id, 120) ?? str(obj(parsed.contact).id, 120);
-  if (!email && !contactId) return null;
-  const kind = (str(parsed.hookType, 60) ?? str(parsed.event_type_name, 60) ?? "unknown").toLowerCase();
-  const stamp = str(parsed.updatedAt) ?? str(event.utc_start_time) ?? str(event.uuid) ?? str(parsed.uuid) ?? "";
-  return { key: `iclosed:${kind}:${email ?? contactId}:${stamp}:${event.canceled === true ? "c" : ""}`.slice(0, 240), kind, email, contactId, inviteeUuid: str(invitee.uuid, 80) };
-}
-
-/** Booking context iClosed adds to the confirmation redirect (help article "Confirmation page"). Read case-insensitively. */
-export const ICLOSED_REDIRECT_PARAMS = ["assigned_to", "event_type_uuid", "closer_id", "link_prefix", "timezone", "language", "event_type_name", "event_start_time", "event_end_time", "invitee_uuid", "invitee_full_name", "invitee_email", "text_reminder_number", "answer_1", "hyros", "previewid"] as const;
-
-/** Whether an address's query is an iClosed confirmation redirect (it names the invitee or the event type). */
-export function isIclosedRedirect(params: Record<string, string | string[] | undefined>): boolean {
-  const keys = Object.keys(params).map((key) => key.toLowerCase());
-  return keys.includes("invitee_uuid") || keys.includes("event_type_uuid");
-}

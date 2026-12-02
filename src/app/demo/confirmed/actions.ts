@@ -79,18 +79,3 @@ export async function startRecruiter(key: string): Promise<{ status: "ok"; to: s
     return { status: "failed" };
   }
 }
-
-/**
- * iClosed's redirect brought a booked visitor here: their consent and campaign record, for that invitee's booking.
- * Applied only to a booking already verified with iClosed's API (convex/acquisitionPublic.ts noteVisit). Returns a
- * Schedule event id only when the browser may send its own copy for de-duplication.
- */
-export async function noteIclosedVisit(inviteeUuid: string, journey: Record<string, unknown>): Promise<{ scheduleEventId: string | null }> {
-  const backend = client();
-  if (!backend || !/^[A-Za-z0-9-]{8,80}$/.test(String(inviteeUuid))) return { scheduleEventId: null };
-  try {
-    return await within(backend.client.mutation(api.acquisitionPublic.noteVisit, { secret: backend.secret, inviteeUuid: String(inviteeUuid), journey: journey as never, visitorKey: await visitorKey() }));
-  } catch {
-    return { scheduleEventId: null };
-  }
-}

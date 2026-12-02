@@ -19,6 +19,7 @@
  */
 import { sha256 } from "../agreements/hash";
 import { focusFromResponses, locationWords, type DemoFocus } from "./booking";
+import { fitAnswersFrom, scoreFit, type FitResult } from "./fit";
 
 /** The prefix of a booking id made from a GHL contact id, so it never collides with a Cal.com uid. */
 export const GHL_PREFIX = "ghl_";
@@ -67,6 +68,11 @@ export type GhlEvent = {
   attendeeName: string | null;
   attendeeEmail: string | null;
   focus: DemoFocus | null;
+  /**
+   * The /ai-team booking questions, when the delivery carried at least one answer (the Custom Webhook body adds
+   * them; docs/marketing/ai-team-campaign.md). Null when it carried none: an unscored booking, not a zero.
+   */
+  fit: FitResult | null;
 };
 
 type Obj = Record<string, unknown>;
@@ -181,5 +187,11 @@ export function parseGhlEvent(body: string): GhlEvent | null {
     attendeeName: name ? name.slice(0, 120) : null,
     attendeeEmail: first(parsed.email, contact.email)?.slice(0, 200) ?? null,
     focus: focusFromResponses({ focus: parsed.focus, ...custom }),
+    fit: fitOf(parsed),
   };
+}
+
+function fitOf(parsed: Obj): FitResult | null {
+  const answers = fitAnswersFrom(parsed);
+  return Object.keys(answers).length ? scoreFit(answers) : null;
 }

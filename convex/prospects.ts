@@ -13,9 +13,10 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import type { GhlEvent } from "./lib/demo/ghl";
+import { answerLabel, type QuestionId } from "./lib/prospects/scoring";
 import { messagesLive, sendVerdict, WORKFLOW_DEFAULTS } from "./lib/prospects/followUp";
 import type { IclosedCall, IclosedContact } from "./lib/prospects/iclosed";
-import { activity, applyAnswers, applyAppointments, applyTouch, applyVisit, findProspect, markPaid, noteHealth, queueSchedule, queueSync, transition, upsertProspect, touchFromUtm, type AppointmentInput } from "./lib/prospects/records";
+import { activity, applyAnswers, applyAppointments, applyTouch, findProspect, markPaid, noteHealth, queueSync, transition, upsertProspect, touchFromUtm, type AppointmentInput } from "./lib/prospects/records";
 
 const MINUTE = 60_000;
 
@@ -125,12 +126,8 @@ export const iclosedSynced = internalMutation({
         if (current && !current.objections) await ctx.db.patch(prospect._id, { objections: call.objection });
       }
     }
-    await applyVisit(ctx, prospect._id, args.inviteeUuid);
-    const { newlyBooked } = await applyAppointments(ctx, prospect._id, "iclosed", inputs, "iclosed_api");
-    for (const id of newlyBooked) {
-      const row = await ctx.db.get(id);
-      await queueSchedule(ctx, prospect._id, id, row?.bookedAt ?? Date.now());
-    }
+    // Meta "Schedule" for a confirmed booking is the pre-call page's own (main's /demo/confirmed): none is sent here.
+    await applyAppointments(ctx, prospect._id, "iclosed", inputs, "iclosed_api");
     return { prospectId: prospect._id };
   },
 });
@@ -154,15 +151,19 @@ export async function ghlAppointment(ctx: MutationCtx, event: GhlEvent) {
   const contactId = event.uid.replace(/^ghl_/, "");
   if (!event.attendeeEmail && !(await findProspect(ctx, { ghlContactId: contactId }))) return;
   const { prospect } = await upsertProspect(ctx, { email: event.attendeeEmail, name: event.attendeeName, ghlContactId: contactId, timeZone: event.timeZone }, { kind: "provider", provider: "ghl" });
+  // The GHL calendar may ask the same three questions: main's fit reader (convex/lib/demo/fit.ts) already matched them.
+  if (event.fit) {
+    const answers = Object.fromEntries(Object.entries(event.fit.answers).map(([id, value]) => [id, value ? { raw: answerLabel(id as QuestionId, { raw: value, value }) ?? value, value } : null]));
+    await applyAnswers(ctx, prospect._id, answers);
+  }
   if (!event.appointmentId) return;
-  const { newlyBooked } = await applyAppointments(
+  await applyAppointments(
     ctx,
     prospect._id,
     "ghl",
     [{ providerAppointmentId: event.appointmentId, status: event.status === "cancelled" ? "cancelled" : "scheduled", startAt: event.startTime, endAt: event.endTime, timeZone: event.timeZone, hostName: null, hostEmail: null, cancelReason: null, rescheduled: false, outcome: null, noSaleReason: null, providerUpdatedAt: null, inviteeUuid: null, bookedAt: null }],
     "ghl_webhook",
   );
-  for (const id of newlyBooked) await queueSchedule(ctx, prospect._id, id, Date.now());
 }
 
 // ── Billing ───────────────────────────────────────────────────────────────────────────────────────

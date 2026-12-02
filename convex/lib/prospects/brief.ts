@@ -31,9 +31,9 @@ export const AGENT_WORKFLOWS = [
 export function briefFacts(p: Doc<"prospects">, appointment: Doc<"prospectAppointments"> | null, notes: Doc<"prospectNotes">[]): string[] {
   const facts: string[] = [];
   const q = p.qualification;
-  const constraint = answerLabel("constraint", q?.answers.constraint);
-  const cleaners = answerLabel("cleaners", q?.answers.cleaners);
-  const platform = answerLabel("platform", q?.answers.platform);
+  const constraint = answerLabel("time_drain", q?.answers.time_drain);
+  const cleaners = answerLabel("team_size", q?.answers.team_size);
+  const platform = answerLabel("current_system", q?.answers.current_system);
   if (constraint) facts.push(`What takes the most time: ${constraint}`);
   if (cleaners) facts.push(`Cleaners working with them: ${cleaners}`);
   if (platform) facts.push(`Manages the business with: ${platform}`);

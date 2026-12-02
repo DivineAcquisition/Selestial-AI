@@ -22,8 +22,10 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
   link: "LINK_ORIGIN",
   admin: "ADMIN_ORIGIN",
   /**
-   * The access host, for example https://access.selestial.io. It serves the Founding Access page (/founding,
-   * shown at its root) and that page's live status, and nothing else. No other host leads to it.
+   * The access host, https://access.selestial.io: the Meta ads landing host, not a copy of the main site. Its root
+   * shows the platform campaign page (/ai-team), /book-a-call shows the iClosed calendar (/ai-team/book), and
+   * /recruiter the Recruiter-only offer. It also keeps the Founding Access page at /founding. Everything else
+   * (legal pages, sign-up, the one pre-call page /demo/confirmed) is sent to the host that serves it.
    */
   founding: "FOUNDING_ORIGIN",
   docs: "DOCS_ORIGIN",
@@ -42,8 +44,14 @@ const UNBUILT_MESSAGE: Record<string, string> = {
 /** The page the founding host shows at its root (the address bar keeps "/"). */
 export const FOUNDING_PATH = "/founding";
 
-/** The standalone Recruiter offer, served on the public site. */
+/** The standalone Recruiter offer, served on the access host. */
 export const RECRUITER_OFFER_PATH = "/recruiter";
+/** The platform campaign page, shown at the access host's root. */
+export const ACCESS_HOME_PATH = "/ai-team";
+/** The access host's booking page (iClosed), shown at the access host's /book-a-call. */
+export const ACCESS_BOOK_PATH = "/ai-team/book";
+/** On the access host, the address people see for the booking page. */
+const ACCESS_BOOK_ADDRESS = "/book-a-call";
 
 /** Where the staff host opens: the staff dashboard. */
 export const ADMIN_LANDING = "/staff";
@@ -124,8 +132,9 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, "/.well-known") || under(path, "/__clerk")) return "shared";
   // Google's and QuickBooks' return after an Owner allows access, passed straight through to the backend (next.config.ts).
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
-  // Founding Access: the page and its live status. The claim itself continues on the workspace host.
-  if (under(path, FOUNDING_PATH) || under(path, "/api/founding")) return "founding";
+  // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its
+  // live status (the claim itself continues on the workspace host).
+  if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
   // The Selestial staff console. Sign-in stays on the workspace host, which staff share with everyone.
   if (under(path, "/staff")) return "admin";
   if (under(path, "/app") || isAuthPath(path)) return "app";
@@ -136,7 +145,7 @@ export function roleOfPath(pathname: string): PathRole {
 
 export type Decision =
   | { kind: "next"; noindex: boolean }
-  /** Serve another path's page at this address (the founding host's root shows /founding). */
+  /** Serve another path's page at this address (the access host's root shows /ai-team). */
   | { kind: "rewrite"; to: string; noindex: boolean }
   | { kind: "redirect"; to: string }
   | { kind: "not_found"; message: string };
@@ -168,19 +177,24 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     if (!origin) return { kind: "next", noindex };
     // Only a plain page load is redirected. A form post to the wrong host is refused, not replayed.
     if (!safe) return { kind: "not_found", message: "Not found." };
-    // No other host leads to the founding host. Its page is reached only at its own address.
-    if (to === "founding") return { kind: "not_found", message: "Not found." };
+    if (to === "founding") {
+      // Other hosts lead to the access host only for its campaign pages, at the address it shows them under.
+      // Founding Access is reached only at its own address.
+      if (under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding")) return { kind: "not_found", message: "Not found." };
+      return { kind: "redirect", to: `${origin}${accessAddress(pathname)}${request.search ?? ""}` };
+    }
     return { kind: "redirect", to: `${origin}${pathname}${request.search ?? ""}` };
   };
 
   if (role === "founding") {
-    // The root shows the founding page; its own path redirects to the root so there is one address.
-    if (request.pathname === "/" || request.pathname === "") return { kind: "rewrite", to: FOUNDING_PATH, noindex };
-    if (request.pathname === FOUNDING_PATH) return safe ? { kind: "redirect", to: `${map.founding}/${request.search ?? ""}` } : { kind: "next", noindex };
+    const at = request.pathname === "" ? "/" : request.pathname;
+    // One address per page: the campaign page at the root, its calendar at /book-a-call.
+    if (at === "/") return { kind: "rewrite", to: ACCESS_HOME_PATH, noindex };
+    if (at === ACCESS_BOOK_ADDRESS) return { kind: "rewrite", to: ACCESS_BOOK_PATH, noindex };
+    if (at === ACCESS_HOME_PATH || at === ACCESS_BOOK_PATH) return safe ? { kind: "redirect", to: `${map.founding}${accessAddress(at)}${request.search ?? ""}` } : { kind: "next", noindex };
     if (path === "founding") return { kind: "next", noindex };
-    // The founding host serves the founding page and nothing else, and never forwards elsewhere. The
-    // page's own links to sign-up and legal pages point at their hosts directly (hrefFor).
-    return { kind: "not_found", message: "Not found." };
+    // Anything else (legal pages, sign-up, the pre-call page /demo/confirmed) belongs to another host.
+    return send(path, request.pathname);
   }
 
   if (role === "public") {
@@ -210,6 +224,13 @@ export function decide(request: HostRequest, map: HostMap): Decision {
   return { kind: "not_found", message: "Not found." };
 }
 
+/** Where the access host shows a page: /ai-team at its root, /ai-team/book at /book-a-call. */
+function accessAddress(pathname: string): string {
+  if (pathname === ACCESS_HOME_PATH) return "/";
+  if (pathname === ACCESS_BOOK_PATH) return ACCESS_BOOK_ADDRESS;
+  return pathname;
+}
+
 /**
  * Whether search engines may index a host. Only the public site is indexed. Before the public
  * site's host is set, this answers yes for every host, which is how the site behaved before.
@@ -221,13 +242,16 @@ export function indexable(host: string, map: HostMap): boolean {
 }
 
 /**
- * A link from the founding page to a page it does not serve itself ("/signup?next=...", "/terms"), at
- * the host that does serve it. Fragments, founding paths and hosts that are not set stay as written.
+ * A link to the host that serves the page ("/signup?next=...", "/terms"). Founding Access paths, fragments and
+ * hosts that are not set stay as written. The access host's campaign pages (/ai-team, /ai-team/book,
+ * /recruiter) are given at the address that host shows them under.
  */
 export function hrefFor(href: string, map: HostMap): string {
   if (!href.startsWith("/")) return href;
-  const path = roleOfPath(href.split(/[?#]/)[0]);
-  if (path === "founding" || path === "shared") return href;
+  const pathname = href.split(/[?#]/)[0];
+  const path = roleOfPath(pathname);
+  if (path === "shared" || under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding")) return href;
+  if (path === "founding") return map.founding ? `${map.founding}${accessAddress(pathname)}${href.slice(pathname.length)}` : href;
   const origin = map[path];
   return origin ? `${origin}${href}` : href;
 }

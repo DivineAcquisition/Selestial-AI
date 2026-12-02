@@ -1,16 +1,14 @@
 /**
  * @vitest-environment edge-runtime
  *
- * Staff › Acquisition and the public calendar decision: staff-only access, the calendar override and transition,
- * workflows that can't be switched on unverified, opt-out suppression and dry-run sending, the Meta Schedule event
- * under the prospect's own consent (never a purchase), and the new customer's intake review.
+ * Staff › Acquisition: staff-only access, workflows that can't be switched on unverified, opt-out suppression and
+ * dry-run sending, host-only no-shows, and the new customer's intake review.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, person, refusal, staffWith, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { ICLOSED_WINDOW_MS } from "./lib/prospects/calendar";
 
 const NOW = Date.UTC(2026, 11, 3, 15);
 const HOUR = 3_600_000;
@@ -41,7 +39,7 @@ const parsedCall = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-async function seedProspect(t: T, inviteeUuid: string | null = "inv-123456") {
+async function seedProspect(t: T, inviteeUuid: string | null = null) {
   const result = await t.mutation(internal.prospects.iclosedSynced, { calls: [parsedCall("201")], inviteeUuid });
   return result.prospectId!;
 }
@@ -56,7 +54,6 @@ describe("acquisition workspace", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    delete process.env.ACQUISITION_ICLOSED_LAUNCH_AT;
     delete process.env.ACQUISITION_MESSAGES_LIVE;
   });
 
@@ -72,21 +69,6 @@ describe("acquisition workspace", () => {
     expect(overview.upcoming).toHaveLength(1);
   });
 
-  it("switches new sessions to GHL seven days after the configured launch, and obeys an override", async () => {
-    const t = start();
-    expect((await t.query(api.acquisitionPublic.calendar, {})).provider).toBe("iclosed");
-    process.env.ACQUISITION_ICLOSED_LAUNCH_AT = new Date(NOW - ICLOSED_WINDOW_MS + HOUR).toISOString();
-    expect(await t.query(api.acquisitionPublic.calendar, {})).toEqual({ provider: "iclosed", switchAt: NOW + HOUR });
-    vi.setSystemTime(NOW + HOUR);
-    expect((await t.query(api.acquisitionPublic.calendar, {})).provider).toBe("ghl");
-    await staffWith(t, ADMIN, []);
-    const staff = t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
-    expect(await refusal(staff.mutation(api.acquisitionWorkspace.setOverride, { provider: "iclosed", reason: "" }))).toMatch(/why/);
-    await staff.mutation(api.acquisitionWorkspace.setOverride, { provider: "iclosed", reason: "GHL calendar not ready" });
-    expect((await t.query(api.acquisitionPublic.calendar, {})).provider).toBe("iclosed");
-    const settings = await staff.query(api.acquisitionWorkspace.settings, {});
-    expect(settings.calendar).toMatchObject({ provider: "iclosed", basis: "override", override: { reason: "GHL calendar not ready", by: "Ada Admin" } });
-  });
 
   it("won't switch a workflow on until its sender, content and permissions are verified, and an edit resets them", async () => {
     const t = start();
@@ -141,40 +123,14 @@ describe("acquisition workspace", () => {
     expect(await refusal(staff.mutation(api.acquisitionWorkspace.moveStage, { prospectId, stage: "customer_paid" }))).toMatch(/billing/);
   });
 
-  it("reports a verified booking to Meta as Schedule only under the visitor's own consent", async () => {
-    const t = start();
-    const prospectId = await seedProspect(t, "inv-123456");
-    const schedule = await t.run((ctx) => ctx.db.query("metaEvents").collect());
-    expect(schedule).toHaveLength(1);
-    expect(schedule[0]).toMatchObject({ eventName: "Schedule", status: "suppressed_consent", prospectId });
-    expect(schedule[0].companyId).toBeUndefined();
-    // No consent from the pre-call page: no browser event id.
-    const no = await t.mutation(api.acquisitionPublic.noteVisit, { secret: SECRET, inviteeUuid: "inv-123456", visitorKey: "v1", journey: { consent: { ads: false, at: NOW } } });
-    expect(no.scheduleEventId).toBeNull();
-    // An unknown invitee proves nothing and reveals nothing.
-    expect((await t.mutation(api.acquisitionPublic.noteVisit, { secret: SECRET, inviteeUuid: "inv-unknown-1", visitorKey: "v1", journey: { consent: { ads: true, at: NOW } } })).scheduleEventId).toBeNull();
-    expect(await refusal(t.mutation(api.acquisitionPublic.noteVisit, { secret: "wrong", inviteeUuid: "inv-123456", visitorKey: "v1" }))).toMatch(/not found/i);
-  });
 
-  it("applies a later yes to advertising and shares the event id for de-duplication", async () => {
-    const t = start();
-    // The visit arrives first; the booking is verified afterwards.
-    await t.mutation(api.acquisitionPublic.noteVisit, { secret: SECRET, inviteeUuid: "inv-777777", visitorKey: "v2", journey: { consent: { ads: true, at: NOW } } });
-    const prospectId = await seedProspect(t, "inv-777777");
-    const p = await t.run((ctx) => ctx.db.get(prospectId));
-    expect(p!.adsAllowed).toBe(true);
-    const rows = await t.run((ctx) => ctx.db.query("metaEvents").collect());
-    expect(rows[0]).toMatchObject({ eventName: "Schedule", status: "pending" });
-    expect(rows.some((row) => row.eventName === "Purchase")).toBe(false);
-    await settle(t);
-  });
 
   it("lets the new customer's Owner review the business facts they gave, without switching anything on", async () => {
     const t = start();
     const prospectId = (await t.mutation(internal.prospects.iclosedSynced, {
       calls: [
         parsedCall("401", {
-          answers: { constraint: { raw: "Recruiting and onboarding cleaners", value: "recruiting" }, cleaners: { raw: "6–15", value: "6_15" }, platform: { raw: "Jobber", value: "jobber" } },
+          answers: { time_drain: { raw: "Recruiting and onboarding cleaners", value: "recruiting" }, team_size: { raw: "6–15 cleaners", value: "6_15" }, current_system: { raw: "Jobber", value: "jobber" } },
         }),
       ],
     })).prospectId!;

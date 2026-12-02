@@ -7,7 +7,6 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { cleanValue, cleanPath, type Touch } from "../attribution/model";
-import { queueMetaEvent } from "../../metaConversions";
 import { WORKFLOW_DEFAULTS, type WorkflowKey } from "./followUp";
 import { decide, salesSequencesAllowed, type PipelineEvent } from "./pipeline";
 import { mergeAnswers, recommendedAgents, scoreAnswers, type Answer, type QuestionId } from "./scoring";
@@ -368,34 +367,6 @@ export async function applyTouch(ctx: MutationCtx, prospectId: Id<"prospects">, 
   if (Object.keys(patch).length) await ctx.db.patch(prospectId, { ...patch, updatedAt: Date.now() });
 }
 
-/** The visitor's choices from our pre-call page, applied once the booking they name has been verified. */
-export async function applyVisit(ctx: MutationCtx, prospectId: Id<"prospects">, inviteeUuid: string | null | undefined) {
-  if (!inviteeUuid) return;
-  const visit = await ctx.db
-    .query("prospectVisits")
-    .withIndex("by_invitee", (q) => q.eq("inviteeUuid", inviteeUuid))
-    .first();
-  if (!visit || visit.usedAt !== undefined) return;
-  const prospect = await ctx.db.get(prospectId);
-  if (!prospect) return;
-  const newer = visit.consentAt !== undefined && (prospect.consentAt === undefined || visit.consentAt >= prospect.consentAt);
-  const adsAllowed = newer ? visit.adsAllowed : (prospect.adsAllowed ?? false);
-  await ctx.db.patch(prospectId, {
-    ...(newer ? { adsAllowed, consentAt: visit.consentAt } : {}),
-    fbp: adsAllowed ? (visit.fbp ?? prospect.fbp) : undefined,
-    fbc: adsAllowed ? (visit.fbc ?? prospect.fbc) : undefined,
-    ...(!prospect.first && visit.first ? { first: visit.first } : {}),
-    ...(visit.last && (!prospect.last || visit.last.at > prospect.last.at) ? { last: visit.last } : {}),
-    updatedAt: Date.now(),
-  });
-  await ctx.db.patch(visit._id, { usedAt: Date.now() });
-}
-
-/** A verified booking is reported once as Schedule (never as a purchase), under the prospect's own consent. */
-export async function queueSchedule(ctx: MutationCtx, prospectId: Id<"prospects">, appointmentId: Id<"prospectAppointments">, occurredAt: number) {
-  await queueMetaEvent(ctx, { eventName: "Schedule", eventId: `schedule_${appointmentId}`, prospectId, occurredAt, sourcePath: "/call" });
-}
-
 /** Billing confirmed the account's first payment: the opportunity is won and prospect sequences stop. */
 export async function markPaid(ctx: MutationCtx, prospectId: Id<"prospects">, companyId: Id<"companies">, at: number) {
   const prospect = await ctx.db.get(prospectId);
@@ -424,9 +395,9 @@ export async function createIntake(ctx: MutationCtx, prospectId: Id<"prospects">
   await ctx.db.insert("companyIntakes", {
     companyId,
     prospectId,
-    ...(answers?.constraint ? { constraint: answers.constraint.value ?? undefined } : {}),
-    ...(answers?.cleaners ? { cleaners: answers.cleaners.value ?? undefined } : {}),
-    ...(answers?.platform ? { platform: answers.platform.value ?? undefined } : {}),
+    ...(answers?.time_drain ? { constraint: answers.time_drain.value ?? undefined } : {}),
+    ...(answers?.team_size ? { cleaners: answers.team_size.value ?? undefined } : {}),
+    ...(answers?.current_system ? { platform: answers.current_system.value ?? undefined } : {}),
     priorities: prospect.recommendedAgents ?? [],
     state: "to_review",
     createdAt: now,

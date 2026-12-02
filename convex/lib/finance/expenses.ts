@@ -15,7 +15,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
 import { categoryById, categoryByName, type ExpenseCategory } from "./categories";
-import { endOfLocalDate } from "./settings";
+import { endOfLocalDate, localDateKey } from "./settings";
 
 const DAY = 86_400_000;
 export const REPEAT_WINDOW_DAYS = 3;
@@ -166,7 +166,8 @@ export async function automate(ctx: MutationCtx, company: Doc<"companies">, expe
   patch.duplicateOf = repeat?._id;
 
   const clear = !(expense.unclear ?? []).some((f) => f === "vendor" || f === "date" || f === "amount");
-  const complete = expense.amountCents !== undefined && expense.amountCents > 0 && Boolean(expense.spentOn) && Boolean(expense.vendor);
+  const notFuture = Boolean(expense.spentOn) && expense.spentOn! <= localDateKey(Date.now() + 24 * 60 * 60 * 1000, company.timezone);
+  const complete = expense.amountCents !== undefined && expense.amountCents > 0 && notFuture && Boolean(expense.vendor);
   const filedBy = rule && rule.autoFile && !categoryChosenByPerson && expense.status === "to_review" && clear && complete && !repeat ? rule : null;
   if (filedBy) {
     const filedCategory = categoryById(categories, filedBy.categoryId);

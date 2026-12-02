@@ -169,6 +169,17 @@ async function keepOptOuts(ctx: WriteCtx, values: Record<string, string>, migrat
   }
 }
 
+/**
+ * The row's documented opt-outs, on the addresses the file gives, whatever became of the row: a client kept,
+ * updated or linked from an earlier import keeps them too (platform review P4-037: only a new client did, so a
+ * newer export's opt-out never took effect).
+ */
+async function keepRowOptOuts(ctx: WriteCtx, values: Record<string, string>, migration: Doc<"migrations">, actor: Actor) {
+  const email = optionalEmail(firstEmail(values.email));
+  const phone = optionalText(firstPhone(values.phone), "Phone", 40);
+  await keepOptOuts(ctx, values, migration, actor, email, phone);
+}
+
 // ── Customers ────────────────────────────────────────────────────────────────────────────────────────
 
 async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">, choice: string, actor: Actor): Promise<Outcome> {
@@ -186,6 +197,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
   if (choice === "keep_existing") {
     const existing = await ownCustomer(ctx, target(row, "customers"));
     if (!existing) failRow("Choose which existing customer this is.");
+    await keepRowOptOuts(ctx, values, migration, actor);
     return { outcome: "linked", table: "customers", id: existing!._id, reason: "Kept the existing customer as it is." };
   }
   if (choice === "update_fields") {
@@ -205,6 +217,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
         await ctx.db.insert("properties", { companyId: ctx.companyId, customerId: existing._id, address: addressOf(values), kind: kinds(category).property, status: "active", revision: 1, createdAt: now, updatedAt: now });
       }
     }
+    await keepRowOptOuts(ctx, values, migration, actor);
     await refreshClient(ctx, existing._id);
     return { outcome: "updated", table: "customers", id: existing._id, reason: `Updated ${fields.join(", ")}.` };
   }
@@ -566,7 +579,10 @@ export async function writeRow(ctx: WriteCtx, migration: Doc<"migrations">, row:
   if (choice === "skip") return { outcome: "skipped", reason: row.decision ? "You chose to skip it." : (row.notes[0] ?? "Skipped.") };
   // Imported before under the same key: what it became, whatever kind of record that was. A person's own choice wins.
   const prior = choice === "create" || (choice === "keep_existing" && !row.decision) ? await linked(ctx, migration, row) : null;
-  if (prior) return { outcome: "linked", table: prior.table, id: prior.recordId, reason: "Imported before; not copied again." };
+  if (prior) {
+    if (row.kind === "customers") await keepRowOptOuts(ctx, effective(row), migration, actor);
+    return { outcome: "linked", table: prior.table, id: prior.recordId, reason: "Imported before; not copied again." };
+  }
   try {
     const result =
       row.kind === "customers"

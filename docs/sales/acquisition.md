@@ -1,4 +1,4 @@
-# Selestial's user acquisition: landing page → iClosed / GHL → pipeline → billing → onboarding
+# Selestial's user acquisition: calendars → pipeline → billing → onboarding
 
 Built December 2, 2026. This is Selestial's **own** acquisition of cleaning-company owners. It is kept apart from
 every tenant: no prospect is written into a customer's workspace, and a prospect carries a company id only after a
@@ -9,55 +9,32 @@ verified association with the Selestial account they bought.
 | System | Owns |
 | --- | --- |
 | Selestial / Convex | Prospect records (`prospects`), appointments (`prospectAppointments`), activity, notes, tasks, qualification and score, attribution, consent, provider ids, sync and automation state, the call brief, account association, onboarding intake. |
-| iClosed | Scheduling and qualification during the launch window. Read with the server-side API key. |
-| GoHighLevel | The acquisition pipeline and sales follow-up; the scheduling provider after the window (existing calendar `HKdn400WQeg3Kxa7oSfW`). |
+| iClosed | Scheduling and qualification on the access host's `/ai-team` campaign. Read with the server-side API key. |
+| GoHighLevel | The acquisition pipeline and sales follow-up; the main site's calendar on www `/book-a-call` (`HKdn400WQeg3Kxa7oSfW`). |
 | Autumn / Stripe | Subscription and payment status. The only source of "Customer — Paid". |
 
 Code: `convex/lib/prospects/*` (rules), `convex/prospects.ts` (ingestion, sweeps, billing hook),
 `convex/iclosedSync.ts`, `convex/prospectSync.ts` (GHL outbox), `convex/acquisitionWorkspace.ts` (staff),
-`convex/acquisitionPublic.ts` (public calendar decision, pre-call visit), `convex/prospectBrief.ts`,
-`convex/acquisitionIntake.ts`, `src/app/call`, `src/components/acquisition/*`, `src/components/demo/iclosed-details.tsx`,
-`src/components/staff/acquisition/*`, `src/components/app/intake/review.tsx`.
+`convex/prospectBrief.ts`, `convex/acquisitionIntake.ts`, `src/components/staff/acquisition/*`,
+`src/components/app/intake/review.tsx`. The public pages, the iClosed webhook, the fit scoring and the pre-call page are
+main's /ai-team campaign (`docs/marketing/ai-team-campaign.md`); this pipeline plugs into them.
 
-## Landing page (`/call`)
+## Pages and calendars (main's design)
 
-- Hero, the sales video, the operational constraints, what the call is, and the calendar (`#book`). Every booking
-  button is an anchor to `#book` on the same page. `/book-a-call` (and every "Book a call" / "Get early access" link
-  on the site) now redirects to `/call#book`, keeping its query.
-- **Sales video: not supplied.** `SALES_VSL` in `src/lib/acquisition/content.ts` is `{ kind: "none" }`, which shows a
-  written overview (no fake player). Set `{ kind: "wistia", mediaId: "<id>", title }` once the VSL exists. The pre-call
-  video `liyugmddy3` is deliberately not used here.
-- iClosed: the official inline widget — `<div class="iclosed-widget" data-url="https://app.iclosed.io/e/divineacquisitionn/selestial-built-around-your-cleaning-busine">`
-  and `https://app.iclosed.io/assets/widget.js`. One script tag per page; on a client-side return to the page the
-  single tag is swapped (not duplicated) so the widget rescans. Loading, failure (15 s), retry, and as a last resort the
-  booking link in a new tab.
-- Copy is in `src/lib/acquisition/content.ts`. It positions the call as seeing Selestial applied to their business,
-  not a generic demo, assessment or consulting, and makes no claim beyond what the four live agents do.
-
-## Calendar transition
-
-`decideCalendar` in `convex/lib/prospects/calendar.ts`:
-
-| Time | New booking sessions |
-| --- | --- |
-| No `ACQUISITION_ICLOSED_LAUNCH_AT` set | iClosed. **The switch never happens** until a launch time is set; Settings says "not scheduled". |
-| Before launch + 7 days | iClosed |
-| From launch + 7 days | GoHighLevel (existing embed, `BOOK_CALL_GHL`) |
-| Staff override (admins, reason required) | Whatever the override says |
-
-- A browser tab's booking session is pinned for two hours (`sessionStorage`), so the calendar never changes mid-booking.
-- iClosed appointments made before the switch keep iClosed's confirmations and manage links; iClosed webhooks and the
-  15-minute reconciliation keep processing them after the switch.
-- Staff › Acquisition › Settings shows the current provider, the launch time, the switch time and any override.
+- The landing page is main's `/ai-team` (access.selestial.io), with its own VSL slot and the iClosed calendar; the main
+  site keeps its GHL calendar at www `/book-a-call`. Every booking lands on the one pre-call page, www `/demo/confirmed`.
+- **There is no scheduled calendar switch** (removed on main on December 2, 2026): access stays on iClosed, www stays
+  on GHL. Both calendars feed the same prospect records and the same GHL pipeline.
 
 ## iClosed (verified against developer.iclosed.io on December 2, 2026)
 
 - API: `https://public.api.iclosed.io/v1/...`, `Authorization: Bearer iclosed_<key>`. Used: `GET /v1/eventCalls`
   (by `inviteeEmails`, or newest-first by `updatedAt` for reconciliation), `GET /v1/contacts`.
 - **Webhooks are not signed** ("HMAC-SHA256 signature verification is on the roadmap (not yet implemented)"). So:
-  1. The webhook address carries our own random token: `/webhooks/iclosed?token=<ICLOSED_WEBHOOK_TOKEN>` (constant-time compare).
-  2. The body is only a hint (an email / contact id). The person's calls are **read back from the API** with the
-     server-side key, and only that answer changes any record.
+  1. The webhook is main's `/webhooks/iclosed?key=<ICLOSED_WEBHOOK_SECRET>` (constant-time compare), which also
+     updates the pre-call page's booking (`demoBookings`).
+  2. For the pipeline the delivery is only a hint (the invitee's email). The person's calls are **read back from the
+     API** with the server-side key, and only that answer changes a prospect.
   3. Duplicate deliveries are recognised (`acquisitionInbox`); older API reads never overwrite newer ones
      (`providerUpdatedAt`); a cancelled appointment stays cancelled without a newer provider time.
 - Rate limits (20 / 100 per 10 s per endpoint): a 429 waits iClosed's `retryAfter`; a hint is retried up to 5 times.
@@ -70,16 +47,11 @@ Code: `convex/lib/prospects/*` (rules), `convex/prospects.ts` (ingestion, sweeps
 
 ## Qualification and scoring
 
-`convex/lib/prospects/scoring.ts`, version `2026-12-02.v1`. Answers are matched to options loosely (dashes,
-apostrophes, case). Raw answer, normalized value, score, category, version and calculation time are stored. Any
-missing or unrecognised answer → `incomplete`, no score, no category. Flags `hiringFocused` (Q1 = recruiting) and
-`largeTeam` (Q2 = 31+) are independent of completeness. Scores are internal only.
-
-**iClosed native scoring:** iClosed computes `Σ(points × weight) / Σ(maxPoints × weight) × 100` over answered
-single-select questions. Set each answer's points as in the brief and **every question's weight to 100**; the question
-maximums (30, 50, 20) then reproduce the 100-point total. iClosed excludes skipped questions from its denominator, so
-its score for a partial form differs from ours (we report incomplete instead).
-
+One table: main's `convex/lib/demo/fit.ts` (version `ai-team-fit.v1`; question ids `time_drain`, `team_size`,
+`current_system`; every iClosed question weight 100). `convex/lib/prospects/scoring.ts` only adapts it to the prospect
+record: raw answer, normalized id, score, tier (strong / potential / focused), version and time are stored; any missing
+or unrecognised answer → `incomplete`, no score. Flags: hiring-focused (Q1 = recruiting) and 31+ cleaners
+(`implementation_review`). Answers come from iClosed's API read and from the GHL calendar webhook's `fit`. Internal only.
 ## Pipeline — create this in GHL
 
 Pipeline name (exact): **Selestial — User Acquisition**. Stage names (exact, in order):
@@ -148,15 +120,9 @@ GHL calendar already send and switch off duplicates there.
 
 ## Pre-call page (`/demo/confirmed`)
 
-- iClosed event setting: **Confirmation page → Redirect to an external URL** = `https://www.selestial.io/demo/confirmed`
-  (keep "forward booking details" on). When iClosed's parameters are present (`invitee_uuid` / `event_type_uuid`) the page
-  keeps the query as iClosed wrote it and shows `<div class="call-details-widget" data-url="https://app.iclosed.io/embed">`
-  at 340 px with `widget.js`, then the Wistia pre-call video (`liyugmddy3`, 16:9, `fast.wistia.com/player.js` +
-  `embed/liyugmddy3.js`, existing player) and what the call covers. No parameters are invented.
-- That query contains the invitee's name and email, so analytics never run there (`invitee_*`, `text_reminder_number`,
-  `answer_N` added to the blocked parameters); the page stays `no-store`, `no-referrer`, `noindex`.
-- GHL and Cal.com redirects keep the existing opaque-key flow (key in the fragment, never an email lookup).
-
+Main's page: iClosed's call-details widget with the invitee's personal details stripped from the address, the Wistia
+pre-call video (`liyugmddy3`), and a once-per-booking Pixel "Schedule" for a webhook-confirmed booking. This pipeline
+sends no separate Schedule event, so a booking is counted once.
 ## Tracking
 
 | Milestone | Event | Source |
@@ -164,7 +130,7 @@ GHL calendar already send and switch off duplicates there.
 | Landing visit | PageView (Pixel), page view (GA4/Vercel) | consented browser tools |
 | VSL engagement | `acquisition_vsl_started` / `_completed` | player (once a VSL exists) |
 | Booking interaction | `acquisition_cta_clicked`, `acquisition_calendar_shown` | interactions only, never conversions |
-| Confirmed appointment | Meta **Schedule** (`schedule_<appointment id>`) | server, after the provider read; browser copy with the same id only when the pre-call page's visitor allowed advertising |
+| Confirmed appointment | Meta **Schedule** | main's pre-call page, once per webhook-confirmed booking |
 | Completed call | prospect stage 7 | host / provider outcome (internal) |
 | Checkout started | InitiateCheckout | existing |
 | Paid | Purchase | existing, Stripe-verified only |
@@ -188,8 +154,7 @@ restated: checkout uses the billing configuration as it is.
 | Name | Where | Purpose |
 | --- | --- | --- |
 | `ICLOSED_API_KEY` | Convex | `iclosed_…` key (Settings → Developer → API Keys). Server-side only. |
-| `ICLOSED_WEBHOOK_TOKEN` | Convex | ≥24 random characters; appended to the webhook URL as `?token=`. |
-| `ACQUISITION_ICLOSED_LAUNCH_AT` | Convex | **`2026-12-08T09:00:00-06:00`** (December 8, 2026, 9:00 AM Central, given by the owner). New sessions switch to GHL at **December 15, 2026, 9:00 AM Central** (15:00 UTC). Unset = no switch. |
+| `ICLOSED_WEBHOOK_SECRET` | Convex | Main's webhook key (`/webhooks/iclosed?key=`). Shared with the pre-call page's booking record. |
 | `GHL_PRIVATE_INTEGRATION_TOKEN` | Convex | Private Integration token for Selestial's sub-account. |
 | `GHL_LOCATION_ID` | Convex | That sub-account's location id. |
 | `ACQUISITION_BOOKING_GRACE_MINUTES` | Convex | Optional, default 60. |
@@ -201,14 +166,11 @@ None is `NEXT_PUBLIC_*`; no credential reaches a browser, a URL we generate, or 
 
 ## External setup still required
 
-1. **iClosed:** create the API key; add a webhook (Settings → Developer; may need support to enable) for call booked,
-   rescheduled, cancelled, outcome and contact events to `https://<convex-site>/webhooks/iclosed?token=<ICLOSED_WEBHOOK_TOKEN>`;
-   set the event's three questions with the exact wording and points above and weights 100; set the confirmation
-   redirect above; book one test call and check Staff › Acquisition.
+1. **iClosed:** create the API key (`ICLOSED_API_KEY`); the webhook and questions are set up as in
+   `docs/marketing/ai-team-campaign.md`; book one test call and check Staff › Acquisition.
 2. **GoHighLevel:** create the pipeline and 12 stages exactly as named; create a Private Integration token with the
    scopes in `convex/lib/prospects/ghl.ts`; Settings › "Check GHL pipeline and fields", then "Create missing GHL fields"
    if wanted; build the GHL workflows listed above on stage changes, inactive until reviewed; keep the existing GHL
    calendar webhook (Staff › Setup funnel) — it now also files bookings into the pipeline after the switch.
-3. **Production:** set `ACQUISITION_ICLOSED_LAUNCH_AT=2026-12-08T09:00:00-06:00` on the production Convex deployment
-   (set on the dev deployment already); supply the sales VSL's Wistia id.
+3. **Production:** supply the sales VSL (main's `/ai-team` VSL slot).
 4. **Meta:** add `Schedule` as a conversion if wanted; Purchase stays billing-only.

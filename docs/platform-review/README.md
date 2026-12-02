@@ -26,8 +26,8 @@ real company or production.
 | --- | --- | --- |
 | 1 — Entry and first value | **Repairs done; live checks outstanding.** Recruiter-only and Operate paths traced and fixed in code with tests. | Autumn sandbox: Recruiter purchase, upgrade proration, abandoned upgrade, cancel. Clerk dev instance: signup, verification, recovery, expired session (`tests/e2e/auth.mjs`). |
 | 2 — Agents | **All confirmed defects fixed, including focused audits of Dispatch, Quality, Retention, Sales, Care, Recruiter and Calendar (P2-014…P2-045). Chat's tool permissions reviewed: no defect.** | Signed-in runs on a test backend. |
-| 3 — Business operations | **Audited: plans, bookings, money, pricing and agreements (P3-002…P3-022) fixed.** | A linked customer → booking → agreement → job → invoice run on a test backend; real Stripe test cards. |
-| 4 — Integrations, pay, links, data, messaging and access | **Thirty-five fixes, including the QuickBooks confirmation gap, three cleaner-link security fixes (P4-009…P4-011), data-rights erasure gaps, messaging compliance (P4-019…P4-029) and access control (P4-030…P4-035).** P4-007 is low and left as is. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
+| 3 — Business operations | **Audited: plans, bookings, money, pricing, agreements, finance and online booking (P3-002…P3-033) fixed.** | A linked customer → booking → agreement → job → invoice run on a test backend; real Stripe test cards. |
+| 4 — Integrations, pay, links, data, messaging, access and client records | **Forty-three fixes, including the QuickBooks confirmation gap, three cleaner-link security fixes (P4-009…P4-011), data-rights erasure gaps, messaging compliance (P4-019…P4-029), access control (P4-030…P4-035), conversion consent (P4-036) and client records and migration (P4-037…P4-043).** P4-007 is low and left as is. QuickBooks syncs nothing yet (it only connects), so there is no sync to audit. | Sandbox runs per provider (docs/launch/release-checks.md); QuickBooks sandbox connect with the new confirm step. |
 | 5 — Release | **Build and isolated smoke run; no signed-in visual review.** | Test backend + Clerk dev instance for signed-in screens at desktop and mobile; restore rehearsal; Novara pilot (novara-pilot.md). |
 
 ## Baseline (December 1, 2026)
@@ -158,6 +158,17 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P3-020 | Agreements, signing provider | Withdrawing while the request was being handed to the provider left it live there: the client could still sign | The provider's late answer was dropped | **Fixed (reproduced).** Its id is kept and the provider is told to stop |
 | P3-021 | Agreements, hosted signing | An agreement with no linked customer (a new client, a vendor agreement) said "Sent" and nobody received a link | Links were emailed only through a customer record | **Fixed (reproduced).** Each signer is emailed at their own address |
 | P3-022 | Agreement uploads, security | A member could register another company's stored file by its id (a signed contract), read it, and leave it to be deleted with unfiled uploads | Only agreement files were checked | **Fixed (reproduced).** Only a file uploaded in the last two hours that no record keeps (shared check in `convex/lib/uploads.ts`, three additive indexes) |
+| P3-023 | Finance, card payments | A card payment that completed as the Owner voided the invoice stayed on the void invoice, unseen: no finding, and the client's Billing tab left it out | Voiding allowed a started checkout; findings and the tab skipped void invoices | **Fixed (reproduced).** A finding names money received on a void invoice so it can be refunded; the tab counts it. `reviewFinance.test.ts` |
+| P3-024 | Finance, statements | A voided invoice that carried a credit showed the customer as owed money (−$40; −$240 after a full refund with a credit) | The void reversed the whole total while the credits still counted (`convex/finance.ts`) | **Fixed (reproduced).** A void writes off what was still charged |
+| P3-025 | Finance, messages | A deposit invoice's message said "The rest ($160.00)" when $120 was owed after a $40 credit | Total less the deposit, ignoring credits and payments (`lib/finance/templates.ts`) | **Fixed (reproduced)** |
+| P3-026 | Client Billing tab | A visit voided and re-invoiced, or billed on a monthly plan invoice, showed as "not invoiced" | The oldest invoice for the visit was read (`convex/clientBilling.ts`) | **Fixed (reproduced).** The same rule as Finance |
+| P3-027 | Finance, monthly invoices | A visit taken off a monthly draft could never be invoiced: Finance treated it as billed | `saveDraft` never updated the visits the invoice covers | **Fixed (reproduced).** Monthly invoices record which line bills which visit (additive field `invoices.coveredLines`); a removed line frees its visit |
+| P3-028 | Expenses, statement import | Two identical charges on a statement both tied to the one receipt already added; the second purchase was lost | Each row matched on its own (`convex/expenses.ts`) | **Fixed (reproduced).** One expense per statement row |
+| P3-029 | Expenses, receipt reading | A receipt read with a date in the future (2072) was filed by a rule without review | No date check on read dates | **Fixed (reproduced).** A future date is unclear and waits for a person |
+| P3-030 | Expenses | A save could strip a recorded expense of its amount or date, dropping it from every total unseen | No check on recorded expenses | **Fixed (reproduced).** Refused; void it instead |
+| P3-031 | Online booking | A booking page published before a move to the Recruiter plan kept booking visits | Only "no plan at all" was refused | **Fixed (reproduced).** Booking pages need the full plan, as publishing does. `reviewIntake.test.ts` |
+| P3-032 | Online booking, requests | A request from a session already open still went through after the page was unpublished or the company suspended (customer, property, staff task) | `sendRequest` skipped the eligibility check confirming uses | **Fixed (reproduced)** |
+| P3-033 | Online booking, holds | A bigger home chosen after a time was held kept the hold at the old length: a second customer was booked into the same cleaner's time | `setHome` changed the length without touching the hold | **Fixed (reproduced).** The time is held again at the new length when it fits, otherwise let go |
 | — | Invoice maths, manual payments, refunds, voids, pay links, late provider events, cancellation, booking-page locks after payment, proposals, agreements' signed versions, plan DST times, skip/pause/end | Read and exercised by the audit | — | Verified correct |
 
 ### Phase 4 — integrations and communications
@@ -199,6 +210,14 @@ Propose; automatic decline only for a published fixed requirement and only if th
 | P4-033 | Properties, access | Office replaced a property's access instructions (lockbox and alarm codes) through a Sales inquiry (`salesInquiries.setProperty` had no role check) | **Fixed (reproduced).** Owner or Manager, as on the property page |
 | P4-034 | Creative Studio, security | Another company's stored file could be taken into a company's library by its id (only the library itself was checked) | **Fixed (reproduced).** The shared fresh-upload check (P3-022) |
 | P4-035 | Members | After a company's deletion started, an invited person could still join it (joining never checked the deletion) | **Fixed (reproduced).** Refused |
+| P4-036 | Conversion tracking, privacy | With Global Privacy Control turned on after accepting advertising, sign-up still sent the person's hashed email to Meta (the browser forwarded the old "yes") | **Fixed (reproduced).** The consent sent says advertising is off. `reviewIntake.test.ts` |
+| P4-037 | Migration, opt-outs | A documented opt-out in the file was dropped when the row matched a client already on file, or the same export was imported again (only new clients got it) | **Fixed (reproduced).** Kept on every client row. `reviewClients.test.ts` |
+| P4-038 | Migration, schedules | "Bi-monthly" or "Bi Monthly" was imported as once a month (the monthly match ran first) | **Fixed (reproduced).** Refused as ambiguous, as "Bimonthly" was |
+| P4-039 | Migration, undo | Undo deleted an imported visit a person had since re-priced or given instructions | **Fixed (reproduced).** Kept once a person changed or moved it |
+| P4-040 | Migration, undo | Undo deleted an imported client after the office recorded their consent (and with a Sales recurring plan) | **Fixed (reproduced).** Kept |
+| P4-041 | Clients, archive | A client with a paused Sales recurring plan could be archived; resuming it booked visits for an archived client | **Fixed (reproduced).** Sales plans count, as in the directory |
+| P4-042 | Properties | The plain property update archived a property with a visit to come, for any role | **Fixed (reproduced).** Archiving goes through the property's page and its checks |
+| P4-043 | Messaging, phone numbers | "(512) 555-0100 ext. 4" was texted as +51255501004, a number abroad | **Fixed (reproduced).** An extension is never part of the number |
 
 Verified by reading, unchanged: OAuth state bound to company and member with single use and expiry (Google, Gmail,
 Square, QuickBooks); sealed tokens; Telnyx Ed25519, Resend/Autumn Svix and Stripe signatures with time windows;
@@ -242,7 +261,7 @@ delivery, QuickBooks, Square, provider approval of registrations, or anything ab
 
 ## Next
 
-1. Done: P2-008 to P2-045, P3-002 to P3-022, P4-006, P4-008 to P4-035, P5-001 to P5-009 and the three plan decisions.
+1. Done: P2-008 to P2-045, P3-002 to P3-033, P4-006, P4-008 to P4-043, P5-001 to P5-009 and the three plan decisions.
 2. Autumn sandbox: Recruiter purchase → upgrade → abandon → cancel; compare amounts with the dialog. QuickBooks
    sandbox connect with the confirm step.
 3. Test backend + Clerk dev: signed-in desktop/mobile review; `tests/e2e/auth.mjs`, `applicant-pages.mjs`,

@@ -11,7 +11,6 @@ import type { QueryCtx } from "./_generated/server";
 import { touchLabel } from "./lib/attribution/model";
 import { staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, userError } from "./lib/errors";
-import { decideCalendar, parseLaunchAt, CALENDAR_PROVIDERS } from "./lib/prospects/calendar";
 import { canEnable, messagesLive, SENDER_WORDS, SENDERS, WORKFLOW_DEFAULTS, WORKFLOW_KEYS, type WorkflowKey } from "./lib/prospects/followUp";
 import { ghlConfig } from "./lib/prospects/ghl";
 import { iclosedConfig } from "./lib/prospects/iclosed";
@@ -111,7 +110,7 @@ export const issues = staffQuery({
       suggested.push({ prospect: card(p, null), companyId: p.suggestedCompanyId!, companyName: company?.name ?? "Unknown company" });
     }
     return {
-      configured: { iclosedKey: iclosedConfig() !== null, iclosedWebhookToken: Boolean(process.env.ICLOSED_WEBHOOK_TOKEN?.trim()), ghl: ghlConfig() !== null, launchAt: parseLaunchAt(process.env.ACQUISITION_ICLOSED_LAUNCH_AT) !== null },
+      configured: { iclosedKey: iclosedConfig() !== null, iclosedWebhookSecret: Boolean(process.env.ICLOSED_WEBHOOK_SECRET?.trim()), ghl: ghlConfig() !== null },
       health: settings?.health ?? { iclosed: {}, ghl: {} },
       ghlMissing: settings?.ghlMissing ?? null,
       ghlCheckedAt: settings?.ghlCheckedAt ?? null,
@@ -278,7 +277,7 @@ export const detail = staffQuery({
       account: p.accountCompanyId ? { id: p.accountCompanyId, name: (await ctx.db.get(p.accountCompanyId))?.name ?? "Deleted company", method: p.associationMethod ?? null } : null,
       suggestedAccount: p.suggestedCompanyId && !p.accountCompanyId ? { id: p.suggestedCompanyId, name: (await ctx.db.get(p.suggestedCompanyId))?.name ?? "Unknown company" } : null,
       attribution: { first: touchLabel(p.first), last: touchLabel(p.last), landing: p.landingPage ?? p.first?.landing ?? null, campaign: p.last?.campaign ?? p.first?.campaign ?? null, adSet: p.last?.term ?? p.first?.term ?? null, ad: p.last?.content ?? p.first?.content ?? null },
-      consent: { email: p.consent.email, sms: p.consent.sms, unsubscribedAt: p.unsubscribedAt ?? null, ads: p.adsAllowed ?? null },
+      consent: { email: p.consent.email, sms: p.consent.sms, unsubscribedAt: p.unsubscribedAt ?? null },
       ids: { iclosed: p.iclosedContactId ?? null, ghlContact: p.ghlContactId ?? null, ghlOpportunity: p.ghlOpportunityId ?? null },
       sync: { state: p.syncState ?? null, error: p.syncError ?? null, lastSyncedAt: p.lastSyncedAt ?? null, job: job ? { state: job.state, attempts: job.attempts, error: job.lastError ?? null } : null },
       activities: activities.map((a) => ({ id: a._id, at: a.at, kind: a.kind, words: a.words, actor: a.actor.kind === "provider" ? a.actor.provider : a.actor.kind })),
@@ -498,9 +497,6 @@ export const retrySync = staffMutation({
 export const settings = staffQuery({
   args: {},
   handler: async (ctx) => {
-    const row = await settingsOf(ctx);
-    const launchAt = parseLaunchAt(process.env.ACQUISITION_ICLOSED_LAUNCH_AT);
-    const decision = decideCalendar({ launchAt, override: row?.override ? { ...row.override, setBy: String(row.override.setBy) } : null, now: Date.now() });
     const workflows = [];
     for (const def of WORKFLOW_DEFAULTS) {
       const saved = await ctx.db
@@ -525,30 +521,11 @@ export const settings = staffQuery({
     const site = process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "") ?? null;
     return {
       canEdit: ctx.staff.role === "admin",
-      calendar: {
-        provider: decision.provider,
-        basis: decision.basis,
-        launchAt,
-        switchAt: decision.switchAt,
-        override: row?.override ? { provider: row.override.provider, reason: row.override.reason, at: row.override.setAt, by: await staffName(ctx, row.override.setBy) } : null,
-      },
-      webhook: site ? `${site}/webhooks/iclosed?token=…` : null,
+      webhook: site ? `${site}/webhooks/iclosed?key=…` : null,
       messagesLive: messagesLive(),
       workflows,
       senders: SENDERS.map((key) => ({ key, words: SENDER_WORDS[key] })),
     };
-  },
-});
-
-export const setOverride = staffMutation({
-  args: { provider: v.union(literals(CALENDAR_PROVIDERS), v.null()), reason: v.string() },
-  adminOnly: true,
-  handler: async (ctx, args) => {
-    const row = await ensureSettings(ctx);
-    const reason = args.reason.trim().slice(0, 300);
-    if (args.provider && !reason) throw userError("Say why the schedule is being overridden.");
-    await ctx.db.patch(row._id, { override: args.provider ? { provider: args.provider, setAt: Date.now(), setBy: ctx.staff._id, reason } : undefined, updatedAt: Date.now() });
-    return null;
   },
 });
 

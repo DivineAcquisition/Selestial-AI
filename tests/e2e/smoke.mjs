@@ -34,7 +34,7 @@ const visible = (html) =>
     .replace(/\s+/g, " ");
 
 // Public pages answer.
-for (const path of ["/", "/agents", "/agents/sales", "/agents/dispatch", "/agents/recruiter", "/agents/retention", "/integrations", "/messaging", "/privacy", "/terms", "/eula", "/security", "/security/subprocessors", "/cookies", "/call"]) {
+for (const path of ["/", "/agents", "/agents/sales", "/agents/dispatch", "/agents/recruiter", "/agents/retention", "/integrations", "/messaging", "/privacy", "/terms", "/eula", "/security", "/security/subprocessors", "/cookies", "/book-a-call"]) {
   const page = await get(path);
   check(`GET ${path} answers`, page.status === 200, `status ${page.status}`);
 }
@@ -53,10 +53,6 @@ check("Team Coordinator is not sold", !/Team Coordinator/.test(home));
 // The operations assessment became Book a call: old links and ads land there, campaign tags intact.
 const assessment = await get("/assessment?utm_source=ad");
 check("the old assessment address leads to Book a call", assessment.status === 308 && /\/book-a-call\?utm_source=ad$/.test(assessment.location), `status ${assessment.status} to ${assessment.location}`);
-
-// Book a call lives on the acquisition landing page now: the old address lands on its calendar, campaign tags intact.
-const bookCall = await get("/book-a-call?utm_source=ad");
-check("Book a call leads to the calendar on /call", bookCall.status === 308 && /\/call\?utm_source=ad#book$/.test(bookCall.location), `status ${bookCall.status} to ${bookCall.location}`);
 
 // A retired route still answers (older links keep working).
 const retired = await get("/agents/team-coordinator");

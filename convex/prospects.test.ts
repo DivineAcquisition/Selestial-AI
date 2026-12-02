@@ -13,6 +13,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { STAGES } from "./lib/prospects/pipeline";
 import { GHL_CUSTOM_FIELDS } from "./lib/prospects/ghl";
+import { scoreFit } from "./lib/demo/fit";
 
 const NOW = Date.UTC(2026, 11, 3, 15);
 const HOUR = 3_600_000;
@@ -27,7 +28,7 @@ let iclosedReads = 0;
 
 const answers = [
   { statement: "What takes the most time away from running and growing your cleaning business?", answer: "Scheduling cleaners and finding coverage" },
-  { statement: "How many cleaners are currently working with you?", answer: "6–15" },
+  { statement: "How many cleaners are currently working with you?", answer: "6–15 cleaners" },
   { statement: "How are you managing your cleaning business today?", answer: "Jobber" },
 ];
 
@@ -83,12 +84,13 @@ const fakeFetch = (async (input: unknown, init?: RequestInit) => {
 }) as typeof fetch;
 
 async function hook(t: T, body: Record<string, unknown>, token = TOKEN) {
-  const response = await t.fetch(`/webhooks/iclosed?token=${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const response = await t.fetch(`/webhooks/iclosed?key=${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   await settle(t);
   return response.status;
 }
 
-const booked = (extra: Record<string, unknown> = {}) => ({ hookType: "Call booked", invitee: { email: "lena@example.com", uuid: "inv-1" }, event: { uuid: "e1", utc_start_time: new Date(NOW + 48 * HOUR).toISOString() }, ...extra });
+let previews = 0;
+const booked = (extra: Record<string, unknown> = {}) => ({ hookType: "Call booked", previewId: `prev-${String(++previews).padStart(4, "0")}`, invitee: { email: "lena@example.com" }, startTime: new Date(NOW + 48 * HOUR).toISOString(), ...extra });
 
 async function theProspect(t: T) {
   return t.run(async (ctx) => {
@@ -115,7 +117,7 @@ describe("acquisition pipeline", () => {
     ghlRequests = [];
     iclosedReads = 0;
     process.env.ICLOSED_API_KEY = "iclosed_testkey123456";
-    process.env.ICLOSED_WEBHOOK_TOKEN = TOKEN;
+    process.env.ICLOSED_WEBHOOK_SECRET = TOKEN;
     process.env.GHL_PRIVATE_INTEGRATION_TOKEN = "pit-test-token-0123456789abcdef";
     process.env.GHL_LOCATION_ID = "loc123456789";
     vi.stubGlobal("fetch", fakeFetch);
@@ -123,7 +125,7 @@ describe("acquisition pipeline", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
-    for (const key of ["ICLOSED_API_KEY", "ICLOSED_WEBHOOK_TOKEN", "GHL_PRIVATE_INTEGRATION_TOKEN", "GHL_LOCATION_ID"]) delete process.env[key];
+    for (const key of ["ICLOSED_API_KEY", "ICLOSED_WEBHOOK_SECRET", "GHL_PRIVATE_INTEGRATION_TOKEN", "GHL_LOCATION_ID"]) delete process.env[key];
   });
 
   it("refuses a delivery without our token and never trusts the body", async () => {
@@ -131,7 +133,7 @@ describe("acquisition pipeline", () => {
     expect(await hook(t, booked(), "wrong-token-wrong-token-wrong-token-0000")).toBe(401);
     // A body naming someone iClosed has no call for creates nothing.
     calls = [];
-    expect(await hook(t, booked({ invitee: { email: "lena@example.com", uuid: "x" } }))).toBe(200);
+    expect(await hook(t, booked())).toBe(200);
     expect((await theProspect(t)).p).toBeNull();
   });
 
@@ -140,11 +142,11 @@ describe("acquisition pipeline", () => {
     expect(await hook(t, booked())).toBe(200);
     const { p, appts } = await theProspect(t);
     expect(p).toMatchObject({ stage: "call_booked", opportunityStatus: "open", schedulingStatus: "booked", iclosedContactId: "c-lena", ghlContactId: "ghlc1", ghlOpportunityId: "opp1", syncState: "completed" });
-    expect(p.qualification).toMatchObject({ status: "complete", score: 95, category: "strong_fit" });
+    expect(p.qualification).toMatchObject({ status: "complete", score: 95, category: "strong" });
     expect(p.recommendedAgents?.[0]).toBe("dispatch");
     expect(p.first).toMatchObject({ source: "facebook", campaign: "launch" });
     expect(appts).toHaveLength(1);
-    expect(appts[0]).toMatchObject({ provider: "iclosed", providerAppointmentId: "101", status: "scheduled", verifiedBy: "iclosed_api", inviteeUuid: "inv-1" });
+    expect(appts[0]).toMatchObject({ provider: "iclosed", providerAppointmentId: "101", status: "scheduled", verifiedBy: "iclosed_api" });
     const posts = ghlRequests.filter((r) => r.path === "/opportunities/" && r.method === "POST");
     expect(posts).toHaveLength(1);
     expect(posts[0].body).toMatchObject({ pipelineId: "pipe1", pipelineStageId: "st_call_booked", status: "open" });
@@ -156,9 +158,10 @@ describe("acquisition pipeline", () => {
 
   it("treats a repeated delivery as one and never creates a second opportunity", async () => {
     const t = start();
-    await hook(t, booked());
+    const same = booked();
+    await hook(t, same);
     const reads = iclosedReads;
-    await hook(t, booked());
+    await hook(t, same);
     expect(iclosedReads).toBe(reads);
     await t.action(internal.iclosedSync.reconcile, {});
     await settle(t);
@@ -171,19 +174,19 @@ describe("acquisition pipeline", () => {
     await hook(t, booked());
     // Rescheduled in place: the same call moves.
     calls = [call("101", { dateTimeUTC: new Date(NOW + 72 * HOUR).toISOString(), updatedAt: new Date(NOW).toISOString(), rescheduleReason: "conflict" })];
-    await hook(t, { hookType: "Call rescheduled", invitee: { email: "lena@example.com" }, event: { utc_start_time: new Date(NOW + 72 * HOUR).toISOString() } });
+    await hook(t, { hookType: "Call rescheduled", previewId: "prev-r001", invitee: { email: "lena@example.com" }, startTime: new Date(NOW + 72 * HOUR).toISOString() });
     expect((await theProspect(t)).p).toMatchObject({ stage: "call_rescheduled", schedulingStatus: "rescheduled" });
     // Cancelled with no replacement.
     vi.setSystemTime(NOW + HOUR);
     calls = [call("101", { dateTimeUTC: new Date(NOW + 72 * HOUR).toISOString(), updatedAt: new Date(NOW + HOUR).toISOString(), cancelledBy: "invitee", cancelReason: "busy" })];
-    await hook(t, { hookType: "Call cancelled", invitee: { email: "lena@example.com" }, event: { canceled: true, utc_start_time: "a" } });
+    await hook(t, { hookType: "Call cancelled", previewId: "prev-c001", invitee: { email: "lena@example.com" }, canceled: true });
     const cancelled = (await theProspect(t)).p;
     expect(cancelled).toMatchObject({ stage: "call_cancelled", schedulingStatus: "cancelled" });
     expect(cancelled.currentAppointmentId).toBeUndefined();
     // Booked again: a new call.
     vi.setSystemTime(NOW + 2 * HOUR);
     calls = [...calls, call("102", { createdAt: new Date(NOW + 2 * HOUR).toISOString(), updatedAt: new Date(NOW + 2 * HOUR).toISOString(), dateTimeUTC: new Date(NOW + 96 * HOUR).toISOString() })];
-    await hook(t, booked({ event: { utc_start_time: new Date(NOW + 96 * HOUR).toISOString() } }));
+    await hook(t, booked({ startTime: new Date(NOW + 96 * HOUR).toISOString() }));
     const { p, appts } = await theProspect(t);
     expect(p).toMatchObject({ stage: "call_booked", schedulingStatus: "booked" });
     expect(appts.map((a) => a.status).sort()).toEqual(["cancelled", "scheduled"]);
@@ -238,7 +241,7 @@ describe("acquisition pipeline", () => {
     expect((await theProspect(t)).p).toMatchObject({ stage: "customer_paid", opportunityStatus: "won", subscriptionStatus: "active" });
     vi.setSystemTime(NOW + HOUR);
     calls = [call("101", { updatedAt: new Date(NOW + HOUR).toISOString(), cancelledBy: "invitee" })];
-    await hook(t, { hookType: "Call cancelled", invitee: { email: "lena@example.com" }, event: { canceled: true } });
+    await hook(t, { hookType: "Call cancelled", previewId: "prev-c002", invitee: { email: "lena@example.com" }, canceled: true });
     const after = await theProspect(t);
     expect(after.p).toMatchObject({ stage: "customer_paid", opportunityStatus: "won", schedulingStatus: "cancelled" });
     const intake = await t.run(async (ctx) => ctx.db.query("companyIntakes").first());
@@ -280,13 +283,16 @@ describe("acquisition pipeline", () => {
     await hook(t, booked());
     await t.run(async (ctx) => {
       const { ghlAppointment } = await import("./prospects");
-      await ghlAppointment(ctx, { key: "k1", uid: "ghl_ghlc1", status: "accepted", appointmentId: "ga1", title: null, startTime: NOW + 200 * HOUR, endTime: null, timeZone: "America/Chicago", location: null, meetingUrl: null, attendeeName: "Lena Ortiz", attendeeEmail: "lena@example.com", focus: null });
+      await ghlAppointment(ctx, { key: "k1", uid: "ghl_ghlc1", status: "accepted", appointmentId: "ga1", title: null, startTime: NOW + 200 * HOUR, endTime: null, timeZone: "America/Chicago", location: null, meetingUrl: null, attendeeName: "Lena Ortiz", attendeeEmail: "lena@example.com", focus: null, fit: scoreFit({ time_drain: "recruiting", team_size: "31_plus" }) });
     });
     await settle(t);
     const { p, appts } = await theProspect(t);
     expect(appts.map((a) => a.provider).sort()).toEqual(["ghl", "iclosed"]);
     // The iClosed appointment is still kept; the later GHL one is now current.
     expect(p.currentAppointmentId).toBe(appts.find((a) => a.provider === "ghl")!._id);
+    // Answers from the GHL calendar merge over the earlier ones and never erase the one it didn't send.
+    expect(p.qualification?.answers).toMatchObject({ time_drain: { value: "recruiting" }, team_size: { value: "31_plus" }, current_system: { value: "jobber" } });
+    expect(p.qualification?.flags).toEqual({ hiringFocused: true, largeTeam: true });
     const count = await t.run(async (ctx) => (await ctx.db.query("prospects").collect()).length);
     expect(count).toBe(1);
   });

@@ -45,7 +45,7 @@ export function IntakeReview() {
         </div>
         {data.priorities.length ? <p className="text-sm text-strong">Suggested first: {data.priorities.map((p) => p.name).join(", ")}. Each agent asks for your approval settings when you set it up.</p> : null}
         <FormError message={error} />
-        <Button size="sm" className="w-fit" disabled={busy} onClick={() => void run(() => confirm({ companyId, constraint: values.constraint, cleaners: values.cleaners, platform: values.platform }))}>
+        <Button size="sm" className="w-fit" disabled={busy} onClick={() => void run(() => confirm({ companyId, constraint: values.time_drain, cleaners: values.team_size, platform: values.current_system }))}>
           Looks right
         </Button>
       </div>

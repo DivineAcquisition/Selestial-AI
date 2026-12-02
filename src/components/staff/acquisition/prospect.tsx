@@ -286,7 +286,6 @@ function Account({ data }: { data: DetailData }) {
         <Detail label="Subscription (billing)">{data.commercial.subscription ?? "None"}</Detail>
         <Detail label="Email consent">{data.consent.email}</Detail>
         <Detail label="Text consent">{data.consent.sms}</Detail>
-        <Detail label="Advertising choice">{data.consent.ads === null ? "Unknown" : data.consent.ads ? "Allowed" : "Not allowed"}</Detail>
         <Detail label="Opted out">{data.consent.unsubscribedAt ? formatWhen(data.consent.unsubscribedAt) : "No"}</Detail>
       </dl>
       {data.suggestedAccount ? (

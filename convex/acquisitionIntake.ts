@@ -29,7 +29,7 @@ export const intake = ownerQuery({
     });
     return {
       state: row.state,
-      fields: [field("constraint", row.constraint), field("cleaners", row.cleaners), field("platform", row.platform)],
+      fields: [field("time_drain", row.constraint), field("team_size", row.cleaners), field("current_system", row.platform)],
       priorities: row.priorities.filter((agent) => AGENT_WORDS[agent]).map((agent) => ({ id: agent, name: AGENT_WORDS[agent] })),
     };
   },
@@ -49,9 +49,9 @@ export const confirmIntake = ownerMutation({
       return value;
     };
     await ctx.db.patch(row._id, {
-      ...(args.constraint !== undefined ? { constraint: check("constraint", args.constraint) } : {}),
-      ...(args.cleaners !== undefined ? { cleaners: check("cleaners", args.cleaners) } : {}),
-      ...(args.platform !== undefined ? { platform: check("platform", args.platform) } : {}),
+      ...(args.constraint !== undefined ? { constraint: check("time_drain", args.constraint) } : {}),
+      ...(args.cleaners !== undefined ? { cleaners: check("team_size", args.cleaners) } : {}),
+      ...(args.platform !== undefined ? { platform: check("current_system", args.platform) } : {}),
       state: "confirmed",
       confirmedAt: Date.now(),
       updatedAt: Date.now(),

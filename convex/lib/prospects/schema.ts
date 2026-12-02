@@ -8,16 +8,15 @@ import { v } from "convex/values";
 
 import { touchValidator } from "../acquisition/schema";
 import { literals } from "../statuses";
-import { CALENDAR_PROVIDERS } from "./calendar";
 import { SENDERS, WORKFLOW_KEYS } from "./followUp";
 import { LOST_REASONS, OPPORTUNITY_STATUSES, STAGE_KEYS } from "./pipeline";
 
 const answerValidator = v.object({ raw: v.string(), value: v.union(v.string(), v.null()) });
 export const qualificationValidator = v.object({
-  answers: v.object({ constraint: v.optional(answerValidator), cleaners: v.optional(answerValidator), platform: v.optional(answerValidator) }),
+  answers: v.object({ time_drain: v.optional(answerValidator), team_size: v.optional(answerValidator), current_system: v.optional(answerValidator) }),
   status: v.union(v.literal("complete"), v.literal("incomplete")),
   score: v.union(v.number(), v.null()),
-  category: v.union(v.literal("strong_fit"), v.literal("potential_full_platform"), v.literal("focused_start"), v.null()),
+  category: v.union(v.literal("strong"), v.literal("potential"), v.literal("focused"), v.null()),
   missing: v.array(v.string()),
   flags: v.object({ hiringFocused: v.boolean(), largeTeam: v.boolean() }),
   version: v.string(),
@@ -28,7 +27,7 @@ const consentState = v.union(v.literal("unknown"), v.literal("granted"), v.liter
 export const SCHEDULING_STATUSES = ["none", "booked", "rescheduled", "cancelled", "no_show", "completed"] as const;
 export const APPOINTMENT_STATUSES = ["scheduled", "cancelled", "completed", "no_show"] as const;
 export const JOB_STATES = ["queued", "working", "completed", "needs_attention", "failed"] as const;
-export const providerValidator = literals(CALENDAR_PROVIDERS);
+export const providerValidator = v.union(v.literal("iclosed"), v.literal("ghl"));
 
 export const prospectTables = {
   prospects: defineTable({
@@ -72,11 +71,6 @@ export const prospectTables = {
     first: v.optional(touchValidator),
     last: v.optional(touchValidator),
     landingPage: v.optional(v.string()),
-    /** The visitor's advertising choice from our own site, and Meta's browser ids kept only under it. */
-    adsAllowed: v.optional(v.boolean()),
-    consentAt: v.optional(v.number()),
-    fbp: v.optional(v.string()),
-    fbc: v.optional(v.string()),
     consent: v.object({ email: consentState, sms: consentState }),
     unsubscribedAt: v.optional(v.number()),
     capturedAt: v.number(),
@@ -182,7 +176,6 @@ export const prospectTables = {
   /** Singleton settings and provider state (key "main"). */
   acquisitionSettings: defineTable({
     key: v.literal("main"),
-    override: v.optional(v.object({ provider: providerValidator, setAt: v.number(), setBy: v.id("staff"), reason: v.string() })),
     ghlPipelineId: v.optional(v.string()),
     ghlStageIds: v.optional(v.record(v.string(), v.string())),
     ghlFieldIds: v.optional(v.record(v.string(), v.string())),
@@ -241,18 +234,6 @@ export const prospectTables = {
     .index("by_prospect", ["prospectId", "createdAt"])
     .index("by_state_due", ["state", "dueAt"]),
 
-  /** What a booked visitor's browser said on our pre-call page, waiting for the booking to be verified. */
-  prospectVisits: defineTable({
-    inviteeUuid: v.string(),
-    adsAllowed: v.boolean(),
-    consentAt: v.optional(v.number()),
-    fbp: v.optional(v.string()),
-    fbc: v.optional(v.string()),
-    first: v.optional(touchValidator),
-    last: v.optional(touchValidator),
-    createdAt: v.number(),
-    usedAt: v.optional(v.number()),
-  }).index("by_invitee", ["inviteeUuid"]),
 
   /** What a new customer confirmed or corrected about the business facts they gave before the call. */
   companyIntakes: defineTable({

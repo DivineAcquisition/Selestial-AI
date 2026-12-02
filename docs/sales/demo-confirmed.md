@@ -4,6 +4,9 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 `src/app/demo/confirmed/*`, `src/components/demo/*`, `src/components/app/recruiter-start.tsx`,
 `src/components/media/welcome-video.tsx`, `src/lib/demo/*`. Screenshots: `docs/screenshots/demo/`.
 
+Since December 2, 2026 the page also serves iClosed bookings from `/ai-team` (its call-details widget, and
+`/webhooks/iclosed`): see docs/marketing/ai-team-campaign.md.
+
 ## The flow
 
 0. **Open page.** `/demo/confirmed` opens for anyone (decided December 1, 2026). With no booking, a link that

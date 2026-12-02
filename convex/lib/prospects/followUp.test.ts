@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AGENT_WORKFLOWS, cleanInference } from "./brief";
 import { canEnable, sendVerdict, WORKFLOW_DEFAULTS, WORKFLOW_KEYS, type SendCheck } from "./followUp";
 import { customFieldPayload, matchFields, matchPipeline, GHL_CUSTOM_FIELDS } from "./ghl";
-import { isIclosedRedirect, parseApiCall, parseIclosedHint } from "./iclosed";
+import { parseApiCall } from "./iclosed";
 import { STAGES } from "./pipeline";
 
 // 15:00 UTC = 9:00 in Chicago (outside quiet hours).
@@ -88,19 +88,10 @@ describe("GHL mapping", () => {
 });
 
 describe("iClosed parsing", () => {
-  it("reads a webhook only as a hint, and a call from the API defensively", () => {
-    expect(parseIclosedHint("not json")).toBeNull();
-    expect(parseIclosedHint(JSON.stringify({ hookType: "Call booked" }))).toBeNull();
-    const hint = parseIclosedHint(JSON.stringify({ hookType: "Call booked", invitee: { email: "A@Example.com", uuid: "inv-12345" }, event: { utc_start_time: "2026-12-05T15:00:00Z" } }))!;
-    expect(hint).toMatchObject({ email: "a@example.com", inviteeUuid: "inv-12345", kind: "call booked" });
+  it("reads a call from the API defensively", () => {
     const call = parseApiCall({ id: 7, inviteeEmail: "a@example.com", dateTimeUTC: "2026-12-05T15:00:00Z", cancelReason: "busy", task: [{ outcome: "no_sale", noSaleReason: "no_show" }] })!;
     expect(call).toMatchObject({ callId: "7", cancelled: true, outcome: "NO_SALE", noSaleReason: "NO_SHOW", startAt: Date.UTC(2026, 11, 5, 15) });
     expect(parseApiCall({})).toBeNull();
   });
 
-  it("recognises iClosed's confirmation redirect by its own parameters only", () => {
-    expect(isIclosedRedirect({ invitee_uuid: "x" })).toBe(true);
-    expect(isIclosedRedirect({ Event_Type_UUID: "x" })).toBe(true);
-    expect(isIclosedRedirect({ ghl_contact: "x" })).toBe(false);
-  });
 });

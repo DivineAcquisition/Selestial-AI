@@ -123,9 +123,8 @@ function Issues() {
   if (!data) return <ListSkeleton />;
   const config = [
     { ok: data.configured.iclosedKey, words: "ICLOSED_API_KEY (server-side, Convex)" },
-    { ok: data.configured.iclosedWebhookToken, words: "ICLOSED_WEBHOOK_TOKEN (the token in iClosed's webhook address)" },
+    { ok: data.configured.iclosedWebhookSecret, words: "ICLOSED_WEBHOOK_SECRET (the key in iClosed's webhook address)" },
     { ok: data.configured.ghl, words: "GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID" },
-    { ok: data.configured.launchAt, words: "ACQUISITION_ICLOSED_LAUNCH_AT (the production launch time)" },
   ];
   const health = (name: string, h: { lastOkAt?: number; lastErrorAt?: number; lastError?: string; lastWebhookAt?: number }) => {
     const failing = h.lastErrorAt !== undefined && (h.lastOkAt === undefined || h.lastErrorAt > h.lastOkAt);

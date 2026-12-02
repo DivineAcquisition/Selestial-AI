@@ -15,6 +15,9 @@ import { REGISTRY } from "./lib/ai/registry";
 import { recordUsage } from "./lib/ai/usage";
 import { recordEvent } from "./lib/events";
 import { isDateKey, runAutomation, vendorKey } from "./lib/finance/expenses";
+import { localDateKey } from "./lib/finance/settings";
+
+const DAY = 24 * 60 * 60 * 1000;
 import { MAX_IMAGE_BYTES, readReceiptFile, sniffReceipt } from "./lib/finance/receiptReader";
 import { settingsOf, settingsRow } from "./lib/finance/settings";
 
@@ -110,8 +113,11 @@ export const done = internalMutation({
         patch.vendorKey = vendorKey(f.vendor.value);
       }
       if (!f.vendor.clear || !f.vendor.value) unclear.push("vendor");
-      if (!expense.spentOn && isDateKey(f.date.value)) patch.spentOn = f.date.value;
-      if (!f.date.clear || !isDateKey(f.date.value)) unclear.push("date");
+      // A date in the future is a misreading (a person can't enter one): it waits for a person, never filed by a rule
+      // (platform review P3-029).
+      const future = isDateKey(f.date.value) && f.date.value > localDateKey(now + DAY, company.timezone);
+      if (!expense.spentOn && isDateKey(f.date.value) && !future) patch.spentOn = f.date.value;
+      if (!f.date.clear || !isDateKey(f.date.value) || future) unclear.push("date");
       if (expense.amountCents === undefined && f.totalCents.value !== null && f.totalCents.value > 0) patch.amountCents = f.totalCents.value;
       if (!f.totalCents.clear || f.totalCents.value === null || f.totalCents.value <= 0) unclear.push("amount");
       if (expense.taxCents === undefined && f.taxCents.value !== null && f.taxCents.value >= 0 && (f.totalCents.value === null || f.taxCents.value <= f.totalCents.value)) patch.taxCents = f.taxCents.value;
