@@ -100,7 +100,7 @@ function VideoPreview() {
   );
 }
 
-function CalendarPanel({ decision, serverNow }: { decision: CalendarDecision; serverNow: number }) {
+export function CalendarPanel({ decision, serverNow }: { decision: CalendarDecision; serverNow: number }) {
   const provider = useProvider(decision, serverNow);
   const announced = useRef<string | null>(null);
   const onState = (state: WidgetState | "loading" | "ready" | "failed") => {

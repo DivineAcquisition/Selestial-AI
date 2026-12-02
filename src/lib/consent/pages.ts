@@ -4,7 +4,7 @@
  * task pages, the privacy and security request forms, or any address carrying a token. /demo/confirmed keeps
  * its confirmation key in the fragment, which tools are never told (pageForTools passes the path only).
  */
-const ALLOWED_EXACT = new Set(["/", "/ai-team", "/security", "/security/subprocessors", "/privacy", "/terms", "/eula", "/cookies", "/messaging", "/sms-opt-in", "/book-a-call", "/founding", "/demo/confirmed", "/recruiter", "/integrations", "/agents"]);
+const ALLOWED_EXACT = new Set(["/", "/ai-team", "/ai-team/book", "/security", "/security/subprocessors", "/privacy", "/terms", "/eula", "/cookies", "/messaging", "/sms-opt-in", "/book-a-call", "/founding", "/demo/confirmed", "/recruiter", "/integrations", "/agents"]);
 /** Public marketing pages under a prefix: one page per agent (/agents/sales …). */
 const ALLOWED_PREFIXES = ["/agents/"];
 

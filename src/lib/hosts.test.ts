@@ -279,44 +279,44 @@ describe("the founding host", () => {
   const at = (pathname: string, search = "", method = "GET") => decide({ host: "access.example.test", pathname, search, method }, WITH);
   const missing = { kind: "not_found", message: "Not found." };
 
-  it("shows the founding page at its root, indexable, and keeps one address for it", () => {
-    expect(at("/")).toEqual({ kind: "rewrite", to: "/founding", noindex: false });
-    expect(at("/", "", "POST")).toEqual({ kind: "rewrite", to: "/founding", noindex: false });
-    expect(at("/founding", "?utm_source=x")).toEqual(goesTo("https://access.example.test/?utm_source=x"));
-    expect(at("/founding/og.png")).toEqual(serves(false));
-    expect(at("/api/founding/status")).toEqual(serves(false));
+  it("shows the platform campaign page at its root and the iClosed calendar at /book-a-call, one address each", () => {
+    expect(at("/")).toEqual({ kind: "rewrite", to: "/ai-team", noindex: false });
+    expect(at("/", "", "POST")).toEqual({ kind: "rewrite", to: "/ai-team", noindex: false });
+    expect(at("/book-a-call", "?utm_source=meta")).toEqual({ kind: "rewrite", to: "/ai-team/book", noindex: false });
+    expect(at("/ai-team", "?utm_source=x")).toEqual(goesTo("https://access.example.test/?utm_source=x"));
+    expect(at("/ai-team/book")).toEqual(goesTo("https://access.example.test/book-a-call"));
     expect(at("/robots.txt")).toEqual(serves(false));
     expect(indexable("access.example.test", WITH)).toBe(true);
   });
 
-  it("serves no other page and forwards nowhere", () => {
-    for (const path of ["/signup", "/login", "/app", "/app/founding", "/terms", "/privacy", "/book-a-call", "/agents", "/staff/operations", "/c/abc", "/b/juniper", "/n/x", "/auth/callback"]) {
-      expect(at(path)).toEqual(missing);
-      expect(at(path, "", "POST")).toEqual(missing);
-    }
+  it("serves the Recruiter-only offer and keeps Founding Access at its own path", () => {
+    expect(at("/recruiter", "?utm_source=meta")).toEqual(serves(false));
+    expect(at("/recruiter/opengraph-image")).toEqual(serves(false));
+    expect(at("/founding")).toEqual(serves(false));
+    expect(at("/founding/og.png")).toEqual(serves(false));
+    expect(at("/api/founding/status")).toEqual(serves(false));
   });
 
-  it("is never reached from the main site or the other hosts", () => {
+  it("sends everything else to the host that serves it, including the one pre-call page", () => {
+    expect(at("/demo/confirmed", "?previewId=abc12345")).toEqual(goesTo("https://www.example.test/demo/confirmed?previewId=abc12345"));
+    expect(at("/terms")).toEqual(goesTo("https://www.example.test/terms"));
+    expect(at("/signup")).toEqual(goesTo("https://app.example.test/signup"));
+    expect(at("/staff/operations")).toEqual(goesTo("https://admin.example.test/staff/operations"));
+    expect(at("/terms", "", "POST")).toEqual(missing);
+    for (const path of ["/oauth/google/callback", "/oauth/quickbooks/callback"]) expect(at(path)).toEqual(missing);
+  });
+
+  it("is reached from the main site only for its campaign pages; Founding Access only at its own address", () => {
     expect(get("www.example.test", "/", WITH)).toEqual(serves(false));
+    expect(get("www.example.test", "/book-a-call", WITH)).toEqual(serves(false));
+    expect(get("www.example.test", "/recruiter", WITH, "?utm_source=x")).toEqual(goesTo("https://access.example.test/recruiter?utm_source=x"));
+    expect(get("www.example.test", "/ai-team", WITH)).toEqual(goesTo("https://access.example.test/"));
+    expect(get("www.example.test", "/ai-team/book", WITH)).toEqual(goesTo("https://access.example.test/book-a-call"));
+    expect(roleOfPath("/recruiter")).toBe("founding");
     for (const host of ["www.example.test", "app.example.test", "admin.example.test", "link.example.test"]) {
       expect(get(host, "/founding", WITH)).toEqual(missing);
       expect(get(host, "/api/founding/status", WITH)).toEqual(missing);
     }
-  });
-
-  it("does not serve the Recruiter offer, or anything else, on the access host", () => {
-    for (const path of ["/recruiter", "/recruiter/opengraph-image", "/demo/confirmed", "/pricing", "/integrations", "/security", "/eula", "/oauth/google/callback", "/oauth/quickbooks/callback"]) {
-      expect(at(path)).toEqual(missing);
-    }
-    // The root still shows Founding Access.
-    expect(at("/")).toEqual({ kind: "rewrite", to: "/founding", noindex: false });
-  });
-
-  it("serves the Recruiter offer on the public site", () => {
-    expect(get("www.example.test", "/recruiter", WITH)).toEqual(serves(false));
-    expect(get("www.example.test", "/recruiter", WITH, "?utm_source=x")).toEqual(serves(false));
-    expect(get("app.example.test", "/recruiter", WITH)).toEqual(goesTo("https://www.example.test/recruiter"));
-    expect(roleOfPath("/recruiter")).toBe("public");
   });
 
   it("links from the founding page straight to the host that serves each page", () => {
@@ -326,6 +326,9 @@ describe("the founding host", () => {
     expect(hrefFor("/book-a-call", WITH)).toBe("https://www.example.test/book-a-call");
     expect(hrefFor("#offer", WITH)).toBe("#offer");
     expect(hrefFor("/founding/og.png", WITH)).toBe("/founding/og.png");
+    expect(hrefFor("/ai-team/book?utm_source=meta", WITH)).toBe("https://access.example.test/book-a-call?utm_source=meta");
+    expect(hrefFor("/recruiter", WITH)).toBe("https://access.example.test/recruiter");
+    expect(hrefFor("/ai-team/book", {})).toBe("/ai-team/book");
     expect(hrefFor("/terms", {})).toBe("/terms");
   });
 

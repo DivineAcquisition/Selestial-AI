@@ -208,3 +208,16 @@ export const FINAL = {
 export const FOOTER = {
   note: "Selestial is AI software for cleaning companies. Product pictures on this page are examples with made-up names and figures.",
 } as const;
+
+/** The disclaimer Meta ad landing pages carry (every page on the access host). */
+export const META_DISCLAIMER =
+  "This site is not a part of the Facebook™ website or Meta Platforms, Inc. Additionally, this site is not endorsed by Facebook™ or Meta in any way. FACEBOOK™ is a trademark of Meta Platforms, Inc.";
+
+/** The access host's booking page (/book-a-call there; src/app/ai-team/book). */
+export const BOOK_PAGE = {
+  title: "Book your call · Selestial",
+  eyebrow: "Book a call",
+  headline: "Let’s put your AI team to work.",
+  lead: "Pick a time that suits you. We’ll talk about the work you want to hand over, the standards your agents would follow, and what getting started would involve.",
+  back: "See how Selestial works",
+} as const;

@@ -7,6 +7,22 @@ Built December 2, 2026. Code: `src/app/ai-team/page.tsx`, `src/components/campai
 Screenshots: `docs/screenshots/ai-team/` (taken in a sandbox where iClosed's script couldn't load, so the
 calendar shows its failure state with "Try again").
 
+## Hosts (decided December 2, 2026)
+
+| Address | Shows | Calendar |
+|---|---|---|
+| `www.selestial.io/` and every main-site page | The main site | Buttons go to `www.selestial.io/book-a-call`: the **GHL** calendar |
+| `access.selestial.io/` | The Meta ads platform page (`/ai-team`), with Meta's disclaimer in the footer | Embedded **iClosed** |
+| `access.selestial.io/book-a-call` | The access booking page (`/ai-team/book`) | **iClosed** |
+| `access.selestial.io/recruiter` | The Recruiter-only offer; its "Book a call" goes to `access.selestial.io/book-a-call` | iClosed |
+| `access.selestial.io/founding` | Founding Access, kept at its own path (no longer the root) | — |
+| `www.selestial.io/demo/confirmed` | **The one pre-call page** for every booking, GHL or iClosed | — |
+
+`access.selestial.io` sends anything else (legal pages, sign-up, `/demo/confirmed`) to the host that serves it;
+`www.selestial.io/recruiter` and `/ai-team` redirect to the access host. **This needs `FOUNDING_ORIGIN=
+https://access.selestial.io` in Vercel production.** Without it the access host isn't recognised and serves a
+copy of the main site, which is what it did on December 2, 2026.
+
 ## Two separate experiences
 
 | | `/ai-team` (new campaign page) | `/demo/confirmed` (existing pre-call page) |

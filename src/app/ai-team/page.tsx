@@ -7,11 +7,11 @@ import { Trackers } from "@/components/consent/trackers";
 import { AI_TEAM_PATH, META } from "@/lib/campaign/ai-team";
 import { calendarConfig, calendarFor } from "@/lib/campaign/calendar";
 import { trackingTools } from "@/lib/consent/tools";
-import { hostMap } from "@/lib/hosts";
+import { hostMap, hrefFor } from "@/lib/hosts";
 
 export function generateMetadata(): Metadata {
-  const origin = hostMap(process.env).public;
-  const url = origin ? `${origin}${AI_TEAM_PATH}` : AI_TEAM_PATH;
+  // Shown at the access host's root (src/lib/hosts.ts).
+  const url = hrefFor(AI_TEAM_PATH, hostMap(process.env));
   return {
     title: { absolute: META.title },
     description: META.description,

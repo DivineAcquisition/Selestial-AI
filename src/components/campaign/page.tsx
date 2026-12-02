@@ -1,16 +1,17 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Logo } from "@/components/brand/logo";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { BURDEN, CONTROL, COORDINATED, CTA, FAQ, FINAL, FOOTER, HERO } from "@/lib/campaign/ai-team";
+import { hostMap, hrefFor } from "@/lib/hosts";
 import type { CalendarDecision } from "@/lib/campaign/calendar";
 import { cn } from "@/lib/utils";
 
 import { BookingSection } from "./booking";
 import { BookingCta } from "./cta";
 import { CampaignHeader } from "./header";
+import { MetaDisclaimer } from "./meta-disclaimer";
 import { BurdenCards, CampaignFaq, CoordinatedExample, PermissionsPanel } from "./sections";
 import { CampaignStickyCta } from "./sticky-cta";
 
@@ -92,19 +93,14 @@ const SHORT: Record<string, string> = {
   "customer-care": "Customer questions and next steps",
 };
 
-function Footer({ links }: { links: { href: string; label: string }[] }) {
+/** The access host's footer: optional final call to action, legal links on the main site, and Meta's disclaimer. */
+export function CampaignFooter({ final = true }: { final?: boolean }) {
+  const hosts = hostMap(process.env);
+  const links = LEGAL.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
   return (
-    <footer className={cn(gutter, "border-t border-border pt-16 pb-28 md:pb-12")}>
-      <section id="final" aria-labelledby="final-title" className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_60%,#7d58f5_100%)] p-7 text-white shadow-[0_40px_90px_-50px_rgba(81,38,199,0.8)] sm:p-12")}>
-        <h2 id="final-title" className="max-w-3xl font-heading text-[28px] leading-tight tracking-[-0.02em] text-balance sm:text-[38px]">
-          {FINAL.headline}
-        </h2>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{FINAL.copy}</p>
-        <div className="mt-7">
-          <BookingCta position="final" variant="inverse" />
-        </div>
-      </section>
-      <div className={cn(shell, "mt-10 flex flex-col gap-5 text-sm sm:flex-row sm:items-start sm:justify-between")}>
+    <footer className={cn(gutter, "border-t border-border pb-28 md:pb-12", final ? "pt-16" : "pt-10")}>
+      {final ? <FinalCta /> : null}
+      <div className={cn(shell, final ? "mt-10" : "", "flex flex-col gap-5 text-sm sm:flex-row sm:items-start sm:justify-between")}>
         <div>
           <Logo />
           <p className="mt-3 max-w-md text-xs leading-relaxed text-muted-foreground">{FOOTER.note}</p>
@@ -112,10 +108,10 @@ function Footer({ links }: { links: { href: string; label: string }[] }) {
         <nav aria-label="Legal">
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground">
             {links.map((link) => (
-              <li key={link.href}>
-                <Link href={link.href} className="hover:text-strong">
+              <li key={link.label}>
+                <a href={link.href} className="hover:text-strong">
                   {link.label}
-                </Link>
+                </a>
               </li>
             ))}
             <li>
@@ -129,7 +125,22 @@ function Footer({ links }: { links: { href: string; label: string }[] }) {
           </ul>
         </nav>
       </div>
+      <MetaDisclaimer className={cn(shell, "mt-8 border-t border-border pt-6")} />
     </footer>
+  );
+}
+
+function FinalCta() {
+  return (
+      <section id="final" aria-labelledby="final-title" className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_60%,#7d58f5_100%)] p-7 text-white shadow-[0_40px_90px_-50px_rgba(81,38,199,0.8)] sm:p-12")}>
+        <h2 id="final-title" className="max-w-3xl font-heading text-[28px] leading-tight tracking-[-0.02em] text-balance sm:text-[38px]">
+          {FINAL.headline}
+        </h2>
+        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{FINAL.copy}</p>
+        <div className="mt-7">
+          <BookingCta position="final" variant="inverse" />
+        </div>
+      </section>
   );
 }
 
@@ -180,7 +191,7 @@ export function AiTeamPage({ decision, serverNow }: { decision: CalendarDecision
           <CampaignFaq />
         </Section>
       </main>
-      <Footer links={LEGAL} />
+      <CampaignFooter />
       <CampaignStickyCta />
     </div>
   );
