@@ -624,9 +624,13 @@ export const statement = ownerQuery({
     const entries: Entry[] = [];
     for (const invoice of invoices) {
       const number = invoice.number ?? "Invoice";
-      entries.push({ at: invoice.issuedAt ?? invoice.createdAt, kind: "charge", label: `${number} issued`, invoiceId: invoice._id, chargeCents: linesTotal(invoice.lines, invoice.taxRateBps).totalCents, paidCents: 0, pending: false });
-      if (invoice.voided) entries.push({ at: invoice.voided.at, kind: "void", label: `${number} voided`, invoiceId: invoice._id, chargeCents: -linesTotal(invoice.lines, invoice.taxRateBps).totalCents, paidCents: 0, pending: false });
+      const charged = linesTotal(invoice.lines, invoice.taxRateBps).totalCents;
+      entries.push({ at: invoice.issuedAt ?? invoice.createdAt, kind: "charge", label: `${number} issued`, invoiceId: invoice._id, chargeCents: charged, paidCents: 0, pending: false });
       const rows = await invoiceRows(ctx, invoice);
+      // A void writes off what was still charged: the total less the credits that stand (platform review P3-024: the
+      // whole total was reversed while the credits still counted, so the customer was shown as owed money).
+      const credited = rows.credits.filter((c) => !c.reversed).reduce((sum, c) => sum + c.amountCents, 0);
+      if (invoice.voided) entries.push({ at: invoice.voided.at, kind: "void", label: `${number} voided`, invoiceId: invoice._id, chargeCents: -(charged - credited), paidCents: 0, pending: false });
       for (const p of rows.payments) {
         if (p.status === "succeeded") entries.push({ at: p.succeededAt ?? p.createdAt, kind: "payment", label: `Payment · ${p.stripe?.methodLabel ?? p.square?.methodLabel ?? METHOD_WORDS[p.method]} · ${number}`, invoiceId: invoice._id, chargeCents: 0, paidCents: p.amountCents, pending: false });
         if (p.status === "processing") entries.push({ at: p.createdAt, kind: "payment", label: `Payment processing · ${number}`, invoiceId: invoice._id, chargeCents: 0, paidCents: 0, pending: true });
@@ -911,7 +915,13 @@ export const saveDraft = ownerMutation({
     }
     const memo = args.memo?.trim() || undefined;
     if (memo && memo.length > LIMITS.memo) throw userError("Keep the note under 1,000 characters.");
+    // A visit whose line was taken off a monthly draft is no longer billed by it, so it can be invoiced on its own
+    // (platform review P3-027: it stayed listed as covered and could never be invoiced).
+    const kept = invoice.coveredLines?.filter((row) => lines.some((line) => line.id === row.lineId));
+    const dropped = new Set((invoice.coveredLines ?? []).filter((row) => !kept?.includes(row)).map((row) => row.jobId));
+    const covered = invoice.coveredLines ? { coveredLines: kept, coveredJobIds: (invoice.coveredJobIds ?? []).filter((id) => !dropped.has(id)) } : {};
     await ctx.db.patch(invoice._id, {
+      ...covered,
       lines,
       taxRateBps,
       taxLabel: args.useCurrentTaxRate ? settings.taxLabel : invoice.taxLabel,

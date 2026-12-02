@@ -250,8 +250,25 @@ export const setHome = bookingMutation({
       home.halfBaths = number(args.halfBaths ?? 0, "Half baths", 5);
     }
     if (args.beds !== undefined) home.beds = number(args.beds, "Beds", 40);
+    const before = ctx.session.quote;
     await ctx.db.patch(ctx.session._id, { home });
-    const after = await recalc(ctx, ctx.session._id);
+    let after = await recalc(ctx, ctx.session._id);
+    // A home that changes the crew or the length holds the time again at the new length when it still fits, and lets
+    // it go when it doesn't; never kept at the old length (platform review P3-033: one cleaner was booked twice).
+    const held = ctx.session.schedule;
+    if (held && after.quote && before && (after.quote.crew !== before.crew || after.quote.elapsedMinutes !== before.elapsedMinutes)) {
+      const n = need(L, after);
+      const again = held.holdId && n ? await acquireHold(ctx, { company: ctx.company, sessionId: ctx.session._id, startsAt: held.startsAt, need: n, holdMinutes: L.settings.scheduling.holdMinutes, hours: L.business.hours }) : null;
+      if (again?.ok) {
+        await ctx.db.patch(ctx.session._id, { schedule: { ...held, windowMinutes: n!.windowMinutes, holdId: again.holdId } });
+        const hold = (await ctx.db.get(again.holdId))!;
+        await ctx.scheduler.runAt(hold.expiresAt, internal.bookingOps.expireHold, { holdId: again.holdId });
+      } else if (held.holdId) {
+        await releaseHolds(ctx, ctx.companyId, ctx.session._id);
+        await ctx.db.patch(ctx.session._id, { schedule: undefined, versionNotice: "The size you chose changes how long the visit takes, so please pick a time again." });
+      }
+      after = await recalc(ctx, ctx.session._id);
+    }
     await reached(ctx, after, "service", "size");
     return { request: requestReason(after, L, after.quote ?? null) };
   },
@@ -397,6 +414,9 @@ export const sendRequest = bookingMutation({
   args: {},
   handler: async (ctx) => {
     const L = await load(ctx, ctx.session, ctx.company);
+    // A request is a booking too: a closed page, a suspended company or a plan without booking pages takes none
+    // (platform review P3-032).
+    if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
     const session = await recalc(ctx, ctx.session._id);
     const reason = session.inArea === false ? "out_of_area" : requestReason(session, L, session.quote ?? null);
     if (!reason) throw userError("This booking can be confirmed directly.");

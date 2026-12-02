@@ -370,6 +370,8 @@ export const financeTables = {
     bookingSessionId: v.optional(v.id("bookingSessions")),
     /** A monthly invoice for a recurring plan: the visits it bills, so none of them is invoiced a second time on its own. */
     coveredJobIds: v.optional(v.array(v.id("jobs"))),
+    /** Which line bills which covered visit, so a line taken off a draft frees its visit to be invoiced on its own. */
+    coveredLines: v.optional(v.array(v.object({ lineId: v.string(), jobId: v.id("jobs") }))),
     /** The plan and calendar month (YYYY-MM) a monthly invoice was drafted for. */
     monthly: v.optional(v.object({ planId: v.id("recurringPlans"), month: v.string() })),
     createdAt: v.number(),

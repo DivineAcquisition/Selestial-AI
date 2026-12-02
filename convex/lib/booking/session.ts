@@ -10,6 +10,7 @@ import { textConsentFor } from "../texting/pages";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { verifiedPlan } from "../billing/access";
+import { isFullPlan } from "../billing/catalog";
 import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../finance/settings";
 import { onlinePaymentState } from "../finance/provider";
 import { businessSettingsOf, normalizePostalCode, type BusinessSettings } from "../settings/business";
@@ -82,7 +83,9 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const online = await onlinePaymentState(ctx, company._id);
   let eligible: Loaded["eligible"] = { ok: true };
   if (company.suspendedAt) eligible = { ok: false, why: "This company isn't taking online bookings right now." };
-  else if (!session.test && !verifiedPlan(company)) eligible = { ok: false, why: "This company isn't taking online bookings right now." };
+  // Booking pages are part of the full plan, not Recruiter (platform review P3-031: a page published before a move to
+  // Recruiter kept booking visits).
+  else if (!session.test && !isFullPlan(verifiedPlan(company))) eligible = { ok: false, why: "This company isn't taking online bookings right now." };
   else if (!session.test && experience.status !== "published") eligible = { ok: false, why: "This booking page has been closed. Please contact the company." };
   else if (!offered.length) eligible = { ok: false, why: "No services are available to book right now." };
   return {

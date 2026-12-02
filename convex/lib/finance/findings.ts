@@ -170,6 +170,24 @@ export function findings(input: FindingInput): Finding[] {
     });
   }
 
+  // Money that reached a voided invoice (a card payment completing as it was voided) is still the customer's money:
+  // it is refunded or kept on purpose, never left unseen (platform review P3-023).
+  const paidVoid = invoices.filter((invoice) => invoice.status === "void" && invoice.totals.paidCents - invoice.totals.refundedCents > 0);
+  if (paidVoid.length) {
+    const held = paidVoid.reduce((s, invoice) => s + invoice.totals.paidCents - invoice.totals.refundedCents, 0);
+    out.push({
+      id: "paid_void",
+      tone: "danger",
+      state: "needs_attention",
+      title: `${plural(paidVoid.length, "voided invoice")} received a payment`,
+      noticed: `${money(held)} was paid on ${paidVoid.length === 1 ? "an invoice that is void" : "invoices that are void"}. The customer owes nothing on ${paidVoid.length === 1 ? "it" : "them"}.`,
+      recommend: "Refund the payment, or record it against the invoice that replaced it after checking with the customer.",
+      records: paidVoid.slice(0, 5).map((invoice) => ({ kind: "invoice", id: invoice._id, label: label(invoice), detail: `${money(invoice.totals.paidCents - invoice.totals.refundedCents)} received after it was voided`, amountCents: invoice.totals.paidCents - invoice.totals.refundedCents })),
+      action: { label: "Open the invoice", kind: "open_invoice" },
+      totalCents: held,
+    });
+  }
+
   const overpaid = invoices.filter((invoice) => invoice.status !== "void" && invoice.totals.balanceCents < 0);
   if (overpaid.length) {
     out.push({

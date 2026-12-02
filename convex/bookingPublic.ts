@@ -22,6 +22,8 @@ import { activeSuppressions, addSuppression, blockingSuppression, currentPermiss
 import { plain } from "./lib/booking/definition";
 import { textConsentFor } from "./lib/texting/pages";
 import type { QueryCtx } from "./_generated/server";
+import { verifiedPlan } from "./lib/billing/access";
+import { isFullPlan } from "./lib/billing/catalog";
 
 async function published(ctx: QueryCtx, handle: string, slug: string) {
   const settings = await ctx.db
@@ -39,7 +41,7 @@ async function published(ctx: QueryCtx, handle: string, slug: string) {
     .withIndex("by_company_experience_version", (q) => q.eq("companyId", settings.companyId).eq("experienceId", experience._id).eq("version", experience.publishedVersion!))
     .unique();
   const company = await ctx.db.get(settings.companyId);
-  if (!version || !company || company.suspendedAt) return null;
+  if (!version || !company || company.suspendedAt || !isFullPlan(verifiedPlan(company))) return null;
   return { settings, experience, version, company };
 }
 

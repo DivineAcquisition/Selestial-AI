@@ -57,6 +57,9 @@ export async function undoBlocker(ctx: Ctx, link: Doc<"migrationLinks">, sets: U
       if (crew.some((a) => a.checkIn || a.completion || a.status !== "accepted")) return "Its crew has started on it.";
       if (await ctx.db.query("invoices").withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id)).first()) return "It has an invoice.";
       if (await ctx.db.query("messages").withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id)).first()) return "Messages were sent about it.";
+      // A person's change (a new price, instructions) is theirs to keep (platform review P4-039: undo deleted it).
+      const history = await ctx.db.query("events").withIndex("by_company_subject_at", (q) => q.eq("companyId", companyId).eq("subjectId", job._id)).take(50);
+      if (history.some((event) => event.type === "job.edited" || event.type === "job.rescheduled")) return "It was changed after the import.";
       return null;
     }
     case "servicePlans": {
@@ -127,6 +130,10 @@ async function customerBlocker(ctx: Ctx, customer: Doc<"customers">, sets: UndoS
   if (by(await ctx.db.query("salesOpportunities").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(1))) return "It's in your sales pipeline.";
   if (by(await ctx.db.query("retentionCases").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(1))) return "It has a customer care case.";
   if (await ctx.db.query("agreementLinks").withIndex("by_company_record", (q) => q.eq("companyId", companyId).eq("table", "customers").eq("recordId", customer._id)).first()) return "An agreement is linked to it.";
+  // Consent a person recorded, and a recurring plan sold through Sales, are the company's records, not the import's
+  // (platform review P4-040: undo removed the client and left the consent pointing at nobody).
+  if (await ctx.db.query("contactPermissions").withIndex("by_company_recipient", (q) => q.eq("companyId", companyId).eq("recipient.kind", "customer").eq("recipient.id", customer._id)).first()) return "Contact permission was recorded for it.";
+  if (by(await ctx.db.query("recurringPlans").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(1))) return "It has a recurring plan from Sales.";
   if (by(await ctx.db.query("migrationRecords").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(1))) return "It has records from the quick setup import.";
   const owned = async (rows: { _id: string }[], outside: string, kept: string) => {
     if (rows.some((r) => classify(sets, r._id) === "outside")) return outside;

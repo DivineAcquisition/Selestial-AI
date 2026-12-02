@@ -17,6 +17,8 @@ export type TemplateInput = {
   requestedCents: number;
   /** The total, for the first message. */
   totalCents: number;
+  /** What will still be owed once the amount asked for now is paid: net of credits, payments and money on its way. */
+  restCents: number;
   deposit: boolean;
   /** "Thursday, Nov 21" on the company's clock, or null when there is no due date. */
   dueWords: string | null;
@@ -53,7 +55,7 @@ export function emailFor(stage: FinanceMessageStage, input: TemplateInput): { su
       return {
         subject: `${input.deposit ? "Deposit request" : "Invoice"} ${number} from ${input.company}`,
         body: input.deposit
-          ? `${hello}\n\nHere is your invoice ${number}${what}. To confirm your booking, a deposit of ${amount} is due${input.dueWords ? ` by ${input.dueWords}` : " now"}. The rest (${dollars(input.totalCents - input.requestedCents)}) is due after your service.\n\nView and pay securely: {link}${memo}\n\n${sign}`
+          ? `${hello}\n\nHere is your invoice ${number}${what}. To confirm your booking, a deposit of ${amount} is due${input.dueWords ? ` by ${input.dueWords}` : " now"}. The rest (${dollars(input.restCents)}) is due after your service.\n\nView and pay securely: {link}${memo}\n\n${sign}`
           : `${hello}\n\nHere is your invoice ${number}${what}: ${amount}${due}.\n\nView and pay securely: {link}${memo}\n\n${sign}`,
       };
     case "before_due":
