@@ -1,9 +1,11 @@
 "use client";
 
 /**
- * /app/recruiter-start: the booked-demo introductory Recruiter offer inside the workspace (convex/recruiterOffer.ts).
+ * /app/recruiter-start: the introductory Recruiter offer ($29 first month, then $39) inside the workspace
+ * (convex/recruiterOffer.ts).
  *
- * Arrives from the demo confirmation page with ?handoff=<key>, through account creation or sign-in. The key
+ * Arrives from the /recruiter landing page, or from the demo confirmation page with ?handoff=<key>, through account
+ * creation or sign-in. The key
  * links the verified booking to this company (Owner only) and leaves the address bar at once. Everything shown
  * is decided on the server: whether the $29 month is available, whether a purchase is still being confirmed,
  * and whether Recruiter is active. The purchase is the existing billing dialog (IntentDialog): Autumn shows the
@@ -33,9 +35,6 @@ const WHY_NOT: Record<string, { title: string; body: string }> = {
   closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Your demo is still booked, and we’ll talk about Recruiter on the call." },
   used: { title: "This company has already used the introductory month", body: "The $29 first month is once per company." },
   not_new: { title: "The introductory month is for companies new to Recruiter", body: "This company has had Recruiter before, so the $29 first month doesn’t apply." },
-  no_booking: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Book a short call and the Selestial team will set up Recruiter with you." },
-  booking_cancelled: { title: "Your demo booking was cancelled", body: "The $29 first month comes with an active demo booking. Book a new time to get it." },
-  booking_unconfirmed: { title: "We’re still confirming your booking", body: "The calendar hasn’t confirmed your booking to us yet. This page updates on its own." },
 };
 
 export function RecruiterStart() {
@@ -205,7 +204,6 @@ function Body({ state, owner, busy, onStart, onStartRegular, onContinue, onRefre
   if (state.eligibility !== "eligible" && state.regular)
     return (
       <Card title={`Start Recruiter — ${usd(state.terms.monthlyCents)}/month`} tone="accent">
-        {state.eligibility === "booking_cancelled" ? <p className="text-sm">The $29 first month comes with an active demo booking, and yours was cancelled. You can still start Recruiter at its regular price.</p> : null}
         <p>Recurring monthly subscription. You’ll see the exact charge, including any tax, before you pay.</p>
         <Terms state={state} />
         <div>
@@ -229,7 +227,7 @@ function Body({ state, owner, busy, onStart, onStartRegular, onContinue, onRefre
         {usd(state.terms.firstMonthCents)} for your first month, then {usd(state.terms.monthlyCents)}/month. Recurring subscription. You’ll see the exact charge, including any tax, before you pay.
       </p>
       <Terms state={state} />
-      <p className="text-sm text-strong">Optional. Your demo stays confirmed whether you purchase or not.</p>
+      {state.booking ? <p className="text-sm text-strong">Optional. Your demo stays confirmed whether you purchase or not.</p> : null}
       <div>
         <Button className="h-11 px-5 text-[15px]" variant="default" loading={busy} onClick={onStart}>
           Start Recruiter for {usd(state.terms.firstMonthCents)}

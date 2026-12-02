@@ -1,9 +1,11 @@
 /**
- * The booked-demo introductory Recruiter price: $29 for the first month, then $39 a month (catalog.ts
- * RECRUITER_INTRO; docs/sales/demo-confirmed.md). The same shape as the early-user price (earlyOffer.ts):
+ * The introductory Recruiter price: $29 for the first month, then $39 a month (catalog.ts RECRUITER_INTRO;
+ * docs/sales/demo-confirmed.md). Offered on the /recruiter landing page and on the pre-call page alike (the Owner's
+ * decision of December 2, 2026: a booked call is no longer required). The same shape as the early-user price
+ * (earlyOffer.ts):
  *
- *   1. Eligibility, on the server: checkout is open, the company has a verified demo booking that is still on,
- *      it has never had Recruiter or the introductory month, and it isn't on a plan that already includes it.
+ *   1. Eligibility, on the server: checkout is open, the company has never had Recruiter or the introductory
+ *      month, and it isn't on a plan that already includes it. A linked demo booking, if any, is recorded.
  *   2. Reserve: the confirming mutation reserves the introductory month for this purchase (Convex runs mutations
  *      one at a time, so two tabs can't both get it). Nothing is redeemed yet.
  *   3. Claim: only when Autumn's record shows "recruiter_intro" active, which means the first payment went
@@ -57,15 +59,13 @@ export async function linkedBooking(ctx: QueryCtx | MutationCtx, companyId: Id<"
 }
 
 export type IntroVerdict =
-  | { kind: "eligible"; bookingUid: string }
+  /** bookingUid: the company's linked demo booking, when it has one. Not required. */
+  | { kind: "eligible"; bookingUid: string | null }
   | { kind: "closed" }
   | { kind: "included" }
   | { kind: "subscribed" }
   | { kind: "used" }
-  | { kind: "not_new" }
-  | { kind: "no_booking" }
-  | { kind: "booking_cancelled" }
-  | { kind: "booking_unconfirmed" };
+  | { kind: "not_new" };
 
 const RECRUITER_PLAN_IDS: readonly string[] = [AUTUMN.plans.recruiter, AUTUMN.recruiterIntroPlan];
 
@@ -79,10 +79,7 @@ export async function introEligibility(ctx: QueryCtx | MutationCtx, input: { com
   if (input.account?.invoices.some((invoice) => invoice.status === "paid" && invoice.cents > 0 && (invoice.planIds ?? []).some((id) => RECRUITER_PLAN_IDS.includes(id)))) return { kind: "not_new" };
   if (!recruiterCheckoutOn()) return { kind: "closed" };
   const booking = await linkedBooking(ctx, input.companyId);
-  if (!booking) return { kind: "no_booking" };
-  if (booking.status === "cancelled") return { kind: "booking_cancelled" };
-  if (booking.status === "pending") return { kind: "booking_unconfirmed" };
-  return { kind: "eligible", bookingUid: booking.uid };
+  return { kind: "eligible", bookingUid: booking && booking.status !== "cancelled" ? booking.uid : null };
 }
 
 /** Reserves the introductory month for this confirmed purchase. Must run inside the confirming mutation. */
@@ -94,7 +91,7 @@ export async function reserveIntro(ctx: MutationCtx, input: { companyId: Id<"com
   if (row?.state === "reserved" && row.reservedUntil > input.now) return false;
   const verdict = await introEligibility(ctx, { companyId: input.companyId, env: input.env, account: input.account, now: input.now });
   if (verdict.kind !== "eligible") return false;
-  const fields = { state: "reserved" as const, intentId: input.intentId, bookingUid: verdict.bookingUid, offerVersion: RECRUITER_INTRO.version, reservedAt: input.now, reservedUntil: input.now + INTRO_RESERVE_MS, releasedAt: undefined, releaseReason: undefined, updatedAt: input.now };
+  const fields = { state: "reserved" as const, intentId: input.intentId, bookingUid: verdict.bookingUid ?? undefined, offerVersion: RECRUITER_INTRO.version, reservedAt: input.now, reservedUntil: input.now + INTRO_RESERVE_MS, releasedAt: undefined, releaseReason: undefined, updatedAt: input.now };
   if (row) await ctx.db.patch(row._id, fields);
   else await ctx.db.insert("recruiterIntros", { companyId: input.companyId, env: input.env, ...fields });
   return true;

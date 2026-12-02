@@ -14,7 +14,7 @@ export const revalidate = 300;
 export default async function Home() {
   const trust = await loadPublicTrust();
   return (
-    <PublicPage trust={trust} onHome>
+    <PublicPage trust={trust} onHome offer="platform">
       <LandingPage trustSection={<TrustSection trust={trust} />} />
     </PublicPage>
   );

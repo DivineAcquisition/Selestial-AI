@@ -1,6 +1,6 @@
 /**
- * The booked-demo introductory Recruiter offer, inside the workspace (/app/recruiter-start): link the verified
- * booking to the company, show what this company can do, start the $29 checkout through the existing billing
+ * The introductory Recruiter offer ($29, then $39), inside the workspace (/app/recruiter-start): link a verified
+ * booking to the company when there is one, show what this company can do, start the $29 checkout through the existing billing
  * intent, and keep the month-one move to $39 running. The rule is convex/lib/demo/intro.ts; the design is
  * docs/sales/demo-confirmed.md.
  */
@@ -153,7 +153,7 @@ export const state = companyQuery({
       booking: booking ? { status: booking.status, startTime: booking.startTime ?? null, focus: booking.focus ? DEMO_FOCUS_WORDS[booking.focus] : null } : null,
       terms: recruiterTerms(),
       checkoutOpen: recruiterCheckoutOn(),
-      /** Recruiter at its regular $39 a month, for anyone without the introductory month (started from the landing page). */
+      /** Recruiter at its regular $39 a month, for a company the introductory month doesn't apply to. */
       regular: billing.connected && recruiterCheckoutOn() && !onRecruiter && account?.plan !== "operate" && account?.plan !== "expand" && verdict.kind !== "eligible",
       renewsAt: account?.subscription.periodEnd ?? null,
       progress: onRecruiter || account?.plan === "operate" || account?.plan === "expand" ? await recruiterProgress(ctx, ctx.companyId) : null,
@@ -169,9 +169,6 @@ const REFUSALS: Record<Exclude<IntroVerdict["kind"], "eligible">, string> = {
   subscribed: "Recruiter is already active for this company.",
   used: "This company has already used the introductory month.",
   not_new: "The introductory month is for companies new to Recruiter.",
-  no_booking: "The introductory month comes with a booked Selestial demo. Open the link from your booking confirmation to connect it.",
-  booking_cancelled: "Your demo booking was cancelled, so the introductory month isn't available. Book a new time to get it.",
-  booking_unconfirmed: "We're still confirming your booking with the calendar. Try again in a minute.",
 };
 
 /**
@@ -202,8 +199,8 @@ export const start = ownerMutation({
 });
 
 /**
- * Starts Recruiter at its regular $39 a month, Owner only: for someone starting straight from the landing page
- * (no booked demo, or the introductory month doesn't apply). The same billing intent and dialog as every plan.
+ * Starts Recruiter at its regular $39 a month, Owner only: for a company the introductory month doesn't apply to
+ * (it had Recruiter before). The same billing intent and dialog as every plan.
  */
 export const startRegular = ownerMutation({
   args: {},
@@ -224,7 +221,7 @@ export const startRegular = ownerMutation({
     if (account?.plan === "operate" || account?.plan === "expand") throw userError(REFUSALS.included);
     if (account?.plan === "recruiter") throw userError(REFUSALS.subscribed);
     // Someone who can still get the $29 month is never charged $39 for it by mistake.
-    if ((await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now })).kind === "eligible") throw userError("Your booked demo comes with Recruiter's $29 first month. Start it from the button for $29.");
+    if ((await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now })).kind === "eligible") throw userError("Recruiter's $29 first month is available to you. Start it from the button for $29.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.checkout_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { price: "regular" } });
     return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing" });
   },
