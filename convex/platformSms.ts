@@ -22,6 +22,8 @@ import { codeRefusal, phoneKey, REFUSAL_WORDS } from "./lib/platform/guard";
 import { NO_REPLY_ANSWER, platformSender, type SenderConfig } from "./lib/platform/senders";
 import { platformKindValidator, type PlatformSender } from "./lib/platform/schema";
 import { messagingProvider } from "./lib/messaging/provider";
+import type { NoticeCategory } from "./lib/notify/catalog";
+import { preferencesOf, smsOn } from "./lib/notify/preferences";
 import { allow } from "./lib/rateLimit";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -78,7 +80,7 @@ export const queueNotice = internalMutation({
  * `transient`: the words carry a code. They are not stored on the record; they travel only in the scheduled
  * call that sends them, and a send that fails is not tried again (the person asks for a new code).
  */
-export async function queueNoticeIn(ctx: MutationCtx, args: { kind: Doc<"platformMessages">["kind"]; reason: string; dedupeKey: string; to: string; body: string; userId?: string; staffId?: Id<"staff">; transient?: boolean; sender?: PlatformSender; notBefore?: number }): Promise<Id<"platformMessages">> {
+export async function queueNoticeIn(ctx: MutationCtx, args: { kind: Doc<"platformMessages">["kind"]; reason: string; dedupeKey: string; to: string; body: string; userId?: string; staffId?: Id<"staff">; transient?: boolean; sender?: PlatformSender; notBefore?: number; recheck?: Doc<"platformMessages">["recheck"] }): Promise<Id<"platformMessages">> {
   if (args.kind === "auth_code") throw new Error("Sign-in codes come only from Clerk (codeRequested).");
   const existing = await ctx.db
     .query("platformMessages")
@@ -95,6 +97,7 @@ export async function queueNoticeIn(ctx: MutationCtx, args: { kind: Doc<"platfor
     dedupeKey: args.dedupeKey,
     ...(args.userId ? { userId: args.userId } : {}),
     ...(args.staffId ? { staffId: args.staffId } : {}),
+    ...(args.recheck ? { recheck: args.recheck } : {}),
     toKey: await phoneKey(args.to),
     toLast4: last4(args.to),
     to: args.to,
@@ -120,6 +123,15 @@ export const claimNotice = internalMutation({
     if (!sender) {
       await ctx.db.patch(row._id, { status: "not_sent", refusal: "sender_not_ready", problem: "Selestial's notice sender isn't set up.", to: undefined });
       return null;
+    }
+    // A member notice that waited is checked again: they may have left the company or turned those texts off (P4-027).
+    if (row.recheck) {
+      const member = await ctx.db.get(row.recheck.memberId);
+      const stillOn = member && member.companyId === row.recheck.companyId && member.status === "active" && smsOn(await preferencesOf(ctx, row.recheck.companyId, member._id), row.recheck.category as NoticeCategory);
+      if (!stillOn) {
+        await ctx.db.patch(row._id, { status: "not_sent", refusal: "no_longer_wanted", problem: member?.status === "active" ? "They turned these texts off before it went." : "They are no longer a member of the company.", to: undefined });
+        return null;
+      }
     }
     await ctx.db.patch(row._id, { status: "sending", attempts: row.attempts + 1 });
     return { to: row.to, body, sender, attempt: row.attempts + 1 };

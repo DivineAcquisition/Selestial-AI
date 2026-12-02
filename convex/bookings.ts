@@ -785,7 +785,10 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
   if (pricing.startsAt < Date.now()) return { ok: false, problem: "The chosen time has already passed." };
   // The price booked is the one the customer accepted. If the engine now says otherwise, a person decides.
   const quote = opportunity.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
-  if (quote && quote.status === "accepted" && (quote.first?.totalCents ?? quote.visit.totalCents) !== pricing.firstCents) return { ok: false, problem: "The price changed since the customer accepted the quote. Review it before booking." };
+  // Each recurring visit too, not only the first (platform review P3-013: a series was booked at a per-visit price the
+  // customer never accepted).
+  const perVisitChanged = recurring && pricing.visit.quote.totalCents !== quote?.visit.totalCents;
+  if (quote && quote.status === "accepted" && ((quote.first?.totalCents ?? quote.visit.totalCents) !== pricing.firstCents || perVisitChanged)) return { ok: false, problem: "The price changed since the customer accepted the quote. Review it before booking." };
   const capacity = await checkCapacity(ctx, company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew);
   if (capacity.state !== "fits" && capacity.state !== "tight") return { ok: false, problem: capacity.why || "The chosen time could not be confirmed as open." };
   const policy = body.payment?.policy ?? "after_service";

@@ -191,7 +191,9 @@ export const blocking = (items: Precondition[]) => items.filter((row) => row.sta
 async function deletionRequest(ctx: QueryCtx | MutationCtx, requestId: Id<"trustRequests">) {
   const request = await ctx.db.get(requestId);
   if (!request) notFound();
-  if (request.kind !== "privacy" || request.subtype !== "deletion" || !request.companyId) return null;
+  // Only the company's own request deletes the company. A customer of the company asking about *their* details at it
+  // is handled as that person's erasure, never this (platform review P4-019).
+  if (request.kind !== "privacy" || request.subtype !== "deletion" || !request.companyId || request.requester.relationship !== "cleaning_company_customer") return null;
   const company = await ctx.db.get(request.companyId);
   if (!company) return null;
   const deletion = await ctx.db
@@ -304,6 +306,7 @@ export const start = staffMutation({
     if (!found) throw userError("This request is not a request to delete a company.");
     const { request, company } = found;
     if (CLOSED_REQUEST.includes(request.status)) throw userError("This request is closed.");
+    if (request.verification.verifiedAt === undefined) throw userError("Record how the requester was verified as the company's Owner before deleting the company.");
     if (company.closingAt !== undefined || company.deletedAt !== undefined) throw userError("The deletion has already started.");
     if (args.confirmName.trim() !== company.name.trim()) throw userError("Type the company's name exactly as shown to confirm.");
     const deletion = await preparing(ctx, request, company, found.deletion);

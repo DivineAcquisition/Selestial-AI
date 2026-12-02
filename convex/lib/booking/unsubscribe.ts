@@ -48,5 +48,12 @@ export async function messageForUnsubscribe(ctx: QueryCtx, token: string): Promi
   if (!same(token.slice(dot + 1), await sign(raw, key))) return null;
   const id = ctx.db.normalizeId("messages", raw);
   const message = id ? await ctx.db.get(id) : null;
-  return message && message.purpose === "booking_recovery" && message.channel === "email" ? message : null;
+  if (!message || message.channel !== "email") return null;
+  if (message.purpose === "booking_recovery") return message;
+  // Any other marketing email carries the same link (platform review P4-029).
+  const intent = await ctx.db
+    .query("sendIntents")
+    .withIndex("by_message", (q) => q.eq("messageId", message._id))
+    .first();
+  return intent?.category === "marketing" ? message : null;
 }

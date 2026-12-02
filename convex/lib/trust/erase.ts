@@ -8,6 +8,8 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { assignmentLinks, revokeLink } from "../dispatch/links";
+import { revokePortalLink } from "../cleaners/portal";
+import { normalAddress } from "../compliance/recipients";
 import type { Actor } from "../events";
 import { setStage, SYSTEM, view } from "../sales/agentOpportunity";
 
@@ -133,9 +135,26 @@ export async function openVisitsOf(ctx: Ctx, customer: Doc<"customers">): Promis
   return jobs.filter((job) => job.status === "scheduled" || job.status === "in_progress");
 }
 
+/** Blanks the Inbox conversation with this number, unless another client or cleaner here still uses it. Returns texts blanked. */
+async function eraseInboxConversation(ctx: Ctx, phone: string, erasing: Id<"customers">): Promise<number> {
+  const others = (await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(MAX_ROWS)).some((row) => row._id !== erasing && row.phone && normalAddress("sms", row.phone) === phone);
+  const cleaners = (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(MAX_ROWS)).some((row) => row.phone && normalAddress("sms", row.phone) === phone);
+  if (others || cleaners) return 0;
+  const conversation = await ctx.db
+    .query("smsConversations")
+    .withIndex("by_company_address", (q) => q.eq("companyId", ctx.companyId).eq("address", phone))
+    .first();
+  if (!conversation) return 0;
+  const texts = await ctx.db.query("smsInbound").withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id)).take(MAX_ROWS);
+  for (const text of texts) await ctx.db.patch(text._id, { body: "(erased)" });
+  await ctx.db.patch(conversation._id, { address: `erased:${conversation._id}` });
+  return texts.length;
+}
+
 export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">): Promise<EraseStep[]> {
   const steps: EraseStep[] = [];
   const name = customer.name;
+  const phone = customer.phone ? normalAddress("sms", customer.phone) : null;
 
   await ctx.db.patch(customer._id, { name: ERASED_CUSTOMER, email: undefined, phone: undefined, preferences: undefined, privateNotes: undefined, communication: undefined, relationshipNote: undefined, archivedReason: undefined, status: "archived" });
   steps.push({ step: "Customer details", state: "done", detail: "Name replaced with \"Erased customer\"; email, phone, preferences and notes removed; the customer is archived." });
@@ -276,7 +295,21 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   }
   steps.push({ step: "Sales conversations", state: "done", detail: `${opportunities.length} inquir${opportunities.length === 1 ? "y" : "ies"} closed or cleared; the words of ${words} message${words === 1 ? "" : "s"} and what the customer told Sales removed; ${stopped} planned reminder${stopped === 1 ? "" : "s"} cancelled. Quotes keep their amounts, for the company's records.` });
 
+  // Every message stored against her, whatever planned it: one still waiting stops, and none keeps her number or words
+  // (platform review P4-020: a follow-up the office scheduled before the erasure still went to her old number).
+  const toHer = await ctx.db
+    .query("messages")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+    .take(MAX_ROWS);
+  for (const message of toHer) {
+    const waiting = message.status === "queued" || message.status === "held";
+    await ctx.db.patch(message._id, { body: "Erased.", to: undefined, subject: undefined, ...(waiting ? { status: "not_sent" as const, problem: "The customer's details were erased before it went." } : {}) });
+  }
   steps.push({ step: "Queued messages", state: "done", detail: "Any message still waiting to go to this customer was stopped." });
+  // The Inbox keeps its own copy of each text: blanked too, and the conversation stops naming her number, unless
+  // someone else at the company still uses it (P4-021).
+  const inboxCleared = phone ? await eraseInboxConversation(ctx, phone, customer._id) : 0;
+  steps.push({ step: "Inbox", state: "done", detail: `${inboxCleared} text${inboxCleared === 1 ? "" : "s"} in the Inbox blanked, and her number removed from the conversation.` });
   steps.push({ step: "Action links", state: "done", detail: "Customers have no action links." });
 
   const withdrawn = await withdrawExports(ctx);
@@ -377,6 +410,32 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
     }
   }
   steps.push({ step: "Action links", state: "done", detail: `${revoked} link${revoked === 1 ? "" : "s"} still open were closed.` });
+  // How she is paid, what she uploaded for her requirements, and her own portal (platform review P4-022: her Zelle phone,
+  // mailing address, scanned licence and portal link all stayed).
+  const payouts = await ctx.db
+    .query("payoutPreferences")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+    .take(MAX_ROWS);
+  for (const row of payouts) await ctx.db.patch(row._id, { handle: undefined, mailingAddress: undefined });
+  const requirements = await ctx.db
+    .query("workerRequirements")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+    .take(MAX_ROWS);
+  let files = 0;
+  for (const row of requirements) {
+    for (const file of row.evidence?.files ?? []) {
+      await ctx.storage.delete(file.storageId).catch(() => undefined);
+      files += 1;
+    }
+    if (row.evidence) await ctx.db.patch(row._id, { evidence: undefined });
+  }
+  const portals = await ctx.db
+    .query("portalLinks")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+    .take(MAX_ROWS);
+  for (const link of portals) await revokePortalLink(ctx, link, "The cleaner's details were erased.", actor);
+  steps.push({ step: "Pay details, documents and portal", state: "done", detail: `Payout details removed from ${payouts.length} record${payouts.length === 1 ? "" : "s"}; ${files} uploaded document${files === 1 ? "" : "s"} deleted from file storage; ${portals.length} portal link${portals.length === 1 ? "" : "s"} closed.` });
+  steps.push({ step: "Tax documents", state: "kept", detail: "Tax documents stay as the law requires for the company's filings." });
 
   let located = 0;
   for (const assignment of assignments) {

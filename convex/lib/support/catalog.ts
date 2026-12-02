@@ -75,6 +75,8 @@ export const SUPPORT_EMAIL = "support-session@selestial.invalid";
 export const REDACTED_FIELDS: Record<string, { hide: readonly string[]; mask?: readonly string[] }> = {
   messages: { hide: ["body", "subject"], mask: ["to"] },
   inboundMessages: { hide: ["body"], mask: ["from"] },
+  // The Inbox's own copy of each text received (platform review P4-023: shown in View mode without Reveal).
+  smsInbound: { hide: ["body"] },
   financeMessages: { hide: ["body", "subject"] },
   salesMessages: { hide: ["body", "subject"] },
   salesActions: { hide: ["body", "subject"] },

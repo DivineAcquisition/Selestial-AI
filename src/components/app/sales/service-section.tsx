@@ -126,6 +126,15 @@ export function ServiceSection({ n, data, working, setBody, summary, done }: { n
               ) : null}
               {summary?.mode === "booking" && summary.firstNote ? <p className="text-xs text-muted-foreground">{summary.firstNote}</p> : null}
             </fieldset>
+          ) : spec.modifiers.firstClean.enabled || firstMode === "first_clean" ? (
+            <fieldset className="grid gap-2">
+              <legend className="mb-1 text-sm font-medium text-strong">Price</legend>
+              <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
+                <ChoiceCard name="first" value="same" checked={firstMode !== "first_clean"} onChange={() => setBody((b) => ({ ...b, firstVisit: { mode: "same" } }))} title="Regular price" detail="For a customer you already clean for." />
+                <ChoiceCard name="first" value="first_clean" checked={firstMode === "first_clean"} onChange={() => setBody((b) => ({ ...b, firstVisit: { mode: "first_clean" } }))} title="First-clean price" detail={spec.modifiers.firstClean.enabled ? "What a new customer pays on your booking form." : "This service has no first-clean rule."} disabled={!spec.modifiers.firstClean.enabled} />
+              </div>
+              {summary?.mode === "booking" && summary.firstNote ? <p className="text-xs text-muted-foreground">{summary.firstNote}</p> : null}
+            </fieldset>
           ) : null}
         </>
       ) : null}

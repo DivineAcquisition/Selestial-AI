@@ -485,7 +485,15 @@ export const prepareAgreement = companyMutation({
       return accepted?.ok ? { name: accepted.serviceName, priceCents: accepted.priceCents } : { name: s.service?.name ?? null, priceCents: s.priceCents };
     };
     const docType = proposal.template === "office" ? "office_janitorial" : proposal.template === "str" ? "str_turnover" : "commercial_msa";
-    const sites = content.sites.map((s) => `${s.label}${s.address ? ` (${s.address})` : ""}: ${rate(s).name ?? ""}, ${s.cadence ?? ""}, ${rate(s).priceCents !== null ? formatCents(rate(s).priceCents!) : "rate to confirm"} per ${s.perTurnover ? "turnover" : "visit"}`);
+    // Each site states everything the client accepted for it: the rate, any one-time initial charge, and the monthly
+    // figure as the estimate it is (platform review P3-012: the initial charge was left out, and the estimate was
+    // written as a fixed monthly bill though every visit is invoiced as done).
+    const sites = content.sites.map((s) => {
+      const parts = [`${s.label}${s.address ? ` (${s.address})` : ""}: ${rate(s).name ?? ""}, ${s.cadence ?? ""}, ${rate(s).priceCents !== null ? formatCents(rate(s).priceCents!) : "rate to confirm"} per ${s.perTurnover ? "turnover" : "visit"}`];
+      if (s.initialCharge) parts.push(`${s.initialCharge.label}: ${formatCents(s.initialCharge.cents)}, charged once`);
+      if (!response?.optionId && s.monthlyEstimateCents) parts.push(`about ${formatCents(s.monthlyEstimateCents)} a month on average (an estimate; ${content.terms.invoiceFrequency.toLowerCase()})`);
+      return parts.join("; ");
+    });
     const terms: Record<string, string | number | string[]> = {
       [proposal.template === "str" ? "propertyList" : "siteList"]: sites.join("\n"),
       scopeSummary: content.sites.flatMap((s) => s.scope).slice(0, 40).join("; "),
@@ -497,8 +505,6 @@ export const prepareAgreement = companyMutation({
     const single = content.sites.length === 1 ? content.sites[0]! : null;
     const singleRate = single ? rate(single).priceCents : null;
     if (singleRate) terms.pricePerVisitCents = singleRate;
-    // The monthly estimate was worked out for the main plan; an accepted option has its own rates, so it is left out.
-    if (!response?.optionId && content.totals.fixedMonthlyEstimateCents !== null && !content.totals.anyVariable && content.terms.invoiceFrequency.includes("monthly")) terms.monthlyTotalCents = content.totals.fixedMonthlyEstimateCents;
     if (response?.signer) terms.counterpartySigner = `${response.signer.name}${response.signer.title ? `, ${response.signer.title}` : ""}`;
     const links: { table: "customers" | "properties"; id: string }[] = [{ table: "customers", id: proposal.customerId }, ...content.sites.filter((s) => s.propertyId).slice(0, 5).map((s) => ({ table: "properties" as const, id: s.propertyId! }))];
     const agreementId = await createAgreement(ctx as never, { docType, links, terms, origin: "manual", note: `From proposal version ${row.version}, accepted` } as never);

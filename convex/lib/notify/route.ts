@@ -138,7 +138,7 @@ async function planText(ctx: MutationCtx, args: { input: NoticeInput; member: Do
     .first();
   if (!phone?.phone || !phone.verifiedAt) return;
   const waitUntil = info.priority === "critical" ? null : quietUntil(now, company.timezone, prefs?.smsQuiet ?? DEFAULT_SMS_QUIET);
-  await queueNoticeIn(ctx, { kind: "account_notice", reason: input.event, dedupeKey: `text:${noticeKey(input, member._id)}`, to: phone.phone, userId: member.userId, body: `Selestial · ${company.name.slice(0, 40)}: ${words} Open Selestial to see it.`, ...(waitUntil !== null ? { notBefore: waitUntil } : {}) });
+  await queueNoticeIn(ctx, { kind: "account_notice", reason: input.event, dedupeKey: `text:${noticeKey(input, member._id)}`, to: phone.phone, userId: member.userId, body: `Selestial · ${company.name.slice(0, 40)}: ${words} Open Selestial to see it.`, recheck: { companyId: company._id, memberId: member._id, category: info.category }, ...(waitUntil !== null ? { notBefore: waitUntil } : {}) });
 }
 
 /** Whether a notice in this category may carry an unsubscribe link for this person. */

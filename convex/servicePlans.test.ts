@@ -87,7 +87,8 @@ describe("Service plans", () => {
     await runSteps(t, { "servicePlans:bookAll": internal.servicePlans.bookAll, "servicePlans:bookCompany": internal.servicePlans.bookCompany });
     expect((await booked(t, planId)).length).toBe(before + 1);
     expect((await booked(t, last)).length).toBeGreaterThan(0);
-  });
+    // 505 companies and 101 plans each booking weeks ahead: 3.6 to 5.4 seconds on CI, past vitest's 5-second default.
+  }, 30_000);
 
   it("books a weekly plan four weeks ahead at its agreed price, the first visit priced as a first visit", async () => {
     const { t, as, companyId } = await setup();
