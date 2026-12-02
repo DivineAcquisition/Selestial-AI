@@ -79,7 +79,7 @@ fictional, emails are example.com, phones 555-01xx, the EIN is the IRS's own exa
 | 2 Build your services and pricing | main's | 39.5 s | 90–150 s | From main; not this branch's recording |
 | 3 Bring in your clients and upcoming work | 1,284 | 104.0 s | 90–150 s | Organize at 1.3×, new client at 1.5×, visit form at 2×, all labelled |
 | 4 Get your cleaners ready | 854 | 75.3 s | 90–150 s | Version 3 (December 2), recorded from the new seed; add cleaner and pay at 1.6×, Make active at 1.5×, labelled |
-| 5 Connect your email and phone | 1,111 | 83.0 s | 90–150 s | Business details at 2×, labelled |
+| 5 Connect your email and phone | 1,111 | 83.5 s | 90–150 s | Version 3 (December 2), recorded from the new seed; business details at 2×, labelled |
 | 6 Put your agents to work | 986 | 75.3 s | 90–150 s | |
 
 Version 2 of every guide was re-recorded on November 24 and 25 after main reorganized Settings (#151), redesigned
