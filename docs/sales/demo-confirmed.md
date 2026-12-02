@@ -6,18 +6,33 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 
 ## The flow
 
-1. **Booking.** `/book-a-call` embeds Cal.com. When Cal.com's embed reports `bookingSuccessfulV2`, the page asks
-   Selestial's server (`confirmBooking`, holding `PUBLIC_FORM_SECRET`) for an opaque confirmation key and opens
-   `/demo/confirmed#<key>`.
-2. **Proof.** The booking id from the browser proves nothing. Cal.com's **signed webhook** (`/webhooks/cal`,
-   `CAL_WEBHOOK_SECRET`) is the only source of a booking's details and status. Until it arrives the page says
-   "We're confirming your booking"; after 15 minutes without it, "We couldn't confirm this booking yet".
+0. **Open page.** `/demo/confirmed` opens for anyone (decided December 1, 2026). With no booking, a link that
+   no longer works, or a booking the calendar hasn't confirmed, it shows the general pre-call page: the welcome
+   video and what the call covers. **No Recruiter offer**: the $29 first month is shown only once the calendar has
+   confirmed the visitor's booking (owner's decision, December 1, 2026), together with the appointment card and
+   the call-prep question. Booked visitors who arrive without their booking (another device, a lost link) get it
+   back from the link in GHL's confirmation email and text.
+1. **Booking.** The calendar sends the visitor here with the booking's id after booking:
+   - **GoHighLevel** (the calendar going forward): its redirect URL is
+     `https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}`. The booking id is `ghl_<contact id>`.
+   - **Cal.com** (the earlier calendar, no longer on `/book-a-call`): its redirect added `uid`. Still accepted, so
+     links from bookings made before the switch keep working.
+   The server (`confirmBooking`, holding `PUBLIC_FORM_SECRET`) turns the id into an opaque confirmation key and
+   redirects to `/demo/confirmed#<key>`, dropping the rest of the address.
+2. **Proof.** The id in the address proves nothing. Only the calendar's webhook confirms a booking:
+   - **GoHighLevel:** a workflow's Custom Webhook action posts to `/webhooks/ghl` with the header
+     `x-selestial-secret` carrying the secret made in Staff › Setup funnel (setup below). One row per GHL contact: a new booking or
+     a reschedule updates its time; cancelling an *older* appointment changes nothing; cancelling the current one
+     cancels it; booking again brings it back.
+   - **Cal.com:** its **signed webhook** (`/webhooks/cal`, `CAL_WEBHOOK_SECRET`).
+   Until the webhook arrives the page says "Confirming your booking" over the open page; after 15 minutes
+   without it, the plain open page.
 3. **Privacy.** The key lives in the URL **fragment**, which no server, referrer or analytics tool receives. The
    page reads it once, keeps it for the tab (sessionStorage, so refresh works) and removes it from the address bar.
    Keys are stored as hashes, expire after 45 days, and the page sends `no-store`, `no-referrer` and `noindex`.
    The page never shows or sends the attendee's name or email.
-4. **States.** Confirming, unconfirmed, confirmed, requested (host must accept), rescheduled (followed to the new
-   booking, also when deliveries arrive out of order), cancelled (with "Book a new time"), past, invalid, expired.
+4. **States.** Open, confirming, confirmed, requested (host must accept), rescheduled, cancelled (with "Book a new
+   time"), past. GHL appointments show no Reschedule / Cancel buttons: GHL's confirmation email carries those.
 5. **Recruiter.** "Start Recruiter for $29" makes a two-hour handoff key and sends the visitor to sign-up (or
    sign-in) with `next=/app/recruiter-start?handoff=…`. There the Owner's company is linked to the booking (the
    key is the proof; an email that happens to match is never used), the full-platform setup is skipped, and the
@@ -43,10 +58,51 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 
 | Setting | Where | Purpose |
 |---|---|---|
+| GHL webhook secret | **In the app**, not a Convex setting: Staff › Setup funnel › GoHighLevel booking webhook (admins) | The backend generates it (48 hex characters), stores only a hash (`ghlWebhookSecrets`) and shows it once to paste into GHL. "Replace secret" makes a new one; the old one keeps working for an hour ("End it now" stops it at once). With no secret every GHL delivery is refused and nobody gets the $29 month. |
 | `CAL_WEBHOOK_SECRET` | Convex | The secret of the Cal.com webhook. Without it every delivery is refused and pages stay "confirming". |
 | `PUBLIC_FORM_SECRET` | Vercel + Convex | Already used: the page's server actions. |
 | `SELESTIAL_RECRUITER_CREDITS` | Convex **and** `billing/` push | The Recruiter monthly allowance. **Not approved yet**: no value is invented; until set, the plans aren't pushed and checkout stays closed. |
 | `RECRUITER_CHECKOUT=on` | Convex | Opens the $29 checkout. Off by default; turn on only after both plans exist in Autumn (`cd billing && npx atmn push`). |
+
+GoHighLevel setup (the sub-account that owns the demo calendar; no GHL API or app involved):
+
+0. **Embed.** `/book-a-call` shows the calendar from its embed code (`src/lib/marketing/content.ts`
+   `BOOK_CALL_GHL`, `src/components/marketing/ghl-embed.tsx`), passing the page's `utm_*` parameters to it.
+1. **Calendar › Edit › Forms & Payment (or Confirmation) › Redirect URL:**
+   `https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}`. Without the merge field the visitor
+   still lands on the open page, just without the $29 month. Check that the redirect leaves the embed and opens
+   the whole page (GHL's form_embed.js is meant to do this for embedded calendars).
+1b. **Confirmation email and text:** add the same link ("Your pre-call page and your $29 Recruiter month:
+   https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}"). It reopens the page with the booking, and
+   with it the $29 offer, from any device.
+2. **Automation › Workflows › new workflow**, trigger **Customer Booked Appointment** (filter: the demo
+   calendar), plus **Appointment Status** (same calendar) for cancellations and reschedules. Action **Custom
+   Webhook**:
+   - Method `POST`, URL `https://stoic-gazelle-731.convex.site/webhooks/ghl`.
+   - Header `x-selestial-secret` = the secret from Staff › Setup funnel › GoHighLevel booking webhook › Create secret
+     (shown once; the panel also shows the webhook URL to copy).
+   - Content type JSON, body (pick each `{{…}}` from GHL's merge-field picker; names can differ by account):
+     ```json
+     {
+       "event": "{{appointment.status}}",
+       "contactId": "{{contact.id}}",
+       "appointmentId": "{{appointment.id}}",
+       "title": "{{appointment.title}}",
+       "startTime": "{{appointment.start_time}}",
+       "endTime": "{{appointment.end_time}}",
+       "timeZone": "{{appointment.timezone}}",
+       "location": "{{appointment.meeting_location}}",
+       "name": "{{contact.name}}",
+       "email": "{{contact.email}}"
+     }
+     ```
+   Only `contactId` is required. A status containing "cancel", "invalid" or "deleted" cancels; anything else
+   confirms. Times are read as ISO (with or without an offset, in `timeZone`) or GHL's "Thursday, December 3,
+   2026 10:00 AM" wording; anything else is kept off the page. GHL's standard Webhook action body
+   (`contact_id`, `calendar.startTime`, `calendar.selectedTimezone`, `calendar.appointmentId`,
+   `calendar.appoinmentStatus`) is read too, but it has no header field for the secret, so use Custom Webhook.
+3. Book one test appointment, then check the workflow's Execution Logs show 200 and Staff › Setup funnel ›
+   Demo bookings lists it.
 
 Cal.com setup, on the demo event type (no Cal.com API involved):
 
@@ -86,6 +142,9 @@ Staff › Setup funnel › **Demo bookings**: time and time zone, attendee, what
 came from the booking form), the company, Recruiter status, attribution source, and Attended / No-show.
 
 ## Before launch (not verified against the real services)
+
+0. A real GHL booking: that the calendar's redirect fills `{{contact.id}}`, the merge-field names in the
+   Custom Webhook body, and the time format they produce. None of this is in HighLevel's reference docs.
 
 1. A real Cal.com booking: the webhook header and payload (`x-cal-signature-256`, `payload.uid`,
    `payload.rescheduleUid`), the embed's `bookingSuccessfulV2` `data.uid`, and that `app.cal.com/reschedule/<uid>`

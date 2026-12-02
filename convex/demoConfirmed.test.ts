@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, NOW, person, refusal, start, staffWith, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -38,6 +38,41 @@ const booking = (uid: string, extra: Record<string, unknown> = {}) => ({
   attendees: [{ name: "Lena Ortiz", email: "lena@example.com", timeZone: "America/New_York" }],
   location: "integrations:google:meet",
   metadata: { videoCallUrl: "https://meet.google.com/abc-defg-hij" },
+  ...extra,
+});
+
+/** An admin creates the GHL webhook secret, as Staff › Setup funnel does; the value comes back once. */
+async function ghlAdmin(t: T) {
+  await staffWith(t, { subject: "staff-ghl", email: "staff-ghl@example.com", name: "Ops" }, []);
+  return t.withIdentity(person("staff-ghl"));
+}
+const secrets = new WeakMap<T, string>();
+async function ghlSecretFor(t: T) {
+  const known = secrets.get(t);
+  if (known) return known;
+  const { secret } = await (await ghlAdmin(t)).mutation(api.demoBookings.rotateGhlSecret, {});
+  secrets.set(t, secret);
+  return secret;
+}
+
+async function ghl(t: T, body: Record<string, unknown>, secret?: string) {
+  const header = secret ?? (await ghlSecretFor(t));
+  const response = await t.fetch("/webhooks/ghl", { method: "POST", headers: { "x-selestial-secret": header, "content-type": "application/json" }, body: JSON.stringify(body) });
+  await settle(t);
+  return response.status;
+}
+
+const ghlBooking = (contactId: string, extra: Record<string, unknown> = {}) => ({
+  event: "booked",
+  contactId,
+  appointmentId: "apt_1",
+  title: "Selestial demo",
+  startTime: new Date(NOW + 3 * DAY).toISOString(),
+  endTime: new Date(NOW + 3 * DAY + 30 * 60_000).toISOString(),
+  timeZone: "America/New_York",
+  location: "https://meet.google.com/abc-defg-hij",
+  name: "Lena Ortiz",
+  email: "lena@example.com",
   ...extra,
 });
 
@@ -147,6 +182,91 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect((await view(t, key)) as { focus: string }).toMatchObject({ focus: "hiring" });
       expect(await t.run(async (ctx) => (await ctx.db.query("demoBookings").collect()).length)).toBe(1);
       expect(await t.mutation(api.demoBookings.saveFocus, { secret: SECRET, key: "wrong", focus: "team", visitorKey: "v" })).toEqual({ status: "invalid" });
+    });
+  });
+
+  describe("a booking from the GoHighLevel calendar", () => {
+    it("reads only deliveries carrying the secret an admin made, which is stored only as a hash and shown once", async () => {
+      const t = start();
+      // No secret made yet: every delivery is refused.
+      expect(await ghl(t, ghlBooking("Lena0Contact01"), "a-secret-nobody-created-0001")).toBe(401);
+      const secret = await ghlSecretFor(t);
+      expect(secret).toMatch(/^[0-9a-f]{48}$/);
+      expect(await ghl(t, ghlBooking("Lena0Contact01"), "wrong-secret-wrong-0001")).toBe(401);
+      expect(await ghl(t, ghlBooking("Lena0Contact01"), "")).toBe(401);
+      expect(await t.run(async (ctx) => ctx.db.query("demoBookings").collect())).toHaveLength(0);
+      expect(await ghl(t, ghlBooking("Lena0Contact01"))).toBe(200);
+      const stored = await t.run(async (ctx) => ctx.db.query("ghlWebhookSecrets").collect());
+      expect(JSON.stringify(stored)).not.toContain(secret);
+      const admin = t.withIdentity(person("staff-ghl"));
+      const status = await admin.query(api.demoBookings.ghlSecretStatus, {});
+      expect(status).toMatchObject({ current: { hint: secret.slice(-4), createdBy: "Ops", lastUsedAt: expect.any(Number) }, previous: null });
+      expect(JSON.stringify(status)).not.toContain(secret);
+    });
+
+    it("keeps a replaced secret working for an hour unless an admin ends it, and lets only admins manage it", async () => {
+      const t = start();
+      const first = await ghlSecretFor(t);
+      const admin = t.withIdentity(person("staff-ghl"));
+      const { secret: second } = await admin.mutation(api.demoBookings.rotateGhlSecret, {});
+      expect(second).not.toBe(first);
+      expect(await ghl(t, ghlBooking("Lena0Contact01"), first)).toBe(200);
+      expect(await ghl(t, ghlBooking("Lena0Contact02"), second)).toBe(200);
+      expect(await admin.query(api.demoBookings.ghlSecretStatus, {})).toMatchObject({ current: { hint: second.slice(-4) }, previous: { hint: first.slice(-4), endsAt: expect.closeTo(NOW + 3_600_000, -2) } });
+      vi.setSystemTime(NOW + 3_600_000 + 1000);
+      expect(await ghl(t, ghlBooking("Lena0Contact03"), first)).toBe(401);
+      expect(await ghl(t, ghlBooking("Lena0Contact03"), second)).toBe(200);
+      // Ending the grace at once.
+      const { secret: third } = await admin.mutation(api.demoBookings.rotateGhlSecret, {});
+      await admin.mutation(api.demoBookings.endPreviousGhlSecret, {});
+      expect(await ghl(t, ghlBooking("Lena0Contact04"), second)).toBe(401);
+      expect(await ghl(t, ghlBooking("Lena0Contact04"), third)).toBe(200);
+      // A company Owner, or a non-admin staff member, can't see or change it.
+      const owner = await company(t, "owner-not-staff", "Ortiz Cleaning");
+      expect(await refusal(owner.as.mutation(api.demoBookings.rotateGhlSecret, {}))).toBeTruthy();
+      await t.run(async (ctx) => {
+        await ctx.db.insert("staff", { userId: "staff-support", email: "support@example.com", name: "Support", role: "support", status: "active", addedAt: NOW, addedBy: "console" });
+      });
+      const support = t.withIdentity(person("staff-support"));
+      expect(await refusal(support.mutation(api.demoBookings.rotateGhlSecret, {}))).toBeTruthy();
+      expect(await refusal(support.query(api.demoBookings.ghlSecretStatus, {}))).toBeTruthy();
+    });
+
+    it("confirms the page the calendar's redirect opened, with no Cal.com links and never the attendee's details", async () => {
+      const t = start();
+      const key = await confirmKey(t, "ghl_Lena0Contact01");
+      expect(await view(t, key)).toEqual({ state: "confirming" });
+      await ghl(t, ghlBooking("Lena0Contact01"));
+      const shown = await view(t, key);
+      expect(shown).toMatchObject({ state: "confirmed", booking: { title: "Selestial demo", startTime: NOW + 3 * DAY, endTime: NOW + 3 * DAY + 30 * 60_000, timeZone: "America/New_York", location: "Video call", meetingUrl: "https://meet.google.com/abc-defg-hij", links: null }, offer: { state: "available" } });
+      expect(JSON.stringify(shown)).not.toMatch(/lena@|Ortiz/i);
+    });
+
+    it("follows a new appointment, ignores cancelling the old one, cancels the current one, and comes back on a new booking", async () => {
+      const t = start();
+      const key = await confirmKey(t, "ghl_Lena0Contact01");
+      await ghl(t, ghlBooking("Lena0Contact01"));
+      await ghl(t, ghlBooking("Lena0Contact01", { event: "rescheduled", appointmentId: "apt_2", startTime: new Date(NOW + 5 * DAY).toISOString(), endTime: undefined }));
+      expect(await view(t, key)).toMatchObject({ state: "confirmed", booking: { startTime: NOW + 5 * DAY, endTime: null } });
+      await ghl(t, ghlBooking("Lena0Contact01", { event: "cancelled", appointmentId: "apt_1" }));
+      expect(await view(t, key)).toMatchObject({ state: "confirmed" });
+      await ghl(t, ghlBooking("Lena0Contact01", { event: "cancelled", appointmentId: "apt_2" }));
+      expect(await view(t, key)).toMatchObject({ state: "cancelled", offer: { state: "booking_cancelled" } });
+      await ghl(t, ghlBooking("Lena0Contact01", { appointmentId: "apt_3", startTime: new Date(NOW + 7 * DAY).toISOString() }));
+      expect(await view(t, key)).toMatchObject({ state: "confirmed", booking: { startTime: NOW + 7 * DAY } });
+    });
+
+    it("hands a verified GHL booking through sign-up like any other, and none that wasn't confirmed", async () => {
+      const t = start();
+      const unconfirmed = await confirmKey(t, "ghl_NoWebhook0001");
+      expect(await t.mutation(api.demoBookings.handoff, { secret: SECRET, key: unconfirmed, visitorKey: "visitor-1" })).toEqual({ status: "invalid" });
+      const owner = await company(t, "owner-ghl", "Ortiz Cleaning");
+      billing.seed(owner.companyId, { plan: null, cardOnFile: true });
+      await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
+      await ghl(t, ghlBooking("Lena0Contact01"));
+      const key = await confirmKey(t, "ghl_Lena0Contact01");
+      expect(await owner.as.mutation(api.recruiterOffer.linkBooking, { companyId: owner.companyId, handoff: await handoffFor(t, key) })).toEqual({ status: "linked" });
+      expect(await view(t, key)).toMatchObject({ offer: { state: "available" } });
     });
   });
 

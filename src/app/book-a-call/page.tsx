@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LogoMark } from "@/components/brand/logo";
-import { CalEmbed } from "@/components/marketing/cal-embed";
+import { GhlEmbed } from "@/components/marketing/ghl-embed";
 import { PublicPage } from "@/components/trust/public-page";
 import { BOOK_CALL_PAGE, BOOK_CALL_PATH } from "@/lib/marketing/content";
 import { marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
@@ -32,7 +32,7 @@ export default async function BookCallPage() {
         </div>
         {/* Wider than the text: the month view needs room for the calendar and its times side by side. */}
         <div className="mx-auto mt-10 max-w-5xl overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
-          <CalEmbed />
+          <GhlEmbed />
         </div>
         <div className="mx-auto max-w-2xl">
           <p className="mt-6 text-sm">

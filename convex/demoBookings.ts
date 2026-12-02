@@ -18,6 +18,7 @@ import { accountFor, billingState } from "./lib/billing/access";
 import { AUTUMN } from "./lib/billing/catalog";
 import { publicQuery, serverMutation, staffMutation, staffQuery } from "./lib/builders";
 import { CONFIRM_KEY_LIFE_MS, DEMO_FOCUS, DEMO_FOCUS_WORDS, HANDOFF_KEY_LIFE_MS, keyHash, manageLinks, newKey, phaseOf, type CalEvent, type DemoFocus } from "./lib/demo/booking";
+import { GHL_SECRET_GRACE_MS, ghlSecretHint, ghlSecretHash, isGhlUid, newGhlSecret, type GhlEvent } from "./lib/demo/ghl";
 import { demoFocusValidator } from "./lib/demo/schema";
 import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intro";
 import { recordEvent } from "./lib/events";
@@ -104,6 +105,122 @@ export const webhookReceived = internalMutation({
   },
 });
 
+// ── GoHighLevel's workflow webhook ───────────────────────────────────────────────────────────────
+
+/**
+ * A GHL delivery (convex/http.ts), checked against the stored secret first: "refused" unless the header's hash is
+ * the current secret's, or a replaced one's still in its hour of grace. Then one row per GHL contact: a booking or
+ * a reschedule (re)confirms it with the latest time; a cancellation cancels it only when it is for the
+ * appointment the row stands for (or the row names none), so cancelling an older appointment after booking a
+ * new one changes nothing. A repeat delivery changes nothing.
+ */
+export const ghlReceived = internalMutation({
+  args: { secretHash: v.union(v.string(), v.null()), event: v.any() },
+  handler: async (ctx, args): Promise<"ok" | "refused"> => {
+    const now = Date.now();
+    const secret = args.secretHash
+      ? await ctx.db
+          .query("ghlWebhookSecrets")
+          .withIndex("by_hash", (q) => q.eq("hash", args.secretHash!))
+          .unique()
+      : null;
+    if (!secret || (secret.retiredAt !== undefined && secret.retiredAt <= now)) return "refused";
+    // At most once a minute: every delivery would otherwise write here.
+    if (!secret.lastUsedAt || now - secret.lastUsedAt > 60_000) await ctx.db.patch(secret._id, { lastUsedAt: now });
+    if (!args.event) return "ok";
+    const event = args.event as GhlEvent;
+    const row = await rowFor(ctx, event.uid);
+    if (row?.events.includes(event.key)) return "ok";
+    if (event.status === "cancelled" && row?.appointmentId && event.appointmentId && row.appointmentId !== event.appointmentId) {
+      await ctx.db.patch(row._id, { events: [...row.events, event.key].slice(-30), updatedAt: now });
+      return "ok";
+    }
+    const facts = {
+      ...(event.appointmentId ? { appointmentId: event.appointmentId } : {}),
+      ...(event.title ? { title: event.title } : {}),
+      ...(event.startTime !== null ? { startTime: event.startTime } : {}),
+      ...(event.endTime !== null ? { endTime: event.endTime } : {}),
+      ...(event.timeZone ? { timeZone: event.timeZone } : {}),
+      ...(event.location ? { location: event.location } : {}),
+      ...(event.meetingUrl ? { meetingUrl: event.meetingUrl } : {}),
+      ...(event.attendeeName ? { attendeeName: event.attendeeName } : {}),
+      ...(event.attendeeEmail ? { attendeeEmail: event.attendeeEmail.toLowerCase() } : {}),
+    };
+    const status: Doc<"demoBookings">["status"] = event.status;
+    // A new appointment for the same contact replaces the old one's time: an end time it didn't send isn't kept.
+    const moved = row?.appointmentId && event.appointmentId && row.appointmentId !== event.appointmentId;
+    const focus = event.focus && row?.focus === undefined ? { focus: event.focus, focusSource: "booking" as const, focusAt: now } : {};
+    if (row) {
+      await ctx.db.patch(row._id, {
+        ...(moved ? { endTime: undefined, location: undefined, meetingUrl: undefined } : {}),
+        ...facts,
+        status,
+        ...(status === "accepted" ? { verifiedAt: row.verifiedAt ?? now } : {}),
+        ...focus,
+        events: [...row.events, event.key].slice(-30),
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert("demoBookings", { uid: event.uid, status, ...facts, ...(status === "accepted" ? { verifiedAt: now } : {}), ...focus, events: [event.key], firstSeenAt: now, updatedAt: now });
+    }
+    return "ok";
+  },
+});
+
+// ── The GHL webhook's secret (Staff › Setup funnel, admins) ─────────────────────────────────────
+
+async function ghlSecrets(ctx: QueryCtx | MutationCtx) {
+  return ctx.db.query("ghlWebhookSecrets").withIndex("by_created").order("desc").take(5);
+}
+
+/** Whether a secret is set, which one (its last four characters), who made it, when GHL last used it. Never the secret. */
+export const ghlSecretStatus = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    if (ctx.staff.role !== "admin") return null;
+    const now = Date.now();
+    const rows = await ghlSecrets(ctx);
+    const current = rows.find((row) => row.retiredAt === undefined) ?? null;
+    const previous = rows.find((row) => row.retiredAt !== undefined && row.retiredAt > now) ?? null;
+    const creator = current ? await ctx.db.get(current.createdBy) : null;
+    return {
+      current: current ? { hint: current.hint, createdAt: current.createdAt, createdBy: creator?.name ?? null, lastUsedAt: current.lastUsedAt ?? null } : null,
+      previous: previous ? { hint: previous.hint, endsAt: previous.retiredAt!, lastUsedAt: previous.lastUsedAt ?? null } : null,
+    };
+  },
+});
+
+/**
+ * Creates the GHL webhook secret, or replaces it. The value is returned this once and stored only as a hash;
+ * the one it replaces keeps working for an hour so GHL can be updated without a booking being refused.
+ */
+export const rotateGhlSecret = staffMutation({
+  args: {},
+  adminOnly: true,
+  handler: async (ctx): Promise<{ secret: string; hint: string }> => {
+    const now = Date.now();
+    for (const row of await ghlSecrets(ctx)) {
+      if (row.retiredAt === undefined) await ctx.db.patch(row._id, { retiredAt: now + GHL_SECRET_GRACE_MS });
+    }
+    const secret = newGhlSecret();
+    await ctx.db.insert("ghlWebhookSecrets", { hash: ghlSecretHash(secret)!, hint: ghlSecretHint(secret), createdAt: now, createdBy: ctx.staff._id });
+    return { secret, hint: ghlSecretHint(secret) };
+  },
+});
+
+/** Ends a replaced secret's hour of grace at once (when it may have leaked). */
+export const endPreviousGhlSecret = staffMutation({
+  args: {},
+  adminOnly: true,
+  handler: async (ctx) => {
+    const now = Date.now();
+    for (const row of await ghlSecrets(ctx)) {
+      if (row.retiredAt !== undefined && row.retiredAt > now) await ctx.db.patch(row._id, { retiredAt: now });
+    }
+    return null;
+  },
+});
+
 // ── The confirmation link ────────────────────────────────────────────────────────────────────────
 
 export type ConfirmResult = { status: "ok"; key: string } | { status: "invalid" } | { status: "limited" };
@@ -184,7 +301,8 @@ export const view = publicQuery({
         location: row.location ?? null,
         // A join link is the appointment's own, shown only while the appointment is on.
         meetingUrl: verified ? (row.meetingUrl ?? null) : null,
-        links: verified ? manageLinks(row.uid) : null,
+        // GHL appointments are changed from the links in GHL's own confirmation email: there is no public URL for them.
+        links: verified && !isGhlUid(row.uid) ? manageLinks(row.uid) : null,
       },
       focus: row.focus ?? null,
       offer: await offerView(ctx, row, now),
