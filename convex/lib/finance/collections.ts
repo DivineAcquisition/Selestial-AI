@@ -60,6 +60,8 @@ export function templateInput(company: Doc<"companies">, customer: Doc<"customer
     invoice,
     requestedCents: amountRequested(invoice),
     totalCents: invoice.totals.totalCents,
+    // Platform review P3-025: the rest was the total less the deposit, ignoring credits and payments.
+    restCents: Math.max(0, invoice.totals.balanceCents - invoice.totals.processingCents - amountRequested(invoice)),
     deposit: inDepositStage(invoice),
     dueWords: dueWords(invoice.dueAt, company.timezone),
     forWhat: invoice.lines[0]?.description.split(" · ")[0]?.toLowerCase() ?? null,

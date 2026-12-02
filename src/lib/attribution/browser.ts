@@ -91,7 +91,10 @@ export function journeyContext(): { attribution: Attribution | null; fbp: string
   const gpc = (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
   const ads = attribution?.consent?.ads === true && !gpc;
   const ids = ads ? metaBrowserIds() : { fbp: null, fbc: null };
-  return { attribution: ads || !attribution ? attribution : withoutClickIds(attribution), ...ids, userAgent: navigator.userAgent.slice(0, 400) };
+  // With advertising off now (Global Privacy Control turns it off whatever was accepted), the consent that goes on says
+  // so, or the backend reads the old "yes" and sends to Meta (platform review P4-036).
+  const shown = ads || !attribution ? attribution : { ...withoutClickIds(attribution), ...(attribution.consent ? { consent: { ...attribution.consent, ads: false } } : {}) };
+  return { attribution: shown, ...ids, userAgent: navigator.userAgent.slice(0, 400) };
 }
 
 /** journeyContext in the shape the backend's `journey` argument takes (convex/lib/acquisition/journey.ts). */

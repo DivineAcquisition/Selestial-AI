@@ -445,6 +445,10 @@ export const saveExpense = ownerMutation({
       saved = (await ctx.db.get(e._id))!;
     }
     if (e.status === "recorded") {
+      // A recorded expense keeps what recording needed: without its amount or date it would drop out of every total
+      // unseen (platform review P3-030). Throwing undoes the save.
+      const missing = missingFor(saved);
+      if (missing.length) throw userError(`A recorded expense needs ${missing.join(", ")}. Void it instead if it shouldn't count.`);
       await recordEvent(ctx, { companyId: ctx.companyId, type: "expense.edited", actor: byMember(ctx), subject: { table: "expenses", id: e._id }, data: { amountCents: fields.amountCents ?? null, was: e.amountCents ?? null } });
     }
     let ruleId: Id<"expenseRules"> | null = null;
@@ -663,6 +667,9 @@ async function previewRows(ctx: Ctx, rows: StatementRow[]) {
   const categories = await categoriesOf(ctx, ctx.companyId);
   const rules = await rulesOf(ctx, ctx.companyId);
   const out = [];
+  // An expense is tied to one statement row: a second identical charge is a second purchase (platform review P3-028:
+  // both rows tied to the one receipt, and the second purchase was lost).
+  const claimed = new Set<string>();
   for (const [i, r] of rows.entries()) {
     const key = keys[i];
     const base = { index: i, on: r.on, description: r.description.slice(0, 120), amountCents: r.amountCents, key };
@@ -683,7 +690,8 @@ async function previewRows(ctx: Ctx, rows: StatementRow[]) {
       continue;
     }
     const match = await findRepeat(ctx, ctx.companyId, { amountCents: r.amountCents, spentOn: r.on, vendorKey: undefined });
-    if (match && !match.statementLine) {
+    if (match && !match.statementLine && !claimed.has(match._id)) {
+      claimed.add(match._id);
       out.push({ ...base, status: "matches" as const, words: `Matches ${match.vendor ?? "an expense"} on ${shortDate(match.spentOn!)}, already added${match.source === "receipt" ? " from a receipt" : ""}.`, matchId: match._id });
       continue;
     }
