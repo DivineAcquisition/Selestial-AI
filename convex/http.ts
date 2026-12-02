@@ -59,6 +59,7 @@ import { telnyxEvent, verifyTelnyx } from "./lib/messaging/telnyx";
 import { parseEvent as parseStripeEvent, verifyStripeSignature } from "./lib/finance/stripe";
 import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
+import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
 
 const http = httpRouter();
 
@@ -75,7 +76,8 @@ http.route({
       // An email that arrived for the Sales agent: the notice has no body, so the message is fetched and filed in the background.
       const received = receivedEmailId(body);
       if (received) {
-        await ctx.scheduler.runAfter(0, internal.salesInbound.fetch, { emailId: received });
+        // A notice delivered again (the service retries with the same svix-id) fetches nothing the second time.
+        if (await ctx.runMutation(internal.salesInbound.firstNotice, { eventId: request.headers.get("svix-id") ?? "" })) await ctx.scheduler.runAfter(0, internal.salesInbound.fetch, { emailId: received });
         return;
       }
       const outcome = webhookOutcome(body);
@@ -420,6 +422,32 @@ http.route({
       if (!file) return null;
       const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
       return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "content-disposition": "inline", "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" } });
+    },
+  }),
+});
+
+/**
+ * GET /support-files/<attachment id>?exp=…&sig=…  one file on a Help & Support request, for an address this
+ * deployment signed within the last 15 minutes for someone allowed to see the request. Anything else is a plain
+ * 404. Images open under a sandboxing policy; every other type is downloaded, never rendered.
+ */
+http.route({
+  pathPrefix: "/support-files/",
+  method: "GET",
+  handler: signedFileRoute({
+    verify: async (request, now) => {
+      const url = new URL(request.url);
+      const attachmentId = url.pathname.slice("/support-files/".length);
+      return /^[a-z0-9]{10,64}$/i.test(attachmentId) && supportFileRequestValid(attachmentId, url.searchParams.get("exp"), url.searchParams.get("sig"), now);
+    },
+    handler: async (ctx, request, now) => {
+      const url = new URL(request.url);
+      const row = await ctx.runQuery(internal.supportMail.attachmentFile, { attachmentId: url.pathname.slice("/support-files/".length) });
+      const file = row ? await ctx.storage.get(row.storageId) : null;
+      if (!row || !file) return null;
+      const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
+      const disposition = opensInline(row.contentType) ? "inline" : `attachment; filename="${row.name.replace(/[^A-Za-z0-9._ -]/g, "_")}"`;
+      return new Response(file, { status: 200, headers: { "content-type": row.contentType, "content-disposition": disposition, "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" } });
     },
   }),
 });

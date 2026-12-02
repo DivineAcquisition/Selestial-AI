@@ -33,8 +33,11 @@ export function useStaffCounts(): Partial<Record<CountKey, number>> {
   const messaging = useQuery(api.messagingFunds.attention, {});
   const unpaid = useQuery(api.billingLock.lockedAccounts, {});
   const agents = useQuery(api.agentAccess.requests, {});
+  const support = useQuery(api.supportDesk.counts, {});
   return {
     incidents: overview ? (overview.byState.needs_staff ?? 0) : undefined,
+    // Null for staff without the support role: no badge.
+    support: support ? support.needsStaff + support.inbox : undefined,
     requests: requests?.filter((row) => OPEN_REQUEST.has(row.status)).length,
     texting: texting?.filter((row) => row.status === "requested").length,
     messaging: messaging?.length,

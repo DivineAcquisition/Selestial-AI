@@ -32,7 +32,8 @@ const HELP_CENTERS = [
   { label: "BookingKoala Help Center", url: "https://help.bookingkoala.com/" },
 ];
 
-export function TutorialDirectory() {
+/** `embedded`: inside Help & Support's Setup guides tab, which has its own heading. */
+export function TutorialDirectory({ embedded = false }: { embedded?: boolean } = {}) {
   const { published, open } = useTutorials();
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState<Platform | "all">("all");
@@ -48,7 +49,7 @@ export function TutorialDirectory() {
 
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-5">
-      <PageHeader title="Help & tutorials" lead="Short videos for setting up Selestial, and for moving your records in from another system." />
+      {embedded ? null : <PageHeader title="Help & tutorials" lead="Short videos for setting up Selestial, and for moving your records in from another system." />}
       <GettingStarted placement="help" />
       <h2 className="mt-2 font-display text-lg font-semibold text-strong">Moving your records</h2>
       <div className="grid gap-3">

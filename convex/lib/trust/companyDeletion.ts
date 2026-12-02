@@ -170,6 +170,13 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("supportSessions", "When Selestial staff were in the company's workspace and why: Selestial's access audit.", { personal: ["changes"], counsel: true }),
   keep("supportGrants", "The owner's grants of support access: Selestial's access audit."),
   keep("supportEvents", "What staff did in the workspace: Selestial's access audit. Summaries are removed; ids and times stay.", { personal: ["summary"], counsel: true }),
+  // Help & Support requests: the company's words and Selestial's replies go with the company; who handled what stays.
+  del("supportRequests", "The company's requests to Selestial Support: what they asked, in their words."),
+  del("supportMessages", "The conversation on each support request."),
+  del("supportNotes", "Staff notes about the company's support requests."),
+  del("supportAttachments", "Screenshots and files on support requests, with the files themselves."),
+  del("supportDrafts", "Unsent support requests."),
+  keep("supportAudit", "Who at Selestial handled each support request and when: codes, ids and times only."),
 
   // ── The people: anonymized where money points at them, deleted otherwise ─────────────────────
   anon("customers", "Retained invoices and payments point at the customer. The row stays as an anchor with every personal detail removed.", [

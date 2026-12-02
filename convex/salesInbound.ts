@@ -26,6 +26,7 @@ import { belongsToCare } from "./lib/sales/inbound";
 import { recordInbound } from "./lib/sales/intake";
 import { bareAddress, isAutomatic, opportunityForReply, replyText, textFromHtml } from "./lib/sales/replyAddress";
 import { enqueueRun } from "./lib/sales/runs";
+import { receiveSupportEmail } from "./lib/support/inbound";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -41,6 +42,24 @@ const FETCH_RETRY_MS = [1, 5, 15, 30, 60].map((minutes) => minutes * 60_000);
  * answered when this runs, so the service will not send its notice again: a temporary failure (no answer, 429,
  * 5xx) is tried again here on a schedule, never dropped (platform review P4-005).
  */
+/**
+ * The email service's notice that a message arrived, recorded by its delivery id (svix-id). The service
+ * retries a notice with the same id, so a retry is recognised here and the email is fetched once.
+ */
+export const firstNotice = internalMutation({
+  args: { eventId: v.string() },
+  handler: async (ctx, args): Promise<boolean> => {
+    if (!/^[A-Za-z0-9_-]{4,100}$/.test(args.eventId)) return false;
+    const seen = await ctx.db
+      .query("providerReceipts")
+      .withIndex("by_provider_event", (q) => q.eq("provider", "resend-received").eq("eventId", args.eventId))
+      .first();
+    if (seen) return false;
+    await ctx.db.insert("providerReceipts", { provider: "resend-received", eventId: args.eventId, receivedAt: Date.now() });
+    return true;
+  },
+});
+
 export const fetch = internalAction({
   args: { emailId: v.string(), attempt: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ taken: boolean; why: string }> => {
@@ -87,6 +106,9 @@ export const fetch = internalAction({
 export const receive = internalMutation({
   args: { providerId: v.string(), from: v.string(), recipients: v.array(v.string()), subject: v.string(), text: v.string(), automatic: v.boolean(), failedAuthentication: v.boolean(), receivedAt: v.number() },
   handler: async (ctx, args): Promise<{ taken: boolean; why: string }> => {
+    // Help & Support's own addresses (s-<key>@ and help@) are decided there and never reach a Sales conversation.
+    const support = await receiveSupportEmail(ctx, args);
+    if (support) return support;
     const row = await opportunityForReply(ctx, args.recipients);
     const opportunity = row ? view(row) : null;
     if (!opportunity) return { taken: false, why: "no_conversation" };

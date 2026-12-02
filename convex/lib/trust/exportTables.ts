@@ -137,6 +137,11 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "supportSessions", index: "by_company_started" },
   { table: "supportGrants", index: "by_company_granted" },
   { table: "supportEvents", index: "by_company_at" },
+  // Help & Support requests (convex/lib/support/requestSchema.ts): what the company asked and what Selestial answered.
+  { table: "supportRequests", index: "by_company_created", omit: ["replyKey", "clientKey"], why: "The reply key is the secret part of the request's reply address; the client key is a one-time send marker." },
+  { table: "supportMessages", index: "by_company_at", omit: ["staffId"], why: "Selestial's internal staff id; each reply keeps the staff member's first name." },
+  { table: "supportAttachments", index: "by_company_at", omit: ["storageId"], why: "An internal file reference; open each file from Help & Support while it is kept." },
+  { table: "supportDrafts", index: "by_company_member" },
   { table: "chatRuns", index: "by_company_started", omit: ["error"], why: "Run errors are words for the person who was chatting." },
   { table: "chatActionSteps", index: "by_company_key" },
   { table: "chatArtifacts", index: "by_company_creator_updated" },
@@ -337,6 +342,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   incidents: "Selestial's own operational records about the service (what broke, what recovery ran). What happened to the company's records is exported in those records and the event log.",
   trustRequests: "Requests to Selestial are Selestial's records about a person, answered through the privacy request process.",
   companyDeletions: "Selestial's record of a staff-run deletion of the company; it exists only once the company is being deleted.",
+  supportNotes: "Selestial staff's internal notes on support requests. They are never shown to the company, in the app, an email or an export.",
+  supportAudit: "Selestial's internal record of who handled each support request and when; the requests, messages and their status are exported.",
 };
 
 /** Fields of the company row itself that never leave. */

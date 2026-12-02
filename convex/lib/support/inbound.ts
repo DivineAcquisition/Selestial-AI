@@ -1,0 +1,123 @@
+/**
+ * Email that arrives for Help & Support (docs/support/00-architecture.md §Email). The email service's notice
+ * is verified and fetched in convex/http.ts and convex/salesInbound.ts; this decides what a message is.
+ *
+ *  - s-<key>@domain is a reply to one request. The address names the request; it does not say who wrote. The
+ *    sender must be an active member of that company who may see the request, and the mail must not have failed
+ *    authentication. Then it is the customer's message, and nothing more: email never approves, changes or
+ *    unlocks anything. Anyone else's mail goes to staff (supportInbox), and the sender is told nothing.
+ *  - help@domain is the address for people who can't use the app. It goes to staff only. The sender gets one
+ *    generic answer a day at most (only when support email is on), which shows no request or history.
+ *  - Automatic mail (out-of-office, bounces, mailing lists) is dropped: it is never filed and never answered,
+ *    so two auto-responders can't talk to each other through Selestial.
+ *  - The same email twice is one message (its provider id).
+ *
+ * The subject line is never used to find a request.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import { internal } from "../../_generated/api";
+import { allow } from "../rateLimit";
+import { bareAddress, replyText } from "../sales/replyAddress";
+import { roleOf } from "../roles";
+import { LIMITS, canSee } from "./requestCatalog";
+import { audit, canReopen, changeState, queueAlert, supportDomain, supportEmailsOn } from "./requests";
+
+export type Inbound = { providerId: string; from: string; recipients: string[]; subject: string; text: string; automatic: boolean; failedAuthentication: boolean; receivedAt: number };
+
+const REPLY_LOCAL = /^s-([0-9a-f]{32})$/;
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+
+/** Which support address a message was sent to, if any. */
+export function supportRecipient(recipients: string[]): { kind: "reply"; key: string } | { kind: "help" } | null {
+  const domain = supportDomain();
+  if (!domain) return null;
+  for (const raw of recipients.slice(0, 20)) {
+    const address = bareAddress(raw);
+    if (!address || !address.endsWith(`@${domain}`)) continue;
+    const local = address.slice(0, address.lastIndexOf("@"));
+    const match = REPLY_LOCAL.exec(local);
+    if (match) return { kind: "reply", key: match[1] };
+    if (local === "help") return { kind: "help" };
+  }
+  return null;
+}
+
+/** Files a support email. Returns null when the mail is not for support, so the Sales path takes it. */
+export async function receiveSupportEmail(ctx: MutationCtx, args: Inbound): Promise<{ taken: boolean; why: string } | null> {
+  const target = supportRecipient(args.recipients);
+  if (!target) return null;
+  if (args.automatic) return { taken: false, why: "automatic" };
+  const sender = bareAddress(args.from);
+  if (!sender) return { taken: false, why: "no_sender" };
+  const seen = await ctx.db
+    .query("supportMessages")
+    .withIndex("by_provider", (q) => q.eq("providerId", args.providerId))
+    .first();
+  const kept = await ctx.db
+    .query("supportInbox")
+    .withIndex("by_provider", (q) => q.eq("providerId", args.providerId))
+    .first();
+  if (seen || kept) return { taken: true, why: "duplicate" };
+  const body = replyText(args.text).slice(0, LIMITS.message);
+  const at = Math.min(args.receivedAt, Date.now());
+
+  if (target.kind === "help") {
+    if (!(await allow(ctx, "support-help-inbox", 500, DAY))) return { taken: false, why: "limited" };
+    const answer = supportEmailsOn() && (await allow(ctx, `support-help-answer:${sender}`, 1, DAY));
+    const inboxId = await ctx.db.insert("supportInbox", { kind: "help_address", from: sender, subject: args.subject.slice(0, 200), body: (body || args.text).slice(0, 8000), automatic: false, failedAuthentication: args.failedAuthentication, providerId: args.providerId, receivedAt: at, autoReplied: answer });
+    await queueAlert(ctx, { inboxId, reason: "email_inbox", urgent: false });
+    if (answer) await ctx.scheduler.runAfter(0, internal.supportMail.helpAnswer, { inboxId });
+    return { taken: true, why: "help_inbox" };
+  }
+
+  const request = await ctx.db
+    .query("supportRequests")
+    .withIndex("by_replyKey", (q) => q.eq("replyKey", target.key))
+    .unique();
+  if (!request || request.stage !== "team") {
+    // A made-up or stale address names nothing. Kept for staff, never answered.
+    if (!(await allow(ctx, "support-unknown-reply", 200, DAY))) return { taken: false, why: "limited" };
+    const inboxId = await ctx.db.insert("supportInbox", { kind: "unverified_reply", from: sender, subject: args.subject.slice(0, 200), body: (body || args.text).slice(0, 8000), automatic: false, failedAuthentication: args.failedAuthentication, providerId: args.providerId, receivedAt: at, autoReplied: false });
+    await queueAlert(ctx, { inboxId, reason: "email_inbox", urgent: false });
+    return { taken: true, why: "unknown_request" };
+  }
+  if (!(await allow(ctx, `support-reply-email:${request._id}`, 30, HOUR))) return { taken: false, why: "limited" };
+  const member = await memberFor(ctx, request, sender);
+  const company = await ctx.db.get(request.companyId);
+  const beyondWindow = request.state === "resolved" && !canReopen(request, Date.now());
+  if (!member || args.failedAuthentication || !body || !company || company.closingAt !== undefined || company.deletedAt !== undefined || beyondWindow) {
+    const inboxId = await ctx.db.insert("supportInbox", { kind: "unverified_reply", requestId: request._id, from: sender, subject: args.subject.slice(0, 200), body: (body || args.text).slice(0, 8000), automatic: false, failedAuthentication: args.failedAuthentication, providerId: args.providerId, receivedAt: at, autoReplied: false });
+    await audit(ctx, request, { kind: "system" }, "email_held");
+    await queueAlert(ctx, { inboxId, requestId: request._id, reason: "email_inbox", urgent: false });
+    return { taken: true, why: beyondWindow ? "closed" : "unverified_sender" };
+  }
+
+  const now = Date.now();
+  let reason: "customer_replied" | "reopened" = "customer_replied";
+  if (request.state === "resolved") {
+    await changeState(ctx, request, "investigating", { kind: "system" }, now, { silent: true });
+    await ctx.db.patch(request._id, { reopenedCount: request.reopenedCount + 1 });
+    await audit(ctx, request, { kind: "member", memberId: member._id }, "reopened");
+    reason = "reopened";
+  } else if (request.state === "waiting_customer") {
+    await changeState(ctx, request, "investigating", { kind: "system" }, now, { silent: true });
+  }
+  await ctx.db.insert("supportMessages", { requestId: request._id, companyId: request.companyId, author: "customer", memberId: member._id, body, via: "email", attachmentIds: [], providerId: args.providerId, at });
+  await ctx.db.patch(request._id, { lastCustomerAt: at, updatedAt: now, awaitingStaff: true });
+  await audit(ctx, request, { kind: "member", memberId: member._id }, "email_in");
+  await queueAlert(ctx, { requestId: request._id, reason, urgent: request.priority === "urgent" });
+  return { taken: true, why: reason === "reopened" ? "reopened" : "reply" };
+}
+
+/** The active member whose own address this is and who may see the request, or null. */
+async function memberFor(ctx: MutationCtx, request: Doc<"supportRequests">, sender: string): Promise<Doc<"members"> | null> {
+  const members = await ctx.db
+    .query("members")
+    .withIndex("by_company", (q) => q.eq("companyId", request.companyId))
+    .take(500);
+  const match = members.find((row) => row.status === "active" && row.email.trim().toLowerCase() === sender);
+  if (!match) return null;
+  return canSee({ memberId: match._id, role: roleOf(match.role) }, { requesterId: request.requesterId, category: request.category }) ? match : null;
+}

@@ -163,8 +163,8 @@ export function GettingStarted({ placement, compact = false }: { placement: Plac
         })}
       </ol>
       {compact ? (
-        <Link href="/app/help" className="inline-flex items-center gap-1 justify-self-start text-xs font-medium text-brand-300 underline-offset-2 hover:underline">
-          All help and tutorials
+        <Link href="/app/help?tab=guides" className="inline-flex items-center gap-1 justify-self-start text-xs font-medium text-brand-300 underline-offset-2 hover:underline">
+          All setup guides
           <ArrowRight className="size-3" aria-hidden />
         </Link>
       ) : (

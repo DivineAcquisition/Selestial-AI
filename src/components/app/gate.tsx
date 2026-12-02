@@ -11,6 +11,8 @@ import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { ClosingGate } from "@/components/app/closing";
 import { ChatBoundary } from "@/components/app/chat/boundary";
+import { HelpProvider } from "@/components/app/help/context";
+import { HelpPanel } from "@/components/app/help/panel";
 import { ChatProvider, useChat } from "@/components/app/chat/chat-context";
 import { AskButton, ChatPanel } from "@/components/app/chat/panel";
 import { SidebarChatList } from "@/components/app/chat/sessions";
@@ -222,7 +224,8 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
   const { companyId, name, role } = useCompany();
   const now = useNow();
   const facts = useQuery(api.overview.sidebar, now ? { companyId, asOf: now } : "skip");
-  return <Sidebar company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} onNavigate={onNavigate} chatSessions={(close) => (
+  const help = useQuery(api.supportRequests.overview, { companyId });
+  return <Sidebar company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} chatSessions={(close) => (
         <ChatBoundary compact>
           <SidebarChatList onNavigate={close} />
         </ChatBoundary>
@@ -284,6 +287,7 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
       <TutorialHost welcome={!support}>
       <NavOwnerProvider>
       <ChatProvider userId={userId} companyId={companyId}>
+        <HelpProvider enabled={!support}>
         <DetailProvider>
           <SidebarStateProvider userId={userId} companyId={companyId}>
             <AppShell
@@ -295,13 +299,21 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
               // A support session has no chat and no notification inbox: those belong to the company's own people.
               assistant={support ? null : <AskButton />}
               notices={support ? null : <NotificationBell />}
-              panel={support ? null : <ChatPanel />}
+              panel={
+                support ? null : (
+                  <>
+                    <ChatPanel />
+                    <HelpPanel />
+                  </>
+                )
+              }
               dock={<Dock departments={team?.departments} />}
             >
               {children}
             </AppShell>
           </SidebarStateProvider>
         </DetailProvider>
+        </HelpProvider>
       </ChatProvider>
       </NavOwnerProvider>
       </TutorialHost>
