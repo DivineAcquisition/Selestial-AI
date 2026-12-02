@@ -403,7 +403,8 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       const { preview } = await buy(t, owner);
       expect(preview).toMatchObject({ dueNowCents: 2900 });
       expect(attaches().map((call) => call.body.plan_id)).toEqual(["recruiter_intro"]);
-      expect(await introOf(t, owner.companyId)).toMatchObject({ state: "reserved" });
+      expect(await introOf(t, owner.companyId)).toMatchObject({ state: "claimed" });
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ active: true, introMonth: true });
       delete process.env.RECRUITER_CHECKOUT;
       expect(await refusal(owner.as.mutation(api.recruiterOffer.startRegular, { companyId: owner.companyId }))).toMatch(/isn't open yet/);
     });
