@@ -49,8 +49,11 @@ Each guide starts from a fresh demo owner, so its first frame is exact:
 | setup-services, setup-cleaners, setup-communication, setup-agents | `node tutorials/demo/owner.mjs tN && node tutorials/demo/seed.mjs company tN` |
 | setup-clients | the above, then `node tutorials/demo/seed.mjs service t3` |
 
-`seed.mjs company` leaves the company as guide 1 does (plan, setup basics, ZIP codes 78701/78702/78704/78745,
-weekday booking hours). `seed.mjs service` publishes "Standard home cleaning" through the real screens.
+`seed.mjs company` makes the same saves as the setup screens: outcome "Find and onboard cleaners", essentials
+(Austin, TX; homes and offices), hiring context (contractors, hiring now, job boards), then Build my workspace. It
+waits until nothing is still being prepared (and stops if anything failed), opens the workspace, and saves ZIP
+codes 78701/78702/78704/78745 and weekday booking hours in Company profile. Home then shows "Your agents' first
+work" with Recruiter's draft role, as guide 6 records it. `seed.mjs service` publishes "Standard home cleaning" through the real screens.
 
 ## Record, narrate, assemble
 

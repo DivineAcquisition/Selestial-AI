@@ -23,9 +23,10 @@ in the local demo (outcome Find and onboard cleaners, essentials, context, Build
   (version 3): agents start with Build my workspace; Home groups their work by agent, and Details shows what
   each task read, did and cost. All five app scenes were captured against the new flow without a failure.
 - Not done: the two changed lines (about 300 characters) need narrating once the voice has characters again,
-  then the guide is assembled as version 3. Until then its video does not exist; it stays a draft. The seed
-  script's `company` step still uses the old setup; the demo company for version 3 was built through the setup
-  screens instead.
+  then the guide is assembled as version 3. Until then its video does not exist; it stays a draft.
+- The seed script's `company` step now goes through the new setup (December 2): outcome Find and onboard
+  cleaners, essentials, hiring context, Build my workspace, then the workspace. Guide 6's five app scenes and the
+  first scenes of guides 4 and 5 were captured from it without a failure; guide 3 was not re-run.
 
 ## What was there before
 
