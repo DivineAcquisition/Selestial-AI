@@ -15,6 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { managerMutation, managerQuery } from "./lib/builders";
 import { digits } from "./lib/clients/directory";
+import { phoneKeyOf } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { recordKindValidator, recordSourceValidator } from "./lib/migration/schema";
@@ -95,19 +96,58 @@ async function directoryOf(ctx: QueryCtx, companyId: Id<"companies">): Promise<D
 type Match = { customerId: Id<"customers">; name: string; by: string } | { problem: string };
 
 /**
+ * The active clients a row's email, phone and name each name: the directory (the company's first 5,000 clients and
+ * contacts) joined with exact index reads, so a client past the first 5,000 is still found. Before, a newer client named
+ * by the row's email was missed and an older namesake was picked by name (platform review P3-062).
+ */
+async function exactMatches(ctx: QueryCtx, companyId: Id<"companies">, directory: Directory, row: RecordRow) {
+  const join = (known: Id<"customers">[] | undefined, more: Doc<"customers">[]) => {
+    const out = [...(known ?? [])];
+    for (const customer of more) {
+      if (customer.companyId !== companyId || customer.status !== "active") continue;
+      directory.names.set(customer._id, customer.name);
+      if (!out.includes(customer._id)) out.push(customer._id);
+    }
+    return out.length ? out : undefined;
+  };
+  const email = row.clientEmail ? norm(row.clientEmail.split(/[,;\s]/)[0]) : "";
+  const phone = digits(row.clientPhone);
+  const name = row.clientName ? norm(row.clientName) : "";
+  const emailRows = email ? await ctx.db.query("customers").withIndex("by_company_email", (q) => q.eq("companyId", companyId).eq("email", email)).take(20) : [];
+  const key = phone.length === 10 ? phoneKeyOf(phone) : "";
+  const phoneRows = key ? (await ctx.db.query("customers").withIndex("by_company_phone_key", (q) => q.eq("companyId", companyId).eq("phoneKey", key)).take(20)).filter((c) => digits(c.phone) === phone) : [];
+  const nameRows: Doc<"customers">[] = [];
+  if (name) {
+    for (const view of ["all", "prospects"] as const) {
+      const views = await ctx.db.query("clientViews").withIndex("by_company_view_name", (q) => q.eq("companyId", companyId).eq("view", view).eq("sortName", name)).take(20);
+      for (const entry of views) {
+        const customer = await ctx.db.get(entry.customerId);
+        if (customer && norm(customer.name) === name) nameRows.push(customer);
+      }
+    }
+  }
+  return {
+    byEmail: email ? join(directory.byEmail.get(email), emailRows) : undefined,
+    byPhone: phone.length === 10 ? join(directory.byPhone.get(phone), phoneRows) : undefined,
+    byName: name ? join(directory.byName.get(name), nameRows) : undefined,
+  };
+}
+
+/**
  * One client for the row, or why there isn't one. Email, then phone, then exact name. When the row's
  * email and phone each point at a different client, the row is held back: neither is picked silently.
  */
-function matchClient(directory: Directory, row: RecordRow): Match {
-  const byEmail = row.clientEmail ? directory.byEmail.get(norm(row.clientEmail.split(/[,;\s]/)[0])) : undefined;
-  const byPhone = digits(row.clientPhone).length === 10 ? directory.byPhone.get(digits(row.clientPhone)) : undefined;
+async function matchClient(ctx: QueryCtx, companyId: Id<"companies">, directory: Directory, row: RecordRow): Promise<Match> {
+  const exact = await exactMatches(ctx, companyId, directory, row);
+  const byEmail = exact.byEmail;
+  const byPhone = exact.byPhone;
   if (byEmail?.length === 1 && byPhone?.length === 1 && byEmail[0] !== byPhone[0]) {
     return { problem: `The email belongs to ${directory.names.get(byEmail[0]) ?? "one client"} and the phone to ${directory.names.get(byPhone[0]) ?? "another"}. Correct the row so both point to the same client.` };
   }
   const tries: [string, Id<"customers">[] | undefined][] = [
     ["email", byEmail],
     ["phone", byPhone],
-    ["name", row.clientName ? directory.byName.get(norm(row.clientName)) : undefined],
+    ["name", exact.byName],
   ];
   for (const [by, ids] of tries) {
     if (!ids?.length) continue;
@@ -168,7 +208,7 @@ export const check = managerQuery({
     const rows = [];
     for (const [index, row] of args.rows.entries()) {
       const problems = recordProblems(args.kind, row);
-      const match = problems.length ? null : matchClient(directory, row);
+      const match = problems.length ? null : await matchClient(ctx, ctx.companyId, directory, row);
       if (match && "problem" in match) problems.push(match.problem);
       const key = recordKey(args.kind, row, ctx.company.timezone);
       const before = problems.length ? null : await importedBefore(ctx, ctx.companyId, args.kind, row, key, claimed);
@@ -214,7 +254,7 @@ export const commit = managerMutation({
         results.push({ index, name, outcome: "failed", reason: problems.join(" ") });
         continue;
       }
-      const match = matchClient(directory, row);
+      const match = await matchClient(ctx, ctx.companyId, directory, row);
       if ("problem" in match) {
         results.push({ index, name, outcome: "failed", reason: match.problem });
         continue;
@@ -283,6 +323,21 @@ async function recordsOf(ctx: QueryCtx, companyId: Id<"companies">, kind: Record
     .take(2000);
 }
 
+/**
+ * Records of one kind and review state from `fromDay` on (through `toDay` when given), read by day. The summary took the
+ * oldest 2,000 per state, so a season of older imports still waiting hid next week's missing visit and the summary said
+ * settled (platform review P2-082).
+ */
+async function recordsFrom(ctx: QueryCtx, companyId: Id<"companies">, kind: RecordKind, review: Doc<"migrationRecords">["review"], fromDay: string, toDay?: string, limit = 4000) {
+  return ctx.db
+    .query("migrationRecords")
+    .withIndex("by_company_kind_day", (q) => {
+      const from = q.eq("companyId", companyId).eq("kind", kind).eq("review", review).gte("day", fromDay);
+      return toDay ? from.lte("day", toDay) : from;
+    })
+    .take(limit);
+}
+
 /** A client's visits in Selestial that are on the calendar (not cancelled), by the company's local day. */
 async function visitsByDay(ctx: QueryCtx, companyId: Id<"companies">, customerId: Id<"customers">, timezone: string, fromDay: string, toDay: string) {
   const from = Date.parse(`${addDays(fromDay, -1)}T00:00:00Z`);
@@ -349,14 +404,15 @@ export const summary = managerQuery({
       for (const state of states) for (const row of rows[state]) if (keep(row)) addTo(state === "review" ? out.waiting : state === "set_up" ? out.setUp : out.skipped, row);
       return out;
     };
-    const upcoming = (row: Doc<"migrationRecords">) => row.day !== undefined && row.day >= today;
+    // Upcoming visits are read by day, so older records still waiting never push them out of the count.
+    const ahead = { review: await recordsFrom(ctx, ctx.companyId, "appointment", "review", today), set_up: await recordsFrom(ctx, ctx.companyId, "appointment", "set_up", today), dismissed: await recordsFrom(ctx, ctx.companyId, "appointment", "dismissed", today) };
 
     // Upcoming visits in the next 30 days, against the calendar.
     const inWindow = (row: Doc<"migrationRecords">) => row.day !== undefined && row.day >= today && row.day <= through;
-    const live = [...appointments.review, ...appointments.set_up].filter(inWindow);
+    const live = [...ahead.review, ...ahead.set_up].filter(inWindow);
     const byClient = new Map<Id<"customers">, Doc<"migrationRecords">[]>();
     for (const row of live) byClient.set(row.customerId, [...(byClient.get(row.customerId) ?? []), row]);
-    const visits = { total: live.length, scheduled: 0, waiting: 0, confirmedByYou: 0, skipped: appointments.dismissed.filter(inWindow).length, importedCents: 0, importedUnpriced: 0, scheduledCents: 0 };
+    const visits = { total: live.length, scheduled: 0, waiting: 0, confirmedByYou: 0, skipped: ahead.dismissed.filter(inWindow).length, importedCents: 0, importedUnpriced: 0, scheduledCents: 0 };
     const missing: { id: Id<"migrationRecords">; customerId: Id<"customers">; client: string; day: string; time: string | null; amountCents: number | null; state: "waiting" | "confirmed_by_you" }[] = [];
     for (const [customerId, rows] of byClient) {
       const days = await visitsByDay(ctx, ctx.companyId, customerId, tz, today, through);
@@ -417,7 +473,7 @@ export const summary = managerQuery({
       if (words) sources.set(words, (sources.get(words) ?? 0) + 1);
     }
     const from = [...sources.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-    const appointmentTotals = totals(appointments, upcoming);
+    const appointmentTotals = totals(ahead, () => true);
     const recurringTotals = totals(recurring, () => true);
     return {
       clients: clientRuns.reduce((sum, run) => sum + run.created, 0),
@@ -445,7 +501,12 @@ export const summary = managerQuery({
 export const waiting = managerQuery({
   args: { kind: v.union(v.literal("appointment"), v.literal("recurring")) },
   handler: async (ctx, args) => {
-    const rows = await ctx.db.query("migrationRecords").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", args.kind).eq("review", "review")).take(1000);
+    // Upcoming appointments first, read by day, so older records still waiting never push next week's off the list
+    // (platform review P2-082); then the rest, up to the same 1,000.
+    const upcoming = args.kind === "appointment" ? await recordsFrom(ctx, ctx.companyId, "appointment", "review", dayOf(Date.now(), ctx.company.timezone), undefined, 1000) : [];
+    const listed = new Set(upcoming.map((row) => row._id));
+    const rest = upcoming.length < 1000 ? (await ctx.db.query("migrationRecords").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", args.kind).eq("review", "review")).take(1000)).filter((row) => !listed.has(row._id)) : [];
+    const rows = [...upcoming, ...rest].slice(0, 1000);
     const out = [];
     for (const row of rows) {
       const customer = await ctx.db.get(row.customerId);

@@ -21,6 +21,7 @@ export type EraseStep = { step: string; state: "done" | "kept" | "failed"; detai
 type Ctx = MutationCtx & { companyId: Id<"companies"> };
 
 const MAX_ROWS = 5000;
+const DAY = 24 * 60 * 60_000;
 
 /** Reasons shared by both kinds of erasure. */
 export const SHARED_KEPT: EraseStep[] = [
@@ -367,11 +368,27 @@ async function cleanerAssignments(ctx: Ctx, cleaner: Doc<"cleaners">): Promise<D
     .take(MAX_ROWS);
 }
 
-/** An open offer, or an accepted place on a visit that is still to happen or happening. */
+/**
+ * An open offer, or an accepted place on a visit that is still to happen or happening. Read by status and, for accepted
+ * work, by visit start from two days ago on (plus rows with no start kept): the first 5,000 of all the cleaner's rows,
+ * oldest accepted first, missed tomorrow's visit for a cleaner with a long history, and the erasure went ahead
+ * (platform review P2-081).
+ */
 export async function openWorkOf(ctx: Ctx, cleaner: Doc<"cleaners">): Promise<Doc<"assignments">[]> {
   const out: Doc<"assignments">[] = [];
-  for (const assignment of await cleanerAssignments(ctx, cleaner)) {
-    if (assignment.status !== "offered" && assignment.status !== "accepted") continue;
+  const offered = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_cleaner_status", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).eq("status", "offered"))
+    .take(MAX_ROWS);
+  const accepted = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).eq("status", "accepted").gte("jobStartsAt", Date.now() - 2 * DAY))
+    .take(MAX_ROWS);
+  const unknown = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).eq("status", "accepted").eq("jobStartsAt", undefined))
+    .take(MAX_ROWS);
+  for (const assignment of [...offered, ...accepted, ...unknown]) {
     const job = await ctx.db.get(assignment.jobId);
     if (job && (job.status === "scheduled" || job.status === "in_progress")) out.push(assignment);
   }

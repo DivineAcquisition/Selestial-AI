@@ -12,6 +12,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { MemberAccess } from "../builders";
 import { createWorker } from "../cleaners/enroll";
+import { cleanerCommitments } from "../cleaners/schedule";
 import { refreshClient } from "../clients/directory";
 import { addSuppression } from "../compliance/permissions";
 import { type Actor } from "../events";
@@ -30,6 +31,8 @@ export type WriteCtx = MutationCtx & MemberAccess;
 export type Outcome = { outcome: "created" | "updated" | "linked" | "skipped" | "failed"; table?: string; id?: string; reason?: string };
 
 class RowFailure extends Error {}
+const DAY = 24 * 60 * 60_000;
+
 const failRow = (reason: string): never => {
   throw new RowFailure(reason);
 };
@@ -519,11 +522,11 @@ async function crewOf(ctx: WriteCtx, migration: Doc<"migrations">, raw: string |
     const acceptedAt = Date.parse(at ?? "");
     if (!Number.isFinite(acceptedAt)) failRow("An accepted cleaner has no acceptance time, so the acceptance can't be shown as it happened.");
     if (out.some((m) => m.cleanerId === cleanerId)) failRow("The same cleaner is on its crew twice.");
-    const theirs = await ctx.db.query("assignments").withIndex("by_company_cleaner_status", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleanerId).eq("status", "accepted")).take(500);
-    for (const a of theirs) {
-      const job = await ctx.db.get(a.jobId);
-      if (job && job.status !== "cancelled" && job.startsAt < endsAt && startsAt < job.endsAt) failRow("One of its accepted cleaners is already on another visit at that time. Check the schedule in the old system.");
-    }
+    // Their visits around this one, read by start time: the oldest 500 accepted places were read before, so a cleaner with
+    // a long history was booked twice at the same time (platform review P3-061). A visit starting up to a day earlier
+    // can still overlap.
+    const theirs = await cleanerCommitments(ctx, ctx.company, cleanerId, startsAt - DAY, endsAt, false);
+    if (theirs.some((c) => c.status === "accepted" && c.startsAt < endsAt && startsAt < c.endsAt)) failRow("One of its accepted cleaners is already on another visit at that time. Check the schedule in the old system.");
     out.push({ cleanerId, payCents, payLocked: lock === "locked", acceptedAt, ref: (ref ?? "").slice(0, 120) });
   }
   return out;

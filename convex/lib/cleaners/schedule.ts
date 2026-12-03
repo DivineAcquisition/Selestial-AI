@@ -103,15 +103,17 @@ export async function companyTime(ctx: Ctx, company: Doc<"companies">, from: num
     out.set(id, found);
     return found;
   };
+  // Read by time from `from` on, so the nearest time away comes first. Read by cleaner, the company's first 5,000 rows of
+  // all time were taken, and a cleaner away this week showed as free once enough had been recorded (platform review P2-080).
   const off = await ctx.db
     .query("timeOff")
-    .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", company._id))
+    .withIndex("by_company_end", (q) => q.eq("companyId", company._id).gt("endsAt", from))
     .take(5000);
-  for (const row of off) if (row.endsAt > from) get(row.cleanerId).absences.push({ kind: "time_off", span: { startsAt: row.startsAt, endsAt: row.endsAt }, note: row.note });
+  for (const row of off) get(row.cleanerId).absences.push({ kind: "time_off", span: { startsAt: row.startsAt, endsAt: row.endsAt }, note: row.note });
   const fromDay = localParts(from, company.timezone).day;
   const exceptions = await ctx.db
     .query("availabilityExceptions")
-    .withIndex("by_company_cleaner_date", (q) => q.eq("companyId", company._id))
+    .withIndex("by_company_date", (q) => q.eq("companyId", company._id).gte("date", fromDay))
     .take(5000);
   for (const row of exceptions) {
     if (row.date < fromDay) continue;
