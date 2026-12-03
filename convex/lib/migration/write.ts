@@ -44,7 +44,7 @@ export function linkSource(migration: { source: string | null }): string {
 
 /**
  * Visits and history: the id an export gives them is often the job's, shared by every visit of a recurring job
- * ("Job #"), so a visit is known by that id with its day and time (platform review: every visit after the first
+ * ("Job #"), so a visit is known by that id with its day and time (platform review P2-065: every visit after the first
  * was taken for one already imported and never made).
  */
 const VISIT_KINDS: ReadonlySet<string> = new Set(["bookings", "history"]);
@@ -233,7 +233,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     const fields = row.decision?.fields ?? [];
     if (!fields.length) failRow("Choose which fields to update.");
     // Every check runs before the first write, so a row that fails leaves the client as it was and a retry adds
-    // nothing twice (platform review: the notes were saved, then the phone failed its check).
+    // nothing twice (platform review P4-083: the notes were saved, then the phone failed its check).
     const email = optionalEmail(firstEmail(values.email));
     const phone = optionalText(firstPhone(values.phone), "Phone", 40);
     const address = fields.includes("address") && addressComplete(values) ? addressOf(values) : null;

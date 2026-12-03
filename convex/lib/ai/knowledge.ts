@@ -3,7 +3,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { embed } from "./openai";
-import { resolve } from "./registry";
+import { resolve, type Override } from "./registry";
 
 const CHUNK = 1200;
 
@@ -26,8 +26,9 @@ export function chunks(text: string): string[] {
 }
 
 /** Searches only what this member may read in this company. Used by chat's document search. */
-export async function searchKnowledge(ctx: ActionCtx, input: { companyId: Id<"companies">; memberId: Id<"members">; query: string }) {
-  const resolved = resolve("embed");
+export async function searchKnowledge(ctx: ActionCtx, input: { companyId: Id<"companies">; memberId: Id<"members">; query: string; setting?: Override | null }) {
+  // Staff's switch for embeddings, read when the search was asked for: switched off, nothing is sent (platform review P2-070).
+  const resolved = resolve("embed", input.setting);
   if (!resolved.ready) return { ok: false as const, why: `Document search needs ${resolved.words.replace(/^.*needs /, "")}` };
   const { vectors, inputTokens } = await embed(resolved.model, [input.query.slice(0, 2000)]);
   const company = `company:${input.companyId}`;

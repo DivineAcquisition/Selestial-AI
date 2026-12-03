@@ -310,7 +310,7 @@ async function plansFor(ctx: QueryCtx, companyId: Id<"companies">, customerId: I
 /**
  * Gives each imported visit of one client on one day a Selestial visit on that day, each visit used
  * once. A record already linked to a visit keeps it. A record that names its property pairs only with a visit
- * there: a visit at the client's other home is not it (platform review). A record with no property takes any.
+ * there: a visit at the client's other home is not it (platform review P2-067). A record with no property takes any.
  */
 function pairVisits(records: Doc<"migrationRecords">[], jobs: Doc<"jobs">[]): Map<Id<"migrationRecords">, Doc<"jobs">> {
   const out = new Map<Id<"migrationRecords">, Doc<"jobs">>();
@@ -473,7 +473,7 @@ async function matchFor(ctx: MutationCtx, row: Doc<"migrationRecords">, timezone
     if (!row.day) return null;
     const taken = new Set(others.map((other) => other.jobId));
     const jobs = ((await visitsByDay(ctx, row.companyId, row.customerId, timezone, row.day, row.day)).get(row.day) ?? []).filter((job) => !taken.has(job._id));
-    // A record that names its property answers only for a visit there, never one at the client's other home (platform review).
+    // A record that names its property answers only for a visit there, never one at the client's other home (platform review P2-067).
     const job = row.propertyId ? jobs.find((j) => j.propertyId === row.propertyId) : jobs[0];
     return job ? { jobId: job._id } : null;
   }

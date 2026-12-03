@@ -194,7 +194,7 @@ export async function affectedLaterJobs(ctx: QueryCtx | MutationCtx, loaded: Pic
   const { assignment, job, company } = loaded;
   const buffer = dispatchSettings(company).travelBufferMinutes * MINUTE;
   // The cleaner's visits after this one, soonest first, read by their start: the 200 oldest accepted were read, all
-  // finished visits for an established cleaner, so the visits a delay reaches were never seen (platform review).
+  // finished visits for an established cleaner, so the visits a delay reaches were never seen (platform review P3-052).
   // Rows from before the start was kept are read too.
   const later = await ctx.db
     .query("assignments")

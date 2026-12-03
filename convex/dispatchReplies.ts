@@ -43,7 +43,7 @@ async function optionsFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">
   const out: Option[] = [];
   for (const status of ["offered", "accepted"] as const) {
     // Read from the visits that have not ended, soonest first, so a long history of finished visits (whose
-    // assignments stay accepted) never pushes today's out of reach (platform review: the 50 oldest were read).
+    // assignments stay accepted) never pushes today's out of reach (platform review P3-052: the 50 oldest were read).
     // A visit is at most a day long. Rows from before the start was kept are read too.
     const current = await ctx.db
       .query("assignments")

@@ -63,7 +63,7 @@ export function evidenceProblem(states: EvidenceState[]): string | null {
 /** Accepted and offered work from now on: what a suspension or an ending would touch. */
 export async function upcomingWork(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, cleanerId: Id<"cleaners">): Promise<{ accepted: { jobId: string; label: string }[]; offered: number }> {
   const today = startOfLocalDay(Date.now(), company.timezone);
-  // That cleaner's own work, read by index: the company's first 1,000 visits missed a busy company's later ones (platform review).
+  // That cleaner's own work, read by index: the company's first 1,000 visits missed a busy company's later ones (platform review P2-066).
   const rows = await cleanerCommitments(ctx, company, cleanerId, today, addLocalDays(today, 120, company.timezone));
   const upcoming = rows.filter((row) => row.endsAt > Date.now());
   return { accepted: upcoming.filter((row) => row.status === "accepted").map((row) => ({ jobId: row.jobId, label: row.label })), offered: upcoming.filter((row) => row.status === "offered").length };

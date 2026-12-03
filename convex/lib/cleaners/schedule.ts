@@ -30,7 +30,7 @@ export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, fr
   const customers = new Map<string, string | null>();
   const out = new Map<string, Commitment[]>();
   // Every visit in the window, not the first 1,000: at a busy company a cleaner's later visits fell past them and
-  // read as free time (platform review).
+  // read as free time (platform review P2-066).
   let read = 0;
   for await (const job of ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", from).lt("startsAt", to))) {
     if (++read > COMPANY_JOBS_LIMIT) break;
@@ -53,7 +53,7 @@ export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, fr
 
 /**
  * One cleaner's offered and accepted work on live jobs starting from `from` to `to`, read from that cleaner's own
- * assignments by the job's start, so how busy the rest of the company is never hides it (platform review: the
+ * assignments by the job's start, so how busy the rest of the company is never hides it (platform review P2-066: the
  * company's first 1,000 visits were read, whoever did them). Rows from before the start was kept are read too.
  */
 export async function cleanerCommitments(ctx: Ctx, company: Doc<"companies">, cleanerId: Id<"cleaners">, from: number, to: number, clientNames = true): Promise<Commitment[]> {

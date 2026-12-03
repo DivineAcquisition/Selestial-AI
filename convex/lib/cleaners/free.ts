@@ -38,7 +38,7 @@ export async function whoIsFree(ctx: QueryCtx | MutationCtx, company: Doc<"compa
     const extra = own.extraAvailable.some((row) => row.startsAt <= span.startsAt && span.endsAt <= row.endsAt);
     const answer = availabilityFor({ windows: extra ? [] : windows, timeOff: own.absences.filter((row) => row.kind === "time_off").map((row) => row.span), booked: held, span, timezone: company.timezone });
     if (extra && !answer.available && answer.reason === "outside_hours") {
-      // Hours aside, the rest still holds: time away booked after the extra date wins over it (platform review: the
+      // Hours aside, the rest still holds: time away booked after the extra date wins over it (platform review P3-053: the
       // check stopped at "outside hours", so a cleaner on vacation read as free).
       const overlaps = (row: Span) => row.startsAt < span.endsAt && span.startsAt < row.endsAt;
       if (own.absences.some((row) => row.kind === "time_off" && overlaps(row.span))) return { ...base, available: false, reason: FREE_REASON_WORDS.time_off };

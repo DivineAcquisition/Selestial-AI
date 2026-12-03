@@ -28,8 +28,9 @@ import type { Actor } from "../events";
 import { runTool as recruiterTool, type ToolInput as RecruiterInput, type ToolName as RecruiterToolName } from "../recruiter/tools";
 import { isManager, isOwner, type Role } from "../roles";
 import { AGENTS, type Agent } from "../statuses";
+import { qualityTaskHidden } from "../quality/cases";
 import { liveTaskByKey, openTask } from "../taskState";
-import { addLocalDays, clock, dayName } from "../time";
+import { addLocalDays, atLocalMinute, clock, dayName } from "../time";
 import { createArtifact, readableArtifact, reviseArtifact, setArtifactState, STATE_WORDS, unresolvedFields, versionOf } from "./artifacts";
 import { CalcError, evaluate } from "./calc";
 import { check, jsonSchema, stableHash, type Field } from "./fields";
@@ -117,8 +118,27 @@ function localInstant(value: string, timezone: string): number {
   const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(value.trim());
   if (!match) throw userError(`"${value}" is not a date (YYYY-MM-DD, optionally THH:MM).`);
   const day = localDay(match[1], timezone);
-  if (!match[2]) return day + 17 * 60 * 60 * 1000;
-  return day + (Number(match[2]) * 60 + Number(match[3])) * 60 * 1000;
+  if (!match[2]) return atLocalMinute(day, 17 * 60, timezone);
+  const [hour, minute] = [Number(match[2]), Number(match[3])];
+  // A time that does not exist ("25:30") is refused, and the time is read on the company's clock even on the day
+  // the clocks change, not added to midnight as a plain number of hours (platform review P3-055).
+  if (hour > 23 || minute > 59) throw userError(`"${value}" is not a time of day (HH:MM, 00:00 to 23:59).`);
+  return atLocalMinute(day, hour * 60 + minute, timezone);
+}
+
+/**
+ * The tasks this person may see. A restricted Quality case's task names the customer and the concern, so it stays
+ * with those who may see the case, in Chat as on the Tasks page and the overview (platform review P2-068).
+ */
+async function visibleTasks(ctx: (QueryCtx | MutationCtx) & { role: Role; member?: Pick<Doc<"members">, "_id"> }, rows: Doc<"tasks">[]): Promise<Doc<"tasks">[]> {
+  const out: Doc<"tasks">[] = [];
+  for (const row of rows) if (!(await taskHidden(ctx, row))) out.push(row);
+  return out;
+}
+
+/** Without a member to check against (a caller that names only a role), only the Owner sees a restricted case's task. */
+function taskHidden(ctx: (QueryCtx | MutationCtx) & { role: Role; member?: Pick<Doc<"members">, "_id"> }, task: Doc<"tasks">): Promise<boolean> {
+  return qualityTaskHidden(ctx, task, { role: ctx.role, memberId: ctx.member?._id ?? ("" as Id<"members">) });
 }
 
 function idOf<T extends "customers" | "cleaners" | "jobs" | "tasks" | "applications" | "hiringNeeds" | "properties">(ctx: ToolCtx, table: T, value: unknown): Id<T> | null {
@@ -306,14 +326,20 @@ const TOOLS: ChatTool[] = [
         .query("approvals")
         .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", ctx.company._id).eq("status", "pending"))
         .take(100);
-      const decisions = await ctx.db
-        .query("tasks")
-        .withIndex("by_company_status_due", (q) => q.eq("companyId", ctx.company._id).eq("status", "needs_decision"))
-        .take(100);
-      const overdue = await ctx.db
-        .query("tasks")
-        .withIndex("by_company_status_due", (q) => q.eq("companyId", ctx.company._id).eq("status", "open").lt("dueAt", now))
-        .take(100);
+      const decisions = await visibleTasks(
+        ctx,
+        await ctx.db
+          .query("tasks")
+          .withIndex("by_company_status_due", (q) => q.eq("companyId", ctx.company._id).eq("status", "needs_decision"))
+          .take(100),
+      );
+      const overdue = await visibleTasks(
+        ctx,
+        await ctx.db
+          .query("tasks")
+          .withIndex("by_company_status_due", (q) => q.eq("companyId", ctx.company._id).eq("status", "open").lt("dueAt", now))
+          .take(100),
+      );
       const jobs = await ctx.db
         .query("jobs")
         .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.company._id).eq("status", "scheduled").gte("startsAt", now).lt("startsAt", now + days * DAY))
@@ -427,10 +453,13 @@ const TOOLS: ChatTool[] = [
     minimumRole: "office",
     input: { type: "object", properties: { status: { type: "string", enum: ["open", "waiting", "needs_decision", "done", "cancelled"] } } },
     run: async (ctx, args) => {
-      const rows = await ctx.db
-        .query("tasks")
-        .withIndex("by_company_status_due", (q) => q.eq("companyId", ctx.company._id).eq("status", args.status as Doc<"tasks">["status"]))
-        .take(50);
+      const rows = await visibleTasks(
+        ctx,
+        await ctx.db
+          .query("tasks")
+          .withIndex("by_company_status_due", (q) => q.eq("companyId", ctx.company._id).eq("status", args.status as Doc<"tasks">["status"]))
+          .take(50),
+      );
       return { status: "done", summary: `${rows.length} ${args.status} task${rows.length === 1 ? "" : "s"}`, data: { tasks: rows.map((row) => ({ taskId: row._id, agent: row.agent, title: row.title, nextAction: row.nextAction ?? null, due: when(row.dueAt, ctx.company.timezone), question: row.openQuestion ?? null })) } };
     },
   },
@@ -930,7 +959,7 @@ const TOOLS: ChatTool[] = [
 export type RecordTable = "customers" | "properties" | "cleaners" | "jobs" | "tasks" | "applications" | "hiringNeeds" | "invoices" | "salesOpportunities";
 
 /** A short, role-appropriate description of one record. Null when it is not this company's. Used for tools and attached context. */
-export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: Doc<"companies">; role: Role }, table: RecordTable, id: string): Promise<{ label: string; data: Record<string, unknown>; record?: RecordRef; link?: Link } | null> {
+export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: Doc<"companies">; role: Role; member?: Pick<Doc<"members">, "_id"> }, table: RecordTable, id: string): Promise<{ label: string; data: Record<string, unknown>; record?: RecordRef; link?: Link } | null> {
   const tz = ctx.company.timezone;
   // Finance is the Owner's: anyone else gets nothing about an invoice, as if it were not there.
   if (table === "invoices" && !isOwner(ctx.role)) return null;
@@ -949,7 +978,7 @@ export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: 
       for (const plan of plans.filter((p) => p.state !== "ended")) planRows.push({ service: (await ctx.db.get(plan.serviceId))?.name ?? "A service", kind: plan.kind, state: plan.state, cadence: plan.cadence, price: plan.priceCents === null ? "set per visit" : money(plan.priceCents), bookedThrough: plan.bookedThrough ?? null });
       const deals = (await ctx.db.query("salesOpportunities").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20)).filter((d) => d.stage !== "won" && d.stage !== "lost");
       const salesPlans = (await ctx.db.query("recurringPlans").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(20)).filter((p) => p.status !== "ended");
-      const openTasks = (await ctx.db.query("tasks").withIndex("by_company_about", (q) => q.eq("companyId", ctx.company._id).eq("about.id", customer._id)).take(30)).filter((t) => t.status !== "done" && t.status !== "cancelled");
+      const openTasks = await visibleTasks(ctx, (await ctx.db.query("tasks").withIndex("by_company_about", (q) => q.eq("companyId", ctx.company._id).eq("about.id", customer._id)).take(30)).filter((t) => t.status !== "done" && t.status !== "cancelled"));
       const invoices = isOwner(ctx.role) ? (await ctx.db.query("invoices").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.company._id).eq("customerId", customer._id)).take(200)).filter((i) => i.status === "open") : [];
       return {
         label: `client ${customer.name}`,
@@ -1019,6 +1048,8 @@ export async function describeRecord(ctx: (QueryCtx | MutationCtx) & { company: 
     }
     case "tasks": {
       const task = row as Doc<"tasks">;
+      // A restricted Quality case's task reads as not there to someone who may not see the case.
+      if (await taskHidden(ctx, task)) return null;
       return { label: `task "${task.title}"`, data: { taskId: task._id, agent: task.agent, title: task.title, status: task.status, nextAction: task.nextAction ?? null, due: when(task.dueAt, tz), question: task.openQuestion ?? null, completionCondition: task.completionCondition, outcome: task.outcome ?? null }, record: { kind: "task", id: task._id } };
     }
     case "applications": {
