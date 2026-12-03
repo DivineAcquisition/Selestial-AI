@@ -834,6 +834,8 @@ export default defineSchema({
       v.literal("operator_alert"),
       /** The answer to a STOP, HELP or START the person texted (convex/inbound.ts). */
       v.literal("compliance_reply"),
+      /** An agent's text to someone whose call to the company's HighLevel number went unanswered (lib/highlevel/ingest.ts). */
+      v.literal("missed_call_reply"),
       // Recruiter, to applicants.
       v.literal("application_invitation"),
       v.literal("application_follow_up"),

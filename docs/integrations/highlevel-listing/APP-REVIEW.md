@@ -47,7 +47,7 @@ Aim for about 6–8 minutes, in one continuous take where you can. Say each step
    - Show a HighLevel workflow message in a conversation. It does not stop the agents.
    - Text from an unknown test number. It waits in "Contacts to review", and no agent acts until a person decides.
    - Text STOP from the test phone. The contact is opted out and no automatic reply goes from Selestial.
-   - Call the sub-account's number from the test client's phone and don't answer. A "Missed call" task to call them back appears in Selestial; no agent calls or texts back.
+   - Call the sub-account's number from the test client's phone and don't answer. A "Missed call" task to call them back appears in Selestial, and the test phone gets one text through HighLevel saying the team will call back. No agent places a call.
 9. **Uninstall (45s).**
    - Remove the app in HighLevel. Selestial shows "Reconnect needed", and reading and sending stop.
    - Also show **Disconnect** in Selestial.
@@ -109,7 +109,8 @@ Safety by design:
 - Nothing is read for agents and no agent acts until the Owner reviews the setup and turns it on.
 - The Owner chooses which agents may use HighLevel and whether the last 30 days are read as context. Past messages never create tasks or send messages.
 - Contacts that match no record, or several, wait for a person.
-- When a HighLevel user replies in a conversation, agents step back from it. Workflow, bulk-action and campaign messages do not stop them.
+- When a HighLevel user replies or calls in a conversation, agents step back from it. Workflow, bulk-action and campaign messages do not stop them.
+- A missed call becomes a callback task for a person; the allowed agent texts once that the team will call back. No agent places calls.
 - Selestial cannot see or pause HighLevel workflows and does not claim to.
 - STOP / opt-out keywords are honored; Selestial sends no automatic keyword reply through HighLevel.
 - Sends are made once. If HighLevel's answer is lost, Selestial checks the conversation instead of resending.

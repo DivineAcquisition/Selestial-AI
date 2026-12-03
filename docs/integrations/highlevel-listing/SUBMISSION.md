@@ -14,7 +14,7 @@ The portal doesn't publish limits for the tagline, the description length, the l
    - An install from HighLevel's own Marketplace page is held for an hour. The installer lands in Selestial, signs in if needed, and the Owner confirms it for their company. Guideline 3 says installation must complete without errors.
    - Installing again on a sub-account that is already connected just renews its access.
    - Still open: an agency-wide bulk install that names no single sub-account is answered with "choose one sub-account". Each location is connected from its own company.
-2. **Messages through HighLevel: built.** Agents reply to texts and emails. Missed calls and voicemails become callback tasks for a person; answered calls are context and Quality evidence. No agent answers or returns a call.
+2. **Messages through HighLevel: built.** Agents reply to texts and emails. Missed calls and voicemails become callback tasks for a person, and the allowed agent texts once through HighLevel that the team will call back; answered calls are context and Quality evidence. No agent answers or places a call.
    - Guideline 5.1: the app may be rejected if it differs materially from the description or the demo.
 3. **Redirect URL domain.** Guideline 3 says redirect URLs must match a verified domain.
    - Ours is the Convex site URL: `https://<deployment>.convex.site/oauth/highlevel/callback`.
@@ -60,7 +60,7 @@ The portal doesn't publish limits for the tagline, the description length, the l
 > - Reads new texts, emails and calls in your HighLevel conversations, and matches each contact to a client, applicant or cleaner in Selestial by phone number or email.
 > - Hands each conversation to the agent whose work it is: Sales for new inquiries, Care for current clients, Dispatch for cleaners, Retention for cancel risk, Quality for complaints, Recruiter for applicants.
 > - Lets the agents you allow reply through your own HighLevel number and email, so every message stays in the same HighLevel conversation and email thread.
-> - When someone on your team replies from HighLevel, the agents step back from that conversation until you hand it back. Your workflow and campaign messages are kept as context and don't stop the agents.
+> - When someone on your team replies or calls from HighLevel, the agents step back from that conversation until you hand it back. Your workflow and campaign messages are kept as context and don't stop the agents.
 > - Uses HighLevel's own call transcriptions as evidence for quality cases. Call recordings are never downloaded.
 >
 > **You stay in control**
@@ -163,7 +163,7 @@ Record it on a HighLevel test account (Sandbox) with test contacts only. No real
    - Deduplication is by HighLevel message id, so webhook, sync and history never double up.
    - A 10-minute sync catches anything a webhook missed.
 5. **Edge cases:**
-   - A teammate replies from HighLevel, and the agents step back.
+   - A teammate replies or calls from HighLevel, and the agents step back.
    - A workflow message doesn't stop them.
    - An unmatched contact waits in "Contacts to review".
 6. **Uninstall:** remove the app in HighLevel. Selestial shows "Reconnect needed", stops reading and sending, and its access is deleted. Show **Disconnect** in Selestial too (guideline 8).

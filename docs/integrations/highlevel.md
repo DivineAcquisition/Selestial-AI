@@ -242,9 +242,9 @@ Selestial sends them goes back through HighLevel, in that thread, whichever agen
 
 ## Calls through HighLevel: what was built
 
-No agent answers a call, and nothing sends a text in reply to one. Calls are routed once HighLevel gives their outcome
-(`routeCall` in `lib/highlevel/ingest.ts`); a call first reported as `pending` waits for its update. The statuses are
-HighLevel's documented ones: pending, completed, answered, busy, no-answer, failed, canceled, voicemail.
+No agent answers or places a call. Calls are routed once HighLevel gives their outcome (`routeCall` in
+`lib/highlevel/ingest.ts`); a call first reported as `pending` waits for its update. The statuses are HighLevel's
+documented ones: pending, completed, answered, busy, no-answer, failed, canceled, voicemail.
 
 - **Missed** (no-answer, busy, canceled) **or voicemail**, from a matched contact: one task per number for a person to
   call them back. Care's for a client, Recruiter's for an applicant, Dispatch's for a cleaner. A later missed call
@@ -257,12 +257,19 @@ HighLevel's documented ones: pending, completed, answered, busy, no-answer, fail
   workflow): the callback task is closed with that outcome.
 - **Failed calls, history, and contacts waiting for review** start nothing. A person's decision on a contact releases
   a missed call from the last 24 hours to the callback task, as with texts and emails.
-- **Not decided, so not built:** whether a person calling from HighLevel should also make the agents step back from
-  that client's text conversation (today only a HighLevel user's text or email does), and whether an agent may text
-  a client back after a missed call.
-- **Tests.** `convex/highlevelCalls.test.ts`, all mocked: a missed call's task (and only one), pending then no-answer,
-  an answered call, a voicemail with its transcription, a call back closing the task and a workflow's not, an
-  applicant's call, and a contact released from review.
+- **Text back (the Owner's choice, December 3, 2026).** A missed call or voicemail also gets one short text from the
+  agent whose person it is (Care, Recruiter or Dispatch), through HighLevel: "Hi Pat, sorry we missed your call.
+  Someone from {company} will call you back." Only when that agent may use HighLevel, the call was in the last hour,
+  the person is on one kind of record, and their text conversation is HighLevel's (or new) and with the agents. At most
+  one per number in 12 hours. The send policy still decides (permission, STOP, quiet hours, pauses); a text held for
+  quiet hours is dropped if a person calls them back first. Purpose `missed_call_reply`; never charged.
+- **A team member's call pauses the agents (the Owner's choice).** A HighLevel user's call that connects (or one from
+  a sender HighLevel doesn't name) makes the agents step back from that client's text conversation until a person
+  hands it back, as a HighLevel user's text does. A workflow's call, or a call that didn't connect, pauses no one.
+- **Tests.** `convex/highlevelCalls.test.ts`, all mocked: a missed call's task and one text back through HighLevel; no
+  text when Care isn't allowed or the client texts through another number; pending then no-answer; an answered call;
+  a voicemail with its transcription; a call back closing the task and dropping a held text; a team member's call
+  pausing the agents and a workflow's not; an applicant's call; a contact released from review.
 
 ## Writing into HighLevel: what was built
 

@@ -26,7 +26,9 @@ import { openOpportunityFor, recordInbound } from "../sales/intake";
 import { enqueueRun as enqueueSales } from "../sales/runs";
 import type { Agent } from "../statuses";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
-import { ensureConversation, highlevelEmailRoute } from "../quo/route";
+import { conversationAt, ensureConversation, highlevelEmailRoute } from "../quo/route";
+import { readProfile } from "../compliance/profile";
+import { queueMissedCallReply } from "../messaging/outbox";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
 import type { ORIGINS } from "./schema";
 
@@ -346,8 +348,20 @@ export async function routeCall(ctx: MutationCtx, connection: Connection, row: D
   if (outcome === "pending") return;
   if (row.direction === "outgoing") {
     if (outcome !== "answered" || row.origin === "highlevel_automation") return;
+    // Someone on the team got through to them from HighLevel: the agents step back from the conversation, as for a
+    // HighLevel user's text (the Owner's choice). A workflow's call doesn't.
+    if (row.processing === "received") await stepBack(ctx, connection, row);
     const task = await liveTaskByKey(ctx, row.companyId, callKey(row.counterpart));
     if (task && task._creationTime <= row.occurredAt) await setTaskState(ctx, task, "done", { outcome: "A person called them back from HighLevel and got through.", closedAt: Date.now(), withPersonSince: null }, SYSTEM);
+    // A "we'll call you back" text still waiting (quiet hours) is no longer true to send.
+    const waiting = await ctx.db
+      .query("messages")
+      .withIndex("by_company_to", (q) => q.eq("companyId", row.companyId).eq("to", row.counterpart!))
+      .order("desc")
+      .take(20);
+    for (const m of waiting) {
+      if (m.purpose === "missed_call_reply" && m.status === "held") await ctx.db.patch(m._id, { status: "not_sent", problem: "Not sent: a person called them back first." });
+    }
     if (row.processing === "received") await ctx.db.patch(row._id, { processing: "skipped" });
     return;
   }
@@ -357,7 +371,42 @@ export async function routeCall(ctx: MutationCtx, connection: Connection, row: D
     return;
   }
   await callbackTask(ctx, row, outcome);
-  await ctx.db.patch(row._id, { processing: "routed", routedTo: [] });
+  const texted = await textBack(ctx, connection, row);
+  await ctx.db.patch(row._id, { processing: "routed", routedTo: texted ? [texted] : [] });
+}
+
+/**
+ * The Owner's choice: a missed call or voicemail also gets a short text from the agent whose person it is (Care for a
+ * client, Recruiter for an applicant, Dispatch for a cleaner), through HighLevel, saying the team will call back. Only
+ * when that agent may use HighLevel, the call was in the last hour, the person is on one kind of record, and their
+ * text conversation is HighLevel's (or new) and with the agents; at most one such text per number in 12 hours. The
+ * send policy still decides: permission, STOP, quiet hours and pauses.
+ */
+async function textBack(ctx: MutationCtx, connection: Connection, row: Doc<"highlevelMessages">): Promise<"customer-care" | "recruiter" | "dispatch" | null> {
+  const counterpart = row.counterpart!;
+  if (Date.now() - row.occurredAt > HOUR || !connection.locationPhone || !row.contactId) return null;
+  if ([row.customerId, row.applicantId, row.cleanerId].filter(Boolean).length !== 1) return null;
+  const agent = row.customerId ? ("customer-care" as const) : row.applicantId ? ("recruiter" as const) : ("dispatch" as const);
+  if (!(connection.setup.agents as readonly string[]).includes(agent)) return null;
+  const existing = await conversationAt(ctx, row.companyId, counterpart);
+  // Their texts go another way (the company's own number, Quo): not moved to HighLevel for this.
+  if (existing && existing.provider !== "highlevel") return null;
+  if (existing && (existing.owner.kind !== "agents" || existing.agentsPausedAt !== undefined)) return null;
+  if (!(await allow(ctx, `highlevel-call-text:${row.companyId}:${counterpart}`, 1, 12 * HOUR))) return null;
+  if (!existing) await ensureConversation(ctx, row.companyId, counterpart, { provider: "highlevel", sender: connection.locationPhone, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
+  const record = row.customerId ? await ctx.db.get(row.customerId) : row.applicantId ? await ctx.db.get(row.applicantId) : await ctx.db.get(row.cleanerId!);
+  const first = record?.name?.trim().split(/\s+/)[0];
+  const company = await ctx.db.get(row.companyId);
+  const sender = (await readProfile(ctx, row.companyId)).messaging.senderName ?? company?.name ?? "the team";
+  await queueMissedCallReply(ctx, {
+    companyId: row.companyId,
+    to: counterpart,
+    body: `${first ? `Hi ${first}, sorry` : "Sorry"} we missed your call. Someone from ${sender} will call you back.`,
+    agent,
+    recipient: row.customerId ? { kind: "customer", id: row.customerId } : row.applicantId ? { kind: "applicant", id: row.applicantId } : { kind: "cleaner", id: row.cleanerId! },
+    dedupeKey: `highlevel.missed-call:${row.messageId}`,
+  });
+  return agent;
 }
 
 async function callbackTask(ctx: MutationCtx, row: Doc<"highlevelMessages">, outcome: "missed" | "voicemail", heard?: string) {
