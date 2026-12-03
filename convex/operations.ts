@@ -643,21 +643,26 @@ async function unconfirmedOf(ctx: { db: MutationCtx["db"]; companyId: Id<"compan
 export const checkMessage = managerMutation({
   args: { messageId: v.id("messages") },
   support: { capability: "communications.send", summary: "checked with the texting provider whether a message went" },
-  handler: async (ctx, args) => {
-    const message = await unconfirmedOf(ctx, args.messageId);
-    if (message.status !== "unconfirmed" && !message.reconcile) throw userError("This message isn't waiting on a check any more.");
-    // A Quo text is settled from Quo's own message list (convex/quoSend.ts); it is never queued to send again.
-    if (message.provider === "quo" || message.provider === "highlevel") {
-      await ctx.scheduler.runAfter(0, message.provider === "quo" ? internal.quoSend.reconcile : internal.highlevelSend.reconcile, { messageId: message._id });
-      await recordEvent(ctx, { companyId: ctx.companyId, type: "message.reconcile_requested", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "messages", id: message._id } });
-      return true;
-    }
-    if (!message.reconcile && !reconcilable(message, Date.now())) throw userError("It's too late to check this one with the provider: its 24-hour window has passed.");
-    const started = await startReconcile(ctx, message, ctx.support ? { kind: "support", staffId: ctx.support.staff._id, sessionId: ctx.support.session._id } : { kind: "member", memberId: ctx.member._id });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "message.reconcile_requested", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "messages", id: message._id } });
-    return started;
-  },
+  handler: async (ctx, args) => checkUnconfirmed(ctx, await unconfirmedOf(ctx, args.messageId)),
 });
+
+/**
+ * The check behind "Check with the provider": shared with Help & Support's fixes (convex/lib/support/fixes.ts),
+ * so a fix settles an unconfirmed text exactly as the issue card does, and never sends it twice.
+ */
+export async function checkUnconfirmed(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members">; support: { staff: Doc<"staff">; session: Doc<"supportSessions"> } | null }, message: Doc<"messages">): Promise<boolean> {
+  if (message.status !== "unconfirmed" && !message.reconcile) throw userError("This message isn't waiting on a check any more.");
+  // A Quo or HighLevel text is settled from the provider's own record (convex/quoSend.ts, convex/highlevelSend.ts); it is never queued to send again.
+  if (message.provider === "quo" || message.provider === "highlevel") {
+    await ctx.scheduler.runAfter(0, message.provider === "quo" ? internal.quoSend.reconcile : internal.highlevelSend.reconcile, { messageId: message._id });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "message.reconcile_requested", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "messages", id: message._id } });
+    return true;
+  }
+  if (!message.reconcile && !reconcilable(message, Date.now())) throw userError("It's too late to check this one with the provider: its 24-hour window has passed.");
+  const started = await startReconcile(ctx, message, ctx.support ? { kind: "support", staffId: ctx.support.staff._id, sessionId: ctx.support.session._id } : { kind: "member", memberId: ctx.member._id });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "message.reconcile_requested", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "messages", id: message._id } });
+  return started;
+}
 
 /** Leave an unconfirmed message as it is: nothing is sent, and it is no longer tracked. */
 export const leaveMessage = managerMutation({

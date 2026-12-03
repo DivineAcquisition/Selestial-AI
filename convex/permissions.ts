@@ -10,8 +10,8 @@
 import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
-import { companyQuery, managerQuery, ownerMutation, ownerQuery } from "./lib/builders";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { companyQuery, managerQuery, ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember } from "./lib/events";
 import { capabilityOf } from "./lib/controls/capabilities";
@@ -89,27 +89,36 @@ export const set = ownerMutation({
     until: v.optional(v.union(v.number(), v.null())),
     expectedRevision: v.optional(v.number()),
   },
-  handler: async (ctx, args) => {
-    if (PERSON_ONLY.some((entry) => entry.key === args.action)) throw userError("This always needs a person. It cannot be handed to an agent.");
-    const def = actionDef(args.action);
-    if (!def) throw userError("That is not an action an agent can take.");
-    const policy = await policyOf(ctx, ctx.company);
-    const current = snapshotFor(policy, def.key);
-    const pick = (given: number | null | undefined, kept: number | undefined, label: string) => (given === null ? undefined : given === undefined ? kept : cents(given, label));
-    const perActionCents = pick(args.perActionCents, current.perActionCents, "The limit per action");
-    const perDayCents = pick(args.perDayCents, current.perDayCents, "The limit per day");
-    // A temporary level is only for a level above Ask me first; choosing Ask me first or Off ends it.
-    const until = args.until === null || rank(args.level) <= rank("propose") ? undefined : (args.until ?? current.until);
-    const next: PermissionSnapshot = { ...current, level: args.level, perActionCents, perDayCents, until };
-    if (perActionCents === undefined) delete next.perActionCents;
-    if (perDayCents === undefined) delete next.perDayCents;
-    if (until === undefined) delete next.until;
-    const why = refusal(def, next, Date.now());
-    if (why) throw userError(why);
-    await applyPolicy(ctx, ctx.company, { kind: "permission", summary: `${def.label}: ${LEVEL_WORDS[current.level]} → ${LEVEL_WORDS[args.level]}`, permissions: [next], expectedRevision: args.expectedRevision, by: ctx.member._id, actor: byMember(ctx) });
-    return null;
-  },
+  handler: async (ctx, args) => applyPermission(ctx, args),
 });
+
+/**
+ * One action's level and limits, as `set` applies them. Shared with Help & Support's fixes
+ * (convex/lib/support/fixes.ts), so a fix changes a level exactly the way the Permissions page does.
+ */
+export async function applyPermission(
+  ctx: MutationCtx & MemberAccess,
+  args: { action: string; level: Level; perActionCents?: number | null; perDayCents?: number | null; until?: number | null; expectedRevision?: number },
+): Promise<null> {
+  if (PERSON_ONLY.some((entry) => entry.key === args.action)) throw userError("This always needs a person. It cannot be handed to an agent.");
+  const def = actionDef(args.action);
+  if (!def) throw userError("That is not an action an agent can take.");
+  const policy = await policyOf(ctx, ctx.company);
+  const current = snapshotFor(policy, def.key);
+  const pick = (given: number | null | undefined, kept: number | undefined, label: string) => (given === null ? undefined : given === undefined ? kept : cents(given, label));
+  const perActionCents = pick(args.perActionCents, current.perActionCents, "The limit per action");
+  const perDayCents = pick(args.perDayCents, current.perDayCents, "The limit per day");
+  // A temporary level is only for a level above Ask me first; choosing Ask me first or Off ends it.
+  const until = args.until === null || rank(args.level) <= rank("propose") ? undefined : (args.until ?? current.until);
+  const next: PermissionSnapshot = { ...current, level: args.level, perActionCents, perDayCents, until };
+  if (perActionCents === undefined) delete next.perActionCents;
+  if (perDayCents === undefined) delete next.perDayCents;
+  if (until === undefined) delete next.until;
+  const why = refusal(def, next, Date.now());
+  if (why) throw userError(why);
+  await applyPolicy(ctx, ctx.company, { kind: "permission", summary: `${def.label}: ${LEVEL_WORDS[current.level]} → ${LEVEL_WORDS[args.level]}`, permissions: [next], expectedRevision: args.expectedRevision, by: ctx.member._id, actor: byMember(ctx) });
+  return null;
+}
 
 /**
  * Who decides one action's approvals. Absent approver: any Owner or Manager (the default). "owner": Owners
@@ -261,48 +270,51 @@ async function eligibleWork(ctx: QueryCtx, company: Doc<"companies">, def: Actio
  */
 export const previewChange = ownerQuery({
   args: { action: v.string(), level: levelValidator, perActionCents: v.optional(v.number()), perDayCents: v.optional(v.number()), until: v.optional(v.number()) },
-  handler: async (ctx, args) => {
-    const def = actionDef(args.action);
-    if (!def) notFound();
-    const now = Date.now();
-    const policy = await policyOf(ctx, ctx.company);
-    const current = snapshotFor(policy, def.key);
-    const next: PermissionSnapshot = { ...current, level: args.level, ...(args.perActionCents !== undefined ? { perActionCents: args.perActionCents } : {}), ...(args.perDayCents !== undefined ? { perDayCents: args.perDayCents } : {}), ...(args.until !== undefined ? { until: args.until } : {}) };
-    const refused = refusal(def, next, now);
-    const facts = await factsFor(ctx, ctx.company, now);
-    const after = await effective(ctx, def, next, facts);
-    const pending = (
-      await ctx.db
-        .query("approvals")
-        .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", ctx.companyId).eq("status", "pending"))
-        .collect()
-    ).filter((row) => row.action === def.key);
-    const raising = rank(args.level) > rank(current.level);
-    return {
-      revision: revisionOf(ctx.company),
-      action: def.label,
-      from: LEVEL_WORDS[current.level],
-      to: LEVEL_WORDS[args.level],
-      raising,
-      refused,
-      enabling: raising ? (args.level === "propose" ? `The agent will prepare "${def.label.toLowerCase()}" and ask before doing it.` : `The agent will ${def.label.charAt(0).toLowerCase()}${def.label.slice(1)} without asking${args.level === "execute_and_report" ? ", and tell you each time" : ""}.`) : null,
-      conditions: [
-        ...(def.money && next.perActionCents !== undefined && next.perDayCents !== undefined ? [`At most ${(next.perActionCents / 100).toFixed(2)} dollars each and ${(next.perDayCents / 100).toFixed(2)} dollars a day (your local day, resetting at midnight). Anything over goes to approval.`] : []),
-        ...(next.until !== undefined && rank(args.level) > rank("propose") ? [`Until ${new Date(next.until).toISOString().slice(0, 16).replace("T", " ")} UTC, then back to Ask me first.`] : []),
-        ...(capabilityOf(def.key).note ? [capabilityOf(def.key).note!] : []),
-      ],
-      after: { status: after.status, words: after.words, reason: after.reason, next: after.next },
-      blocked: after.checks.filter((check) => !check.ok).map((check) => check.words),
-      eligible: raising ? await eligibleWork(ctx, ctx.company, def) : [],
-      pending: {
-        count: pending.length,
-        words: pending.length ? `${pending.length} ${pending.length === 1 ? "approval is" : "approvals are"} waiting for this. ${raising ? "They stay waiting: a higher level never approves anything already asked." : "They stay waiting for a decision."}` : "Nothing is waiting for approval for this.",
-        examples: pending.slice(0, 3).map((row) => ({ label: row.summary.slice(0, 120), href: `/app/approvals?open=approval:${row._id}` })),
-      },
-      drafts: "Drafts stay drafts until someone sends them. Work the agent prepares after the change follows the new level, and every action is checked again when it runs.",
-    };
-  },
+  handler: async (ctx, args) => permissionPreview(ctx, args),
 });
+
+/** What `previewChange` shows, shared with Help & Support's fixes so both preview a level change the same way. */
+export async function permissionPreview(ctx: QueryCtx & Omit<MemberAccess, "identity">, args: { action: string; level: Level; perActionCents?: number; perDayCents?: number; until?: number }) {
+  const def = actionDef(args.action);
+  if (!def) notFound();
+  const now = Date.now();
+  const policy = await policyOf(ctx, ctx.company);
+  const current = snapshotFor(policy, def.key);
+  const next: PermissionSnapshot = { ...current, level: args.level, ...(args.perActionCents !== undefined ? { perActionCents: args.perActionCents } : {}), ...(args.perDayCents !== undefined ? { perDayCents: args.perDayCents } : {}), ...(args.until !== undefined ? { until: args.until } : {}) };
+  const refused = refusal(def, next, now);
+  const facts = await factsFor(ctx, ctx.company, now);
+  const after = await effective(ctx, def, next, facts);
+  const pending = (
+    await ctx.db
+      .query("approvals")
+      .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", ctx.companyId).eq("status", "pending"))
+      .collect()
+  ).filter((row) => row.action === def.key);
+  const raising = rank(args.level) > rank(current.level);
+  return {
+    revision: revisionOf(ctx.company),
+    action: def.label,
+    from: LEVEL_WORDS[current.level],
+    to: LEVEL_WORDS[args.level],
+    raising,
+    refused,
+    enabling: raising ? (args.level === "propose" ? `The agent will prepare "${def.label.toLowerCase()}" and ask before doing it.` : `The agent will ${def.label.charAt(0).toLowerCase()}${def.label.slice(1)} without asking${args.level === "execute_and_report" ? ", and tell you each time" : ""}.`) : null,
+    conditions: [
+      ...(def.money && next.perActionCents !== undefined && next.perDayCents !== undefined ? [`At most ${(next.perActionCents / 100).toFixed(2)} dollars each and ${(next.perDayCents / 100).toFixed(2)} dollars a day (your local day, resetting at midnight). Anything over goes to approval.`] : []),
+      ...(next.until !== undefined && rank(args.level) > rank("propose") ? [`Until ${new Date(next.until).toISOString().slice(0, 16).replace("T", " ")} UTC, then back to Ask me first.`] : []),
+      ...(capabilityOf(def.key).note ? [capabilityOf(def.key).note!] : []),
+    ],
+    after: { status: after.status, words: after.words, reason: after.reason, next: after.next },
+    blocked: after.checks.filter((check) => !check.ok).map((check) => check.words),
+    eligible: raising ? await eligibleWork(ctx, ctx.company, def) : [],
+    pending: {
+      count: pending.length,
+      words: pending.length ? `${pending.length} ${pending.length === 1 ? "approval is" : "approvals are"} waiting for this. ${raising ? "They stay waiting: a higher level never approves anything already asked." : "They stay waiting for a decision."}` : "Nothing is waiting for approval for this.",
+      examples: pending.slice(0, 3).map((row) => ({ label: row.summary.slice(0, 120), href: `/app/approvals?open=approval:${row._id}` })),
+    },
+    drafts: "Drafts stay drafts until someone sends them. Work the agent prepares after the change follows the new level, and every action is checked again when it runs.",
+  };
+}
 
 // ── History and restore ──────────────────────────────────────────────────────────────────────────
 

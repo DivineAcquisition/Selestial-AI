@@ -37,7 +37,7 @@ export async function discardUpload(ctx: MutationCtx, storageId: Id<"_storage">)
 
 /**
  * Whether any record keeps this stored file: a photo, an attachment, an image, an agreement or its signed copy,
- * a receipt, a Chat or migration upload, texting evidence, a data export or a tax form.
+ * a receipt, a Chat or migration upload, texting evidence, a data export, a tax form or a support attachment.
  */
 export async function keptByARecord(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<boolean> {
   const checks = [
@@ -54,6 +54,7 @@ export async function keptByARecord(ctx: QueryCtx | MutationCtx, storageId: Id<"
     () => ctx.db.query("agreementSignatureRequests").withIndex("by_signed_file", (q) => q.eq("signedFileId", storageId)).first(),
     () => ctx.db.query("dataExports").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("taxDocuments").withIndex("by_document", (q) => q.eq("documentId", storageId)).first(),
+    () => ctx.db.query("supportAttachments").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
   ];
   for (const check of checks) if (await check()) return true;
   return false;

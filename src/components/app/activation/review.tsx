@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { StateBadge } from "./shared";
+import { NeedHelp } from "@/components/app/help/need-help";
 
 export function ActivationReview({ focus, secondary }: { focus?: Priority | null; secondary?: Priority[] }) {
   const { companyId } = useCompany();
@@ -68,6 +69,7 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
           <span>Not part of this plan: {preview.notBuilt.map((row) => `${row.name} (${row.words.replace(/\.$/, "").toLowerCase()})`).join("; ")}. Nothing is prepared or sent in their name.</span>
         </p>
       ) : null}
+      <NeedHelp area="other" words="Not sure what an agent will do, or something here looks wrong?" />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { IntegrationsScreen } from "@/components/app/screens/integrations";
 import { SectionPage } from "@/components/app/settings/section-page";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SetupHelpCard } from "@/components/app/tutorials/setup-help";
+import { NeedHelp } from "@/components/app/help/need-help";
 
 export const metadata: Metadata = { title: "Connected apps" };
 
@@ -18,6 +19,7 @@ export default function Page() {
       <Suspense fallback={<Skeleton className="h-96 rounded-2xl" />}>
         <IntegrationsScreen embedded />
       </Suspense>
+      <NeedHelp area="email_connection" words="An inbox or app won't connect, or stopped syncing?" className="mt-6" />
     </SectionPage>
   );
 }

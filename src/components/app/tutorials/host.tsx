@@ -21,10 +21,11 @@ import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, Dial
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { PLATFORM_WORDS, tutorialById, type Placement, type Tutorial } from "../../../../convex/lib/tutorials/catalog";
+import type { Area } from "../../../../convex/lib/support/requestCatalog";
+import { AUDIENCE_WORDS, PLATFORM_WORDS, tutorialById, type Placement, type Tutorial } from "../../../../convex/lib/tutorials/catalog";
 import { TutorialPlayer, type PlayerEvent } from "./player";
 
-export type PublishedTutorial = Tutorial & { reported: boolean; guide?: "walkthrough" | "written" };
+export type PublishedTutorial = Tutorial & { reported: boolean; guide?: "walkthrough" | "written" | "library"; overdue?: boolean };
 type TrackKind = "opened" | "play_started" | "play_completed" | "steps_expanded" | "action_selected" | "play_failed" | "suggestion_dismissed";
 
 type OpenOptions = {
@@ -42,6 +43,11 @@ type Tutorials = {
   published: PublishedTutorial[] | undefined;
   open: (tutorialId: string, placement: Placement, options?: OpenOptions) => void;
   track: (tutorialId: string, kind: TrackKind, placement: Placement) => void;
+  /**
+   * Help & Support registers how to open its report form here (it lives inside this host), so a help guide's
+   * "Ask our team" opens the panel over the same page. Without it, the guide links to the full Help page.
+   */
+  setAsk: (ask: ((area: Area) => void) | null) => void;
 };
 
 const TutorialsContext = createContext<Tutorials | null>(null);
@@ -82,6 +88,13 @@ export function lengthWords(seconds: number): string {
 /** One of the six setup guides: each has its place in the series (catalog.ts and setup.ts). */
 export const isSetupGuide = (tutorial: Pick<Tutorial, "order">) => tutorial.order !== undefined;
 
+/** "Owner", "Owner and Managers", "Owner, Managers and Office". */
+export function audienceWords(audience: readonly (keyof typeof AUDIENCE_WORDS)[]): string {
+  const words = audience.map((who) => AUDIENCE_WORDS[who]);
+  if (words.length <= 1) return words[0] ?? "everyone";
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
 export function formatDay(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -95,6 +108,8 @@ export function TutorialHost({ children, welcome = false }: { children: React.Re
   const [isOpen, setIsOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const afterClose = useRef<(() => void) | null>(null);
+  const [ask, setAskState] = useState<((area: Area) => void) | null>(null);
+  const setAsk = useCallback((next: ((area: Area) => void) | null) => setAskState(() => next), []);
 
   const track = useCallback(
     (tutorialId: string, kind: TrackKind, placement: Placement) => {
@@ -115,7 +130,7 @@ export function TutorialHost({ children, welcome = false }: { children: React.Re
     [track],
   );
 
-  const value = useMemo(() => ({ published, open, track }), [published, open, track]);
+  const value = useMemo(() => ({ published, open, track, setAsk }), [published, open, track, setAsk]);
   const tutorial = current ? (published?.find((row) => row.id === current.tutorialId) ?? null) : null;
 
   return (
@@ -146,6 +161,17 @@ export function TutorialHost({ children, welcome = false }: { children: React.Re
                 tutorial={tutorial}
                 placement={current.placement}
                 track={track}
+                onAsk={
+                  ask && tutorial.library
+                    ? () => {
+                        const area = tutorial.library!.area;
+                        afterClose.current = () => ask(area);
+                        setIsOpen(false);
+                      }
+                    : undefined
+                }
+                onOpenTutorial={(id) => open(id, current.placement)}
+                canOpen={(id) => Boolean(published?.some((row) => row.id === id))}
                 continueLabel={current.options.continueLabel}
                 onClose={() => setIsOpen(false)}
                 onUpload={
@@ -254,7 +280,27 @@ function Section({ title, defaultOpen = false, onOpen, children }: { title: stri
   );
 }
 
-function TutorialBody({ tutorial, placement, track, onUpload, continueLabel, onClose }: { tutorial: PublishedTutorial; placement: Placement; track: Tutorials["track"]; onUpload?: () => void; continueLabel?: string; onClose: () => void }) {
+function TutorialBody({
+  tutorial,
+  placement,
+  track,
+  onUpload,
+  continueLabel,
+  onClose,
+  onAsk,
+  onOpenTutorial,
+  canOpen = () => false,
+}: {
+  tutorial: PublishedTutorial;
+  placement: Placement;
+  track: Tutorials["track"];
+  onUpload?: () => void;
+  continueLabel?: string;
+  onClose: () => void;
+  onAsk?: () => void;
+  onOpenTutorial: (tutorialId: string) => void;
+  canOpen?: (tutorialId: string) => boolean;
+}) {
   const [stepsTracked, setStepsTracked] = useState(false);
   const onPlayer = useCallback((event: PlayerEvent) => track(tutorial.id, event, placement), [track, tutorial.id, placement]);
   const expanded = () => {
@@ -263,8 +309,11 @@ function TutorialBody({ tutorial, placement, track, onUpload, continueLabel, onC
     track(tutorial.id, "steps_expanded", placement);
   };
   const setup = isSetupGuide(tutorial);
-  const platform = tutorial.platform === "spreadsheet" || setup ? null : PLATFORM_WORDS[tutorial.platform];
+  const library = tutorial.library ?? null;
+  const platform = tutorial.platform === "spreadsheet" || setup || library ? null : PLATFORM_WORDS[tutorial.platform];
   const help = setup ? "Get setup help" : "Get migration help";
+  // A related guide is offered only once it's published, so a link never opens to nothing.
+  const related = (library?.related ?? []).filter((link) => !link.href.startsWith("tutorial:") || canOpen(link.href.slice("tutorial:".length)));
 
   return (
     <>
@@ -272,13 +321,25 @@ function TutorialBody({ tutorial, placement, track, onUpload, continueLabel, onC
         <div className="flex flex-wrap items-center gap-1.5">
           {platform ? <Badge variant="outline">{platform}</Badge> : null}
           {setup && tutorial.order ? <Badge variant="outline">Setup guide {tutorial.order} of 6</Badge> : null}
-          <Badge variant="outline">{tutorial.media ? `Video · ${lengthWords(tutorial.media.durationSeconds)}` : "Written guide"}</Badge>
-          {tutorial.interfaceVerifiedOn || setup ? null : <Badge variant="outline">Checked against {platform ? `${platform}'s` : "the"} help article</Badge>}
+          {library ? (
+            <>
+              <Badge variant="outline">Help guide</Badge>
+              <Badge variant="outline">For {audienceWords(library.audience)}</Badge>
+            </>
+          ) : (
+            <Badge variant="outline">{tutorial.media ? `Video · ${lengthWords(tutorial.media.durationSeconds)}` : "Written guide"}</Badge>
+          )}
+          {tutorial.interfaceVerifiedOn || setup || library ? null : <Badge variant="outline">Checked against {platform ? `${platform}'s` : "the"} help article</Badge>}
         </div>
         <DialogTitle className="text-balance">{tutorial.title}</DialogTitle>
         <DialogDescription>{tutorial.purpose}</DialogDescription>
       </DialogHeader>
       <DialogPanel className="grid gap-4">
+        {tutorial.overdue ? (
+          <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 text-sm text-strong" role="status">
+            This guide is due for review. Most steps still apply; if one doesn&apos;t match what you see, ask our team.
+          </p>
+        ) : null}
         {tutorial.reported ? (
           <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 text-sm text-strong" role="status">
             Someone reported that {platform ?? "this screen"} may look different now. We&apos;re checking. If a step doesn&apos;t match, the written steps and migration help below still apply.
@@ -289,7 +350,19 @@ function TutorialBody({ tutorial, placement, track, onUpload, continueLabel, onC
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <ActionButton tutorial={tutorial} placement={placement} track={track} onUpload={onUpload} continueLabel={continueLabel} onClose={onClose} />
-          {tutorial.action.kind !== "support" ? (
+          {library ? (
+            onAsk ? (
+              <Button variant="ghost" onClick={onAsk}>
+                <LifeBuoy aria-hidden />
+                Ask our team
+              </Button>
+            ) : (
+              <Button variant="ghost" render={<Link href={`/app/help?tab=report&area=${library.area}`} />} onClick={onClose}>
+                <LifeBuoy aria-hidden />
+                Ask our team
+              </Button>
+            )
+          ) : tutorial.action.kind !== "support" ? (
             <Button variant="ghost" render={<a href={supportHref(tutorial, placement)} />} onClick={() => track(tutorial.id, "action_selected", placement)}>
               <LifeBuoy aria-hidden />
               {help}
@@ -298,9 +371,32 @@ function TutorialBody({ tutorial, placement, track, onUpload, continueLabel, onC
         </div>
 
         <div className="grid gap-2">
-          <Section title="Written steps" defaultOpen={!tutorial.media} onOpen={expanded}>
+          <Section title={library ? "Steps" : "Written steps"} defaultOpen={!tutorial.media} onOpen={expanded}>
             <Steps tutorial={tutorial} />
           </Section>
+          {related.length ? (
+            <Section title="Related" defaultOpen onOpen={expanded}>
+              <ul className="grid gap-1.5">
+                {related.map((link) =>
+                  link.href.startsWith("tutorial:") ? (
+                    <li key={link.href}>
+                      <button type="button" onClick={() => onOpenTutorial(link.href.slice("tutorial:".length))} className="inline-flex min-h-8 items-center gap-1.5 rounded-md text-left font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                        <BookOpen className="size-4 shrink-0" aria-hidden />
+                        {link.label}
+                      </button>
+                    </li>
+                  ) : (
+                    <li key={link.href}>
+                      <Link href={link.href} onClick={onClose} className="inline-flex min-h-8 items-center gap-1.5 rounded-md font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                        <ArrowRight className="size-4 shrink-0" aria-hidden />
+                        {link.label}
+                      </Link>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </Section>
+          ) : null}
           {tutorial.mapping?.length ? (
             <Section title="How the columns come into Selestial" onOpen={expanded}>
               <dl className="grid gap-1.5 text-strong sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -366,7 +462,9 @@ function TutorialBody({ tutorial, placement, track, onUpload, continueLabel, onC
         <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <Check className="size-3.5" aria-hidden />
-            {setup
+            {library
+              ? `Written steps, last reviewed ${formatDay(library.reviewedOn)}`
+              : setup
               ? `Recorded in Selestial on ${formatDay(tutorial.interfaceVerifiedOn ?? tutorial.docsCheckedOn)}, with a fictional demo company`
               : tutorial.interfaceVerifiedOn
                 ? `Followed in a real account on ${formatDay(tutorial.interfaceVerifiedOn)}`

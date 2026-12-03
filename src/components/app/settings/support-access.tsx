@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
+import { FixHistory } from "@/components/app/help/fixes";
 import { Select } from "@/components/ui/selection";
 import { OwnerOnly } from "@/components/app/settings/billing";
 import { Guard } from "@/components/app/settings/guard";
@@ -25,6 +26,7 @@ const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", 
 function SupportAccessInner() {
   const { companyId, role, timezone } = useCompany();
   const data = useQuery(api.support.history, role === "owner" ? { companyId } : "skip");
+  const fixes = useQuery(api.supportFixes.history, role === "owner" ? { companyId } : "skip");
   const grant = useMutation(api.support.grantManage);
   const revoke = useMutation(api.support.revokeManage);
   const [hours, setHours] = useState("24");
@@ -44,7 +46,7 @@ function SupportAccessInner() {
           <p className="flex items-start gap-2.5">
             <Lock aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-600" />
             <span>
-              <span className="font-medium text-strong">Making changes.</span> Only with your permission below, or while Selestial is working on a problem with your account. Support can correct settings and drafts, pause an agent and retry failed work. It never sends messages, approves anything, changes prices or agent authority, or touches billing for you. You&rsquo;re told when changes start, and get a summary when Support finishes.
+              <span className="font-medium text-strong">Making changes.</span> Only with your permission below, or while Selestial is working on a problem with your account. Support can correct settings and drafts, pause an agent, retry failed work and check whether an unconfirmed text went (sending it only if it never did). It never writes messages for you, approves anything, changes prices or agent authority, resumes an agent, or touches billing for you. You&rsquo;re told when changes start, and get a summary when Support finishes.
             </span>
           </p>
           {!data.enabled ? <p className="text-xs text-muted-foreground">Support access isn&rsquo;t turned on for Selestial yet. This page will list every session once it is.</p> : null}
@@ -76,6 +78,10 @@ function SupportAccessInner() {
           </form>
         )}
         <FormError message={error} />
+      </Panel>
+
+      <Panel title="Fixes from Help & Support" flush>
+        {fixes === undefined ? <Skeleton className="m-5 h-16 rounded-xl" /> : <FixHistory rows={fixes} timezone={timezone} />}
       </Panel>
 
       <Panel title="Support access history" flush>

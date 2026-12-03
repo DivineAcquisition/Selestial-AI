@@ -93,7 +93,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "finance" | "reports" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "finance" | "reports" | "help" | "settings";
 
 export type NavItem = Destination & {
   id: NavItemId;
@@ -220,8 +220,22 @@ export const SHARED_ITEMS: readonly NavItem[] = [
   },
 ];
 
-/** One footer item. Business rules, agent permissions, integrations, notifications and platform billing live inside it. */
+/**
+ * The footer: Help & Support, then Settings. Help opens a panel beside the page (docs/support/00-architecture.md);
+ * its path is the full-size workspace. Business rules, agent permissions, integrations, notifications and
+ * platform billing live inside Settings.
+ */
 export const FOOTER_ITEMS: readonly NavItem[] = [
+  {
+    id: "help",
+    label: "Help & Support",
+    section: "footer",
+    purpose: "Get answers, report a problem to Selestial's team, follow setup guides and see every support request and its replies.",
+    path: `${APP_ROOT}/help`,
+    availability: LIVE,
+    minimumRole: "office",
+    accessNote: "Everyone sees their own requests. The Owner sees the company's; a Manager sees them except billing and access requests others opened.",
+  },
   {
     id: "settings",
     label: "Settings",
@@ -271,7 +285,11 @@ export const SETUP_PAGES: readonly { path: string; label: string; purpose: strin
   { path: `${APP_ROOT}/first-work`, label: "Your first work", purpose: "Where setup lands: what is prepared, what waits for a decision, what agents sent, and one next step." },
   { path: `${APP_ROOT}/migration`, label: "Bring your business to Selestial", purpose: "Owners and Managers move customers, properties and upcoming work in from another system or a spreadsheet, review every record, and release the schedule when ready. Opened from setup, Settings, Clients and Home." },
   { path: `${APP_ROOT}/texting`, label: "Set up business texting", purpose: "The Owner gets the company its own number and texting registration, step by step, and follows it to ready. Opened from settings, agent pages and setup." },
-  { path: `${APP_ROOT}/help`, label: "Moving your records", purpose: "A searchable directory of the published migration tutorials: exporting from Jobber, Housecall Pro or BookingKoala, preparing spreadsheets and checking imports. Opened from setup and import screens." },
+];
+
+/** Inside Help & Support. The setup guides (migration tutorials among them) are a tab of /app/help. */
+export const HELP_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/help/requests/[id]`, label: "Support request", purpose: "One request to Selestial Support: what was reported, every reply, its files and its status. Opened from My requests, from an email and from an issue." },
 ];
 
 /**

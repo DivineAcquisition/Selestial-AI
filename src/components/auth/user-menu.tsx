@@ -84,7 +84,7 @@ function ClerkUserMenu() {
           </Link>
           <Link role="menuitem" href="/app/help" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-strong hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">
             <PlayCircle className="size-4 text-muted-foreground" aria-hidden />
-            Help &amp; tutorials
+            Help &amp; Support
           </Link>
           <button
             type="button"

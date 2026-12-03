@@ -363,6 +363,56 @@ export function alertEmail(input: Recipient & {
   });
 }
 
+// ── Help & Support: a request the person sent Selestial Support ─────────────────────────────────
+
+/**
+ * An update on someone's own support request (docs/support/00-architecture.md §Email). A staff reply is quoted in
+ * full: it was written for this person. Never diagnostics, staff notes, or anything from another request.
+ */
+export function supportEmail(input: Recipient & {
+  subject: string;
+  heading: string;
+  body: string;
+  /** A Selestial reply, quoted as written, with who wrote it. */
+  quote?: { by: string; text: string } | null;
+  facts: { label: string; value: string | null }[];
+  note?: string | null;
+  tone?: "info" | "warning";
+  button: { label: string; path: string };
+  /** Replies to this email reach the request (the Reply-To is the request's own address). */
+  replyByEmail: boolean;
+}): Email {
+  const quoted = input.quote
+    ? [
+        divider(),
+        paragraph(`${input.quote.by} wrote:`),
+        ...input.quote.text
+          .split(/\n{2,}/)
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .slice(0, 30)
+          .map((part) => lead(part)),
+        divider(),
+      ]
+    : [];
+  return finish({
+    origin: input.origin,
+    subject: input.subject,
+    preheader: input.quote ? input.quote.text.slice(0, 120) : input.body,
+    blocks: [
+      eyebrow(`Help & Support · ${oneLine(input.companyName)}`),
+      title(input.heading),
+      lead(input.body),
+      ...quoted,
+      facts(input.facts),
+      input.note ? alert({ tone: input.tone ?? "info", title: input.note }) : { html: "", text: "" },
+      action({ label: input.button.label, url: appLink(input.origin, input.button.path) ?? "" }),
+      paragraph(input.replyByEmail ? "You can reply to this email to add to your request. Please don't send passwords, card numbers or sign-in codes." : "Reply in Help & Support in the app. Please don't send passwords, card numbers or sign-in codes."),
+    ],
+    footer: memberFooter({ ...input, because: "you asked Selestial Support for help" }),
+  });
+}
+
 // ── An agent acted (Act and notify me) ───────────────────────────────────────────────────────────
 
 export function agentActedEmail(input: Recipient & { agent: AgentId; did: string; at: number; about: { label: string; value: string | null }[]; path: string | null }): Email {

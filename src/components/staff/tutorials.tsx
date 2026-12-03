@@ -1,9 +1,12 @@
 "use client";
 
 /**
- * Migration tutorials, for Selestial staff: each tutorial's state, verification and media version, open
- * reports that a workflow changed, and how tutorials are used. Content (steps, transcript, sources) is in
- * convex/lib/tutorials/catalog.ts and changes through review like code; what changes here needs no release.
+ * Tutorials, for Selestial staff: each tutorial's state, verification and media version, open reports that a
+ * workflow changed, and how tutorials are used. Migration and setup content (steps, transcript, sources) is in
+ * convex/lib/tutorials/catalog.ts and changes through review like code.
+ *
+ * Help library guides (convex/lib/tutorials/library.ts) are the exception: staff who may edit guides change
+ * their words here, as a draft first, and publishing a draft records who checked it against the product.
  */
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
@@ -15,7 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { PLATFORM_WORDS, STATE_WORDS, STATES, type Media, type State } from "../../../convex/lib/tutorials/catalog";
+import { AREA_INFO } from "../../../convex/lib/support/requestCatalog";
+import { AUDIENCE_WORDS, AUDIENCES, PLATFORM_WORDS, STATE_WORDS, STATES, type Audience, type Media, type State } from "../../../convex/lib/tutorials/catalog";
 import { SegmentedControl, Select } from "@/components/ui/selection";
 
 type Row = NonNullable<ReturnType<typeof useQuery<typeof api.tutorials.staffList>>>[number];
@@ -40,8 +44,32 @@ const EVENT_WORDS: Record<string, string> = {
 
 export function TutorialsAdmin() {
   const rows = useQuery(api.tutorials.staffList, {});
+  const me = useQuery(api.staff.me, {});
+  const canEdit = me?.capabilities.includes("guides.edit") ?? false;
+  const library = rows?.filter((row) => row.library) ?? [];
+  const others = rows?.filter((row) => !row.library);
   return (
     <div className="grid gap-8">
+      <section className="grid gap-4" aria-labelledby="library-heading">
+        <div>
+          <h1 id="library-heading" className="font-heading text-xl text-strong">
+            Help library
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Written guides to Selestial&apos;s own screens, shown in Help &amp; Support and beside &ldquo;Need help?&rdquo;. Edits are drafts until published; publishing records that you checked every step against the product today. A guide last reviewed more than 180 days ago is shown to companies as due for review and can&apos;t be published again until someone confirms it.
+          </p>
+          {me && !canEdit ? <p className="mt-1 text-xs text-muted-foreground">You can read these. Editing needs the &ldquo;Edit help guides&rdquo; capability (Admin and Support).</p> : null}
+        </div>
+        {!rows ? (
+          <Skeleton className="h-64 rounded-2xl" />
+        ) : (
+          <ul className="grid gap-3">
+            {library.map((row) => (
+              <LibraryRow key={row.id} row={row} canEdit={canEdit} />
+            ))}
+          </ul>
+        )}
+      </section>
       <section className="grid gap-4" aria-labelledby="tutorials-heading">
         <div>
           <h1 id="tutorials-heading" className="font-heading text-xl text-strong">
@@ -49,11 +77,11 @@ export function TutorialsAdmin() {
           </h1>
           <p className="text-sm text-muted-foreground">Only Published tutorials are shown to owners. Publishing needs the steps followed in a real account; a video also needs its reviewed transcript.</p>
         </div>
-        {!rows ? (
+        {!others ? (
           <Skeleton className="h-96 rounded-2xl" />
         ) : (
           <ul className="grid gap-3">
-            {rows.map((row) => (
+            {others.map((row) => (
               <TutorialRow key={row.id} row={row} />
             ))}
           </ul>
@@ -169,6 +197,197 @@ function TutorialRow({ row }: { row: Row }) {
           ) : null}
         </div>
       )}
+      {error ? (
+        <p className="text-sm text-destructive-foreground" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+type Words = NonNullable<Row["library"]>["words"];
+
+const field = "rounded-lg border border-border bg-background px-2 text-sm text-strong";
+
+/** Related links, one per line, as "Label | /app/page" or "Label | tutorial:id". */
+function relatedText(related: Words["related"]): string {
+  return related.map((link) => `${link.label} | ${link.href}`).join("\n");
+}
+
+function parseRelated(text: string): Words["related"] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const at = line.lastIndexOf("|");
+      return at < 0 ? { label: line, href: "" } : { label: line.slice(0, at).trim(), href: line.slice(at + 1).trim() };
+    });
+}
+
+function LibraryRow({ row, canEdit }: { row: Row; canEdit: boolean }) {
+  const library = row.library!;
+  const setState = useMutation(api.tutorials.setState);
+  const saveDraft = useMutation(api.tutorials.saveGuideDraft);
+  const discardDraft = useMutation(api.tutorials.discardGuideDraft);
+  const publishDraft = useMutation(api.tutorials.publishGuideDraft);
+  const confirmReviewed = useMutation(api.tutorials.confirmGuideReviewed);
+  const releaseWords = useMutation(api.tutorials.useReleaseWords);
+  const resolve = useMutation(api.tutorials.resolveReport);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const start = library.draft ?? library.words;
+  const [title, setTitle] = useState(start.title);
+  const [purpose, setPurpose] = useState(start.purpose);
+  const [steps, setSteps] = useState(start.steps.join("\n"));
+  const [audience, setAudience] = useState<Audience[]>(start.audience);
+  const [related, setRelated] = useState(relatedText(start.related));
+  const run = (work: Promise<unknown>, then?: () => void) => {
+    setError(null);
+    work.then(() => then?.()).catch((caught) => setError(messageOf(caught)));
+  };
+  const beginEditing = () => {
+    const from = library.draft ?? library.words;
+    setTitle(from.title);
+    setPurpose(from.purpose);
+    setSteps(from.steps.join("\n"));
+    setAudience(from.audience);
+    setRelated(relatedText(from.related));
+    setEditing(true);
+  };
+  const words = { title, purpose, steps: steps.split("\n"), audience, related: parseRelated(related) };
+
+  return (
+    <li className="grid gap-3 rounded-2xl border border-border bg-card p-4 text-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-strong">{row.title}</span>
+            <Badge variant={STATE_BADGE[row.state]}>{STATE_WORDS[row.state]}</Badge>
+            {library.reviewDue ? <Badge variant="warning">Review due</Badge> : null}
+            {library.draft ? <Badge variant="info">Draft waiting</Badge> : null}
+            {row.reports.length ? <Badge variant="warning">{row.reports.length} reported changed</Badge> : null}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            <code>{row.id}</code> · {library.area === "other" ? "General" : AREA_INFO[library.area].label} · for {library.words.audience.map((who) => AUDIENCE_WORDS[who]).join(", ")} · reviewed {library.reviewedOn}
+            {library.reviewedBy ? ` by ${library.reviewedBy}` : " (release)"} · {library.live ? `edited here, revision ${library.live.revision} by ${library.live.by}` : "release words"}
+          </p>
+          {library.setAside ? <p className="text-xs text-warning-foreground">A release rewrote this guide. Earlier edits here were set aside; companies read the release&apos;s words.</p> : null}
+        </div>
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          State
+          <Select value={row.state} disabled={!canEdit} onValueChange={(next) => run(setState({ tutorialId: row.id, state: (next ?? "") as State }))} options={STATES.map((state) => ({ value: state, label: STATE_WORDS[state] }))} className="h-9 rounded-lg border border-border bg-background px-2 text-sm text-strong" />
+        </label>
+      </div>
+
+      {row.reports.length ? (
+        <ul className="grid gap-1.5 rounded-xl bg-amber-500/5 p-3" aria-label="Reports">
+          {row.reports.map((report) => (
+            <li key={report.id} className="flex flex-wrap items-center gap-2">
+              <span className="flex-1 text-strong">
+                {new Date(report.at).toLocaleDateString()}: {report.note ?? "No note."}
+              </span>
+              <Button size="xs" variant="ghost" disabled={!canEdit} onClick={() => run(resolve({ reportId: report.id as Id<"tutorialReports"> }))}>
+                Reviewed
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {editing ? (
+        <form
+          className="grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            run(saveDraft({ tutorialId: row.id, words }), () => setEditing(false));
+          }}
+        >
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Title
+            <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} required className={`h-9 ${field}`} />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Summary (what they&apos;ll have at the end)
+            <textarea value={purpose} onChange={(event) => setPurpose(event.target.value)} maxLength={300} rows={2} required className={`py-1.5 ${field}`} />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Steps, one per line, using the screen&apos;s own words
+            <textarea value={steps} onChange={(event) => setSteps(event.target.value)} rows={8} required className={`py-1.5 ${field}`} />
+          </label>
+          <fieldset className="grid gap-1 text-xs text-muted-foreground">
+            <legend>Who it&apos;s for</legend>
+            <div className="flex flex-wrap gap-3">
+              {AUDIENCES.map((who) => (
+                <label key={who} className="inline-flex items-center gap-1.5 text-sm text-strong">
+                  <input type="checkbox" checked={audience.includes(who)} onChange={(event) => setAudience((before) => (event.target.checked ? [...before, who] : before.filter((item) => item !== who)))} />
+                  {AUDIENCE_WORDS[who]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Related links, one per line: Label | /app/page, or Label | tutorial:guide-id
+            <textarea value={related} onChange={(event) => setRelated(event.target.value)} rows={3} className={`py-1.5 font-mono text-xs ${field}`} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit">
+              Save draft
+            </Button>
+            <Button size="sm" variant="ghost" type="button" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : library.draft ? (
+        <div className="grid gap-2 rounded-xl border border-border bg-muted/30 p-3">
+          <p className="text-xs text-muted-foreground">
+            Draft by {library.draft.by}, {new Date(library.draft.at).toLocaleString()}. Companies still read the published words.
+          </p>
+          <p className="font-medium text-strong">{library.draft.title}</p>
+          <p className="text-muted-foreground">{library.draft.purpose}</p>
+          <ol className="grid list-decimal gap-1 pl-5 text-strong">
+            {library.draft.steps.map((step, index) => (
+              <li key={index}>{step}</li>
+            ))}
+          </ol>
+          {canEdit ? (
+            <>
+              <label className="inline-flex items-start gap-2 text-sm text-strong">
+                <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1" />
+                I followed every step against the product today, and each button and label matches what the screen says.
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button size="xs" disabled={!confirmed} onClick={() => run(publishDraft({ tutorialId: row.id, confirmed }), () => setConfirmed(false))}>
+                  Publish draft
+                </Button>
+                <Button size="xs" variant="outline" onClick={beginEditing}>
+                  Keep editing
+                </Button>
+                <Button size="xs" variant="ghost" onClick={() => run(discardDraft({ tutorialId: row.id }))}>
+                  Discard draft
+                </Button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      ) : canEdit ? (
+        <div className="flex flex-wrap gap-2">
+          <Button size="xs" variant="outline" onClick={beginEditing}>
+            Edit words
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => run(confirmReviewed({ tutorialId: row.id }))}>
+            Confirm reviewed today
+          </Button>
+          {library.live ? (
+            <Button size="xs" variant="ghost" onClick={() => run(releaseWords({ tutorialId: row.id }))}>
+              Use the release&apos;s words
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {error ? (
         <p className="text-sm text-destructive-foreground" role="alert">
           {error}

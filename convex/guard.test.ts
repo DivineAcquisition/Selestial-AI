@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { eventLogViolations, guardViolations, publicQueryViolations, trustChangeLogViolations, type GuardFile } from "./lib/guard";
+import { eventLogViolations, guardViolations, publicQueryViolations, staffOnlyTableViolations, trustChangeLogViolations, type GuardFile } from "./lib/guard";
 
 function filesUnder(dir: string): GuardFile[] {
   const out: GuardFile[] = [];
@@ -59,5 +59,16 @@ describe("event log guard", () => {
 
   it("finds a public read with no sign-in only in the reviewed files", () => {
     expect(publicQueryViolations(tree)).toEqual([]);
+  });
+});
+
+describe("staff-only support tables", () => {
+  it("catches a company function that names staff notes or the staff inbox", () => {
+    expect(staffOnlyTableViolations([{ path: "convex/supportRequests.ts", source: `await ctx.db.query("supportNotes").collect();` }])).not.toEqual([]);
+    expect(staffOnlyTableViolations([{ path: "convex/lib/notify/compose.ts", source: `ctx.db.query('supportInbox')` }])).not.toEqual([]);
+  });
+
+  it("finds them named only by the staff desk, the mail worker and the data-rights plans", () => {
+    expect(staffOnlyTableViolations(tree)).toEqual([]);
   });
 });

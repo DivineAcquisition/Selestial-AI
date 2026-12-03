@@ -31,7 +31,11 @@ export type SupportContext = {
 };
 
 /** What a function opened to support sessions declares: the capability it needs and what the owner is told it did. */
-export type SupportUse = { capability: Capability; summary: string };
+/**
+ * How a write is opened to Manage-mode support sessions. `describe`, when given, words this one change from its
+ * arguments (Help & Support's fixes say which fix ran); otherwise `summary` is what the owner is told.
+ */
+export type SupportUse = { capability: Capability; summary: string; describe?: (args: Record<string, unknown>) => string };
 
 /** Support sessions are off unless the deployment turns them on, once the privacy notice discloses them. */
 export function supportEnabled(): boolean {
@@ -157,8 +161,9 @@ export async function openIncidentFor(ctx: Ctx, companyId: Id<"companies">, pref
 }
 
 /** One change made in a session, recorded with the change itself: if the change fails, so does this. */
-export async function recordSupportChange(ctx: MutationCtx, support: SupportContext, use: SupportUse, fields: string[]) {
-  await ctx.db.insert("supportEvents", { sessionId: support.session._id, companyId: support.session.companyId, staffId: support.staff._id, kind: "change", summary: use.summary, fields: fields.filter((name) => name !== "companyId").slice(0, 30), at: Date.now() });
+export async function recordSupportChange(ctx: MutationCtx, support: SupportContext, use: SupportUse, args: Record<string, unknown>) {
+  const summary = (use.describe?.(args) || use.summary).slice(0, 500);
+  await ctx.db.insert("supportEvents", { sessionId: support.session._id, companyId: support.session.companyId, staffId: support.staff._id, kind: "change", summary, fields: Object.keys(args).filter((name) => name !== "companyId").slice(0, 30), at: Date.now() });
   const fresh = await ctx.db.get(support.session._id);
   if (fresh) await ctx.db.patch(fresh._id, { changes: fresh.changes + 1 });
 }

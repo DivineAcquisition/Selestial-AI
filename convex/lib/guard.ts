@@ -93,3 +93,22 @@ export function eventLogViolations(files: GuardFile[]): string[] {
   }
   return violations;
 }
+
+/**
+ * Staff-only support tables (convex/lib/support/requestSchema.ts): Selestial's notes on a request and the inbox of
+ * unverified mail. Only the staff desk, the support mail worker and the data-rights plans may name them, so no
+ * company function, export, email or prompt can read them by accident.
+ */
+const STAFF_ONLY_TABLES = /["'](supportNotes|supportInbox)["']/;
+const STAFF_ONLY_READERS = ["convex/supportDesk.ts", "convex/supportMail.ts", "convex/lib/support/inbound.ts", "convex/lib/support/requestSchema.ts", "convex/lib/trust/companyDeletion.ts", "convex/lib/trust/exportTables.ts"];
+
+export function staffOnlyTableViolations(files: GuardFile[]): string[] {
+  const violations: string[] = [];
+  for (const file of files) {
+    const path = file.path.replace(/\\/g, "/");
+    if (path.endsWith(".test.ts") || path.includes("/_generated/")) continue;
+    if (STAFF_ONLY_READERS.some((allowed) => path.endsWith(allowed))) continue;
+    if (STAFF_ONLY_TABLES.test(file.source)) violations.push(`${file.path} names a staff-only support table`);
+  }
+  return violations;
+}
