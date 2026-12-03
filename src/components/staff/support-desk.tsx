@@ -286,6 +286,8 @@ export function DeskCards({ cards }: { cards: DeskRequest["messages"][number]["c
             </>
           ) : card.kind === "guide" ? (
             <span className="text-muted-foreground">Showed the guide &ldquo;{card.title}&rdquo;</span>
+          ) : card.kind === "fix" ? (
+            <span className="text-muted-foreground">Offered a fix for the person to confirm: &ldquo;{card.title}&rdquo;</span>
           ) : (
             <span className="text-muted-foreground">Suggested talking to the team: {card.reason}</span>
           )}

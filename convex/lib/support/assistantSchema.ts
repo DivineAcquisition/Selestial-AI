@@ -17,13 +17,15 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { fixTargetValidator } from "./fixSchema";
+
 // The same list as requestSchema's: kept here so the two schema files don't import each other.
 const healthKeyValidator = v.union(v.literal("email"), v.literal("texting"), v.literal("apps"), v.literal("imports"), v.literal("billing"), v.literal("agents"), v.literal("setup"));
 const toneValidator = v.union(v.literal("good"), v.literal("working"), v.literal("attention"), v.literal("problem"), v.literal("neutral"));
 const linkValidator = v.union(v.object({ label: v.string(), href: v.string() }), v.null());
 
 /** What a fact card is about, for its heading and icon. Each comes from one read-only tool. */
-export const FACT_TOPICS = ["configuration", "timeline", "approvals", "delivery", "usage"] as const;
+export const FACT_TOPICS = ["configuration", "timeline", "approvals", "delivery", "usage", "issues"] as const;
 export type FactTopic = (typeof FACT_TOPICS)[number];
 
 /**
@@ -35,6 +37,9 @@ export type FactTopic = (typeof FACT_TOPICS)[number];
  *  - facts: rows read by one tool (agent settings, activity, approvals, delivery, credit use).
  *  - guide: a published help guide, opened in place.
  *  - team: the assistant suggests talking to Selestial's team, and why.
+ *  - fix: a fix from the allowlist (./fixes.ts) the assistant offers. The card stores only what to fix; what
+ *    it does, before and after, and whether this person may make it are read live when it is shown, and it
+ *    runs only when the person presses Confirm (convex/supportFixes.ts apply). The assistant never runs it.
  */
 export const cardValidator = v.union(
   v.object({
@@ -53,7 +58,7 @@ export const cardValidator = v.union(
   }),
   v.object({
     kind: v.literal("facts"),
-    topic: v.union(v.literal("configuration"), v.literal("timeline"), v.literal("approvals"), v.literal("delivery"), v.literal("usage")),
+    topic: v.union(v.literal("configuration"), v.literal("timeline"), v.literal("approvals"), v.literal("delivery"), v.literal("usage"), v.literal("issues")),
     title: v.string(),
     summary: v.string(),
     rows: v.array(v.object({ label: v.string(), value: v.string(), tone: toneValidator, at: v.union(v.number(), v.null()) })),
@@ -63,6 +68,7 @@ export const cardValidator = v.union(
   }),
   v.object({ kind: v.literal("guide"), id: v.string(), title: v.string(), purpose: v.string() }),
   v.object({ kind: v.literal("team"), reason: v.string() }),
+  v.object({ kind: v.literal("fix"), target: fixTargetValidator, title: v.string() }),
 );
 export type Card = typeof cardValidator.type;
 

@@ -11,6 +11,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
 import { GetAnswers } from "./answers";
 import { AssistantAnswers } from "./assistant";
+import { OpenIssues } from "./fixes";
 import { AccountHealth, HealthSummary, seesHealth } from "./health";
 import { HelpBoundary } from "./boundary";
 import type { HelpView } from "./context";
@@ -38,6 +39,11 @@ export function HelpHome({ overview, onPick, guides = true, health }: { overview
   return (
     <div className="grid gap-3">
       {health ? <HealthSummary companyId={health.companyId} onOpen={health.onOpen} /> : null}
+      {health ? (
+        <HelpBoundary compact>
+          <OpenIssues companyId={health.companyId} compact />
+        </HelpBoundary>
+      ) : null}
       <ul className="grid gap-2">
         {ENTRIES.filter((entry) => guides || entry.id !== "guides").map((entry) => {
           const Icon = entry.icon;
@@ -139,6 +145,12 @@ export function HelpBody({
     if (!assistant) return <GetAnswers compact={compact} onGuides={onGuides} onAskTeam={askTeam} />;
     return (
       <HelpBoundary compact={compact}>
+        {/* The full page has no home screen: its open issues sit above a new question. */}
+        {health && !compact && !view.conversation ? (
+          <div className="mb-4">
+            <OpenIssues companyId={companyId} />
+          </div>
+        ) : null}
         <AssistantAnswers
           companyId={companyId}
           conversationId={view.conversation ?? null}

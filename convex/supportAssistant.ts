@@ -158,7 +158,8 @@ export const conversation = companyQuery({
       writing: isLive(run),
       messages: messages.map((message) => ({
         id: message._id,
-        author: message.author === "assistant" ? ("assistant" as const) : ("person" as const),
+        // "system": a fix the person confirmed from a card (convex/supportFixes.ts).
+        author: message.author === "assistant" ? ("assistant" as const) : message.author === "system" ? ("system" as const) : ("person" as const),
         body: message.body,
         at: message.at,
         state: message.state ?? "done",
@@ -552,7 +553,13 @@ export const appendText = internalMutation({
   },
 });
 
-const cardKey = (card: Card) => (card.kind === "status" ? `status:${card.key}` : card.kind === "guide" ? `guide:${card.id}` : card.kind === "facts" ? `facts:${card.topic}:${card.title}` : "team");
+function cardKey(card: Card): string {
+  if (card.kind === "status") return `status:${card.key}`;
+  if (card.kind === "guide") return `guide:${card.id}`;
+  if (card.kind === "facts") return `facts:${card.topic}:${card.title}`;
+  if (card.kind === "fix") return `fix:${JSON.stringify(card.target)}`;
+  return "team";
+}
 
 /** Newer facts replace older ones of the same kind; past the limit, later cards are left off. */
 export function mergeCards(existing: Card[], added: Card[]): Card[] {

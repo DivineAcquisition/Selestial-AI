@@ -98,7 +98,10 @@ export const apply = companyMutation({
     });
     if (request) {
       const by = ctx.support ? SUPPORT_NAME : ctx.member.name;
-      await systemMessage(ctx, request, `${by} confirmed a fix: ${preview.title}. ${run.words}`, now);
+      const body = `${by} confirmed a fix: ${preview.title}. ${run.words}`;
+      // A conversation with the assistant shows only its own phase: the note goes there, where it was offered.
+      if (request.stage === "assistant") await ctx.db.insert("supportMessages", { requestId: request._id, companyId: request.companyId, author: "system", body, via: "app", attachmentIds: [], at: now, phase: "assistant" });
+      else await systemMessage(ctx, request, body, now);
     }
     return { fixId, result: run.result, words: run.words, after: run.after };
   },

@@ -14,7 +14,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockChat } from "./lib/chat/model";
 import { ASSISTANT_LIMITS, companyKey, memberKey, monthOf } from "./lib/support/assistant";
-import { scrub } from "./lib/support/assistantTools";
+import { fixRef, scrub } from "./lib/support/assistantTools";
 
 const NOW = Date.parse("2026-12-03T15:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -83,7 +83,7 @@ describe("Support assistant", () => {
     const answer = await lastAnswer(owner, companyId, requestId);
     expect(answer.body).toBe("Open Settings, then Agents.");
     expect(answer.state).toBe("done");
-    expect(mockChat.seen[0].tools.sort()).toEqual(["account_status", "agent_activity", "agent_settings", "credit_usage", "message_delivery", "offer_team", "pending_approvals", "search_guides", "show_guide"]);
+    expect(mockChat.seen[0].tools.sort()).toEqual(["account_status", "agent_activity", "agent_settings", "available_fixes", "credit_usage", "message_delivery", "offer_fix", "offer_team", "open_issues", "pending_approvals", "search_guides", "show_guide"]);
     expect(mockChat.seen[0].system).toContain("The person is the Owner");
 
     await asked(t, manager, companyId, "Why is Dispatch waiting?");
@@ -93,6 +93,52 @@ describe("Support assistant", () => {
     await asked(t, office, companyId, "How do I add a client?");
     expect(mockChat.seen[2].tools.sort()).toEqual(["offer_team", "search_guides", "show_guide"]);
     expect(mockChat.seen[2].system).toContain("account checks are for the Owner and Managers");
+  });
+
+  test("the assistant offers a fix as a card; nothing runs until the person confirms it, and it never sees an id", async () => {
+    const { t, owner, companyId } = await setup();
+    const manager = await addMember(t, owner, companyId, "manager-fix", "manager");
+    const taskId = await t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first())!;
+      const activationId = await ctx.db.insert("activations", { companyId, focus: "sales", secondary: [], source: "setup", contextVersion: "v1", context: [], status: "partial", startedBy: member._id, startedAt: NOW - 3_600_000, budget: { estimatedCredits: 1, ceilingCredits: 2, allowance: "none" }, noticed: {}, updatedAt: NOW - 3_600_000 });
+      await ctx.db.insert("incidents", { key: `mailbox_reconnect:${companyId}`, check: "mailboxes", kind: "mailbox_reconnect", area: "connections", companyId, severity: "high", state: "waiting_owner", title: "Inbox needs reconnecting", impact: "x", nextAction: "x", related: [], occurrences: 1, recoveryAttempts: 0, firstSeenAt: NOW, lastSeenAt: NOW, lastCheckedAt: NOW, resolvedAt: 0, updatedAt: NOW });
+      return ctx.db.insert("activationTasks", { companyId, activationId, template: "sales.booking_page", agent: "sales", title: "Make a booking page", objective: "x", sources: [], expectedOutput: "x", prerequisites: [], authority: { action: null, words: "x" }, estimate: { credits: 1, externalCents: 0, words: "x" }, priority: 1, dependsOn: [], completion: "x", state: "failed", statusLine: "Failed", steps: [], outputs: [], attempts: 3, nextRunAt: NOW, charges: [], approvals: [], createdAt: NOW, updatedAt: NOW });
+    });
+    const target = { kind: "retry_first_work" as const, taskId };
+    const ref = fixRef(target);
+
+    mockChat.script = [
+      { toolCalls: [{ name: "open_issues", input: {} }, { name: "available_fixes", input: {} }] },
+      { toolCalls: [{ name: "offer_fix", input: { ref } }, { name: "offer_fix", input: { ref: "fix_made_up" } }] },
+      { text: "Your booking page work failed. You can try it again from the card below." },
+    ];
+    const requestId = await asked(t, owner, companyId, "Why didn't my booking page get made?");
+    const read = JSON.stringify(mockChat.seen[1].messages.at(-1));
+    expect(read).toContain("Your inbox needs reconnecting");
+    expect(read).toContain(ref);
+    // The model gets refs and plain words, never a record id.
+    expect(read).not.toContain(taskId);
+    expect(JSON.stringify(mockChat.seen[2].messages.at(-1))).toContain("No fix has that ref");
+    const answer = await lastAnswer(owner, companyId, requestId);
+    expect(answer.cards.find((card) => card.kind === "fix")).toEqual({ kind: "fix", target, title: 'Try "Make a booking page" again' });
+    expect(answer.cards.find((card) => card.kind === "facts")).toMatchObject({ topic: "issues", summary: "1 open" });
+    // Offering changed nothing.
+    expect((await t.run((ctx) => ctx.db.get(taskId)))!.state).toBe("failed");
+    expect(await t.run((ctx) => ctx.db.query("supportFixes").collect())).toHaveLength(0);
+
+    // The Owner confirms it from the card: it runs once, and the conversation says so.
+    const preview = await owner.query(api.supportFixes.preview, { companyId, target });
+    await owner.mutation(api.supportFixes.apply, { companyId, target, fingerprint: preview.fingerprint, clientKey: key(), via: "assistant", requestId });
+    expect((await t.run((ctx) => ctx.db.get(taskId)))!.state).toBe("queued");
+    expect((await view(owner, companyId, requestId)).messages.at(-1)).toMatchObject({ author: "system", body: expect.stringContaining("confirmed a fix") });
+
+    // A Manager is told who can make an Owner-only fix, with no card.
+    mockChat.script = [{ toolCalls: [{ name: "offer_fix", input: { action: "dispatch.send_reminder", level: "execute" } }, { name: "offer_fix", input: { action: "person.pay_run", level: "execute" } }] }, { text: "Only the Owner can change that." }];
+    const forManager = await asked(t, manager, companyId, "Let Dispatch send reminders on its own");
+    const said = JSON.stringify(mockChat.seen[4].messages.at(-1));
+    expect(said).toContain("Only the Owner");
+    expect(said).toContain("Unknown action");
+    expect((await lastAnswer(manager, companyId, forManager)).cards).toEqual([]);
   });
 
   test("a tool the role doesn't have is refused when called, even by name", async () => {

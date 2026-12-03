@@ -13,8 +13,14 @@
  * the same facts and shown under the answer. The model chooses which tools to call, never what a card says.
  *
  *   everyone            search_guides, show_guide, offer_team
- *   Owner and Managers  account_status, agent_settings, agent_activity, pending_approvals, message_delivery
+ *   Owner and Managers  account_status, agent_settings, agent_activity, pending_approvals, message_delivery,
+ *                       open_issues, available_fixes, offer_fix
  *   Owner only          credit_usage
+ *
+ * offer_fix is the one tool that leads to a change, and it doesn't make one: it puts a fix card under the answer
+ * (Phase 4). The card is previewed from live records when shown and runs only when the person presses Confirm,
+ * through convex/supportFixes.ts apply, with that fix's own permissions. The model names a fix by an opaque ref
+ * from available_fixes (never a record id), or a catalog action and level for a permission change.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -31,7 +37,11 @@ import type { Role } from "../roles";
 import { AGENTS, type Agent, type TaskStatus } from "../statuses";
 import { TUTORIALS, type Tutorial } from "../tutorials/catalog";
 import { contentRows, effectiveTutorial, trustworthy } from "../tutorials/content";
+import { incidentReference, ownerCard, type CardAction } from "../operations/owner";
+import { LEVELS, PERSON_ONLY, type Level } from "../permissionCatalog";
 import type { Card } from "./assistantSchema";
+import { availableFixes, previewFix, type FixReadCtx } from "./fixes";
+import type { FixTarget } from "./fixSchema";
 import { accountHealth, HEALTH_KEYS, type HealthKey, type HealthRow, type Tone } from "./health";
 import { AREA_INFO } from "./requestCatalog";
 
@@ -45,7 +55,7 @@ const AGENT_NAMES = AGENTS.map((agent) => `${agent} (${AGENT_CATALOG[agent].name
 // ── Which tools a person gets ────────────────────────────────────────────────────────────────────
 
 const EVERYONE = ["search_guides", "show_guide", "offer_team"] as const;
-const ACCOUNT = ["account_status", "agent_settings", "agent_activity", "pending_approvals", "message_delivery"] as const;
+const ACCOUNT = ["account_status", "agent_settings", "agent_activity", "pending_approvals", "message_delivery", "open_issues", "available_fixes", "offer_fix"] as const;
 const OWNER = ["credit_usage"] as const;
 export type AssistantTool = (typeof EVERYONE)[number] | (typeof ACCOUNT)[number] | (typeof OWNER)[number];
 
@@ -100,6 +110,28 @@ const SPECS: Record<AssistantTool, ToolSpec> = {
     input_schema: {
       type: "object",
       properties: { agent: agentProperty, search: { type: "string", description: "Optional: a recipient's name or the kind of message." }, problemsOnly: { type: "boolean", description: "Only messages that failed, weren't sent, are held or whose delivery isn't confirmed." }, days: daysProperty(14) },
+    },
+  },
+  open_issues: {
+    name: "open_issues",
+    description: "Read this company's open issues: problems Selestial detected (a disconnected inbox, unconfirmed texts, failed work), each with its plain title, since when, and the next step. Use it when something seems broken.",
+    input_schema: { type: "object", properties: {} },
+  },
+  available_fixes: {
+    name: "available_fixes",
+    description: "List the fixes Selestial could make now for this company (check an unconfirmed text, try failed work again, resume a paused agent, check an issue again), each with a ref and whether this person may make it. Reading only.",
+    input_schema: { type: "object", properties: {} },
+  },
+  offer_fix: {
+    name: "offer_fix",
+    description: "Offer one fix as a card under your answer: it shows what will change and a Confirm button. Only the person can confirm it; you never apply it. Give a ref from available_fixes, or, to change what an agent may do, an action key and level from agent_settings.",
+    input_schema: {
+      type: "object",
+      properties: {
+        ref: { type: "string", description: "A ref from available_fixes." },
+        action: { type: "string", description: "For a permission change only: the action's key." },
+        level: { type: "string", enum: [...LEVELS], description: "For a permission change only: off, propose (ask first), execute_and_report, or execute." },
+      },
     },
   },
   credit_usage: {
@@ -534,6 +566,96 @@ async function creditUsage(input: ToolInput, raw: Record<string, unknown>): Prom
   };
 }
 
+// ── Open issues and fixes ────────────────────────────────────────────────────────────────────────
+
+function nextStep(action: CardAction): string {
+  if (action.kind === "none") return "Nothing for you to do: Selestial is handling it.";
+  return action.label;
+}
+
+async function openIssues(input: ToolInput): Promise<ToolOutcome> {
+  const { ctx, company, now } = input;
+  const open = await ctx.db
+    .query("incidents")
+    .withIndex("by_company_resolved", (q) => q.eq("companyId", company._id).eq("resolvedAt", 0))
+    .order("desc")
+    .take(20);
+  // Only what the company's own issue cards say: plain titles and next steps, never provider codes or diagnostics.
+  const issues = open.flatMap((incident) => {
+    const card = ownerCard(incident);
+    return card ? [{ incident, card }] : [];
+  });
+  return {
+    content: data({
+      readAt: iso(now),
+      open: issues.length,
+      issues: issues.map(({ incident, card }) => ({ title: card.title, affected: card.affected, next: nextStep(card.action), yoursToDo: card.tone === "action", since: iso(incident.firstSeenAt), lastChecked: iso(incident.lastCheckedAt), reference: incidentReference(incident._id) })),
+    }),
+    isError: false,
+    cards: [
+      {
+        kind: "facts",
+        topic: "issues",
+        title: "Open issues",
+        summary: issues.length ? `${issues.length} open` : "No open issues",
+        rows: issues.slice(0, 8).map(({ incident, card }) => ({ label: card.title, value: nextStep(card.action), tone: (card.tone === "action" ? "attention" : "working") as Tone, at: incident.firstSeenAt })),
+        link: { label: "Open Help & Support", href: "/app/help" },
+        readAt: now,
+      },
+    ],
+  };
+}
+
+function fixCtx(input: ToolInput): FixReadCtx {
+  return { ...input.ctx, company: input.company, companyId: input.company._id, member: input.member, role: input.role, support: null };
+}
+
+/** An opaque name for a fix, so the model never handles a record id. Stable for the same fix. */
+export function fixRef(target: FixTarget): string {
+  let hash = 5381;
+  for (const char of JSON.stringify(target)) hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
+  return `fix_${hash.toString(36)}`;
+}
+
+async function listFixes(input: ToolInput): Promise<ToolOutcome> {
+  const fixes = await availableFixes(fixCtx(input), input.now);
+  return {
+    content: data({
+      readAt: iso(input.now),
+      note: "To suggest one, call offer_fix with its ref. You can't apply a fix: the person confirms it on the card. Never say a fix is done or worked.",
+      fixes: fixes.map(({ target, preview }) => ({ ref: fixRef(target), title: preview.title, does: preview.does, mayMake: preview.state === "ready", whoCan: preview.state === "ready" ? null : preview.words })),
+    }),
+    isError: false,
+    cards: [],
+  };
+}
+
+async function offerFix(input: ToolInput, raw: Record<string, unknown>): Promise<ToolOutcome> {
+  const ctx = fixCtx(input);
+  let target: FixTarget | null = null;
+  const ref = words(raw.ref, 40);
+  if (ref) {
+    target = (await availableFixes(ctx, input.now, 30)).find((row) => fixRef(row.target) === ref)?.target ?? null;
+    if (!target) throw new BadInput("No fix has that ref now. Call available_fixes for the current list.");
+  } else {
+    const action = words(raw.action, 80);
+    const level = words(raw.level, 30);
+    if (!action || !level) throw new BadInput("Give a ref from available_fixes, or an action key and a level.");
+    if (!(LEVELS as readonly string[]).includes(level)) throw new BadInput(`Unknown level. Use one of: ${LEVELS.join(", ")}.`);
+    if (!ACTIONS.some((def) => def.key === action) || PERSON_ONLY.some((row) => row.key === action)) throw new BadInput("Unknown action. Use an action key from agent_settings.");
+    target = { kind: "change_level", action, level: level as Level };
+  }
+  const preview = await previewFix(ctx, target, input.now);
+  if (preview.state === "ready") {
+    return {
+      content: data({ offered: true, title: preview.title, does: preview.does, note: "A card under your answer shows what changes and a Confirm button. Only the person can confirm it. Don't say it's done, or that you did it." }),
+      isError: false,
+      cards: [{ kind: "fix", target, title: preview.title }],
+    };
+  }
+  return { content: data({ offered: false, why: preview.words ?? "This can't be done now.", note: preview.state === "not_allowed" ? "Say who can make it." : "Say so plainly; offer the team if it still matters." }), isError: false, cards: [] };
+}
+
 // ── Running one ──────────────────────────────────────────────────────────────────────────────────
 
 const RUN: Record<AssistantTool, (input: ToolInput, raw: Record<string, unknown>) => Promise<ToolOutcome> | ToolOutcome> = {
@@ -546,6 +668,9 @@ const RUN: Record<AssistantTool, (input: ToolInput, raw: Record<string, unknown>
   pending_approvals: pendingApprovals,
   message_delivery: messageDelivery,
   credit_usage: creditUsage,
+  open_issues: openIssues,
+  available_fixes: listFixes,
+  offer_fix: offerFix,
 };
 
 /**
@@ -575,5 +700,6 @@ export function cardLine(card: Card): string {
   if (card.kind === "status") return `${card.label}: ${card.summary}${card.checkedAt ? ` (last confirmed ${new Date(card.checkedAt).toISOString().slice(0, 16)}Z)` : ""}`;
   if (card.kind === "facts") return `${card.title}: ${card.summary}`;
   if (card.kind === "guide") return `Guide shown: ${card.title}`;
+  if (card.kind === "fix") return `Fix offered (the person confirms it): ${card.title}`;
   return `Suggested talking to the team: ${card.reason}`;
 }

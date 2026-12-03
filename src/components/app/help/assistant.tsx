@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Markdown } from "@/components/app/chat/markdown";
 import { messageOf } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { ArrowRight, ArrowUp, BookOpen, Clock, LifeBuoy, MessageCircleQuestion, RefreshCw, Sparkles, Square, ThumbsDown, ThumbsUp } from "@/components/icons";
+import { ArrowRight, ArrowUp, BookOpen, CheckCircle2, Clock, LifeBuoy, MessageCircleQuestion, RefreshCw, Sparkles, Square, ThumbsDown, ThumbsUp } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +18,7 @@ import type { Card } from "../../../../convex/lib/support/assistantSchema";
 import { AREAS, AREA_INFO, type Area } from "../../../../convex/lib/support/requestCatalog";
 import { useOptionalTutorials } from "../tutorials/host";
 import { GetAnswers } from "./answers";
+import { FixCard } from "./fixes";
 import { HealthTone } from "./health";
 import { exactTime, newClientKey, whenWords } from "./parts";
 
@@ -343,7 +344,15 @@ function ConversationView({
 
       <ol className="grid gap-3" aria-live="polite" aria-busy={conversation.writing}>
         {conversation.messages.map((message) => (
-          <li key={message.id}>{message.author === "person" ? <PersonMessage message={message} /> : <AnswerView companyId={companyId} message={message} compact={compact} onTeam={() => setEscalating(true)} onHealth={onHealth} escalated={Boolean(conversation.escalated)} />}</li>
+          <li key={message.id}>
+            {message.author === "person" ? (
+              <PersonMessage message={message} />
+            ) : message.author === "system" ? (
+              <SystemNote message={message} />
+            ) : (
+              <AnswerView companyId={companyId} conversationId={conversation.id} message={message} compact={compact} onTeam={() => setEscalating(true)} onHealth={onHealth} escalated={Boolean(conversation.escalated)} />
+            )}
+          </li>
         ))}
       </ol>
       <div ref={end} />
@@ -377,7 +386,17 @@ function PersonMessage({ message }: { message: Message }) {
   );
 }
 
-function AnswerView({ companyId, message, compact, onTeam, onHealth, escalated }: { companyId: Id<"companies">; message: Message; compact: boolean; onTeam: () => void; onHealth?: () => void; escalated: boolean }) {
+/** A fix the person confirmed from a card: recorded by code, never written by the assistant. */
+function SystemNote({ message }: { message: Message }) {
+  return (
+    <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-strong" role="status">
+      <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success-foreground" aria-hidden />
+      <span>{message.body}</span>
+    </p>
+  );
+}
+
+function AnswerView({ companyId, conversationId, message, compact, onTeam, onHealth, escalated }: { companyId: Id<"companies">; conversationId: Id<"supportRequests">; message: Message; compact: boolean; onTeam: () => void; onHealth?: () => void; escalated: boolean }) {
   const writing = message.state === "writing";
   return (
     <article className="grid gap-2" aria-label="Answer from the support assistant">
@@ -390,7 +409,7 @@ function AnswerView({ companyId, message, compact, onTeam, onHealth, escalated }
       {message.cards.length ? (
         <div className="grid gap-2">
           {message.cards.map((card, index) => (
-            <AnswerCard key={`${card.kind}-${index}`} companyId={companyId} card={card} compact={compact} onTeam={onTeam} onHealth={onHealth} escalated={escalated} />
+            <AnswerCard key={`${card.kind}-${index}`} companyId={companyId} card={card} compact={compact} onTeam={onTeam} onHealth={onHealth} escalated={escalated} requestId={conversationId} />
           ))}
         </div>
       ) : null}
@@ -441,12 +460,15 @@ const TOPIC_WORDS: Record<Extract<Card, { kind: "facts" }>["topic"], string> = {
   approvals: "Approvals",
   delivery: "Delivery",
   usage: "Credit use",
+  issues: "Open issues",
 };
 
 /** Facts read by a check, shown as the check returned them. Every button is a real step, never a pretend one. */
-export function AnswerCard({ companyId, card, compact = false, onTeam, onHealth, escalated = false }: { companyId: Id<"companies">; card: Card; compact?: boolean; onTeam?: () => void; onHealth?: () => void; escalated?: boolean }) {
+export function AnswerCard({ companyId, card, compact = false, onTeam, onHealth, escalated = false, requestId }: { companyId: Id<"companies">; card: Card; compact?: boolean; onTeam?: () => void; onHealth?: () => void; escalated?: boolean; requestId?: Id<"supportRequests"> }) {
   const now = useNow();
   const tutorials = useOptionalTutorials();
+  // Offered by the assistant; previewed live and applied only on the person's own Confirm.
+  if (card.kind === "fix") return <FixCard companyId={companyId} target={card.target} via="assistant" requestId={requestId} defaultOpen />;
   if (card.kind === "guide") {
     return (
       <button type="button" onClick={() => tutorials?.open(card.id, "help")} disabled={!tutorials} className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">

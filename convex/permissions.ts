@@ -274,7 +274,7 @@ export const previewChange = ownerQuery({
 });
 
 /** What `previewChange` shows, shared with Help & Support's fixes so both preview a level change the same way. */
-export async function permissionPreview(ctx: QueryCtx & MemberAccess, args: { action: string; level: Level; perActionCents?: number; perDayCents?: number; until?: number }) {
+export async function permissionPreview(ctx: QueryCtx & Omit<MemberAccess, "identity">, args: { action: string; level: Level; perActionCents?: number; perDayCents?: number; until?: number }) {
   const def = actionDef(args.action);
   if (!def) notFound();
   const now = Date.now();

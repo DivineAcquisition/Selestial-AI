@@ -44,7 +44,9 @@ import { isManager, isOwner } from "../roles";
 import type { Capability } from "./catalog";
 import type { FixKind, FixResult, FixRow, FixTarget } from "./fixSchema";
 
-type ReadCtx = QueryCtx & MemberAccess;
+/** A read for one person in one company. The assistant's tool runner builds one without a sign-in identity. */
+export type FixReadCtx = QueryCtx & Omit<MemberAccess, "identity">;
+type ReadCtx = FixReadCtx;
 type WriteCtx = MutationCtx & MemberAccess;
 
 export const FIX_KINDS: Record<FixKind, { label: string; who: "owner" | "manager"; staff: Capability | null; staffNo?: string }> = {
