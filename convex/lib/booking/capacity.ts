@@ -21,7 +21,7 @@ import { localParts, overlaps, withinWeeklyWindows, type Span, type WeeklyWindow
 import { dispatchSettings } from "../dispatch/settings";
 import { normalizePostalCode } from "../settings/business";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
-import { addLocalDays, clock, startOfLocalDay } from "../time";
+import { addLocalDays, atLocalMinute, clock, startOfLocalDay } from "../time";
 
 const MINUTE = 60_000;
 
@@ -88,7 +88,8 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
       if (ex.kind !== "unavailable") continue;
       const day = dayStartOf(ex.date, tz);
       if (day === null) continue;
-      off.push({ startsAt: day + (ex.startMinute ?? 0) * MINUTE, endsAt: ex.endMinute !== undefined ? day + ex.endMinute * MINUTE : addLocalDays(day, 1, tz) });
+      // On the company's clock, also on a day the clocks change (platform review P3-060).
+      off.push({ startsAt: atLocalMinute(day, ex.startMinute ?? 0, tz), endsAt: ex.endMinute !== undefined ? atLocalMinute(day, ex.endMinute, tz) : addLocalDays(day, 1, tz) });
     }
     cleaners.push({ id: cleaner._id, skills: cleaner.skills, areas: cleaner.serviceAreas.map(normalizePostalCode), windows: windows.map((w) => ({ weekday: w.weekday, startMinute: w.startMinute, endMinute: w.endMinute })), off, busy: busyByCleaner.get(cleaner._id) ?? [] });
   }
@@ -160,8 +161,10 @@ export function candidateStarts(input: { date: string; hours: WeeklyWindow[]; sl
   const out: number[] = [];
   for (const window of hours.filter((w) => w.weekday === weekday)) {
     for (let minute = window.startMinute; minute + input.need.elapsedMinutes <= window.endMinute; minute += input.slotMinutes) {
-      const startsAt = day + minute * MINUTE;
-      // Clocks that change inside the day move the instant; keep only starts that land on the minute named.
+      // The instant the company's clock reads this minute. Midnight plus minutes is an hour off after the clocks change,
+      // so every start on that day was dropped and the day offered no times (platform review P3-060). A local time
+      // that does not exist that day (skipped when the clocks go forward) is still left out.
+      const startsAt = atLocalMinute(day, minute, input.timezone);
       if (localParts(startsAt, input.timezone).minute !== minute) continue;
       if (startsAt >= input.earliest) out.push(startsAt);
     }

@@ -135,7 +135,10 @@ export async function bookingClaim(ctx: MutationCtx, message: Doc<"messages">): 
     if (!unsubscribe) return { problem: "Unsubscribe links aren't set up on this deployment, so the reminder wasn't sent." };
   }
   const token = newToken();
-  await ctx.db.patch(session._id, { linkTokenHash: tokenHash(token), ...(message.purpose === "booking_recovery" ? { expiresAt: Math.max(session.expiresAt, Date.now() + 3 * 24 * 60 * 60_000) } : {}) });
+  // A reminder opens the link for three more days and counts as a change to the session, so the week-old sweep does not
+  // mark it abandoned while the link it sent is still open: it could then be changed but never confirmed (platform
+  // review P2-079).
+  await ctx.db.patch(session._id, { linkTokenHash: tokenHash(token), ...(message.purpose === "booking_recovery" ? { expiresAt: Math.max(session.expiresAt, Date.now() + 3 * 24 * 60 * 60_000), updatedAt: Date.now() } : {}) });
   const profile = await readProfile(ctx, message.companyId);
   const settings = await bookingSettingsOf(ctx, company);
   return { body: message.body.replaceAll("{link}", `${siteOrigin()}/b/resume#${token}`).replaceAll("{unsubscribe}", unsubscribe ?? ""), fromName: profile.messaging.senderName?.trim() || settings.profile.displayName || company.name };

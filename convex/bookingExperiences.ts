@@ -729,7 +729,8 @@ export const sendRecovery = managerMutation({
       await ctx.db.patch(session._id, { customerId: existing._id });
     }
     const message = await queueBookingMessage(ctx, { sessionId: session._id, purpose: "booking_recovery", dedupeKey: `booking:${session._id}:recovery`, actor: byMember(ctx) });
-    await ctx.db.patch(session._id, { recoveryOfferedAt: Date.now() });
+    // Counts as a change, so a reminder waiting for quiet hours to end is not dropped by the stale sweep (platform review P2-079).
+    await ctx.db.patch(session._id, { recoveryOfferedAt: Date.now(), updatedAt: Date.now() });
     await funnel(ctx, (await ctx.db.get(session._id))!, "recovery_offered");
     return { status: message?.status ?? "not_sent", problem: message?.problem ?? null };
   },

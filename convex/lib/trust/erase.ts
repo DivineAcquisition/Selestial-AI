@@ -472,8 +472,18 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
     .query("portalLinks")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
     .take(MAX_ROWS);
-  for (const link of portals) await revokePortalLink(ctx, link, "The cleaner's details were erased.", actor);
-  steps.push({ step: "Pay details, documents and portal", state: "done", detail: `Payout details removed from ${payouts.length} record${payouts.length === 1 ? "" : "s"}; ${files} uploaded document${files === 1 ? "" : "s"} deleted from file storage; ${portals.length} portal link${portals.length === 1 ? "" : "s"} closed.` });
+  let codes = 0;
+  for (const link of portals) {
+    await revokePortalLink(ctx, link, "The cleaner's details were erased.", actor);
+    // The codes sent to her keep the phone or email she typed for them: they go too (platform review P3-057).
+    const sent = await ctx.db
+      .query("portalCodes")
+      .withIndex("by_link", (q) => q.eq("linkId", link._id))
+      .take(MAX_ROWS);
+    for (const row of sent) await ctx.db.delete(row._id);
+    codes += sent.length;
+  }
+  steps.push({ step: "Pay details, documents and portal", state: "done", detail: `Payout details removed from ${payouts.length} record${payouts.length === 1 ? "" : "s"}; ${files} uploaded document${files === 1 ? "" : "s"} deleted from file storage; ${portals.length} portal link${portals.length === 1 ? "" : "s"} closed${codes ? `, with the ${codes} verification code${codes === 1 ? "" : "s"} sent to her` : ""}.` });
   steps.push({ step: "Tax documents", state: "kept", detail: "Tax documents stay as the law requires for the company's filings." });
 
   let located = 0;

@@ -61,10 +61,13 @@ export async function findProspect(ctx: QueryCtx | MutationCtx, keys: { email?: 
       .first();
     if (row) return row;
   }
-  if (keys.email) {
+  // Matched as it is stored (trimmed, lower case): an address with a stray space made a second prospect for the same
+  // person (platform review P4-087).
+  const email = keys.email?.trim().toLowerCase();
+  if (email) {
     return ctx.db
       .query("prospects")
-      .withIndex("by_email", (q) => q.eq("email", keys.email!.toLowerCase()))
+      .withIndex("by_email", (q) => q.eq("email", email))
       .first();
   }
   return null;

@@ -28,7 +28,7 @@ import { acquireHold, holdLive } from "./capacity";
 import { funnel } from "./funnel";
 import { bookingEmailDisclosure } from "./logic";
 import { queueBookingMessage } from "./messages";
-import { addressLine, customerName, load, recalc, type Loaded } from "./session";
+import { addressLine, customerName, finishReason, load, recalc, type Loaded } from "./session";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
 import { phoneKeyOf } from "../compliance/recipients";
@@ -170,6 +170,9 @@ export async function commitBooking(ctx: MutationCtx, sessionId: Id<"bookingSess
   const L = await load(ctx, session, company);
   const quote = session.quote!;
   const paid = session.paymentState === "succeeded";
+  // A request (a preferred time included) never becomes a visit here: it goes to the office as a request. A payment
+  // that arrived anyway is caught below by its blocker and handed to the office (platform review P2-078).
+  if (!paid && finishReason(session, L, session.quote ?? null)) return "blocked";
 
   // The time: still held, or taken again now if it is still free. Never a different time.
   const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;

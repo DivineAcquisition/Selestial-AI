@@ -647,13 +647,16 @@ export const videoProgress = portalMutation({
     if (lesson.kind !== "video") throw userError("This module is not a video.");
     if (!Number.isFinite(args.position) || !Number.isFinite(args.duration) || args.duration <= 0 || args.duration > 6 * 3600) throw userError("The video could not be read.");
     const now = Date.now();
+    // The longest length the page has reported is kept: a later, shorter one is not taken, or a 30-minute video
+    // could be finished by saying it is 30 seconds long (platform review P3-058).
+    const duration = Math.max(args.duration, progress.durationSeconds ?? 0);
     const watched = progress.watchedSeconds ?? 0;
     const elapsed = Math.max(0, (now - progress.updatedAt) / 1000);
     // At most double speed since the last report, with a little slack for a slow connection.
     const reachable = watched + elapsed * 2 + 5;
-    const next = Math.min(args.duration, Math.max(watched, Math.min(args.position, reachable)));
-    await ctx.db.patch(progress._id, { watchedSeconds: next, durationSeconds: args.duration, updatedAt: now });
-    if (progress.completedAt === undefined && next >= args.duration - 2 && now - progress.startedAt >= (args.duration * 1000) / 2) {
+    const next = Math.min(duration, Math.max(watched, Math.min(args.position, reachable)));
+    await ctx.db.patch(progress._id, { watchedSeconds: next, durationSeconds: duration, updatedAt: now });
+    if (progress.completedAt === undefined && next >= duration - 2 && now - progress.startedAt >= (duration * 1000) / 2) {
       await ctx.db.patch(progress._id, { completedAt: now, completion: "video_watched" });
       await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.training_module_completed", actor: actorOf(ctx), subject: { table: "cleaners", id: parts.cleaner._id }, data: { module: lesson.key, how: "video_watched" } });
       return { watchedSeconds: next, completed: true, trainingDone: await settleTraining(ctx, parts) };

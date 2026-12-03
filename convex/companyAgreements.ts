@@ -331,7 +331,9 @@ export const exportVersion = companyMutation({
     if (!can(ctx.role, "archiveExport")) throw userError("Your role cannot export agreements.", "not_allowed");
     const row = await versionRow(ctx, agreement, args.version ?? agreement.signedVersion ?? agreement.currentVersion);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "agreement.exported", actor: byMember(ctx), subject: { table: "agreements", id: agreement._id }, data: { version: row.version, format: args.format } });
-    const status = agreement.workflow === "signed" ? "Signed" : agreement.workflow === "approved" ? "Approved draft" : "Draft";
+    // The label is the exported version's own: an earlier draft of a signed agreement is never printed as signed
+    // (platform review P3-056).
+    const status = agreement.workflow === "signed" && row.version === agreement.signedVersion ? "Signed" : (agreement.workflow === "signed" || agreement.workflow === "approved") && row.version === agreement.approvedVersion ? "Approved draft" : "Draft";
     return { title: agreement.title, markdown: row.markdown, version: row.version, hash: row.hash, footer: `${agreement.title} | version ${row.version} | ${status} | ${row.hash.slice(0, 12)}`, signedByProvider: agreement.provenance === "provider_signed" };
   },
 });
