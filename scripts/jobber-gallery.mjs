@@ -3,7 +3,7 @@
  *
  * Run: node scripts/jobber-gallery.mjs
  *
- * Every screen shows sample data for a made-up company and only what the read-only connection does. Redraw
+ * Jobber is shown with its app icon from public/integrations/jobber.png. Every screen shows sample data for a made-up company and only what the read-only connection does. Redraw
  * these once the guided setup is built, and replace them with real screenshots when they exist.
  */
 import { mkdirSync, readFileSync } from "node:fs";
@@ -30,9 +30,10 @@ const tile = (size = 36) => `
     <path d="${MARK}" fill="#fff" transform="translate(11.82 6) scale(0.28)"/>
   </svg>`;
 
-/** Jobber is shown by name only, never with its logo. */
+/** Jobber's app icon, the same file the app shows (public/integrations/jobber.png). */
+const jobberLogo = readFileSync(join(root, "public/integrations/jobber.png")).toString("base64");
 const jobberTile = (size = 36) =>
-  `<div class="jtile" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.46)}px">J</div>`;
+  `<img class="jtile" alt="Jobber" src="data:image/png;base64,${jobberLogo}" style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.225)}px">`;
 
 const icon = {
   check: `<svg viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="9" fill="#eee8ff"/><path d="M6 10.4l2.6 2.6L14 7.6" stroke="#6838ef" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -65,7 +66,7 @@ h1 { text-wrap: balance; font-size: 42px; line-height: 1.12; letter-spacing: -0.
 h1 em { font-style: normal; color: #6838ef; }
 .lede { text-wrap: pretty; font-size: 18px; line-height: 1.55; color: #475467; max-width: 380px; }
 .sample { position: absolute; bottom: 0; left: 0; font-size: 12px; color: #98a2b3; }
-.jtile { border-radius: 9px; background: #1f2a37; color: #fff; display: grid; place-items: center; font-weight: 750; }
+.jtile { display: block; flex: none; }
 .win { align-self: center; background: #fff; border-radius: 20px; border: 1px solid #e4e7ef;
   box-shadow: 0 30px 60px -20px rgba(81,38,199,.22), 0 8px 20px -8px rgba(33,26,53,.08); overflow: hidden; }
 .bar { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-bottom: 1px solid #eef0f5; font-size: 13.5px; color: #667085; }
