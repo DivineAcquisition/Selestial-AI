@@ -211,8 +211,19 @@ export interface HighLevelApi {
   /** A contact's phone numbers and email addresses, to match a customer on evidence. */
   contact(contactId: string): Promise<{ phones: string[]; emails: string[]; name?: string } | null>;
   /** The sub-account itself: confirms the token really opens this location, and gives the Owner its name. */
-  location(locationId: string): Promise<{ id: string; name: string; timezone?: string } | null>;
+  location(locationId: string): Promise<{ id: string; name: string; timezone?: string; phone?: string } | null>;
+  /**
+   * Sends one text to a contact from the sub-account's own phone system (POST /conversations/messages, type SMS).
+   * HighLevel has no idempotency key, so this is called once per send; an answer that never came is "uncertain"
+   * and is reconciled against the conversation, never resent (convex/highlevelSend.ts).
+   */
+  sendText(contactId: string, body: string): Promise<HighLevelSend>;
 }
+
+export type HighLevelSend =
+  | { ok: true; messageId: string; conversationId: string | null }
+  /** refused: HighLevel turned the text down (no phone number, DND, a bad contact); not retried. */
+  | { ok: false; kind: "unauthorized" | "rate_limited" | "refused" | "uncertain"; words: string };
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -220,12 +231,15 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export function highLevelClient(accessToken: string, version: string | null, fetcher: Fetch = fetch): HighLevelApi {
   if (mockHighLevel.api) return mockHighLevel.api;
   let last = 0;
+  async function spaced() {
+    // 100 requests per 10 seconds per location: never closer than 110ms apart.
+    const wait = last + 110 - Date.now();
+    if (wait > 0) await pause(wait);
+    last = Date.now();
+  }
   async function get(path: string): Promise<unknown> {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      // 100 requests per 10 seconds per location: never closer than 110ms apart.
-      const wait = last + 110 - Date.now();
-      if (wait > 0) await pause(wait);
-      last = Date.now();
+      await spaced();
       const response = await fetcher(`${HL_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor(path), Accept: "application/json" } });
       if (response.status === 429) {
         // No Retry-After. A spent daily window is not waited out here: the next sync picks up.
@@ -285,11 +299,34 @@ export function highLevelClient(accessToken: string, version: string | null, fet
         const data = (await get(`/locations/${encodeURIComponent(locationId)}`)) as { location?: Record<string, unknown> };
         const l = data.location ?? {};
         if (typeof l.id !== "string" || l.id !== locationId) return null;
-        return { id: l.id, name: typeof l.name === "string" && l.name.trim() ? l.name.trim().slice(0, 120) : "Your HighLevel sub-account", ...(typeof l.timezone === "string" ? { timezone: l.timezone } : {}) };
+        return { id: l.id, name: typeof l.name === "string" && l.name.trim() ? l.name.trim().slice(0, 120) : "Your HighLevel sub-account", ...(typeof l.timezone === "string" ? { timezone: l.timezone } : {}), ...(typeof l.phone === "string" && l.phone.length <= 30 ? { phone: l.phone } : {}) };
       } catch (error) {
         if (error instanceof HighLevelError && error.kind === "not_found") return null;
         throw error;
       }
+    },
+    async sendText(contactId, body) {
+      // Sent once. A 429 means HighLevel did not take it, so it can be tried later; anything without a clear answer
+      // (no response, a server error) may have gone, and is reconciled instead of resent.
+      await spaced();
+      let response: Response;
+      try {
+        response = await fetcher(`${HL_BASE}/conversations/messages`, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor("/conversations/messages"), Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ type: "SMS", contactId, message: body }) });
+      } catch {
+        return { ok: false, kind: "uncertain", words: "HighLevel didn't answer, so it isn't known whether the text went." };
+      }
+      if (response.status === 401 || response.status === 403) return { ok: false, kind: "unauthorized", words: "HighLevel refused Selestial's access. The Owner has to reconnect HighLevel." };
+      if (response.status === 429) return { ok: false, kind: "rate_limited", words: "HighLevel is limiting requests right now, so the text waits and is tried again." };
+      if (response.status >= 500) return { ok: false, kind: "uncertain", words: `HighLevel had a problem answering (${response.status}), so it isn't known whether the text went.` };
+      if (!response.ok) return { ok: false, kind: "refused", words: `HighLevel didn't accept the text (${response.status}). Check the contact's phone number and Do Not Disturb setting in HighLevel.` };
+      let data: Record<string, unknown> = {};
+      try {
+        data = (await response.json()) as Record<string, unknown>;
+      } catch {
+        return { ok: false, kind: "uncertain", words: "HighLevel's answer couldn't be read, so it isn't known whether the text went." };
+      }
+      if (typeof data.messageId !== "string") return { ok: false, kind: "uncertain", words: "HighLevel answered without a message id, so it isn't known whether the text went." };
+      return { ok: true, messageId: data.messageId, conversationId: typeof data.conversationId === "string" ? data.conversationId : null };
     },
   };
 }

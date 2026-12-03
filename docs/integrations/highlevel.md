@@ -160,6 +160,46 @@ Settings › Integrations › HighLevel (`src/components/app/screens/highlevel-s
 
 Only the Owner changes setup; managers review contacts; everyone sees what is connected.
 
+## Phases 4 and 5 for texts: what was built
+
+Built as one unit, so no agent receives a HighLevel text it can't answer correctly.
+
+- **Route** (`lib/quo/route.ts`).
+  - A conversation that began in HighLevel stays on HighLevel (`provider: "highlevel"`), with its connection, the HighLevel contact and the HighLevel conversation id.
+  - `highlevelGaps` re-checks at send time: the connection is healthy and turned on, the agent is in the Owner's list, the install granted `conversations/message.write`, and the contact is known.
+  - A blocked route is reported. It never falls back to another number.
+- **Send** (`lib/highlevel/send.ts`, `convex/highlevelSend.ts`).
+  - `POST /conversations/messages` (type SMS, contactId, message, Version `2021-04-15`), called once.
+  - Before an agent's conversational text goes, the HighLevel conversation is read. A person (or unknown sender) answering since it was written stops it and pauses the agents. A newer reply from the contact stops it, and the agent reads the reply first.
+  - The text is recorded once, on the outbox row, and is never charged: `planOutbound` treats it like Quo.
+  - Its HighLevel record is written as `origin: "selestial"`, so HighLevel's own notice for it pauses no one.
+  - No answer, or a 5xx: the text is left unconfirmed and reconciled from the conversation. Exactly one unattributed outgoing text around then settles it. More than one goes to a person. None after three checks: not sent, and left for a person. It is never resent.
+  - A 401 or 403 marks the connection "Reconnect needed".
+- **Inbound** (`lib/highlevel/ingest.ts` → `convex/inbound.ts`).
+  - A matched contact's text goes through the same router as Telnyx and Quo texts.
+  - Only the agents the Owner allowed take it: Sales, Care and Retention are skipped if not allowed, and Dispatch doesn't read a cleaner's text. Their share becomes a task for a person.
+  - History and contacts held for review are never routed. A person's decision releases held texts from the last 24 hours to the agents; older ones stay as context.
+  - STOP, HELP and START are recorded (suppression, consent). Selestial sends no keyword reply through HighLevel: HighLevel's phone system answers keywords itself (to confirm on the live account).
+  - Selestial's own number registration doesn't apply to these texts. As with Quo, registration is the company's own, with HighLevel.
+- **Ownership** (the Owner's choice: pause on people only).
+  - A HighLevel user's reply, or a sender HighLevel doesn't name, pauses the agents in that conversation until a person hands it back.
+  - Workflow, bulk-action and campaign texts are kept as context and don't pause.
+  - A HighLevel notice for a Selestial text still in flight (two minutes) is taken as Selestial's.
+- **Screens.** The setup screen shows "Sending texts through HighLevel" from the install's real grant. Agents that answer texts say "Answers texts now; emails and calls are kept for it". The inbox labels HighLevel replies.
+- **Tests.** `convex/highlevelTexts.test.ts`, all mocked; nothing reaches HighLevel and no real message is sent.
+  - Care answering a client through HighLevel.
+  - Recorded once and not charged.
+  - Echo not pausing.
+  - Person, workflow and unknown sender.
+  - Agents the Owner didn't allow.
+  - A read-only install.
+  - Uncertain send settled, and uncertain send absent.
+  - Refused token.
+  - STOP.
+  - Release after review.
+
+Not built yet: emails and calls routed to agents; notes, tags, opportunities and appointments as actions; notices and digest; **installs started from HighLevel's marketplace** (needed for review, see `highlevel-listing/SUBMISSION.md`).
+
 ## Phases
 
 1. **Audit and agreed design.** This document.
@@ -175,9 +215,8 @@ Only the Owner changes setup; managers review contacts; everyone sees what is co
 
 ## Still open
 
-- **Does a workflow message pause agents?** The rule above pauses on any send from HighLevel. If HighLevel reports
-  reliably whether a person or a workflow sent a message, workflow messages (reminders, review requests) could be
-  recorded without pausing. To be decided once verified on a live account.
+- **Does a workflow message pause agents?** Decided: people only. Whether HighLevel's `source`/`userId` fields
+  reliably tell them apart is still to be checked on a live account.
 - **The Marketplace app must change.** Its scopes must match the list above, and its webhook events must include
   InboundMessage, OutboundMessage, LocationUpdate and AppUninstall. The listing drafted as "read-only" must be rewritten
   before submission. Installs moved from Quality keep their old read-only grant, so they must reinstall before any

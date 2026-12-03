@@ -52,7 +52,7 @@ describe("Connecting HighLevel", () => {
     expect(back.headers.get("location")).toContain("/app/settings/integrations/highlevel?highlevel=installed");
     const [connection] = await connections(s);
     expect(connection).toMatchObject({ companyId: s.companyId, locationId: "LOC1", locationName: "Sparkle Cleaning", status: "connected" });
-    expect(connection.capabilities).toMatchObject({ messages: "available", contacts: "available", transcripts: "unknown", opportunities: "not_used", appointments: "not_used", send: "not_used" });
+    expect(connection.capabilities).toMatchObject({ messages: "available", contacts: "available", transcripts: "unknown", opportunities: "not_used", appointments: "not_used", send: "available" });
     expect(connection.setup.activatedAt).toBeUndefined();
     const [credential] = await credentials(s);
     expect(credential.sealedRefresh).not.toContain("refresh-");
@@ -148,7 +148,7 @@ describe("Messages", () => {
     await s.trustRequests();
     const jobId = await s.submitted({ checklist: CHECKLIST, after: 3 });
     fakeHighLevel();
-    await connectAndActivate(s);
+    await connectAndActivate(s, { agents: ["quality"] });
     await s.as.mutation(api.quality.saveSettings, { companyId: s.companyId, settings: { readPhonePlatform: true } });
     vi.setSystemTime(JOB_START + DAY);
     const body = hlEvent({ body: "The shower was not cleaned yesterday and it's still dirty.", from: CUSTOMER_PHONE, to: "+15125550199", webhookId: "wh-1", messageId: "HL-M1" });
@@ -161,7 +161,7 @@ describe("Messages", () => {
     await flush(s.t);
     const [row] = await hlMessages(s);
     expect(await hlMessages(s)).toHaveLength(1);
-    expect(row).toMatchObject({ channel: "sms", direction: "incoming", origin: "contact", historical: false, processing: "received", customerId: s.place.customerId, contactId: "CT1" });
+    expect(row).toMatchObject({ channel: "sms", direction: "incoming", origin: "contact", historical: false, processing: "routed", customerId: s.place.customerId, contactId: "CT1" });
     const comms = await s.t.run(async (ctx) => ctx.db.query("qualityComms").collect());
     expect(comms).toHaveLength(1);
     expect(comms[0]).toMatchObject({ provider: "highlevel", jobId });
@@ -316,7 +316,8 @@ describe("Contacts", () => {
     await s.as.mutation(api.highlevelContacts.link, { companyId: s.companyId, contact: contact._id, customerId: s.place.customerId });
     [contact] = await hlContacts(s);
     expect(contact).toMatchObject({ state: "matched", method: "confirmed", customerId: s.place.customerId });
-    expect((await hlMessages(s))[0]).toMatchObject({ processing: "received", customerId: s.place.customerId });
+    // Recent, so released straight to the agents through the same router as any text.
+    expect((await hlMessages(s))[0]).toMatchObject({ processing: "routed", customerId: s.place.customerId });
     await post(s, hlEvent({ contactId: "CT-NEW", body: "Also Friday?", from: "+15125550002", messageId: "HL-N2" }));
     await flush(s.t);
     expect((await hlContacts(s))[0]).toMatchObject({ state: "matched", method: "confirmed" });
@@ -327,7 +328,7 @@ describe("Contacts", () => {
     await flush(s.t);
     const alt = (await hlContacts(s)).find((c) => c.contactId === "CT-ALT")!;
     expect(alt).toMatchObject({ state: "matched", method: "matched_address", customerId: s.place.customerId, name: "Dana" });
-    expect((await hlMessages(s)).find((m) => m.messageId === "HL-A1")!.processing).toBe("received");
+    expect((await hlMessages(s)).find((m) => m.messageId === "HL-A1")!.processing).toBe("routed");
   });
 
   it("a dismissed contact's messages are kept but skipped, and another company's record can't be linked", async () => {

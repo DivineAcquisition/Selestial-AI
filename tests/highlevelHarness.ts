@@ -48,6 +48,13 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     /** The token works, but HighLevel won't open the location by its id. */
     hideLocation: false,
     pageSize: 100,
+    /** Texts sent through it. Nothing leaves the test. */
+    sent: [] as { contactId: string; body: string; messageId: string }[],
+    /** The next sends' answers, in order; otherwise each send is accepted. */
+    sendAnswers: [] as ("uncertain" | "refused" | "rate_limited" | "unauthorized")[],
+    /** A conversation's messages, newest first, as GET /conversations/{id}/messages gives them. */
+    conversation: [] as HighLevelMessage[],
+    locationPhone: "+15125559000" as string | undefined,
   };
   const guard = () => {
     if (state.refuse) throw new HighLevelError("unauthorized", "HighLevel refused Selestial's access.");
@@ -67,7 +74,16 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     },
     async messages() {
       guard();
-      return { messages: [], next: null };
+      return { messages: state.conversation, next: null };
+    },
+    async sendText(contactId, body) {
+      guard();
+      const answer = state.sendAnswers.shift();
+      // An uncertain answer still sends: HighLevel took it, but its answer never came back.
+      const messageId = `sent-${state.sent.length + 1}`;
+      if (!answer || answer === "uncertain") state.sent.push({ contactId, body, messageId });
+      if (answer) return { ok: false, kind: answer, words: `fake: ${answer}` };
+      return { ok: true, messageId, conversationId: "CV1" };
     },
     async transcription(_location, messageId) {
       guard();
@@ -80,7 +96,7 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     },
     async location(locationId) {
       guard();
-      return locationId === state.locationId && !state.hideLocation ? { id: locationId, name: state.locationName } : null;
+      return locationId === state.locationId && !state.hideLocation ? { id: locationId, name: state.locationName, ...(state.locationPhone ? { phone: state.locationPhone } : {}) } : null;
     },
   };
   mockHighLevel.api = fake;

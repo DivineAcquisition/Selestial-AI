@@ -17,6 +17,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { companyQuery, ownerMutation } from "./lib/builders";
+import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { exchangeCode, highLevelApp, highLevelClient, HighLevelError, highLevelRedirect, installUrlFor, refreshTokens, type HighLevelTokens } from "./lib/highlevel/client";
@@ -201,7 +202,7 @@ export async function highLevelAccess(ctx: ActionCtx, connectionId: Id<"highleve
 
 // ── Checking what the location allows ────────────────────────────────────────────────────────────
 
-async function markReconnect(ctx: MutationCtx, connectionId: Id<"highlevelConnections">, problem: string) {
+export async function markReconnect(ctx: MutationCtx, connectionId: Id<"highlevelConnections">, problem: string) {
   const connection = await ctx.db.get(connectionId);
   if (!connection || connection.status === "disconnected" || connection.status === "reconnect_required") return;
   await ctx.db.patch(connectionId, { status: "reconnect_required", problem });
@@ -217,6 +218,7 @@ export const checked = internalMutation({
     outcome: v.union(v.literal("ok"), v.literal("refused"), v.literal("wrong_location"), v.literal("unreachable")),
     problem: v.optional(v.string()),
     locationName: v.optional(v.string()),
+    locationPhone: v.optional(v.string()),
     capabilities: v.optional(v.object({ messages: capabilityArg, calls: capabilityArg, transcripts: capabilityArg, contacts: capabilityArg })),
   },
   handler: async (ctx, args): Promise<null> => {
@@ -232,13 +234,19 @@ export const checked = internalMutation({
       await mirrorToQuality(ctx, connection._id);
       return null;
     }
-    const caps: HighLevelCapabilities = { ...connection.capabilities, ...args.capabilities, opportunities: optional(connection.setup.opportunities, connection.scopes, "opportunities"), appointments: optional(connection.setup.appointments, connection.scopes, "calendars") };
-    await ctx.db.patch(connection._id, { status: "connected", problem: undefined, failures: 0, lastSyncAt: now, lastSuccessAt: now, capabilities: caps, ...(args.locationName ? { locationName: args.locationName } : {}) });
+    const caps: HighLevelCapabilities = { ...connection.capabilities, ...args.capabilities, opportunities: optional(connection.setup.opportunities, connection.scopes, "opportunities"), appointments: optional(connection.setup.appointments, connection.scopes, "calendars"), send: sendCapability(connection.scopes) };
+    const phone = args.locationPhone ? normalAddress("sms", args.locationPhone) : null;
+    await ctx.db.patch(connection._id, { status: "connected", problem: undefined, failures: 0, lastSyncAt: now, lastSuccessAt: now, capabilities: caps, ...(args.locationName ? { locationName: args.locationName } : {}), ...(phone ? { locationPhone: phone } : {}) });
     if (connection.status !== "connected") await recordEvent(ctx, { companyId: connection.companyId, type: "highlevel.connected", actor: SYSTEM, subject: { table: "highlevelConnections", id: connection._id }, data: { locationName: args.locationName ?? connection.locationName ?? "" } });
     await mirrorToQuality(ctx, connection._id);
       return null;
   },
 });
+
+/** Texting through HighLevel needs the install to have granted it; an install moved from Quality's read-only one did not. */
+export function sendCapability(scopes: string[]): HighLevelCapabilities["send"] {
+  return scopes.includes("conversations/message.write") ? "available" : "unavailable";
+}
 
 /** An optional record type: not used until chosen; once chosen, available only when HighLevel granted its scope. */
 function optional(chosen: boolean, scopes: string[], prefix: string): HighLevelCapabilities["opportunities"] {
@@ -277,7 +285,7 @@ export const check = internalAction({
           break;
         }
       }
-      await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "ok", locationName: location.name, capabilities: { messages: "available", calls, transcripts, contacts: "available" } });
+      await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "ok", locationName: location.name, ...(location.phone ? { locationPhone: location.phone } : {}), capabilities: { messages: "available", calls, transcripts, contacts: "available" } });
     } catch (error) {
       const refused = error instanceof HighLevelError && error.kind === "unauthorized";
       await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: refused ? "refused" : "unreachable", problem: refused ? "HighLevel ended Selestial's access. Reconnect HighLevel." : "HighLevel could not be reached. Selestial tries again shortly." });
@@ -401,12 +409,16 @@ export const mirror = internalMutation({
  * What each agent does with HighLevel today, in words. Honest about what is built: only Quality acts on HighLevel
  * messages yet; the others' messages are kept, matched and waiting for their routing (docs/integrations/highlevel.md).
  */
-export const AGENT_TODAY: Record<(typeof HIGHLEVEL_AGENTS)[number], { name: string; gets: string; today: "acts" | "recorded" }> = {
-  sales: { name: "Sales", gets: "New inquiries and leads' replies.", today: "recorded" },
-  dispatch: { name: "Dispatch", gets: "Schedule requests, running-late and access notes about visits.", today: "recorded" },
-  "customer-care": { name: "Customer Care", gets: "Questions and requests from existing clients.", today: "recorded" },
+/**
+ * What each agent does with HighLevel today, said honestly: "acts" on everything it gets, "texts" answers texts (emails
+ * and calls are kept for it until that routing is built), "recorded" only keeps what it gets.
+ */
+export const AGENT_TODAY: Record<(typeof HIGHLEVEL_AGENTS)[number], { name: string; gets: string; today: "acts" | "texts" | "recorded" }> = {
+  sales: { name: "Sales", gets: "New inquiries and leads' replies.", today: "texts" },
+  dispatch: { name: "Dispatch", gets: "Schedule requests, running-late and access notes about visits.", today: "texts" },
+  "customer-care": { name: "Customer Care", gets: "Questions and requests from existing clients.", today: "texts" },
   quality: { name: "Quality", gets: "Complaints and evidence about visits, including call transcriptions.", today: "acts" },
-  retention: { name: "Retention", gets: "Cancellation risk, pauses and praise from existing clients.", today: "recorded" },
+  retention: { name: "Retention", gets: "Cancellation risk, pauses and praise from existing clients.", today: "texts" },
   recruiter: { name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },
 };
 

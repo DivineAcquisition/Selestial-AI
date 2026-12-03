@@ -165,7 +165,7 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
     { label: "Opportunities", state: caps.opportunities, note: "Optional. Chosen below." },
     { label: "Appointments", state: caps.appointments, note: "Optional. Chosen below." },
     { label: "Instant notices", state: caps.webhooks, note: caps.webhooks === "available" ? "Signed notices from HighLevel are arriving." : "Shown as available once the first signed notice arrives. Until then a check every ten minutes reads new messages." },
-    { label: "Sending through HighLevel", state: "not_used", note: "Being built. Until then no agent sends anything through HighLevel." },
+    { label: "Sending texts through HighLevel", state: caps.send, note: caps.send === "available" ? "Agents you allow reply through HighLevel's own number, in the same conversation. HighLevel bills those texts; Selestial doesn't charge for them." : caps.send === "unavailable" ? "This install doesn't allow sending, so no agent sends through HighLevel. Install the app again to allow it." : "Known once Selestial has checked the sub-account." },
   ];
 
   return (
@@ -276,7 +276,7 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
                 <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-strong">
                   <Checkbox checked={on} disabled={!can || busy} onCheckedChange={(checked) => change({ agents: checked ? [...setup.agents, line.agent] : setup.agents.filter((a: Agent) => a !== line.agent) })} />
                   {line.name}
-                  {on ? line.today === "acts" ? <Badge variant="success" size="sm">Uses it now</Badge> : <Badge variant="info" size="sm">Kept for it; acting on it is being built</Badge> : null}
+                  {on ? line.today === "acts" ? <Badge variant="success" size="sm">Uses it now</Badge> : line.today === "texts" ? <Badge variant="success" size="sm">Answers texts now; emails and calls are kept for it</Badge> : <Badge variant="info" size="sm">Kept for it; acting on it is being built</Badge> : null}
                 </label>
                 <p className="mt-1 text-xs text-muted-foreground">{line.gets}</p>
               </li>

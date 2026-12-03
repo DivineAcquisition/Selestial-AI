@@ -11,7 +11,8 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { unsubscribeUrl } from "./lib/booking/unsubscribe";
 import { internalAction, internalMutation, type ActionCtx, type MutationCtx } from "./_generated/server";
-import { ensureConversation, smsRouteFor } from "./lib/quo/route";
+import { conversationAt, ensureConversation, smsRouteFor } from "./lib/quo/route";
+import { sendThroughHighLevel } from "./lib/highlevel/send";
 import { sendThroughQuo } from "./lib/quo/send";
 import { readProfile } from "./lib/compliance/profile";
 import { afterMessageFailed } from "./lib/dispatch/delivery";
@@ -339,7 +340,11 @@ export const claim = internalMutation({
     // A text goes by its conversation's route (lib/quo/route.ts): the company's own Selestial number or its Quo account.
     const route = channel === "sms" ? await smsRouteFor(ctx, message.companyId, message.to ?? "") : null;
     const quo = route?.kind === "quo" && route.connection ? { connectionId: route.connection._id, senderId: route.senderId, sender: route.sender } : null;
-    const billed = await planOutbound(ctx, message, { body, viaGmail: via !== null, viaQuo: quo !== null, agent: message.agent ?? sendIntent.agent, memberId: message.authorId, origin: sendIntent.origin });
+    // Or the company's HighLevel sub-account, for a conversation that began there (lib/highlevel/send.ts).
+    const conversationRow = route?.kind === "highlevel" ? await conversationAt(ctx, message.companyId, message.to ?? "") : null;
+    const hl = route?.kind === "highlevel" && route.connection && route.contactId ? { connectionId: route.connection._id, contactId: route.contactId, sender: route.sender, conversationId: conversationRow?.providerConversationId ?? null } : null;
+    // A text through the company's own Quo or HighLevel account is paid for there: recorded once, on this row, and never charged as a Selestial text.
+    const billed = await planOutbound(ctx, message, { body, viaGmail: via !== null, viaQuo: quo !== null || hl !== null, agent: message.agent ?? sendIntent.agent, memberId: message.authorId, origin: sendIntent.origin });
     if (billed.kind === "refuse") {
       // Refused while checking with the provider: still not known whether the first attempt went, so it stays unconfirmed.
       if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${billed.words}`);
@@ -395,17 +400,17 @@ export const claim = internalMutation({
     }
     const attempt = message.attempts + 1;
     // The provider is the one this send really uses, so its delivery reports find the message.
-    const provider = channel === "email" ? (via ? "gmail" : (emailProvider()?.name ?? message.provider)) : quo ? "quo" : (messagingProvider()?.name ?? message.provider);
+    const provider = channel === "email" ? (via ? "gmail" : (emailProvider()?.name ?? message.provider)) : quo ? "quo" : hl ? "highlevel" : (messagingProvider()?.name ?? message.provider);
     const attemptedAt = Date.now();
     await ctx.db.patch(message._id, { status: "sending", attempts: attempt, attemptedAt, ...(message.firstAttemptedAt === undefined ? { firstAttemptedAt: message.attemptedAt ?? attemptedAt } : {}), ...(message.sentFingerprint === undefined ? { sentFingerprint: sentAs } : {}), provider, sentVia: provider, holdReason: undefined, refusal: undefined });
     // A text goes from the conversation's number, on the company's own messaging profile. The send policy has already checked the route is ready.
-    const messagingSetup = channel === "sms" && !quo ? (await readProfile(ctx, message.companyId)).messaging : null;
-    const from = channel === "sms" ? (quo ? quo.sender : (messagingSetup?.smsNumber ?? "")) : "";
+    const messagingSetup = channel === "sms" && !quo && !hl ? (await readProfile(ctx, message.companyId)).messaging : null;
+    const from = channel === "sms" ? (quo ? quo.sender : hl ? hl.sender : (messagingSetup?.smsNumber ?? "")) : "";
     const messagingProfileId = messagingSetup?.messagingProfileId ?? "";
     // The conversation's route is fixed by its first text, so a later change of default doesn't move it.
-    if (channel === "sms" && message.to && from) await ensureConversation(ctx, message.companyId, message.to, quo ? { provider: "quo", sender: quo.sender, connectionId: quo.connectionId, senderId: quo.senderId } : { provider: "native", sender: from });
+    if (channel === "sms" && message.to && from && !hl) await ensureConversation(ctx, message.companyId, message.to, quo ? { provider: "quo", sender: quo.sender, connectionId: quo.connectionId, senderId: quo.senderId } : { provider: "native", sender: from });
     const agentWritten = sendIntent.agent !== undefined && sendIntent.origin !== "integration" && sendIntent.origin !== "manual";
-    return { to: message.to, from, messagingProfileId, body, attempt, channel, subject: message.subject ?? "", replyTo: message.replyTo ?? "", fromName, via, email, threadId, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
+    return { to: message.to, from, messagingProfileId, body, attempt, channel, subject: message.subject ?? "", replyTo: message.replyTo ?? "", fromName, via, email, threadId, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
   },
 });
 
@@ -638,6 +643,13 @@ export const deliver = internalAction({
       if (!result.ok && result.uncertain) await ctx.scheduler.runAfter(60_000, internal.quoSend.reconcile, { messageId: args.messageId });
       return null;
     }
+    if (claimed.highlevel) {
+      // Through the company's own HighLevel sub-account (lib/highlevel/send.ts): rechecks the conversation, then sends once.
+      const result = await sendThroughHighLevel(ctx, args.messageId, { ...claimed.highlevel, to: claimed.to ?? "", body: claimed.body });
+      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
+      if (!result.ok && result.uncertain) await ctx.scheduler.runAfter(60_000, internal.highlevelSend.reconcile, { messageId: args.messageId });
+      return null;
+    }
     const provider = messagingProvider();
     if (!provider) {
       await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Text messaging is not connected." } });
@@ -840,6 +852,8 @@ export const sweepStuck = internalMutation({
       await logStep(ctx, message, { type: "message.unconfirmed", data: { purpose: message.purpose } });
       // A Quo text is checked against Quo's own message list (convex/quoSend.ts), never sent again blindly.
       if (message.provider === "quo") await ctx.scheduler.runAfter(0, internal.quoSend.reconcile, { messageId: message._id });
+      // A HighLevel text likewise, against its HighLevel conversation (convex/highlevelSend.ts).
+      if (message.provider === "highlevel") await ctx.scheduler.runAfter(0, internal.highlevelSend.reconcile, { messageId: message._id });
       if (message.purpose === "member_notice") continue;
       if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "failed");
       else if (message.retentionActionId) await afterCareMessage(ctx, { ...message, status: "unconfirmed", problem });

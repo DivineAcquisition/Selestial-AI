@@ -75,6 +75,8 @@ export const highlevelTables = {
     /** The HighLevel location (sub-account). One location belongs to one company. */
     locationId: v.string(),
     locationName: v.optional(v.string()),
+    /** The sub-account's own phone number, as HighLevel gives it: the sender shown on its conversations. */
+    locationPhone: v.optional(v.string()),
     status: literals(CONNECTION_STATES),
     /** In the Owner's words, never a raw provider error. */
     problem: v.optional(v.string()),

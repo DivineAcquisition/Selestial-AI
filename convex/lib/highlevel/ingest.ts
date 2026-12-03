@@ -14,6 +14,8 @@ import { normalAddress, recipientsAt, type RecipientRecord } from "../compliance
 import { recordEvent } from "../events";
 import { ingestHighLevel } from "../quality/comms/ingest";
 import { qualitySettings } from "../quality/settings";
+import { receiveSms } from "../../inbound";
+import { ensureConversation } from "../quo/route";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
 import type { ORIGINS } from "./schema";
 
@@ -22,6 +24,10 @@ const SYSTEM = { kind: "system" as const };
 /** When to look again for a call's transcription: HighLevel writes it some time after the call ends. */
 export const TRANSCRIPT_CHECKS = [5, 20, 60, 180, 720];
 const BODY_LIMIT = { sms: 1600, email: 8000 } as const;
+/** A HighLevel event for a text of Selestial's still in flight is taken as that text, not as a person stepping in. */
+const RACE_MS = 2 * 60_000;
+/** A held text released by a person's decision still reaches the agents if it is this recent; older ones stay context. */
+export const RELEASE_ROUTE_MS = 24 * 60 * MINUTE;
 
 type Connection = Doc<"highlevelConnections">;
 type Origin = (typeof ORIGINS)[number];
@@ -165,7 +171,58 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
     const comm = await ingestHighLevel(ctx, reader, message, { contextOnly: historical });
     if (comm) await ctx.db.patch(id, { qualityCommId: comm.comm._id });
   }
+  const row = (await ctx.db.get(id))!;
+  if (!historical && channel === "sms") {
+    if (message.direction === "incoming") await routeText(ctx, connection, row, message.to);
+    else if (origin === "highlevel_user" || origin === "unknown") await stepBack(ctx, connection, row);
+  }
   return { message: (await ctx.db.get(id))!, created: true };
+}
+
+/**
+ * A text from a matched contact, handed to the same router as every other text (convex/inbound.ts), as a HighLevel
+ * conversation: replies go back through HighLevel. Only the agents the Owner allowed take it.
+ */
+export async function routeText(ctx: MutationCtx, connection: Connection, row: Doc<"highlevelMessages">, locationNumber?: string) {
+  if (row.processing !== "received" || row.channel !== "sms" || row.direction !== "incoming" || !row.counterpart) return;
+  const to = normalAddress("sms", locationNumber) ?? connection.locationPhone;
+  // Without the location's own number the conversation can't be told apart from a native one: kept, not routed.
+  if (!to) return;
+  await receiveSms(ctx, {
+    companyId: connection.companyId,
+    provider: "highlevel",
+    to,
+    from: row.counterpart,
+    body: row.body ?? "",
+    receivedAt: row.occurredAt,
+    providerId: `highlevel:${row.messageId}`,
+    highlevel: { connectionId: connection._id, contactId: row.contactId, providerConversationId: row.conversationId, providerMessageId: row.messageId, agents: connection.setup.agents },
+  });
+  await ctx.db.patch(row._id, { processing: "routed", routedTo: connection.setup.agents });
+}
+
+/**
+ * Someone answered from HighLevel: a HighLevel user, or a sender HighLevel doesn't name. Agents step back from the
+ * conversation until a person hands it back. A text of Selestial's own still settling is not someone stepping in.
+ */
+async function stepBack(ctx: MutationCtx, connection: Connection, row: Doc<"highlevelMessages">) {
+  if (!row.counterpart) return;
+  const recent = await ctx.db
+    .query("messages")
+    .withIndex("by_company_to", (q) => q.eq("companyId", connection.companyId).eq("to", row.counterpart!))
+    .order("desc")
+    .take(10);
+  const ours = recent.some((m) => m.provider === "highlevel" && (m.providerMessageId === row.messageId || ((m.status === "sending" || m.status === "unconfirmed") && (m.attemptedAt ?? 0) > Date.now() - RACE_MS)));
+  if (ours) return;
+  const sender = connection.locationPhone ?? `highlevel:${connection.locationId}`;
+  const conversation = await ensureConversation(ctx, connection.companyId, row.counterpart, { provider: "highlevel", sender, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
+  const now = Date.now();
+  if (conversation.owner.kind !== "member") {
+    await ctx.db.patch(conversation._id, { owner: { kind: "external" }, ownerReason: "Someone answered from HighLevel, so agents stepped back until a person returns the conversation to them.", ownerChangedAt: now, lastExternalAt: now });
+  } else {
+    await ctx.db.patch(conversation._id, { lastExternalAt: now });
+  }
+  await recordEvent(ctx, { companyId: connection.companyId, type: "highlevel.external_reply", actor: SYSTEM, subject: { table: "highlevelMessages", id: row._id } });
 }
 
 /** A call's transcription arrived, or HighLevel still has none. After the last look it is unavailable, never guessed. */

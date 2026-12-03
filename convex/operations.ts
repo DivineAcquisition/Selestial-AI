@@ -647,8 +647,8 @@ export const checkMessage = managerMutation({
     const message = await unconfirmedOf(ctx, args.messageId);
     if (message.status !== "unconfirmed" && !message.reconcile) throw userError("This message isn't waiting on a check any more.");
     // A Quo text is settled from Quo's own message list (convex/quoSend.ts); it is never queued to send again.
-    if (message.provider === "quo") {
-      await ctx.scheduler.runAfter(0, internal.quoSend.reconcile, { messageId: message._id });
+    if (message.provider === "quo" || message.provider === "highlevel") {
+      await ctx.scheduler.runAfter(0, message.provider === "quo" ? internal.quoSend.reconcile : internal.highlevelSend.reconcile, { messageId: message._id });
       await recordEvent(ctx, { companyId: ctx.companyId, type: "message.reconcile_requested", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "messages", id: message._id } });
       return true;
     }
