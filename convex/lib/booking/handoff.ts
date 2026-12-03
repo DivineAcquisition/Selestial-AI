@@ -31,6 +31,7 @@ import { queueBookingMessage } from "./messages";
 import { addressLine, customerName, load, recalc, type Loaded } from "./session";
 import { bookingSettingsOf } from "./settings";
 import { MANAGE_LIFE_AFTER_VISIT } from "./tokens";
+import { phoneKeyOf } from "../compliance/recipients";
 
 const SYSTEM: Actor = { kind: "system" };
 const MINUTE = 60_000;
@@ -60,7 +61,7 @@ export async function ensureCustomer(ctx: MutationCtx, session: Doc<"bookingSess
     await ctx.db.patch(session._id, { customerId: found._id });
     return found._id;
   }
-  const customerId = await ctx.db.insert("customers", { companyId: session.companyId, name: customerName(session).slice(0, 120), kind, email, phone: contact.phone, status: "active", source: "booking", createdAt: Date.now() });
+  const customerId = await ctx.db.insert("customers", { companyId: session.companyId, name: customerName(session).slice(0, 120), kind, email, phone: contact.phone, phoneKey: phoneKeyOf(contact.phone), status: "active", source: "booking", createdAt: Date.now() });
   await recordEvent(ctx, { companyId: session.companyId, type: "customer.created", actor: SYSTEM, subject: { table: "customers", id: customerId }, data: { source: "booking" } });
   // The customer gave this address on the booking page under words saying it would get their booking's
   // emails: that is their permission for operational email, recorded with those words. Not marketing.

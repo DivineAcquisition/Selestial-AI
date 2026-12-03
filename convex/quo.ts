@@ -111,9 +111,13 @@ export const connect = ownerMutation({
     const now = Date.now();
     let id: Id<"quoConnections">;
     if (existing) {
-      // Reconnecting keeps the Owner's choices, but proves the reply route again before agents text.
+      // Reconnecting keeps the Owner's choices, but proves the reply route again before agents text. A number another
+      // company connected while this one was disconnected is theirs now: it is dropped from the choices, with the same
+      // check choosing numbers makes, so this company's webhook never takes their texts (platform review P2-064).
       id = existing._id;
-      await ctx.db.patch(id, { status: "setup_incomplete", keyHint: hintOf(key), keySetAt: now, keySetBy: ctx.member._id, problem: undefined, disconnectedAt: undefined, disconnectedBy: undefined, replyVerifiedAt: undefined, test: undefined, webhook: undefined, updatedAt: now });
+      const others = await ctx.db.query("quoConnections").take(5000);
+      const selected = existing.selected.filter((row) => !others.some((other) => other._id !== existing._id && other.status !== "disconnected" && other.selected.some((n) => n.phoneNumber === row.phoneNumber)));
+      await ctx.db.patch(id, { status: "setup_incomplete", selected, keyHint: hintOf(key), keySetAt: now, keySetBy: ctx.member._id, problem: undefined, disconnectedAt: undefined, disconnectedBy: undefined, replyVerifiedAt: undefined, test: undefined, webhook: undefined, updatedAt: now });
     } else {
       id = await ctx.db.insert("quoConnections", {
         companyId: ctx.companyId,
@@ -532,12 +536,18 @@ export const forget = internalMutation({
 export const ingest = internalMutation({
   args: { connectionId: v.id("quoConnections"), eventId: v.string(), event: v.string() },
   handler: async (ctx, args) => {
-    const seen = await ctx.db
-      .query("providerReceipts")
-      .withIndex("by_provider_event", (q) => q.eq("provider", "quo").eq("eventId", args.eventId))
-      .first();
-    if (seen) return "duplicate";
-    await ctx.db.insert("providerReceipts", { provider: "quo", eventId: args.eventId, receivedAt: Date.now() });
+    // Quo sends one event, with one webhook id, to every webhook that covers the number: each connection handles
+    // its own copy, so one company's delivery never stands in for another's (platform review P2-064). A receipt kept
+    // under the bare id, before this, still counts.
+    const key = `${args.connectionId}:${args.eventId}`;
+    for (const eventId of [key, args.eventId]) {
+      const seen = await ctx.db
+        .query("providerReceipts")
+        .withIndex("by_provider_event", (q) => q.eq("provider", "quo").eq("eventId", eventId))
+        .first();
+      if (seen) return "duplicate";
+    }
+    await ctx.db.insert("providerReceipts", { provider: "quo", eventId: key, receivedAt: Date.now() });
     const c = await ctx.db.get(args.connectionId);
     if (!c) return "unknown_connection";
     return applyQuoEvent(ctx, c, args.eventId, JSON.parse(args.event));

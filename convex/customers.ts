@@ -1,5 +1,7 @@
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
+import { internalMutation } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { refreshClient } from "./lib/clients/directory";
@@ -8,6 +10,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { recordStatusValidator, workKindValidator } from "./lib/statuses";
 import { userError } from "./lib/errors";
 import { optionalEmail, optionalText, text } from "./lib/text";
+import { phoneKeyOf } from "./lib/compliance/recipients";
 
 export const list = companyQuery({
   args: { status: v.optional(recordStatusValidator) },
@@ -49,6 +52,7 @@ export const create = companyMutation({
       kind: args.kind,
       email: optionalEmail(args.email),
       phone: optionalText(args.phone, "Phone", 40),
+      phoneKey: phoneKeyOf(args.phone),
       preferences: optionalText(args.preferences, "Preferences"),
       status: "active",
       relationship: "active",
@@ -83,11 +87,31 @@ export const update = companyMutation({
       ...(args.name !== undefined ? { name: text(args.name, "Name", 160) } : {}),
       ...(args.kind !== undefined ? { kind: args.kind } : {}),
       ...(args.email !== undefined ? { email: optionalEmail(args.email) } : {}),
-      ...(args.phone !== undefined ? { phone: optionalText(args.phone, "Phone", 40) } : {}),
+      ...(args.phone !== undefined ? { phone: optionalText(args.phone, "Phone", 40), phoneKey: phoneKeyOf(args.phone) } : {}),
       ...(args.preferences !== undefined ? { preferences: optionalText(args.preferences, "Preferences") } : {}),
     });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "customer.updated", actor: byMember(ctx), subject: { table: "customers", id: customer._id } });
     await refreshClient(ctx, customer._id);
     return null;
+  },
+});
+
+/**
+ * Fills in the phone key on clients written before it existed, a page at a time, then schedules the next page
+ * (platform review P2-063). Safe to run again: a client already keyed is left alone. Until it has run, those clients
+ * are still found by reading the newest of them (lib/compliance/recipients.ts customersAtPhone).
+ */
+export const keyPhones = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("customers").paginate({ numItems: 200, cursor: args.cursor ?? null });
+    let keyed = 0;
+    for (const row of page.page) {
+      if (row.phoneKey !== undefined) continue;
+      await ctx.db.patch(row._id, { phoneKey: phoneKeyOf(row.phone) });
+      keyed += 1;
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.customers.keyPhones, { cursor: page.continueCursor });
+    return { keyed, done: page.isDone };
   },
 });

@@ -479,9 +479,16 @@ export default defineSchema({
     updatedAt: v.optional(v.number()),
     /** A person who is handling this client's conversation themselves. Agent follow-ups to the client wait. */
     conversationHeld: v.optional(v.object({ by: v.id("members"), since: v.number() })),
+    /**
+     * The phone in the one form a text arrives from (lib/compliance/recipients.ts phoneKeyOf), so a client is found
+     * by the number they text from at any size of company. "" when there is no usable phone. Absent on clients
+     * written before it existed, which are found by reading them (customersAtPhone) until filled in.
+     */
+    phoneKey: v.optional(v.string()),
   })
     .index("by_company_status", ["companyId", "status"])
-    .index("by_company_email", ["companyId", "email"]),
+    .index("by_company_email", ["companyId", "email"])
+    .index("by_company_phone_key", ["companyId", "phoneKey"]),
 
   properties: defineTable({
     companyId: v.id("companies"),

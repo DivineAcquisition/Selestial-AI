@@ -14,7 +14,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { publicQuery, serverMutation } from "./lib/builders";
 import { activeSuppressions, setPermission } from "./lib/compliance/permissions";
-import { normalAddress, recipientsAt } from "./lib/compliance/recipients";
+import { normalAddress, phoneKeyOf, recipientsAt } from "./lib/compliance/recipients";
 import { allow } from "./lib/rateLimit";
 import { usPhone } from "./lib/texting/checks";
 import { currentPage, hostedLinks } from "./lib/texting/pages";
@@ -64,7 +64,7 @@ async function customerFor(ctx: MutationCtx, companyId: Id<"companies">, name: s
   const existing = (await recipientsAt(ctx, companyId, "sms", phone)).find((row) => row.kind === "customer");
   if (existing) return (await ctx.db.get(existing.id as Id<"customers">))!;
   const now = Date.now();
-  const id = await ctx.db.insert("customers", { companyId, name, kind: "home", phone, status: "active", relationship: "prospect", relationshipAt: now, source: "texting_signup", revision: 1, createdAt: now, updatedAt: now });
+  const id = await ctx.db.insert("customers", { companyId, name, kind: "home", phone, phoneKey: phoneKeyOf(phone), status: "active", relationship: "prospect", relationshipAt: now, source: "texting_signup", revision: 1, createdAt: now, updatedAt: now });
   return (await ctx.db.get(id))!;
 }
 

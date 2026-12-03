@@ -11,7 +11,7 @@
 import { textingProvider } from "../quo/route";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { normalAddress } from "../compliance/recipients";
+import { customersAtPhone, normalAddress } from "../compliance/recipients";
 import type { Channel } from "../compliance/schema";
 import { recordEvent, type Actor } from "../events";
 import { checkSend, type PolicyAnswer } from "../messaging/policy";
@@ -96,16 +96,10 @@ export async function stopFollowUps(ctx: MutationCtx, companyId: Id<"companies">
   return stopped;
 }
 
-/** The clients whose own phone, or one of whose contacts' phones, is this number. Bounded like recipientsAt. */
+/** The clients whose own phone (found by its key, at any size of company), or one of whose contacts' phones, is this number. */
 export async function clientsAtPhone(ctx: Ctx, companyId: Id<"companies">, address: string): Promise<{ customerId: Id<"customers">; contact: Doc<"clientContacts"> | null }[]> {
   const found = new Map<string, Doc<"clientContacts"> | null>();
-  for (const status of ["active", "archived"] as const) {
-    const rows = await ctx.db
-      .query("customers")
-      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
-      .take(2000);
-    for (const row of rows) if (normalAddress("sms", row.phone) === address) found.set(row._id, null);
-  }
+  for (const row of await customersAtPhone(ctx, companyId, address)) found.set(row._id, null);
   const contacts = await ctx.db
     .query("clientContacts")
     .withIndex("by_company_customer", (q) => q.eq("companyId", companyId))

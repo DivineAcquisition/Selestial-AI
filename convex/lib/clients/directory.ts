@@ -15,6 +15,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { phoneKeyOf } from "../compliance/recipients";
 import { recordEvent, type Actor } from "../events";
 import type { ClientView, Relationship } from "./schema";
 
@@ -132,6 +133,9 @@ export async function refreshClient(ctx: MutationCtx, customerId: Id<"customers"
     for (const row of old) await ctx.db.delete(row._id);
     return;
   }
+  // The phone key follows the phone, whichever path changed it, so texts from the client find them by index.
+  const phoneKey = phoneKeyOf(customer.phone);
+  if (customer.phoneKey !== phoneKey) await ctx.db.patch(customer._id, { phoneKey });
   const views = await viewsOf(ctx, customer);
   const properties = await propertiesOf(ctx, customer.companyId, customer._id);
   const plans = await plansOf(ctx, customer.companyId, customer._id);

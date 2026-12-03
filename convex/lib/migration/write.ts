@@ -24,6 +24,7 @@ import type { Schedule } from "../services/spec";
 import { optionalEmail, optionalText, text } from "../text";
 import { cleanAddress } from "../../properties";
 import { addressComplete, addressKey, customerNameOf, firstEmail, firstPhone, isOptOut, nameKey, type Category } from "./rules";
+import { phoneKeyOf } from "../compliance/recipients";
 
 export type WriteCtx = MutationCtx & MemberAccess;
 export type Outcome = { outcome: "created" | "updated" | "linked" | "skipped" | "failed"; table?: string; id?: string; reason?: string };
@@ -236,6 +237,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     type: business ? "business" : "person",
     email,
     phone,
+    phoneKey: phoneKeyOf(phone),
     ...(values.notes ? { preferences: values.notes.slice(0, 2000) } : {}),
     status: "active",
     relationship: "active",
