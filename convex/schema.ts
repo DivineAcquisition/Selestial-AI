@@ -42,6 +42,7 @@ import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
 import { connectorTables } from "./lib/connectors/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
+import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
@@ -1210,6 +1211,7 @@ export default defineSchema({
   ...quickbooksTables,
   ...configureTables,
   ...quoTables,
+  ...highlevelTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────
   ...cleanersTables,

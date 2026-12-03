@@ -65,6 +65,8 @@ crons.interval("billing settles and recovers AI work", { minutes: 5 }, internal.
 // Selestial's own conversion events to Meta: retries that are due, sends interrupted mid-flight, held events once delivery is on.
 crons.interval("acquisition: reconcile iClosed calls and contacts", { minutes: 15 }, internal.iclosedSync.reconcile, {});
 crons.interval("acquisition: booking-incomplete grace period", { minutes: 10 }, internal.prospects.bookingIncompleteSweep, {});
+// A cleaning company's own HighLevel (shared by its agents): catch what webhooks missed, look for late transcriptions.
+crons.interval("highlevel: read connected sub-accounts", { minutes: 10 }, internal.highlevelSync.sweep, {});
 crons.interval("acquisition: GoHighLevel sync retries", { minutes: 5 }, internal.prospects.syncSweep, {});
 crons.interval("acquisition: Selestial-sent prospect messages", { minutes: 5 }, internal.prospects.messageSweep, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});

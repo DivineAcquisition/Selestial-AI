@@ -7,7 +7,7 @@ This is **not** Selestial's own GoHighLevel account (acquisition pipeline, demo 
 `convex/demoBookings.ts`, `GHL_PRIVATE_INTEGRATION_TOKEN`, `GHL_LOCATION_ID`, `/webhooks/ghl`). The two share no table,
 credential, route or environment variable, and must not start to.
 
-Status: **design agreed, not built.** Written December 3, 2026.
+Status: **phase 2 built (shared connection and reading), mocked tests only.** Phases 3 to 6 not built. Written December 3, 2026.
 
 ## The owner's decisions (December 3, 2026)
 
@@ -86,6 +86,64 @@ and Quality reading through the same connection. HighLevel follows the same shap
 | Sending | A `highlevel` route in `messaging.deliver`, after `checkSend` (consent, quiet hours, pauses, ownership) is re-checked at send time; idempotent per `messages.dedupeKey`; uncertain sends reconciled, never resent blindly. |
 | Notes, tags, opportunities, appointments | New actions in the permission catalog, one per write. |
 
+## Checked against HighLevel's documentation (December 3, 2026)
+
+From HighLevel's OpenAPI specs (github.com/GoHighLevel/highlevel-api-docs) and live docs
+(marketplace.gohighlevel.com/docs). Not yet seen on a live sub-account.
+
+- **Tokens:** `POST /oauth/token` is form-encoded. Access tokens last about 24 hours. A refresh token is invalid once
+  used, and no grace window is documented. Selestial therefore refreshes one worker at a time (`claimToken`, a 30-second
+  lease and a generation number); a worker holding an older generation stores nothing.
+- **`Version` header:** `2021-04-15` for conversations and calendars, `2021-07-28` for everything else (`versionFor`).
+- **Reading:** `GET /conversations/messages/export` reads the whole location by time with a cursor. Email is exported
+  separately from the other channels. The sync and the history import both use it, so nothing depends on listing
+  conversations.
+- **Who sent a message:** `source` is one of workflow, bulk_actions, campaign, api or app; `userId` is set when a
+  person sent it. Workflow, bulk and campaign sends count as automation, a named user or `app` as a person, and
+  anything else as unknown.
+- **Webhooks:** Ed25519 `X-GHL-Signature`. Up to 12 retries. Duplicate deliveries are recognised by `webhookId`
+  (`highlevelDeliveries`) and duplicate messages by message id.
+- **Rate limits:** 100 requests per 10 seconds and 200,000 per day, per location. A 429 has no Retry-After; Selestial
+  waits 10 seconds, or stops for the day when the daily allowance is spent.
+- **Scopes the app now asks for:** `conversations.readonly`, `conversations/message.readonly`,
+  `conversations/message.write`, `contacts.readonly`, `contacts.write`, `locations.readonly`, `opportunities.readonly`,
+  `opportunities.write`, `calendars.readonly`, `calendars/events.readonly`, `calendars/events.write`.
+- **Unconfirmed:**
+  - whether HighLevel has stopped sending the retired RSA `X-WH-Signature`;
+  - which scope enables appointment webhooks;
+  - the transcription response's top-level shape;
+  - whether every workflow message carries `source: "workflow"`.
+
+## Phase 2: what was built
+
+| Piece | Where |
+|---|---|
+| Connection, setup choices, health, activation, disconnect | `convex/highlevel.ts` |
+| Sealed tokens, refreshed one at a time | `highlevelCredentials`, `claimToken` / `storeRotated` / `refreshFailed` |
+| Webhooks, 10-minute sync, late transcriptions, 30-day history | `convex/highlevelSync.ts` |
+| One record per message with provenance; contact matching; Quality bridge | `convex/lib/highlevel/ingest.ts` |
+| Contact review (link, dismiss, learn other numbers from HighLevel) | `convex/highlevelContacts.ts` |
+| Moving Quality's own installs, no reinstall | `convex/highlevelMigration.ts` (run once: `npx convex run highlevelMigration:run`) |
+| Quality reads through the shared connection | `qualityConnections.highlevelConnectionId`, `mirrorToQuality` |
+| Quality evidence counts HighLevel as a phone platform | `convex/lib/quality/evidence.ts` |
+| Export (tokens excluded) and company deletion | `convex/lib/trust/exportTables.ts`, `companyDeletion.ts` |
+
+Rules held by tests (`convex/highlevel.test.ts`, `convex/reviewRetentionQuality.test.ts`, mocked):
+
+- Nothing is read before the Owner activates.
+- History creates no runs, cases, tasks or messages.
+- A contact matching nobody, or several records, is held for review. A person's decision is kept for that contact.
+- A location's events reach only the company that connected it.
+- An uninstall forgets the tokens at once.
+- Concurrent refreshes cannot spend a rotated token.
+- The sweep reaches every company.
+- An outage is caught up oldest-first.
+
+**Not yet:**
+- Routing held/received messages to agents (phase 4). Messages are recorded with `processing: "received"` and wait.
+- Pausing agents when someone replies from HighLevel (phase 4/5).
+- The setup page (phase 3). Until it exists, the install returns to a page that isn't built.
+
 ## Phases
 
 1. **Audit and agreed design.** This document.
@@ -104,7 +162,9 @@ and Quality reading through the same connection. HighLevel follows the same shap
 - **Does a workflow message pause agents?** The rule above pauses on any send from HighLevel. If HighLevel reports
   reliably whether a person or a workflow sent a message, workflow messages (reminders, review requests) could be
   recorded without pausing. To be decided once verified on a live account.
-- **The Marketplace app must change.** It now needs write scopes (conversations, messages, contacts,
-  opportunities, calendars), so the listing being written as "read-only" must be updated before submission.
+- **The Marketplace app must change.** Its scopes must match the list above, and its webhook events must include
+  InboundMessage, OutboundMessage, LocationUpdate and AppUninstall. The listing drafted as "read-only" must be rewritten
+  before submission. Installs moved from Quality keep their old read-only grant, so they must reinstall before any
+  write can work. Selestial records their scopes as unknown and never assumes a write is allowed.
 - **Live verification needs a test HighLevel sub-account** with the app installed, a phone number and an email
   channel.

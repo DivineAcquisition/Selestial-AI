@@ -12,7 +12,7 @@
  *                               Also a hint for the acquisition pipeline, which re-reads the call from iClosed's API.
  * GET  /oauth/google/callback   where Google sends an Owner back after they allowed access: the company's
  *                               Google connection (convex/google.ts) or a Gmail hiring inbox, told apart by the state.
- * GET  /oauth/highlevel/callback  where HighLevel sends an Owner back after installing Selestial's app (Quality reads it).
+ * GET  /oauth/highlevel/callback  where HighLevel sends an Owner back after installing Selestial's app (shared by the agents).
  * POST /webhooks/highlevel      the Selestial HighLevel app's signed events.
  * GET  /oauth/jobber/callback   where Jobber sends an Owner back after they allowed Selestial to read their clients.
  * GET  /oauth/square/callback   where Square sends an Owner back after they authorized their Square account (Finance).
@@ -44,8 +44,8 @@ import { afterConnect, googleRedirectUri, pendingBinding } from "./recruiterMail
 import { afterGoogle, pendingBinding as googlePendingBinding } from "./google";
 import { jobberCallback } from "./connectors";
 import { quickbooksCallback } from "./quickbooks";
-import { highLevelCallback } from "./qualityHighLevel";
-import { verifyHighLevel } from "./lib/quality/comms/highlevel";
+import { highLevelCallback } from "./highlevel";
+import { verifyHighLevel } from "./lib/highlevel/client";
 import { exchange as googleExchange, googleApp as googleConnectApp, identityFrom, redirectUri as googleConnectRedirect } from "./lib/google/oauth";
 import { endpoints as googleEndpoints } from "./lib/google/platform";
 import { googleKeys, pushData, tokenKid, verifyOidc } from "./lib/google/pubsub";
@@ -442,10 +442,10 @@ http.route({
   }),
 });
 
-/** Where Jobber sends the Owner back after they allowed Selestial to read their clients (convex/connectors.ts). */
 /**
  * GET /oauth/highlevel/callback  where HighLevel sends the Owner back after installing Selestial's app on a
- * sub-account. The one-time state names the company; the code is exchanged for tokens, sealed at once.
+ * sub-account (convex/highlevel.ts). The one-time state names the company; the code is exchanged for tokens, sealed
+ * at once. A cleaning company's own HighLevel: not Selestial's acquisition account (/webhooks/ghl).
  */
 http.route({
   path: "/oauth/highlevel/callback",
@@ -455,8 +455,8 @@ http.route({
 
 /**
  * POST /webhooks/highlevel  the Selestial app's events from HighLevel (one address for every installation):
- * InboundMessage, OutboundMessage, INSTALL, UNINSTALL. Accepted only with HighLevel's Ed25519 signature over
- * the exact body (lib/quality/comms/highlevel.ts); the location in the event names the company.
+ * InboundMessage, OutboundMessage, LocationUpdate, UNINSTALL. Accepted only with HighLevel's Ed25519 signature over
+ * the exact body (lib/highlevel/client.ts); the location in the event names the company (convex/highlevelSync.ts).
  */
 http.route({
   path: "/webhooks/highlevel",
@@ -464,7 +464,7 @@ http.route({
   handler: providerWebhook({
     verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature")),
     handler: async (ctx, body) => {
-      await ctx.runMutation(internal.qualityHighLevel.webhook, { body });
+      await ctx.runMutation(internal.highlevelSync.webhook, { body });
     },
   }),
 });

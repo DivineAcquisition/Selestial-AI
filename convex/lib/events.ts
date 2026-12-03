@@ -113,6 +113,10 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("qualityConnections"), id: v.id("qualityConnections") }),
   v.object({ table: v.literal("qualityComms"), id: v.id("qualityComms") }),
   v.object({ table: v.literal("qualityAssociations"), id: v.id("qualityAssociations") }),
+  // A company's own HighLevel sub-account (convex/highlevel.ts).
+  v.object({ table: v.literal("highlevelConnections"), id: v.id("highlevelConnections") }),
+  v.object({ table: v.literal("highlevelMessages"), id: v.id("highlevelMessages") }),
+  v.object({ table: v.literal("highlevelContacts"), id: v.id("highlevelContacts") }),
   // Admin Support Sessions (convex/lib/support/schema.ts).
   v.object({ table: v.literal("supportGrants"), id: v.id("supportGrants") }),
   v.object({ table: v.literal("supportSessions"), id: v.id("supportSessions") }),

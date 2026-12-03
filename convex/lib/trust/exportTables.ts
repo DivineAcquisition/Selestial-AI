@@ -188,6 +188,10 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "smsConversations", index: "by_company_address" },
   { table: "smsInbound", index: "by_company_received" },
   { table: "quoConnections", index: "by_company" },
+  // The company's own HighLevel sub-account (convex/lib/highlevel/schema.ts). The sealed tokens are not on the connection.
+  { table: "highlevelConnections", index: "by_company" },
+  { table: "highlevelMessages", index: "by_company_occurred" },
+  { table: "highlevelContacts", index: "by_company_state" },
   // Retention (convex/lib/retention/schema.ts): signals, cases and their history, actions, feedback, and background runs.
   { table: "retentionSignals", index: "by_company_status" },
   { table: "retentionCases", index: "by_company_status" },
@@ -322,6 +326,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   googleBusy: "A short-lived copy of busy times read from Google Calendar; the calendar itself is the record.",
   connectorCredentials: "A sealed authorization to the company's Jobber or Housecall Pro account; it opens that account, so a copy must never leave. The connection itself is exported.",
   qualityCredentials: "A sealed key to the company's phone platform; it opens that account, so a copy must never leave. The connection itself is exported.",
+  highlevelCredentials: "Sealed tokens for the company's HighLevel sub-account; they open that account, so a copy must never leave. The connection itself is exported.",
   quoSecrets: "The company's sealed Quo API key and webhook secret; they open the Quo account, so a copy must never leave. The connection itself is exported.",
   connectorStates: "Ten-minute, single-use records of a Jobber sign-in in progress; nothing in them is about the business.",
   quickbooksCredentials: "Sealed tokens for the company's QuickBooks Online company; they open its books, so a copy must never leave. The connection itself is exported.",

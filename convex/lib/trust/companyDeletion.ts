@@ -226,6 +226,11 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("quoConnections", "The connected Quo account: its sealed API key and webhook secret, and which numbers agents may use."),
   del("smsConversations", "Which number each texting conversation runs on. The messages themselves are kept in messages."),
   del("smsInbound", "Texts received through Quo. Opt-outs they carried are kept in contactPermissions and suppressions."),
+  // The company's own HighLevel sub-account (convex/highlevel.ts). Not Selestial's acquisition account.
+  del("highlevelConnections", "The connected HighLevel sub-account, its setup choices and health."),
+  del("highlevelCredentials", "Sealed HighLevel tokens (deleted on disconnect; any left are deleted here)."),
+  del("highlevelMessages", "Texts, emails and call details read from HighLevel, with HighLevel's transcriptions."),
+  del("highlevelContacts", "Which HighLevel contact is which customer, applicant or cleaner."),
   // Bringing a business to Selestial (convex/migration.ts): working import data, with the uploaded files.
   del("migrations", "Imports from a previous system: the working record of what was brought in."),
   del("migrationFiles", "Files uploaded for an import, with the stored files."),

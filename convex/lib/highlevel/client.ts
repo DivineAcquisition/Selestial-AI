@@ -1,28 +1,51 @@
 /**
- * HighLevel (GoHighLevel / LeadConnector), read through Selestial's Marketplace app: the Owner installs the
- * app on their HighLevel sub-account (OAuth), and Quality reads that location's texts, emails and call
- * transcriptions as evidence. Read-only scopes; Selestial never sends through HighLevel, and never fetches a
- * call recording (the recording endpoint is not called anywhere).
+ * HighLevel (GoHighLevel / LeadConnector) API v2, used through Selestial's Marketplace app on a cleaning company's own
+ * sub-account (convex/highlevel.ts). Selestial never fetches a call recording: the recording endpoint is not called.
  *
- * Shapes are from HighLevel's developer docs (marketplace.gohighlevel.com/docs, read November 23, 2026):
- * - OAuth token: POST https://services.leadconnectorhq.com/oauth/token (authorization_code / refresh_token).
- *   Access tokens last about a day; refresh tokens rotate on every use and the old one stops working.
- * - GET /conversations/search?locationId=…, GET /conversations/{id}/messages (lastMessageId cursor),
- *   GET /conversations/locations/{locationId}/messages/{messageId}/transcription.
- * - Webhooks (one URL for the app): InboundMessage, OutboundMessage, INSTALL, UNINSTALL, signed with Ed25519
- *   in `X-GHL-Signature` over the raw body, with HighLevel's published public key.
- * - 100 requests per 10 seconds per location; a 429 has no Retry-After.
- * NOT verified against the live API from this work: the install link's exact form (taken from the app's own
- * settings, `HIGHLEVEL_INSTALL_URL`), the `Version` header value (`HIGHLEVEL_API_VERSION`), the token
- * request's content type, and the transcription response's top-level shape.
+ * Checked against HighLevel's OpenAPI specs (github.com/GoHighLevel/highlevel-api-docs) and the live docs
+ * (marketplace.gohighlevel.com/docs) on December 3, 2026:
+ * - Authorize: marketplace.gohighlevel.com/v2/oauth/chooselocation (scope space-separated, with our one-time state).
+ *   Token: POST /oauth/token, application/x-www-form-urlencoded. Access tokens last about 24 hours; a refresh token
+ *   is invalid once used and the response carries its replacement (no grace window is documented).
+ * - `Version` header per API family: 2021-04-15 for conversations and calendars, 2021-07-28 for the rest.
+ * - Messages: GET /conversations/messages/export (location-wide, cursor; all non-email channels unless one is
+ *   named), GET /conversations/{id}/messages ({messages[], lastMessageId, nextPage}), transcription per message.
+ *   A message names its `source` (workflow, bulk_actions, campaign, api, app) and, when a person sent it, `userId`.
+ * - Webhooks: X-GHL-Signature, Ed25519 over the body. Retries up to 12 times; deliveries carry `webhookId`.
+ * - 100 requests per 10 seconds and 200,000 per day per location. A 429 has no Retry-After; the X-RateLimit headers
+ *   say which window is spent.
+ * NOT yet seen on a live account: the transcription response's top-level shape, and whether a workflow message
+ * always carries `source: "workflow"`.
  */
 export const HL_BASE = "https://services.leadconnectorhq.com";
-export const HL_SCOPES = ["conversations.readonly", "conversations/message.readonly", "contacts.readonly", "locations.readonly"] as const;
+/**
+ * What the app asks for. Reading: conversations, messages, contacts, the location. Writing, each governed by its
+ * permission level in Selestial: sending (conversations/message.write), notes and tags (contacts.write),
+ * opportunities and appointments (optional in setup; unused unless the Owner chooses them).
+ */
+export const HL_SCOPES = [
+  "conversations.readonly",
+  "conversations/message.readonly",
+  "conversations/message.write",
+  "contacts.readonly",
+  "contacts.write",
+  "locations.readonly",
+  "opportunities.readonly",
+  "opportunities.write",
+  "calendars.readonly",
+  "calendars/events.readonly",
+  "calendars/events.write",
+] as const;
+
+/** HighLevel versions its API per family; one value per path. */
+export function versionFor(path: string): string {
+  return /^\/(conversations|calendars)\b/.test(path) ? "2021-04-15" : "2021-07-28";
+}
 
 /** HighLevel's published Ed25519 key for `X-GHL-Signature` (webhook integration guide). */
 export const HL_WEBHOOK_PUBLIC_KEY = "MCowBQYDK2VwAyEAi2HR1srL4o18O8BRa7gVJY7G7bupbN3H9AwJrHCDiOg=";
 
-export type HighLevelApp = { clientId: string; clientSecret: string; installUrl: string; version: string };
+export type HighLevelApp = { clientId: string; clientSecret: string; installUrl: string; version: string | null };
 
 /** The Marketplace app's settings on this deployment, or null when it has not been registered and configured. */
 export function highLevelApp(): HighLevelApp | null {
@@ -30,7 +53,7 @@ export function highLevelApp(): HighLevelApp | null {
   const clientSecret = process.env.HIGHLEVEL_CLIENT_SECRET?.trim();
   const installUrl = process.env.HIGHLEVEL_INSTALL_URL?.trim();
   if (!clientId || !clientSecret || !installUrl || !/^https:\/\/[^\s]+$/.test(installUrl)) return null;
-  return { clientId, clientSecret, installUrl, version: process.env.HIGHLEVEL_API_VERSION?.trim() || "2021-07-28" };
+  return { clientId, clientSecret, installUrl, version: process.env.HIGHLEVEL_API_VERSION?.trim() || null };
 }
 
 export function highLevelRedirect(): string | null {
@@ -114,6 +137,10 @@ export type HighLevelMessage = {
   callStatus?: string;
   from?: string;
   to?: string;
+  /** HighLevel's own word for where it came from: workflow, bulk_actions, campaign, api, app. Kept as given. */
+  source?: string;
+  /** The HighLevel user who sent it, when a person did. */
+  userId?: string;
 };
 
 function kindOf(raw: Record<string, unknown>): HighLevelMessage["kind"] {
@@ -151,6 +178,8 @@ export function parseHighLevelMessage(raw: unknown): HighLevelMessage | null {
     ...(typeof (m.callStatus ?? meta.callStatus) === "string" ? { callStatus: String(m.callStatus ?? meta.callStatus) } : {}),
     ...(typeof m.from === "string" ? { from: m.from } : {}),
     ...(typeof m.to === "string" ? { to: m.to } : {}),
+    ...(typeof m.source === "string" && m.source.length <= 40 ? { source: m.source } : {}),
+    ...(typeof m.userId === "string" && m.userId.length <= 80 ? { userId: m.userId } : {}),
   };
 }
 
@@ -170,28 +199,38 @@ export function parseTranscription(raw: unknown): HighLevelSentence[] {
 export interface HighLevelApi {
   /** Conversations with activity since `since`, newest first, at most `limit`. */
   conversations(locationId: string, since: number, limit: number): Promise<{ id: string; contactId?: string; lastMessageAt?: number }[]>;
+  /**
+   * One page of the location's messages between two times, oldest first. `channel` "email" reads emails; otherwise
+   * every non-email channel. `next` continues it.
+   */
+  exportMessages(locationId: string, options: { channel?: "email"; from: number; to: number; cursor?: string }): Promise<{ messages: HighLevelMessage[]; next: string | null }>;
   /** One page of a conversation's messages; `next` continues it. */
   messages(conversationId: string, after?: string): Promise<{ messages: HighLevelMessage[]; next: string | null }>;
   /** The call's transcription, or [] when there is none (yet). */
   transcription(locationId: string, messageId: string): Promise<HighLevelSentence[]>;
   /** A contact's phone numbers and email addresses, to match a customer on evidence. */
   contact(contactId: string): Promise<{ phones: string[]; emails: string[]; name?: string } | null>;
+  /** The sub-account itself: confirms the token really opens this location, and gives the Owner its name. */
+  location(locationId: string): Promise<{ id: string; name: string; timezone?: string } | null>;
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function highLevelClient(accessToken: string, version: string, fetcher: Fetch = fetch): HighLevelApi {
+/** `version` overrides HighLevel's per-family value only when HIGHLEVEL_API_VERSION is set. */
+export function highLevelClient(accessToken: string, version: string | null, fetcher: Fetch = fetch): HighLevelApi {
   if (mockHighLevel.api) return mockHighLevel.api;
   let last = 0;
   async function get(path: string): Promise<unknown> {
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       // 100 requests per 10 seconds per location: never closer than 110ms apart.
       const wait = last + 110 - Date.now();
       if (wait > 0) await pause(wait);
       last = Date.now();
-      const response = await fetcher(`${HL_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}`, Version: version, Accept: "application/json" } });
+      const response = await fetcher(`${HL_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor(path), Accept: "application/json" } });
       if (response.status === 429) {
-        await pause(Math.min(10_000, 1000 * 2 ** attempt));
+        // No Retry-After. A spent daily window is not waited out here: the next sync picks up.
+        if (response.headers.get("X-RateLimit-Daily-Remaining") === "0") break;
+        await pause(10_000);
         continue;
       }
       if (response.status === 401 || response.status === 403) throw new HighLevelError("unauthorized", "HighLevel refused Selestial's access. Install the app again.");
@@ -207,9 +246,19 @@ export function highLevelClient(accessToken: string, version: string, fetcher: F
       return (data.conversations ?? []).filter((c) => typeof c.id === "string").map((c) => ({ id: String(c.id), ...(typeof c.contactId === "string" ? { contactId: c.contactId } : {}), ...(typeof c.lastMessageDate === "number" ? { lastMessageAt: c.lastMessageDate } : {}) }));
     },
     async messages(conversationId, after) {
-      const data = (await get(`/conversations/${encodeURIComponent(conversationId)}/messages?limit=50&type=TYPE_SMS,TYPE_CALL,TYPE_EMAIL${after ? `&lastMessageId=${encodeURIComponent(after)}` : ""}`)) as { messages?: { messages?: unknown[]; lastMessageId?: string; nextPage?: boolean } };
-      const page = data.messages ?? {};
+      type Page = { messages?: unknown[] | Page; lastMessageId?: string; nextPage?: boolean };
+      const data = (await get(`/conversations/${encodeURIComponent(conversationId)}/messages?limit=50&type=TYPE_SMS,TYPE_CALL,TYPE_EMAIL${after ? `&lastMessageId=${encodeURIComponent(after)}` : ""}`)) as Page;
+      // The spec returns the page at the top level; older responses nested it under `messages`.
+      const page: { messages?: unknown[]; lastMessageId?: string; nextPage?: boolean } = Array.isArray(data.messages) ? (data as { messages: unknown[] }) : ((data.messages as Page | undefined) ?? {}) as { messages?: unknown[] };
       return { messages: (page.messages ?? []).map(parseHighLevelMessage).filter((m): m is HighLevelMessage => m !== null), next: page.nextPage && page.lastMessageId ? page.lastMessageId : null };
+    },
+    async exportMessages(locationId, options) {
+      const q = new URLSearchParams({ locationId, limit: "100", sortBy: "createdAt", sortOrder: "asc", startDate: String(options.from), endDate: String(options.to) });
+      if (options.channel === "email") q.set("channel", "Email");
+      if (options.cursor) q.set("cursor", options.cursor);
+      const data = (await get(`/conversations/messages/export?${q.toString()}`)) as { messages?: unknown[]; nextCursor?: string | null };
+      const messages = (data.messages ?? []).map(parseHighLevelMessage).filter((m): m is HighLevelMessage => m !== null);
+      return { messages, next: messages.length && typeof data.nextCursor === "string" && data.nextCursor ? data.nextCursor : null };
     },
     async transcription(locationId, messageId) {
       try {
@@ -226,6 +275,17 @@ export function highLevelClient(accessToken: string, version: string, fetcher: F
         const phones = [c.phone, ...(Array.isArray(c.additionalPhones) ? c.additionalPhones.map((p) => (p as Record<string, unknown>)?.phone ?? p) : [])].filter((p): p is string => typeof p === "string" && p.length > 0);
         const emails = [c.email, ...(Array.isArray(c.additionalEmails) ? c.additionalEmails.map((e) => (e as Record<string, unknown>)?.email ?? e) : [])].filter((e): e is string => typeof e === "string" && e.includes("@"));
         return { phones, emails, ...(typeof c.name === "string" ? { name: c.name } : {}) };
+      } catch (error) {
+        if (error instanceof HighLevelError && error.kind === "not_found") return null;
+        throw error;
+      }
+    },
+    async location(locationId) {
+      try {
+        const data = (await get(`/locations/${encodeURIComponent(locationId)}`)) as { location?: Record<string, unknown> };
+        const l = data.location ?? {};
+        if (typeof l.id !== "string" || l.id !== locationId) return null;
+        return { id: l.id, name: typeof l.name === "string" && l.name.trim() ? l.name.trim().slice(0, 120) : "Your HighLevel sub-account", ...(typeof l.timezone === "string" ? { timezone: l.timezone } : {}) };
       } catch (error) {
         if (error instanceof HighLevelError && error.kind === "not_found") return null;
         throw error;

@@ -1,0 +1,185 @@
+/**
+ * One HighLevel message, recorded once with where it came from, and the Selestial records it concerns.
+ *
+ * - Kept once per HighLevel message id (a webhook, a sync and the history import can all bring the same message).
+ * - The contact is matched only on one clear phone or email match. None, or more than one, waits for review; a
+ *   person's choice is kept for that HighLevel contact and never re-asked.
+ * - History (before activation) is context only: recorded, never routed, never queued as work.
+ * - Content is untrusted. It is stored as text and shown as text; nothing in it is an instruction.
+ */
+import { internal } from "../../_generated/api";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import { normalAddress, recipientsAt, type RecipientRecord } from "../compliance/recipients";
+import { recordEvent } from "../events";
+import { ingestHighLevel } from "../quality/comms/ingest";
+import { qualitySettings } from "../quality/settings";
+import type { HighLevelMessage, HighLevelSentence } from "./client";
+import type { ORIGINS } from "./schema";
+
+const MINUTE = 60_000;
+const SYSTEM = { kind: "system" as const };
+/** When to look again for a call's transcription: HighLevel writes it some time after the call ends. */
+export const TRANSCRIPT_CHECKS = [5, 20, 60, 180, 720];
+const BODY_LIMIT = { sms: 1600, email: 8000 } as const;
+
+type Connection = Doc<"highlevelConnections">;
+type Origin = (typeof ORIGINS)[number];
+
+/** Workflow, bulk action and campaign sends are automation; a named user or the app is a person. Never guessed. */
+export function originOf(message: Pick<HighLevelMessage, "direction" | "source" | "userId">): Origin {
+  if (message.direction === "incoming") return "contact";
+  const source = message.source?.toLowerCase();
+  if (source === "workflow" || source === "bulk_actions" || source === "campaign") return "highlevel_automation";
+  if (message.userId || source === "app") return "highlevel_user";
+  return "unknown";
+}
+
+const channelOf = (kind: HighLevelMessage["kind"]) => (kind === "email" ? "email" : kind === "call" ? "call" : kind === "voicemail" ? "voicemail" : "sms");
+
+type Match = { state: "matched" | "review"; customerId?: Id<"customers">; applicantId?: Id<"applicants">; cleanerId?: Id<"cleaners">; why?: string };
+
+/** One clear record per kind, or review. A person with the same number as two customers is not guessed between. */
+export function decideMatch(found: RecipientRecord[]): Match {
+  const unique = new Map(found.map((r) => [`${r.kind}:${r.id}`, r]));
+  const byKind = { customer: [] as string[], applicant: [] as string[], cleaner: [] as string[] };
+  for (const r of unique.values()) byKind[r.kind].push(r.id);
+  if (!unique.size) return { state: "review", why: "No customer, applicant or cleaner in Selestial has this phone number or email." };
+  const several = (Object.keys(byKind) as (keyof typeof byKind)[]).filter((k) => byKind[k].length > 1);
+  if (several.length) return { state: "review", why: `More than one ${several[0]} in Selestial has this phone number or email.` };
+  return {
+    state: "matched",
+    ...(byKind.customer[0] ? { customerId: byKind.customer[0] as Id<"customers"> } : {}),
+    ...(byKind.applicant[0] ? { applicantId: byKind.applicant[0] as Id<"applicants"> } : {}),
+    ...(byKind.cleaner[0] ? { cleanerId: byKind.cleaner[0] as Id<"cleaners"> } : {}),
+  };
+}
+
+/** The contact's mapping, made or updated from the addresses seen. A confirmed or dismissed contact is left as decided. */
+export async function contactFor(ctx: MutationCtx, connection: Connection, contactId: string | undefined, address: { channel: "sms" | "email"; value: string } | null, at: number): Promise<Doc<"highlevelContacts"> | null> {
+  const key = contactId ?? (address ? `address:${address.value}` : null);
+  if (!key) return null;
+  const now = Date.now();
+  const row = await ctx.db.query("highlevelContacts").withIndex("by_connection_contact", (q) => q.eq("connectionId", connection._id).eq("contactId", key)).first();
+  if (row) {
+    const phones = address?.channel === "sms" && !row.phones.includes(address.value) ? [...row.phones, address.value].slice(0, 5) : row.phones;
+    const emails = address?.channel === "email" && !row.emails.includes(address.value) ? [...row.emails, address.value].slice(0, 5) : row.emails;
+    const learned = phones !== row.phones || emails !== row.emails;
+    const patch: Partial<Doc<"highlevelContacts">> = { lastMessageAt: Math.max(row.lastMessageAt ?? 0, at), updatedAt: now, phones, emails };
+    // A new address may settle a contact still waiting for review; a person's decision is never revisited.
+    if (learned && row.state === "review" && row.method !== "confirmed") Object.assign(patch, await matchAddresses(ctx, connection.companyId, phones, emails));
+    await ctx.db.patch(row._id, patch);
+    return (await ctx.db.get(row._id))!;
+  }
+  const phones = address?.channel === "sms" ? [address.value] : [];
+  const emails = address?.channel === "email" ? [address.value] : [];
+  const match = await matchAddresses(ctx, connection.companyId, phones, emails);
+  const id = await ctx.db.insert("highlevelContacts", { companyId: connection.companyId, connectionId: connection._id, contactId: key, phones, emails, lastMessageAt: at, updatedAt: now, ...match });
+  // HighLevel may know the contact's other numbers and email, which can settle it without a person.
+  if (match.state === "review" && contactId) await ctx.scheduler.runAfter(0, internal.highlevelContacts.lookup, { contact: id, connectionId: connection._id, contactId });
+  return (await ctx.db.get(id))!;
+}
+
+async function matchAddresses(ctx: MutationCtx, companyId: Id<"companies">, phones: string[], emails: string[]) {
+  const found: RecipientRecord[] = [];
+  for (const p of phones) found.push(...(await recipientsAt(ctx, companyId, "sms", p)));
+  for (const e of emails) found.push(...(await recipientsAt(ctx, companyId, "email", e)));
+  const match = decideMatch(found);
+  return { state: match.state, customerId: match.customerId, applicantId: match.applicantId, cleanerId: match.cleanerId, why: match.why, method: match.state === "matched" ? ("matched_address" as const) : undefined };
+}
+
+/** Quality's row for this connection, when Quality reads HighLevel and its reading setting is on. */
+async function qualityReader(ctx: MutationCtx, connection: Connection) {
+  if (!connection.setup.agents.includes("quality")) return null;
+  const company = await ctx.db.get(connection.companyId);
+  if (!company || !qualitySettings(company).readPhonePlatform) return null;
+  const rows = await ctx.db.query("qualityConnections").withIndex("by_highlevel_connection", (q) => q.eq("highlevelConnectionId", connection._id)).take(5);
+  return rows.find((r) => r.status !== "disconnected") ?? null;
+}
+
+export type Recorded = { message: Doc<"highlevelMessages">; created: boolean };
+
+/**
+ * Records a message. Returns null for what is never read: before the read window, before activation, or a kind
+ * Selestial doesn't handle. A message seen again only fills in what was missing (a call's final duration).
+ */
+export async function recordMessage(ctx: MutationCtx, connection: Connection, message: HighLevelMessage): Promise<Recorded | null> {
+  const activatedAt = connection.setup.activatedAt;
+  if (activatedAt === undefined || message.kind === "other" || message.occurredAt < connection.readFrom) return null;
+  const existing = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", connection._id).eq("messageId", message.id)).first();
+  if (existing) {
+    const patch: Partial<Doc<"highlevelMessages">> = {};
+    if (message.callDuration !== undefined && message.callDuration !== existing.callDurationSec) patch.callDurationSec = message.callDuration;
+    if (message.callStatus && message.callStatus !== existing.callStatus) patch.callStatus = message.callStatus;
+    // A send Selestial made keeps "selestial"; anything else learns who sent it once HighLevel says.
+    if (existing.origin === "unknown") {
+      const origin = originOf(message);
+      if (origin !== "unknown") Object.assign(patch, { origin, sentByUserId: message.userId, providerSource: message.source });
+    }
+    if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
+    return { message: (await ctx.db.get(existing._id))!, created: false };
+  }
+
+  const channel = channelOf(message.kind);
+  const addressChannel = channel === "email" ? "email" : "sms";
+  const counterpart = normalAddress(addressChannel, message.direction === "incoming" ? message.from : message.to) ?? undefined;
+  const historical = message.occurredAt < activatedAt;
+  const contact = await contactFor(ctx, connection, message.contactId, counterpart ? { channel: addressChannel, value: counterpart } : null, message.occurredAt);
+  const isCall = channel === "call" || channel === "voicemail";
+  const answered = isCall && (message.callDuration ?? 0) > 0;
+  const transcriptsOff = connection.capabilities.transcripts === "unavailable";
+  const now = Date.now();
+  const origin = originOf(message);
+  const id = await ctx.db.insert("highlevelMessages", {
+    companyId: connection.companyId,
+    connectionId: connection._id,
+    locationId: connection.locationId,
+    messageId: message.id,
+    conversationId: message.conversationId,
+    contactId: message.contactId,
+    channel,
+    direction: message.direction,
+    origin,
+    ...(origin === "highlevel_user" && message.userId ? { sentByUserId: message.userId } : {}),
+    ...(message.source ? { providerSource: message.source } : {}),
+    occurredAt: message.occurredAt,
+    ingestedAt: now,
+    counterpart,
+    ...(message.subject ? { subject: message.subject } : {}),
+    ...(isCall ? {} : { body: message.body.slice(0, BODY_LIMIT[addressChannel]) }),
+    callDurationSec: message.callDuration,
+    callStatus: message.callStatus,
+    transcript: !answered ? "not_applicable" : transcriptsOff ? "unavailable" : "waiting",
+    ...(answered && !transcriptsOff ? { transcriptCheckAt: now + TRANSCRIPT_CHECKS[0] * MINUTE, transcriptChecks: 0 } : {}),
+    historical,
+    // History never becomes work. A contact nobody could match waits for a person before any agent acts on it.
+    processing: historical ? "context_only" : contact && contact.state !== "matched" ? "held_for_review" : "received",
+    routedTo: [],
+    ...(contact?.state === "matched" ? { customerId: contact.customerId, applicantId: contact.applicantId, cleanerId: contact.cleanerId } : {}),
+  });
+  await recordEvent(ctx, { companyId: connection.companyId, type: "highlevel.message_received", actor: SYSTEM, subject: { table: "highlevelMessages", id }, data: { channel, direction: message.direction, origin, historical } });
+
+  // Quality reads through the shared connection: history as evidence only (no run, so no case and no contact).
+  const reader = await qualityReader(ctx, connection);
+  if (reader) {
+    const comm = await ingestHighLevel(ctx, reader, message, { contextOnly: historical });
+    if (comm) await ctx.db.patch(id, { qualityCommId: comm.comm._id });
+  }
+  return { message: (await ctx.db.get(id))!, created: true };
+}
+
+/** A call's transcription arrived, or HighLevel still has none. After the last look it is unavailable, never guessed. */
+export async function applyTranscript(ctx: MutationCtx, row: Doc<"highlevelMessages">, sentences: HighLevelSentence[]): Promise<"stored" | "waiting" | "unavailable"> {
+  if (sentences.length) {
+    const text = sentences.map((s) => s.text).join("\n").slice(0, 20_000);
+    await ctx.db.patch(row._id, { transcript: "available", transcriptText: text, transcriptCheckAt: undefined });
+    return "stored";
+  }
+  const checks = (row.transcriptChecks ?? 0) + 1;
+  if (checks >= TRANSCRIPT_CHECKS.length) {
+    await ctx.db.patch(row._id, { transcript: "unavailable", transcriptCheckAt: undefined, transcriptChecks: checks });
+    return "unavailable";
+  }
+  await ctx.db.patch(row._id, { transcriptChecks: checks, transcriptCheckAt: Date.now() + TRANSCRIPT_CHECKS[checks] * MINUTE });
+  return "waiting";
+}
