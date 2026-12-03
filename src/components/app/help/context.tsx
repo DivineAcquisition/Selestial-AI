@@ -16,7 +16,8 @@ import type { Area } from "../../../../convex/lib/support/requestCatalog";
  */
 export type HelpView =
   | { name: "home" }
-  | { name: "answers" }
+  /** Get answers; with a conversation, that conversation with the support assistant. */
+  | { name: "answers"; conversation?: Id<"supportRequests"> }
   | { name: "report"; area?: Area; subject?: string; kind?: "problem" | "question" }
   | { name: "requests" }
   | { name: "health" }

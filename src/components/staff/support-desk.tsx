@@ -260,6 +260,89 @@ const AUTHOR_TONE: Record<string, string> = {
   assistant: "border-border bg-muted/40",
 };
 
+/** What the assistant showed alongside an answer, as the facts it read when it answered (not live). */
+function DeskCards({ cards }: { cards: DeskRequest["messages"][number]["cards"] }) {
+  return (
+    <ul className="grid gap-1.5">
+      {cards.map((card, index) => (
+        <li key={index} className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs">
+          {card.kind === "status" ? (
+            <>
+              <span className="font-medium text-strong">{card.label}:</span> {card.summary}
+              {card.checkedAt ? <span className="text-muted-foreground"> · last confirmed {formatWhen(card.checkedAt)}</span> : null}
+            </>
+          ) : card.kind === "facts" ? (
+            <>
+              <span className="font-medium text-strong">{card.title}:</span> {card.summary}
+              {card.rows.length ? (
+                <ul className="mt-1 grid gap-0.5 text-muted-foreground">
+                  {card.rows.map((row, at) => (
+                    <li key={at}>
+                      {row.label}: {row.value}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : card.kind === "guide" ? (
+            <span className="text-muted-foreground">Showed the guide &ldquo;{card.title}&rdquo;</span>
+          ) : (
+            <span className="text-muted-foreground">Suggested talking to the team: {card.reason}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * What the person sent when they moved an assistant conversation to the team. They wrote and edited every line
+ * except "What was checked", which comes from the checks the assistant ran. The conversation itself is in the
+ * thread below only if they chose to share it.
+ */
+function EscalationSummary({ escalation, now }: { escalation: NonNullable<DeskRequest["escalation"]>; now: number }) {
+  return (
+    <Panel title="Sent from the support assistant">
+      <div className="grid gap-3 p-4 text-sm sm:p-5">
+        <p className="text-xs text-muted-foreground">
+          The person reviewed and sent this summary {ago(escalation.at, now)}. Check it yourself: the assistant can be wrong.
+        </p>
+        <Detail label="The issue">
+          <span className="whitespace-pre-wrap">{escalation.issue}</span>
+        </Detail>
+        {escalation.checked.length ? (
+          <Detail label="What was checked">
+            <ul className="grid gap-0.5">
+              {escalation.checked.map((line, index) => (
+                <li key={index}>· {line}</li>
+              ))}
+            </ul>
+          </Detail>
+        ) : null}
+        {escalation.unknown ? (
+          <Detail label="Still unknown">
+            <span className="whitespace-pre-wrap">{escalation.unknown}</span>
+          </Detail>
+        ) : null}
+        {escalation.impact ? (
+          <Detail label="Effect on their business">
+            <span className="whitespace-pre-wrap">{escalation.impact}</span>
+          </Detail>
+        ) : null}
+        {escalation.nextStep ? (
+          <Detail label="Suggested next step">
+            <span className="whitespace-pre-wrap">{escalation.nextStep}</span>
+          </Detail>
+        ) : null}
+        <p className="text-xs text-muted-foreground">
+          {escalation.sharedConversation ? "They shared their conversation with the assistant; it’s in the thread below." : "They didn’t share their conversation with the assistant, so it isn’t shown."}{" "}
+          {escalation.sharedStatus ? "Account status was recorded with it." : "They chose not to send account status."}
+        </p>
+      </div>
+    </Panel>
+  );
+}
+
 function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
   const data = useQuery(api.supportDesk.request, { requestId });
   const now = useNow();
@@ -288,6 +371,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-5">
+          {data.escalation ? <EscalationSummary escalation={data.escalation} now={now} /> : null}
           <Panel title="Conversation">
             <ol className="grid gap-3 p-4 sm:p-5">
               {data.messages.map((message) =>
@@ -299,6 +383,8 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
                   <li key={message.id} className={cn("grid gap-2 rounded-2xl border p-3", AUTHOR_TONE[message.author])}>
                     <p className="flex flex-wrap items-center gap-x-2 text-xs">
                       <span className="font-medium text-strong">{message.author === "staff" ? `${message.staffFullName ?? message.name} (staff)` : message.name}</span>
+                      {message.author === "assistant" ? <span className="rounded-full border border-border px-1.5 text-[11px] text-muted-foreground">AI answer, not checked by staff</span> : null}
+                      {message.phase === "assistant" && message.author === "customer" ? <span className="text-muted-foreground">to the assistant</span> : null}
                       {message.via === "email" ? <span className="text-muted-foreground">by email</span> : null}
                       <span className="text-muted-foreground" title={formatWhen(message.at)}>
                         {ago(message.at, now)}
@@ -306,6 +392,8 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
                       {message.asksForInfo ? <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 text-[11px] text-warning-foreground">Asked for information</span> : null}
                     </p>
                     <p className="text-sm break-words whitespace-pre-wrap text-strong">{message.body}</p>
+                    {message.cards.length ? <DeskCards cards={message.cards} /> : null}
+                    {message.notice ? <p className="text-xs text-muted-foreground">{message.notice}</p> : null}
                     {message.attachments.length ? (
                       <ul className="grid gap-1.5 sm:grid-cols-2">
                         {message.attachments.map((file) => (

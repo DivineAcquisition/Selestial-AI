@@ -1,8 +1,10 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { Markdown } from "@/components/app/chat/markdown";
 import { FormError, TextArea, messageOf } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
 import { ArrowLeft, CheckCircle2, Flag, LifeBuoy, Loader2, Mail, SendIcon } from "@/components/icons";
@@ -14,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { LIMITS, type CustomerStatus } from "../../../../convex/lib/support/requestCatalog";
+import { AnswerCard } from "./assistant";
 import { AttachmentPicker, useAttachments } from "./files";
 import { FileChip, StatusPill, exactTime, whenWords } from "./parts";
 
@@ -158,6 +161,9 @@ export function RequestThread({
     );
   }
   const { request, messages } = data;
+  // Said to the support assistant before this went to the team: the requester's own, kept apart.
+  const earlier = messages.filter((message) => message.phase === "assistant");
+  const later = messages.filter((message) => message.phase !== "assistant");
   const status = request.status as CustomerStatus;
   const mayConfirm = !readOnly && status !== "resolved" && (request.mine || isOwner);
 
@@ -215,9 +221,26 @@ export function RequestThread({
         </p>
       </header>
 
+      {earlier.length ? (
+        <details className="group rounded-2xl border border-border bg-muted/20 p-3">
+          <summary className="cursor-pointer text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            Your conversation with the support assistant ({earlier.length} {earlier.length === 1 ? "message" : "messages"})
+            <span className="block text-xs font-normal text-muted-foreground">
+              Only you see this in your company.{" "}
+              {request.escalation ? (request.escalation.sharedConversation ? "You shared it with Selestial's team." : "You didn't share it: our team sees only the summary you sent.") : null}
+            </span>
+          </summary>
+          <ol className="mt-3 grid gap-3" aria-label="Conversation with the support assistant">
+            {earlier.map((message) => (
+              <Message key={message.id} message={message} now={now} companyId={companyId} />
+            ))}
+          </ol>
+        </details>
+      ) : null}
+
       <ol className="grid gap-3" aria-label="Conversation">
-        {messages.map((message) => (
-          <Message key={message.id} message={message} now={now} />
+        {later.map((message) => (
+          <Message key={message.id} message={message} now={now} companyId={companyId} />
         ))}
       </ol>
 
@@ -250,9 +273,9 @@ export function RequestThread({
   );
 }
 
-type MessageView = { id: string; author: "customer" | "assistant" | "staff" | "system"; name: string; body: string; via: "app" | "email"; asksForInfo: boolean; at: number; attachments: { id: string; name: string; contentType: string; size: number; state: "checking" | "ready" | "rejected" | "deleted"; why: string | null; url: string | null; inline: boolean }[] };
+type MessageView = FunctionReturnType<typeof api.supportRequests.get>["messages"][number];
 
-function Message({ message, now }: { message: MessageView; now: number }) {
+function Message({ message, now, companyId }: { message: MessageView; now: number; companyId: Id<"companies"> }) {
   if (message.author === "system") {
     return (
       <li className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -281,7 +304,17 @@ function Message({ message, now }: { message: MessageView; now: number }) {
         </span>
         {message.asksForInfo ? <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[11px] font-medium text-warning-foreground">Needs your answer</span> : null}
       </div>
-      <p className="text-sm leading-relaxed break-words whitespace-pre-wrap text-strong">{message.body}</p>
+      {assistant ? (
+        <>
+          {message.body ? <Markdown source={message.body} className="text-sm" /> : null}
+          {message.cards.map((card, index) => (
+            <AnswerCard key={`${card.kind}-${index}`} companyId={companyId} card={card} compact escalated />
+          ))}
+          {message.notice ? <p className="text-xs text-muted-foreground">{message.notice}</p> : null}
+        </>
+      ) : (
+        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap text-strong">{message.body}</p>
+      )}
       {message.attachments.length ? (
         <ul className="grid gap-1.5 sm:grid-cols-2" aria-label="Files">
           {message.attachments.map((file) => (

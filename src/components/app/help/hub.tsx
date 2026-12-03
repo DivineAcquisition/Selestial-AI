@@ -10,6 +10,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
 import { GetAnswers } from "./answers";
+import { AssistantAnswers } from "./assistant";
 import { AccountHealth, HealthSummary, seesHealth } from "./health";
 import { HelpBoundary } from "./boundary";
 import type { HelpView } from "./context";
@@ -26,7 +27,7 @@ export function useHelpOverview(companyId: Id<"companies">) {
 
 type Entry = { id: "answers" | "report" | "guides" | "requests"; label: string; detail: string; icon: typeof CircleHelp };
 export const ENTRIES: readonly Entry[] = [
-  { id: "answers", label: "Get answers", detail: "Search the guides, or ask our team a question.", icon: CircleHelp },
+  { id: "answers", label: "Get answers", detail: "Ask a question, search the guides, or talk to our team.", icon: CircleHelp },
   { id: "report", label: "Report a problem", detail: "Something isn't working. Tell us; a person will look.", icon: Flag },
   { id: "guides", label: "Setup guides", detail: "Step-by-step help for setup and moving your records.", icon: BookOpen },
   { id: "requests", label: "My requests", detail: "Everything you've sent us and our replies.", icon: MessagesSquare },
@@ -105,6 +106,7 @@ export function HelpBody({
   compact = false,
   page,
   onGuides,
+  assistant = true,
 }: {
   companyId: Id<"companies">;
   overview: HelpOverview | undefined;
@@ -116,6 +118,8 @@ export function HelpBody({
   compact?: boolean;
   page?: string | null;
   onGuides?: () => void;
+  /** Get answers asks the support assistant. Off on the locked screen, which offers guides and the team only. */
+  assistant?: boolean;
 }) {
   const [sent, setSent] = useState<Sent | null>(null);
   const home = () => go({ name: "home" });
@@ -130,7 +134,24 @@ export function HelpBody({
     );
   }
   if (view.name === "answers") {
-    return <GetAnswers compact={compact} onGuides={onGuides} onAskTeam={(question) => go({ name: "report", kind: "question", subject: question.slice(0, 140) || undefined })} />;
+    const askTeam = (question: string) => go({ name: "report", kind: "question", subject: question.slice(0, 140) || undefined });
+    // The locked screen keeps guides and people only (the Owner's decision): no assistant there.
+    if (!assistant) return <GetAnswers compact={compact} onGuides={onGuides} onAskTeam={askTeam} />;
+    return (
+      <HelpBoundary compact={compact}>
+        <AssistantAnswers
+          companyId={companyId}
+          conversationId={view.conversation ?? null}
+          onConversation={(id) => go(id ? { name: "answers", conversation: id } : { name: "answers" })}
+          onAskTeam={askTeam}
+          onOpenRequest={(id) => go({ name: "request", id })}
+          onHealth={health ? () => go({ name: "health" }) : undefined}
+          onGuides={onGuides}
+          compact={compact}
+          page={page}
+        />
+      </HelpBoundary>
+    );
   }
   if (overview === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!overview.open) return <NotOpen words={overview.notOpenWords ?? ""} />;

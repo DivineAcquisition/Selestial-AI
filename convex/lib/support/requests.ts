@@ -158,6 +158,8 @@ export async function customerView(ctx: Ctx, request: Doc<"supportRequests">, vi
     diagnostics: snapshotFor(request.diagnostics, viewer.role),
     incidentId: request.incidentId ?? null,
     source: request.source,
+    /** Came from the support assistant: what the requester chose to share. Only the requester is told. */
+    escalation: request.escalation && request.requesterId === viewer.memberId ? { at: request.escalation.at, sharedConversation: request.escalation.shareConversation, sharedStatus: request.escalation.shareStatus } : null,
   };
 }
 
