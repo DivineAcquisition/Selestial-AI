@@ -22,7 +22,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
-import { exchangeCode, highLevelApp, highLevelClient, HighLevelError, highLevelRedirect, installUrlFor, parseHighLevelMessage, refreshTokens, type HighLevelTokens } from "./lib/quality/comms/highlevel";
+import { exchangeCode, highLevelApp, highLevelClient, HighLevelError, highLevelRedirect, installUrlFor, parseHighLevelMessage, refreshTokens, type HighLevelApi, type HighLevelMessage, type HighLevelTokens } from "./lib/quality/comms/highlevel";
 import { applyHighLevelTranscription, ingestHighLevel, markUnavailable } from "./lib/quality/comms/ingest";
 import { qualitySettings } from "./lib/quality/settings";
 import { DAY, MINUTE, SYSTEM } from "./lib/quality/words";
@@ -81,7 +81,7 @@ export const installed = internalMutation({
     if (taken) return "location_in_use";
     const now = Date.now();
     const mine = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", args.companyId).eq("provider", "highlevel")).take(5)).find((c) => c.status !== "disconnected");
-    const fields = { externalId: args.locationId, status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN }, connectedBy: args.memberId, connectedAt: now, readFrom: now, syncCursor: undefined, leaseUntil: undefined };
+    const fields = { externalId: args.locationId, status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN }, connectedBy: args.memberId, connectedAt: now, readFrom: now, syncCursor: undefined, syncFloor: undefined, leaseUntil: undefined };
     const connectionId = mine ? (await ctx.db.patch(mine._id, fields), mine._id) : await ctx.db.insert("qualityConnections", { companyId: args.companyId, provider: "highlevel", label: "HighLevel", numbers: [], ...fields });
     const sealedKey = await seal(args.refreshToken, connectionId);
     const sealedAccess = await seal(args.accessToken, connectionId);
@@ -243,7 +243,8 @@ export const syncBegin = internalMutation({
     // This connection's own due calls only: reading every connection's oldest 40 let a stopped connection's
     // calls, which are never re-checked, crowd out every other company's (platform review P2-074).
     const due = await ctx.db.query("qualityComms").withIndex("by_connection_recheck", (q) => q.eq("connectionId", connection._id).gt("recheckAt", 0).lte("recheckAt", now)).take(15);
-    return { since: Math.max(connection.readFrom, connection.syncCursor ?? connection.readFrom), recheck: due.map((c) => c.providerId) };
+    const since = Math.max(connection.readFrom, connection.syncCursor ?? connection.readFrom);
+    return { since, messagesFrom: Math.max(connection.readFrom, Math.min(since, connection.syncFloor ?? since)), recheck: due.map((c) => c.providerId) };
   },
 });
 
@@ -254,7 +255,11 @@ export const syncApply = internalMutation({
   args: { connectionId: v.id("qualityConnections"), messages: v.array(messageValidator), transcripts: v.array(v.object({ providerId: v.string(), sentences: v.array(sentenceValidator), gone: v.optional(v.boolean()) })) },
   handler: async (ctx, args) => {
     const connection = await ctx.db.get(args.connectionId);
-    if (!connection || connection.status === "disconnected") return 0;
+    // A sync already reading when the Owner stopped reading, switched it off or removed the app keeps nothing it
+    // read after that (platform review P3-064).
+    if (!connection || connection.status === "disconnected" || connection.status === "expired") return 0;
+    const company = await ctx.db.get(connection.companyId);
+    if (!company || !qualitySettings(company).readPhonePlatform) return 0;
     let n = 0;
     for (const m of args.messages) if (await ingestHighLevel(ctx, connection, m)) n += 1;
     for (const t of args.transcripts) {
@@ -268,12 +273,13 @@ export const syncApply = internalMutation({
 });
 
 export const syncFinish = internalMutation({
-  args: { connectionId: v.id("qualityConnections"), ok: v.boolean(), cursor: v.optional(v.number()), problem: v.optional(v.string()), expired: v.optional(v.boolean()) },
+  args: { connectionId: v.id("qualityConnections"), ok: v.boolean(), cursor: v.optional(v.number()), floor: v.optional(v.number()), problem: v.optional(v.string()), expired: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const connection = await ctx.db.get(args.connectionId);
     if (!connection || connection.status === "disconnected") return null;
     const now = Date.now();
-    if (args.ok) await ctx.db.patch(connection._id, { leaseUntil: undefined, lastSuccessAt: now, failures: 0, problem: undefined, status: "connected", ...(args.cursor !== undefined ? { syncCursor: Math.max(connection.syncCursor ?? 0, args.cursor) } : {}) });
+    // A finished sync without a floor has read its backlog through: the floor is cleared.
+    if (args.ok) await ctx.db.patch(connection._id, { leaseUntil: undefined, lastSuccessAt: now, failures: 0, problem: undefined, status: "connected", syncFloor: args.floor, ...(args.cursor !== undefined ? { syncCursor: Math.max(connection.syncCursor ?? 0, args.cursor) } : {}) });
     else await ctx.db.patch(connection._id, { leaseUntil: undefined, failures: connection.failures + 1, problem: args.problem, status: args.expired ? "expired" : "error" });
     return null;
   },
@@ -282,6 +288,32 @@ export const syncFinish = internalMutation({
 /** Conversations listed a sync (HighLevel's most a search returns), and how many of them are read. */
 const LISTED = 100;
 const READ_PER_SYNC = 20;
+/** Message pages (50 each) read for one conversation, and for one sync. One conversation always fits a sync. */
+const PAGES_PER_CONVERSATION = 10;
+const PAGES_PER_SYNC = 40;
+
+/**
+ * A conversation's messages from `from` on. HighLevel pages them with `lastMessageId`; the first page alone lost
+ * every older message of a busy conversation (platform review P2-084). Newest first, reading stops at the page that
+ * reaches back past `from`; in any other order it reads to the end, at most PAGES_PER_CONVERSATION pages.
+ * `budget` is the sync's pages left: when it runs out before the conversation is read, `complete` is false.
+ */
+async function messagesFrom(api: HighLevelApi, conversationId: string, from: number, budget: { pages: number }): Promise<{ messages: HighLevelMessage[]; complete: boolean }> {
+  const messages: HighLevelMessage[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < PAGES_PER_CONVERSATION; page += 1) {
+    if (budget.pages <= 0) return { messages, complete: false };
+    budget.pages -= 1;
+    const got = await api.messages(conversationId, after);
+    messages.push(...got.messages);
+    if (!got.next || got.next === after || !got.messages.length) break;
+    const first = got.messages[0].occurredAt;
+    const last = got.messages[got.messages.length - 1].occurredAt;
+    if (first >= last && last < from) break;
+    after = got.next;
+  }
+  return { messages, complete: true };
+}
 
 export const sync = internalAction({
   args: { connectionId: v.id("qualityConnections") },
@@ -294,23 +326,31 @@ export const sync = internalAction({
       if (!found || !app) throw new HighLevelError("unauthorized", "HighLevel isn't available on this deployment.");
       const api = highLevelClient(found.token, app.version);
       let cursor = begun.since;
-      // HighLevel lists activity since the cursor newest first. Up to 100 are listed and the oldest 20 read, each with
-      // its newest page; when more are left, the cursor stops at the last one read, so the next sync lists the rest.
-      // Reading the 20 newest and moving past them lost every older conversation after an outage (platform review P3-059).
+      // HighLevel lists activity after the cursor oldest first. Up to 100 are listed and the oldest 20 read, each in
+      // full from where the backlog began; when more are left, the cursor stops at the last one read, so the next sync
+      // lists the rest, and the floor keeps their earlier messages in reach. Reading the 20 newest and moving past
+      // them lost every older conversation after an outage (platform review P3-059).
       const listed = (await api.conversations(found.locationId, begun.since, LISTED)).sort((a, b) => (a.lastMessageAt ?? 0) - (b.lastMessageAt ?? 0));
-      const reading = listed.slice(0, READ_PER_SYNC);
-      for (const c of reading) {
-        const page = await api.messages(c.id);
-        const fresh = page.messages.filter((m) => m.occurredAt >= begun.since && m.kind !== "other");
-        for (const m of fresh) cursor = Math.max(cursor, m.occurredAt);
+      const budget = { pages: PAGES_PER_SYNC };
+      let read = 0;
+      let readThrough: number | null = null;
+      for (const c of listed.slice(0, READ_PER_SYNC)) {
+        const got = await messagesFrom(api, c.id, begun.messagesFrom, budget);
+        const fresh = got.messages.filter((m) => m.occurredAt >= begun.messagesFrom && m.kind !== "other");
         if (fresh.length) await ctx.runMutation(internal.qualityHighLevel.syncApply, { connectionId: args.connectionId, messages: fresh.map((m) => ({ ...m, conversationId: m.conversationId ?? c.id })), transcripts: [] });
+        if (!got.complete) break;
+        read += 1;
+        for (const m of fresh) cursor = Math.max(cursor, m.occurredAt);
+        readThrough = c.lastMessageAt ?? Math.max(readThrough ?? begun.since, ...fresh.map((m) => m.occurredAt));
       }
-      const lastRead = reading.at(-1)?.lastMessageAt;
-      const next = listed.length > reading.length ? Math.max(begun.since, lastRead ?? begun.since) : Math.max(begun.since, cursor - 10 * MINUTE);
+      const more = read < listed.length;
+      // One millisecond back, so a conversation sharing the last one's time is listed again (re-reading keeps nothing twice).
+      const through = readThrough ?? begun.since;
+      const next = more ? Math.max(begun.since, through - 1 > begun.since ? through - 1 : through) : Math.max(begun.since, cursor - 10 * MINUTE);
       const transcripts = [];
       for (const providerId of begun.recheck) transcripts.push({ providerId, sentences: await api.transcription(found.locationId, providerId) });
       if (transcripts.length) await ctx.runMutation(internal.qualityHighLevel.syncApply, { connectionId: args.connectionId, messages: [], transcripts });
-      await ctx.runMutation(internal.qualityHighLevel.syncFinish, { connectionId: args.connectionId, ok: true, cursor: next });
+      await ctx.runMutation(internal.qualityHighLevel.syncFinish, { connectionId: args.connectionId, ok: true, cursor: next, ...(more ? { floor: begun.messagesFrom } : {}) });
     } catch (error) {
       const problem = error instanceof HighLevelError ? error.message : "HighLevel could not be reached. Reading resumes on the next sync.";
       await ctx.runMutation(internal.qualityHighLevel.syncFinish, { connectionId: args.connectionId, ok: false, problem, expired: error instanceof HighLevelError && error.kind === "unauthorized" });

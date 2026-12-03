@@ -9,6 +9,9 @@
  *   Access tokens last about a day; refresh tokens rotate on every use and the old one stops working.
  * - GET /conversations/search?locationId=…, GET /conversations/{id}/messages (lastMessageId cursor),
  *   GET /conversations/locations/{locationId}/messages/{messageId}/transcription.
+ *   Search's `startAfterDate` "should contain the sort value of the last document": a cursor in the sort's
+ *   direction, not a lower bound (re-read December 3, 2026). `lastMessageDate` is given as milliseconds, in the
+ *   docs' example as a string. The order of a conversation's messages is not documented.
  * - Webhooks (one URL for the app): InboundMessage, OutboundMessage, INSTALL, UNINSTALL, signed with Ed25519
  *   in `X-GHL-Signature` over the raw body, with HighLevel's published public key.
  * - 100 requests per 10 seconds per location; a 429 has no Retry-After.
@@ -167,8 +170,16 @@ export function parseTranscription(raw: unknown): HighLevelSentence[] {
     .map((x) => ({ channel: typeof x.mediaChannel === "number" ? x.mediaChannel : null, start: Number(x.startTime ?? 0) / 1000, end: Number(x.endTime ?? 0) / 1000, text: String(x.transcript).slice(0, 2000) }));
 }
 
+/** HighLevel's `lastMessageDate`: milliseconds as a number or a string of digits, or a date written out. */
+export function highLevelTime(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  const at = /^\d+$/.test(value.trim()) ? Number(value.trim()) : Date.parse(value);
+  return Number.isFinite(at) ? at : undefined;
+}
+
 export interface HighLevelApi {
-  /** Conversations with activity since `since`, newest first, at most `limit`. */
+  /** Conversations with activity after `since`, oldest activity first, at most `limit`. */
   conversations(locationId: string, since: number, limit: number): Promise<{ id: string; contactId?: string; lastMessageAt?: number }[]>;
   /** One page of a conversation's messages; `next` continues it. */
   messages(conversationId: string, after?: string): Promise<{ messages: HighLevelMessage[]; next: string | null }>;
@@ -203,8 +214,18 @@ export function highLevelClient(accessToken: string, version: string, fetcher: F
   }
   return {
     async conversations(locationId, since, limit) {
-      const data = (await get(`/conversations/search?locationId=${encodeURIComponent(locationId)}&sort=desc&sortBy=last_message_date&limit=${Math.min(100, limit)}&startAfterDate=${since}`)) as { conversations?: Record<string, unknown>[] };
-      return (data.conversations ?? []).filter((c) => typeof c.id === "string").map((c) => ({ id: String(c.id), ...(typeof c.contactId === "string" ? { contactId: c.contactId } : {}), ...(typeof c.lastMessageDate === "number" ? { lastMessageAt: c.lastMessageDate } : {}) }));
+      // Oldest first from `since`. `startAfterDate` is the sort value of the last document read: newest first, it
+      // listed the conversations whose last message came BEFORE `since`, the very ones already read. Oldest first,
+      // a cursor and a lower bound list the same conversations (platform review P2-083).
+      const data = (await get(`/conversations/search?locationId=${encodeURIComponent(locationId)}&sort=asc&sortBy=last_message_date&limit=${Math.min(100, limit)}&startAfterDate=${Math.floor(since)}`)) as { conversations?: Record<string, unknown>[] };
+      return (data.conversations ?? [])
+        .filter((c) => typeof c.id === "string")
+        .map((c) => {
+          const at = highLevelTime(c.lastMessageDate);
+          return { id: String(c.id), ...(typeof c.contactId === "string" ? { contactId: c.contactId } : {}), ...(at !== undefined ? { lastMessageAt: at } : {}) };
+        })
+        .filter((c) => c.lastMessageAt === undefined || c.lastMessageAt >= since)
+        .sort((a, b) => (a.lastMessageAt ?? 0) - (b.lastMessageAt ?? 0));
     },
     async messages(conversationId, after) {
       const data = (await get(`/conversations/${encodeURIComponent(conversationId)}/messages?limit=50&type=TYPE_SMS,TYPE_CALL,TYPE_EMAIL${after ? `&lastMessageId=${encodeURIComponent(after)}` : ""}`)) as { messages?: { messages?: unknown[]; lastMessageId?: string; nextPage?: boolean } };
