@@ -42,6 +42,7 @@ import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
 import { assistantTables } from "./lib/support/assistantSchema";
 import { supportRequestTables } from "./lib/support/requestSchema";
+import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
@@ -1242,6 +1243,7 @@ export default defineSchema({
   ...supportTables,
   ...supportRequestTables,
   ...assistantTables,
+  ...fixTables,
 
   // ── Agent Controls: policy history and money allowances (convex/lib/controls/schema.ts) ─────────
   ...controlsTables,

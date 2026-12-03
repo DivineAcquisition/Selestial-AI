@@ -143,6 +143,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "supportAttachments", index: "by_company_at", omit: ["storageId"], why: "An internal file reference; open each file from Help & Support while it is kept." },
   { table: "supportDrafts", index: "by_company_member" },
   { table: "supportChecks", index: "by_company_key" },
+  { table: "supportFixes", index: "by_company_at", omit: ["clientKey"], why: "A one-time marker that stops a double press running a fix twice." },
   { table: "chatRuns", index: "by_company_started", omit: ["error"], why: "Run errors are words for the person who was chatting." },
   { table: "chatActionSteps", index: "by_company_key" },
   { table: "chatArtifacts", index: "by_company_creator_updated" },

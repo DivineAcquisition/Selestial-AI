@@ -180,6 +180,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   // The support assistant: conversations are supportRequests above; these are its runs and daily counts.
   del("supportAssistantRuns", "Each support assistant answer's run: its state, tokens and cost."),
   del("supportAssistantStats", "Daily counts of questions, answers and escalations to the support assistant."),
+  // Help & Support fixes: the company's own record of each fix. What staff changed stays in supportEvents above.
+  del("supportFixes", "Each fix confirmed from Help & Support: what it was, before and after, and who confirmed it."),
   keep("supportAudit", "Who at Selestial handled each support request and when: codes, ids and times only."),
 
   // ── The people: anonymized where money points at them, deleted otherwise ─────────────────────

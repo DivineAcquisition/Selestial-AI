@@ -155,7 +155,7 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
         refuseOutsidePlan(access.company, def.fullPlan);
         // Support works as a Manager, never as the Owner: owner-only changes stay closed unless opened by name.
         const result = await def.handler({ ...ctx, ...access, role: "manager", support }, rest as ObjectType<V>);
-        await recordSupportChange(ctx, support, def.support, Object.keys(rest));
+        await recordSupportChange(ctx, support, def.support, rest);
         return result;
       }
       const access = await requireMember(ctx, companyId);
