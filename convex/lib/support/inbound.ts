@@ -105,7 +105,9 @@ export async function receiveSupportEmail(ctx: MutationCtx, args: Inbound): Prom
     await changeState(ctx, request, "investigating", { kind: "system" }, now, { silent: true });
   }
   await ctx.db.insert("supportMessages", { requestId: request._id, companyId: request.companyId, author: "customer", memberId: member._id, body, via: "email", attachmentIds: [], providerId: args.providerId, at });
-  await ctx.db.patch(request._id, { lastCustomerAt: at, updatedAt: now, awaitingStaff: true });
+  // An email can arrive late: it takes its place in the conversation by when it was received, and never moves
+  // "last heard from the customer" back in time.
+  await ctx.db.patch(request._id, { lastCustomerAt: Math.max(request.lastCustomerAt ?? 0, at), updatedAt: now, awaitingStaff: true });
   await audit(ctx, request, { kind: "member", memberId: member._id }, "email_in");
   await queueAlert(ctx, { requestId: request._id, reason, urgent: request.priority === "urgent" });
   return { taken: true, why: reason === "reopened" ? "reopened" : "reply" };
