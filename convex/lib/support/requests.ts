@@ -196,15 +196,31 @@ export async function attachmentView(row: Doc<"supportAttachments">, now: number
   };
 }
 
+/** Who is reading a conversation: a member of the company, or Selestial's team at the support desk. */
+export type Audience = { kind: "member"; memberId: Id<"members"> } | { kind: "staff" };
+
+/**
+ * Whether the words exchanged with the support assistant before escalation are shown. They are the
+ * requester's own: other members never see them, and Selestial's team only when the person chose to share
+ * them when they sent it (decision 4 of Phase 3).
+ */
+export function showsAssistantPhase(request: Pick<Doc<"supportRequests">, "requesterId" | "escalation">, audience: Audience): boolean {
+  return audience.kind === "member" ? audience.memberId === request.requesterId : request.escalation?.shareConversation === true;
+}
+
 /**
  * The conversation as the company sees it: their words, Selestial's replies and automated updates, each with
  * who wrote it. Staff appear as "Selestial Support" and a first name. Notes are not messages and never appear.
+ * Messages from before an escalation (phase "assistant") follow `showsAssistantPhase`.
  */
-export async function conversation(ctx: Ctx, request: Doc<"supportRequests">, now: number) {
-  const messages = await ctx.db
-    .query("supportMessages")
-    .withIndex("by_request_at", (q) => q.eq("requestId", request._id))
-    .take(500);
+export async function conversation(ctx: Ctx, request: Doc<"supportRequests">, now: number, audience: Audience) {
+  const shown = showsAssistantPhase(request, audience);
+  const messages = (
+    await ctx.db
+      .query("supportMessages")
+      .withIndex("by_request_at", (q) => q.eq("requestId", request._id))
+      .take(500)
+  ).filter((message) => message.phase !== "assistant" || shown);
   const names = new Map<string, string>();
   const out = [];
   for (const message of messages) {
@@ -221,7 +237,20 @@ export async function conversation(ctx: Ctx, request: Doc<"supportRequests">, no
       const row = await ctx.db.get(id);
       if (row && row.requestId === request._id) attachments.push(await attachmentView(row, now));
     }
-    out.push({ id: message._id, author: message.author, name, body: message.body, via: message.via, asksForInfo: message.asksForInfo ?? false, at: message.at, attachments });
+    out.push({
+      id: message._id,
+      author: message.author,
+      name,
+      body: message.body,
+      via: message.via,
+      asksForInfo: message.asksForInfo ?? false,
+      at: message.at,
+      attachments,
+      /** "assistant": said to the support assistant before the request went to the team. */
+      phase: message.phase ?? null,
+      cards: message.cards ?? [],
+      notice: message.notice ?? null,
+    });
   }
   return out;
 }

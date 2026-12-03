@@ -345,6 +345,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   companyDeletions: "Selestial's record of a staff-run deletion of the company; it exists only once the company is being deleted.",
   supportNotes: "Selestial staff's internal notes on support requests. They are never shown to the company, in the app, an email or an export.",
   supportAudit: "Selestial's internal record of who handled each support request and when; the requests, messages and their status are exported.",
+  supportAssistantRuns: "Selestial's own cost and run records for the support assistant, which Selestial pays for; the questions and answers are exported as support requests and messages.",
+  supportAssistantStats: "Selestial's daily counts of how the support assistant was used; the questions and answers themselves are exported as support requests and messages.",
 };
 
 /** Fields of the company row itself that never leave. */

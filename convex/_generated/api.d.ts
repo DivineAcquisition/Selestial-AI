@@ -700,6 +700,7 @@ import type * as staffAlerts from "../staffAlerts.js";
 import type * as statement from "../statement.js";
 import type * as subcontractors from "../subcontractors.js";
 import type * as support from "../support.js";
+import type * as supportAssistant from "../supportAssistant.js";
 import type * as supportDesk from "../supportDesk.js";
 import type * as supportHealth from "../supportHealth.js";
 import type * as supportMail from "../supportMail.js";
@@ -1431,6 +1432,7 @@ declare const fullApi: ApiFromModules<{
   statement: typeof statement;
   subcontractors: typeof subcontractors;
   support: typeof support;
+  supportAssistant: typeof supportAssistant;
   supportDesk: typeof supportDesk;
   supportHealth: typeof supportHealth;
   supportMail: typeof supportMail;

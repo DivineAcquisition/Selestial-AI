@@ -244,7 +244,7 @@ export const request = staffQuery({
     for (const row of sessions) sessionRows.push({ id: row._id, staffName: await staffName(row.staffId), mode: row.mode, startedAt: row.startedAt, endedAt: row.endedAt ?? null });
     const desk = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && capabilitiesOf(row).has("support.requests")).map((row) => ({ id: row._id, name: row.name }));
     const plan = company ? verifiedPlan(company) : null;
-    const messages = await conversation(ctx, request, now);
+    const messages = await conversation(ctx, request, now, { kind: "staff" });
     const stored = await ctx.db
       .query("supportMessages")
       .withIndex("by_request_at", (q) => q.eq("requestId", request._id))
@@ -286,6 +286,13 @@ export const request = staffQuery({
         awaitingStaff: request.awaitingStaff,
         lockedWhenSent: request.lockedWhenSent ?? false,
       },
+      /**
+       * Set when the request came from the support assistant: the summary the person reviewed and sent, and
+       * whether they shared the conversation. Unshared, the conversation is not in `messages` and isn't read here.
+       */
+      escalation: request.escalation
+        ? { at: request.escalation.at, issue: request.escalation.issue, checked: request.escalation.checked, unknown: request.escalation.unknown, impact: request.escalation.impact, nextStep: request.escalation.nextStep, sharedConversation: request.escalation.shareConversation, sharedStatus: request.escalation.shareStatus }
+        : null,
       company: company
         ? {
             id: company._id,

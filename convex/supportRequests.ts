@@ -169,7 +169,7 @@ export const get = companyQuery({
     const request = await visibleRequest(ctx, viewer, args.requestId);
     if (!request) notFound();
     const now = Date.now();
-    return { request: await customerView(ctx, request, viewer, now), messages: await conversation(ctx, request, now) };
+    return { request: await customerView(ctx, request, viewer, now), messages: await conversation(ctx, request, now, { kind: "member", memberId: ctx.member._id }) };
   },
 });
 

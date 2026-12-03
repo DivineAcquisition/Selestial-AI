@@ -177,6 +177,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("supportAttachments", "Screenshots and files on support requests, with the files themselves."),
   del("supportDrafts", "Unsent support requests."),
   del("supportChecks", "When someone last asked Selestial to check a part of the account again."),
+  // The support assistant: conversations are supportRequests above; these are its runs and daily counts.
+  del("supportAssistantRuns", "Each support assistant answer's run: its state, tokens and cost."),
+  del("supportAssistantStats", "Daily counts of questions, answers and escalations to the support assistant."),
   keep("supportAudit", "Who at Selestial handled each support request and when: codes, ids and times only."),
 
   // ── The people: anonymized where money points at them, deleted otherwise ─────────────────────

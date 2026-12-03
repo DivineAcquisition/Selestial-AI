@@ -3,7 +3,7 @@
  * staff-only notes never reach a company, that email replies are matched by address and sender (never by
  * subject), and that the same email or notice twice is one.
  */
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -52,6 +52,7 @@ describe("Help & Support requests", () => {
     mockNotices.length = 0;
   });
   afterEach(() => {
+    vi.useRealTimers();
     delete process.env.EMAIL_PROVIDER;
     delete process.env.SUPPORT_EMAILS;
     delete process.env.SUPPORT_REPLY_DOMAIN;
@@ -130,6 +131,12 @@ describe("Help & Support requests", () => {
   });
 
   test("staff work it from the desk; notes stay with staff; status moves only as people act", async () => {
+    // Midday on the company's clock: member emails wait out the night (lib/notify/route.ts), so a test run in the
+    // early morning would otherwise see only the first one. Only Date is faked; scheduled work still runs.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let clock = Date.parse("2026-12-03T18:00:00Z");
+    const later = () => vi.setSystemTime((clock += 60_000));
+    vi.setSystemTime(clock);
     const t = start();
     process.env.SUPPORT_EMAILS = "on";
     process.env.SUPPORT_REPLY_DOMAIN = DOMAIN;
@@ -141,6 +148,7 @@ describe("Help & Support requests", () => {
     const queue = await agent.query(api.supportDesk.queue, { view: "unassigned" });
     expect(queue.map((row) => row.id)).toEqual([requestId]);
 
+    later();
     await agent.mutation(api.supportDesk.note, { requestId, body: "INTERNAL: their CSV has a BOM, suspect parser bug" });
     await agent.mutation(api.supportDesk.reply, { requestId, body: "Could you send the file you imported?", asksForInfo: true });
     let view = await as.query(api.supportRequests.get, { companyId, requestId });
@@ -152,12 +160,14 @@ describe("Help & Support requests", () => {
     expect(JSON.stringify(listed)).not.toContain("INTERNAL");
 
     // The customer answering moves it back to Selestial.
+    later();
     await as.mutation(api.supportRequests.reply, { companyId, requestId, body: "Here it is.", attachmentIds: [] });
     view = await as.query(api.supportRequests.get, { companyId, requestId });
     expect(view.request.status).toBe("investigating");
 
     // A reply going out never resolves it; a person does, with what fixed it.
     expect(await refusal(agent.mutation(api.supportDesk.resolve, { requestId, summary: "ok" }))).toContain("Say what fixed it");
+    later();
     await agent.mutation(api.supportDesk.resolve, { requestId, summary: "We fixed how imports read files saved from Excel. Your import finished." });
     view = await as.query(api.supportRequests.get, { companyId, requestId });
     expect(view.request).toMatchObject({ status: "resolved", canReopen: true, resolution: { by: "staff" } });

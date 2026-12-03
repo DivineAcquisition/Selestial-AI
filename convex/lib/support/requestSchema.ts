@@ -18,6 +18,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { cardValidator, escalationDraftValidator, escalationValidator } from "./assistantSchema";
 import { areaValidator, authorValidator, categoryValidator, priorityValidator, requestStateValidator, stageValidator } from "./requestCatalog";
 
 /** A record the request is about, named by the person or the page it came from. Shown back as its label only. */
@@ -110,6 +111,10 @@ export const supportRequestTables = {
     awaitingStaff: v.boolean(),
     /** When the requester last opened it, so a Selestial reply since then shows as new. */
     customerSeenAt: v.optional(v.number()),
+    /** Stage "assistant": the summary being prepared for "Talk to our team", before the person sends it. */
+    escalationDraft: v.optional(escalationDraftValidator),
+    /** Set once, when an assistant conversation went to the team: the summary as sent and what was shared. */
+    escalation: v.optional(escalationValidator),
   })
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_requester", ["companyId", "requesterId", "createdAt"])
@@ -138,6 +143,19 @@ export const supportRequestTables = {
     attachmentIds: v.array(v.id("supportAttachments")),
     /** The provider's id for a message that came by email, so the same email twice is one message. */
     providerId: v.optional(v.string()),
+    /**
+     * Written while the request was with the assistant (stage "assistant"). After escalation the team reads these
+     * only if the person chose to share the conversation (`escalation.shareConversation`).
+     */
+    phase: v.optional(v.literal("assistant")),
+    /** An assistant answer: still being written, finished, stopped or failed. */
+    state: v.optional(v.union(v.literal("writing"), v.literal("done"), v.literal("stopped"), v.literal("failed"))),
+    /** An assistant answer: cards built by code from what its tools read (lib/support/assistantSchema.ts). */
+    cards: v.optional(v.array(cardValidator)),
+    /** An assistant answer: a plain-words note shown under it (a backup model continued, it was cut short). */
+    notice: v.optional(v.string()),
+    /** An assistant answer: whether the person said it helped. An answer is never a resolution. */
+    feedback: v.optional(v.object({ helpful: v.boolean(), at: v.number() })),
     at: v.number(),
   })
     .index("by_request_at", ["requestId", "at"])
