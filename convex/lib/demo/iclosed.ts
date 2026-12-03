@@ -19,7 +19,8 @@ import { locationWords } from "./booking";
 
 /** The prefix of a booking id made from an iClosed call id, so it never collides with Cal.com or GHL ids. */
 export const ICLOSED_PREFIX = "icl_";
-const CALL_ID = /^[A-Za-z0-9-]{6,80}$/;
+/** iClosed call ids look like `call_v27ljxxai1fG` (letters, digits, `_` and `-`). */
+const CALL_ID = /^[A-Za-z0-9_-]{6,80}$/;
 
 /** An iClosed call id as a booking id, or null when it isn't one. */
 export function iclosedUid(callId: string | null | undefined): string | null {

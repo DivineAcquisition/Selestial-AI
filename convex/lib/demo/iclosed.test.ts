@@ -58,6 +58,20 @@ describe("the pre-call page's iClosed context", () => {
     expect(Object.fromEntries(kept)).toEqual({ previewId: "c4f1a2b3", invitee_uuid: "u-1", event_start_time: "2026-12-10T15:00:00Z" });
   });
 
+  it("reads a real iClosed redirect (call_… ids with underscores) and drops the invitee's details", () => {
+    const real = Object.fromEntries(
+      new URLSearchParams(
+        "test-pixel=true&assigned_to=Malik++Sannie&event_type_uuid=56053&closer_id=17802&link_prefix=divineacquisitionn%2Fselestial-built-around-your-cleaning-busine&timeZone=America%2FNew_York&language=ENGLISH&event_type_name=Selestial+Early+Access&event_start_time=2026-12-03T19%3A45%3A00.000Z&event_end_time=2026-12-03T20%3A15%3A00.000Z&invitee_uuid=5711294&invitee_full_name=Pat+Owner+&invitee_email=pat%40example.com&text_reminder_number=%2B15551234567&answer_1=%2B15551234567&hyros=enabled&previewId=call_v27ljxxai1fG&externalCallId=call_v27ljxxai1fG",
+      ),
+    );
+    expect(iclosedUid("call_v27ljxxai1fG")).toBe("icl_call_v27ljxxai1fG");
+    const kept = Object.fromEntries(iclosedContext(real)!);
+    expect(kept.previewId).toBe("call_v27ljxxai1fG");
+    expect(kept.event_start_time).toBe("2026-12-03T19:45:00.000Z");
+    for (const personal of ["invitee_full_name", "invitee_email", "text_reminder_number", "answer_1"]) expect(kept[personal]).toBeUndefined();
+    expect(JSON.stringify(kept)).not.toMatch(/@|\+1555/);
+  });
+
   it("is null without a usable call id", () => {
     expect(iclosedContext({ invitee_uuid: "u-1" })).toBeNull();
     expect(iclosedContext({ previewId: "x" })).toBeNull();
