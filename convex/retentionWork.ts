@@ -149,37 +149,70 @@ export const sweep = internalMutation({
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.retentionWork.sweep, { cursor: page.continueCursor, window });
     // Stuck work is retried once per sweep, on its first page.
     if (args.cursor) return { queued, retried: 0 };
-    let retried = 0;
-    const stuck = await ctx.db
-      .query("retentionRuns")
-      .withIndex("by_status_queued", (q) => q.eq("status", "queued").lt("queuedAt", now - 2 * MINUTE))
-      .take(100);
-    for (const row of stuck) {
-      const company = await ctx.db.get(row.companyId);
-      if (!company || company.suspendedAt || company.pausedAgents.includes("retention")) continue;
-      // A reconciliation for an old window is superseded by the current one.
-      if (row.kind === "reconcile" && row.key !== `reconcile:${window}`) {
-        await finish(ctx, row, "skipped", "Superseded by a later reconciliation.");
-        continue;
-      }
-      if (row.attempts >= MAX_ATTEMPTS) {
-        await finish(ctx, row, "failed", "It could not be finished after three tries.");
-        const key = `retention.run_failed:${row._id}`;
-        if (!(await liveTaskByKey(ctx, row.companyId, key))) {
-          const taskId = await openTask(ctx, { companyId: row.companyId, agent: "retention", title: "Retention could not finish some follow-up work", nextAction: "Open Retention and check the customer or visit this was about.", dueAt: now + DAY, completionCondition: "A person checked what the work was about and followed it up.", key, about: row.customerId ? { table: "customers", id: row.customerId } : row.jobId ? { table: "jobs", id: row.jobId } : undefined, actor: SYSTEM });
-          await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: `Retention tried three times to ${row.kind === "service_completed" ? "follow up a completed visit" : row.kind === "customer_text" ? "read a customer's text" : "reconcile its records"} and could not. Check it by hand.`, dueAt: now + DAY, withPersonSince: now }, SYSTEM);
-        }
-        continue;
-      }
-      // Counted here, outside the run's own transaction, so a run that keeps throwing still reaches its limit.
-      await ctx.db.patch(row._id, { attempts: row.attempts + 1 });
-      if (row.kind === "diagnose") await ctx.scheduler.runAfter(0, internal.retentionWork.diagnose, { runId: row._id });
-      else await ctx.scheduler.runAfter(0, internal.retentionWork.run, { runId: row._id });
-      retried += 1;
-    }
-    return { queued, retried };
+    return { queued, retried: await retryStuck(ctx, now, window, null) };
   },
 });
+
+/** The rest of the stuck work, from the row that was next when the last step stopped (queued at `after`, made at `afterCreation`). */
+export const retryFrom = internalMutation({
+  args: { after: v.number(), afterCreation: v.number(), now: v.number(), window: v.number() },
+  handler: async (ctx, args) => ({ retried: await retryStuck(ctx, args.now, args.window, { queuedAt: args.after, creation: args.afterCreation }) }),
+});
+
+const READ_CAP = 1000;
+const RETRY_BUDGET = 100;
+
+/**
+ * Queued work that never finished is tried again. A paused or suspended company's runs wait, queued, so the list is
+ * read past them rather than stopping at the first 100 (platform review P2-077: one paused company with 100 runs
+ * waiting stopped every other company's retries). Past READ_CAP rows the rest carries on in a step of its own.
+ */
+async function retryStuck(ctx: MutationCtx, now: number, window: number, from: { queuedAt: number; creation: number } | null): Promise<number> {
+  const companies = new Map<string, Doc<"companies"> | null>();
+  const companyOf = async (row: Doc<"retentionRuns">) => {
+    if (!companies.has(row.companyId)) companies.set(row.companyId, await ctx.db.get(row.companyId));
+    return companies.get(row.companyId)!;
+  };
+  let read = 0;
+  let acted = 0;
+  let retried = 0;
+  // A step that stops carries on from the row it did not reach, that row included: starting after its time skipped it,
+  // and with the same rows ahead of it every sweep it was never retried.
+  const rows = ctx.db.query("retentionRuns").withIndex("by_status_queued", (q) => {
+    const queued = q.eq("status", "queued");
+    return (from === null ? queued : queued.gte("queuedAt", from.queuedAt)).lt("queuedAt", now - 2 * MINUTE);
+  });
+  for await (const row of rows) {
+    if (from && row.queuedAt === from.queuedAt && row._creationTime < from.creation) continue;
+    if (++read > READ_CAP) {
+      await ctx.scheduler.runAfter(0, internal.retentionWork.retryFrom, { after: row.queuedAt, afterCreation: row._creationTime, now, window });
+      break;
+    }
+    const company = await companyOf(row);
+    if (!company || company.suspendedAt || company.pausedAgents.includes("retention")) continue;
+    if (++acted > RETRY_BUDGET) break;
+    // A reconciliation for an old window is superseded by the current one.
+    if (row.kind === "reconcile" && row.key !== `reconcile:${window}`) {
+      await finish(ctx, row, "skipped", "Superseded by a later reconciliation.");
+      continue;
+    }
+    if (row.attempts >= MAX_ATTEMPTS) {
+      await finish(ctx, row, "failed", "It could not be finished after three tries.");
+      const key = `retention.run_failed:${row._id}`;
+      if (!(await liveTaskByKey(ctx, row.companyId, key))) {
+        const taskId = await openTask(ctx, { companyId: row.companyId, agent: "retention", title: "Retention could not finish some follow-up work", nextAction: "Open Retention and check the customer or visit this was about.", dueAt: now + DAY, completionCondition: "A person checked what the work was about and followed it up.", key, about: row.customerId ? { table: "customers", id: row.customerId } : row.jobId ? { table: "jobs", id: row.jobId } : undefined, actor: SYSTEM });
+        await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: `Retention tried three times to ${row.kind === "service_completed" ? "follow up a completed visit" : row.kind === "customer_text" ? "read a customer's text" : "reconcile its records"} and could not. Check it by hand.`, dueAt: now + DAY, withPersonSince: now }, SYSTEM);
+      }
+      continue;
+    }
+    // Counted here, outside the run's own transaction, so a run that keeps throwing still reaches its limit.
+    await ctx.db.patch(row._id, { attempts: row.attempts + 1 });
+    if (row.kind === "diagnose") await ctx.scheduler.runAfter(0, internal.retentionWork.diagnose, { runId: row._id });
+    else await ctx.scheduler.runAfter(0, internal.retentionWork.run, { runId: row._id });
+    retried += 1;
+  }
+  return retried;
+}
 
 // ── The optional AI reading of a customer's words ────────────────────────────────────────────────
 

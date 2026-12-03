@@ -240,8 +240,10 @@ export const syncBegin = internalMutation({
     const now = Date.now();
     if (connection.leaseUntil !== undefined && connection.leaseUntil > now) return null;
     await ctx.db.patch(connection._id, { leaseUntil: now + 5 * MINUTE, lastSyncAt: now });
-    const due = await ctx.db.query("qualityComms").withIndex("by_recheck", (q) => q.gt("recheckAt", 0).lte("recheckAt", now)).take(40);
-    return { since: Math.max(connection.readFrom, connection.syncCursor ?? connection.readFrom), recheck: due.filter((c) => c.connectionId === connection._id).slice(0, 15).map((c) => c.providerId) };
+    // This connection's own due calls only: reading every connection's oldest 40 let a stopped connection's
+    // calls, which are never re-checked, crowd out every other company's (platform review P2-074).
+    const due = await ctx.db.query("qualityComms").withIndex("by_connection_recheck", (q) => q.eq("connectionId", connection._id).gt("recheckAt", 0).lte("recheckAt", now)).take(15);
+    return { since: Math.max(connection.readFrom, connection.syncCursor ?? connection.readFrom), recheck: due.map((c) => c.providerId) };
   },
 });
 
@@ -277,6 +279,10 @@ export const syncFinish = internalMutation({
   },
 });
 
+/** Conversations listed a sync (HighLevel's most a search returns), and how many of them are read. */
+const LISTED = 100;
+const READ_PER_SYNC = 20;
+
 export const sync = internalAction({
   args: { connectionId: v.id("qualityConnections") },
   handler: async (ctx, args): Promise<null> => {
@@ -288,17 +294,23 @@ export const sync = internalAction({
       if (!found || !app) throw new HighLevelError("unauthorized", "HighLevel isn't available on this deployment.");
       const api = highLevelClient(found.token, app.version);
       let cursor = begun.since;
-      // At most 20 conversations and their newest page a sync; the cursor only moves forward.
-      for (const c of await api.conversations(found.locationId, begun.since, 20)) {
+      // HighLevel lists activity since the cursor newest first. Up to 100 are listed and the oldest 20 read, each with
+      // its newest page; when more are left, the cursor stops at the last one read, so the next sync lists the rest.
+      // Reading the 20 newest and moving past them lost every older conversation after an outage (platform review P3-059).
+      const listed = (await api.conversations(found.locationId, begun.since, LISTED)).sort((a, b) => (a.lastMessageAt ?? 0) - (b.lastMessageAt ?? 0));
+      const reading = listed.slice(0, READ_PER_SYNC);
+      for (const c of reading) {
         const page = await api.messages(c.id);
         const fresh = page.messages.filter((m) => m.occurredAt >= begun.since && m.kind !== "other");
         for (const m of fresh) cursor = Math.max(cursor, m.occurredAt);
         if (fresh.length) await ctx.runMutation(internal.qualityHighLevel.syncApply, { connectionId: args.connectionId, messages: fresh.map((m) => ({ ...m, conversationId: m.conversationId ?? c.id })), transcripts: [] });
       }
+      const lastRead = reading.at(-1)?.lastMessageAt;
+      const next = listed.length > reading.length ? Math.max(begun.since, lastRead ?? begun.since) : Math.max(begun.since, cursor - 10 * MINUTE);
       const transcripts = [];
       for (const providerId of begun.recheck) transcripts.push({ providerId, sentences: await api.transcription(found.locationId, providerId) });
       if (transcripts.length) await ctx.runMutation(internal.qualityHighLevel.syncApply, { connectionId: args.connectionId, messages: [], transcripts });
-      await ctx.runMutation(internal.qualityHighLevel.syncFinish, { connectionId: args.connectionId, ok: true, cursor: Math.max(begun.since, cursor - 10 * MINUTE) });
+      await ctx.runMutation(internal.qualityHighLevel.syncFinish, { connectionId: args.connectionId, ok: true, cursor: next });
     } catch (error) {
       const problem = error instanceof HighLevelError ? error.message : "HighLevel could not be reached. Reading resumes on the next sync.";
       await ctx.runMutation(internal.qualityHighLevel.syncFinish, { connectionId: args.connectionId, ok: false, problem, expired: error instanceof HighLevelError && error.kind === "unauthorized" });

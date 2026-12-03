@@ -127,11 +127,23 @@ export function requestReason(session: Doc<"bookingSessions">, L: Loaded, quote:
   return null;
 }
 
+/**
+ * Why finishing this session sends a request instead of making a visit, or null: a request reason, or a time chosen
+ * only as a preference ("request a time" rules, or no cleaner has said when they work). Nothing is reserved for a
+ * preferred time, so the team confirms it with the customer; it was never confirmable and could not be sent
+ * (platform review P2-078). The capacity reads keep using requestReason, so a preference already chosen does not
+ * stop live times being offered again.
+ */
+export function finishReason(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): string | null {
+  return requestReason(session, L, quote) ?? (session.schedule?.preferredOnly ? "preferred_time" : null);
+}
+
 export const REQUEST_WORDS: Record<string, string> = {
   estimate: "This page sends a request. The team replies with a price.",
   walkthrough: "This page asks for a walkthrough. The team will arrange a time to see the property.",
   size: "This property is larger than we price online, so we'll prepare a custom quote.",
   service: "This choice is set up by the team, so it's sent as a request.",
+  preferred_time: "You chose a preferred time. The team confirms it with you.",
 };
 
 /** The quote for the selected service, from the one engine, with tax and the payment split. */
@@ -237,7 +249,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
   if (session.status !== "active") return session;
   const L = await load(ctx, session, company);
   const quote = await quoteFor(ctx, session, L);
-  const reason = requestReason(session, L, quote);
+  const reason = finishReason(session, L, quote);
   const request = reason !== null;
   const hold = session.schedule?.holdId ? await ctx.db.get(session.schedule.holdId) : null;
   const capacityState: Doc<"bookingSessions">["capacityState"] = !session.schedule ? "none" : session.schedule.preferredOnly ? "requested" : hold?.status === "committed" ? "committed" : holdLive(hold) ? "held" : "expired";
@@ -373,7 +385,7 @@ export type SessionView = Awaited<ReturnType<typeof view>>;
 export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: Doc<"companies">) {
   const L = await load(ctx, session, company);
   const quote = session.quote ?? null;
-  const reason = requestReason(session, L, quote);
+  const reason = finishReason(session, L, quote);
   const request = reason !== null;
   const outOfArea = session.inArea === false;
   const pays = !request && Boolean(quote && quote.dueNowCents > 0);
