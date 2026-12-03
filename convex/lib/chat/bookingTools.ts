@@ -2,7 +2,7 @@
  * Company Chat over Booking Experiences (docs/booking/00-architecture.md). Chat reads experiences and
  * edits drafts through the same checked save the builder uses, as the member chatting, attributed
  * "Selestial, asked by <name> in Chat". It never publishes, never changes a price, a deposit or an
- * agreement (those live in Services & Pricing and the booking rules), and every edit answers with what
+ * agreement (those live in Services and the booking rules), and every edit answers with what
  * changed, which existing settings it uses, what is missing, and whether the page could be published.
  *
  * These are workspace tools, not the Sales agent's: Sales is not released, so nothing here acts on its own.
@@ -49,7 +49,7 @@ async function quoteBlockers(ctx: ToolCtx, def: Definition) {
   for (const offered of def.services.offered) {
     const found = catalog.get(offered.serviceKey);
     if (!found) {
-      out.push({ service: offered.displayName || offered.serviceKey, why: ["It has no published version in Services & Pricing."] });
+      out.push({ service: offered.displayName || offered.serviceKey, why: ["It has no published version in Services."] });
       continue;
     }
     const spec = found.spec;
@@ -146,8 +146,8 @@ export const BOOKING_TOOLS: ChatTool[] = [
         status: "done",
         summary: `Created the draft "${experience.name}" with ${offered} published service${offered === 1 ? "" : "s"}. It isn't published.`,
         data: {
-          uses: ["Published services from Services & Pricing", "The company's public profile and colors from the booking rules", "Booking hours and ZIP codes from Business details"],
-          missing: offered ? [] : [`No published ${KIND_LABELS[kind].label.toLowerCase()} services yet: publish one in Services & Pricing.`],
+          uses: ["Published services from Services", "The company's public profile and colors from the booking rules", "Booking hours and ZIP codes from Business details"],
+          missing: offered ? [] : [`No published ${KIND_LABELS[kind].label.toLowerCase()} services yet: publish one in Services.`],
           ...words(items),
         },
         link: link(id, experience.name),
@@ -277,7 +277,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
         summary: changed.join(" "),
         data: {
           changed,
-          uses: ["Prices, scope and questions from Services & Pricing (unchanged)", "Payment and agreement rules from the booking rules (unchanged)"],
+          uses: ["Prices, scope and questions from Services (unchanged)", "Payment and agreement rules from the booking rules (unchanged)"],
           effects: {
             price: "None: display words never change a price.",
             payment: fresh.draft.behavior.mode === "instant" ? (settings.paymentPolicies.find((p) => p.id === fresh.draft.behavior.paymentPolicyId)?.label ?? "No payment online") : "No payment: requests never charge.",

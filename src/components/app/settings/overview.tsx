@@ -18,8 +18,8 @@ import { api } from "../../../../convex/_generated/api";
 /** The jobs owners come to Settings for most, in their words, each pointing at the page that does it. */
 const COMMON_TASKS: readonly { section: string; task: string; detail: string; ownerOnly?: boolean; href?: string }[] = [
   { section: "business", task: "Change your booking hours", detail: "Set the days and times customers can book.", ownerOnly: true },
-  // Services live in Company → Services & Pricing; the task still starts here.
-  { section: "services", href: "/app/services", task: "Update services and prices", detail: "Under Company → Services & Pricing.", ownerOnly: true },
+  // Services live in Company → Services; the task still starts here.
+  { section: "services", href: "/app/services", task: "Update services and prices", detail: "Under Company → Services.", ownerOnly: true },
   { section: "people", task: "Invite a team member", detail: "Give someone in your office access.", ownerOnly: true },
   { section: "agents", task: "Decide what your agents may do", detail: "Choose what needs your approval first.", ownerOnly: true },
   { section: "messaging", task: "Set up email and texting", detail: "Sender, registration, quiet hours and consent.", ownerOnly: true },

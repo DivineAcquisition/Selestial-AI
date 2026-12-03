@@ -4,7 +4,7 @@
  * Three things are kept apart on purpose:
  *  1. Presentation: theme, copy, imagery, sections, order and visibility. That is this file.
  *  2. Business rules: services, prices, eligibility, scheduling, payment requirements and agreements.
- *     They live where they already live (Services & Pricing, Business settings, Finance, Agreements) and
+ *     They live where they already live (Services, Business settings, Finance, Agreements) and
  *     in the shared booking rules (`bookingSettings`). An experience only *chooses* among them, by id.
  *  3. Booking state: a customer's answers, quote, reservation, payment, signature and completion. That is
  *     `bookingSessions`, never stored here.
@@ -164,7 +164,7 @@ export const customQuestionValidator = v.object({
 export type CustomQuestion = typeof customQuestionValidator.type;
 
 export const offeredServiceValidator = v.object({
-  /** The service's key in Services & Pricing. Its price, scope and questions always come from there. */
+  /** The service's key in Services. Its price, scope and questions always come from there. */
   serviceKey: v.string(),
   /** Display name. Empty: the service's own name. Never changes what is sold. */
   displayName: v.string(),

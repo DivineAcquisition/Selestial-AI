@@ -343,7 +343,7 @@ export default defineSchema({
     /** Counts saves of the business settings, so a stale browser tab cannot overwrite a newer save. Absent means zero. */
     settingsRevision: v.optional(v.number()),
     /**
-     * When the services listed under businessSettings were copied into Services & Pricing (the one catalog
+     * When the services listed under businessSettings were copied into Services (the one catalog
      * since November 16, 2026). After it, businessSettings.services is a record of what was there, not read.
      */
     servicesMigratedAt: v.optional(v.number()),
@@ -458,7 +458,7 @@ export default defineSchema({
     preferences: v.optional(v.string()),
     status: recordStatusValidator,
     createdAt: v.number(),
-    // ── Clients & Properties (convex/lib/clients). Absent on clients made before it: read with clientFields(). ──
+    // ── Clients (convex/lib/clients). Absent on clients made before it: read with clientFields(). ──
     /** A person or a business. A business's contacts are its people. */
     type: v.optional(v.union(v.literal("person"), v.literal("business"))),
     /** Absent: "active" for an active record, "former" for an archived one. */
@@ -500,7 +500,7 @@ export default defineSchema({
     accessInstructions: v.optional(v.string()),
     status: recordStatusValidator,
     createdAt: v.number(),
-    // ── Clients & Properties (convex/lib/clients). ──
+    // ── Clients (convex/lib/clients). ──
     timezone: v.optional(v.string()),
     details: v.optional(propertyDetailsValidator),
     /** For the crew: parking and where to go. Not sensitive. */
@@ -860,7 +860,7 @@ export default defineSchema({
       v.literal("texting_test"),
       /** A person on the team writing in a conversation from the Inbox (convex/smsConversations.ts reply). */
       v.literal("conversation_reply"),
-      // Clients & Properties, to a client: a message a person wrote, now or scheduled (convex/clientConversations.ts).
+      // Clients, to a client: a message a person wrote, now or scheduled (convex/clientConversations.ts).
       v.literal("customer_message"),
       // Booking Experiences, to customers (convex/lib/booking/messages.ts).
       v.literal("booking_confirmation"),
@@ -1223,7 +1223,7 @@ export default defineSchema({
   ...cancellationTables,
   ...demoTables,
   ...messagingTables,
-  // Services & Pricing (convex/lib/services/schema.ts).
+  // Services (convex/lib/services/schema.ts).
   ...servicesTables,
 
   // ── Finance: the cleaning company's own money, never Selestial's subscription (convex/lib/finance) ─

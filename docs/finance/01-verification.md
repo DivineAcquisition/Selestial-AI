@@ -189,9 +189,9 @@ earnings statement. Workers supplied by a subcontractor company are explained ra
 pay. Loading both Finance's and Cleaners' Chat tools exposed an import cycle (a tool set importing a value back
 from the tool registry); the shared date helper moved to `convex/lib/chat/localDay.ts`.
 
-### Fitting with Services & Pricing
+### Fitting with Services
 
-Main's Services & Pricing (#93) moves services from Settings into a catalog and stops reading Settings' list
+Main's Services (#93) moves services from Settings into a catalog and stops reading Settings' list
 once a company has moved. Finance's taxed services (Payments setup) and the tax on a visit's invoice line
 now read the catalog's published, active services by their key, which is the id visits carry (a moved
 service keeps its Settings id). Tested in `finance.test.ts`: only published, active catalog services are

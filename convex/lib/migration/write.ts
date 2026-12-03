@@ -415,7 +415,7 @@ async function writePlan(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"
     }
   }
   await refreshClient(ctx, customer._id);
-  return { outcome: "created", table: "servicePlans", id: planId, reason: [`Set up, waiting for release${minutes === null ? ". Length set to 2 hours: change it on the plan" : ""}.`, proposal ? "Its price is waiting for your approval in Services & Pricing." : typeof p.cents === "number" ? "Its price couldn't be proposed; set it in Services & Pricing." : ""].filter(Boolean).join(" "), proposal };
+  return { outcome: "created", table: "servicePlans", id: planId, reason: [`Set up, waiting for release${minutes === null ? ". Length set to 2 hours: change it on the plan" : ""}.`, proposal ? "Its price is waiting for your approval in Services." : typeof p.cents === "number" ? "Its price couldn't be proposed; set it in Services." : ""].filter(Boolean).join(" "), proposal };
 }
 
 /** The preferred cleaner the check matched: someone already on the team, or a team row this import created. */

@@ -317,7 +317,7 @@ function sessionRow(conversation: Doc<"conversations">) {
 
 const RESEARCH_SCAN = 2000;
 
-/** The member's own conversations that started in Services & Pricing › Research & Insights, newest first. */
+/** The member's own conversations that started in Services › Research & Insights, newest first. */
 export const researchChats = companyQuery({
   args: {},
   handler: async (ctx) => {

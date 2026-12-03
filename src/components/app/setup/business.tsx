@@ -38,7 +38,7 @@ type Card = View["cards"][number];
 type Kind = Card["kind"];
 
 const KIND: Record<Kind, { title: string; lead: string; empty: string; open: { label: string; href: string } }> = {
-  services: { title: "Services & prices", lead: "A draft for each service you offer, with prices worked out from your costs when you gave them.", empty: "No services were prepared.", open: { label: "Open Services & Pricing", href: "/app/services" } },
+  services: { title: "Services & prices", lead: "A draft for each service you offer, with prices worked out from your costs when you gave them.", empty: "No services were prepared.", open: { label: "Open Services", href: "/app/services" } },
   booking: { title: "Booking form", lead: "A draft booking form for each kind of customer, offering those services, with desktop and mobile previews.", empty: "No booking form was prepared.", open: { label: "Open Booking forms", href: "/app/agents/sales/booking-forms" } },
   agreements: { title: "Agreements", lead: "Starting agreements that fit your services. Decisions only you can make are marked to confirm.", empty: "No agreement was prepared.", open: { label: "Open Agreements", href: "/app/agreements" } },
   standards: { title: "Job standards", lead: "What a finished visit must show, for each kind of cleaning, so reviews check the same things.", empty: "No standard was prepared.", open: { label: "Open Quality", href: "/app/agents/quality/standards" } },

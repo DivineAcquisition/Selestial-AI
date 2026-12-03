@@ -307,7 +307,7 @@ const TOOLS: ChatTool[] = [
           readyCleaners: cleaners.length,
           openHiringNeeds: needs.map((row) => ({ needId: row._id, title: row.title, openings: row.openings, payApproved: Boolean(row.compensation) })),
           services: (await publishedCatalog(ctx, ctx.company._id)).map(({ service, version }) => ({ id: service._id, name: service.name, price: priceSummary(version.spec), version: version.version, crew: version.spec.team.crewSize })),
-          priceNote: "Live services are in Services & Pricing. Use quote_service for a price and read_service for scope; only the Owner publishes a change.",
+          priceNote: "Live services are in Services. Use quote_service for a price and read_service for scope; only the Owner publishes a change.",
         },
       };
     },
@@ -921,7 +921,7 @@ const TOOLS: ChatTool[] = [
     minimumRole: "owner",
     specialist: "sales",
     input: { type: "object", properties: { service: { type: "string", optional: true, max: 200 }, priceCents: { type: "number", optional: true, integer: true, min: 0 } } },
-    run: async () => unavailable("Chat does not publish prices: changing a live price is always the Owner's decision, in Services & Pricing › Changes. Chat can draft the change (edit_service_draft) and submit it for review (submit_service_for_review)."),
+    run: async () => unavailable("Chat does not publish prices: changing a live price is always the Owner's decision, in Services › Changes. Chat can draft the change (edit_service_draft) and submit it for review (submit_service_for_review)."),
   },
   {
     name: "launch_campaign",

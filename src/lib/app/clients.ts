@@ -1,4 +1,4 @@
-/** Clients & Properties: its addresses, profile tabs and directory views. Plain data, shared by pages and components. */
+/** Clients: its addresses, profile tabs and directory views. Plain data, shared by pages and components. */
 
 export const CLIENTS_PATH = "/app/clients";
 

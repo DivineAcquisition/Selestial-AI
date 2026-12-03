@@ -1,5 +1,5 @@
 /**
- * A client's Sales work, for their Clients & Properties profile: deals in the pipeline, quotes, proposals,
+ * A client's Sales work, for their Clients profile: deals in the pipeline, quotes, proposals,
  * bookings and Sales recurring plans. Read from the Sales records that own them; every row links back to
  * Sales, where it is changed. Nothing here writes.
  *

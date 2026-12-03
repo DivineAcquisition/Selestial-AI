@@ -1,4 +1,4 @@
-# Clients & Properties: verification and status
+# Clients: verification and status
 
 What was checked, how, and what is and is not end to end. Date: November 18, 2026 (Sales connection added the same afternoon: `bookings.test.ts` checks a Sales plan's client is recurring, not one-time, and shows the plan and booking; `sales.test.ts` checks a customer added in Sales is a prospect in the directory).
 

@@ -1,5 +1,5 @@
 /**
- * The steps that change a service's draft and review, shared by the Services & Pricing workspace
+ * The steps that change a service's draft and review, shared by the Services workspace
  * (convex/services.ts) and Company Chat (lib/chat/serviceTools.ts), so both make the same record and pass
  * the same checks. The caller has already checked the person's role.
  */

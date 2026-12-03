@@ -241,7 +241,7 @@ function TemplateField({ serviceId, onChoose }: { serviceId: string; onChoose: (
 type Live = { key: string; name: string; version: number; spec: Spec };
 
 /**
- * The company's live services, from Services & Pricing. Choosing one fills the visit from its published
+ * The company's live services, from Services. Choosing one fills the visit from its published
  * version and prices it with the pricing engine from the job's facts. Until the Owner's services move out
  * of Settings, the old templates still serve.
  */
@@ -253,7 +253,7 @@ function ServiceField({ value, onChoose, onLegacy }: { value: string; onChoose: 
   if (live.length === 0) return catalog && catalog.legacyWaiting > 0 ? <TemplateField serviceId={value} onChoose={onLegacy} /> : null;
   const picked = live.find((s) => s.key === value);
   return (
-    <Field label="Service" hint={picked ? `Live version ${picked.version} from Services & Pricing. Its scope, crew and price are filled in; the visit keeps this version.` : "From Services & Pricing. Or leave it and type the service below."}>
+    <Field label="Service" hint={picked ? `Live version ${picked.version} from Services. Its scope, crew and price are filled in; the visit keeps this version.` : "From Services. Or leave it and type the service below."}>
       <Select value={value} onValueChange={(next) => onChoose(live.find((s) => s.key === (next ?? "")) ?? null)} options={live.map((s) => ({ value: s.key, label: s.name }))} emptyLabel="Type it instead" placeholder="Type it instead" searchable="auto" />
     </Field>
   );
@@ -266,7 +266,7 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
   const create = useMutation(api.jobs.create);
   const { busy, error, run, setError } = useRun();
   const [form, setForm] = useState({ customerId: initial?.customerId ?? "", propertyId: initial?.propertyId ?? "", serviceId: "", duration: 0, serviceType: "", scope: "", skills: "", date: "", from: "", to: "", price: "", crew: "1", arrival: "0", deadlineDate: "", deadlineTime: "", instructions: "" });
-  /** A service from Services & Pricing, the job's facts for its price, and whether the person typed their own price. */
+  /** A service from Services, the job's facts for its price, and whether the person typed their own price. */
   const [service, setService] = useState<Live | null>(null);
   const [facts, setFacts] = useState<QuoteInput>({});
   const [typedPrice, setTypedPrice] = useState(false);
@@ -322,7 +322,7 @@ export function NewVisitForm({ onDone, initial }: { onDone: () => void; initial?
         if (startsAt === null || endsAt === null) return setError("Choose the day, the start time and the end time.");
         const priceCents = form.price.trim() ? centsFrom(form.price) : undefined;
         if (priceCents === null) return setError("Enter the price as an amount in dollars and cents, or leave it empty.");
-        // A service from Services & Pricing is priced by the engine unless the person typed their own price.
+        // A service from Services is priced by the engine unless the person typed their own price.
         const fromEngine = service !== null && !typedPrice;
         if (fromEngine && priced && priced.outcome === "incomplete") return setError(`The price needs: ${priced.missing.join(", ")}. Answer them, or type a price.`);
         if (fromEngine && priced && priced.outcome === "walkthrough") return setError("This job needs a walkthrough before a firm price. Type the price agreed after the walkthrough.");

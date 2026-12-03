@@ -5,9 +5,9 @@
  *  - From a number nobody on record has: it is a new inquiry, if the Playbook says Sales takes inquiries
  *    by text. Texting the company first is the permission to answer by text, and is recorded as that.
  *  - From a customer already on record, with no open opportunity: no. The text goes to their client
- *    conversation (Clients & Properties) and a task for a person, as before.
+ *    conversation (Clients) and a task for a person, as before.
  *  - From a cleaner or an applicant: no.
- *  - From a client whose conversation a person is holding (Clients & Properties): no. The person answers.
+ *  - From a client whose conversation a person is holding (Clients): no. The person answers.
  *
  * Unlike the compliance handler, which keeps only an excerpt, Sales keeps the message: it is the
  * customer's request, and the conversation cannot be read without it.
@@ -58,7 +58,7 @@ export async function salesInboundSms(ctx: MutationCtx, input: { companyId: Id<"
     if (record?.conversationHeld) return false;
     opportunity = await openOpportunityFor(ctx, company._id, customerId);
     // Someone already on record with no open inquiry: their text belongs to their client conversation
-    // (Clients & Properties), not to a new sales inquiry. Only an unknown number starts one.
+    // (Clients), not to a new sales inquiry. Only an unknown number starts one.
     if (!opportunity) return false;
     // A client the company already cleans for is Care's, even with an inquiry open (Care opens some itself, for an
     // extra it cannot price). Sales keeps the text only while its own conversation with them is live and the text

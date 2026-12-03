@@ -23,7 +23,7 @@ type Execution = Doc<"aiExecutions">;
 type AgentKey = Execution["agent"];
 
 export function agentLabel(agent: AgentKey): string {
-  return agent === "chat" ? "Company Chat" : agent === "studio" ? "Marketing · Creative Studio" : agent === "services" ? "Services & Pricing research" : agent === "team-coordinator" ? RETIRED_AGENT_NAMES[agent] : AGENT_CATALOG[agent].name;
+  return agent === "chat" ? "Company Chat" : agent === "studio" ? "Marketing · Creative Studio" : agent === "services" ? "Services research" : agent === "team-coordinator" ? RETIRED_AGENT_NAMES[agent] : AGENT_CATALOG[agent].name;
 }
 
 /** Fixed order, so an agent keeps its colour whatever the filter shows. */

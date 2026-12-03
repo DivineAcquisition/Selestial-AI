@@ -80,7 +80,7 @@ export const update = companyMutation({
   },
   handler: async (ctx, args) => {
     const customer = await owned(ctx, args.customerId);
-    if (args.status !== undefined && args.status !== customer.status) throw userError("Archive or restore a client from its page in Clients & Properties, which checks what depends on it.");
+    if (args.status !== undefined && args.status !== customer.status) throw userError("Archive or restore a client from its page in Clients, which checks what depends on it.");
     await ctx.db.patch(customer._id, {
       revision: (customer.revision ?? 0) + 1,
       updatedAt: Date.now(),

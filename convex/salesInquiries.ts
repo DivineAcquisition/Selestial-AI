@@ -95,7 +95,7 @@ export const readiness = companyQuery({
       .take(5);
     const { reader, rate } = messageReader();
     return [
-      { key: "services", label: "Published services", ok: catalog.length > 0, detail: catalog.length > 0 ? `${catalog.length} published. The agent quotes only from these.` : "No service is published, so the agent has nothing to quote from.", href: "/app/services", action: "Open Services & Pricing" },
+      { key: "services", label: "Published services", ok: catalog.length > 0, detail: catalog.length > 0 ? `${catalog.length} published. The agent quotes only from these.` : "No service is published, so the agent has nothing to quote from.", href: "/app/services", action: "Open Services" },
       { key: "texting", label: "Text messages", ok: textingConnected && smsGaps.length === 0, detail: !textingConnected ? "Texting isn't connected for Selestial yet." : smsGaps.length > 0 ? smsGaps.map((gap) => gap.words).join(" ") : `Sends from ${profile.messaging.smsNumber}.`, href: "/app/texting", action: "Open texting setup" },
       { key: "email", label: "Email", ok: emailConnected && emailGaps.length === 0, detail: !emailConnected ? "Email isn't connected for Selestial yet." : emailGaps.length > 0 ? emailGaps.map((gap) => gap.words).join(" ") : `Sends as ${profile.messaging.senderName ?? ctx.company.name}.`, href: "/app/settings/messaging#messaging", action: "Open email setup" },
       { key: "replies", label: "Email replies", ok: emailRepliesConfigured(), detail: emailRepliesConfigured() ? "A customer's reply to the agent's email comes back to its conversation." : "Replies to the agent's emails are not routed back to Selestial on this deployment, so they go to your own address and the agent does not see them.", href: null, action: null },

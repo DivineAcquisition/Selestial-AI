@@ -1,7 +1,7 @@
 /**
  * Growth → Sales → Booking Forms: the company's booking experiences (docs/booking/00-architecture.md).
  *
- * Who does what (the same split as Services & Pricing):
+ * Who does what (the same split as Services):
  *  - Everyone in the company reads experiences, versions, sessions and the funnel.
  *  - Managers and the Owner draft, duplicate, test and send a recovery note a customer asked for.
  *  - The Owner publishes, unpublishes, rolls back, archives and changes the shared booking rules,

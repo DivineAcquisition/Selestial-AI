@@ -1,6 +1,6 @@
 /**
  * Business configuration's ledger (docs/onboarding/02-business-configuration.md). What was prepared lives
- * in its own records: service drafts in Services & Pricing, a booking form in Booking forms, agreements in
+ * in its own records: service drafts in Services, a booking form in Booking forms, agreements in
  * Agreements, standards in Quality. This table only says, per company and kind of output, what was made,
  * from which inputs, with which hash, and where the job that makes it stands.
  *

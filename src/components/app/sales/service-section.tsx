@@ -29,7 +29,7 @@ export function servicesFor(catalog: Catalog, segment: Segment) {
 }
 
 function ServicePicker({ name, catalog, choice, onChoose }: { name: string; catalog: Catalog; choice: ServiceChoice | undefined; onChoose: (choice: ServiceChoice) => void }) {
-  if (catalog.length === 0) return <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No published services yet. Publish one in Services & Pricing to book it.</p>;
+  if (catalog.length === 0) return <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No published services yet. Publish one in Services to book it.</p>;
   return (
     <div role="radiogroup" aria-label="Service" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {catalog.map((service) => {
@@ -84,7 +84,7 @@ export function ServiceSection({ n, data, working, setBody, summary, done }: { n
   const firstSpec = data.catalog.find((s) => s.key === body.firstVisit?.service?.key)?.spec ?? null;
   const visit = summary?.mode === "booking" ? summary.visit : null;
   return (
-    <FormSection n={n} id="service" title="Service & scope" lead={recurring ? "The visit that repeats, and what the first visit includes." : "What the customer is booking. Prices come from Services & Pricing."} done={done}>
+    <FormSection n={n} id="service" title="Service & scope" lead={recurring ? "The visit that repeats, and what the first visit includes." : "What the customer is booking. Prices come from Services."} done={done}>
       <ServicePicker name="service" catalog={catalog} choice={body.service} onChoose={(service) => setBody((b) => ({ ...b, service }))} />
       {spec && body.service ? (
         <>

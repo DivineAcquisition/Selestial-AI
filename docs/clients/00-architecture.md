@@ -1,6 +1,6 @@
-# Clients & Properties
+# Clients
 
-**Operations → Clients & Properties** (`/app/clients`) is where a cleaning company sees who it works for,
+**Operations → Clients** (`/app/clients`) is where a cleaning company sees who it works for,
 what it does for them, where, and what happens next. It replaced Customers & Properties on November 18,
 2026; `/app/customers` and `/app/records` redirect here with their query kept.
 
@@ -100,7 +100,7 @@ sort, tab, property, services view, open visit) lives in the address, and scroll
 
 ## Sales
 
-The Sales workspace (`/app/agents/sales`) and Clients & Properties share the customer, property and visit
+The Sales workspace (`/app/agents/sales`) and Clients share the customer, property and visit
 records:
 
 - A customer or property added in Sales is filed into the directory at once (`refreshClient`), as a

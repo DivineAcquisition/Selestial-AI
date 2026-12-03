@@ -300,7 +300,7 @@ function InvoiceSettings({ data }: { data: Settings }) {
                 );
               })}
             </div>
-            <span className="text-xs text-muted-foreground">Your published services from Services &amp; Pricing. You can still change each line on a draft.</span>
+            <span className="text-xs text-muted-foreground">Your published services from Services. You can still change each line on a draft.</span>
           </fieldset>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -440,7 +440,7 @@ function ExpenseCategories({ data }: { data: Settings }) {
   const change = (i: number, patch: Partial<(typeof rows)[number]>) => (setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r))), setSaved(false));
   const bad = rows.some((r) => !r.name.trim());
   return (
-    <Section title="Expense categories" description="Job costs can be linked to a visit and compared with Services & Pricing's estimates; overhead is the cost of running the business">
+    <Section title="Expense categories" description="Job costs can be linked to a visit and compared with Services' estimates; overhead is the cost of running the business">
       <form
         className="grid gap-4"
         onSubmit={(event) => {

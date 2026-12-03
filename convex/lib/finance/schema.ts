@@ -108,7 +108,7 @@ export const expenseCategoryValidator = v.object({
   id: v.string(),
   name: v.string(),
   kind: v.union(v.literal("job"), v.literal("overhead")),
-  /** The Services & Pricing estimate this compares to in Profitability. */
+  /** The Services estimate this compares to in Profitability. */
   costKey: v.optional(v.union(v.literal("supplies"), v.literal("travel"), v.literal("equipment"), v.literal("laundry"))),
   /** The QuickBooks account it goes to when that sync is built. */
   accountName: v.optional(v.string()),

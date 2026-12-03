@@ -103,7 +103,7 @@ export async function ensureCustomer(ctx: MutationCtx, session: Doc<"bookingSess
     }
   }
   await ctx.db.patch(session._id, { customerId });
-  // Into Clients & Properties' directory, like a client added by a person.
+  // Into Clients' directory, like a client added by a person.
   await refreshClient(ctx, customerId);
   return customerId;
 }

@@ -391,7 +391,7 @@ export const SignOutIcon = wrap(PhNSignOut, "SignOutIcon", true);
 export const BroomIcon = wrap(PhNBroom, "BroomIcon", true);
 export const BuildingsIcon = wrap(PhNBuildings, "BuildingsIcon", true);
 export const PaperPlaneIcon = wrap(PhNPaperPlaneTilt, "PaperPlaneIcon", true);
-/** Services & Pricing. */
+/** Services. */
 export const PriceTagIcon = wrap(PhNTag, "PriceTagIcon", true);
 export const StudioIcon = wrap(PhNFlask, "StudioIcon", true);
 export const TemplateIcon = wrap(PhNStack, "TemplateIcon", true);

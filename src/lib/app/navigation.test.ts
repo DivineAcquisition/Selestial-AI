@@ -88,8 +88,8 @@ describe("the navigation definition", () => {
     // Calendar sits directly under Approvals (November 23, 2026).
     expect(PERSISTENT_ITEMS.map((item) => item.label)).toEqual(["Home", "Approvals", "Calendar", "Inbox", "Search"]);
     // Chat leads Company (November 16, 2026). Integrations moved into Settings the same day, on the owner's request.
-    // Services & Pricing joined Company on November 16, 2026, moved out of Settings at the owner's request.
-    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Chat", "Services & Pricing", "Clients & Properties", "Cleaners", "Agreements", "Finance", "Reports"]);
+    // Services joined Company on November 16, 2026, moved out of Settings at the owner's request.
+    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Chat", "Services", "Clients", "Cleaners", "Agreements", "Finance", "Reports"]);
     expect(FOOTER_ITEMS.map((item) => item.label)).toEqual(["Settings"]);
   });
 
@@ -313,11 +313,11 @@ describe("navigation behavior", () => {
     for (const page of BOOKING_PAGES) expect(APP_PAGES, page.path).toContain(page.path);
   });
 
-  it("keeps every Services & Pricing page under its one Company entry", () => {
+  it("keeps every Services page under its one Company entry", () => {
     for (const path of ["/app/services", "/app/services/studio", "/app/services/research/abc", "/app/services/changes/abc", "/app/services/abc123", "/app/services/new?mode=template"]) expect(activeFor(path), path).toMatchObject({ item: "services", agent: null });
-    expect(breadcrumbsFor("/app/services/changes/abc")).toEqual([{ label: "Services & Pricing", href: "/app/services" }]);
+    expect(breadcrumbsFor("/app/services/changes/abc")).toEqual([{ label: "Services", href: "/app/services" }]);
     // The old Settings page is a redirect, written down with what replaced it.
-    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/settings/services")?.today).toContain("Services & Pricing");
+    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/settings/services")?.today).toContain("Services");
     for (const role of ["owner", "manager", "office"] as const) expect(mayShow(SHARED_ITEMS.find((item) => item.id === "services")!, role)).toBe(true);
   });
 

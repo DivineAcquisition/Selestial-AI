@@ -1,5 +1,5 @@
 /**
- * Services & Pricing, as the screens know it: its routes, its tools, the editor's sections, and small helpers
+ * Services, as the screens know it: its routes, its tools, the editor's sections, and small helpers
  * for reading money people type. The record and every rule live in convex/lib/services.
  */
 

@@ -52,7 +52,7 @@ export function FilesStep() {
   const kinds = new Set(ready.map((f) => f.kind));
   const gaps: string[] = [];
   if ((kinds.has("bookings") || kinds.has("recurring") || kinds.has("properties")) && !kinds.has("customers")) gaps.push("Your bookings, schedules or properties need their customers. Add your customer export too, unless these customers are already in Selestial.");
-  if ((kinds.has("bookings") || kinds.has("recurring")) && !view.services.length) gaps.push("Bookings and recurring services are matched to your Selestial services, and you have none live yet. Publish your services in Services & Pricing first.");
+  if ((kinds.has("bookings") || kinds.has("recurring")) && !view.services.length) gaps.push("Bookings and recurring services are matched to your Selestial services, and you have none live yet. Publish your services in Services first.");
   if (kinds.has("customers") && !kinds.has("bookings") && !kinds.has("recurring") && view.migration.wants.some((w) => w === "bookings" || w === "recurring")) gaps.push("You said you want to bring upcoming work. Add a bookings or recurring services export when you have one.");
 
   return (
@@ -97,9 +97,9 @@ export function FilesStep() {
       {gaps.map((gap) => (
         <Note key={gap} tone="warning">
           {gap}{" "}
-          {gap.includes("Services & Pricing") ? (
+          {gap.includes("Services") ? (
             <Link href="/app/services" className="font-medium underline underline-offset-2">
-              Open Services & Pricing
+              Open Services
             </Link>
           ) : null}
         </Note>

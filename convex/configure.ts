@@ -6,7 +6,7 @@
  * the pricing profile, the ZIP codes and hours in business settings, and the setup answers about pricing and
  * agreements. Nothing found on a website is used until the Owner confirms it.
  *
- * What it makes, each in its own home: service drafts (Services & Pricing), a booking form draft per kind of
+ * What it makes, each in its own home: service drafts (Services), a booking form draft per kind of
  * page (Booking forms), agreement drafts (Agreements) and job standard drafts (Quality). Nothing is
  * published, approved, sent or switched on here.
  *
@@ -476,7 +476,7 @@ async function buildServices(ctx: Access, row: Doc<"configOutputs">, inputs: Inp
     }
     if (service.status !== "draft") {
       out.records.push({ key: id, table: "services", id: service._id, label: service.name, generatedHash: before?.generatedHash ?? "", created: false });
-      out.kept.push({ label: service.name, why: "Already live in Services & Pricing, so it was left exactly as it is.", href: href(service._id) });
+      out.kept.push({ label: service.name, why: "Already live in Services, so it was left exactly as it is.", href: href(service._id) });
       continue;
     }
     const draft = await draftOf(ctx, ctx.companyId, service._id);
@@ -494,7 +494,7 @@ async function buildServices(ctx: Access, row: Doc<"configOutputs">, inputs: Inp
   // Services they no longer pick are left where they are, never deleted.
   for (const old of row.records) {
     if (inputs.templates.includes(old.key)) continue;
-    out.kept.push({ label: old.label, why: "No longer in the services you picked. It stays in Services & Pricing; archive it there if you don't need it.", href: `/app/services/${old.id}` });
+    out.kept.push({ label: old.label, why: "No longer in the services you picked. It stays in Services; archive it there if you don't need it.", href: `/app/services/${old.id}` });
   }
   if (!fromCosts && inputs.templates.some((id) => templateById(id)?.spec.pricing.method !== "custom_quote")) {
     out.missing.push({ words: "Prices are template examples. Tell us what you pay cleaners and the margin you aim for, and they are worked out from your costs.", href: `${REVIEW_PATH}#costs` });
@@ -656,10 +656,10 @@ async function serviceItem(ctx: QueryCtx, companyId: Id<"companies">, record: Ge
   const service = id ? await ctx.db.get(id) : null;
   if (!service || service.companyId !== companyId) return null;
   const href = `/app/services/${service._id}`;
-  if (service.status === "archived") return { label: service.name, href, status: "needs_info", detail: "Archived in Services & Pricing.", flags: [] };
+  if (service.status === "archived") return { label: service.name, href, status: "needs_info", detail: "Archived in Services.", flags: [] };
   const draft = await draftOf(ctx, companyId, service._id);
   const spec = draft?.spec ?? null;
-  let detail = service.status === "active" ? "Live in Services & Pricing." : "Draft in Services & Pricing.";
+  let detail = service.status === "active" ? "Live in Services." : "Draft in Services.";
   const flags: string[] = [];
   if (spec) {
     const job = typicalJob(spec);

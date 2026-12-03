@@ -250,7 +250,7 @@ const BASE_TUTORIALS: Tutorial[] = [
     role: "An Owner or a Manager.",
     plan: null,
     steps: [
-      "Open Services & Pricing.",
+      "Open Services.",
       "Selestial can draft services from setup, you can import a price list, or you can create one yourself.",
       "To create one yourself, enter the name customers will see and the kind of cleaning.",
       "In the editor, set the price and what is included. Nothing is live yet.",
@@ -264,7 +264,7 @@ const BASE_TUTORIALS: Tutorial[] = [
     contentVersion: 1,
     defaultState: "published",
     placements: ["services.home", "help"],
-    action: { kind: "open", label: "Open Services & Pricing", href: "/app/services" },
+    action: { kind: "open", label: "Open Services", href: "/app/services" },
     transcript: "Let's add a service customers can book. You check the price before anything goes live.\n\nServices and Pricing starts here. Selestial can draft services from what you already told it, you can import a price list, or you can create one yourself.\n\nCreate one yourself. Give it the name customers will see, and the kind of cleaning.\n\nYou land in the editor. Nothing is live yet. When the price and scope are right, choose Review and publish. Customers only see a service after you publish it.\n\nNext, add the people who do the work.",
     media: {
       version: 1,

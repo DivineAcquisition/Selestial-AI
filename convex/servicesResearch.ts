@@ -1,5 +1,5 @@
 /**
- * Research & Insights for Services & Pricing. Research proposes; it never changes a price. A finding can
+ * Research & Insights for Services. Research proposes; it never changes a price. A finding can
  * be attached to a service's draft as evidence, which travels with the draft into its review.
  *
  * Owners and Managers start research and add sources. Web research costs one research brief (10 credits

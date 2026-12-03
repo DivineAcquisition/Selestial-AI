@@ -46,7 +46,7 @@ Three layers stay apart:
   on every save: plain text only, length limits, location first and confirmation last, size before
   service before checkout. There is no way to put HTML or script in it.
 - **Business rules** live where they already lived and are only referenced: prices, scope, add-ons,
-  questions and recurring options in Services & Pricing; service ZIP codes and hours in Business
+  questions and recurring options in Services; service ZIP codes and hours in Business
   details; cleaners, time off and assignments in Dispatch; tax and Stripe in Finance; agreement
   templates in Agreements; sending policy in Messaging. Booking rules (`bookingSettings`) add only what
   is new: the public handle, the public profile, scheduling (notice, horizon, slot length, hold length,
@@ -145,7 +145,7 @@ an active Operate or Expand plan, the publish checklist blocks publishing.
 
 | Need | Comes from | Shown in the builder as |
 |---|---|---|
-| Prices, scope, add-ons, questions, recurring options | Services & Pricing (published versions) | "Price comes from Services & Pricing" |
+| Prices, scope, add-ons, questions, recurring options | Services (published versions) | "Price comes from Services" |
 | ZIP codes, business hours, timezone | Business details | "Hours come from Business details" |
 | Cleaners, availability, time off, assignments | Dispatch | Capacity in the test booking and the checklist |
 | Tax, invoices, Stripe connection | Finance | Payment policy and checklist |

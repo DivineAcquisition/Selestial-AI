@@ -81,10 +81,10 @@ export const update = companyMutation({
   handler: async (ctx, args) => {
     const property = await owned(ctx, args.propertyId);
     if (args.accessInstructions !== undefined && !isManager(ctx.role)) throw userError("Only an Owner or Manager can change access instructions.", "not_allowed");
-    if (args.address !== undefined) throw userError("Change an address from the property's page in Clients & Properties, which shows the visits it affects first.");
+    if (args.address !== undefined) throw userError("Change an address from the property's page in Clients, which shows the visits it affects first.");
     // Archiving goes through the property's page, which checks its visits and plans and who may (platform review
     // P4-042: this path archived a property with a visit still to come, for any role).
-    if (args.status !== undefined && args.status !== property.status) throw userError("Archive or restore a property from its page in Clients & Properties, which checks its visits first.");
+    if (args.status !== undefined && args.status !== property.status) throw userError("Archive or restore a property from its page in Clients, which checks its visits first.");
     await ctx.db.patch(property._id, {
       revision: (property.revision ?? 0) + 1,
       updatedAt: Date.now(),

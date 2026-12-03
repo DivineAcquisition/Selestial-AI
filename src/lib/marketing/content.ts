@@ -235,7 +235,7 @@ export const PRICING = {
       /** Everything else in the plan. */
       platform: [
         "Booking pages for your website, priced from your own services",
-        "Clients & Properties, Cleaners, Services & Pricing and Finance",
+        "Clients, Cleaners, Services and Finance",
         "Company Chat, approvals, and agreements with AI-guided drafting",
         "A monthly allowance of Selestial Credits for AI work",
       ],
@@ -516,7 +516,7 @@ export const DEMO = {
       steps: [
         { kind: "in", text: "Hi! Do you clean houses in 78701? 3 bed, 2 bath. How much?" },
         { kind: "work", text: "Read the message: 3 bedrooms, 2 bathrooms, ZIP 78701 — inside your service area." },
-        { kind: "work", text: "Matched the request to Standard clean in Services & Pricing." },
+        { kind: "work", text: "Matched the request to Standard clean in Services." },
         { kind: "work", text: "Priced from your rules: $185.00 per visit. Within the limits you set, so no approval needed." },
         { kind: "out", text: "Hi Maria, this is Alpha Cleaning’s assistant. Your quote for Standard clean is ready: $185.00 per visit. Review what’s included and accept it here: alpha.selestial.io/q/7Kd2" },
         { kind: "result", result: "quote" },
@@ -570,7 +570,7 @@ export const PLATFORM = {
   lead: "The agents work from the same records your team does: your services and prices, your clients and properties, your cleaners and your money. Nothing is guessed, and every change is visible.",
   cards: {
     pricing: {
-      title: "Services & Pricing",
+      title: "Services",
       body: "Every quote is built from your published services. Change a price once and every agent uses it.",
       service: "Standard clean",
       lines: [
@@ -593,7 +593,7 @@ export const PLATFORM = {
       cta: "Book Friday 9:00",
     },
     clients: {
-      title: "Clients & Properties",
+      title: "Clients",
       body: "Every client, property, access note and plan in one place.",
       name: "Maria Lopez",
       property: "214 Oak Street, Austin",

@@ -24,7 +24,7 @@ const OTHER_PAGES = [
 ];
 
 /**
- * Every Services & Pricing page sits inside this. The main page is the company's services; its tools
+ * Every Services page sits inside this. The main page is the company's services; its tools
  * (comparing example jobs, research, costs, review history) open from More and keep their own addresses.
  * A single service opens as its own workspace with its own way back.
  */
@@ -53,7 +53,7 @@ export function ServicesLayout({ children }: { children: React.ReactNode }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       {home ? (
         <PageHeader
-          title="Services & Pricing"
+          title="Services"
           lead="What you sell and how each service is priced. Changes are drafted and checked here, and nothing reaches a customer until it is published."
           actions={
             <>
@@ -84,7 +84,7 @@ export function ServicesLayout({ children }: { children: React.ReactNode }) {
       ) : (
         <div className="grid gap-1">
           <Link href={SERVICES_ROOT} className="inline-flex w-fit items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500/50">
-            <ArrowLeft aria-hidden className="size-4" /> Services &amp; Pricing
+            <ArrowLeft aria-hidden className="size-4" /> Services
           </Link>
           {current ? (
             <div>

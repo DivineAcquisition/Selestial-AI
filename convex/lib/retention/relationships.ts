@@ -344,7 +344,7 @@ export async function prepareReturn(ctx: MutationCtx, company: Doc<"companies">,
   if (!candidate.eligible) return { ok: false, words: candidate.why };
   const body = input.body.trim();
   if (body.length < 20) return { ok: false, words: "Write the message: a specific reason for this customer to come back." };
-  if (/\b\d{1,3}\s?%|\$\s?\d|\bdiscount|\bfree\b|\boff\b/i.test(body)) return { ok: false, words: "The message names a price, a discount or something free. Offers follow the company's approved pricing: take it out, or have the Owner set the offer in Services & Pricing first." };
+  if (/\b\d{1,3}\s?%|\$\s?\d|\bdiscount|\bfree\b|\boff\b/i.test(body)) return { ok: false, words: "The message names a price, a discount or something free. Offers follow the company's approved pricing: take it out, or have the Owner set the offer in Services first." };
   const channel = candidate.contact.channel!;
   const opened = await openCase(ctx, {
     companyId: company._id,

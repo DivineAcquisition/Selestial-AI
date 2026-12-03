@@ -197,7 +197,7 @@ describe("Calendar rules", () => {
   });
 });
 
-/** A published home service, as Services & Pricing publishes one. */
+/** A published home service, as Services publishes one. */
 async function publish(as: As, companyId: Id<"companies">) {
   const spec: Spec = {
     ...blankSpec("residential"),

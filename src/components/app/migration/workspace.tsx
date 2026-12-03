@@ -238,7 +238,7 @@ function Frame() {
             </Button>
           ) : step === "verify" ? (
             <Button variant="primary" size="lg" render={<Link href="/app/clients" />}>
-              Open Clients & Properties
+              Open Clients
             </Button>
           ) : null}
         </div>

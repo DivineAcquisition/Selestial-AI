@@ -85,7 +85,7 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
   },
   research_brief: {
     label: "Pricing research brief",
-    unit: "One research brief for Services & Pricing: up to 5 web searches and one written brief with its sources. A brief that finds nothing usable is still one unit; one that fails to finish is not charged.",
+    unit: "One research brief for Services: up to 5 web searches and one written brief with its sources. A brief that finds nothing usable is still one unit; one that fails to finish is not charged.",
     available: true,
   },
   sales_message_reading: {

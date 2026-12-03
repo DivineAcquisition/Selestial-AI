@@ -142,7 +142,7 @@ function Offering({ inputs }: { inputs: Inputs }) {
     void save(() => saveOffering({ companyId, offered: next }));
   };
   return (
-    <Section id="services" title="Services you offer" lead="Pick what you do today. Each becomes a draft in Services & Pricing for you to review. If you skip this, the most common services for your kind of work are prepared." aside={<Saved state={state} />}>
+    <Section id="services" title="Services you offer" lead="Pick what you do today. Each becomes a draft in Services for you to review. If you skip this, the most common services for your kind of work are prepared." aside={<Saved state={state} />}>
       <div className="grid gap-4">
         {inputs.choices.map((group) => (
           <fieldset key={group.category} className="grid gap-2">

@@ -129,7 +129,7 @@ export async function contributionFor(ctx: QueryCtx, companyId: Id<"companies">,
     .query("pricingProfiles")
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
     .first();
-  if (!profile) return { revenueCents: chargedCents, result: null, why: "Add your costs in Services & Pricing to see an estimate." };
+  if (!profile) return { revenueCents: chargedCents, result: null, why: "Add your costs in Services to see an estimate." };
   const result = profitability({ ...priced.quote, totalCents: chargedCents }, profile.costs);
   return { revenueCents: chargedCents, result, why: result && result.missing.length ? `Incomplete: ${result.missing.join(", ")} not entered, so what remains is overstated.` : null };
 }

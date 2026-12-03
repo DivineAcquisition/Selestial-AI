@@ -302,7 +302,7 @@ export async function recalc(ctx: MutationCtx, sessionId: Id<"bookingSessions">)
 
 export type OfferView = {
   serviceKey: string;
-  /** The service's own name and summary in Services & Pricing, before any display wording. */
+  /** The service's own name and summary in Services, before any display wording. */
   serviceName: string;
   summary: string;
   name: string;

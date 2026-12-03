@@ -192,9 +192,9 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
 
   // ── The service ─────────────────────────────────────────────────────────────────────────────────
   const catalog = (await publishedCatalog(ctx, company._id)).filter((row) => row.service.status === "active");
-  step("read_services", "read", `${plural(catalog.length, "published service")} in Services & Pricing.`);
+  step("read_services", "read", `${plural(catalog.length, "published service")} in Services.`);
   if (catalog.length === 0) {
-    await escalate("No service is published, so the agent has nothing to quote from.", "The agent quotes only from published services. Publish one in Services & Pricing and the agent picks this up.");
+    await escalate("No service is published, so the agent has nothing to quote from.", "The agent quotes only from published services. Publish one in Services and the agent picks this up.");
     return done("No published service to quote from.");
   }
   if (!settings.eligibility.kinds.includes(opportunity.agent.kind)) {

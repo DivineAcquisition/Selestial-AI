@@ -515,7 +515,7 @@ describe("the overview", () => {
 
 void internal;
 
-describe("services from the Services & Pricing catalog", () => {
+describe("services from the Services catalog", () => {
   it("lists the catalog's published services once the company moved to it, and taxes a visit made from one", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");

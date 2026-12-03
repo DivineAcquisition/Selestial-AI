@@ -82,7 +82,7 @@ export const agentOpportunityFields = {
   receivedAt: v.optional(v.number()),
   kind: v.optional(serviceKindValidator),
   propertyId: v.optional(v.id("properties")),
-  /** The service asked for, by its key in Services & Pricing. */
+  /** The service asked for, by its key in Services. */
   serviceKey: v.optional(v.string()),
   /** When the customer wants the service, in their words, and as a time once one is chosen. */
   timing: v.optional(v.object({ text: v.optional(v.string()), slot: v.optional(slotValidator) })),

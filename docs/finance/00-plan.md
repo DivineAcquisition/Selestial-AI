@@ -35,7 +35,7 @@ Settings › Plan & Usage (`docs/billing/README.md`), and the two never share a 
 | Expense autonomy | The Owner's own rules set a category; a rule marked "file on its own" records an expense only when vendor, date and amount were read clearly and it isn't a possible repeat. Everything else waits; suggestions stay suggestions |
 | Cleaner receipts | Cleaners submit receipts in their portal; the Owner approves; the reimbursement is added to their next Team Pay payment (4b) |
 | Bills | Recurring and one-off bills with due dates and reminders; marking one paid records the expense (4b) |
-| Expense categories | A cleaning-business set (Supplies, Equipment, Laundry, Vehicle & fuel, Parking & tolls, Subcontractors, Insurance, Software, Marketing, Rent & utilities, Licenses & fees, Training, Office, Other), editable, matched to Services & Pricing's cost estimates and to QuickBooks accounts |
+| Expense categories | A cleaning-business set (Supplies, Equipment, Laundry, Vehicle & fuel, Parking & tolls, Subcontractors, Insurance, Software, Marketing, Rent & utilities, Licenses & fees, Training, Office, Other), editable, matched to Services'  cost estimates and to QuickBooks accounts |
 | Paid with | Business card, bank, cash, other, or paid personally; personal ones are owed back to the Owner until marked paid back (default taken; the question was skipped) |
 | Visit links | Selestial suggests the only visit on the receipt's day; linked only when the Owner accepts |
 
@@ -49,7 +49,7 @@ Settings › Plan & Usage (`docs/billing/README.md`), and the two never share a 
 | 2 Collections with Selestial | Invoices and reminders to customers by email or text through the shared sending rules; Selestial drafts on a schedule; the Owner edits and approves each, or Send all; "Ready for you" queue; Chat tools and invoice context | **Built** |
 | 3 Team Pay | Fixed, hourly, % share and % tiers; check-out and corrected hours; tips; Calculated → Needs review → Approved → Payment started → Paid; cleaner statements | **Built** |
 | 4 Expenses | 4a: receipts read into drafts, manual entry, bank/card CSV import, categories, the Owner's rules, possible repeats, visit links, paid personally and owed back. 4b: bills and reminders, cleaner reimbursements through the portal and Team Pay, Gmail receipts label | **4a built** |
-| 5 Profitability | Estimated vs actual per job, service, customer, property; missing costs shown; margin vs markup; scenarios; "Review pricing" draft into Services & Pricing | |
+| 5 Profitability | Estimated vs actual per job, service, customer, property; missing costs shown; margin vs markup; scenarios; "Review pricing" draft into Services | |
 | 6 Integrations | CSV export, QuickBooks Online sync, Stripe payouts to cleaners if the company is eligible | |
 | 7 Final checks | Permissions, desktop and phone review, keyboard, tests and build | |
 

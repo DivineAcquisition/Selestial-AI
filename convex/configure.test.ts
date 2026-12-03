@@ -1,6 +1,6 @@
 /**
  * Business configuration, end to end: the Owner answers a few questions, presses Prepare and leaves; the
- * background jobs make real drafts in Services & Pricing, Booking forms, Agreements and Quality; nothing is
+ * background jobs make real drafts in Services, Booking forms, Agreements and Quality; nothing is
  * published or sent. Then the hard cases: starting twice, an owner's edit surviving a change of answers,
  * an existing workspace, a kind that keeps failing, an agreement they already have, and other roles.
  *

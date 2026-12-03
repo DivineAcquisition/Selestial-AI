@@ -309,7 +309,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
       <Modal open={dialog === "address"} onClose={() => setDialog(null)} title="Change the address" description="Booked visits go to the new address. See what is affected before you save.">
         <AddressChange detail={detail} onDone={() => setDialog(null)} />
       </Modal>
-      <Modal open={dialog === "book"} onClose={() => setDialog(null)} title={str ? "Book a turnover" : "Book a visit"} description="Priced from Services & Pricing, with this property's own price if it has one.">
+      <Modal open={dialog === "book"} onClose={() => setDialog(null)} title={str ? "Book a turnover" : "Book a visit"} description="Priced from Services, with this property's own price if it has one.">
         <NewVisitForm initial={{ customerId: profile.id, propertyId: p.id }} onDone={() => setDialog(null)} />
       </Modal>
     </div>

@@ -180,7 +180,7 @@ function FirstService({ prepared }: { prepared: View["prepared"]["service"] }) {
         <h2 id="first-service" className="text-base font-semibold text-strong">
           Your first service and its price
         </h2>
-        <p className="text-sm text-muted-foreground">One is enough to start. It is saved as a draft: customers see it only after you publish it. Add the rest later, or import a price list in Services & Pricing.</p>
+        <p className="text-sm text-muted-foreground">One is enough to start. It is saved as a draft: customers see it only after you publish it. Add the rest later, or import a price list in Services.</p>
       </div>
       <form
         className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end"

@@ -417,7 +417,7 @@ export const quickCreate = companyMutation({
     if (args.property) propertyId = await insertProperty(ctx, customerId, kind, args.property);
     // The workspace puts the new customer on the draft with its next save, so the draft's revision stays the person's.
     if (draft.opportunityId) await ctx.db.patch(draft.opportunityId, { customerId, updatedAt: Date.now() });
-    // A prospect in Clients & Properties until a visit is booked, on this same record.
+    // A prospect in Clients until a visit is booked, on this same record.
     await refreshClient(ctx, customerId);
     return { created: true as const, customerId, propertyId: propertyId ?? null };
   },

@@ -1,5 +1,5 @@
 /**
- * Clients & Properties: the shared directory of the company's clients and the identity of each one.
+ * Clients: the shared directory of the company's clients and the identity of each one.
  *
  * Who may do what (checked here, whatever a screen shows):
  *  - everyone in the company reads clients, adds them and edits their contacts and service details;

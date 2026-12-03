@@ -1,5 +1,5 @@
 /**
- * Chat's tools for Services & Pricing. They are thin: each calls the same functions the workspace uses
+ * Chat's tools for Services. They are thin: each calls the same functions the workspace uses
  * (lib/services/workflow.ts, store.ts, the engine), as the member who is chatting, with their role as it
  * is now. Chat makes real, structured changes to the one draft the workspace shows; a person sees
  * "Selestial, asked by <name> in Chat" as its author.
@@ -29,7 +29,7 @@ import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, data });
 const say = (error: unknown, fallback: string) => (error as { data?: { message?: string } }).data?.message ?? (error instanceof Error && error.message ? error.message : fallback);
-const link = (serviceId: Id<"services">) => ({ href: `/app/services/${serviceId}`, label: "Open in Services & Pricing" });
+const link = (serviceId: Id<"services">) => ({ href: `/app/services/${serviceId}`, label: "Open in Services" });
 const CHAT = (ctx: ToolCtx) => ({ kind: "member" as const, memberId: ctx.member._id });
 
 /** The workspace's functions take a member's access; Chat's context carries the same facts. */
@@ -336,7 +336,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
           all.push({ id: row._id, key: row.key, name: row.name, status: row.status, livePrice: published ? priceSummary(published.version.spec) : null, liveVersion: row.publishedVersion ?? null, draft: draft ? { revision: draft.revision, price: priceSummary(draft.spec), problems: checkSpec(draft.spec).filter((p) => p.severity === "blocker").map((p) => p.message) } : null });
         }
       }
-      return { status: "done", summary: `${all.length} service${all.length === 1 ? "" : "s"} in the catalog`, data: { services: all, templates: TEMPLATES.map((t) => ({ id: t.id, category: t.category, name: t.name, blurb: t.blurb })), note: "Template amounts are illustrative, not local rates. Publishing is the Owner's, in Services & Pricing." }, link: { href: "/app/services", label: "Open Services & Pricing" } };
+      return { status: "done", summary: `${all.length} service${all.length === 1 ? "" : "s"} in the catalog`, data: { services: all, templates: TEMPLATES.map((t) => ({ id: t.id, category: t.category, name: t.name, blurb: t.blurb })), note: "Template amounts are illustrative, not local rates. Publishing is the Owner's, in Services." }, link: { href: "/app/services", label: "Open Services" } };
     },
   },
   {
@@ -417,7 +417,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
   {
     name: "start_service_draft",
     label: "Starting a service draft",
-    description: "Start a new service as a draft in Services & Pricing, blank or from a structural template (ids from list_services). Owners and Managers. Nothing is live until the Owner publishes it. A template's amounts are illustrative and stay flagged until the Owner confirms them in the workspace.",
+    description: "Start a new service as a draft in Services, blank or from a structural template (ids from list_services). Owners and Managers. Nothing is live until the Owner publishes it. A template's amounts are illustrative and stay flagged until the Owner confirms them in the workspace.",
     kind: "draft",
     minimumRole: "manager",
     input: { type: "object", properties: { name: { type: "string", max: 80 }, category: { type: "string", enum: CATEGORIES }, templateId: { type: "string", optional: true, max: 40 }, summary: { type: "string", optional: true, max: 1000 } } },
@@ -528,7 +528,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
   {
     name: "submit_service_for_review",
     label: "Submitting for the Owner's review",
-    description: "Submit a service's draft for review: it becomes a new version waiting in Services & Pricing › Changes. Owners and Managers, after the person approves in chat. It does not publish: only the Owner publishes, in the workspace. Say what blocks it if it is not ready.",
+    description: "Submit a service's draft for review: it becomes a new version waiting in Services › Changes. Owners and Managers, after the person approves in chat. It does not publish: only the Owner publishes, in the workspace. Say what blocks it if it is not ready.",
     kind: "write",
     minimumRole: "manager",
     confirm: true,
@@ -556,7 +556,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
       if (!draft) return refused("There is no draft to submit.");
       try {
         const { changeId, version } = await submitDraft(asMember(ctx), { serviceId: service._id, expectedRevision: draft.revision, reason: String(args.reason), customerNotice: { required: args.customersToBeTold === true, note: "" }, contractReview: { required: args.agreementsToReview === true, note: "" }, actor: CHAT(ctx) });
-        return { status: "done", summary: `Submitted version ${version} of ${service.name} for review`, data: { changeId, version, next: "The Owner reviews and publishes it in Services & Pricing › Changes." }, link: { href: `/app/services/changes/${changeId}`, label: "Open the review" } };
+        return { status: "done", summary: `Submitted version ${version} of ${service.name} for review`, data: { changeId, version, next: "The Owner reviews and publishes it in Services › Changes." }, link: { href: `/app/services/changes/${changeId}`, label: "Open the review" } };
       } catch (error) {
         return refused(say(error, "It could not be submitted."));
       }
@@ -566,7 +566,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
     name: "propose_property_price",
     label: "Proposing a property's own price",
     description:
-      "Propose one property's own base price for a live service, for example after a walkthrough or for a rental listing, optionally with tasks the crew also does there and extras included or priced differently there. Owners and Managers, after the person approves in chat. It waits for the Owner in Services & Pricing › Changes, and visits use it only once the Owner approves it. Rush, discounts, the minimum and rounding still come from the service, and it keeps its price when the service's price changes. Amounts and tasks must be ones the person gave. read_record on the customer lists their property ids.",
+      "Propose one property's own base price for a live service, for example after a walkthrough or for a rental listing, optionally with tasks the crew also does there and extras included or priced differently there. Owners and Managers, after the person approves in chat. It waits for the Owner in Services › Changes, and visits use it only once the Owner approves it. Rush, discounts, the minimum and rounding still come from the service, and it keeps its price when the service's price changes. Amounts and tasks must be ones the person gave. read_record on the customer lists their property ids.",
     kind: "write",
     minimumRole: "manager",
     confirm: true,
@@ -599,7 +599,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
           status: "needs_approval",
           preview: {
             summary: `Propose ${formatCents(proposal.baseCents)} as ${checked.name}'s own base price for ${checked.service.name}`,
-            lines: [...checked.impact, `Reason: ${checked.reason}`, "It waits for the Owner's approval in Services & Pricing › Changes."],
+            lines: [...checked.impact, `Reason: ${checked.reason}`, "It waits for the Owner's approval in Services › Changes."],
             bindsTo: stableHash({ service: checked.service._id, propertyId: proposal.propertyId, baseCents: proposal.baseCents, laborMinutes: proposal.laborMinutes, until: proposal.until, reason: proposal.reason, addedTasks: checked.addedTasks, extras: checked.extras, replaces: checked.current?._id ?? null }),
           },
         };
@@ -612,7 +612,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
       if ("why" in proposal) return refused(proposal.why);
       try {
         const { changeId, title } = await proposePropertyPrice(asMember(ctx), { ...proposal, actor: CHAT(ctx), via: "chat" });
-        return { status: "done", summary: `Proposed: ${title}. Waiting for the Owner's approval.`, data: { changeId, state: "in_review", next: "The Owner approves it in Services & Pricing › Changes. Until then visits there use the service's price." }, link: { href: `/app/services/changes/${changeId}`, label: "Open the review" } };
+        return { status: "done", summary: `Proposed: ${title}. Waiting for the Owner's approval.`, data: { changeId, state: "in_review", next: "The Owner approves it in Services › Changes. Until then visits there use the service's price." }, link: { href: `/app/services/changes/${changeId}`, label: "Open the review" } };
       } catch (error) {
         return refused(say(error, "It could not be proposed."));
       }
@@ -622,7 +622,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
     name: "start_research",
     label: "Starting research",
     description:
-      "Start a research brief in Services & Pricing › Market research that answers one pricing or market question. web: true searches public web pages (up to 5 searches) and costs 10 Selestial Credits, charged only if it finishes. web: false uses only the company's own completed visits and sources, free. The person approves first. A web brief runs in the background and this conversation is told when it is ready. It never changes a price.",
+      "Start a research brief in Services › Market research that answers one pricing or market question. web: true searches public web pages (up to 5 searches) and costs 10 Selestial Credits, charged only if it finishes. web: false uses only the company's own completed visits and sources, free. The person approves first. A web brief runs in the background and this conversation is told when it is ready. It never changes a price.",
     kind: "write",
     minimumRole: "manager",
     confirm: true,

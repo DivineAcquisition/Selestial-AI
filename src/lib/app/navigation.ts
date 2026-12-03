@@ -160,7 +160,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
   },
   {
     id: "services",
-    label: "Services & Pricing",
+    label: "Services",
     section: "shared",
     purpose: "The services the company sells, how each is priced, what it earns, and every change to them, reviewed before it goes live.",
     path: `${APP_ROOT}/services`,
@@ -170,7 +170,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
   },
   {
     id: "customers",
-    label: "Clients & Properties",
+    label: "Clients",
     section: "shared",
     purpose: "The company's clients, their properties, the services they have, and everything about each relationship.",
     path: `${APP_ROOT}/clients`,
@@ -260,7 +260,7 @@ export const AGREEMENT_PAGES: readonly { path: string; label: string; purpose: s
 /** Which Sales tab the shared workspace belongs to, by what the draft is for. */
 export const SALES_WORKSPACE_TAB = { booking: "internal-booking", proposal: "quotes-proposals" } as const;
 
-/** Pages inside Services & Pricing. The first four are its tabs; the rest are reached from them. They have no sidebar entry of their own. */
+/** Pages inside Services. The first four are its tabs; the rest are reached from them. They have no sidebar entry of their own. */
 /** Company setup: a full-screen guided start for the Owner, outside the sidebar. Reached at company creation and from Home. */
 export const SETUP_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/setup`, label: "Set up your company", purpose: "The Owner chooses one outcome, confirms a few essentials, adds only the context that outcome needs, builds the workspace with one action, and reviews the first useful result before opening the workspace." },
@@ -325,7 +325,7 @@ export const CLEANER_PAGES: readonly { path: string; label: string; purpose: str
   { path: `${APP_ROOT}/cleaners/subcontractors`, label: "Subcontractor companies", purpose: "Companies that supply their own cleaners: their contact, their workers, and the contact's access to their own workers." },
 ];
 
-/** Pages inside Clients & Properties. The directory links to them. */
+/** Pages inside Clients. The directory links to them. */
 export const CLIENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/clients/[id]/[[...section]]`, label: "Client", purpose: "One client: Overview, Properties (and each property at its own address), Services, Conversations, Documents and Billing." },
 ];
@@ -530,11 +530,11 @@ export const AGENTS: readonly AgentNav[] = [
  */
 export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes: string }[] = [
   { pattern: `${APP_ROOT}/decisions`, today: "Redirects to Approvals.", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/records`, today: "Redirects to Clients & Properties.", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/customers`, today: "Redirects to Clients & Properties (renamed November 18, 2026), keeping its search.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/records`, today: "Redirects to Clients.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/customers`, today: "Redirects to Clients (renamed November 18, 2026), keeping its search.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/team`, today: "Redirects to Settings, where agent permissions and pause now live.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/schedule`, today: "Redirects to Dispatch › Schedule.", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/settings/services`, today: "Redirects to Services & Pricing (moved out of Settings on November 16, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/settings/services`, today: "Redirects to Services (moved out of Settings on November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/integrations`, today: "Redirects to Settings › Integrations (moved November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/hiring-needs`, today: "Redirects to Recruiter › Hiring setup, roles (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/playbook`, today: "Redirects to Recruiter › Hiring setup (November 23, 2026).", becomes: "Removed once old links have had time to move." },

@@ -69,7 +69,7 @@ export function ServicesTab({ profile }: { profile: Profile }) {
       </div>
       {view === "upcoming" || view === "history" ? <Visits profile={profile} when={view} /> : view === "plans" ? <Plans profile={profile} /> : <Proposals profile={profile} />}
       {view === "plans" || view === "history" ? <ImportedRecords customerId={profile.id} /> : null}
-      <Modal open={booking} onClose={() => setBooking(false)} title="Book a visit" description="Priced from Services & Pricing. Dispatch starts staffing it once it is booked.">
+      <Modal open={booking} onClose={() => setBooking(false)} title="Book a visit" description="Priced from Services. Dispatch starts staffing it once it is booked.">
         <NewVisitForm initial={{ customerId: profile.id, propertyId: profile.properties.find((p) => p.status === "active")?.id }} onDone={() => setBooking(false)} />
       </Modal>
       <ImportedHistory customerId={profile.id} />
@@ -236,7 +236,7 @@ function Plans({ profile }: { profile: Profile }) {
         <EmptyState title="No plans">Set up a recurring plan to keep visits booked ahead, or a standing arrangement to hold a rental&apos;s turnover terms. Plans agreed through a Sales booking or proposal show here too.</EmptyState>
       )}
       {sales ? <SalesPlans sales={sales} /> : null}
-      <Modal open={creating} onClose={() => setCreating(false)} title="Set up a plan" description="Priced by Services & Pricing from the job's facts, with the property's own price if it has one.">
+      <Modal open={creating} onClose={() => setCreating(false)} title="Set up a plan" description="Priced by Services from the job's facts, with the property's own price if it has one.">
         <PlanForm profile={profile} onDone={() => setCreating(false)} />
       </Modal>
       <Modal open={changing !== null} onClose={() => setChanging(null)} title={changing?.action === "end" ? "End the plan" : changing?.action === "pause" ? "Pause the plan" : "Change this and future visits"} description="Visits that would be cancelled are listed before anything changes. One visit only? Open it to move it, or skip it from here.">

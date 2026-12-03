@@ -66,7 +66,7 @@ async function place(as: As, companyId: Id<"companies">) {
   return { customerId, propertyId };
 }
 
-describe("Services & Pricing", () => {
+describe("Services", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

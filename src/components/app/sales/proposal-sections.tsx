@@ -265,7 +265,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
           })}
         </FormSection>
 
-        <FormSection n={5} id="pricing" title="Options & pricing" lead="Prices come from Services & Pricing. A custom rate keeps the calculated one beside it and needs the Owner's approval." done={doneFor("sites")}>
+        <FormSection n={5} id="pricing" title="Options & pricing" lead="Prices come from Services. A custom rate keeps the calculated one beside it and needs the Owner's approval." done={doneFor("sites")}>
           {proposal.sites.map((site) => {
             const price = sitePrices[site.key];
             return (
@@ -442,7 +442,7 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
           {content.totals.initialCents ? <SummaryRow label="Initial charges" value={money(content.totals.initialCents)} /> : null}
         </dl>
         <ul className="grid gap-2">
-          <ReadyLine label="Rates" state={content.unresolved.some((u) => /rate|walkthrough|service/.test(u)) ? "waiting" : "done"} detail={content.customRates ? (proposal?.approval?.state === "approved" ? "Custom rates approved by the Owner." : proposal?.approval?.state === "waiting" ? "Custom rates waiting for the Owner." : preview.canApproveRates ? "Your custom rates apply when you save." : "Custom rates need the Owner's approval when saved.") : "Calculated from Services & Pricing."} />
+          <ReadyLine label="Rates" state={content.unresolved.some((u) => /rate|walkthrough|service/.test(u)) ? "waiting" : "done"} detail={content.customRates ? (proposal?.approval?.state === "approved" ? "Custom rates approved by the Owner." : proposal?.approval?.state === "waiting" ? "Custom rates waiting for the Owner." : preview.canApproveRates ? "Your custom rates apply when you save." : "Custom rates need the Owner's approval when saved.") : "Calculated from Services."} />
           <ReadyLine label="Status" state={proposal?.status === "accepted" ? "done" : proposal ? "waiting" : "unknown"} detail={proposal ? `${proposal.statusWords}${proposal.latestVersion ? ` · v${proposal.latestVersion}` : ""}${proposal.viewCount ? ` · opened ${proposal.viewCount}×` : ""}${proposal.expiresAt ? ` · open until ${new Date(proposal.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}` : "Not saved yet."} />
         </ul>
         {content.unresolved.length ? (

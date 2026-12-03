@@ -955,5 +955,5 @@ export const planAndUsage = ownerQuery({
 const TASKS_LIST = Object.keys(TASKS) as (keyof typeof TASKS)[];
 
 function agentName(agent: Doc<"aiExecutions">["agent"]): string {
-  return agent === "chat" ? "Company Chat" : agent === "studio" ? "Marketing · Creative Studio" : agent === "services" ? "Services & Pricing research" : agent === "team-coordinator" ? RETIRED_AGENT_NAMES[agent] : AGENT_CATALOG[agent].name;
+  return agent === "chat" ? "Company Chat" : agent === "studio" ? "Marketing · Creative Studio" : agent === "services" ? "Services research" : agent === "team-coordinator" ? RETIRED_AGENT_NAMES[agent] : AGENT_CATALOG[agent].name;
 }

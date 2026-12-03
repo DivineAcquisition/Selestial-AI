@@ -404,7 +404,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     const name = row.values.service?.trim();
     if (!name) return null;
     if (!existing.services.length) {
-      fail(row.id, "You have no live services yet. Publish your services in Services & Pricing, then match this one.");
+      fail(row.id, "You have no live services yet. Publish your services in Services, then match this one.");
       return null;
     }
     const id = serviceFor(name);
@@ -553,8 +553,8 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
         }
       }
     }
-    if ("cents" in price && price.cents !== null) result.notes.push(`The price in your file (${(price.cents / 100).toFixed(2)}) is proposed as this property's own price. Nothing is charged at it until you approve it in Services & Pricing.`);
-    if (!row.values.price) result.notes.push("No price is in your file, so visits are priced by your Services & Pricing.");
+    if ("cents" in price && price.cents !== null) result.notes.push(`The price in your file (${(price.cents / 100).toFixed(2)}) is proposed as this property's own price. Nothing is charged at it until you approve it in Services.`);
+    if (!row.values.price) result.notes.push("No price is in your file, so visits are priced by your Services.");
     if (paused) result.notes.push(`It's marked "${row.values.status}" in your old system, so it's brought over paused.`);
     {
       const startsOn = typeof result.parsed.startsOn === "string" ? result.parsed.startsOn : null;
@@ -597,7 +597,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     if (length === null) result.notes.push("No length is in your file, so the service's own length is used.");
     const price = row.values.price ? parseCents(row.values.price) : { cents: null };
     if ("error" in price) fail(row.id, price.error);
-    if (!row.values.price) result.notes.push("No price is in your file. None is added: Selestial prices it from your Services & Pricing when you release your schedule.");
+    if (!row.values.price) result.notes.push("No price is in your file. None is added: Selestial prices it from your Services when you release your schedule.");
     result.parsed = { day, time, minutes: length, cents: "cents" in price ? price.cents : null, serviceId };
     {
       const match = assignment(row, result, day, time, length, "visit");

@@ -175,7 +175,7 @@ function ServiceMatching() {
   const mapService = useMutation(api.migration.mapService);
   return (
     <Section title="Match your services" lead="Each booking and recurring service is matched to one of your Selestial services, which sets its checklist, crew and pricing rules.">
-      {!view.services.length ? <Note tone="warning">You have no live services yet. Publish your services in Services & Pricing, then come back to match them.</Note> : null}
+      {!view.services.length ? <Note tone="warning">You have no live services yet. Publish your services in Services, then come back to match them.</Note> : null}
       <ul className="grid gap-2">
         {view.migration.serviceNames.map((entry) => {
           const mapped = view.migration.serviceMap.find((m) => m.name.toLowerCase() === entry.name.toLowerCase());

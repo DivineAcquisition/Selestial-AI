@@ -152,7 +152,7 @@ export const SALES_TOOLS: ChatTool[] = [
           facts: { lines: lead.quote.lines.map((l) => ({ label: l.label, detail: l.detail, amountCents: l.amountCents })), reasons: lead.quote.reasons, version: lead.version },
           prepared: override ? { calculatedCents: override.referenceCents, proposedCents: override.proposedCents, differenceCents: override.referenceCents !== null ? override.proposedCents - override.referenceCents : null, reason: override.reason || null } : null,
           approval: override && !isOwner(ctx.role) ? "A changed price needs the Owner's approval before anything is sent." : null,
-          next: "Prices come from Services & Pricing. To change a rate for everyone, change the service there.",
+          next: "Prices come from Services. To change a rate for everyone, change the service there.",
         },
       };
     },
@@ -342,7 +342,7 @@ async function planChange(ctx: ToolCtx, args: Record<string, unknown>): Promise<
     lines.push("Customer note updated");
   }
   if (!lines.length) return { why: "Say what to change." };
-  lines.push("Prices are recalculated on the server from Services & Pricing. Nothing is sent.");
+  lines.push("Prices are recalculated on the server from Services. Nothing is sent.");
   return { draft, body, lines, bookingKind };
 }
 

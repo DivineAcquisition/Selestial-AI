@@ -3,7 +3,7 @@
  *
  * Setup keeps only where the owner is and what they chose. What it learns about the company is not kept
  * here: a fact with an authoritative home goes there (the name and clock on the company, postal codes in
- * business settings, services in Services & Pricing), and everything else is a `companyFacts` row that every
+ * business settings, services in Services), and everything else is a `companyFacts` row that every
  * agent and Chat read. A fact says where it came from and whether a person confirmed it; a found fact is
  * never treated as confirmed.
  */

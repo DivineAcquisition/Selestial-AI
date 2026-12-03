@@ -45,7 +45,7 @@ describe("the settings catalog", () => {
     // Dispatch and Recruiting rules have one editor each, in their agent's workspace.
     expect(sectionForPath("/app/settings/dispatch")).toBeUndefined();
     expect(legacyTarget("#dispatch")).toBe("/app/agents/dispatch/playbook");
-    // Services moved to Company › Services & Pricing; old links land there.
+    // Services moved to Company › Services; old links land there.
     expect(sectionForPath("/app/settings/services")).toBeUndefined();
     expect(legacyTarget("#services")).toBe("/app/services");
     expect(sectionForPath("/app/settings")).toBeUndefined();

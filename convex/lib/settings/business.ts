@@ -48,7 +48,7 @@ export const serviceSnapshotValidator = v.object({
   skills: v.array(v.string()),
   startingPriceCents: v.optional(v.number()),
   capturedAt: v.number(),
-  /** Services & Pricing: the published version the visit was made from, and the saved quote that priced it. */
+  /** Services: the published version the visit was made from, and the saved quote that priced it. */
   versionId: v.optional(v.id("serviceVersions")),
   version: v.optional(v.number()),
   quoteId: v.optional(v.id("serviceQuotes")),
