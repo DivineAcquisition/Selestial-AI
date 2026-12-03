@@ -10,6 +10,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
 import { GetAnswers } from "./answers";
+import { AccountHealth, HealthSummary, seesHealth } from "./health";
 import { HelpBoundary } from "./boundary";
 import type { HelpView } from "./context";
 import { ReportForm, SentNotice, type Sent } from "./report-form";
@@ -32,9 +33,10 @@ export const ENTRIES: readonly Entry[] = [
 ];
 
 /** The four ways in. Guides are open to everyone; requests need a Selestial plan (a locked or cancelled one counts). */
-export function HelpHome({ overview, onPick, guides = true }: { overview: HelpOverview | undefined; onPick: (entry: Entry["id"]) => void; guides?: boolean }) {
+export function HelpHome({ overview, onPick, guides = true, health }: { overview: HelpOverview | undefined; onPick: (entry: Entry["id"]) => void; guides?: boolean; health?: { companyId: Id<"companies">; onOpen: () => void } }) {
   return (
     <div className="grid gap-3">
+      {health ? <HealthSummary companyId={health.companyId} onOpen={health.onOpen} /> : null}
       <ul className="grid gap-2">
         {ENTRIES.filter((entry) => guides || entry.id !== "guides").map((entry) => {
           const Icon = entry.icon;
@@ -99,6 +101,7 @@ export function HelpBody({
   view,
   go,
   isOwner = false,
+  role = null,
   compact = false,
   page,
   onGuides,
@@ -108,13 +111,24 @@ export function HelpBody({
   view: HelpView;
   go: (view: HelpView) => void;
   isOwner?: boolean;
+  /** The person's role: the Owner and Managers see account health (Office reports problems without it). */
+  role?: string | null;
   compact?: boolean;
   page?: string | null;
   onGuides?: () => void;
 }) {
   const [sent, setSent] = useState<Sent | null>(null);
   const home = () => go({ name: "home" });
-  if (view.name === "home") return <HelpHome overview={overview} guides={Boolean(onGuides)} onPick={(entry) => (entry === "guides" ? onGuides?.() : go({ name: entry }))} />;
+  const health = seesHealth(role) ? role : null;
+  if (view.name === "home") return <HelpHome overview={overview} guides={Boolean(onGuides)} health={health ? { companyId, onOpen: () => go({ name: "health" }) } : undefined} onPick={(entry) => (entry === "guides" ? onGuides?.() : go({ name: entry }))} />;
+  if (view.name === "health") {
+    if (!health) return <HelpHome overview={overview} guides={Boolean(onGuides)} onPick={(entry) => (entry === "guides" ? onGuides?.() : go({ name: entry }))} />;
+    return (
+      <HelpBoundary compact={compact}>
+        <AccountHealth companyId={companyId} role={health} compact={compact} onReport={(area) => go({ name: "report", area })} />
+      </HelpBoundary>
+    );
+  }
   if (view.name === "answers") {
     return <GetAnswers compact={compact} onGuides={onGuides} onAskTeam={(question) => go({ name: "report", kind: "question", subject: question.slice(0, 140) || undefined })} />;
   }
@@ -173,5 +187,6 @@ export function viewTitle(view: HelpView): string {
   if (view.name === "report") return view.kind === "question" ? "Ask our team" : "Report a problem";
   if (view.name === "requests") return "My requests";
   if (view.name === "request") return "Request";
+  if (view.name === "health") return "Account health";
   return "Help & Support";
 }

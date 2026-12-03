@@ -15,12 +15,16 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { TutorialDirectory } from "../tutorials/directory";
 import { HelpBoundary } from "./boundary";
 import type { HelpView } from "./context";
+import { seesHealth, SnapshotView } from "./health";
 import { ENTRIES, HelpBody, useHelpOverview } from "./hub";
 import { RequestThread } from "./requests";
 import { exactTime, isArea } from "./parts";
 
-export type HelpTab = "answers" | "report" | "guides" | "requests";
-export const HELP_TABS: readonly HelpTab[] = ["answers", "report", "guides", "requests"];
+export type HelpTab = "answers" | "report" | "guides" | "requests" | "health";
+export const HELP_TABS: readonly HelpTab[] = ["answers", "report", "guides", "requests", "health"];
+
+/** The tabs a person sees: Account health is for the Owner and Managers. */
+const TAB_ENTRIES = [...ENTRIES.map((entry) => ({ id: entry.id as HelpTab, label: entry.label })), { id: "health" as HelpTab, label: "Account health" }];
 
 export function asTab(value: string | undefined): HelpTab {
   return (HELP_TABS as readonly string[]).includes(value ?? "") ? (value as HelpTab) : "answers";
@@ -35,15 +39,18 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
   const overview = useHelpOverview(companyId);
   const router = useRouter();
   const ids = useId();
-  const [tab, setTab] = useState<HelpTab>(initial);
-  const [view, setView] = useState<HelpView>(() => viewFor(initial, area));
+  const tabs = TAB_ENTRIES.filter((entry) => entry.id !== "health" || seesHealth(role));
+  const order = tabs.map((entry) => entry.id);
+  const start = order.includes(initial) ? initial : "answers";
+  const [tab, setTab] = useState<HelpTab>(start);
+  const [view, setView] = useState<HelpView>(() => viewFor(start, area));
 
   // Following a link to another tab of this page (adjusted while rendering, not after).
-  const [linked, setLinked] = useState(`${initial}:${area ?? ""}`);
-  if (linked !== `${initial}:${area ?? ""}`) {
-    setLinked(`${initial}:${area ?? ""}`);
-    setTab(initial);
-    setView(viewFor(initial, area));
+  const [linked, setLinked] = useState(`${start}:${area ?? ""}`);
+  if (linked !== `${start}:${area ?? ""}`) {
+    setLinked(`${start}:${area ?? ""}`);
+    setTab(start);
+    setView(viewFor(start, area));
   }
 
   const choose = (next: HelpTab) => {
@@ -54,7 +61,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
   const go = (next: HelpView) => {
     if (next.name === "request") return router.push(`/app/help/requests/${next.id}`);
     if (next.name === "home") return choose("answers");
-    const nextTab: HelpTab = next.name === "report" ? "report" : next.name === "requests" ? "requests" : "answers";
+    const nextTab: HelpTab = next.name === "report" ? "report" : next.name === "requests" ? "requests" : next.name === "health" ? "health" : "answers";
     setTab(nextTab);
     setView(next);
     router.replace(nextTab === "answers" ? "/app/help" : `/app/help?tab=${nextTab}`, { scroll: false });
@@ -64,7 +71,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
     <div className="mx-auto grid w-full max-w-4xl gap-4">
       <PageHeader title="Help & Support" lead="Answers, setup guides, and a direct line to Selestial's team. Everything you send us and every reply stays here." />
       <div role="tablist" aria-label="Help & Support" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">
-        {ENTRIES.map((entry) => {
+        {tabs.map((entry) => {
           const selected = tab === entry.id;
           const count = entry.id === "requests" ? (overview?.attention ?? 0) : 0;
           return (
@@ -78,8 +85,8 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
               tabIndex={selected ? 0 : -1}
               onClick={() => choose(entry.id)}
               onKeyDown={(event) => {
-                const at = HELP_TABS.indexOf(tab);
-                const next = event.key === "ArrowRight" ? HELP_TABS[(at + 1) % HELP_TABS.length] : event.key === "ArrowLeft" ? HELP_TABS[(at + HELP_TABS.length - 1) % HELP_TABS.length] : null;
+                const at = order.indexOf(tab);
+                const next = event.key === "ArrowRight" ? order[(at + 1) % order.length] : event.key === "ArrowLeft" ? order[(at + order.length - 1) % order.length] : null;
                 if (!next) return;
                 event.preventDefault();
                 choose(next);
@@ -102,7 +109,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
         ) : (
           <div className={cn("grid gap-4", tab === "report" ? "max-w-2xl" : "max-w-3xl")}>
             <HelpBoundary>
-              <HelpBody companyId={companyId} overview={overview} view={view} go={go} isOwner={role === "owner"} page={null} onGuides={() => choose("guides")} />
+              <HelpBody companyId={companyId} overview={overview} view={view} go={go} isOwner={role === "owner"} role={role} page={null} onGuides={() => choose("guides")} />
             </HelpBoundary>
           </div>
         )}
@@ -114,6 +121,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
 function viewFor(tab: HelpTab, area?: string): HelpView {
   if (tab === "report") return { name: "report", ...(isArea(area) ? { area } : {}) };
   if (tab === "requests") return { name: "requests" };
+  if (tab === "health") return { name: "health" };
   return { name: "answers" };
 }
 
@@ -177,12 +185,24 @@ function SentWith({ companyId, requestId }: { companyId: Id<"companies">; reques
             <dt className="text-xs text-muted-foreground">Related</dt>
             {request.references.map((ref) => (
               <dd key={`${ref.table}:${ref.id}`} className="text-strong">
-                {ref.label}
+                {ref.href ? (
+                  <Link href={ref.href} className="font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                    {ref.label}
+                  </Link>
+                ) : (
+                  ref.label
+                )}
               </dd>
             ))}
           </div>
         ) : null}
       </dl>
+      {request.diagnostics ? (
+        <div className="grid gap-2 border-t border-border pt-3">
+          <h3 className="text-xs font-semibold text-strong">Account status</h3>
+          <SnapshotView snapshot={request.diagnostics} heading="Sent with this request" />
+        </div>
+      ) : null}
       <p className="text-xs text-muted-foreground">Only Selestial&rsquo;s support team and people in your company who can see this request can read it.</p>
     </aside>
   );

@@ -17,13 +17,17 @@ export function GetAnswers({ onAskTeam, onGuides, compact = false }: { onAskTeam
   const [query, setQuery] = useState("");
   const words = query.trim().toLowerCase();
   const published = tutorials?.published;
+  const library = useMemo(() => (published ?? []).filter((tutorial) => tutorial.library), [published]);
   const matches = useMemo(() => {
     if (!words || !published) return [];
     const terms = words.split(/\s+/).filter((term) => term.length > 1);
     return published
       .map((tutorial) => {
-        const haystack = [tutorial.title, tutorial.purpose, TASK_WORDS[tutorial.task], PLATFORM_WORDS[tutorial.platform], ...tutorial.steps].join(" ").toLowerCase();
-        const score = terms.reduce((sum, term) => sum + (haystack.includes(term) ? (tutorial.title.toLowerCase().includes(term) ? 3 : 1) : 0), 0);
+        const problems = (tutorial.errors ?? []).flatMap((row) => [row.problem, row.fix]);
+        const haystack = [tutorial.title, tutorial.purpose, TASK_WORDS[tutorial.task], PLATFORM_WORDS[tutorial.platform], ...tutorial.steps, ...problems].join(" ").toLowerCase();
+        const hits = terms.reduce((sum, term) => sum + (haystack.includes(term) ? (tutorial.title.toLowerCase().includes(term) ? 3 : 1) : 0), 0);
+        // Help guides answer questions about Selestial itself, so they come first when the match is as good.
+        const score = hits > 0 && tutorial.library ? hits + 0.5 : hits;
         return { tutorial, score };
       })
       .filter((row) => row.score > 0)
@@ -74,6 +78,21 @@ export function GetAnswers({ onAskTeam, onGuides, compact = false }: { onAskTeam
           </>
         ) : null}
         {words && tutorials?.published && matches.length === 0 ? <p className="text-sm text-muted-foreground">No guide covers that yet. Our team can answer it.</p> : null}
+        {!words && library.length ? (
+          <>
+            <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Common questions</h3>
+            <ul className="grid gap-1">
+              {library.slice(0, compact ? 6 : 11).map((tutorial) => (
+                <li key={tutorial.id}>
+                  <button type="button" onClick={() => tutorials?.open(tutorial.id, "help")} className="inline-flex min-h-8 items-center gap-2 rounded-md text-left text-sm font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                    <BookOpen className="size-4 shrink-0" aria-hidden />
+                    {tutorial.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </div>
 
       <section className="grid gap-2 rounded-2xl border border-brand-500/25 bg-brand-500/[0.05] p-4" aria-labelledby="help-ask-team">

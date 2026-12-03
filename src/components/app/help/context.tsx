@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { useChat } from "@/components/app/chat/chat-context";
+import { useOptionalTutorials } from "@/components/app/tutorials/host";
 
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
@@ -18,6 +19,7 @@ export type HelpView =
   | { name: "answers" }
   | { name: "report"; area?: Area; subject?: string; kind?: "problem" | "question" }
   | { name: "requests" }
+  | { name: "health" }
   | { name: "request"; id: Id<"supportRequests"> };
 
 type HelpStore = {
@@ -59,6 +61,14 @@ export function HelpProvider({ children, enabled = true }: { children: React.Rea
     setChatWasOpen(panelOpen);
     if (panelOpen && open) setOpen(false);
   }
+
+  // A help guide's "Ask our team" opens this panel on a report about the guide's area.
+  const setAsk = useOptionalTutorials()?.setAsk;
+  useEffect(() => {
+    if (!setAsk || !enabled) return;
+    setAsk((area: Area) => openHelp({ name: "report", area }));
+    return () => setAsk(null);
+  }, [setAsk, enabled, openHelp]);
 
   const value = useMemo(() => ({ open, view, openHelp, show: setView, closeHelp, launcher }), [open, view, openHelp, closeHelp]);
   return <HelpContext.Provider value={enabled ? value : null}>{children}</HelpContext.Provider>;

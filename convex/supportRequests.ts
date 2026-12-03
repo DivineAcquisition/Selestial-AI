@@ -29,8 +29,9 @@ import { allow } from "./lib/rateLimit";
 import { optionalText, text } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
 import { ATTACHMENT_LIMITS, checkAttachmentBytes, checkDeclared, cleanFileName } from "./lib/support/attachments";
-import { AREA_INFO, LIMITS, areaValidator, initialPriority, seesCompanyRequests, type Category } from "./lib/support/requestCatalog";
+import { AREA_INFO, LIMITS, REFERABLE_TABLES, areaValidator, initialPriority, seesCompanyRequests, type Category } from "./lib/support/requestCatalog";
 import { referenceValidator, requestContextValidator } from "./lib/support/requestSchema";
+import { incidentArea, requestSnapshot } from "./lib/support/health";
 import {
   NOT_ELIGIBLE_WORDS,
   attachTo,
@@ -58,7 +59,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** Records a request may point at, by table. Each is checked to be this company's before it's kept. */
-const REFERABLE: readonly TableNames[] = ["incidents", "jobs", "customers", "invoices", "migrations", "applicants"];
+const REFERABLE: readonly TableNames[] = REFERABLE_TABLES;
 
 async function requireOpen(ctx: Parameters<typeof eligibility>[0], company: Doc<"companies">) {
   const footing = await eligibility(ctx, company);
@@ -185,6 +186,11 @@ const createArgs = {
   attachmentIds: v.array(v.id("supportAttachments")),
   /** Made by the browser for this send. The same key again is the same request. */
   clientKey: v.string(),
+  /**
+   * Send the account status for the area with it (lib/support/health.ts). On unless the person took it off in
+   * the preview. Office are told it goes to Selestial's team; they don't see its details.
+   */
+  includeStatus: v.optional(v.boolean()),
 };
 
 export const create = companyMutation({
@@ -216,6 +222,8 @@ export const create = companyMutation({
     const category: Category = AREA_INFO[args.area].category ?? args.kind;
     const now = Date.now();
     const locked = footing === "locked";
+    // Read from what Selestial recorded, at the moment of sending: never from the browser.
+    const diagnostics = args.includeStatus === false ? undefined : await requestSnapshot(ctx, ctx.company, args.area, now);
     const requestId = await ctx.db.insert("supportRequests", {
       companyId: ctx.companyId,
       reference: await newReference(ctx),
@@ -234,6 +242,7 @@ export const create = companyMutation({
       clientKey: args.clientKey,
       replyKey: randomKey(),
       ...(locked ? { lockedWhenSent: true } : {}),
+      ...(diagnostics ? { diagnostics } : {}),
       createdAt: now,
       updatedAt: now,
       lastCustomerAt: now,
@@ -517,6 +526,8 @@ export const fromIssue = managerMutation({
     if (!(await allow(ctx, `support-request:${ctx.member._id}`, LIMITS.perMemberHour, HOUR))) throw userError("You've sent a lot of requests in a short time. Try again in a little while.", "limit");
     const now = Date.now();
     const description = `${lines.join("\n")}\n\nSent from the issue card ${reference}.`;
+    const area = incidentArea(incident);
+    const diagnostics = await requestSnapshot(ctx, ctx.company, area, now);
     const requestId = await ctx.db.insert("supportRequests", {
       companyId: ctx.companyId,
       reference: await newReference(ctx),
@@ -525,7 +536,7 @@ export const fromIssue = managerMutation({
       subject: `Help with ${reference}: ${card.title}`.slice(0, LIMITS.subject),
       description,
       category: "problem",
-      area: "other",
+      area,
       blocking: card.tone === "action",
       state: "new",
       priority: initialPriority({ blocking: card.tone === "action", locked: footing === "locked", category: "problem" }),
@@ -535,6 +546,7 @@ export const fromIssue = managerMutation({
       incidentId: incident._id,
       clientKey: args.clientKey,
       replyKey: randomKey(),
+      ...(diagnostics ? { diagnostics } : {}),
       createdAt: now,
       updatedAt: now,
       lastCustomerAt: now,

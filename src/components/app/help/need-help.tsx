@@ -2,23 +2,32 @@
 
 import Link from "next/link";
 
-import { LifeBuoy } from "@/components/icons";
+import { BookOpen, LifeBuoy } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import type { Area } from "../../../../convex/lib/support/requestCatalog";
+import { useOptionalTutorials } from "../tutorials/host";
 import { useHelp } from "./context";
 
 /**
  * "Need help?" beside a step that can go wrong: email connections, texting registration, imports, billing,
  * agent activation. It opens Help & Support on Report a problem with the area already chosen, and the page
  * stays where it is. Where there's no panel (setup, a support session) it links to the full page instead.
+ * Where a published help guide answers the same area, it is offered first.
  */
 export function NeedHelp({ area, words = "Stuck on this? Our team can look.", className }: { area: Area; words?: string; className?: string }) {
   const help = useHelp();
+  const tutorials = useOptionalTutorials();
+  const guide = tutorials?.published?.find((tutorial) => tutorial.library?.area === area);
   const classes = "inline-flex items-center gap-1.5 font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500";
   return (
     <p className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground", className)}>
       <span>{words}</span>
+      {guide && tutorials ? (
+        <button type="button" className={classes} onClick={() => tutorials.open(guide.id, "help")}>
+          <BookOpen className="size-4" aria-hidden /> {guide.title}
+        </button>
+      ) : null}
       {help ? (
         <button type="button" className={classes} onClick={() => help.openHelp({ name: "report", area })}>
           <LifeBuoy className="size-4" aria-hidden /> Report a problem

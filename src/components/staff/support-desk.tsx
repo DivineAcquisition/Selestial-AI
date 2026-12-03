@@ -17,6 +17,7 @@ import { Component, Fragment, useState } from "react";
 
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { HealthNow, SnapshotView } from "@/components/app/help/health";
 import { useNow } from "@/components/app/use-now";
 import { ArrowLeft, Building2, Flag, Lock, Mail, Search, ShieldCheck, TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -413,6 +414,22 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
               <Detail label="App version">{request.context.appVersion}</Detail>
               {request.references.length ? <Detail label="Related">{request.references.map((row) => row.label).join(", ")}</Detail> : null}
               {!request.context.page && !request.context.browser && request.references.length === 0 ? <p className="text-xs text-muted-foreground">Nothing else was sent.</p> : null}
+            </div>
+          </Panel>
+
+          <Panel title="Account status">
+            <div className="grid gap-4 p-4 text-sm">
+              <div className="grid gap-2">
+                <h3 className="text-xs font-semibold text-strong">When it was sent</h3>
+                {data.snapshot ? <SnapshotView snapshot={data.snapshot} heading="Recorded with the request" /> : <p className="text-xs text-muted-foreground">No account status came with it: the person took it off, it came by email, or its area has none.</p>}
+              </div>
+              {company ? (
+                <div className="grid gap-2 border-t border-border pt-3">
+                  <h3 className="text-xs font-semibold text-strong">Now</h3>
+                  <HealthNow rows={data.health} />
+                </div>
+              ) : null}
+              <p className="text-xs text-muted-foreground">States and times only. Customer records and message contents are never part of it.</p>
             </div>
           </Panel>
 

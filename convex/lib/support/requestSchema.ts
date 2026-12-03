@@ -40,6 +40,30 @@ export const requestContextValidator = v.object({
   appVersion: v.optional(v.string()),
 });
 
+const toneValidator = v.union(v.literal("good"), v.literal("working"), v.literal("attention"), v.literal("problem"), v.literal("neutral"));
+export const healthKeyValidator = v.union(v.literal("email"), v.literal("texting"), v.literal("apps"), v.literal("imports"), v.literal("billing"), v.literal("agents"), v.literal("setup"));
+
+/**
+ * Account health for the request's area as it read when the request was sent (lib/support/health.ts
+ * `snapshotOf`), at the Owner's level of detail. Staff always see it. In the company, the Owner and Managers see
+ * it (a Manager without billing amounts); Office never does, even on their own request.
+ */
+export const snapshotValidator = v.object({
+  at: v.number(),
+  rows: v.array(
+    v.object({
+      key: healthKeyValidator,
+      label: v.string(),
+      tone: toneValidator,
+      summary: v.string(),
+      details: v.array(v.string()),
+      issues: v.array(v.string()),
+      checkedAt: v.union(v.number(), v.null()),
+      stale: v.boolean(),
+    }),
+  ),
+});
+
 export const supportRequestTables = {
   supportRequests: defineTable({
     companyId: v.id("companies"),
@@ -71,6 +95,8 @@ export const supportRequestTables = {
     replyKey: v.string(),
     /** Set when the company was locked for an unpaid plan as it was sent: the request still gets through. */
     lockedWhenSent: v.optional(v.boolean()),
+    /** Account health for its area when it was sent. Absent when the area has none, or the person left it off. */
+    diagnostics: v.optional(snapshotValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
     firstStaffReplyAt: v.optional(v.number()),
@@ -197,6 +223,17 @@ export const supportRequestTables = {
   })
     .index("by_provider", ["providerId"])
     .index("by_handled_received", ["handledAt", "receivedAt"]),
+
+  /**
+   * "Check again" on account health: when a member last asked Selestial to check one part with its provider.
+   * While the answer is due the row says it is checking; the row's own facts change when the check writes them.
+   */
+  supportChecks: defineTable({
+    companyId: v.id("companies"),
+    key: healthKeyValidator,
+    requestedAt: v.number(),
+    requestedBy: v.id("members"),
+  }).index("by_company_key", ["companyId", "key"]),
 
   supportAlerts: defineTable({
     requestId: v.optional(v.id("supportRequests")),

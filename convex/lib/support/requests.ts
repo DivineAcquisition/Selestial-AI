@@ -17,6 +17,7 @@ import { replyDomain } from "../sales/replyAddress";
 import { roleOf, type Role } from "../roles";
 import { SUPPORT_NAME } from "./catalog";
 import { opensInline, signedFileUrl, ATTACHMENT_LIMITS } from "./attachments";
+import { snapshotFor } from "./health";
 import {
   AREA_INFO,
   CATEGORY_WORDS,
@@ -25,6 +26,7 @@ import {
   STATE_CHANGES,
   canSee,
   customerStatusOf,
+  referenceHref,
   supportReference,
   type RequestState,
 } from "./requestCatalog";
@@ -151,7 +153,9 @@ export async function customerView(ctx: Ctx, request: Doc<"supportRequests">, vi
     /** A Selestial reply the requester hasn't opened yet. */
     unread: request.requesterId === viewer.memberId && request.lastStaffAt !== undefined && request.lastStaffAt > (request.customerSeenAt ?? 0),
     context: { page: request.context.page ?? null, browser: request.context.browser ?? null, viewport: request.context.viewport ?? null, timezone: request.context.timezone ?? null, appVersion: request.context.appVersion ?? null },
-    references: request.references.map((row) => ({ table: row.table, id: row.id, label: row.label })),
+    references: request.references.map((row) => ({ table: row.table, id: row.id, label: row.label, href: referenceHref(row) })),
+    /** Account status for its area as it read when sent: the Owner and Managers only (lib/support/health.ts). */
+    diagnostics: snapshotFor(request.diagnostics, viewer.role),
     incidentId: request.incidentId ?? null,
     source: request.source,
   };

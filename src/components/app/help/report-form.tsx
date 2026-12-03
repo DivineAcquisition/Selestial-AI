@@ -12,9 +12,10 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { LIMITS, type Area } from "../../../../convex/lib/support/requestCatalog";
+import { LIMITS, referenceFromPage, type Area } from "../../../../convex/lib/support/requestCatalog";
 import { describeBrowser } from "./context";
 import { AttachmentPicker, useAttachments } from "./files";
+import { HealthTone } from "./health";
 import { AREA_OPTIONS, newClientKey } from "./parts";
 
 export type ReportKind = "problem" | "question";
@@ -90,7 +91,17 @@ export function ReportForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
-  const [refs, setRefs] = useState<Reference[]>(references);
+  // What the person was looking at, if it's a record we can link (a client, visit, invoice or applicant): the panel
+  // knows the page underneath; the full Help page doesn't, so it adds none.
+  const [refs, setRefs] = useState<Reference[]>(() => {
+    if (givenPage !== undefined || typeof window === "undefined") return references;
+    const onPage = referenceFromPage(pathname, window.location.search);
+    return onPage && !references.some((ref) => ref.table === onPage.table && ref.id === onPage.id) ? [...references, onPage] : references;
+  });
+  // The account status for the area goes with a report unless the person takes it off (lib/support/health.ts).
+  const status = useQuery(api.supportHealth.forArea, area ? { companyId, area } : "skip");
+  const [includeStatus, setIncludeStatus] = useState(true);
+  const statusParts = status?.parts ?? [];
   // Read once, when the form opens: the page underneath is the one the person was looking at when they asked.
   // The workspace renders only in the browser (it waits for sign-in), so there is no server render to match.
   const [diagnostics, setDiagnostics] = useState<Record<Diagnostic, string | null>>(() => {
@@ -147,7 +158,7 @@ export function ReportForm({
         ...(diagnostics.timezone ? { timezone: diagnostics.timezone } : {}),
         ...(diagnostics.appVersion ? { appVersion: diagnostics.appVersion } : {}),
       };
-      const result = await create({ companyId, subject: subject.trim(), description: description.trim(), area, kind, blocking, context, references: refs, attachmentIds: attachments.readyIds, clientKey });
+      const result = await create({ companyId, subject: subject.trim(), description: description.trim(), area, kind, blocking, context, references: refs, attachmentIds: attachments.readyIds, clientKey, includeStatus });
       attachments.clear();
       setClientKey(newClientKey());
       onSent(result);
@@ -197,7 +208,7 @@ export function ReportForm({
           Sent with your request
         </h3>
         <p className="text-xs text-muted-foreground">Your name, role and company come from your account. These help us see what you saw. Remove any you&rsquo;d rather not send.</p>
-        {shownDiagnostics.length || refs.length ? (
+        {shownDiagnostics.length || refs.length || (statusParts.length && includeStatus) ? (
           <ul className="grid gap-1">
             {shownDiagnostics.map((key) => (
               <li key={key} className="flex min-w-0 items-center gap-2">
@@ -217,10 +228,39 @@ export function ReportForm({
                 </button>
               </li>
             ))}
+            {statusParts.length && includeStatus ? (
+              <li className="grid gap-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="w-28 shrink-0 text-xs text-muted-foreground">Account status</span>
+                  <span className="min-w-0 flex-1 text-xs text-strong">
+                    {status?.rows ? "What Selestial last recorded about:" : `${statusParts.map((part) => part.label).join(" · ")}. Goes to our team only, so they see what Selestial recorded.`}
+                  </span>
+                  <button type="button" onClick={() => setIncludeStatus(false)} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500" aria-label="Don't send account status">
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </div>
+                {status?.rows ? (
+                  <ul className="grid gap-0.5 pl-30">
+                    {status.rows.map((row) => (
+                      <li key={row.key} className="flex min-w-0 items-center gap-1.5 text-xs">
+                        <HealthTone tone={row.tone} />
+                        <span className="shrink-0 font-medium text-strong">{row.label}:</span>
+                        <span className="min-w-0 truncate text-muted-foreground">{row.summary}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ) : null}
           </ul>
         ) : (
           <p className="text-xs text-muted-foreground">Nothing else.</p>
         )}
+        {statusParts.length && !includeStatus ? (
+          <button type="button" onClick={() => setIncludeStatus(true)} className="justify-self-start rounded-md text-xs font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            Send account status after all
+          </button>
+        ) : null}
         <p id={`${id}-privacy`} className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           We never collect passwords, saved logins or your other browser data. Don&rsquo;t type passwords or card numbers here.

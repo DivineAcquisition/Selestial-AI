@@ -9,12 +9,12 @@
 import { useMemo, useState } from "react";
 
 import { PageHeader } from "@/components/app/shell";
-import { ExternalLink, LifeBuoy, PlayCircle, Search } from "@/components/icons";
+import { BookOpen, ExternalLink, LifeBuoy, PlayCircle, Search } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { PLATFORM_WORDS, TASK_WORDS, type Platform } from "../../../../convex/lib/tutorials/catalog";
-import { isSetupGuide, lengthWords, supportHref, useTutorials } from "./host";
+import { audienceWords, isSetupGuide, lengthWords, supportHref, useTutorials } from "./host";
 import { GettingStarted } from "./setup-help";
 import { SegmentedControl } from "@/components/ui/selection";
 
@@ -40,7 +40,7 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase();
     return (published ?? []).filter((tutorial) => {
-      if (isSetupGuide(tutorial)) return false;
+      if (isSetupGuide(tutorial) || tutorial.library) return false;
       if (platform !== "all" && tutorial.platform !== platform) return false;
       if (!words) return true;
       return [tutorial.title, tutorial.purpose, TASK_WORDS[tutorial.task], PLATFORM_WORDS[tutorial.platform], ...tutorial.steps].join(" ").toLowerCase().includes(words);
@@ -51,6 +51,7 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
     <div className="mx-auto grid w-full max-w-4xl gap-5">
       {embedded ? null : <PageHeader title="Help & tutorials" lead="Short videos for setting up Selestial, and for moving your records in from another system." />}
       <GettingStarted placement="help" />
+      <HelpLibrary />
       <h2 className="mt-2 font-display text-lg font-semibold text-strong">Moving your records</h2>
       <div className="grid gap-3">
         <label className="relative block">
@@ -83,7 +84,7 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
         </ul>
       ) : (
         <p className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground" role="status">
-          {(published ?? []).some((tutorial) => !isSetupGuide(tutorial)) ? "No tutorial matches that. Try another word, or choose All." : "Walkthroughs are being checked against each system and will appear here once verified. Until then, each system's own help center and migration help are below."}
+          {(published ?? []).some((tutorial) => !isSetupGuide(tutorial) && !tutorial.library) ? "No tutorial matches that. Try another word, or choose All." : "Walkthroughs are being checked against each system and will appear here once verified. Until then, each system's own help center and migration help are below."}
         </p>
       )}
 
@@ -110,5 +111,34 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
         </ul>
       </section>
     </div>
+  );
+}
+
+/** Written guides to Selestial's own screens (convex/lib/tutorials/library.ts), each with who it's for and when it was last reviewed. */
+function HelpLibrary() {
+  const { published, open } = useTutorials();
+  const guides = (published ?? []).filter((tutorial) => tutorial.library);
+  if (!guides.length) return null;
+  return (
+    <section className="grid gap-3" aria-labelledby="help-library">
+      <h2 id="help-library" className="mt-2 font-display text-lg font-semibold text-strong">
+        Help guides
+      </h2>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {guides.map((guide) => (
+          <li key={guide.id}>
+            <button type="button" onClick={() => open(guide.id, "help")} className="flex h-full w-full items-start gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+              <BookOpen className="mt-0.5 size-5 shrink-0 text-brand-300" aria-hidden />
+              <span className="grid gap-1">
+                <span className="text-xs text-muted-foreground">For {audienceWords(guide.library!.audience)}</span>
+                <span className="font-medium text-strong">{guide.title}</span>
+                <span className="text-sm text-muted-foreground">{guide.purpose}</span>
+                <span className="text-xs text-muted-foreground">{guide.overdue ? "Written steps · due for review" : "Written steps"}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

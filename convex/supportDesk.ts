@@ -22,6 +22,7 @@ import { staffMutation, staffQuery, type StaffAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { stateWords } from "./lib/operations/incidents";
 import { incidentReference, ownerCard } from "./lib/operations/owner";
+import { accountHealth } from "./lib/support/health";
 import { roleOf } from "./lib/roles";
 import { text } from "./lib/text";
 import { verifiedPlan, planEnded } from "./lib/billing/access";
@@ -300,6 +301,13 @@ export const request = staffQuery({
       requester: requester ? { name: requester.name, email: requester.email, role: roleOf(requester.role), active: requester.status === "active" } : null,
       incident: incident ? { id: incident._id, reference: incidentReference(incident._id), title: ownerCard(incident)?.title ?? incident.title, state: stateWords(incident.state), resolved: incident.resolvedAt > 0 } : null,
       openIssues,
+      /** Account health for the request's area when it was sent, as the company's Owner saw it then. */
+      snapshot: request.diagnostics ?? null,
+      /**
+       * The company's account health now, every part, at staff detail: states and timestamps only. No customers,
+       * messages or records; seeing those still takes a support session with its own reason.
+       */
+      health: company ? await accountHealth(ctx, company, "staff") : [],
       earlier,
       sessions: sessionRows,
       messages: messageRows,

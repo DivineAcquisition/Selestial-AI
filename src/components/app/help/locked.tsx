@@ -33,7 +33,7 @@ export function LockedHelp({ companyId, isOwner }: { companyId: Id<"companies">;
       {view.name === "home" ? <p className="mt-1 text-sm text-muted-foreground">Questions about the lock, your plan or anything else: our team is here while your account is locked.</p> : null}
       <div className="mt-4">
         <HelpBoundary compact>
-          <HelpBody companyId={companyId} overview={overview} view={view} go={setView} isOwner={isOwner} compact page={null} />
+          <HelpBody companyId={companyId} overview={overview} view={view} go={setView} isOwner={isOwner} role={isOwner ? "owner" : null} compact page={null} />
         </HelpBoundary>
       </div>
     </section>

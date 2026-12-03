@@ -176,6 +176,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("supportNotes", "Staff notes about the company's support requests."),
   del("supportAttachments", "Screenshots and files on support requests, with the files themselves."),
   del("supportDrafts", "Unsent support requests."),
+  del("supportChecks", "When someone last asked Selestial to check a part of the account again."),
   keep("supportAudit", "Who at Selestial handled each support request and when: codes, ids and times only."),
 
   // ── The people: anonymized where money points at them, deleted otherwise ─────────────────────

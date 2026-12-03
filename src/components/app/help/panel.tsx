@@ -97,7 +97,7 @@ export function HelpPanel() {
 function PanelBody({ view, go, onGuides, page }: { view: HelpView; go: (view: HelpView) => void; onGuides: () => void; page: string }) {
   const { companyId, role } = useCompany();
   const overview = useHelpOverview(companyId);
-  return <HelpBody companyId={companyId} overview={overview} view={view} go={go} isOwner={role === "owner"} compact page={page} onGuides={onGuides} />;
+  return <HelpBody companyId={companyId} overview={overview} view={view} go={go} isOwner={role === "owner"} role={role} compact page={page} onGuides={onGuides} />;
 }
 
 /** The count on the sidebar's Help & Support: replies not yet read and requests waiting on this person. */

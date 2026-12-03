@@ -7,9 +7,10 @@ helping the company.
 The goal is that an owner can ask for help, see what happened and reach a resolution without
 investigating our software themselves or repeating their problem to several people.
 
-It is built in four phases. **Phase 1 is what exists today**: the entry point, requests and
-conversations, the staff queue, attachments and support email. Phases 2 to 4 are described at the end and
-are not built.
+It is built in four phases. **Phases 1 and 2 exist today.** Phase 1 is the entry point, requests and
+conversations, the staff queue, attachments and support email. Phase 2 is account health, the account
+status that goes with a request, related records on a request, and the help library. Phases 3 and 4 are
+described at the end and are not built.
 
 ## Implementation map (December 2, 2026)
 
@@ -215,10 +216,12 @@ None of this has been done. Nothing has been deployed or activated.
 
 | Kind | Name |
 |---|---|
-| Pages | `/app/help`, `/app/help/requests/[id]`, `/staff/support`, `/staff/support/[id]` |
+| Pages | `/app/help` (tabs `answers`, `report`, `guides`, `requests`, `health`), `/app/help/requests/[id]`, `/staff/support`, `/staff/support/[id]`, `/staff/tutorials` (Help library editor) |
 | HTTP | `GET /support-files/<id>?exp=&sig=` (signed). Inbound mail arrives on the existing Resend webhook |
 | Company functions | `supportRequests.*`: `overview`, `list`, `get`, `create`, `reply`, `confirmResolved`, `markSeen`, `draft`, `saveDraft`, `discardDraft`, `uploadUrl`, `addAttachment`, `attachmentStates`, `removeAttachment`, `fromIssue` |
-| Staff functions | `supportDesk.*`: `queue`, `counts`, `request`, `reply`, `note`, `setState`, `resolve`, `reopen`, `assign`, `setPriority`, `classify`, `linkIncident`, `inbox`, `handleInbox`, `attachment` |
+| Company functions (Phase 2) | `supportHealth.overview` (Owner, Managers), `supportHealth.forArea` (everyone; rows only for Owner and Managers), `supportHealth.checkAgain` (Owner, Managers; billing and other apps Owner only). `supportRequests.create` takes `includeStatus` |
+| Staff functions | `supportDesk.*`: `queue`, `counts`, `request` (now with `snapshot` and `health`), `reply`, `note`, `setState`, `resolve`, `reopen`, `assign`, `setPriority`, `classify`, `linkIncident`, `inbox`, `handleInbox`, `attachment` |
+| Staff functions (Phase 2) | `tutorials.saveGuideDraft`, `discardGuideDraft`, `publishGuideDraft`, `confirmGuideReviewed`, `useReleaseWords` (capability `guides.edit`). `tutorials.staffList` returns each guide's `library` state |
 | Background | `supportMail.sendStaffAlerts` (at once for new or urgent, plus a cron every 5 minutes), `supportMail.helpAnswer`, `supportMail.sweep` (daily) |
 
 ## Tests
@@ -240,18 +243,138 @@ None of this has been done. Nothing has been deployed or activated.
 - attachment byte checks;
 - the Svix test vector.
 
+`convex/supportHealth.test.ts` (Phase 2) covers:
+- the Owner and Managers see account health, Office and other companies don't;
+- missing or old information said plainly (nothing connected is "not set up", never "working"; an inbox
+  never read has no confirmation time and is flagged);
+- a Manager sees billing without its details, and only the Owner checks billing again;
+- "Check again" shows it is checking, then says no answer came if none did, and is rate limited;
+- texting in review can't be checked on demand;
+- a request carries its area's status unless the person takes it off; areas with none carry none;
+- Office's status goes to staff only; a Manager's billing report leaves the details out;
+- staff see the status at filing and now, with no message contents;
+- issue-card requests get the issue's area.
+
+`convex/tutorials.test.ts` adds the help library: the eleven guides and their links, the draft and
+publish flow, the confirmation, the reviewer refusal, going back to the release's words, no videos, and
+the review-due rule.
+
 `convex/guard.test.ts` fails if anything but the staff desk, mail, inbound, export and deletion files reads
 `supportNotes` or `supportInbox`. `src/lib/app/navigation.test.ts` covers the sidebar entry and the
 pages.
 
+## Phase 2: account health, request status and the help library
+
+### Decisions (confirmed with the owner)
+
+- **Diagnostics source:** what Selestial already recorded, plus a rate-limited **Check again** that runs
+  the same check Selestial schedules on its own, once.
+- **Who sees account health:** the Owner and Managers. Office can still report problems; the status of
+  the area goes to Selestial's team only, and Office is told so without the details.
+- **Where:** a short block at the top of Help & Support's home, and an **Account health** tab in
+  `/app/help`.
+- **Staff view:** the status captured when the request was sent, plus current health for that company
+  only: states and times, no customer records or message contents.
+- **Guides:** written from this release's screens and published on merge. Staff edit their words in the
+  staff console without a release.
+
+### Account health (`convex/lib/support/health.ts`, `convex/supportHealth.ts`)
+
+Seven parts, each read only from what Selestial already stored:
+
+| Part | Read from | Old after | Check again runs |
+|---|---|---|---|
+| Email connection | `mailboxConnections` | 2 hours | `recruiterInbox.sync` for each connected or failing inbox |
+| Phone and texting | `textingRequests` | 36 hours (active) | `texting.checkActive` for an active or paused number. Not while a registration is in review: Selestial already checks those every 30 minutes |
+| Other connected apps | Google, QuickBooks, Jobber and Housecall Pro connectors, Quo | 2 days | Owner only: `quickbooks.check`, `quo.check`. Google and connectors are checked when used |
+| Importing records | `migrations`, `migrationRuns` | — | The import's own re-check (`migration.check`), in Selestial |
+| Plan and billing | the company and its billing account | 1 day | Owner only: `billing.syncCompany`, and `billingLock.recheck` when locked |
+| Agents | activations, failed or blocked tasks, paused agents | — | Nothing |
+| Setup | `companySetups` | — | Nothing |
+
+Each part has a tone (working, in progress, needs a look, needs action, not set up), a one-line summary,
+details, open issues from the incident cards, when it was last confirmed, whether that is older than
+usual, a link to fix it, and its help guide.
+
+**Check again** only schedules existing internal work: it can't do anything a scheduled check wouldn't.
+Limits: 3 per part per 15 minutes and 12 per company per hour. The row says "Checking now…" for up to 3
+minutes after a check is asked (`supportChecks.requestedAt` against the row's own time). After that, if
+nothing newer was written, it says no answer came yet and keeps showing what was last recorded. It never
+says a check succeeded without a newer record.
+
+Managers never see billing amounts or credit balances. Office never sees health.
+
+### Status on a request
+
+`supportRequests.create` and `fromIssue` store a snapshot of the parts for the request's area (`AREA_HEALTH`) at
+Owner detail, in `supportRequests.diagnostics`. The report form shows it under "Sent with your request",
+with a remove button (`includeStatus: false`). Office sees only which parts go.
+
+Reading it back (`snapshotFor`): the Owner sees it in full; a Manager sees it with billing details
+replaced; Office never sees it. Staff see it in the desk beside current health (`accountHealth`, staff
+detail).
+
+### Related records
+
+The panel's report form adds the record the person was looking at (a client, visit, invoice or
+applicant) with a generic label such as "The client you were viewing" (`referenceFromPage`). It can be
+removed. On the request page, references link to the record (`referenceHref`). Membership is still
+checked when the request is created.
+
+### Help library (`convex/lib/tutorials/library.ts`)
+
+Eleven written guides:
+- Activate your first agent
+- Share your recruiting application link
+- Set hiring requirements
+- Connect email
+- Understand agent controls
+- Import records
+- Configure services and pricing
+- Set up phone messaging
+- Understand credits and communication charges
+- Manage your subscription
+- Resolve common connection problems
+
+Each guide has:
+- a title and an audience (Owner, Managers, Office);
+- its Help & Support area and steps;
+- what can go wrong and how to fix it;
+- related links (a workspace page, or another guide, shown only once that guide is published);
+- its last-reviewed date and state.
+
+Every button and label quoted was checked against the text the screens render in this release. No guide has a video or screenshot.
+`interfaceVerifiedOn` stays empty because nobody followed the steps in a live account.
+
+The guides live in the existing tutorial system:
+- They show in the Setup guides tab under **Help guides**.
+- The account-health rows link them.
+- "Need help?" offers the guide for its area before Report a problem.
+- A guide's **Ask our team** opens a report in its area.
+
+**Staff editing:** staff with the `guides.edit` capability (admin and support) can edit a guide in the
+staff Tutorials console. The words are stored in `tutorialContent`:
+- An edit is a draft that companies don't see.
+- Publishing a draft needs a confirmation that every step was checked against the product today. It
+  records who published it and when, and moves the review date.
+- **Confirm reviewed today** moves the review date without changing words.
+- **Use the release's words** undoes the edits.
+- If a release rewrites a guide (`contentVersion`), older staff edits are set aside, not mixed in.
+
+**Outdated guides:** a guide last reviewed more than 180 days ago still shows, marked "due for review". It
+can't be published again until someone confirms it. Phase 3's assistant is to rely only on published guides
+that aren't due (`trustworthy` in `lib/tutorials/content.ts`).
+
+### Limits of Phase 2
+
+- No provider is polled from a page view. Health is only as fresh as Selestial's own checks and the last
+  Check again.
+- Google tools, Jobber and Housecall Pro connectors, agents and setup have no Check again.
+- No guide has been followed in a live account. They carry no video or screenshot.
+- Managers on the locked-account screen don't see account health there (the Owner does).
+
 ## Later phases (not built)
 
-- **Phase 2:**
-  - read-only diagnostics per area (email connection, texting registration, imports, billing, agent
-    activation) shown to the company and attached to requests;
-  - the help library of 11 guides;
-  - related links on each request;
-  - an account-health panel.
 - **Phase 3:** the support assistant behind "Get answers":
   - Sonnet 5.5, paid by Selestial and not customer credits, with its cost tracked separately;
   - caps of 20 per hour per member, 150 per day per company, and a platform monthly cap from an

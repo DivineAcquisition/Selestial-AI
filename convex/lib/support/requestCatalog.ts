@@ -234,3 +234,44 @@ export function supportReference(random: Uint8Array): string {
   for (let i = 0; i < 6; i += 1) out += alphabet[random[i]! % alphabet.length];
   return `S-${out}`;
 }
+
+// ── Records a request is about ───────────────────────────────────────────────────────────────────
+
+/** Tables a request may name. Each is checked to belong to the company before it is kept. */
+export const REFERABLE_TABLES = ["incidents", "jobs", "customers", "invoices", "migrations", "applicants"] as const;
+
+/** Where a record named on a request opens in the workspace, or null when it has no page of its own. */
+export function referenceHref(ref: { table: string; id: string }): string | null {
+  const id = encodeURIComponent(ref.id);
+  switch (ref.table) {
+    case "jobs":
+      return `/app/schedule?open=job:${id}`;
+    case "customers":
+      return `/app/clients/${id}`;
+    case "invoices":
+      return `/app/finance?invoice=${id}`;
+    case "applicants":
+      return `/app/agents/recruiter/applicants?open=${id}`;
+    case "migrations":
+      return "/app/migration";
+    default:
+      return null;
+  }
+}
+
+/**
+ * The record a workspace page is about, from its address: what "Report a problem" offers to send along. The
+ * label is generic on purpose; the server keeps the reference only if the record is the company's own.
+ */
+export function referenceFromPage(pathname: string, search: string): { table: string; id: string; label: string } | null {
+  const client = /^\/app\/clients\/([a-z0-9]{10,64})(?:\/|$)/i.exec(pathname);
+  if (client) return { table: "customers", id: client[1], label: "The client you were viewing" };
+  const params = new URLSearchParams(search);
+  const open = params.get("open");
+  if (pathname === "/app/schedule" && open?.startsWith("job:")) return { table: "jobs", id: open.slice(4), label: "The visit you were viewing" };
+  const invoice = params.get("invoice");
+  if (pathname === "/app/finance" && invoice) return { table: "invoices", id: invoice, label: "The invoice you were viewing" };
+  if (pathname === "/app/agents/recruiter/applicants" && open && /^[a-z0-9]{10,64}$/i.test(open)) return { table: "applicants", id: open, label: "The applicant you were viewing" };
+  if (pathname.startsWith("/app/migration")) return null;
+  return null;
+}
