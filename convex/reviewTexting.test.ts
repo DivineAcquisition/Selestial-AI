@@ -178,10 +178,13 @@ describe("google business profile: approving a review reply", () => {
     expect(jobs.filter((job) => job.kind === "review_reply").map((job) => job.status)).toEqual(["cancelled"]);
     expect(calls.some((call) => call.url.includes("/reviews/r1/reply"))).toBe(false);
 
-    // Reconnected, the Owner approves the same reply again (or edits it). It must be accepted and queued for Google.
+    // Reconnected, the Owner can edit it, and approve the same reply again. It must be accepted and queued for Google
+    // (since P4-074 the approval really queues it, so the edit comes first: a reply on its way can't be edited).
     await connectBusiness(as, companyId);
-    expect(await refusalOrNull(as.mutation(api.googleBusiness.approveReply, { companyId, reviewId, text: reply }))).toBeNull();
     expect(await refusalOrNull(as.mutation(api.googleBusiness.draftReply, { companyId, reviewId, text: `${reply} Thank you.` }))).toBeNull();
+    expect(await refusalOrNull(as.mutation(api.googleBusiness.approveReply, { companyId, reviewId, text: reply }))).toBeNull();
+    const after = await t.run((ctx) => ctx.db.query("googleJobs").collect());
+    expect(after.filter((job) => job.kind === "review_reply").map((job) => job.status)).toEqual(["queued"]);
   });
 });
 

@@ -264,6 +264,39 @@ describe("Cleaners: performance, coaching and check-ins", () => {
     expect(await refusal(manager.query(api.cleanerPay.summary, { companyId: s.companyId, cleanerId: s.cleaners.Lena, asOf: NOW }))).toBe(NOT_ALLOWED);
   });
 
+  // Platform review P4-080: a busy cleaner (four jobs a day) has over 300 earnings in 90 days. Only the oldest 300 were
+  // read, so the newest (the ones still to review or pay) were left out of the totals. Before the repair: 0 owed.
+  it("counts a busy cleaner's newest approved pay as owed, however many jobs she did in the 90 days", async () => {
+    const s = await setup(["Lena"]);
+    await template(s);
+    const one = await pastJob(s, s.cleaners.Lena, 1);
+    await s.t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", s.companyId)).first())!;
+      const earning = (startsAt: number) => ({
+        companyId: s.companyId,
+        cleanerId: s.cleaners.Lena,
+        jobId: one.jobId,
+        assignmentId: one.assignmentId,
+        method: "share" as const,
+        basis: "50% of the job price",
+        facts: { priceCents: 16000, crewSize: 1, lead: true, scheduledMinutes: 120, workedMinutes: 120, paidMinutes: 120, minutesSource: "worked" as const, offeredCents: 8000, checkInAt: null, completedAt: null },
+        baseCents: 8000,
+        tipCents: 0,
+        flags: [],
+        adjustments: [],
+        totalCents: 8000,
+        jobStartsAt: startsAt,
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+      // 320 jobs over the last 80 days, paid; then yesterday's, approved and not paid yet.
+      for (let i = 0; i < 320; i += 1) await ctx.db.insert("earnings", { ...earning(NOW - 80 * DAY + i * 6 * HOUR), status: "paid", approved: { by: owner._id, at: NOW - 2 * DAY, totalCents: 8000 } });
+      await ctx.db.insert("earnings", { ...earning(NOW - DAY), status: "approved", approved: { by: owner._id, at: NOW - HOUR, totalCents: 8000 } });
+    });
+    const pay = await s.as.query(api.cleanerPay.summary, { companyId: s.companyId, cleanerId: s.cleaners.Lena, asOf: NOW });
+    expect(pay.finance.approvedUnpaidCents).toBe(8000);
+  });
+
   it("checks in with an idle cleaner on Dispatch's permission, records the answer, and never treats silence or 'stop' as ending anything", async () => {
     const s = await setup(["Lena", "Rosa", "Mia"]);
     await s.t.run(async (ctx) => {

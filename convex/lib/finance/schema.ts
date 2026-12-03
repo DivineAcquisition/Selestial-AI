@@ -479,7 +479,10 @@ export const financeTables = {
     .index("by_status_updated", ["status", "updatedAt"])
     // Each provider's sweep reads only its own attempts (platform review: 50 stuck Square checkouts at the head of
     // the shared index kept the Stripe sweep from closing any abandoned card payment).
-    .index("by_source_status_updated", ["source", "status", "updatedAt"]),
+    .index("by_source_status_updated", ["source", "status", "updatedAt"])
+    // Payments that were ever disputed, read directly: a company's deletion check found an open dispute only among its
+    // first 2,000 payments (platform review P5-012).
+    .index("by_company_dispute", ["companyId", "dispute.status"]),
 
   /** Money given back on one payment. A Stripe refund follows Stripe's answer; a manual one is recorded. */
   refunds: defineTable({

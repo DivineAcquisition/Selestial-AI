@@ -13,7 +13,7 @@
  * changes.
  */
 import { localParts } from "../availability";
-import { startOfLocalDay } from "../time";
+import { startOfDate } from "../time";
 import type { Schedule } from "../services/spec";
 
 export type Cadence =
@@ -181,7 +181,8 @@ export function cadenceDates(cadence: Cadence, anchor: string, start: string, un
 export function localInstant(date: string, minuteOfDay: number, timezone: string): number {
   const day = dayNumber(date);
   if (day === null) throw new Error(`Not a date: ${date}`);
-  const midnight = startOfLocalDay(day * DAY_MS + DAY_MS / 2, timezone);
+  // The date's own day, east of UTC+12 too (platform review P3-051).
+  const midnight = startOfDate(date, timezone);
   let at = midnight + minuteOfDay * 60_000;
   // A clock change between midnight and the visit moves the wall clock; correct it once.
   const actual = localParts(at, timezone);

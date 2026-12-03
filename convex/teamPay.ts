@@ -508,7 +508,8 @@ export const recordPayment = ownerMutation({
     const paymentId = await ctx.db.insert("teamPayments", {
       companyId: ctx.companyId,
       cleanerId: cleaner._id,
-      parts: parts.map((p) => ({ earningId: p.e._id, jobCents: p.owed.jobCents, tipCents: p.owed.jobCents ? p.e.tipCents - (p.e.tipsPaidCents ?? 0) : p.owed.lateTipCents })),
+      // The tip part is net of tips already paid on their own (platform review P4-078).
+      parts: parts.map((p) => ({ earningId: p.e._id, jobCents: p.owed.jobCents, tipCents: p.owed.jobCents ? Math.max(0, p.e.tipCents - (p.e.tipsPaidCents ?? 0)) : p.owed.lateTipCents })),
       amountCents: amount,
       method: args.method,
       status: args.stage,
@@ -524,7 +525,7 @@ export const recordPayment = ownerMutation({
     });
     for (const { e, owed } of parts) {
       // A late tip on an earning already being paid is paid on its own; the earning itself keeps its state.
-      if (owed.jobCents) await ctx.db.patch(e._id, { status: args.stage === "paid" ? "paid" : "payment_started", paymentId, tipsPaidCents: e.tipCents, updatedAt: now });
+      if (owed.jobCents) await ctx.db.patch(e._id, { status: args.stage === "paid" ? "paid" : "payment_started", paymentId, tipsPaidCents: Math.max(e.tipCents, e.tipsPaidCents ?? 0), updatedAt: now });
       else await ctx.db.patch(e._id, { tipsPaidCents: e.tipCents, updatedAt: now });
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.stage === "paid" ? "team_payment.paid" : "team_payment.started", actor: byMember(ctx), subject: { table: "teamPayments", id: paymentId }, data: { amountCents: amount, method: args.method, cleanerId: cleaner._id } });

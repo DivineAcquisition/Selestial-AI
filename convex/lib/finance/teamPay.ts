@@ -95,8 +95,11 @@ export async function syncJobEarnings(ctx: MutationCtx, job: Doc<"jobs">, actor:
     .take(50);
   const now = Date.now();
   // A visit cancelled after a cleaner checked in still has that cleaner to pay for their time: they stay on it for a
-  // person to review (platform review P4-013).
-  const crew = job.status === "completed" ? await jobCrew(ctx, job) : job.status === "cancelled" ? (await jobAssignments(ctx, job)).filter((a) => a.checkIn !== undefined && a.endCause === "job_cancelled") : [];
+  // person to review (platform review P4-013). So does a cleaner the office took off the visit after they checked in
+  // and worked (platform review P4-079: they got nothing, and nothing was flagged).
+  const all = job.status === "completed" || job.status === "cancelled" ? await jobAssignments(ctx, job) : [];
+  const releasedAfterCheckIn = all.filter((a) => a.status !== "accepted" && a.checkIn !== undefined && a.endCause === "released");
+  const crew = job.status === "completed" ? [...(await jobCrew(ctx, job)), ...releasedAfterCheckIn] : job.status === "cancelled" ? all.filter((a) => a.checkIn !== undefined && (a.endCause === "job_cancelled" || a.endCause === "released")) : [];
   const tips = await tipsByCleaner(ctx, job);
   const rule = crewPayOf(company);
   const scheduled = Math.round((job.endsAt - job.startsAt) / MINUTE);
@@ -155,7 +158,8 @@ export async function syncJobEarnings(ctx: MutationCtx, job: Doc<"jobs">, actor:
     if (assignment.completion?.incomplete) flags.push("The cleaner reported the job incomplete.");
     // Took the place after the visit had started and never checked in: nothing shows they worked it (P4-015).
     if (!assignment.checkIn && assignment.respondedAt !== undefined && assignment.respondedAt > job.startsAt) flags.push(`${cleaner.name} accepted after the visit started and never checked in. Check they worked it before paying.`);
-    if (job.status === "cancelled") flags.push(`The visit was cancelled after ${cleaner.name} checked in. Decide what they are owed for their time.`);
+    if (assignment.status !== "accepted" && assignment.endCause === "released") flags.push(`${cleaner.name} was taken off the visit after checking in. Decide what they are owed for their time.`);
+    else if (job.status === "cancelled") flags.push(`The visit was cancelled after ${cleaner.name} checked in. Decide what they are owed for their time.`);
 
     let status: Doc<"earnings">["status"] = baseCents === null || flags.length ? "needs_review" : "calculated";
     let approved = current?.approved;
@@ -245,9 +249,14 @@ function toSetting(used: PayUsed) {
   return used.kind === "share" ? { kind: "share" as const, shareBps: used.shareBps } : used;
 }
 
-/** What is still owed on an earning: the approved total not yet paid, plus any tip that arrived after paying started. */
+/**
+ * What is still owed on an earning: the approved total not yet paid, plus any tip that arrived after paying started.
+ * Tips already paid on their own are not owed again: a late tip paid while the job's payment was under way stays paid
+ * when that payment is canceled (platform review P4-078: it was paid a second time). Only tips still in the total
+ * count, so the job's own pay is never reduced.
+ */
 export function owedOn(earning: Doc<"earnings">): { jobCents: number; lateTipCents: number } {
-  if (earning.status === "approved") return { jobCents: earning.totalCents ?? 0, lateTipCents: 0 };
+  if (earning.status === "approved") return { jobCents: Math.max(0, (earning.totalCents ?? 0) - Math.min(earning.tipsPaidCents ?? 0, earning.tipCents)), lateTipCents: 0 };
   if (earning.status === "payment_started" || earning.status === "paid") return { jobCents: 0, lateTipCents: Math.max(0, earning.tipCents - (earning.tipsPaidCents ?? 0)) };
   return { jobCents: 0, lateTipCents: 0 };
 }

@@ -57,13 +57,16 @@ export const confirmPhone = staffMutation({
     const check = ctx.staff.alertPhoneCheck;
     const now = Date.now();
     const answer = await checkCode(`staff:${ctx.staff._id}`, check, args.code, now);
-    if (answer !== "ok" || !check) {
-      if (answer === "wrong" && check) await ctx.db.patch(ctx.staff._id, { alertPhoneCheck: { ...check, attempts: check.attempts + 1 } });
-      throw userError(CHECK_WORDS[answer === "ok" ? "expired" : answer]);
+    // A wrong code is answered, not thrown: a thrown error would undo the count, and the five-try limit with it
+    // (platform review P4-068).
+    if (answer === "wrong" && check) {
+      await ctx.db.patch(ctx.staff._id, { alertPhoneCheck: { ...check, attempts: check.attempts + 1 } });
+      return { ok: false as const, message: CHECK_WORDS.wrong };
     }
+    if (answer !== "ok" || !check) throw userError(CHECK_WORDS[answer === "ok" ? "expired" : answer]);
     await ctx.db.patch(ctx.staff._id, { alertPhone: check.phone, alertPhoneVerifiedAt: now, alertPhoneCheck: undefined });
     await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_set", at: now });
-    return { last4: check.phone.slice(-4) };
+    return { ok: true as const, last4: check.phone.slice(-4) };
   },
 });
 

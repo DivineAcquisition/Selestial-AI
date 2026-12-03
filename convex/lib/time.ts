@@ -13,6 +13,17 @@ export function startOfLocalDay(at: number, timezone: string): number {
   return start;
 }
 
+/**
+ * The instant a calendar date (YYYY-MM-DD) begins on the company's clock. Noon UTC on that date is already the next
+ * day east of UTC+12 (Auckland in summer), so it steps to the day that has this date (platform review P3-051).
+ */
+export function startOfDate(date: string, timezone: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  let start = startOfLocalDay(Date.UTC(y, m - 1, d, 12), timezone);
+  for (let i = 0; i < 2 && localParts(start, timezone).day !== date; i += 1) start = addLocalDays(start, localParts(start, timezone).day < date ? 1 : -1, timezone);
+  return start;
+}
+
 /** The start of the local day `days` after the day that starts at `dayStart`. */
 export function addLocalDays(dayStart: number, days: number, timezone: string): number {
   return startOfLocalDay(dayStart + days * DAY + DAY / 2, timezone);

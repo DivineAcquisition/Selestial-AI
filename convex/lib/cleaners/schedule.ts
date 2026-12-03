@@ -6,7 +6,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { localParts, type Span } from "../availability";
-import { addLocalDays, atLocalMinute, clock, dayName, startOfLocalDay } from "../time";
+import { addLocalDays, atLocalMinute, clock, dayName, startOfDate, startOfLocalDay } from "../time";
 import { conflictsOf, type Absence, type Commitment } from "./attention";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -46,8 +46,7 @@ export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, fr
 
 /** One local day's span on the company's clock, from a YYYY-MM-DD date. */
 export function daySpan(date: string, timezone: string): Span {
-  const [y, m, d] = date.split("-").map(Number);
-  const start = startOfLocalDay(Date.UTC(y, m - 1, d, 12), timezone);
+  const start = startOfDate(date, timezone);
   return { startsAt: start, endsAt: addLocalDays(start, 1, timezone) };
 }
 

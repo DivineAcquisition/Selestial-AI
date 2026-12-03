@@ -274,7 +274,7 @@ export const expireDue = internalMutation({
       await recordEvent(ctx, { companyId: approval.companyId, type: "approval.expired", actor: { kind: "system" }, subject: { table: "approvals", id: approval._id }, data: { action: approval.action } });
       if (approval.proposal?.kind === "send_cleaner_follow_up") await afterFollowUpExpiry(ctx, { ...approval, status: "expired" });
       else if (isRecruiterProposal(approval)) await afterRecruiterExpiry(ctx, { ...approval, status: "expired" });
-      else if (approval.proposal?.kind === "sales_payment_link") await afterSalesExpiry(ctx, approval);
+      else if (approval.proposal?.kind === "sales_payment_link" || approval.proposal?.kind === "sales_price_override") await afterSalesExpiry(ctx, approval);
       else if (isAgentProposal(approval)) await afterAgentExpiry(ctx, { ...approval, status: "expired" });
       else if (isRetentionProposal(approval)) await afterRetentionExpiry(ctx, { ...approval, status: "expired" });
       else if (isQualityProposal(approval)) await afterQualityExpiry(ctx, { ...approval, status: "expired" });

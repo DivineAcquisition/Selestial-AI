@@ -121,6 +121,8 @@ export const saveVersion = companyMutation({
       await ctx.db.insert("proposalVersions", { companyId: ctx.companyId, proposalId: proposal._id, version, content, hash, createdBy: ctx.member._id, createdAt: now });
     }
     let approval = proposal.approval && proposal.approval.hash === hash ? proposal.approval : undefined;
+    // One the Owner let expire can no longer be decided: saving again asks once more (platform review P3-048).
+    if (approval?.state === "waiting" && (await ctx.db.get(approval.approvalId))?.status !== "pending") approval = undefined;
     if (content.customRates && !approval) {
       if (isOwner(ctx.role)) approval = undefined;
       else {

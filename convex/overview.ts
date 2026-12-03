@@ -16,7 +16,7 @@ import { staffing } from "./lib/dispatch/crew";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
-import { maySee } from "./lib/quality/cases";
+import { maySee, qualityTaskHidden } from "./lib/quality/cases";
 import { liveTaskByKey } from "./lib/taskState";
 import { isManager } from "./lib/roles";
 import { AGENTS, type Agent } from "./lib/statuses";
@@ -126,7 +126,14 @@ async function openDecisions(ctx: Ctx) {
   const covered = new Set(pending.map((row) => row.taskId).filter(Boolean));
   // Approvals belong to Owners and Managers. Office sees the tasks handed to a person, not the approval queue.
   const approvals = isManager(ctx.role) ? pending : [];
-  return { approvals, tasks: tasks.filter((task) => !covered.has(task._id)) };
+  const shown: Doc<"tasks">[] = [];
+  for (const task of tasks) {
+    if (covered.has(task._id)) continue;
+    // A restricted Quality case's task is the Owner's, as the case is (platform review P4-069).
+    if (await qualityTaskHidden(ctx, task, { role: ctx.role, memberId: ctx.member._id })) continue;
+    shown.push(task);
+  }
+  return { approvals, tasks: shown };
 }
 
 /** Where Dispatch's work on an uncovered visit stands, in one clause. */

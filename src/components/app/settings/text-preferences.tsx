@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import { useId, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
@@ -83,7 +84,8 @@ export function TextPreferences({ categories, quiet }: { categories: Category[];
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
-                await confirm({ code });
+                const result = await confirm({ code });
+                if (!result.ok) throw new ConvexError({ message: result.message });
                 setCode("");
                 say("Phone confirmed.");
               });

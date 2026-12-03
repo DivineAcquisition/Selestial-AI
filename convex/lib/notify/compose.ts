@@ -11,6 +11,7 @@ import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispa
 import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
+import { mayDecide, OWNER_DECIDES } from "../controls/readiness";
 import { readProfile } from "../compliance/profile";
 import { appOrigin } from "../invitations";
 import { quietUntil } from "../messaging/policy";
@@ -98,12 +99,16 @@ async function aboutRows(ctx: MutationCtx, about: Doc<"approvals">["about"]): Pr
   return [];
 }
 
-async function approval(ctx: MutationCtx, ref: string | undefined, reminder: boolean, c: Context): Promise<Built> {
+async function approval(ctx: MutationCtx, ref: string | undefined, reminder: boolean, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("approvals", ref) : null;
   const row = id ? await ctx.db.get(id) : null;
   if (!row) return { problem: "The proposal no longer exists." };
   if (row.status !== "pending") return { problem: "The proposal was decided before this notice went." };
   if (row.decideBy <= Date.now()) return { problem: "The proposal's deadline passed before this notice went." };
+  // Checked again when it goes: a person moved to Office, or no longer chosen to decide this, since it was planned
+  // isn't sent the proposal (platform review P4-070).
+  const decides = OWNER_DECIDES.has(row.action) ? roleOf(member.role) === "owner" : (await mayDecide(ctx, company, row.action, member)).ok;
+  if (!decides) return { problem: "The person no longer decides this proposal, so it wasn't sent." };
   return agentApprovalEmail({ ...c, agent: row.agent as AgentId, approvalId: row._id, summary: row.summary, reason: row.reason, authorizes: row.authorizes, ifWaiting: row.ifWaiting, decideBy: row.decideBy, about: await aboutRows(ctx, row.about), reminder });
 }
 
@@ -569,9 +574,9 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return securityEmail({ ...c, change, byName: str(facts, "byName") ?? "Someone in your company", at: num(facts, "at") ?? message.queuedAt });
     }
     case "approval_needed":
-      return approval(ctx, notice.ref, false, c);
+      return approval(ctx, notice.ref, false, company, member, c);
     case "approval_expiring":
-      return approval(ctx, notice.ref, true, c);
+      return approval(ctx, notice.ref, true, company, member, c);
     case "agent_acted":
       return agentActed(ctx, company, facts, message.queuedAt, c);
     case "plan_payment_failed":

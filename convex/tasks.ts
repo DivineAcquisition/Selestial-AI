@@ -6,12 +6,13 @@
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { departmentOf } from "./lib/departments";
-import { userError } from "./lib/errors";
+import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { qualityTaskHidden } from "./lib/quality/cases";
 import { agentValidator, taskStatusValidator, waitingOnValidator, type TaskStatus } from "./lib/statuses";
 import { openTask, setTaskState, type TaskStateFields } from "./lib/taskState";
 import { instant, text } from "./lib/text";
@@ -23,6 +24,24 @@ async function move(ctx: MutationCtx & MemberAccess, task: Doc<"tasks">, to: Tas
   await setTaskState(ctx, task, to, fields, byMember(ctx));
 }
 
+/** Whether this person may not see the task: a restricted Quality case's is the Owner's, as the case is (platform review P4-069). */
+function hidden(ctx: QueryCtx & MemberAccess, task: Doc<"tasks">): Promise<boolean> {
+  return qualityTaskHidden(ctx, task, { role: ctx.role, memberId: ctx.member._id });
+}
+
+/** This company's task, if this person may see it. */
+async function visible(ctx: QueryCtx & MemberAccess, taskId: Id<"tasks">): Promise<Doc<"tasks">> {
+  const task = await owned(ctx, taskId);
+  if (await hidden(ctx, task)) notFound();
+  return task;
+}
+
+async function shownTo(ctx: QueryCtx & MemberAccess, rows: Doc<"tasks">[]): Promise<Doc<"tasks">[]> {
+  const out: Doc<"tasks">[] = [];
+  for (const row of rows) if (!(await hidden(ctx, row))) out.push(row);
+  return out;
+}
+
 export const list = companyQuery({
   args: { status: taskStatusValidator, agent: v.optional(agentValidator) },
   handler: async (ctx, args) => {
@@ -30,7 +49,7 @@ export const list = companyQuery({
       .query("tasks")
       .withIndex("by_company_status_due", (q) => q.eq("companyId", ctx.companyId).eq("status", args.status))
       .take(200);
-    return args.agent ? rows.filter((row) => row.agent === args.agent) : rows;
+    return shownTo(ctx, args.agent ? rows.filter((row) => row.agent === args.agent) : rows);
   },
 });
 
@@ -52,13 +71,13 @@ export const overdue = companyQuery({
       .withIndex("by_company_status_due", (q) => q.eq("companyId", ctx.companyId).eq("status", "waiting"))
       .take(200);
     late.push(...waiting.filter((row) => (row.followUpAt ?? 0) < args.asOf));
-    return late;
+    return shownTo(ctx, late);
   },
 });
 
 export const get = companyQuery({
   args: { taskId: v.id("tasks") },
-  handler: async (ctx, args) => owned(ctx, args.taskId),
+  handler: async (ctx, args) => visible(ctx, args.taskId),
 });
 
 export const create = companyMutation({
@@ -78,7 +97,7 @@ export const setNextAction = companyMutation({
   support: { capability: "records.edit", summary: "updated a task's next step" },
   args: { taskId: v.id("tasks"), nextAction: v.string(), dueAt: v.number() },
   handler: async (ctx, args) => {
-    const task = await owned(ctx, args.taskId);
+    const task = await visible(ctx, args.taskId);
     const fields = { nextAction: text(args.nextAction, "The next action", 500), dueAt: instant(args.dueAt, "The deadline") };
     if (task.status === "open") {
       await ctx.db.patch(task._id, fields);
@@ -94,7 +113,7 @@ export const wait = companyMutation({
   support: { capability: "records.edit", summary: "marked a task as waiting" },
   args: { taskId: v.id("tasks"), waitingOn: waitingOnValidator, followUpAt: v.number() },
   handler: async (ctx, args) => {
-    const task = await owned(ctx, args.taskId);
+    const task = await visible(ctx, args.taskId);
     const followUpAt = instant(args.followUpAt, "The follow-up time");
     if (followUpAt <= Date.now()) throw userError("The follow-up time must be in the future.");
     await move(ctx, task, "waiting", { waitingOn: args.waitingOn, followUpAt });
@@ -107,7 +126,7 @@ export const escalate = companyMutation({
   support: { capability: "records.edit", summary: "escalated a task" },
   args: { taskId: v.id("tasks"), openQuestion: v.string(), decideBy: v.number() },
   handler: async (ctx, args) => {
-    const task = await owned(ctx, args.taskId);
+    const task = await visible(ctx, args.taskId);
     await move(ctx, task, "needs_decision", { openQuestion: text(args.openQuestion, "The open question", 1000), dueAt: instant(args.decideBy, "The decision deadline") });
     return null;
   },
@@ -117,7 +136,7 @@ export const complete = companyMutation({
   support: { capability: "records.edit", summary: "completed a task" },
   args: { taskId: v.id("tasks"), outcome: v.string() },
   handler: async (ctx, args) => {
-    const task = await owned(ctx, args.taskId);
+    const task = await visible(ctx, args.taskId);
     await move(ctx, task, "done", { outcome: text(args.outcome, "The outcome", 1000), closedAt: Date.now() });
     return null;
   },
@@ -152,7 +171,7 @@ export const handoffSummary = companyQuery({
       .take(HANDOFF_LIMIT);
     const covered = new Set(pending.map((row) => row.taskId).filter(Boolean));
     const truncated = held.length > HANDOFF_LIMIT;
-    const rows = held.slice(0, HANDOFF_LIMIT).filter((task) => !covered.has(task._id));
+    const rows = await shownTo(ctx, held.slice(0, HANDOFF_LIMIT).filter((task) => !covered.has(task._id)));
     const groups = new Map<string, HandoffGroup>();
     for (const task of rows) {
       const key = `${task.agent}:${task.completionCondition}`;
@@ -184,7 +203,7 @@ export const closeMany = companyMutation({
     const out: CloseResult[] = [];
     for (const id of args.taskIds) {
       const task = await ctx.db.get(id);
-      if (!task || task.companyId !== ctx.companyId) {
+      if (!task || task.companyId !== ctx.companyId || (await hidden(ctx, task))) {
         out.push({ id, ok: false, message: "Not found." });
         continue;
       }
@@ -203,7 +222,7 @@ export const cancel = companyMutation({
   support: { capability: "records.edit", summary: "cancelled a task" },
   args: { taskId: v.id("tasks"), reason: v.string() },
   handler: async (ctx, args) => {
-    const task = await owned(ctx, args.taskId);
+    const task = await visible(ctx, args.taskId);
     await move(ctx, task, "cancelled", { outcome: text(args.reason, "The reason", 1000), closedAt: Date.now() });
     return null;
   },
