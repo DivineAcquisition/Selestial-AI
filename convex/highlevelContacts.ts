@@ -23,8 +23,14 @@ import { recipientsAt } from "./lib/compliance/recipients";
 export const toReview = managerQuery({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "review")).order("desc").take(100);
-    return rows.map((r) => ({ id: r._id, name: r.name ?? null, phones: r.phones, emails: r.emails, why: r.why ?? null, lastMessageAt: r.lastMessageAt ?? null }));
+    const rows = await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "review")).order("desc").take(50);
+    const out = [];
+    for (const r of rows) {
+      // The newest thing they said, to help decide who they are. Untrusted: shown as text only.
+      const last = r.contactId.startsWith("address:") ? null : await ctx.db.query("highlevelMessages").withIndex("by_company_contact", (q) => q.eq("companyId", ctx.companyId).eq("contactId", r.contactId)).order("desc").first();
+      out.push({ id: r._id, name: r.name ?? null, phones: r.phones, emails: r.emails, why: r.why ?? null, lastMessageAt: r.lastMessageAt ?? null, lastMessage: last?.body ? last.body.slice(0, 200) : last?.subject ? last.subject.slice(0, 200) : null });
+    }
+    return out;
   },
 });
 

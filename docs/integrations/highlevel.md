@@ -7,7 +7,7 @@ This is **not** Selestial's own GoHighLevel account (acquisition pipeline, demo 
 `convex/demoBookings.ts`, `GHL_PRIVATE_INTEGRATION_TOKEN`, `GHL_LOCATION_ID`, `/webhooks/ghl`). The two share no table,
 credential, route or environment variable, and must not start to.
 
-Status: **phase 2 built (shared connection and reading), mocked tests only.** Phases 3 to 6 not built. Written December 3, 2026.
+Status: **phases 2 and 3 built (shared connection, reading, setup page), mocked tests only.** Phases 4 to 6 not built. Written December 3, 2026.
 
 ## The owner's decisions (December 3, 2026)
 
@@ -142,7 +142,23 @@ Rules held by tests (`convex/highlevel.test.ts`, `convex/reviewRetentionQuality.
 **Not yet:**
 - Routing held/received messages to agents (phase 4). Messages are recorded with `processing: "received"` and wait.
 - Pausing agents when someone replies from HighLevel (phase 4/5).
-- The setup page (phase 3). Until it exists, the install returns to a page that isn't built.
+- Listing HighLevel in the Integrations catalog. That would also show it as live on the public marketing page, and
+  HighLevel's official logo isn't in the repository. It's added at release (phase 6).
+
+## Phase 3: what was built
+
+Settings › Integrations › HighLevel (`src/components/app/screens/highlevel-setup.tsx`):
+
+- **Before connecting:** three steps: install, Selestial checks the sub-account, then choose, review and turn on.
+- **After install:** the sub-account and its health, with Check again, Reconnect and Disconnect.
+- **What Selestial can read:** each capability as checked, never assumed.
+- **Choices:** optional opportunities and appointments; history (locked once it's on); and agents, each with its
+  real state today ("Uses it now" or "Kept for it; acting on it is being built").
+- **What turning it on means:** workflows can't be seen or paused, agents act within permission levels, and
+  messages are untrusted.
+- **Contacts to review:** link to a client or dismiss. A contact's last message is shown as text.
+
+Only the Owner changes setup; managers review contacts; everyone sees what is connected.
 
 ## Phases
 

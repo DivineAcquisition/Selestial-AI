@@ -397,15 +397,32 @@ export const mirror = internalMutation({
 
 // ── What the Owner sees ──────────────────────────────────────────────────────────────────────────
 
+/**
+ * What each agent does with HighLevel today, in words. Honest about what is built: only Quality acts on HighLevel
+ * messages yet; the others' messages are kept, matched and waiting for their routing (docs/integrations/highlevel.md).
+ */
+export const AGENT_TODAY: Record<(typeof HIGHLEVEL_AGENTS)[number], { name: string; gets: string; today: "acts" | "recorded" }> = {
+  sales: { name: "Sales", gets: "New inquiries and leads' replies.", today: "recorded" },
+  dispatch: { name: "Dispatch", gets: "Schedule requests, running-late and access notes about visits.", today: "recorded" },
+  "customer-care": { name: "Customer Care", gets: "Questions and requests from existing clients.", today: "recorded" },
+  quality: { name: "Quality", gets: "Complaints and evidence about visits, including call transcriptions.", today: "acts" },
+  retention: { name: "Retention", gets: "Cancellation risk, pauses and praise from existing clients.", today: "recorded" },
+  recruiter: { name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },
+};
+
 export const overview = companyQuery({
   args: {},
   handler: async (ctx) => {
     const connection = await liveConnection(ctx, ctx.companyId);
     const available = highLevelApp() !== null && highLevelRedirect() !== null;
-    if (!connection) return { available, connection: null };
+    const canManage = ctx.role === "owner";
+    const agents = HIGHLEVEL_AGENTS.map((agent) => ({ agent, ...AGENT_TODAY[agent] }));
+    if (!connection) return { available, canManage, agents, connection: null };
     const review = await ctx.db.query("highlevelContacts").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "review")).take(100);
     return {
       available,
+      canManage,
+      agents,
       connection: {
         status: connection.status,
         problem: connection.problem ?? null,
@@ -416,6 +433,8 @@ export const overview = companyQuery({
         lastSuccessAt: connection.lastSuccessAt ?? null,
         history: connection.history ? { state: connection.history.state, read: connection.history.read } : null,
         contactsToReview: review.length,
+        /** An install moved from Quality's own read-only one: writing needs the app installed again. */
+        readOnlyGrant: !connection.scopes.some((scope) => scope.endsWith(".write")),
       },
     };
   },
