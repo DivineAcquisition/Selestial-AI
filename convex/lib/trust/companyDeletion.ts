@@ -230,6 +230,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("highlevelConnections", "The connected HighLevel sub-account, its setup choices and health."),
   del("highlevelCredentials", "Sealed HighLevel tokens (deleted on disconnect; any left are deleted here)."),
   del("highlevelMessages", "Texts, emails and call details read from HighLevel, with HighLevel's transcriptions."),
+  del("highlevelMirrors", "What Selestial last wrote into HighLevel (ids and fingerprints). The copies in HighLevel are the company's, in its own account."),
   del("highlevelContacts", "Which HighLevel contact is which customer, applicant or cleaner."),
   // Bringing a business to Selestial (convex/migration.ts): working import data, with the uploaded files.
   del("migrations", "Imports from a previous system: the working record of what was brought in."),

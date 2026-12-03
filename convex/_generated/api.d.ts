@@ -105,6 +105,7 @@ import type * as googleWork from "../googleWork.js";
 import type * as highlevel from "../highlevel.js";
 import type * as highlevelContacts from "../highlevelContacts.js";
 import type * as highlevelMigration from "../highlevelMigration.js";
+import type * as highlevelMirror from "../highlevelMirror.js";
 import type * as highlevelSend from "../highlevelSend.js";
 import type * as highlevelSync from "../highlevelSync.js";
 import type * as hiringNeeds from "../hiringNeeds.js";
@@ -835,6 +836,7 @@ declare const fullApi: ApiFromModules<{
   highlevel: typeof highlevel;
   highlevelContacts: typeof highlevelContacts;
   highlevelMigration: typeof highlevelMigration;
+  highlevelMirror: typeof highlevelMirror;
   highlevelSend: typeof highlevelSend;
   highlevelSync: typeof highlevelSync;
   hiringNeeds: typeof hiringNeeds;

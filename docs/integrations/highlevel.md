@@ -198,7 +198,41 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
   - STOP.
   - Release after review.
 
-Not built yet: emails and calls routed to agents; notes, tags, opportunities and appointments as actions; notices and digest.
+Not built yet: emails and calls routed to agents; notices and digest.
+
+## Writing into HighLevel: what was built
+
+The Owner chose "build them first" (December 3, 2026), so every scope the app asks for is in use before review. The code is in `convex/highlevelMirror.ts`.
+- **How it writes.** It reconciles; it doesn't react to each change.
+  - It runs after each 10-minute sync, and right after the Owner saves.
+  - Each run compares Selestial's records with what it last wrote (`highlevelMirrors`, one row per record) and writes only the difference: at most 40 writes a run, one run at a time.
+  - It writes only to contacts already matched to a Selestial record. It never creates a HighLevel contact, never deletes anything, and sends no message.
+- **Each write is off until the Owner chooses it in setup:**
+  - **Opportunities** (`opportunities.readonly`/`.write`; needs Sales allowed):
+    - Sales' deals go into the pipeline the Owner picked. Each open Selestial stage (New, Qualifying, Quoting) maps to a stage the Owner picks.
+    - Won and lost set the opportunity's status.
+    - Only deals updated after the pipeline was chosen are copied. A deal already closed before it was ever copied stays out.
+  - **Appointments** (`calendars.readonly`, `calendars/events.readonly`/`.write`; needs Dispatch allowed):
+    - Visits from 6 hours ago to 30 days ahead go on the calendar the Owner picked, and are moved when the visit moves.
+    - A cancelled visit is marked `cancelled` there, never deleted.
+    - Every write carries `toNotify: false`, which HighLevel's spec describes as "the automations will not run". The spec doesn't say whether a calendar's own confirmation and reminder settings still message the contact, so the setup screen tells the Owner to use a calendar with those turned off.
+    - Selestial stays the schedule: HighLevel's copy is never read back.
+  - **Tags** (`contacts.write`): "selestial client", "selestial applicant" or "selestial cleaner" on matched contacts. The setup screen warns that tags can start HighLevel workflows.
+  - **Notes** (`contacts.write`): a note on the contact for each visit or deal change written above.
+- **No answer from HighLevel** (a network error or a 5xx): the write may have happened.
+  - The next run looks for it first: a deal by contact, pipeline and name; a visit by contact and the description's "Selestial visit <id>." marker in that day's events. It adopts what it finds instead of writing again.
+  - A refusal isn't retried until what Selestial would write changes.
+  - A 401/403 stops the run and asks for a reconnect. A 429 stops the run until the next one.
+- **Pipelines and calendars** are listed after each successful check, or with "List pipelines and calendars". The Owner can choose only ids HighLevel listed.
+- **Checked against HighLevel's OpenAPI files** (GoHighLevel/highlevel-api-docs, December 3, 2026):
+  - `POST /contacts/{id}/notes` (body at most 5,000 characters), `POST /contacts/{id}/tags`.
+  - `GET /opportunities/pipelines`, `GET /opportunities/search`, `POST /opportunities/`, `PUT /opportunities/{id}`; status open/won/lost.
+  - `GET /calendars/`, `GET /calendars/events` (times in epoch ms), `POST /calendars/events/appointments`, `PUT /calendars/events/appointments/{id}`.
+  - Versions: 2021-07-28 for contacts and opportunities; 2021-04-15 for calendars.
+  - The spec leaves pipeline stages untyped, so they're read defensively. **Not yet seen on a live sub-account.**
+- **Tests (mocked):**
+  - `convex/highlevelMirror.test.ts` (8): nothing until chosen; Owner-only; listed ids only; visits booked, moved and cancelled with notes, never twice; an uncertain create found rather than doubled; agents required; deals by stage, from when chosen; won; tags once; a refusal not retried; a 401 asks for a reconnect; a read-only install writes nothing; the request carries `toNotify:false` on the right version.
+  - The panel is covered in `highlevel-screens.test.tsx`.
 
 ## Installs started from HighLevel's Marketplace: what was built
 

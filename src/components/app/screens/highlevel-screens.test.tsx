@@ -106,4 +106,23 @@ describe("HighLevel setup screen", () => {
     expect(html()).toContain("This install link has expired or was already used.");
     search = "";
   });
+  it("what Selestial writes: chosen from HighLevel's own lists, with the workflow and calendar cautions said plainly", () => {
+    search = "";
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: connection({ setup: { opportunities: true, appointments: true, history: "none", agents: ["sales", "dispatch"], activatedAt: T, pipeline: { id: "PL1", stages: { new: "S1", qualifying: "S2", quoting: "S3" }, since: T }, calendarId: "CAL1" } }) };
+    data["highlevelMirror:writes"] = {
+      choices: { pipelines: [{ id: "PL1", name: "Cleaning leads", stages: [{ id: "S1", name: "New lead" }, { id: "S2", name: "Qualifying" }, { id: "S3", name: "Quote sent" }] }], calendars: [{ id: "CAL1", name: "Selestial visits" }], at: T },
+      chosen: { notes: true, tags: false, pipeline: { id: "PL1", stages: { new: "S1", qualifying: "S2", quoting: "S3" } }, calendarId: "CAL1" },
+      allowed: { opportunities: true, appointments: true, tags: false, notes: true },
+      granted: { contacts: true, opportunities: true, appointments: false },
+      written: { opportunities: 2, appointments: 5, tags: 0 },
+      refused: 1,
+      lastMirrorAt: T,
+    };
+    const page = html();
+    keep("highlevel-writes", page);
+    for (const text of ["What Selestial writes into HighLevel", "never creates HighLevel contacts, never deletes anything there", "A tag can start a HighLevel workflow", "Pipeline for Sales&#x27;", "Calendar for visits", "calendar&#x27;s own confirmation and reminder settings may still message clients", "doesn&#x27;t allow writing appointments", "Written so far: 5 visits, 2 deals, 0 tagged contacts.", "Save what Selestial writes"]) expect(page, text).toContain(text);
+    data["highlevel:overview"] = { available: true, canManage: false, agents, connection: connection() };
+    expect(html("manager")).toContain("Only the Owner can change what Selestial writes.");
+    delete data["highlevelMirror:writes"];
+  });
 });

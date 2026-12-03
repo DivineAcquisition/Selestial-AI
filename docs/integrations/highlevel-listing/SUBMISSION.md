@@ -108,12 +108,12 @@ Don't set up HighLevel billing meters: Selestial records each send once on its o
 | `conversations/message.readonly` | Read texts, emails, calls and HighLevel's own call transcriptions. |
 | `conversations/message.write` | Agents the Owner allows reply through the location's own number. |
 | `contacts.readonly` | Match a HighLevel contact to a Selestial client, applicant or cleaner by phone or email. |
-| `contacts.write` | Add notes and tags an agent's actions produce, within the Owner's permission rules. |
+| `contacts.write` | Only if the Owner turns them on: a note for each visit or deal change, and a tag naming which kind of Selestial record a matched contact is. Never creates contacts. |
 | `locations.readonly` | Confirm the installed location and show its name and number to the Owner. |
-| `opportunities.readonly` / `opportunities.write` | Only if the Owner turns on opportunities: keep Sales' pipeline in step. |
-| `calendars.readonly`, `calendars/events.readonly` / `calendars/events.write` | Only if the Owner turns on appointments. Selestial stays the schedule of record and mirrors visits there. |
+| `opportunities.readonly` / `opportunities.write` | Only if the Owner turns on opportunities: list pipelines for the Owner to choose, and keep Sales' deals in step there. |
+| `calendars.readonly`, `calendars/events.readonly` / `calendars/events.write` | Only if the Owner turns on appointments: list calendars, find what was already written, and show upcoming visits there with automations off. Selestial stays the schedule of record; nothing is deleted. |
 
-If you'd rather submit before opportunities, appointments, notes and tags are built, drop those write scopes now and add them in a later version. Reviewers check that every scope is used.
+Every scope is now used: notes, tags, opportunities and appointments are built (`convex/highlevelMirror.ts`). Reviewers check that every scope is used, so show each one in the scope video (APP-REVIEW.md).
 
 **Webhook URL:** `https://<your-convex-deployment>.convex.site/webhooks/highlevel`
 

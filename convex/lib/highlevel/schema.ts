@@ -9,6 +9,8 @@
  *   highlevelMessages      every text, email and call read, with its provenance. The original is kept apart from any
  *                          summary or finding drawn from it. Untrusted content: shown as text, never an instruction.
  *   highlevelContacts      a HighLevel contact and the Selestial record it is, once known; unknown ones wait for review.
+ *   highlevelMirrors       what Selestial last wrote into HighLevel for one record (a deal, a visit, a contact's tags),
+ *                          so only changes are written, and a write with no answer is looked for before it is made again.
  *   highlevelPendingInstalls  an install started from HighLevel's Marketplace (no Selestial state), held until an Owner
  *                          signed in to Selestial confirms which company it is for. Sealed tokens, one hour, one use.
  */
@@ -53,6 +55,15 @@ export const setupValidator = v.object({
   agents: v.array(literals(HIGHLEVEL_AGENTS)),
   /** Set when the Owner reviewed and turned it on. Nothing is read for agents before. */
   activatedAt: v.optional(v.number()),
+  // ── What Selestial writes into HighLevel (convex/highlevelMirror.ts). Each is off until the Owner chooses it. ──
+  /** A note on the contact for each change Selestial mirrors there (a visit booked, a deal moved). */
+  notes: v.optional(v.boolean()),
+  /** One tag per kind of Selestial record a matched contact is ("selestial client", …). Tags can start HighLevel workflows. */
+  tags: v.optional(v.boolean()),
+  /** Where Sales' deals go: the pipeline, a stage for each open Selestial stage, and from when (older deals aren't copied). */
+  pipeline: v.optional(v.object({ id: v.string(), stages: v.object({ new: v.string(), qualifying: v.string(), quoting: v.string() }), since: v.number() })),
+  /** The calendar Selestial's visits are shown on. Selestial stays the schedule; HighLevel's copy is never read back. */
+  calendarId: v.optional(v.string()),
 });
 export type HighLevelSetup = typeof setupValidator.type;
 
@@ -99,6 +110,11 @@ export const highlevelTables = {
     lastSuccessAt: v.optional(v.number()),
     failures: v.number(),
     disconnectedAt: v.optional(v.number()),
+    /** The pipelines and calendars the Owner can choose from, as HighLevel last listed them. */
+    choices: v.optional(v.object({ pipelines: v.array(v.object({ id: v.string(), name: v.string(), stages: v.array(v.object({ id: v.string(), name: v.string() })) })), calendars: v.array(v.object({ id: v.string(), name: v.string() })), at: v.number(), problem: v.optional(v.string()) })),
+    /** One mirror run at a time (convex/highlevelMirror.ts). */
+    mirrorLeaseUntil: v.optional(v.number()),
+    lastMirrorAt: v.optional(v.number()),
     /** Set on rows moved from Quality's own installation (convex/highlevelMigration.ts). */
     migratedFrom: v.optional(v.id("qualityConnections")),
   })
@@ -215,4 +231,23 @@ export const highlevelTables = {
     .index("by_claim", ["claimHash"])
     .index("by_location", ["locationId"])
     .index("by_expires", ["expiresAt"]),
+
+  highlevelMirrors: defineTable({
+    companyId: v.id("companies"),
+    connectionId: v.id("highlevelConnections"),
+    kind: v.union(v.literal("opportunity"), v.literal("appointment"), v.literal("tags")),
+    /** The Selestial record: a sales opportunity, a job, or a highlevelContacts row. */
+    sourceId: v.string(),
+    contactId: v.string(),
+    /** HighLevel's id for the copy, once known. */
+    remoteId: v.optional(v.string()),
+    /** What was last written, as a fingerprint: the same state is never written twice. */
+    written: v.optional(v.string()),
+    /** A state HighLevel refused: not tried again until what Selestial would write changes. */
+    refused: v.optional(v.string()),
+    state: v.union(v.literal("written"), v.literal("uncertain"), v.literal("refused")),
+    /** In words, for the Owner. */
+    why: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_connection_kind_source", ["connectionId", "kind", "sourceId"]),
 };

@@ -11,7 +11,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Checkbox, SelectionCards } from "@/components/ui/selection";
+import { Checkbox, Select, SelectionCards } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FACTS } from "@/lib/trust/documents/types";
 
@@ -293,15 +293,17 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
           <label className="flex items-center gap-2">
             <Checkbox checked={setup.opportunities} disabled={!can || busy} onCheckedChange={(checked) => change({ opportunities: checked })} />
             <span className="text-strong">Opportunities</span>
-            <span className="text-xs text-muted-foreground">so Sales can keep your HighLevel pipeline in step.</span>
+            <span className="text-xs text-muted-foreground">so Sales keeps your HighLevel pipeline in step. Needs Sales allowed below.</span>
           </label>
           <label className="flex items-center gap-2">
             <Checkbox checked={setup.appointments} disabled={!can || busy} onCheckedChange={(checked) => change({ appointments: checked })} />
             <span className="text-strong">Appointments</span>
-            <span className="text-xs text-muted-foreground">Selestial&apos;s schedule stays the truth; a change made only in HighLevel is flagged for you, never applied to a visit by itself.</span>
+            <span className="text-xs text-muted-foreground">Upcoming visits shown on a HighLevel calendar. Selestial&apos;s schedule stays the truth: changes made only in HighLevel aren&apos;t read back. Needs Dispatch allowed below.</span>
           </label>
         </div>
       </Panel>
+
+      {checked ? <WritesPanel can={can} opportunities={setup.opportunities} appointments={setup.appointments} /> : null}
 
       <Panel title="History">
         <SelectionCards
@@ -362,6 +364,98 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
         </div>
       </Panel>
     </>
+  );
+}
+
+type StageKey = "new" | "qualifying" | "quoting";
+const STAGE_LABELS: Record<StageKey, string> = { new: "New", qualifying: "Qualifying", quoting: "Quoting" };
+
+/**
+ * What Selestial writes into HighLevel (convex/highlevelMirror.ts): where deals and visits go, and whether notes and
+ * tags are added. Each id comes from HighLevel's own list. Nothing is written until it is chosen and saved.
+ */
+function WritesPanel({ can, opportunities, appointments }: { can: boolean; opportunities: boolean; appointments: boolean }) {
+  const { companyId } = useCompany();
+  const view = useQuery(api.highlevelMirror.writes, { companyId });
+  const refresh = useMutation(api.highlevelMirror.refreshChoices);
+  const save = useMutation(api.highlevelMirror.saveWrites);
+  const { busy, error, run } = useRun();
+  const [draft, setDraft] = useState<{ notes: boolean; tags: boolean; pipelineId: string | null; stages: Partial<Record<StageKey, string>>; calendarId: string | null } | null>(null);
+  if (!view) return null;
+  const current = draft ?? { notes: view.chosen.notes, tags: view.chosen.tags, pipelineId: view.chosen.pipeline?.id ?? null, stages: view.chosen.pipeline?.stages ?? {}, calendarId: view.chosen.calendarId };
+  const edit = (patch: Partial<typeof current>) => setDraft({ ...current, ...patch });
+  const pipeline = view.choices?.pipelines.find((p) => p.id === current.pipelineId) ?? null;
+  const stagesComplete = !!pipeline && (["new", "qualifying", "quoting"] as const).every((k) => current.stages[k] && pipeline.stages.some((st) => st.id === current.stages[k]));
+  const submit = () =>
+    void run(async () => {
+      await save({ companyId, notes: current.notes, tags: current.tags, ...(opportunities && pipeline && stagesComplete ? { pipeline: { id: pipeline.id, stages: { new: current.stages.new!, qualifying: current.stages.qualifying!, quoting: current.stages.quoting! } } } : {}), ...(appointments && current.calendarId ? { calendarId: current.calendarId } : {}) });
+      setDraft(null);
+    });
+  const missing = [!view.granted.contacts ? "notes and tags" : null, opportunities && !view.granted.opportunities ? "opportunities" : null, appointments && !view.granted.appointments ? "appointments" : null].filter(Boolean);
+  return (
+    <Panel title="What Selestial writes into HighLevel">
+      <div className="grid gap-3 text-sm">
+        <p className="text-muted-foreground">Only for contacts already matched to someone in Selestial. Selestial never creates HighLevel contacts, never deletes anything there, and sends no message by writing these.</p>
+        {missing.length ? <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-strong">This install doesn&apos;t allow writing {missing.join(", ")}. Install the app again to allow it.</p> : null}
+        <label className="flex items-start gap-2">
+          <Checkbox checked={current.notes} disabled={!can || busy} onCheckedChange={(checked) => edit({ notes: checked })} />
+          <span>
+            <span className="font-medium text-strong">Notes</span>
+            <span className="block text-xs text-muted-foreground">A note on the contact for each visit or deal change written below, such as &ldquo;Selestial: visit booked for Fri, Dec 5, 9:00 AM&rdquo;.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <Checkbox checked={current.tags} disabled={!can || busy} onCheckedChange={(checked) => edit({ tags: checked })} />
+          <span>
+            <span className="font-medium text-strong">Tags</span>
+            <span className="block text-xs text-muted-foreground">&ldquo;selestial client&rdquo;, &ldquo;selestial applicant&rdquo; or &ldquo;selestial cleaner&rdquo; on matched contacts. A tag can start a HighLevel workflow: check yours don&apos;t trigger on these before turning this on.</span>
+          </span>
+        </label>
+        {opportunities ? (
+          <div className="grid gap-2 rounded-xl border border-border p-3">
+            <p className="font-medium text-strong">Pipeline for Sales&apos; deals</p>
+            <Select aria-label="Pipeline" value={current.pipelineId} onValueChange={(id) => edit({ pipelineId: id, stages: {} })} options={(view.choices?.pipelines ?? []).map((p) => ({ value: p.id, label: p.name }))} disabled={!can || busy} placeholder="Choose a pipeline…" />
+            {pipeline ? (
+              <div className="grid gap-2 sm:grid-cols-3">
+                {(["new", "qualifying", "quoting"] as const).map((k) => (
+                  <label key={k} className="grid gap-1 text-xs text-muted-foreground">
+                    Selestial &ldquo;{STAGE_LABELS[k]}&rdquo; goes to
+                    <Select aria-label={`Stage for ${STAGE_LABELS[k]}`} value={current.stages[k] ?? null} onValueChange={(id) => edit({ stages: { ...current.stages, [k]: id ?? undefined } })} options={pipeline.stages.map((st) => ({ value: st.id, label: st.name }))} disabled={!can || busy} />
+                  </label>
+                ))}
+              </div>
+            ) : null}
+            <p className="text-xs text-muted-foreground">Deals from when you save this on. Won and lost deals close the opportunity as won or lost.</p>
+          </div>
+        ) : null}
+        {appointments ? (
+          <div className="grid gap-2 rounded-xl border border-border p-3">
+            <p className="font-medium text-strong">Calendar for visits</p>
+            <Select aria-label="Calendar" value={current.calendarId} onValueChange={(id) => edit({ calendarId: id })} options={(view.choices?.calendars ?? []).map((c) => ({ value: c.id, label: c.name }))} disabled={!can || busy} placeholder="Choose a calendar…" />
+            <p className="text-xs text-muted-foreground">Visits for the next 30 days. Selestial asks HighLevel not to run automations for them, but a calendar&apos;s own confirmation and reminder settings may still message clients: use a calendar with those turned off.</p>
+          </div>
+        ) : null}
+        {view.choices?.problem ? <p className="text-xs text-muted-foreground">{view.choices.problem}</p> : null}
+        {view.lastMirrorAt ? (
+          <p className="text-xs text-muted-foreground">
+            Written so far: {view.written.appointments} visits, {view.written.opportunities} deals, {view.written.tags} tagged contacts.{view.refused ? ` HighLevel refused ${view.refused}; they aren't tried again until they change.` : ""}
+          </p>
+        ) : null}
+        {can ? (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" loading={busy} disabled={opportunities && !!current.pipelineId && !stagesComplete} onClick={submit}>
+              Save what Selestial writes
+            </Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => refresh({ companyId }))}>
+              {view.choices ? "Refresh pipelines and calendars" : "List pipelines and calendars"}
+            </Button>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Only the Owner can change what Selestial writes.</p>
+        )}
+        <FormError message={error} />
+      </div>
+    </Panel>
   );
 }
 

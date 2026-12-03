@@ -3,7 +3,7 @@
 These are answers for HighLevel's "App review details" step. Both videos are required. Record them on a HighLevel test sub-account with test contacts only: no real customers, and no messages to real people.
 
 Before you fill the form in:
-- **Scopes.** The app asks for opportunities, calendars and `contacts.write`, but nothing uses them yet (`HL_SCOPES` in `convex/lib/highlevel/client.ts`). The scope video has to show each scope in use. Either drop them for this version or build those parts first.
+- **Scopes.** Every scope is now used. Notes, tags, opportunities and appointments are built; turn them on in setup before recording.
 - **Selestial URL.** Every `app.selestial.io` below is a guess. Use whatever address you actually sign in at.
 
 ---
@@ -32,6 +32,12 @@ Aim for about 6–8 minutes, in one continuous take where you can. Say each step
    - From a test phone, text the sub-account's HighLevel number as a test client, e.g. "Can you move my cleaning to Friday?"
    - In Selestial, the text arrives matched to the test client and goes to the right agent.
    - The agent's reply is sent through HighLevel. Open the HighLevel conversation and show the reply there, in the same thread.
+6b. **Writing into HighLevel (1.5 min).**
+   - In setup, turn on notes and tags, pick the pipeline and its stages, and pick a calendar with its own client notifications off. Save.
+   - Open a test deal in Selestial and move it to Quoting. In HighLevel, the opportunity moves and a note appears.
+   - Book a test visit, then move it. The HighLevel calendar shows it, then moves it.
+   - Cancel the visit. It's marked cancelled in HighLevel, not deleted.
+   - Show the "selestial client" tag on the contact.
 7. **Data sync (45s).** Say:
    - "HighLevel is the source; Selestial keeps a copy for the agents."
    - "Messages are deduplicated by HighLevel's message ID, so a webhook, the 10-minute catch-up sync and history never double up."
@@ -55,9 +61,12 @@ Aim for 3–4 minutes. For each scope, name it, say why it's needed, and show wh
 | `conversations/message.readonly` | "Reads texts, emails and calls, including HighLevel's own call transcriptions, so agents have context. Call recordings are never downloaded." | A matched message in Selestial; the 30-day history setting. |
 | `conversations/message.write` | "Lets the agents the Owner allows reply through the sub-account's own number, so replies stay in HighLevel." | An agent's reply appearing in the HighLevel conversation. |
 | `contacts.readonly` | "Matches a HighLevel contact to a Selestial client, applicant or cleaner by phone or email." | "Contacts to review" with an unmatched contact. |
-| `contacts.write` | *Only if it stays in:* "Adds notes and tags produced by an agent's actions, within the Owner's rules." | *Needs that part built first.* |
-| `opportunities.*` | *Only if it stays in:* "Keeps Sales' pipeline in step when the Owner turns opportunities on." | *Needs that part built first.* |
-| `calendars.*` | *Only if it stays in:* "Mirrors Selestial's visits into HighLevel when the Owner turns appointments on." | *Needs that part built first.* |
+| `contacts.write` | "When the Owner turns them on, adds a note for each visit or deal change, and a 'selestial client/applicant/cleaner' tag on matched contacts. It never creates contacts." | The note and the tag on the test contact in HighLevel. |
+| `opportunities.readonly` | "Lists the pipelines and stages so the Owner can choose where Sales' deals go, and finds an earlier copy so nothing is doubled." | The pipeline and stage pickers in setup. |
+| `opportunities.write` | "Keeps Sales' deals in step in that pipeline: stage changes, then won or lost." | Move a test deal to Quoting in Selestial; it moves in HighLevel. |
+| `calendars.readonly` | "Lists the calendars so the Owner can choose one for visits." | The calendar picker. |
+| `calendars/events.readonly` | "Finds an appointment Selestial already wrote, so a retry never doubles it." | Say it; there's nothing on screen to show. |
+| `calendars/events.write` | "Shows upcoming visits on that calendar, moves them when the visit moves, and marks them cancelled. Never deletes; automations are off for these writes." | Book, move and cancel a test visit in Selestial; watch the HighLevel calendar. |
 
 Close with: "Each agent only acts within the permissions the Owner sets in Selestial, and uninstalling ends all access."
 
@@ -103,6 +112,7 @@ Safety by design:
 - STOP / opt-out keywords are honored; Selestial sends no automatic keyword reply through HighLevel.
 - Sends are made once. If HighLevel's answer is lost, Selestial checks the conversation instead of resending.
 - Call recordings are never downloaded; only HighLevel's own transcriptions are read.
+- Writing is opt-in per kind: notes, tags, opportunities (an Owner-chosen pipeline and stages) and appointments (an Owner-chosen calendar, written with toNotify=false). Only for contacts matched to a Selestial record; Selestial never creates contacts and never deletes anything in HighLevel.
 
 Webhooks: InboundMessage, OutboundMessage, LocationUpdate, AppUninstall at <your webhook URL>/webhooks/highlevel. Signatures are verified with HighLevel's Ed25519 key, and repeat deliveries are dropped by webhookId. A 10-minute sync catches anything a webhook missed.
 

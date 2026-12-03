@@ -218,7 +218,37 @@ export interface HighLevelApi {
    * and is reconciled against the conversation, never resent (convex/highlevelSend.ts).
    */
   sendText(contactId: string, body: string): Promise<HighLevelSend>;
+
+  // ── Writing records, only what the Owner turned on in setup (convex/highlevelMirror.ts) ──
+  /** The location's pipelines and their stages (GET /opportunities/pipelines). Stages are read defensively: the spec leaves them untyped. */
+  pipelines(locationId: string): Promise<HighLevelPipeline[]>;
+  /** The location's calendars (GET /calendars/). */
+  calendars(locationId: string): Promise<{ id: string; name: string }[]>;
+  /** POST /contacts/{id}/notes. The body is at most 5,000 characters. */
+  addNote(contactId: string, body: string): Promise<HighLevelWrite>;
+  /** POST /contacts/{id}/tags. Adding a tag that is already there changes nothing. */
+  addTags(contactId: string, tags: string[]): Promise<HighLevelWrite>;
+  /** GET /opportunities/search by contact and pipeline: finds an earlier copy before one is created. */
+  findOpportunities(locationId: string, contactId: string, pipelineId: string): Promise<{ id: string; name: string }[]>;
+  createOpportunity(fields: HighLevelOpportunity & { locationId: string; contactId: string }): Promise<HighLevelWrite>;
+  updateOpportunity(id: string, fields: HighLevelOpportunity): Promise<HighLevelWrite>;
+  /** GET /calendars/events in one calendar between two times (epoch ms): finds an earlier copy before one is created. */
+  findAppointments(locationId: string, calendarId: string, from: number, to: number): Promise<{ id: string; contactId?: string; description?: string }[]>;
+  /** POST /calendars/events/appointments, always with toNotify false: HighLevel's automations don't run for it. */
+  createAppointment(fields: HighLevelAppointment & { locationId: string; contactId: string }): Promise<HighLevelWrite>;
+  /** PUT /calendars/events/appointments/{id}. A cancelled visit is marked cancelled there, never deleted. */
+  updateAppointment(id: string, fields: HighLevelAppointment): Promise<HighLevelWrite>;
 }
+
+export type HighLevelPipeline = { id: string; name: string; stages: { id: string; name: string }[] };
+export type HighLevelOpportunity = { pipelineId: string; pipelineStageId?: string; name: string; status: "open" | "won" | "lost"; monetaryValue?: number };
+export type HighLevelAppointment = { calendarId: string; title: string; description: string; startTime: string; endTime: string; appointmentStatus: "confirmed" | "cancelled" };
+
+/**
+ * A write's answer. `uncertain`: no clear answer, so it may have happened; the next run looks for it before writing
+ * again. `refused`: HighLevel turned it down; not retried until what Selestial would write changes.
+ */
+export type HighLevelWrite = { ok: true; id: string | null } | { ok: false; kind: "unauthorized" | "rate_limited" | "refused" | "uncertain" | "not_found"; words: string };
 
 export type HighLevelSend =
   | { ok: true; messageId: string; conversationId: string | null }
@@ -328,7 +358,73 @@ export function highLevelClient(accessToken: string, version: string | null, fet
       if (typeof data.messageId !== "string") return { ok: false, kind: "uncertain", words: "HighLevel answered without a message id, so it isn't known whether the text went." };
       return { ok: true, messageId: data.messageId, conversationId: typeof data.conversationId === "string" ? data.conversationId : null };
     },
+    async pipelines(locationId) {
+      const data = (await get(`/opportunities/pipelines?locationId=${encodeURIComponent(locationId)}`)) as { pipelines?: Record<string, unknown>[] };
+      return (data.pipelines ?? [])
+        .filter((p) => typeof p.id === "string")
+        .slice(0, 50)
+        .map((p) => ({
+          id: String(p.id),
+          name: typeof p.name === "string" ? p.name.slice(0, 120) : "Pipeline",
+          stages: (Array.isArray(p.stages) ? (p.stages as Record<string, unknown>[]) : []).filter((st) => st && typeof st.id === "string").slice(0, 50).map((st) => ({ id: String(st.id), name: typeof st.name === "string" ? st.name.slice(0, 120) : "Stage" })),
+        }));
+    },
+    async calendars(locationId) {
+      const data = (await get(`/calendars/?locationId=${encodeURIComponent(locationId)}`)) as { calendars?: Record<string, unknown>[] };
+      return (data.calendars ?? []).filter((c) => typeof c.id === "string").slice(0, 100).map((c) => ({ id: String(c.id), name: typeof c.name === "string" ? c.name.slice(0, 120) : "Calendar" }));
+    },
+    async addNote(contactId, body) {
+      return write("POST", `/contacts/${encodeURIComponent(contactId)}/notes`, { body: body.slice(0, 5000) }, (d) => (d.note as Record<string, unknown> | undefined)?.id);
+    },
+    async addTags(contactId, tags) {
+      return write("POST", `/contacts/${encodeURIComponent(contactId)}/tags`, { tags }, () => null);
+    },
+    async findOpportunities(locationId, contactId, pipelineId) {
+      const data = (await get(`/opportunities/search?location_id=${encodeURIComponent(locationId)}&contact_id=${encodeURIComponent(contactId)}&pipeline_id=${encodeURIComponent(pipelineId)}&limit=100`)) as { opportunities?: Record<string, unknown>[] };
+      return (data.opportunities ?? []).filter((o) => typeof o.id === "string").map((o) => ({ id: String(o.id), name: typeof o.name === "string" ? o.name : "" }));
+    },
+    async createOpportunity(fields) {
+      return write("POST", "/opportunities/", fields, (d) => (d.opportunity as Record<string, unknown> | undefined)?.id);
+    },
+    async updateOpportunity(id, fields) {
+      return write("PUT", `/opportunities/${encodeURIComponent(id)}`, fields, () => id);
+    },
+    async findAppointments(locationId, calendarId, from, to) {
+      const data = (await get(`/calendars/events?locationId=${encodeURIComponent(locationId)}&calendarId=${encodeURIComponent(calendarId)}&startTime=${from}&endTime=${to}`)) as { events?: Record<string, unknown>[] };
+      return (data.events ?? []).filter((e) => typeof e.id === "string").map((e) => ({ id: String(e.id), ...(typeof e.contactId === "string" ? { contactId: e.contactId } : {}), ...(typeof e.description === "string" ? { description: e.description } : {}) }));
+    },
+    async createAppointment(fields) {
+      return write("POST", "/calendars/events/appointments", { ...fields, toNotify: false, ignoreFreeSlotValidation: true, ignoreDateRange: true }, (d) => d.id);
+    },
+    async updateAppointment(id, fields) {
+      return write("PUT", `/calendars/events/appointments/${encodeURIComponent(id)}`, { ...fields, toNotify: false, ignoreFreeSlotValidation: true, ignoreDateRange: true }, () => id);
+    },
   };
+
+  /** One write, made once: no answer means it may have happened, and is looked for before it is written again. */
+  async function write(method: "POST" | "PUT", path: string, body: unknown, idOf: (data: Record<string, unknown>) => unknown): Promise<HighLevelWrite> {
+    await spaced();
+    let response: Response;
+    try {
+      response = await fetcher(`${HL_BASE}${path}`, { method, headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor(path), Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch {
+      return { ok: false, kind: "uncertain", words: "HighLevel didn't answer, so it isn't known whether the change was made." };
+    }
+    if (response.status === 401 || response.status === 403) return { ok: false, kind: "unauthorized", words: "HighLevel refused Selestial's access. The Owner has to reconnect HighLevel." };
+    if (response.status === 404) return { ok: false, kind: "not_found", words: "HighLevel no longer has that record." };
+    if (response.status === 429) return { ok: false, kind: "rate_limited", words: "HighLevel is limiting requests right now. Selestial tries again on the next run." };
+    if (response.status >= 500) return { ok: false, kind: "uncertain", words: `HighLevel had a problem answering (${response.status}), so it isn't known whether the change was made.` };
+    if (!response.ok) return { ok: false, kind: "refused", words: `HighLevel didn't accept the change (${response.status}).` };
+    let data: Record<string, unknown> = {};
+    try {
+      data = (await response.json()) as Record<string, unknown>;
+    } catch {
+      // A write that succeeded but whose answer can't be read: found by looking, like an uncertain one.
+      return method === "PUT" ? { ok: true, id: null } : { ok: false, kind: "uncertain", words: "HighLevel's answer couldn't be read." };
+    }
+    const id = idOf(data);
+    return { ok: true, id: typeof id === "string" ? id : null };
+  }
 }
 
 // ── Webhook signatures ───────────────────────────────────────────────────────────────────────────

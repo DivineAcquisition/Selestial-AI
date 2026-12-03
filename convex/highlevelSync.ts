@@ -189,6 +189,8 @@ export const sync = internalAction({
       for (const messageId of begun.recheck) transcripts.push({ messageId, sentences: await api.transcription(found.locationId, messageId) });
       if (transcripts.length) await ctx.runMutation(internal.highlevelSync.syncApply, { connectionId: args.connectionId, messages: [], transcripts });
       await ctx.runMutation(internal.highlevelSync.syncFinish, { connectionId: args.connectionId, ok: true, cursor: upTo });
+      // Then what the Owner chose to have written into HighLevel, if anything (convex/highlevelMirror.ts).
+      await ctx.scheduler.runAfter(0, internal.highlevelMirror.run, { connectionId: args.connectionId });
     } catch (error) {
       const refused = error instanceof HighLevelError && error.kind === "unauthorized";
       await ctx.runMutation(internal.highlevelSync.syncFinish, { connectionId: args.connectionId, ok: false, refused, problem: refused ? undefined : "HighLevel could not be reached. Selestial keeps trying." });

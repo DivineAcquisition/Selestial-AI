@@ -4,7 +4,7 @@
  * 2026); a live sub-account has not been used.
  */
 import { api } from "../convex/_generated/api";
-import { highLevelKeyOverride, mockHighLevel, HighLevelError, type HighLevelApi, type HighLevelMessage, type HighLevelSentence, type HighLevelTokens } from "../convex/lib/highlevel/client";
+import { highLevelKeyOverride, mockHighLevel, HighLevelError, type HighLevelApi, type HighLevelAppointment, type HighLevelMessage, type HighLevelOpportunity, type HighLevelSentence, type HighLevelTokens, type HighLevelWrite } from "../convex/lib/highlevel/client";
 import { DAY, flush, type qualitySetup } from "./qualityHarness";
 
 export const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
@@ -55,6 +55,23 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     /** A conversation's messages, newest first, as GET /conversations/{id}/messages gives them. */
     conversation: [] as HighLevelMessage[],
     locationPhone: "+15125559000" as string | undefined,
+    pipelines: [{ id: "PL1", name: "Cleaning leads", stages: [{ id: "S-new", name: "New lead" }, { id: "S-qual", name: "Qualifying" }, { id: "S-quote", name: "Quote sent" }] }],
+    calendars: [{ id: "CAL1", name: "Selestial visits" }],
+    /** Records written to it. Nothing leaves the test. */
+    notes: [] as { contactId: string; body: string }[],
+    tags: new Map<string, Set<string>>(),
+    opportunities: new Map<string, HighLevelOpportunity & { contactId: string }>(),
+    appointments: new Map<string, HighLevelAppointment & { contactId: string; startMs: number }>(),
+    /** The next writes' answers, in order; an "uncertain" one still happens. */
+    writeAnswers: [] as ("uncertain" | "refused" | "rate_limited" | "unauthorized")[],
+    writes: 0,
+  };
+  const answer = <T,>(make: () => T): { result: HighLevelWrite | null; made: T | null } => {
+    const a = state.writeAnswers.shift();
+    state.writes += 1;
+    if (a && a !== "uncertain") return { result: { ok: false, kind: a, words: `fake: ${a}` }, made: null };
+    const made = make();
+    return { result: a ? { ok: false, kind: a, words: "fake: uncertain" } : null, made };
   };
   const guard = () => {
     if (state.refuse) throw new HighLevelError("unauthorized", "HighLevel refused Selestial's access.");
@@ -93,6 +110,62 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     async contact(contactId) {
       guard();
       return state.contacts.get(contactId) ?? null;
+    },
+    async pipelines() {
+      guard();
+      return state.pipelines;
+    },
+    async calendars() {
+      guard();
+      return state.calendars;
+    },
+    async addNote(contactId, body) {
+      guard();
+      const { result } = answer(() => state.notes.push({ contactId, body }));
+      return result ?? { ok: true, id: `note-${state.notes.length}` };
+    },
+    async addTags(contactId, tags) {
+      guard();
+      const { result } = answer(() => {
+        const set = state.tags.get(contactId) ?? new Set<string>();
+        for (const tag of tags) set.add(tag);
+        state.tags.set(contactId, set);
+      });
+      return result ?? { ok: true, id: null };
+    },
+    async findOpportunities(_location, contactId, pipelineId) {
+      guard();
+      return [...state.opportunities].filter(([, o]) => o.contactId === contactId && o.pipelineId === pipelineId).map(([id, o]) => ({ id, name: o.name }));
+    },
+    async createOpportunity(fields) {
+      guard();
+      const id = `opp-${state.opportunities.size + 1}`;
+      const { result } = answer(() => state.opportunities.set(id, { pipelineId: fields.pipelineId, pipelineStageId: fields.pipelineStageId, name: fields.name, status: fields.status, monetaryValue: fields.monetaryValue, contactId: fields.contactId }));
+      return result ?? { ok: true, id };
+    },
+    async updateOpportunity(id, fields) {
+      guard();
+      const prior = state.opportunities.get(id);
+      if (!prior) return { ok: false, kind: "not_found", words: "fake: gone" };
+      const { result } = answer(() => state.opportunities.set(id, { ...prior, ...fields }));
+      return result ?? { ok: true, id };
+    },
+    async findAppointments(_location, calendarId, from, to) {
+      guard();
+      return [...state.appointments].filter(([, a]) => a.calendarId === calendarId && a.startMs >= from && a.startMs <= to).map(([id, a]) => ({ id, contactId: a.contactId, description: a.description }));
+    },
+    async createAppointment(fields) {
+      guard();
+      const id = `appt-${state.appointments.size + 1}`;
+      const { result } = answer(() => state.appointments.set(id, { ...fields, startMs: Date.parse(fields.startTime) }));
+      return result ?? { ok: true, id };
+    },
+    async updateAppointment(id, fields) {
+      guard();
+      const prior = state.appointments.get(id);
+      if (!prior) return { ok: false, kind: "not_found", words: "fake: gone" };
+      const { result } = answer(() => state.appointments.set(id, { ...prior, ...fields, startMs: Date.parse(fields.startTime) }));
+      return result ?? { ok: true, id };
     },
     async location(locationId) {
       guard();

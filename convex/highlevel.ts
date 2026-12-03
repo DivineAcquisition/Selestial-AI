@@ -340,7 +340,9 @@ export const checked = internalMutation({
     await ctx.db.patch(connection._id, { status: "connected", problem: undefined, failures: 0, lastSyncAt: now, lastSuccessAt: now, capabilities: caps, ...(args.locationName ? { locationName: args.locationName } : {}), ...(phone ? { locationPhone: phone } : {}) });
     if (connection.status !== "connected") await recordEvent(ctx, { companyId: connection.companyId, type: "highlevel.connected", actor: SYSTEM, subject: { table: "highlevelConnections", id: connection._id }, data: { locationName: args.locationName ?? connection.locationName ?? "" } });
     await mirrorToQuality(ctx, connection._id);
-      return null;
+    // The pipelines and calendars the Owner can choose from, when the install allows reading them. Reads only.
+    if (connection.scopes.includes("opportunities.readonly") || connection.scopes.includes("calendars.readonly")) await ctx.scheduler.runAfter(0, internal.highlevelMirror.loadChoices, { connectionId: connection._id });
+    return null;
   },
 });
 
