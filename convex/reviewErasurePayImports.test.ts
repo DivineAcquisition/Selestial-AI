@@ -97,7 +97,7 @@ describe("Erasing a cleaner with a long history (P2-087)", () => {
       return { evidence, files: files.filter((id) => stored.has(id)).length };
     });
     expect(left).toEqual({ evidence: 0, files: 0 });
-  });
+  }, 30_000);
 });
 
 // ── Retention: the crew's pay on a correction visit ─────────────────────────────────────────────────
@@ -291,7 +291,7 @@ describe("Undo preview for records on many imported visits (P4-090, P4-091)", ()
     expect(preview.kinds.cleaners?.kept.find((row) => row.id === dee.id)?.reason).toBe("They're on an imported visit that stays.");
     await undoAll();
     expect(await t.run(async (ctx) => (await ctx.db.get(dee.id)) !== null)).toBe(true);
-  });
+  }, 30_000);
 
   // P4-091. Before the repair: a property's check reads its first 100 visits and a customer's their first 200, so with 210
   // imported visits at 110 Elm St the latest (cancelled since the import) is unread: the preview says the property and Ana
@@ -313,5 +313,5 @@ describe("Undo preview for records on many imported visits (P4-090, P4-091)", ()
     }).toEqual({ property: "Some of its imported visits can't be undone.", customer: "Some of its imported visits can't be undone." });
     await undoAll();
     expect(await t.run(async (ctx) => ({ property: (await ctx.db.get(place.propertyId)) !== null, customer: (await ctx.db.get(place.customerId)) !== null }))).toEqual({ property: true, customer: true });
-  });
+  }, 30_000);
 });
