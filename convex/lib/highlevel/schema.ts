@@ -190,6 +190,8 @@ export const highlevelTables = {
     .index("by_company_occurred", ["companyId", "occurredAt"])
     .index("by_company_contact", ["companyId", "contactId", "occurredAt"])
     .index("by_company_processing", ["companyId", "processing", "occurredAt"])
+    /** The latest messages with one phone number or email address: which way an email to them goes (lib/quo/route.ts). */
+    .index("by_company_counterpart", ["companyId", "counterpart", "occurredAt"])
     .index("by_connection_transcript_check", ["connectionId", "transcriptCheckAt"]),
 
   highlevelContacts: defineTable({

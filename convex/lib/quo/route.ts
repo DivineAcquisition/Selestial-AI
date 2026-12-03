@@ -62,6 +62,55 @@ export async function smsRouteFor(ctx: Ctx, companyId: Id<"companies">, address:
   return { kind: "native" };
 }
 
+const DAY = 86_400_000;
+/** How long after a person's last email through HighLevel Selestial's emails to them still go back through HighLevel. */
+export const HIGHLEVEL_EMAIL_DAYS = 30;
+/** A HighLevel record of an email of Selestial's still settling is taken as that email, not as a person stepping in. */
+const RACE_MS = 2 * 60_000;
+
+/**
+ * An email address whose latest email to the company came through its HighLevel sub-account, in the last 30 days:
+ * every email Selestial sends them goes back through HighLevel, in that thread, whichever agent writes it. HighLevel
+ * stays the inbox. Otherwise (no such email, or the Owner disconnected HighLevel) email goes the company's usual way.
+ *
+ * `personAnswered`: someone emailed them from HighLevel in that time (a HighLevel user, or a sender HighLevel doesn't
+ * name), so agents leave the email conversation to people. Workflow, bulk-action and campaign emails don't count.
+ */
+export type HighLevelEmailRoute = Extract<SmsRoute, { kind: "highlevel" }> & { conversationId: string | null; replyMessageId: string; subject: string | null; personAnswered: boolean };
+
+export async function highlevelEmailRoute(ctx: Ctx, companyId: Id<"companies">, address: string, now = Date.now()): Promise<HighLevelEmailRoute | null> {
+  const to = normalAddress("email", address);
+  if (!to) return null;
+  const rows = (
+    await ctx.db
+      .query("highlevelMessages")
+      .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", to).gt("occurredAt", now - HIGHLEVEL_EMAIL_DAYS * DAY))
+      .order("desc")
+      .take(50)
+  ).filter((row) => row.channel === "email");
+  const latest = rows.find((row) => row.direction === "incoming" && !row.historical);
+  if (!latest) return null;
+  const connection = await ctx.db.get(latest.connectionId);
+  if (!connection || connection.companyId !== companyId || connection.status === "disconnected") return null;
+  let personAnswered = false;
+  const people = rows.filter((row) => row.direction === "outgoing" && (row.origin === "highlevel_user" || row.origin === "unknown"));
+  if (people.length) {
+    const ours = await ctx.db
+      .query("messages")
+      .withIndex("by_company_to", (q) => q.eq("companyId", companyId).eq("to", to))
+      .order("desc")
+      .take(20);
+    personAnswered = people.some((row) => !ours.some((m) => m.provider === "highlevel" && (m.providerMessageId === row.messageId || ((m.status === "sending" || m.status === "unconfirmed") && Math.abs((m.attemptedAt ?? 0) - row.occurredAt) < RACE_MS))));
+  }
+  return { kind: "highlevel", connection, contactId: latest.contactId ?? null, sender: connection.locationName ?? `highlevel:${connection.locationId}`, conversationId: latest.conversationId ?? null, replyMessageId: latest.messageId, subject: latest.subject ?? null, personAnswered };
+}
+
+/** Whether an agent's email may go given that a person answered from HighLevel. Operational emails and replies still go. */
+export function emailOwnerBlocks(route: HighLevelEmailRoute | null, input: { origin: Origin; agent?: Agent; category: Category }): string | null {
+  if (!route?.personAnswered || !input.agent || !AGENT_ORIGIN.includes(input.origin) || input.category === "operational") return null;
+  return `Someone at the company emailed this person from HighLevel in the last ${HIGHLEVEL_EMAIL_DAYS} days, so agents leave the email conversation to people.`;
+}
+
 const STATUS_WORDS: Record<Doc<"quoConnections">["status"], string> = {
   setup_incomplete: "The Quo connection's setup isn't finished, so texts through it wait.",
   ready: "",
@@ -166,6 +215,13 @@ export async function ensureConversation(
  * The provider a text from this company would use: its Quo connection where the route says so, otherwise the
  * deployment's own provider. With no address, whether the company can text at all through either one.
  */
+/** An email to this address goes through the company's HighLevel (`highlevelEmailRoute`), whatever else is connected. */
+export async function highlevelEmailProvider(ctx: Ctx, companyId: Id<"companies">, to?: string | null): Promise<{ name: string } | null> {
+  if (!to) return null;
+  const route = await highlevelEmailRoute(ctx, companyId, to);
+  return route?.connection ? { name: "highlevel" } : null;
+}
+
 export async function textingProvider(ctx: Ctx, companyId: Id<"companies">, to?: string | null): Promise<{ name: string } | null> {
   if (to) {
     const route = await smsRouteFor(ctx, companyId, to);

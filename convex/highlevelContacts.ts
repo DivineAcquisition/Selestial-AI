@@ -17,7 +17,7 @@ import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
-import { decideMatch, RELEASE_ROUTE_MS, routeText } from "./lib/highlevel/ingest";
+import { decideMatch, RELEASE_ROUTE_MS, routeEmail, routeText } from "./lib/highlevel/ingest";
 import { recipientsAt } from "./lib/compliance/recipients";
 
 export const toReview = managerQuery({
@@ -50,7 +50,11 @@ async function release(ctx: MutationCtx, contact: Doc<"highlevelContacts">, to: 
     if (m.processing !== "held_for_review") continue;
     await ctx.db.patch(m._id, { processing: to, ...(to === "received" ? { customerId: contact.customerId, applicantId: contact.applicantId, cleanerId: contact.cleanerId } : {}) });
     // A recent text now reaches the agents; an older one stays as context, so nobody is answered days late.
-    if (connection && connection.status !== "disconnected" && m.occurredAt > Date.now() - RELEASE_ROUTE_MS) await routeText(ctx, connection, (await ctx.db.get(m._id))!);
+    if (connection && connection.status !== "disconnected" && m.occurredAt > Date.now() - RELEASE_ROUTE_MS) {
+      const fresh = (await ctx.db.get(m._id))!;
+      if (fresh.channel === "email") await routeEmail(ctx, connection, fresh);
+      else await routeText(ctx, connection, fresh);
+    }
   }
 }
 

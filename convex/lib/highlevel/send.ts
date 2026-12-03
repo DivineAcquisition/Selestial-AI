@@ -1,5 +1,5 @@
 /**
- * Sending one text through the company's HighLevel sub-account, from the outbox's deliver step (convex/messaging.ts).
+ * Sending one text or email through the company's HighLevel sub-account, from the outbox's deliver step (convex/messaging.ts).
  * The policy has already checked the route, the agent's permission, the install's grant, the conversation's owner,
  * consent, quiet hours and pauses at claim time (lib/quo/route.ts `highlevelGaps`).
  *
@@ -23,7 +23,22 @@ import { originOf } from "./ingest";
 /** HighLevel's clock and Selestial's can differ a little: a reply counts as newer only past this margin. */
 const SKEW_MS = 5_000;
 
-export type HighLevelClaim = { connectionId: Id<"highlevelConnections">; contactId: string; conversationId: string | null; queuedAt: number; agentWritten: boolean; operational: boolean; to: string; body: string };
+export type HighLevelClaim = {
+  connectionId: Id<"highlevelConnections">;
+  contactId: string;
+  conversationId: string | null;
+  queuedAt: number;
+  agentWritten: boolean;
+  operational: boolean;
+  to: string;
+  body: string;
+  /** An email, in the thread of the person's latest email through HighLevel. Without it, a text. */
+  email?: { subject: string; replyMessageId: string };
+};
+
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** The plain words as simple HTML: escaped, line breaks kept. Nothing the words say is read as markup. */
+export const emailHtml = (text: string) => `<div>${escapeHtml(text).replace(/\r?\n/g, "<br>")}</div>`;
 
 export async function sendThroughHighLevel(ctx: ActionCtx, messageId: Id<"messages">, claim: HighLevelClaim): Promise<SendResult> {
   const app = highLevelApp();
@@ -61,7 +76,7 @@ export async function sendThroughHighLevel(ctx: ActionCtx, messageId: Id<"messag
     if (since.some((m) => m.direction === "incoming" && m.occurredAt > claim.queuedAt + SKEW_MS)) return { ok: false, retryable: false, problem: "A newer reply arrived after this was written, so it wasn't sent. The agent reads the reply first." };
   }
 
-  const sent = await api.sendText(claim.contactId, claim.body);
+  const sent = claim.email ? await api.sendEmail(claim.contactId, { subject: claim.email.subject, html: emailHtml(claim.body), text: claim.body, emailTo: claim.to, replyMessageId: claim.email.replyMessageId }) : await api.sendText(claim.contactId, claim.body);
   if (sent.ok) {
     await ctx.runMutation(internal.highlevelSend.afterSend, { messageId, highlevelMessageId: sent.messageId, ...(sent.conversationId ? { conversationId: sent.conversationId } : {}) });
     // Taken by HighLevel. Whether the phone got it is HighLevel's to report; Selestial doesn't claim delivery.

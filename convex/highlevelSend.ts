@@ -12,7 +12,10 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { highLevelAccess, markReconnect } from "./highlevel";
-import { conversationAt } from "./lib/quo/route";
+import type { Doc } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
+import { normalAddress } from "./lib/compliance/recipients";
+import { conversationAt, highlevelEmailRoute } from "./lib/quo/route";
 import { recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
 import { MESSAGE_CHANGES } from "./lib/statuses";
@@ -22,6 +25,24 @@ const WINDOW_AFTER_MS = 2 * 60_000;
 const CHECKS = 3;
 const SYSTEM = { kind: "system" as const };
 export const EXTERNAL_REASON = "Someone answered from HighLevel, so agents stepped back until a person returns the conversation to them.";
+
+/**
+ * Where a HighLevel send of Selestial's went: a text by its conversation (lib/quo/route.ts), an email by the person's
+ * latest email through HighLevel. Null when neither can be found any more.
+ */
+async function sentWhere(ctx: QueryCtx, message: Doc<"messages">) {
+  if (!message.to) return null;
+  if (message.channel === "email") {
+    const route = await highlevelEmailRoute(ctx, message.companyId, message.to);
+    const counterpart = normalAddress("email", message.to);
+    if (!route?.connection || !counterpart) return null;
+    return { channel: "email" as const, connection: route.connection, contactId: route.contactId ?? undefined, conversationId: route.conversationId ?? undefined, counterpart, conversation: null };
+  }
+  const conversation = await conversationAt(ctx, message.companyId, message.to);
+  const connection = conversation?.highlevelConnectionId ? await ctx.db.get(conversation.highlevelConnectionId) : null;
+  if (!conversation || !connection) return null;
+  return { channel: "sms" as const, connection, contactId: conversation.highlevelContactId, conversationId: conversation.providerConversationId, counterpart: conversation.address, conversation };
+}
 
 /** HighLevel's ids for Selestial's own texts to this person in the last day. */
 export const ourIds = internalQuery({
@@ -58,12 +79,11 @@ export const afterSend = internalMutation({
   args: { messageId: v.id("messages"), highlevelMessageId: v.string(), conversationId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const message = await ctx.db.get(args.messageId);
-    if (!message?.to) return null;
-    const conversation = await conversationAt(ctx, message.companyId, message.to);
-    const connectionId = conversation?.highlevelConnectionId;
-    const connection = connectionId ? await ctx.db.get(connectionId) : null;
-    if (!conversation || !connection) return null;
-    if (args.conversationId && !conversation.providerConversationId) await ctx.db.patch(conversation._id, { providerConversationId: args.conversationId });
+    if (!message) return null;
+    const where = await sentWhere(ctx, message);
+    if (!where) return null;
+    const { connection, conversation } = where;
+    if (conversation && args.conversationId && !conversation.providerConversationId) await ctx.db.patch(conversation._id, { providerConversationId: args.conversationId });
     const seen = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", connection._id).eq("messageId", args.highlevelMessageId)).first();
     if (seen) {
       // The webhook beat the send's answer: it is Selestial's, whatever it was first taken for.
@@ -76,14 +96,14 @@ export const afterSend = internalMutation({
       connectionId: connection._id,
       locationId: connection.locationId,
       messageId: args.highlevelMessageId,
-      conversationId: args.conversationId ?? conversation.providerConversationId,
-      contactId: conversation.highlevelContactId,
-      channel: "sms",
+      conversationId: args.conversationId ?? where.conversationId,
+      contactId: where.contactId,
+      channel: where.channel,
       direction: "outgoing",
       origin: "selestial",
       occurredAt: now,
       ingestedAt: now,
-      counterpart: conversation.address,
+      counterpart: where.counterpart,
       // The words are already on the outbox row; not kept twice.
       transcript: "not_applicable",
       historical: false,
@@ -108,9 +128,9 @@ export const toReconcile = internalQuery({
   handler: async (ctx, args) => {
     const message = await ctx.db.get(args.messageId);
     if (!message || message.provider !== "highlevel" || message.status !== "unconfirmed" || !message.to) return null;
-    const conversation = await conversationAt(ctx, message.companyId, message.to);
-    if (!conversation?.highlevelConnectionId || !conversation.providerConversationId) return null;
-    return { attemptedAt: message.attemptedAt ?? message.queuedAt, connectionId: conversation.highlevelConnectionId, conversationId: conversation.providerConversationId };
+    const where = await sentWhere(ctx, message);
+    if (!where?.conversationId) return null;
+    return { attemptedAt: message.attemptedAt ?? message.queuedAt, connectionId: where.connection._id, conversationId: where.conversationId, kind: where.channel };
   },
 });
 
@@ -141,7 +161,7 @@ export const reconcile = internalAction({
     }
     const ours = await ctx.runQuery(internal.highlevelSend.ourIds, { messageId: args.messageId });
     // A text a HighLevel user or workflow sent is theirs, not this one.
-    const candidates = listed.filter((m) => m.direction === "outgoing" && m.kind === "sms" && !ours.includes(m.id) && !m.userId && !["workflow", "bulk_actions", "campaign"].includes(m.source?.toLowerCase() ?? "") && m.occurredAt >= target.attemptedAt - WINDOW_BEFORE_MS && m.occurredAt <= target.attemptedAt + WINDOW_AFTER_MS);
+    const candidates = listed.filter((m) => m.direction === "outgoing" && m.kind === target.kind && !ours.includes(m.id) && !m.userId && !["workflow", "bulk_actions", "campaign"].includes(m.source?.toLowerCase() ?? "") && m.occurredAt >= target.attemptedAt - WINDOW_BEFORE_MS && m.occurredAt <= target.attemptedAt + WINDOW_AFTER_MS);
     if (candidates.length === 1) {
       await ctx.runMutation(internal.highlevelSend.settleReconciled, { messageId: args.messageId, highlevelMessageId: candidates[0].id });
       return null;
@@ -167,9 +187,9 @@ export const settleReconciled = internalMutation({
     await ctx.db.patch(message._id, { status: "sent", providerMessageId: args.highlevelMessageId, problem: undefined });
     await recordEvent(ctx, { companyId: message.companyId, type: "message.reconciled", actor: SYSTEM, subject: { table: "companies", id: message.companyId }, data: { messageId: message._id, status: "sent" } });
     // Now known to be Selestial's own: its HighLevel record (if the webhook made one) says so, and pauses no one.
-    const conversation = message.to ? await conversationAt(ctx, message.companyId, message.to) : null;
-    if (conversation?.highlevelConnectionId) {
-      const row = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", conversation.highlevelConnectionId!).eq("messageId", args.highlevelMessageId)).first();
+    const where = await sentWhere(ctx, message);
+    if (where) {
+      const row = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", where.connection._id).eq("messageId", args.highlevelMessageId)).first();
       if (row && row.origin !== "selestial") await ctx.db.patch(row._id, { origin: "selestial", processing: "skipped" });
     }
     return null;

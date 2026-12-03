@@ -198,7 +198,47 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
   - STOP.
   - Release after review.
 
-Not built yet: emails and calls routed to agents; notices and digest.
+Emails are built (next section). Not built yet: calls routed to agents; notices and digest.
+
+## Emails through HighLevel: what was built
+
+The rule: if a person's latest email to the company came through HighLevel (in the last 30 days), every email
+Selestial sends them goes back through HighLevel, in that thread, whichever agent writes it. HighLevel stays the inbox.
+
+- **Inbound** (`routeEmail` in `lib/highlevel/ingest.ts`). Only for an incoming email from a matched contact, after
+  activation. History and contacts held for review are never routed; a person's decision releases emails from the last
+  24 hours, as with texts.
+  - Out-of-office answers, bounces and no-reply senders are kept and reach no agent. Quoted earlier messages and
+    signatures are removed before anything reads the email; the words are untrusted and only read, never obeyed.
+  - A client, in this order, among the agents the Owner allowed: **Sales** if they have an open quote and the email
+    isn't about the service they already have (the same `belongsToCare` rule as texts); otherwise **Care**; otherwise
+    **Retention** reads it. If none of those may, a person gets one task per address: read it in HighLevel and answer there.
+  - An applicant, a cleaner, or an address on more than one kind of record: a task for a person (Recruiter-, Dispatch-
+    or Care-tagged), as their texts are today.
+  - Someone at the company already emailed them from HighLevel in the last 30 days: people have the conversation, and
+    no agent takes it.
+- **Route** (`highlevelEmailRoute` in `lib/quo/route.ts`, new index `highlevelMessages.by_company_counterpart`).
+  - Finds the latest incoming HighLevel email from the address in the last 30 days, on a connection that isn't
+    disconnected. If the Owner disconnected HighLevel, email goes the company's usual way again.
+  - The send policy applies `highlevelGaps` to it (connected, turned on, the agent allowed, the install granted
+    `conversations/message.write`, the contact known). A blocked route is reported; it never falls back to Gmail or
+    Selestial's shared sender.
+  - A HighLevel user's email (or a sender HighLevel doesn't name) in that time stops agents' conversational emails
+    (`conversation_owned`); workflow, bulk-action and campaign emails don't. Operational emails and replies still go.
+  - Each agent's outbox (Care, Sales, Retention, Finance, Recruiter, cleaners) knows the route, so an agent isn't
+    told "email isn't connected" when HighLevel carries it.
+- **Send** (`sendEmail` in `lib/highlevel/client.ts`, `lib/highlevel/send.ts`).
+  - `POST /conversations/messages` with `type: "Email"`, `contactId`, `subject`, `html`, `message`, `emailTo` and
+    `replyMessageId` (the email it answers), called once. The subject is "Re: " and the thread's own subject.
+  - The HTML is the plain words, escaped, with line breaks kept: nothing an agent or a client wrote is sent as markup.
+  - The same recheck as texts before an agent's conversational email goes; recorded once; never charged; an unclear
+    answer is reconciled from the conversation (matching outgoing emails), never resent.
+  - The spec currently marks `subType` and `status` as required on this request too. Selestial sends neither; whether
+    HighLevel needs them is to be checked on the live test account.
+- **Screens.** Sales, Care and Retention now say "Answers texts and emails now; calls are kept for it".
+- **Tests.** `convex/highlevelEmails.test.ts`, all mocked: Care answering in the same thread and charged nothing;
+  out-of-office kept; a person's task when no client agent is allowed; an applicant's email to a person; a person
+  answering from HighLevel versus a workflow; an agent not allowed; an uncertain send settled; HTML escaping.
 
 ## Writing into HighLevel: what was built
 

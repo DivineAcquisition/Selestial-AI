@@ -14,7 +14,7 @@ The portal doesn't publish limits for the tagline, the description length, the l
    - An install from HighLevel's own Marketplace page is held for an hour. The installer lands in Selestial, signs in if needed, and the Owner confirms it for their company. Guideline 3 says installation must complete without errors.
    - Installing again on a sub-account that is already connected just renews its access.
    - Still open: an agency-wide bulk install that names no single sub-account is answered with "choose one sub-account". Each location is connected from its own company.
-2. **Sending through HighLevel: texts are built; emails and calls are not yet routed to agents.** Before submitting, either finish those or trim the description's "texts, emails and calls" to what is live.
+2. **Sending through HighLevel: texts and emails are built; calls are kept and used by Quality only.** Calls aren't routed to the other agents yet. The description below says only what is live: agents reply to texts and emails, and calls are used as Quality evidence.
    - Guideline 5.1: the app may be rejected if it differs materially from the description or the demo.
 3. **Redirect URL domain.** Guideline 3 says redirect URLs must match a verified domain.
    - Ours is the Convex site URL: `https://<deployment>.convex.site/oauth/highlevel/callback`.
@@ -59,7 +59,7 @@ The portal doesn't publish limits for the tagline, the description length, the l
 > **What it does**
 > - Reads new texts, emails and calls in your HighLevel conversations, and matches each contact to a client, applicant or cleaner in Selestial by phone number or email.
 > - Hands each conversation to the agent whose work it is: Sales for new inquiries, Care for current clients, Dispatch for cleaners, Retention for cancel risk, Quality for complaints, Recruiter for applicants.
-> - Lets the agents you allow reply through your own HighLevel number, so every message stays in the same HighLevel conversation.
+> - Lets the agents you allow reply through your own HighLevel number and email, so every message stays in the same HighLevel conversation and email thread.
 > - When someone on your team replies from HighLevel, the agents step back from that conversation until you hand it back. Your workflow and campaign messages are kept as context and don't stop the agents.
 > - Uses HighLevel's own call transcriptions as evidence for quality cases. Call recordings are never downloaded.
 >
@@ -106,7 +106,7 @@ Don't set up HighLevel billing meters: Selestial records each send once on its o
 |---|---|
 | `conversations.readonly` | Read the location's conversations. |
 | `conversations/message.readonly` | Read texts, emails, calls and HighLevel's own call transcriptions. |
-| `conversations/message.write` | Agents the Owner allows reply through the location's own number. |
+| `conversations/message.write` | Agents the Owner allows reply through the location's own number and email, in the same conversation and thread. |
 | `contacts.readonly` | Match a HighLevel contact to a Selestial client, applicant or cleaner by phone or email. |
 | `contacts.write` | Only if the Owner turns them on: a note for each visit or deal change, and a tag naming which kind of Selestial record a matched contact is. Never creates contacts. |
 | `locations.readonly` | Confirm the installed location and show its name and number to the Owner. |

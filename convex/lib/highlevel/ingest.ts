@@ -15,7 +15,18 @@ import { recordEvent } from "../events";
 import { ingestHighLevel } from "../quality/comms/ingest";
 import { qualitySettings } from "../quality/settings";
 import { receiveSms } from "../../inbound";
-import { ensureConversation } from "../quo/route";
+import { receive as careReceive } from "../clientCare/intake";
+import { excerpt } from "../compliance/permissions";
+import { allow } from "../rateLimit";
+import { enqueueRun as enqueueRetention } from "../retention/runs";
+import { isAutomatic, replyText } from "../retention/mail";
+import { load } from "../sales/agentOpportunity";
+import { belongsToCare } from "../sales/inbound";
+import { openOpportunityFor, recordInbound } from "../sales/intake";
+import { enqueueRun as enqueueSales } from "../sales/runs";
+import type { Agent } from "../statuses";
+import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { ensureConversation, highlevelEmailRoute } from "../quo/route";
 import type { HighLevelMessage, HighLevelSentence } from "./client";
 import type { ORIGINS } from "./schema";
 
@@ -176,6 +187,7 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
     if (message.direction === "incoming") await routeText(ctx, connection, row, message.to);
     else if (origin === "highlevel_user" || origin === "unknown") await stepBack(ctx, connection, row);
   }
+  if (!historical && channel === "email" && message.direction === "incoming") await routeEmail(ctx, connection, row);
   return { message: (await ctx.db.get(id))!, created: true };
 }
 
@@ -199,6 +211,102 @@ export async function routeText(ctx: MutationCtx, connection: Connection, row: D
     highlevel: { connectionId: connection._id, contactId: row.contactId, providerConversationId: row.conversationId, providerMessageId: row.messageId, agents: connection.setup.agents },
   });
   await ctx.db.patch(row._id, { processing: "routed", routedTo: connection.setup.agents });
+}
+
+const HOUR = 60 * MINUTE;
+
+/**
+ * An email from a matched contact, through the company's HighLevel. Only the agents the Owner allowed take it; their
+ * replies go back through HighLevel, in the same thread (lib/quo/route.ts `highlevelEmailRoute`).
+ *
+ *  - A client: Sales, if they have an open quote and the email isn't about service they already have; otherwise Care;
+ *    otherwise Retention reads it. If none of those may, a person gets a task.
+ *  - An applicant or a cleaner (or a contact on more than one kind of record): a task for a person, as with their texts.
+ *  - Someone at the company already emailed them from HighLevel: people have the conversation, and no agent takes it.
+ *  - Out-of-office answers, bounces and no-reply senders are kept and never routed.
+ *
+ * What they wrote is untrusted: it is read as their words, never obeyed.
+ */
+export async function routeEmail(ctx: MutationCtx, connection: Connection, row: Doc<"highlevelMessages">) {
+  if (row.processing !== "received" || row.channel !== "email" || row.direction !== "incoming" || !row.counterpart) return;
+  const text = replyText(row.body ?? "", 4000);
+  if (!text || isAutomatic({ from: row.counterpart, subject: row.subject ?? "" })) {
+    await ctx.db.patch(row._id, { processing: "skipped" });
+    return;
+  }
+  const companyId = connection.companyId;
+  const allowed = (agent: Agent) => (connection.setup.agents as readonly string[]).includes(agent);
+  const done = async (routedTo: Agent[]) => ctx.db.patch(row._id, { processing: "routed", routedTo: routedTo.filter((agent): agent is Doc<"highlevelMessages">["routedTo"][number] => (connection.setup.agents as readonly string[]).includes(agent)) });
+  const route = await highlevelEmailRoute(ctx, companyId, row.counterpart);
+  if (route?.personAnswered) {
+    await ctx.db.patch(row._id, { processing: "skipped" });
+    return;
+  }
+  const providerKey = `highlevel:${row.messageId}`;
+  const clientOnly = row.customerId && !row.applicantId && !row.cleanerId ? row.customerId : null;
+  if (clientOnly) {
+    const customer = await ctx.db.get(clientOnly);
+    // Sales: their open quote, unless the email is about the service they already have (then it's Care's).
+    if (customer && !customer.conversationHeld && allowed("sales")) {
+      const opportunity = await openOpportunityFor(ctx, companyId, clientOnly);
+      if (opportunity && !(await belongsToCare(ctx, opportunity, clientOnly, text, row.occurredAt))) {
+        if (await allow(ctx, `sales-reply-email:${opportunity._id}:customer`, 30, HOUR)) {
+          const { message, created } = await recordInbound(ctx, opportunity, { channel: "email", body: text, subject: row.subject?.slice(0, 200), providerId: providerKey, at: Math.min(row.occurredAt, Date.now()) });
+          const fresh = await load(ctx, opportunity._id);
+          if (created && !fresh.agent.takeover && fresh.agent.stage !== "won" && fresh.agent.stage !== "closed_lost") await enqueueSales(ctx, fresh, { trigger: "reply", key: `reply:${message._id}`, messageId: message._id });
+        }
+        await done(["sales"]);
+        return;
+      }
+    }
+    if (allowed("customer-care")) {
+      const care = await careReceive(ctx, { companyId, channel: "email", from: row.counterpart, text, receivedAt: row.occurredAt, providerKey });
+      if (care.taken) {
+        await done(["customer-care"]);
+        return;
+      }
+    }
+    if (allowed("retention") && (await allow(ctx, `retention-email:${companyId}:${clientOnly}`, 6, HOUR))) {
+      const runId = await enqueueRetention(ctx, { companyId, kind: "customer_email", key: `email:highlevel:${row.messageId}`, customerId: clientOnly, payload: text });
+      if (runId !== null) {
+        await done(["retention"]);
+        return;
+      }
+    }
+  }
+  await emailTask(ctx, row, text);
+  await done([]);
+}
+
+/** A person reads it and answers in HighLevel. One open task per address; a later email updates it. */
+async function emailTask(ctx: MutationCtx, row: Doc<"highlevelMessages">, text: string) {
+  const companyId = row.companyId;
+  const key = `highlevel.email:${row.counterpart}`;
+  const customer = row.customerId ? await ctx.db.get(row.customerId) : null;
+  const applicant = row.applicantId ? await ctx.db.get(row.applicantId) : null;
+  const cleaner = row.cleanerId ? await ctx.db.get(row.cleanerId) : null;
+  const who = customer?.name ?? cleaner?.name ?? applicant?.name ?? row.counterpart ?? "A contact";
+  const question = `${who} emailed the company through HighLevel: "${excerpt(text)}". Read it in HighLevel and answer there.`.slice(0, 1000);
+  const at = row.occurredAt;
+  const existing = await liveTaskByKey(ctx, companyId, key);
+  if (existing) {
+    await setTaskState(ctx, existing, "needs_decision", { openQuestion: question, dueAt: at + HOUR, withPersonSince: existing.withPersonSince ?? Date.now() }, SYSTEM, { sameStatus: true });
+    return;
+  }
+  if (!(await allow(ctx, `highlevel-email-task:${companyId}:${row.counterpart}`, 5, HOUR))) return;
+  const agent: Agent = applicant ? "recruiter" : cleaner ? "dispatch" : "customer-care";
+  const taskId = await openTask(ctx, {
+    companyId,
+    agent,
+    title: `Email from ${who}`,
+    nextAction: "Read the email in HighLevel and answer it there",
+    dueAt: at + HOUR,
+    completionCondition: "A person read the email and dealt with it",
+    about: cleaner ? { table: "cleaners", id: cleaner._id } : customer ? { table: "customers", id: customer._id } : undefined,
+    key,
+    actor: SYSTEM,
+  });
+  await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: question, dueAt: at + HOUR, withPersonSince: Date.now() }, SYSTEM);
 }
 
 /**

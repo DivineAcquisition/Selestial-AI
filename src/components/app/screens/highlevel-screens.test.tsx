@@ -24,7 +24,8 @@ function keep(name: string, markup: string) {
 }
 
 const agents = [
-  { agent: "sales", name: "Sales", gets: "New inquiries and leads' replies.", today: "texts" },
+  { agent: "sales", name: "Sales", gets: "New inquiries and leads' replies.", today: "messages" },
+  { agent: "dispatch", name: "Dispatch", gets: "Schedule requests, running-late and access notes about visits.", today: "texts" },
   { agent: "quality", name: "Quality", gets: "Complaints and evidence about visits, including call transcriptions.", today: "acts" },
   { agent: "recruiter", name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },
 ];
@@ -60,7 +61,7 @@ describe("HighLevel setup screen", () => {
       "The last 30 days, as context",
       "Nothing from before you turn it on creates a task, a case or a message.",
       "Uses it now",
-      "Answers texts now; emails and calls are kept for it",
+      "Answers texts and emails now; calls are kept for it",
       "never clients&#x27;",
       "Selestial can&#x27;t see or pause HighLevel workflows",
       "Turn on HighLevel for these agents",

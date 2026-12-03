@@ -218,6 +218,11 @@ export interface HighLevelApi {
    * and is reconciled against the conversation, never resent (convex/highlevelSend.ts).
    */
   sendText(contactId: string, body: string): Promise<HighLevelSend>;
+  /**
+   * POST /conversations/messages with type "Email": through the sub-account's own email, in the thread of the email
+   * it answers (replyMessageId). Sent once, like a text.
+   */
+  sendEmail(contactId: string, email: HighLevelEmail): Promise<HighLevelSend>;
 
   // ── Writing records, only what the Owner turned on in setup (convex/highlevelMirror.ts) ──
   /** The location's pipelines and their stages (GET /opportunities/pipelines). Stages are read defensively: the spec leaves them untyped. */
@@ -240,6 +245,7 @@ export interface HighLevelApi {
   updateAppointment(id: string, fields: HighLevelAppointment): Promise<HighLevelWrite>;
 }
 
+export type HighLevelEmail = { subject: string; html: string; text: string; emailTo: string; replyMessageId?: string };
 export type HighLevelPipeline = { id: string; name: string; stages: { id: string; name: string }[] };
 export type HighLevelOpportunity = { pipelineId: string; pipelineStageId?: string; name: string; status: "open" | "won" | "lost"; monetaryValue?: number };
 export type HighLevelAppointment = { calendarId: string; title: string; description: string; startTime: string; endTime: string; appointmentStatus: "confirmed" | "cancelled" };
@@ -267,6 +273,30 @@ export function highLevelClient(accessToken: string, version: string | null, fet
     if (wait > 0) await pause(wait);
     last = Date.now();
   }
+  // Sent once. A 429 means HighLevel did not take it, so it can be tried later; anything without a clear answer
+  // (no response, a server error) may have gone, and is reconciled instead of resent.
+  async function post(payload: Record<string, unknown>, noun: "text" | "email"): Promise<HighLevelSend> {
+    await spaced();
+    let response: Response;
+    try {
+      response = await fetcher(`${HL_BASE}/conversations/messages`, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor("/conversations/messages"), Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    } catch {
+      return { ok: false, kind: "uncertain", words: `HighLevel didn't answer, so it isn't known whether the ${noun} went.` };
+    }
+    if (response.status === 401 || response.status === 403) return { ok: false, kind: "unauthorized", words: "HighLevel refused Selestial's access. The Owner has to reconnect HighLevel." };
+    if (response.status === 429) return { ok: false, kind: "rate_limited", words: `HighLevel is limiting requests right now, so the ${noun} waits and is tried again.` };
+    if (response.status >= 500) return { ok: false, kind: "uncertain", words: `HighLevel had a problem answering (${response.status}), so it isn't known whether the ${noun} went.` };
+    if (!response.ok) return { ok: false, kind: "refused", words: noun === "text" ? `HighLevel didn't accept the text (${response.status}). Check the contact's phone number and Do Not Disturb setting in HighLevel.` : `HighLevel didn't accept the email (${response.status}). Check the contact's email address, Do Not Disturb setting and the sub-account's email setup in HighLevel.` };
+    let data: Record<string, unknown> = {};
+    try {
+      data = (await response.json()) as Record<string, unknown>;
+    } catch {
+      return { ok: false, kind: "uncertain", words: `HighLevel's answer couldn't be read, so it isn't known whether the ${noun} went.` };
+    }
+    if (typeof data.messageId !== "string") return { ok: false, kind: "uncertain", words: `HighLevel answered without a message id, so it isn't known whether the ${noun} went.` };
+    return { ok: true, messageId: data.messageId, conversationId: typeof data.conversationId === "string" ? data.conversationId : null };
+  }
+
   async function get(path: string): Promise<unknown> {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await spaced();
@@ -336,27 +366,10 @@ export function highLevelClient(accessToken: string, version: string | null, fet
       }
     },
     async sendText(contactId, body) {
-      // Sent once. A 429 means HighLevel did not take it, so it can be tried later; anything without a clear answer
-      // (no response, a server error) may have gone, and is reconciled instead of resent.
-      await spaced();
-      let response: Response;
-      try {
-        response = await fetcher(`${HL_BASE}/conversations/messages`, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor("/conversations/messages"), Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ type: "SMS", contactId, message: body }) });
-      } catch {
-        return { ok: false, kind: "uncertain", words: "HighLevel didn't answer, so it isn't known whether the text went." };
-      }
-      if (response.status === 401 || response.status === 403) return { ok: false, kind: "unauthorized", words: "HighLevel refused Selestial's access. The Owner has to reconnect HighLevel." };
-      if (response.status === 429) return { ok: false, kind: "rate_limited", words: "HighLevel is limiting requests right now, so the text waits and is tried again." };
-      if (response.status >= 500) return { ok: false, kind: "uncertain", words: `HighLevel had a problem answering (${response.status}), so it isn't known whether the text went.` };
-      if (!response.ok) return { ok: false, kind: "refused", words: `HighLevel didn't accept the text (${response.status}). Check the contact's phone number and Do Not Disturb setting in HighLevel.` };
-      let data: Record<string, unknown> = {};
-      try {
-        data = (await response.json()) as Record<string, unknown>;
-      } catch {
-        return { ok: false, kind: "uncertain", words: "HighLevel's answer couldn't be read, so it isn't known whether the text went." };
-      }
-      if (typeof data.messageId !== "string") return { ok: false, kind: "uncertain", words: "HighLevel answered without a message id, so it isn't known whether the text went." };
-      return { ok: true, messageId: data.messageId, conversationId: typeof data.conversationId === "string" ? data.conversationId : null };
+      return post({ type: "SMS", contactId, message: body }, "text");
+    },
+    async sendEmail(contactId, email) {
+      return post({ type: "Email", contactId, subject: email.subject, html: email.html, message: email.text, emailTo: email.emailTo, ...(email.replyMessageId ? { replyMessageId: email.replyMessageId } : {}) }, "email");
     },
     async pipelines(locationId) {
       const data = (await get(`/opportunities/pipelines?locationId=${encodeURIComponent(locationId)}`)) as { pipelines?: Record<string, unknown>[] };

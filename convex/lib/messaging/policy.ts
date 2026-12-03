@@ -16,7 +16,7 @@ import { AGENT_PROFILES } from "../departments";
 import { covers } from "../texting/plan";
 import type { Agent } from "../statuses";
 import { clock } from "../time";
-import { conversationAt, highlevelGaps, ownerBlocks, quoGaps, smsRouteFor } from "../quo/route";
+import { conversationAt, emailOwnerBlocks, highlevelEmailRoute, highlevelGaps, ownerBlocks, quoGaps, smsRouteFor } from "../quo/route";
 import { recipientTimezone, SENDING_FLOOR } from "./recipientTime";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -162,7 +162,9 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
   // A text goes by its conversation's route: the company's own Selestial number, or its connected Quo account
   // (lib/quo/route.ts). Each has its own readiness; a blocked route is reported, never swapped for another.
   const route = input.channel === "sms" ? await smsRouteFor(ctx, input.companyId, input.to) : null;
-  const gaps = route?.kind === "quo" ? quoGaps(route, input) : route?.kind === "highlevel" ? highlevelGaps(route, input) : senderGaps(profile.messaging, input.channel).map((gap) => gap.words);
+  // An email to someone whose latest email came through the company's HighLevel goes back through HighLevel.
+  const hlMail = input.channel === "email" ? await highlevelEmailRoute(ctx, input.companyId, input.to, input.now) : null;
+  const gaps = route?.kind === "quo" ? quoGaps(route, input) : route?.kind === "highlevel" ? highlevelGaps(route, input) : hlMail ? highlevelGaps(hlMail, input) : senderGaps(profile.messaging, input.channel).map((gap) => gap.words);
   if (gaps.length > 0) return no("sender_not_ready", gaps.join(" "));
 
   const address = normalAddress(input.channel, input.to);
@@ -171,6 +173,10 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
   // Who answers this conversation: an agent writing in it waits while a person has it (operational texts still go).
   if (input.channel === "sms" && !input.reply) {
     const owned = ownerBlocks(await conversationAt(ctx, input.companyId, address), input);
+    if (owned) return no("conversation_owned", owned);
+  }
+  if (hlMail && !input.reply) {
+    const owned = emailOwnerBlocks(hlMail, input);
     if (owned) return no("conversation_owned", owned);
   }
 

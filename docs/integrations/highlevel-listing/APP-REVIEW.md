@@ -32,6 +32,7 @@ Aim for about 6–8 minutes, in one continuous take where you can. Say each step
    - From a test phone, text the sub-account's HighLevel number as a test client, e.g. "Can you move my cleaning to Friday?"
    - In Selestial, the text arrives matched to the test client and goes to the right agent.
    - The agent's reply is sent through HighLevel. Open the HighLevel conversation and show the reply there, in the same thread.
+   - Then send an email to the sub-account from a test client's email address. The agent's answer appears in the same HighLevel email thread.
 6b. **Writing into HighLevel (1.5 min).**
    - In setup, turn on notes and tags, pick the pipeline and its stages, and pick a calendar with its own client notifications off. Save.
    - Open a test deal in Selestial and move it to Quoting. In HighLevel, the opportunity moves and a note appears.
@@ -59,7 +60,7 @@ Aim for 3–4 minutes. For each scope, name it, say why it's needed, and show wh
 | `locations.readonly` | "Confirms which sub-account was installed and shows its name and phone number to the Owner." | Setup page: the sub-account name. |
 | `conversations.readonly` | "Reads the sub-account's conversations so each one stays linked to the same HighLevel thread." | Inbox in Selestial: a conversation labelled HighLevel. |
 | `conversations/message.readonly` | "Reads texts, emails and calls, including HighLevel's own call transcriptions, so agents have context. Call recordings are never downloaded." | A matched message in Selestial; the 30-day history setting. |
-| `conversations/message.write` | "Lets the agents the Owner allows reply through the sub-account's own number, so replies stay in HighLevel." | An agent's reply appearing in the HighLevel conversation. |
+| `conversations/message.write` | "Lets the agents the Owner allows reply through the sub-account's own number and email, so replies stay in HighLevel, in the same thread." | An agent's text reply and email reply appearing in the HighLevel conversation. |
 | `contacts.readonly` | "Matches a HighLevel contact to a Selestial client, applicant or cleaner by phone or email." | "Contacts to review" with an unmatched contact. |
 | `contacts.write` | "When the Owner turns them on, adds a note for each visit or deal change, and a 'selestial client/applicant/cleaner' tag on matched contacts. It never creates contacts." | The note and the tag on the test contact in HighLevel. |
 | `opportunities.readonly` | "Lists the pipelines and stages so the Owner can choose where Sales' deals go, and finds an earlier copy so nothing is doubled." | The pipeline and stage pickers in setup. |
@@ -111,6 +112,7 @@ Safety by design:
 - Selestial cannot see or pause HighLevel workflows and does not claim to.
 - STOP / opt-out keywords are honored; Selestial sends no automatic keyword reply through HighLevel.
 - Sends are made once. If HighLevel's answer is lost, Selestial checks the conversation instead of resending.
+- Agents' emails to someone who emailed through HighLevel go back through HighLevel, in that thread (replyMessageId). Email bodies are sent as escaped plain text.
 - Call recordings are never downloaded; only HighLevel's own transcriptions are read.
 - Writing is opt-in per kind: notes, tags, opportunities (an Owner-chosen pipeline and stages) and appointments (an Owner-chosen calendar, written with toNotify=false). Only for contacts matched to a Selestial record; Selestial never creates contacts and never deletes anything in HighLevel.
 

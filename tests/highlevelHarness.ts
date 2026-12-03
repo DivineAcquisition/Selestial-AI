@@ -50,6 +50,8 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     pageSize: 100,
     /** Texts sent through it. Nothing leaves the test. */
     sent: [] as { contactId: string; body: string; messageId: string }[],
+    /** Emails sent through it. Nothing leaves the test. */
+    emails: [] as { contactId: string; subject: string; html: string; text: string; emailTo: string; replyMessageId?: string; messageId: string }[],
     /** The next sends' answers, in order; otherwise each send is accepted. */
     sendAnswers: [] as ("uncertain" | "refused" | "rate_limited" | "unauthorized")[],
     /** A conversation's messages, newest first, as GET /conversations/{id}/messages gives them. */
@@ -101,6 +103,14 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
       if (!answer || answer === "uncertain") state.sent.push({ contactId, body, messageId });
       if (answer) return { ok: false, kind: answer, words: `fake: ${answer}` };
       return { ok: true, messageId, conversationId: "CV1" };
+    },
+    async sendEmail(contactId, email) {
+      guard();
+      const answer = state.sendAnswers.shift();
+      const messageId = `email-${state.emails.length + 1}`;
+      if (!answer || answer === "uncertain") state.emails.push({ contactId, ...email, messageId });
+      if (answer) return { ok: false, kind: answer, words: `fake: ${answer}` };
+      return { ok: true, messageId, conversationId: "CV-mail" };
     },
     async transcription(_location, messageId) {
       guard();

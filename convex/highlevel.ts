@@ -513,15 +513,16 @@ export const mirror = internalMutation({
  * messages yet; the others' messages are kept, matched and waiting for their routing (docs/integrations/highlevel.md).
  */
 /**
- * What each agent does with HighLevel today, said honestly: "acts" on everything it gets, "texts" answers texts (emails
- * and calls are kept for it until that routing is built), "recorded" only keeps what it gets.
+ * What each agent does with HighLevel today, said honestly: "acts" on everything it gets, "messages" answers texts and
+ * emails (calls are kept for it), "texts" answers texts (an email to it becomes a person's task), "recorded" only keeps
+ * what it gets (a person answers).
  */
-export const AGENT_TODAY: Record<(typeof HIGHLEVEL_AGENTS)[number], { name: string; gets: string; today: "acts" | "texts" | "recorded" }> = {
-  sales: { name: "Sales", gets: "New inquiries and leads' replies.", today: "texts" },
+export const AGENT_TODAY: Record<(typeof HIGHLEVEL_AGENTS)[number], { name: string; gets: string; today: "acts" | "messages" | "texts" | "recorded" }> = {
+  sales: { name: "Sales", gets: "New inquiries and leads' replies.", today: "messages" },
   dispatch: { name: "Dispatch", gets: "Schedule requests, running-late and access notes about visits.", today: "texts" },
-  "customer-care": { name: "Customer Care", gets: "Questions and requests from existing clients.", today: "texts" },
+  "customer-care": { name: "Customer Care", gets: "Questions and requests from existing clients.", today: "messages" },
   quality: { name: "Quality", gets: "Complaints and evidence about visits, including call transcriptions.", today: "acts" },
-  retention: { name: "Retention", gets: "Cancellation risk, pauses and praise from existing clients.", today: "texts" },
+  retention: { name: "Retention", gets: "Cancellation risk, pauses and praise from existing clients.", today: "messages" },
   recruiter: { name: "Recruiter", gets: "Applicants' and candidates' messages only, never clients'.", today: "recorded" },
 };
 
