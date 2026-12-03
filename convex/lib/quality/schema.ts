@@ -797,7 +797,9 @@ export const qualityTables = {
     .index("by_company_occurred", ["companyId", "occurredAt"])
     .index("by_company_job", ["companyId", "jobId", "occurredAt"])
     .index("by_company_counterpart", ["companyId", "counterpart", "occurredAt"])
-    .index("by_recheck", ["recheckAt"]),
+    .index("by_recheck", ["recheckAt"])
+    /** A connection's own due rechecks, so one stopped connection's calls never crowd out another's (platform review P2-074). */
+    .index("by_connection_recheck", ["connectionId", "recheckAt"]),
 
   /** Selestial's reading of a transcript or message: a suggestion tied to segments, never invented words. */
   qualityExtracts: defineTable({

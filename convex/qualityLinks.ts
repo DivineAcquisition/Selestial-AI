@@ -19,7 +19,7 @@ import { salesLinkMutation, salesLinkQuery } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
-import { discardUpload } from "./lib/uploads";
+import { discardUpload, freshUpload, keptByARecord } from "./lib/uploads";
 import { addEntry } from "./lib/quality/cases";
 import { qualityOnEvidence } from "./lib/quality/hooks";
 import { requestLinkState } from "./lib/quality/outbox";
@@ -136,10 +136,12 @@ export const attachFile = salesLinkMutation({
       return no(refused);
     }
     const { request, company } = ctx.link;
-    const meta = await ctx.db.system.get(args.storageId);
-    if (!meta) return no("The upload did not arrive. Try again.");
     const used = (await ctx.db.query("evidence").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).first()) ?? (await ctx.db.query("qualityFiles").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).first());
     if (used) return no("That file is already on record.");
+    // Only a file just uploaded and kept by no record: the storage id comes from the link holder, so another
+    // company's contract or photo could otherwise be attached here and then deleted by removeFile (platform review P2-073).
+    const meta = await freshUpload(ctx, args.storageId);
+    if (!meta) return no("The upload did not arrive. Try again.");
     const clientKey = args.clientKey.slice(0, 64);
     const item = args.evidenceId ? request.evidence.find((e) => e.id === args.evidenceId) : undefined;
     if (request.purpose === "missing_evidence" && item?.photoKind && request.recipient.kind === "cleaner") {
@@ -190,7 +192,8 @@ export const removeFile = salesLinkMutation({
     // Only a file on this request, not yet sent. A sent file is part of a submission and is never removed here.
     if (!file || file.requestId !== ctx.link.request._id || file.submittedAt !== undefined) return no("That file can't be removed.");
     await ctx.db.delete(file._id);
-    await ctx.storage.delete(file.storageId);
+    // The stored file goes only when no other record still keeps it (platform review P2-073).
+    if (!(await keptByARecord(ctx, file.storageId))) await ctx.storage.delete(file.storageId);
     return { ok: true, words: "Removed." };
   },
 });
