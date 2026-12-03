@@ -6,27 +6,37 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { localParts, type Span } from "../availability";
-import { addLocalDays, atLocalMinute, clock, dayName, startOfLocalDay } from "../time";
+import { addLocalDays, atLocalMinute, clock, dayName, startOfDate, startOfLocalDay } from "../time";
 import { conflictsOf, type Absence, type Commitment } from "./attention";
 
 type Ctx = QueryCtx | MutationCtx;
+
+const DAY = 24 * 60 * 60 * 1000;
+/**
+ * A bound on the company-wide read, far past any company's visits in the windows it is read for (three weeks at
+ * most), and well inside what one read may take. One cleaner's work is read by cleanerCommitments instead.
+ */
+const COMPANY_JOBS_LIMIT = 4000;
 
 export function jobLabel(job: Pick<Doc<"jobs">, "serviceType" | "startsAt">, customer: string | null, timezone: string): string {
   return `${job.serviceType} for ${customer ?? "a customer"}, ${dayName(job.startsAt, timezone)} ${clock(job.startsAt, timezone)}`;
 }
 
-/** Live jobs from `from` to `to`, and every offered or accepted assignment on them, by cleaner. */
-export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, from: number, to: number): Promise<Map<string, Commitment[]>> {
-  const jobs = await ctx.db
-    .query("jobs")
-    .withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", from).lt("startsAt", to))
-    .take(1000);
+/**
+ * Live jobs from `from` to `to`, and every offered or accepted assignment on them, by cleaner. `clientNames: false`
+ * labels a job without the customer's name, for someone outside the company.
+ */
+export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, from: number, to: number, clientNames = true): Promise<Map<string, Commitment[]>> {
   const customers = new Map<string, string | null>();
   const out = new Map<string, Commitment[]>();
-  for (const job of jobs) {
+  // Every visit in the window, not the first 1,000: at a busy company a cleaner's later visits fell past them and
+  // read as free time (platform review P2-066).
+  let read = 0;
+  for await (const job of ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", from).lt("startsAt", to))) {
+    if (++read > COMPANY_JOBS_LIMIT) break;
     if (job.status === "cancelled") continue;
     if (!customers.has(job.customerId)) customers.set(job.customerId, (await ctx.db.get(job.customerId))?.name ?? null);
-    const label = jobLabel(job, customers.get(job.customerId) ?? null, company.timezone);
+    const label = jobLabel(job, clientNames ? (customers.get(job.customerId) ?? null) : null, company.timezone);
     const assignments = await ctx.db
       .query("assignments")
       .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
@@ -41,10 +51,37 @@ export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, fr
   return out;
 }
 
+/**
+ * One cleaner's offered and accepted work on live jobs starting from `from` to `to`, read from that cleaner's own
+ * assignments by the job's start, so how busy the rest of the company is never hides it (platform review P2-066: the
+ * company's first 1,000 visits were read, whoever did them). Rows from before the start was kept are read too.
+ */
+export async function cleanerCommitments(ctx: Ctx, company: Doc<"companies">, cleanerId: Id<"cleaners">, from: number, to: number, clientNames = true): Promise<Commitment[]> {
+  const customers = new Map<string, string | null>();
+  const out: Commitment[] = [];
+  for (const status of ["offered", "accepted"] as const) {
+    // A little either side: the start kept on the offer is checked against the job itself below.
+    const near = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", company._id).eq("cleanerId", cleanerId).eq("status", status).gte("jobStartsAt", from - DAY).lt("jobStartsAt", to + DAY))
+      .take(2000);
+    const unknown = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", company._id).eq("cleanerId", cleanerId).eq("status", status).eq("jobStartsAt", undefined))
+      .take(500);
+    for (const row of [...near, ...unknown]) {
+      const job = await ctx.db.get(row.jobId);
+      if (!job || job.companyId !== company._id || job.status === "cancelled" || job.startsAt < from || job.startsAt >= to) continue;
+      if (!customers.has(job.customerId)) customers.set(job.customerId, (await ctx.db.get(job.customerId))?.name ?? null);
+      out.push({ jobId: job._id, assignmentId: row._id, startsAt: job.startsAt, endsAt: job.endsAt, label: jobLabel(job, clientNames ? (customers.get(job.customerId) ?? null) : null, company.timezone), status: row.status as "offered" | "accepted" });
+    }
+  }
+  return out.sort((a, b) => a.startsAt - b.startsAt);
+}
+
 /** One local day's span on the company's clock, from a YYYY-MM-DD date. */
 export function daySpan(date: string, timezone: string): Span {
-  const [y, m, d] = date.split("-").map(Number);
-  const start = startOfLocalDay(Date.UTC(y, m - 1, d, 12), timezone);
+  const start = startOfDate(date, timezone);
   return { startsAt: start, endsAt: addLocalDays(start, 1, timezone) };
 }
 
@@ -66,15 +103,17 @@ export async function companyTime(ctx: Ctx, company: Doc<"companies">, from: num
     out.set(id, found);
     return found;
   };
+  // Read by time from `from` on, so the nearest time away comes first. Read by cleaner, the company's first 5,000 rows of
+  // all time were taken, and a cleaner away this week showed as free once enough had been recorded (platform review P2-080).
   const off = await ctx.db
     .query("timeOff")
-    .withIndex("by_company_cleaner_end", (q) => q.eq("companyId", company._id))
+    .withIndex("by_company_end", (q) => q.eq("companyId", company._id).gt("endsAt", from))
     .take(5000);
-  for (const row of off) if (row.endsAt > from) get(row.cleanerId).absences.push({ kind: "time_off", span: { startsAt: row.startsAt, endsAt: row.endsAt }, note: row.note });
+  for (const row of off) get(row.cleanerId).absences.push({ kind: "time_off", span: { startsAt: row.startsAt, endsAt: row.endsAt }, note: row.note });
   const fromDay = localParts(from, company.timezone).day;
   const exceptions = await ctx.db
     .query("availabilityExceptions")
-    .withIndex("by_company_cleaner_date", (q) => q.eq("companyId", company._id))
+    .withIndex("by_company_date", (q) => q.eq("companyId", company._id).gte("date", fromDay))
     .take(5000);
   for (const row of exceptions) {
     if (row.date < fromDay) continue;
@@ -110,11 +149,11 @@ export async function cleanerTime(ctx: Ctx, company: Doc<"companies">, cleanerId
  * Booked and offered work in the next 60 days that clashes with this cleaner's time as it stands now, in
  * words for a task or a reply. A clash is reported, never resolved here: a person keeps or covers the job.
  */
-export async function currentClashes(ctx: Ctx, company: Doc<"companies">, cleanerId: Id<"cleaners">): Promise<string[]> {
+export async function currentClashes(ctx: Ctx, company: Doc<"companies">, cleanerId: Id<"cleaners">, clientNames = true): Promise<string[]> {
   const tz = company.timezone;
   const now = Date.now();
   const today = startOfLocalDay(now, tz);
-  const commitments = ((await commitmentsBetween(ctx, company, today, addLocalDays(today, 60, tz))).get(cleanerId) ?? []).filter((row) => row.endsAt > now);
+  const commitments = (await cleanerCommitments(ctx, company, cleanerId, today, addLocalDays(today, 60, tz), clientNames)).filter((row) => row.endsAt > now);
   if (commitments.length === 0) return [];
   const time = await cleanerTime(ctx, company, cleanerId, today);
   const windows = (

@@ -91,7 +91,8 @@ export const create = managerMutation({
       .query("subcontractors")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId))
       .take(200);
-    if (existing.some((row) => row.name.trim().toLowerCase() === name.toLowerCase())) throw userError(`${name} is already a subcontractor company here.`);
+    // An ended relationship doesn't count: adding the company again is how work with it starts again (setStatus).
+    if (existing.some((row) => row.status !== "ended" && row.name.trim().toLowerCase() === name.toLowerCase())) throw userError(`${name} is already a subcontractor company here.`);
     const id = await ctx.db.insert("subcontractors", {
       companyId: ctx.companyId,
       name,

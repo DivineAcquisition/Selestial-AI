@@ -80,6 +80,8 @@ export const migrationTables = {
   })
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_kind", ["companyId", "kind", "review"])
+    /** The reconciliation reads the upcoming days through this, however many older records wait (platform review P2-082). */
+    .index("by_company_kind_day", ["companyId", "kind", "review", "day"])
     .index("by_company_customer", ["companyId", "customerId", "kind"]),
 
   migrationImportRuns: defineTable({

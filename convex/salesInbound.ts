@@ -117,11 +117,16 @@ export const receive = internalMutation({
     if (!customer || !sender) return { taken: false, why: "no_sender" };
     // An out-of-office note or a bounce is not the customer speaking, and is never answered.
     if (args.automatic) return { taken: false, why: "automatic" };
-    if (!(await allow(ctx, `sales-reply-email:${opportunity._id}`, 30, HOUR))) return { taken: false, why: "limited" };
     const body = replyText(args.text).slice(0, 4000);
     if (!body) return { taken: false, why: "empty" };
     const at = Math.min(args.receivedAt, Date.now());
     const theirs = normalAddress("email", customer.email) === normalAddress("email", sender) && !args.failedAuthentication;
+    // The customer's own emails and everyone else's on the thread are counted apart. Past the hourly limit an email is still
+    // kept on the conversation for a person, and only the agent is not started: the email service has already been
+    // answered and never sends it again, so a reply refused here was lost (platform review P4-088). A flood past a far
+    // higher limit is dropped.
+    const limited = !(await allow(ctx, `sales-reply-email:${opportunity._id}:${theirs ? "customer" : "other"}`, 30, HOUR));
+    if (limited && !(await allow(ctx, `sales-reply-email-kept:${opportunity._id}`, 300, HOUR))) return { taken: false, why: "limited" };
 
     if (!theirs) {
       // Kept for a person to read, marked as not from the customer's address. Sales neither reads it as the customer nor replies.
@@ -132,6 +137,7 @@ export const receive = internalMutation({
       if (seen) return { taken: true, why: "duplicate" };
       const why = args.failedAuthentication ? `An email that claims to be from ${sender} arrived on this conversation and did not pass the sender checks.` : `An email from ${sender} arrived on this conversation. That is not the address on record for ${customer.name}.`;
       await ctx.db.insert("salesMessages", { companyId: opportunity.companyId, opportunityId: opportunity._id, customerId: opportunity.customerId, direction: "note", channel: "internal", author: { kind: "system" }, subject: args.subject.slice(0, 200) || undefined, body: `${why}\n\n${body}`.slice(0, 4000), providerId: args.providerId, at });
+      if (limited) return { taken: true, why: "limited" };
       if (opportunity.agent.stage !== "won" && opportunity.agent.stage !== "closed_lost") {
         await quiet(ctx, opportunity, "An email arrived from an address that is not the customer's.", SYSTEM);
         await setNext(ctx, await load(ctx, opportunity._id), { what: `${why} Read it and decide whether it is them.`, by: "owner", dueAt: Date.now() + DAY }, SYSTEM);
@@ -142,12 +148,13 @@ export const receive = internalMutation({
 
     // An existing client writing about the service they already have goes to Care, as a text would; it is never read
     // as an answer to the quote (platform review P2-032: "please cancel my cleaning" closed the inquiry as lost).
-    if (await belongsToCare(ctx, opportunity, customer._id, body, at)) {
+    if (!limited && (await belongsToCare(ctx, opportunity, customer._id, body, at))) {
       const care = await careReceive(ctx, { companyId: opportunity.companyId, channel: "email", from: normalAddress("email", sender)!, text: body, receivedAt: at, providerKey: args.providerId });
       if (care.taken) return { taken: true, why: "care" };
     }
     const { message, created } = await recordInbound(ctx, opportunity, { channel: "email", body, subject: args.subject, providerId: args.providerId, at });
     if (!created) return { taken: true, why: "duplicate" };
+    if (limited) return { taken: true, why: "limited" };
     const fresh = await load(ctx, opportunity._id);
     if (!fresh.agent.takeover && fresh.agent.stage !== "won" && fresh.agent.stage !== "closed_lost") await enqueueRun(ctx, fresh, { trigger: "reply", key: `reply:${message._id}`, messageId: message._id });
     return { taken: true, why: "reply" };

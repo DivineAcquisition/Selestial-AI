@@ -157,6 +157,8 @@ export const operationsTables = {
     priorPausedAgents: v.array(v.string()),
     /** The suspension time the lock-down itself wrote, when the company was not suspended before. Release clears only this. */
     suspendedAtSet: v.optional(v.number()),
+    /** When staff suspended or unsuspended the company during the lock-down: release then leaves it as staff left it. */
+    staffDecidedAt: v.optional(v.number()),
   })
     .index("by_lockdown_company", ["lockdownId", "companyId"])
     .index("by_lockdown", ["lockdownId"]),

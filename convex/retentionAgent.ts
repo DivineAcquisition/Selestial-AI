@@ -17,6 +17,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { purposesOf } from "./lib/inbox/mailboxes";
 import { owned } from "./lib/access";
 import { localParts } from "./lib/availability";
+import { startOfDate } from "./lib/time";
 import { billingState } from "./lib/billing/access";
 import { companyMutation, companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
@@ -246,10 +247,16 @@ export const caseDetail = companyQuery({
       if (!names.has(actor.memberId)) names.set(actor.memberId, (await ctx.db.get(actor.memberId))?.name ?? "A person");
       return names.get(actor.memberId)!;
     };
+    // A correction visit's cost is worked out from what the crew was paid, which only the Owner sees (platform review
+    // P2-076, as P4-031 did for Quality's corrections). So is the crew's pay itself, and the entry that recorded the
+    // amount the Owner set says only that it was set (platform review P2-088).
+    const owner = isOwner(ctx.role);
+    const shown = (text: string) => (!owner && text.startsWith(PAY_SET_ENTRY) ? `${PAY_SET_ENTRY}.` : text);
     const timeline = [];
-    for (const entry of entries) timeline.push({ id: entry._id, at: entry.at, kind: entry.kind, basis: entry.basis ?? null, text: entry.text, quote: entry.quote ?? null, source: entry.source ?? null, by: await who(entry.actor) });
+    for (const entry of entries) timeline.push({ id: entry._id, at: entry.at, kind: entry.kind, basis: entry.basis ?? null, text: shown(entry.text), quote: entry.quote ?? null, source: entry.source ?? null, by: await who(entry.actor) });
     const actions = [];
     for (const action of await actionsOf(ctx, row)) {
+      const crewCost = action.kind === "correction_visit" && !owner;
       const message = action.messageId ? await ctx.db.get(action.messageId) : null;
       const approval = action.approvalId ? await ctx.db.get(action.approvalId) : null;
       const def = actionDef(action.permission);
@@ -266,12 +273,12 @@ export const caseDetail = companyQuery({
         authorization: action.authorization ?? null,
         message: action.message ? { channel: action.message.channel, subject: action.message.subject ?? null, body: action.message.body, hasLink: action.message.linkPurpose !== undefined } : null,
         delivery: message ? deliveryWords(message) : null,
-        visit: action.visit ? { areas: action.visit.areas, scope: action.visit.scope, startsAt: action.visit.startsAt ?? null, minutes: action.visit.minutes, when: action.visit.startsAt ? whenWords(action.visit.startsAt, tz) : null, payBasisCents: action.visit.payBasisCents ?? null, payHintCents: action.visit.payHintCents ?? null, jobId: action.visit.jobId ?? null, avoiding: action.visit.avoidCleanerIds.length } : null,
+        visit: action.visit ? { areas: action.visit.areas, scope: action.visit.scope, startsAt: action.visit.startsAt ?? null, minutes: action.visit.minutes, when: action.visit.startsAt ? whenWords(action.visit.startsAt, tz) : null, payBasisCents: owner ? (action.visit.payBasisCents ?? null) : null, paySet: action.visit.payBasisCents !== undefined, payHintCents: action.visit.payHintCents ?? null, jobId: action.visit.jobId ?? null, avoiding: action.visit.avoidCleanerIds.length } : null,
         money: action.money ? { amountCents: action.money.amountCents, invoiceId: action.money.invoiceId ?? null } : null,
         planChange: action.planChange ? { change: action.planChange.change, words: CHANGE_WORDS[action.planChange.change], from: action.planChange.from ?? null, until: action.planChange.until ?? null, requestedBy: action.planChange.requestedBy, visits: action.planChange.shown.length } : null,
-        estimatedCostCents: action.estimatedCostCents ?? null,
-        costBasis: action.costBasis ?? null,
-        actualCostCents: action.actualCostCents ?? null,
+        estimatedCostCents: crewCost ? null : (action.estimatedCostCents ?? null),
+        costBasis: crewCost ? "Costs are shown to the Owner." : (action.costBasis ?? null),
+        actualCostCents: crewCost ? null : (action.actualCostCents ?? null),
         approval: approval ? { approvalId: approval._id, status: approval.status, decideBy: approval.decideBy, carriedOut: approval.carriedOut ?? null } : null,
         handoff: action.handoff ? { to: action.handoff.to, toWords: WAITING_WORDS[action.handoff.to], expected: action.handoff.expected, status: action.handoff.status, result: action.handoff.result ?? null, returnedAt: action.handoff.returnedAt ?? null, taskId: action.handoff.taskId ?? null, jobId: action.handoff.jobId ?? null } : null,
         link: link ? { state: careLinkState(link, now), expiresAt: link.expiresAt, purpose: link.purpose } : null,
@@ -286,9 +293,10 @@ export const caseDetail = companyQuery({
     const cost = evidence ? correctionCost(await originalVisit(ctx as unknown as MutationCtx, evidence), 60) : null;
     const tools = await ctx.db.query("toolRuns").withIndex("by_company_case", (q) => q.eq("companyId", ctx.companyId).eq("caseId", row._id)).order("desc").take(20);
     const agreement = row.agreementId ? await ctx.db.get(row.agreementId) : null;
-    const since = agreement?.lifecycle.effectiveOn ? new Date(`${agreement.lifecycle.effectiveOn}T00:00:00Z`).getTime() : now - 365 * DAY;
-    const owner = await conversationOwner(ctx, customer);
-    const billing = isOwner(ctx.role) ? await openBilling(ctx, ctx.companyId, customer._id) : null;
+    // The term began at midnight on the company's clock, as the renewal case counts it (platform review P3-063).
+    const since = agreement?.lifecycle.effectiveOn ? startOfDate(agreement.lifecycle.effectiveOn, ctx.company.timezone) : now - 365 * DAY;
+    const conversation = await conversationOwner(ctx, customer);
+    const billing = owner ? await openBilling(ctx, ctx.companyId, customer._id) : null;
     const invoices = [];
     if (billing) for (const id of billing.ids.slice(0, 10)) {
       const invoice = await ctx.db.get(id);
@@ -312,17 +320,25 @@ export const caseDetail = companyQuery({
       timeline,
       actions,
       verification: row.verification ?? null,
-      costHint: cost,
-      toolRuns: tools.map((run) => ({ id: run._id, tool: run.tool, words: TOOL_WORDS[run.tool as (typeof TOOL_NAMES)[number]] ?? run.tool, outcome: run.outcome, at: run.at, result: safeJson(run.result) })),
+      costHint: owner ? cost : null,
+      toolRuns: tools.map((run) => {
+        const result = safeJson(run.result);
+        return { id: run._id, tool: run.tool, words: TOOL_WORDS[run.tool as (typeof TOOL_NAMES)[number]] ?? run.tool, outcome: run.outcome, at: run.at, result: owner ? result : { ...result, lines: result.lines.filter((line) => !CREW_PAY_LINE.test(line)) } };
+      }),
       review: row.kind === "renewal" ? await serviceReview(ctx, ctx.company, customer, since, now) : null,
       agreement: agreement ? renewalRow(agreement, localParts(now, tz).day, retentionSettings(ctx.company).renewalLeadDays) : null,
-      conversation: owner.free ? null : owner.words,
+      conversation: conversation.free ? null : conversation.words,
       invoices: billing ? invoices : null,
       can: { manage: isManager(ctx.role), owner: isOwner(ctx.role) },
       outcomeChoices: OUTCOMES.filter((code) => code !== "customer_confirmed" || row.verification?.customerAnswer?.answer === "resolved").map((code) => ({ code, words: OUTCOME_WORDS[code] })),
     };
   },
 });
+
+/** A tool's line that names what the crew was paid (platform review P2-076). */
+const CREW_PAY_LINE = /crew pay|crew was paid/i;
+/** How the timeline records the Owner setting a correction visit's crew pay, amount after it (lib/retention/actions.ts). */
+const PAY_SET_ENTRY = "The Owner set the crew's pay basis for the correction visit";
 
 function safeJson(value: string): { title: string; lines: string[] } {
   try {
@@ -815,12 +831,17 @@ export const runTool = companyMutation({
     if (!/^[\w-]{8,80}$/.test(args.key)) throw userError("Reload the page and try again.");
     const idempotencyKey = `retention:${row._id}:${args.tool}:${args.key}`;
     const existing = await ctx.db.query("toolRuns").withIndex("by_company_key", (q) => q.eq("companyId", ctx.companyId).eq("idempotencyKey", idempotencyKey)).first();
-    if (existing) return { ...safeJson(existing.result), outcome: existing.outcome, repeated: true };
+    // What the crew was paid is the Owner's to see (platform review P2-076).
+    const shown = (lines: string[]) => (isOwner(ctx.role) ? lines : lines.filter((line) => !CREW_PAY_LINE.test(line)));
+    if (existing) {
+      const kept = safeJson(existing.result);
+      return { ...kept, lines: shown(kept.lines), outcome: existing.outcome, repeated: true };
+    }
     // Preparing a plan or a draft changes the case; Office may read and draft, and a Manager submits.
     const result = await runCaseTool(ctx, ctx.company, row, args.tool, byMember(ctx));
     await ctx.db.insert("toolRuns", { companyId: ctx.companyId, tool: args.tool, idempotencyKey, actor: byMember(ctx), authorization: result.authorization, input: JSON.stringify({ caseId: row._id }), outcome: result.outcome, result: JSON.stringify({ title: result.title, lines: result.lines, data: result.data }).slice(0, 12_000), caseId: row._id, jobId: row.jobId, at: Date.now() });
     await addEntry(ctx, row, { kind: "agent", text: `${result.title}: ${result.lines[0] ?? ""}`.slice(0, 600), actor: byMember(ctx) });
-    return { title: result.title, lines: result.lines, outcome: result.outcome, repeated: false };
+    return { title: result.title, lines: shown(result.lines), outcome: result.outcome, repeated: false };
   },
 });
 

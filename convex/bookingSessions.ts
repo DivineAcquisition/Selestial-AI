@@ -14,7 +14,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { localParts } from "./lib/availability";
 import { bookingMutation, bookingQuery } from "./lib/builders";
-import { acquireHold, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply } from "./lib/booking/capacity";
+import { acquireHold, CALENDAR_VISIT_READ, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply } from "./lib/booking/capacity";
 import { calendarBusy, isBusy } from "./lib/google/busy";
 import { checkAnswer, plain } from "./lib/booking/definition";
 import { cancelStartedPayments } from "./finance";
@@ -22,7 +22,7 @@ import { funnel } from "./lib/booking/funnel";
 import { commitBooking, submitRequest } from "./lib/booking/handoff";
 import { BATHROOM_CHOICES } from "./lib/booking/logic";
 import { startBookingPayment } from "./lib/booking/payments";
-import { inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
+import { finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view as sessionView, type Loaded } from "./lib/booking/session";
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
@@ -72,7 +72,8 @@ export const days = bookingQuery({
     const n = need(L, session);
     const { earliest, until } = window(L);
     const tz = company.timezone;
-    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until) : null;
+    // The whole horizon at once, nearest visits first: a day past what was read isn't shown as open (platform review P3-066).
+    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ }) : null;
     const capacity = Boolean(supply && hasSupply(supply)) && requestReason(session, L, session.quote ?? null) === null;
     // Busy times on the Owner's Google calendars are not offered (convex/lib/google/busy.ts).
     const busy = await calendarBusy(ctx, company._id, earliest, until);
@@ -270,7 +271,7 @@ export const setHome = bookingMutation({
       after = await recalc(ctx, ctx.session._id);
     }
     await reached(ctx, after, "service", "size");
-    return { request: requestReason(after, L, after.quote ?? null) };
+    return { request: finishReason(after, L, after.quote ?? null) };
   },
 });
 
@@ -418,7 +419,7 @@ export const sendRequest = bookingMutation({
     // (platform review P3-032).
     if (!L.eligible.ok) throw userError(L.eligible.why ?? "This company isn't taking online bookings right now.");
     const session = await recalc(ctx, ctx.session._id);
-    const reason = session.inArea === false ? "out_of_area" : requestReason(session, L, session.quote ?? null);
+    const reason = session.inArea === false ? "out_of_area" : finishReason(session, L, session.quote ?? null);
     if (!reason) throw userError("This booking can be confirmed directly.");
     if (!session.contact) throw userError("Add your name and contact details first.");
     if (reason !== "out_of_area" && session.answersState !== "complete") throw userError("Please finish the details first.");

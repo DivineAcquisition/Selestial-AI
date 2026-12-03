@@ -65,7 +65,13 @@ async function requestOf(ctx: Ctx, setup: Doc<"textingSetups">): Promise<Doc<"te
 const numberOnly = (request: Doc<"textingRequests"> | null) => request?.status === "needs_you" && request.needs?.kind === "number";
 
 /** The owner can change their answers when nothing is filed yet, or when a correction is asked for. Not while a code is awaited, and not when only a new number is needed. */
-const editable = (request: Doc<"textingRequests"> | null) => !request || (EDITABLE_REQUEST.includes(request.status) && request.needs?.kind !== "code" && !numberOnly(request));
+/**
+ * A request filed with the older form that Selestial stopped, asking the company to finish this setup instead: it is
+ * closed, so the setup can be filled in and sent as a new request (platform review P2-072: every save was refused).
+ */
+const olderFormStopped = (request: Doc<"textingRequests"> | null) => request?.status === "failed" && !request.setupId && !request.campaignId;
+
+const editable = (request: Doc<"textingRequests"> | null) => !request || olderFormStopped(request) || (EDITABLE_REQUEST.includes(request.status) && request.needs?.kind !== "code" && !numberOnly(request));
 
 /** Rewrites every draft the owner has not edited, from the details as they are now. Their own words are never replaced. */
 function regenerated(drafts: Doc<"textingSetups">["drafts"], input: DraftInput, now: number): Doc<"textingSetups">["drafts"] {
@@ -97,13 +103,14 @@ export const open = ownerMutation({
     const notes = filled.notes.map((words, i) => ({ key: `prefill-${i}`, step: "business" as const, words, at: now }));
     notes.push({ key: "vertical", step: "business", words: "Carriers don't list cleaning as a kind of business, so I chose Professional services, the closest fit. Change it if another fits better.", at: now });
     // A company that already asked for a number through the older form keeps that request here.
-    const earlier = await latestRequest(ctx, ctx.companyId);
+    const latest = await latestRequest(ctx, ctx.companyId);
+    const earlier = latest && !["rejected", "cancelled"].includes(latest.status) && !olderFormStopped(latest) ? latest : null;
     const handle = await handleOf(ctx, ctx.companyId);
     const base = { business, activities: [] as string[], places: [] as string[], hosting: "selestial" as const, ownSite: undefined, otherPlace: undefined };
     const drafts = regenerated({}, await draftInput(ctx, base, ctx.company, handle), now);
     return ctx.db.insert("textingSetups", {
       companyId: ctx.companyId,
-      step: earlier && !["rejected", "cancelled"].includes(earlier.status) ? "progress" : "business",
+      step: earlier ? "progress" : "business",
       business,
       sources,
       activities: [],
@@ -113,7 +120,7 @@ export const open = ownerMutation({
       hosting: "selestial",
       checks: [],
       notes,
-      ...(earlier && !["rejected", "cancelled"].includes(earlier.status) ? { requestId: earlier._id } : {}),
+      ...(earlier ? { requestId: earlier._id } : {}),
       revision: 1,
       updatedAt: now,
       updatedBy: ctx.member._id,

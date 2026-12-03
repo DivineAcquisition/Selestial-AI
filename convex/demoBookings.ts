@@ -187,7 +187,8 @@ function storedFit(fit: FitResult, at: number): NonNullable<Doc<"demoBookings">[
 
 /**
  * An iClosed delivery that carried Selestial's secret (convex/http.ts, /webhooks/iclosed). One row per iClosed
- * call: a booking or a reschedule (re)confirms it with the latest time; a cancellation cancels it. The answers
+ * call: a booking or a reschedule (re)confirms it with the latest time; a cancellation cancels it, and a booking
+ * delivered after the cancellation doesn't undo it. The answers
  * are scored on every delivery that carries them, and a delivery without them never erases a stored score. A
  * repeat delivery changes nothing.
  */
@@ -210,6 +211,15 @@ export const iclosedReceived = internalMutation({
     };
     const answered = Object.keys(event.fit.answers).length > 0;
     const fit = answered || !row?.fit ? { fit: storedFit(event.fit, now) } : {};
+    // A call is booked once, so a "booked" delivery for a call already cancelled was sent before the cancellation
+    // (iClosed retrying one that wasn't taken, or the two crossing). It never reopens the call and only fills in what
+    // the row doesn't know yet (platform review P3-067). A reschedule keeps the call's id and carries no time it was
+    // sent, so one arriving after a cancellation can't be told from a real later change: it is applied as before.
+    if (row?.status === "cancelled" && event.trigger === "booked") {
+      const unknown = Object.fromEntries(Object.entries(facts).filter(([name]) => row[name as keyof typeof facts] === undefined)) as Partial<typeof facts>;
+      await ctx.db.patch(row._id, { ...unknown, ...fit, events: [...row.events, event.key].slice(-30), updatedAt: now });
+      return null;
+    }
     if (row) {
       await ctx.db.patch(row._id, { ...facts, ...fit, provider: "iclosed", status: event.status, ...(event.status === "accepted" ? { verifiedAt: row.verifiedAt ?? now } : {}), events: [...row.events, event.key].slice(-30), updatedAt: now });
     } else {

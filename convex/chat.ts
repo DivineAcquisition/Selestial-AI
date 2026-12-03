@@ -315,19 +315,25 @@ function sessionRow(conversation: Doc<"conversations">) {
   return { conversationId: conversation._id, title: conversation.title, state: conversation.state, pinned: conversation.pinnedAt !== undefined, shelf: conversation.shelf, updatedAt: conversation.updatedAt, createdAt: conversation.createdAt };
 }
 
+const RESEARCH_SCAN = 2000;
+
 /** The member's own conversations that started in Services & Pricing › Research & Insights, newest first. */
 export const researchChats = companyQuery({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db
+    // Read newest first until eight research chats are found, not a fixed 100 chats then filtered: a member's research
+    // chats are still listed after many ordinary chats since (platform review P4-086). Bounded, so one query stays small.
+    const found: Doc<"conversations">[] = [];
+    let read = 0;
+    for await (const row of ctx.db
       .query("conversations")
       .withIndex("by_company_creator_shelf_updated", (q) => q.eq("companyId", ctx.companyId).eq("createdBy", ctx.member._id).eq("shelf", "active"))
-      .order("desc")
-      .take(100);
-    return rows
-      .filter((row) => row.origin?.kind === "research")
-      .slice(0, 8)
-      .map((row) => ({ id: row._id, title: row.title, updatedAt: row.updatedAt, state: row.state }));
+      .order("desc")) {
+      if (row.origin?.kind === "research") found.push(row);
+      read += 1;
+      if (found.length === 8 || read >= RESEARCH_SCAN) break;
+    }
+    return found.map((row) => ({ id: row._id, title: row.title, updatedAt: row.updatedAt, state: row.state }));
   },
 });
 

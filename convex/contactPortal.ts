@@ -155,7 +155,9 @@ export const addTimeAway = portalMutation({
         actor: actorOf(ctx),
       });
     }
-    return { impact };
+    // The contact is told which work it touches without the clients' names: this page names nobody else's
+    // customers (platform review). The office task above keeps the full labels.
+    return { impact: impact.length > 0 ? await currentClashes(ctx, ctx.company, worker._id, false) : [] };
   },
 });
 

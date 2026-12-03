@@ -445,6 +445,32 @@ describe("the AI layer", () => {
       expect(shown).not.toContain("BETA SECRET");
       expect(shown).not.toContain("OFFICE ONLY");
     });
+
+    // Platform review P4-082: the Owner changed confirmed knowledge, and indexing the new words failed. The old
+    // passage stayed in the index and was still given out as "Confirmed company knowledge". Before the repair: Chat
+    // was handed "48 hours notice" after the Owner had changed it to 72.
+    it("never gives out words of confirmed knowledge the Owner has since changed", async () => {
+      const { t, as, companyId } = await setup();
+      process.env.OPENAI_API_KEY = "test";
+      let embeddings = true;
+      respond = (call) => {
+        if (call.url !== "https://api.openai.com/v1/embeddings") return json(404, {});
+        if (!embeddings) return json(400, { error: { message: "Bad request" } });
+        const input = JSON.parse(call.body).input as string[];
+        return json(200, { data: input.map((_, index) => ({ index, embedding: Array.from({ length: 1536 }, (__, i) => (i === 0 ? 1 : 0)) })), usage: { prompt_tokens: 12 } });
+      };
+      const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId && row.role === "owner")!);
+      const knowledgeId = await t.run((ctx) => ctx.db.insert("companyKnowledge", { companyId, text: "Move-out cleans need 48 hours notice.", status: "proposed", proposedBy: owner._id, createdAt: NOW }));
+      await as.mutation(api.chat.decideKnowledge, { companyId, knowledgeId, status: "confirmed" });
+      await settle(t);
+      const chunkIds = async () => (await t.run((ctx) => ctx.db.query("knowledgeChunks").collect())).map((row) => row._id);
+      expect(await t.query(internal.knowledge.passages, { ids: await chunkIds(), companyId, memberId: owner._id })).toMatchObject([{ text: "Move-out cleans need 48 hours notice." }]);
+      embeddings = false;
+      await as.mutation(api.chat.decideKnowledge, { companyId, knowledgeId, status: "confirmed", text: "Move-out cleans need 72 hours notice." });
+      await settle(t);
+      const found = await t.query(internal.knowledge.passages, { ids: await chunkIds(), companyId, memberId: owner._id });
+      expect(JSON.stringify(found)).not.toContain("48 hours");
+    });
   });
 
   describe("the OpenRouter stand-in's conversion", () => {

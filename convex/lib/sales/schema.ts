@@ -240,7 +240,7 @@ export const salesTables = {
     recurring: v.optional(v.object({ cadence: cadenceValidator, endDate: v.optional(v.string()), billing: literals(PLAN_BILLING) })),
     requirements: requirementsValidator,
     /** A price a person changed from the calculated one: always with a reason, approved by the Owner unless the Owner made it. */
-    override: v.optional(v.object({ referenceCents: v.union(v.number(), v.null()), proposedCents: v.number(), reason: v.string(), state: v.union(v.literal("approved"), v.literal("waiting"), v.literal("declined")), approvalId: v.optional(v.id("approvals")) })),
+    override: v.optional(v.object({ referenceCents: v.union(v.number(), v.null()), proposedCents: v.number(), reason: v.string(), state: v.union(v.literal("approved"), v.literal("waiting"), v.literal("declined"), v.literal("expired")), approvalId: v.optional(v.id("approvals")) })),
     /** What is blocking confirmation, in words, when the booking is waiting on staff (for example a lost time). */
     problem: v.optional(v.string()),
     instructions: v.optional(v.object({ customer: v.optional(v.string()), cleaner: v.optional(v.string()), office: v.optional(v.string()) })),

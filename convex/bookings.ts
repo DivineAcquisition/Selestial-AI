@@ -57,12 +57,20 @@ type MemberCtx = MutationCtx & MemberAccess;
 const DAY = 86_400_000;
 const FREQUENCY_TERM: Record<string, string> = { weekly: "weekly", every_2_weeks: "every two weeks", every_4_weeks: "every four weeks", monthly: "monthly" };
 
+/** Why a changed price that isn't approved holds the booking, in words. */
+function overrideWords(state: "waiting" | "declined" | "expired"): string {
+  if (state === "declined") return "The changed price was declined.";
+  // The Owner let it expire: cancelling the booking reopens its draft, and booking it again asks once more (platform review P3-049).
+  if (state === "expired") return "The Owner didn't decide on the changed price in time. Cancel this booking and book it again to ask once more, or book it at the calculated price.";
+  return "The changed price is waiting for the Owner's approval.";
+}
+
 /** What still stands between this booking and confirmation, in words. Empty means it can be confirmed. */
 export function blockers(booking: Doc<"bookings">, invoice: Doc<"invoices"> | null, hold: Doc<"capacityHolds"> | null): string[] {
   const out: string[] = [];
   if (booking.status === "cancelled") return ["The booking was cancelled."];
   if (booking.status === "confirmed") return [];
-  if (booking.override && booking.override.state !== "approved") out.push(booking.override.state === "declined" ? "The changed price was declined." : "The changed price is waiting for the Owner's approval.");
+  if (booking.override && booking.override.state !== "approved") out.push(overrideWords(booking.override.state));
   if (booking.slot.proposed) out.push("The time is only proposed: confirm a time with the customer.");
   else if (!hold && booking.requirements.schedule.state !== "held") out.push("No crew is held for this time.");
   const pay = booking.requirements.payment;
@@ -492,6 +500,9 @@ export const resend = companyMutation({
     if (booking.status === "cancelled") throw userError("This booking was cancelled.");
     if (booking.status === "confirmed") throw userError("This booking is confirmed, so there is nothing left for the customer to do. Nothing was sent.");
     const pay = booking.requirements.payment;
+    // A payment link asks for the booking's price: while a changed price isn't approved there is no price to ask for. The
+    // Owner approves it from Approvals, which sends the link (platform review P3-047).
+    if (booking.override && booking.override.state !== "approved") throw userError(`${overrideWords(booking.override.state)} The payment link goes once the Owner approves it. Nothing was sent.`);
     if (pay.state === "link_needed") {
       if (!isManager(ctx.role)) throw userError("An Owner or Manager sends payment links.");
       await issueAndSend(ctx, booking, ctx.member._id, true, byMember(ctx));
@@ -725,6 +736,14 @@ export { cadenceLabel, checkCapacity };
 
 /** Nobody decided on sending an Office member's payment link in time: the booking says so again. */
 export async function afterSalesExpiry(ctx: MutationCtx, approval: Doc<"approvals">) {
+  // A changed price nobody decided in time: the booking says so, rather than waiting on an approval that is gone (platform review P3-049).
+  if (approval.proposal?.kind === "sales_price_override") {
+    const held = await ctx.db.get(approval.proposal.bookingId);
+    if (!held || held.override?.approvalId !== approval._id || held.override.state !== "waiting") return;
+    await ctx.db.patch(held._id, { override: { ...held.override, state: "expired" }, updatedAt: Date.now() });
+    await refreshStatus(ctx, held._id);
+    return;
+  }
   if (approval.proposal?.kind !== "sales_payment_link") return;
   const booking = await ctx.db.get(approval.proposal.bookingId);
   if (!booking || booking.requirements.payment.approvalId !== approval._id) return;

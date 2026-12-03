@@ -222,8 +222,9 @@ describe("Platform SMS: urgent alerts to staff", () => {
     const code = /(\d{6})/.exec(sent[0].body)![1];
     // The code is in the text, never on any record.
     expect(JSON.stringify(await platformRows(s))).not.toContain(code);
-    await expect(staff.mutation(api.staffAlerts.confirmPhone, { code: code === "000000" ? "111111" : "000000" })).rejects.toThrow(/isn't right/);
-    expect(await staff.mutation(api.staffAlerts.confirmPhone, { code })).toEqual({ last4: "0188" });
+    // A wrong code is answered, not thrown, so the try is counted (platform review P4-068).
+    expect(await staff.mutation(api.staffAlerts.confirmPhone, { code: code === "000000" ? "111111" : "000000" })).toEqual({ ok: false, message: "That code isn't right." });
+    expect(await staff.mutation(api.staffAlerts.confirmPhone, { code })).toEqual({ ok: true, last4: "0188" });
     expect(await staff.query(api.staffAlerts.mine, {})).toMatchObject({ phoneLast4: "0188", pending: null, senderReady: true });
     // A critical batch is texted once per batch, naming the incident and its reference only.
     await s.t.mutation(internal.staffAlerts.textCritical, { key: "batch-1", lines: [{ title: "Telnyx refuses Selestial's API key", reference: "INC-1A2B" }] });

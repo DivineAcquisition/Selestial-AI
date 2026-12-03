@@ -19,7 +19,8 @@ import { locationWords } from "./booking";
 
 /** The prefix of a booking id made from an iClosed call id, so it never collides with Cal.com or GHL ids. */
 export const ICLOSED_PREFIX = "icl_";
-const CALL_ID = /^[A-Za-z0-9-]{6,80}$/;
+/** iClosed call ids look like `call_v27ljxxai1fG` (letters, digits, `_` and `-`). */
+const CALL_ID = /^[A-Za-z0-9_-]{6,80}$/;
 
 /** An iClosed call id as a booking id, or null when it isn't one. */
 export function iclosedUid(callId: string | null | undefined): string | null {
@@ -43,6 +44,8 @@ export type IclosedEvent = {
   key: string;
   uid: string;
   status: "accepted" | "cancelled";
+  /** What the delivery says happened: the call was booked, moved or cancelled. Null when it doesn't say. */
+  trigger: "booked" | "rescheduled" | "cancelled" | null;
   title: string | null;
   startTime: number | null;
   endTime: number | null;
@@ -104,6 +107,7 @@ export function parseIclosedEvent(body: string): IclosedEvent | null {
     key: `icl:${cancelled ? "cancelled" : "accepted"}:${hook.slice(0, 40)}:${startRaw ?? ""}`.slice(0, 220),
     uid,
     status: cancelled ? "cancelled" : "accepted",
+    trigger: cancelled ? "cancelled" : /resched/i.test(hook) ? "rescheduled" : /book|creat|schedul/i.test(hook) ? "booked" : null,
     title: pick("event_type_name", "eventName", "title"),
     startTime: time(startRaw),
     endTime: time(pick("invitee_end_time", "endTime", "end_time", "event_end_time")),

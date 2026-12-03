@@ -31,6 +31,7 @@ import { EVIDENCE_PURPOSE_WORDS, EVIDENCE_PURPOSES, EVIDENCE_STATE_WORDS, NUMBER
 import { numberRequest, OFFBOARDING_ROUTES, openOffboarding, OWNER_WORDS, PORT_OUT_WORDING, RELEASE_WORDING, isOffboarding, wordingFor } from "./lib/texting/offboarding";
 import { checkEvidenceFile, EVIDENCE_ACCEPTED, EVIDENCE_MAX_BYTES, REVIEW_COPY_WORDING, reviewToken, signedEvidenceUrl } from "./lib/texting/evidence";
 import { PERMISSION_PLACES } from "./lib/texting/schema";
+import { freshUpload } from "./lib/uploads";
 
 const HOUR = 3_600_000;
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
@@ -277,10 +278,12 @@ export const addEvidence = companyMutation({
     }
     let file: Doc<"textingEvidence">["file"];
     if (args.storageId) {
-      const meta = await ctx.db.system.get(args.storageId);
-      if (!meta) throw userError("That upload was not found. Try again.");
       const taken = await ctx.db.query("textingEvidence").withIndex("by_storage", (q) => q.eq("file.storageId", args.storageId!)).first();
       if (taken) throw userError("That file was already added.");
+      // Only a file just uploaded and kept by no record: never another company's stored file taken by its id, which
+      // its link would then show and removing the item would delete (platform review P2-071).
+      const meta = await freshUpload(ctx, args.storageId);
+      if (!meta) throw userError("That upload was not found. Try again.");
       const name = (args.name ?? "").trim().slice(0, 200) || "Evidence";
       // Contents are checked in `inspect`; an obviously wrong type or size is refused now.
       const early = checkEvidenceFile({ name, contentType: meta.contentType ?? "", size: meta.size, head: new Uint8Array(16) });

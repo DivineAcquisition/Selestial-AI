@@ -239,7 +239,8 @@ export const release = internalMutation({
           .query("events")
           .withIndex("by_company_at", (q) => q.eq("companyId", company._id).gte("at", row._creationTime))
           .take(2000);
-        const decided = since.some((event) => event.type === "company.suspended" || event.type === "company.unsuspended");
+        // Staff decisions are kept on the row (platform review P5-013); the events cover rows from before that.
+        const decided = row.staffDecidedAt !== undefined || since.some((event) => event.type === "company.suspended" || event.type === "company.unsuspended");
         const same = wrote !== undefined && Math.abs(company.suspendedAt - wrote) < (row.suspendedAtSet !== undefined ? 1 : 60_000);
         if (decided || !same) why.push("suspension changed since the lock-down; left suspended");
         else patch.suspendedAt = undefined;

@@ -228,7 +228,9 @@ export const googleTables = {
     sentAt: v.optional(v.number()),
   })
     .index("by_company_job", ["companyId", "jobId"])
-    .index("by_company_created", ["companyId", "createdAt"]),
+    .index("by_company_created", ["companyId", "createdAt"])
+    /** One lead's reports: its click is reported once, whichever visit it booked (platform review P4-073). */
+    .index("by_company_lead", ["companyId", "leadId"]),
 
   googleAdDrafts: defineTable({
     companyId: v.id("companies"),

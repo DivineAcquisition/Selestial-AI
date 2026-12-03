@@ -45,7 +45,7 @@ describe("My notifications by text", () => {
     const s = await setup(["Lena"]);
     expect(await s.as.query(api.myPhone.mine, {})).toMatchObject({ phoneLast4: null, available: true });
     await expect(s.as.mutation(api.myPhone.start, { phone: "+14165550123" })).rejects.toThrow(/US mobile/);
-    expect(await confirmPhone(s)).toEqual({ last4: "0166" });
+    expect(await confirmPhone(s)).toEqual({ ok: true, last4: "0166" });
     expect(await s.as.query(api.myPhone.mine, {})).toMatchObject({ phoneLast4: "0166", pending: null });
     const stored = await s.t.run(async (ctx) => JSON.stringify(await ctx.db.query("platformMessages").collect()) + JSON.stringify(await ctx.db.query("userPhones").collect()));
     const code = /(\d{6})/.exec(mockOutbox.find((row) => row.to === MINE)!.body)![1];

@@ -4,8 +4,9 @@
  * Capacity is counted the way Dispatch staffs a visit (convex/lib/dispatch/eligibility.ts): a cleaner
  * counts for a time when they are ready for work, have the service's skills, work in the postal code,
  * said they can work then, are not off, and hold no offer or job within the travel buffer of it. From
- * those cleaners, the crew still needed by other visits and by other customers' holds at the same time
- * is taken away. A time is offered only when the service's whole crew is left.
+ * those cleaners, the crew still needed by other visits and by other customers' holds at the same time,
+ * or within the travel buffer of it, is taken away. A time is offered only when the service's whole crew
+ * is left.
  *
  * Kept apart on purpose: the customer's preferred date, a time that is available, a time this session
  * holds, a booking confirmed against it, and a cleaner accepting it (which only Dispatch records).
@@ -21,9 +22,18 @@ import { localParts, overlaps, withinWeeklyWindows, type Span, type WeeklyWindow
 import { dispatchSettings } from "../dispatch/settings";
 import { normalizePostalCode } from "../settings/business";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
-import { addLocalDays, clock, startOfLocalDay } from "../time";
+import { addLocalDays, atLocalMinute, clock, startOfLocalDay } from "../time";
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** How many live visits, and how many holds, one read takes by default, nearest first (platform review P3-066). */
+export const VISIT_READ = 1000;
+/**
+ * The booking calendar's read across its whole horizon: 2,000 visits (about 65 a day over 30 days), each with its own
+ * read of who accepted it, stays well inside a query's 4,096 reads next to the cleaners' own (three each, at most 300).
+ */
+export const CALENDAR_VISIT_READ = 2000;
 
 /** Booking hours when the company has set none: offered times stay inside a normal working day. */
 export const FALLBACK_HOURS: WeeklyWindow[] = [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMinute: 8 * 60, endMinute: 18 * 60 }));
@@ -31,29 +41,47 @@ export const FALLBACK_HOURS: WeeklyWindow[] = [1, 2, 3, 4, 5, 6].map((weekday) =
 export type CleanerSupply = { id: Id<"cleaners">; skills: string[]; areas: string[]; windows: WeeklyWindow[]; off: Span[]; busy: Span[] };
 export type Demand = { span: Span; crew: number; holdId?: Id<"bookingHolds"> };
 
-export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinutes: number; timezone: string };
+/** `through`, when a read was cut short: where what was read ends. Nothing reaching past it is offered. */
+export type Supply = { cleaners: CleanerSupply[]; demand: Demand[]; bufferMinutes: number; timezone: string; through?: number };
 
-/** Everything capacity needs between two instants, read once. */
-export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from: number, to: number): Promise<Supply> {
+/**
+ * Everything capacity needs for times between two instants, read once, with the visits and holds within the travel
+ * buffer either side: a visit that may still be running a little before `from`, or starts a little after `to`, keeps
+ * its cleaner just the same (platform review P2-086). Only live visits and holds are read, nearest first, up to
+ * `visits` of each; when a read is cut short, `through` says where it stopped (platform review P3-066).
+ */
+export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from: number, to: number, options: { visits?: number } = {}): Promise<Supply> {
   const tz = company.timezone;
+  const bufferMinutes = dispatchSettings(company).travelBufferMinutes;
+  const buffer = bufferMinutes * MINUTE;
+  const limit = options.visits ?? VISIT_READ;
+  let through = Number.POSITIVE_INFINITY;
   const ready = await ctx.db
     .query("cleaners")
     .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "ready"))
     .take(300);
-  const jobs = await ctx.db
-    .query("jobs")
-    .withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", from - 24 * 60 * MINUTE).lt("startsAt", to))
-    .take(1000);
-  const live = jobs.filter((job) => (job.status === "scheduled" || job.status === "in_progress") && job.endsAt > from);
+  // Cancelled and finished visits never crowd a live one out of the read (platform review P3-066).
+  const live: Doc<"jobs">[] = [];
+  for (const status of ["scheduled", "in_progress"] as const) {
+    const rows = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", status).gte("startsAt", from - DAY).lt("startsAt", to + buffer))
+      .take(limit);
+    if (rows.length === limit) through = Math.min(through, rows[rows.length - 1]!.startsAt);
+    live.push(...rows);
+  }
   const busyByCleaner = new Map<string, Span[]>();
   const demand: Demand[] = [];
   for (const job of live) {
+    const span = { startsAt: job.startsAt, endsAt: job.endsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE };
+    // Judged by when the cleaner may still be there (the arrival window included) plus the travel buffer. The visit's
+    // end alone, against `from`, left out a visit that runs until the time asked for (platform review P2-086).
+    if (span.endsAt + buffer <= from) continue;
     const assignments = await ctx.db
       .query("assignments")
       .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
       .take(30);
     const active = assignments.filter((a) => ACTIVE_ASSIGNMENT.includes(a.status));
-    const span = { startsAt: job.startsAt, endsAt: job.endsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE };
     for (const a of active) busyByCleaner.set(a.cleanerId, [...(busyByCleaner.get(a.cleanerId) ?? []), span]);
     const open = Math.max(0, (job.requiredCrew ?? 1) - active.length);
     if (open > 0) demand.push({ span, crew: open });
@@ -62,8 +90,9 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
   // never crowd a live one out of the read.
   const holds = await ctx.db
     .query("bookingHolds")
-    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", from - 24 * 60 * MINUTE).lt("startsAt", to))
-    .take(1000);
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", "held").gte("startsAt", from - DAY).lt("startsAt", to + buffer))
+    .take(limit);
+  if (holds.length === limit) through = Math.min(through, holds[holds.length - 1]!.startsAt);
   const now = Date.now();
   for (const hold of holds) {
     if (hold.status === "held" && hold.expiresAt > now) demand.push({ span: { startsAt: hold.startsAt, endsAt: hold.endsAt }, crew: hold.crew, holdId: hold._id });
@@ -88,11 +117,12 @@ export async function loadSupply(ctx: QueryCtx, company: Doc<"companies">, from:
       if (ex.kind !== "unavailable") continue;
       const day = dayStartOf(ex.date, tz);
       if (day === null) continue;
-      off.push({ startsAt: day + (ex.startMinute ?? 0) * MINUTE, endsAt: ex.endMinute !== undefined ? day + ex.endMinute * MINUTE : addLocalDays(day, 1, tz) });
+      // On the company's clock, also on a day the clocks change (platform review P3-060).
+      off.push({ startsAt: atLocalMinute(day, ex.startMinute ?? 0, tz), endsAt: ex.endMinute !== undefined ? atLocalMinute(day, ex.endMinute, tz) : addLocalDays(day, 1, tz) });
     }
     cleaners.push({ id: cleaner._id, skills: cleaner.skills, areas: cleaner.serviceAreas.map(normalizePostalCode), windows: windows.map((w) => ({ weekday: w.weekday, startMinute: w.startMinute, endMinute: w.endMinute })), off, busy: busyByCleaner.get(cleaner._id) ?? [] });
   }
-  return { cleaners, demand, bufferMinutes: dispatchSettings(company).travelBufferMinutes, timezone: tz };
+  return { cleaners, demand, bufferMinutes, timezone: tz, ...(Number.isFinite(through) ? { through } : {}) };
 }
 
 /** The local midnight a YYYY-MM-DD names, on the company's clock. */
@@ -117,6 +147,8 @@ export function occupied(startsAt: number, need: Pick<Need, "elapsedMinutes" | "
 export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"bookingHolds">): number {
   const buffer = supply.bufferMinutes * MINUTE;
   const padded = { startsAt: span.startsAt - buffer, endsAt: span.endsAt + buffer };
+  // Past where a read was cut short, what is booked is unknown: a full day was shown as open there (platform review P3-066).
+  if (supply.through !== undefined && padded.endsAt > supply.through) return 0;
   const postal = normalizePostalCode(need.postalCode);
   let free = 0;
   for (const c of supply.cleaners) {
@@ -128,7 +160,9 @@ export function spareCrew(supply: Supply, span: Span, need: Need, except?: Id<"b
     free += 1;
   }
   // A visit has no hold id; only this session's own hold is left out (comparing undefined to undefined would drop every visit).
-  const taken = supply.demand.filter((d) => (d.holdId === undefined || d.holdId !== except) && overlaps(d.span, span)).reduce((sum, d) => sum + d.crew, 0);
+  // A visit no one has accepted yet, or another customer's hold, needs a cleaner with the same travel buffer as an
+  // accepted visit: one ending or starting within it takes a cleaner from this time too (platform review P2-085).
+  const taken = supply.demand.filter((d) => (d.holdId === undefined || d.holdId !== except) && overlaps(d.span, padded)).reduce((sum, d) => sum + d.crew, 0);
   return free - taken;
 }
 
@@ -160,8 +194,10 @@ export function candidateStarts(input: { date: string; hours: WeeklyWindow[]; sl
   const out: number[] = [];
   for (const window of hours.filter((w) => w.weekday === weekday)) {
     for (let minute = window.startMinute; minute + input.need.elapsedMinutes <= window.endMinute; minute += input.slotMinutes) {
-      const startsAt = day + minute * MINUTE;
-      // Clocks that change inside the day move the instant; keep only starts that land on the minute named.
+      // The instant the company's clock reads this minute. Midnight plus minutes is an hour off after the clocks change,
+      // so every start on that day was dropped and the day offered no times (platform review P3-060). A local time
+      // that does not exist that day (skipped when the clocks go forward) is still left out.
+      const startsAt = atLocalMinute(day, minute, input.timezone);
       if (localParts(startsAt, input.timezone).minute !== minute) continue;
       if (startsAt >= input.earliest) out.push(startsAt);
     }

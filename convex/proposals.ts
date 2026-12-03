@@ -121,6 +121,8 @@ export const saveVersion = companyMutation({
       await ctx.db.insert("proposalVersions", { companyId: ctx.companyId, proposalId: proposal._id, version, content, hash, createdBy: ctx.member._id, createdAt: now });
     }
     let approval = proposal.approval && proposal.approval.hash === hash ? proposal.approval : undefined;
+    // One the Owner let expire can no longer be decided: saving again asks once more (platform review P3-048).
+    if (approval?.state === "waiting" && (await ctx.db.get(approval.approvalId))?.status !== "pending") approval = undefined;
     if (content.customRates && !approval) {
       if (isOwner(ctx.role)) approval = undefined;
       else {
@@ -174,7 +176,7 @@ export const send = companyMutation({
       purpose: "proposal_sent",
       channel: "email",
       subject: `${row.version > 1 ? "Updated proposal" : "Your proposal"} from ${ctx.company.name}`,
-      body: `Hi ${customer.name.split(" ")[0] || "there"},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.`,
+      body: `Hi ${customer.name.split(" ")[0] || "there"},\n\n${note ?? `${ctx.company.name} has prepared a proposal for you.`}\n\nRead it, and accept, ask for changes or decline here:\n{proposal}\n\nIt's open until ${new Date(now + content.expiresInDays * DAY).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: ctx.company.timezone })}.`,
       links: [{ placeholder: "{proposal}", kind: "proposal", id: proposal._id }],
       dedupeKey: `proposal:${proposal._id}:v${row.version}`,
       actor: byMember(ctx),

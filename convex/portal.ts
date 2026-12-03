@@ -16,7 +16,7 @@ import { cleanersSettings, DAY, HOUR } from "./lib/cleaners/settings";
 import { helpKey } from "./lib/cleaners/followUps";
 import { acknowledgmentHolds } from "./lib/cleaners/readiness";
 import { cleanerReadiness } from "./lib/cleaners/records";
-import { cleanerTime, commitmentsBetween, currentClashes } from "./lib/cleaners/schedule";
+import { cleanerCommitments, cleanerTime, currentClashes } from "./lib/cleaners/schedule";
 import { queueCleanerMessage, channelsFor } from "./lib/cleaners/outbox";
 import { CODE_ATTEMPTS, CODE_LIFETIME, CODE_WINDOW, CODES_PER_WINDOW, codeHash, isVerifiedAsOf, linkAllows, maskAddress, newCode, PORTAL_ACTIONS, VERIFIED_FOR } from "./lib/cleaners/portal";
 import { askOfficeToReview } from "./lib/cleaners/guided";
@@ -97,7 +97,7 @@ export const view = portalQuery({
     const now = args.asOf;
     const { readiness, windows } = await cleanerReadiness(ctx, ctx.company, cleaner, now);
     const today = startOfLocalDay(now, tz);
-    const upcoming = ((await commitmentsBetween(ctx, ctx.company, today, addLocalDays(today, 21, tz))).get(cleaner._id) ?? []).filter((row) => row.endsAt > now).sort((a, b) => a.startsAt - b.startsAt);
+    const upcoming = (await cleanerCommitments(ctx, ctx.company, cleaner._id, today, addLocalDays(today, 21, tz))).filter((row) => row.endsAt > now);
     const jobs = [];
     for (const row of upcoming.slice(0, 15)) {
       const job = await ctx.db.get(row.jobId as Id<"jobs">);

@@ -121,7 +121,10 @@ export const proposals = companyQuery({
       const source = job.serviceSnapshot?.priceSource ?? null;
       const quote = quoteId ? await ctx.db.get(quoteId) : null;
       if (!quote && job.priceCents === undefined) continue;
-      quotes.push({ jobId: job._id, startsAt: job.startsAt, service: job.serviceType, property: propertyName(job.propertyId), totalCents: quote?.totalCents ?? job.priceCents ?? null, outcome: quote?.outcome ?? null, version: quote?.version ?? job.serviceSnapshot?.version ?? null, source, status: job.status });
+      // The price the visit was booked at: an approved change is already on the visit, so it comes before the engine's
+      // quote, and reads as a person's price (platform review: the engine's $185 showed for a visit booked at $150).
+      const changed = quote !== null && job.priceCents !== undefined && job.priceCents !== quote.totalCents;
+      quotes.push({ jobId: job._id, startsAt: job.startsAt, service: job.serviceType, property: propertyName(job.propertyId), totalCents: job.priceCents ?? quote?.totalCents ?? null, outcome: quote?.outcome ?? null, version: quote?.version ?? job.serviceSnapshot?.version ?? null, source: changed ? ("manual" as const) : source, status: job.status });
       if (quotes.length >= 15) break;
     }
     return { agreements, quotes };

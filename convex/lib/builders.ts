@@ -885,7 +885,14 @@ export function bookingMutation<V extends AnyValidators, R>(def: {
       const closed = found.session.status === "confirmed" || found.session.status === "requested" || found.session.status === "cancelled" || found.session.status === "needs_attention";
       if (closed && !def.afterConfirmation) throw userError("This booking is already sent, so it can't be changed here.", "not_allowed");
       if (!(await allow(ctx, `booking:${found.session._id}`, 240, 10 * 60_000))) return { refused: "Too many changes in a short time. Wait a minute and try again." };
-      return def.handler({ ...ctx, session: found.session, company, companyId: company._id }, rest as ObjectType<V>);
+      // A session marked abandoned while its link was still open (before platform review P2-079) is picked up again
+      // by the customer's next change, so it can be finished instead of accepting changes it can never confirm.
+      let session = found.session;
+      if (session.status === "abandoned") {
+        await ctx.db.patch(session._id, { status: "active", updatedAt: Date.now() });
+        session = (await ctx.db.get(session._id))!;
+      }
+      return def.handler({ ...ctx, session, company, companyId: company._id }, rest as ObjectType<V>);
     },
   } as any);
 }

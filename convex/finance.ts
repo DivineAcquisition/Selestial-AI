@@ -1061,6 +1061,12 @@ export async function cancelStartedPayments(ctx: MutationCtx, invoiceId: Id<"inv
     const declinedButOpen = payment.status === "failed" && Boolean(payment.stripe?.paymentIntentId);
     // A Square checkout being confirmed may still be open for the buyer: it is closed too, then read back.
     const squareOpen = payment.source === "square" && (payment.status === "awaiting_customer" || (payment.status === "checking" && !payment.square?.linkClosed));
+    // A card payment whose start Stripe never clearly answered: its retry would hand the customer a second live
+    // payment (platform review). Canceled now; the retry still learns which payment Stripe made and cancels it there.
+    if (payment.source !== "square" && payment.status === "checking" && payment.stripe && !payment.stripe.paymentIntentId) {
+      await ctx.db.patch(payment._id, { status: "canceled", updatedAt: Date.now(), stripe: { ...payment.stripe, clientSecret: undefined } });
+      continue;
+    }
     if (payment.status !== "awaiting_customer" && !declinedButOpen && !squareOpen) continue;
     if (payment.source === "square") {
       // Marked canceled now, so a checkout Square is still making is closed the moment it exists (financeSquarePay.linkCreated).

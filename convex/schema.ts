@@ -482,9 +482,16 @@ export default defineSchema({
     updatedAt: v.optional(v.number()),
     /** A person who is handling this client's conversation themselves. Agent follow-ups to the client wait. */
     conversationHeld: v.optional(v.object({ by: v.id("members"), since: v.number() })),
+    /**
+     * The phone in the one form a text arrives from (lib/compliance/recipients.ts phoneKeyOf), so a client is found
+     * by the number they text from at any size of company. "" when there is no usable phone. Absent on clients
+     * written before it existed, which are found by reading them (customersAtPhone) until filled in.
+     */
+    phoneKey: v.optional(v.string()),
   })
     .index("by_company_status", ["companyId", "status"])
-    .index("by_company_email", ["companyId", "email"]),
+    .index("by_company_email", ["companyId", "email"])
+    .index("by_company_phone_key", ["companyId", "phoneKey"]),
 
   properties: defineTable({
     companyId: v.id("companies"),
@@ -784,6 +791,8 @@ export default defineSchema({
     suggestedReasons: v.optional(v.object({ skip: v.array(v.object({ code: v.string(), label: v.string() })), change: v.array(v.object({ code: v.string(), label: v.string() })) })),
     /** Whether an approved proposal was carried out, checked again at that moment, and why not if not. */
     carriedOut: v.optional(v.object({ ok: v.boolean(), detail: v.string(), at: v.number() })),
+    /** When its deciders were reminded that its deadline is near (convex/notifications.ts hourly): once only. */
+    expiryRemindedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_company_status_decideBy", ["companyId", "status", "decideBy"])
@@ -1121,7 +1130,9 @@ export default defineSchema({
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_assignment_key", ["companyId", "assignmentId", "clientKey"])
     // So an upload already kept as evidence is never deleted through another link (lib/uploads.ts).
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    // Every photo one cleaner uploaded, for erasing them (platform review P2-087).
+    .index("by_company_cleaner", ["companyId", "cleanerId"]),
 
   /**
    * Something a cleaner reported from the job: an unexpected condition, work left incomplete, or a

@@ -82,6 +82,14 @@ export function interviewConfirmationEmail(parts: Parts & { when: string; how?: 
   };
 }
 
+/** The company cancelled a confirmed interview time: the applicant is told, and asked to choose another. */
+export function interviewCancelledEmail(parts: Parts & { when: string }): { subject: string; body: string } {
+  return {
+    subject: `Your interview with ${parts.company} needs a new time`,
+    body: `${greeting(parts.name)}\n\nWe're sorry: ${parts.company} had to cancel your interview for the ${parts.role} position on ${parts.when}. Please choose another time that works for you:\n{link}\n\nIf none of the times work, reply to this email.\n\n${footer(parts)}`,
+  };
+}
+
 export function interviewReminderEmail(parts: Parts & { when: string }): { subject: string; body: string } {
   return {
     subject: `Reminder: your interview with ${parts.company}, ${parts.when}`,

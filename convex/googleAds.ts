@@ -8,6 +8,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
@@ -27,6 +28,7 @@ import { AGENT_PROFILES } from "./lib/departments";
 import { fileInquiry } from "./lib/sales/intake";
 import { enqueueRun } from "./lib/sales/runs";
 import { text } from "./lib/text";
+import { phoneKeyOf } from "./lib/compliance/recipients";
 
 const DAY = 86_400_000;
 /** The most a draft may ask for per day, in cents. A larger budget is set in Google Ads by the Owner. */
@@ -86,7 +88,7 @@ export async function takeLead(ctx: MutationCtx, input: { companyId: Id<"compani
   const matched = Boolean(customer);
   if (!customer) {
     // A lead is a prospect until it books: the same record becomes the client, so nothing is duplicated.
-    const id = await ctx.db.insert("customers", { companyId: input.companyId, name: fields.name ?? fields.email ?? fields.phone ?? "Google lead", kind: "home", email: fields.email, phone: fields.phone, status: "active", relationship: "prospect", relationshipAt: Date.now(), source: "google_lead", revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
+    const id = await ctx.db.insert("customers", { companyId: input.companyId, name: fields.name ?? fields.email ?? fields.phone ?? "Google lead", kind: "home", email: fields.email, phone: fields.phone, phoneKey: phoneKeyOf(fields.phone), status: "active", relationship: "prospect", relationshipAt: Date.now(), source: "google_lead", revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
     customer = (await ctx.db.get(id))!;
   }
   const from = input.source === "local_services" ? "Local Services Ads" : "a Google Ads lead form";
@@ -200,20 +202,37 @@ export const queueSnapshot = internalMutation({
 });
 
 const RESULTS_EVERY_MS = 6 * 60 * 60 * 1000;
+const ADWORDS = "https://www.googleapis.com/auth/adwords";
 
-/** Every six hours: results for each confirmed ad account whose Google Ads connection is on. Bounded per run. */
+/**
+ * A page of Google Ads connections that are on, each with its company's ad accounts. Read from the connections, not
+ * from every company's Google resources, so a company is reached however many Drive files or calendars the companies
+ * before it chose (platform review P5-011: both sweeps stopped at the first 2,000 resource rows of all companies).
+ */
+async function adsAccountsPage(ctx: MutationCtx, cursor: string | null | undefined) {
+  const page = await ctx.db.query("googleConnections").withIndex("by_status", (q) => q.eq("status", "connected")).paginate({ cursor: cursor ?? null, numItems: 100 });
+  const found: { connection: Doc<"googleConnections">; accounts: Doc<"googleResources">[] }[] = [];
+  for (const connection of page.page) {
+    if (connection.feature !== "ads" || !connection.grantedScopes.includes(ADWORDS)) continue;
+    const accounts = await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", connection.companyId).eq("kind", "ads_account")).take(20);
+    found.push({ connection, accounts });
+  }
+  return { found, next: page.isDone ? null : page.continueCursor };
+}
+
+/** Every six hours: results for each confirmed ad account whose Google Ads connection is on, a page of connections at a time. */
 export const sweepResults = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const rows = await ctx.db.query("googleResources").withIndex("by_company_kind").take(2000);
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args): Promise<number> => {
+    const { found, next } = await adsAccountsPage(ctx, args.cursor);
+    if (next) await ctx.scheduler.runAfter(0, internal.googleAds.sweepResults, { cursor: next });
     let queued = 0;
-    for (const row of rows) {
-      if (queued >= 200) break;
-      if (row.kind !== "ads_account" || row.access !== "verified") continue;
-      const connection = await activeConnection(ctx, row.companyId, "ads");
-      if (!connection || connection.status !== "connected" || !connection.grantedScopes.includes("https://www.googleapis.com/auth/adwords")) continue;
-      const out = await queueSnapshotFor(ctx, row, connection._id, undefined, RESULTS_EVERY_MS);
-      if (!out.repeated) queued += 1;
+    for (const { connection, accounts } of found) {
+      for (const row of accounts) {
+        if (row.access !== "verified") continue;
+        const out = await queueSnapshotFor(ctx, row, connection._id, undefined, RESULTS_EVERY_MS);
+        if (!out.repeated) queued += 1;
+      }
     }
     return queued;
   },
@@ -441,7 +460,10 @@ export const conversionPlan = internalQuery({
     const lead = await ctx.db.get(row.leadId);
     const settings = await ctx.db.query("googleSettings").withIndex("by_company", (q) => q.eq("companyId", row.companyId)).unique();
     const destination = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", row.companyId).eq("kind", "conversion_destination")).take(5)).find((r) => r.access !== "lost");
-    const why = job ? conversionEligibility({ job, lead, hasConsent: Boolean(settings?.conversionConsent), hasDestination: Boolean(destination?.detail) }) : "The visit was removed.";
+    // An erased or archived customer's click id never goes to Google (platform review P4-071).
+    const customer = lead?.customerId ? await ctx.db.get(lead.customerId) : null;
+    const gone = lead && (!customer || customer.status === "archived") ? "The customer was erased or archived." : null;
+    const why = gone ?? (job ? conversionEligibility({ job, lead, hasConsent: Boolean(settings?.conversionConsent), hasDestination: Boolean(destination?.detail) }) : "The visit was removed.");
     if (why || !job || !lead?.gclid || !settings?.conversionConsent || !destination?.detail) return { ok: false, why: why ?? "Not reportable." };
     const [accountId, loginAccountId] = destination.detail.split(":");
     return { ok: true, conversionId: row._id, destinationId: destination._id, destinationVerified: destination.access === "verified", destination: { accountId, conversionActionId: destination.externalId, loginAccountId: loginAccountId || undefined }, event: { transactionId: row.transactionId, at: job.createdAt, valueCents: row.valueCents, currency: "USD", gclid: lead.gclid, consent: { adUserData: settings.conversionConsent.adUserData, adPersonalization: settings.conversionConsent.adPersonalization } } };
@@ -474,7 +496,27 @@ export const sweepConversions = internalMutation({
       const leads = await ctx.db.query("googleLeads").withIndex("by_company_received", (q) => q.eq("companyId", companyId).gt("receivedAt", Date.now() - 90 * DAY)).take(500);
       for (const lead of leads) {
         if (!lead.customerId || !lead.gclid || lead.test) continue;
-        const jobs = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", lead.customerId!)).take(20);
+        // An erased or archived customer's visits are never reported (platform review P4-071).
+        const customer = await ctx.db.get(lead.customerId);
+        if (!customer || customer.status === "archived") continue;
+        // One click is one conversion: once reported, or refused by Google, the lead's later visits are not (P4-073).
+        const earlier = await ctx.db.query("googleConversions").withIndex("by_company_lead", (q) => q.eq("companyId", companyId).eq("leadId", lead._id)).take(20);
+        if (earlier.some((row) => row.status === "sent" || row.status === "rejected")) continue;
+        const waiting = earlier.find((row) => row.status === "queued");
+        if (waiting) {
+          // A report stopped before it reached Google (a disconnect, the outbound pause) goes again on today's
+          // connection. One still on its way is left alone, and one that failed at Google isn't sent every sweep (P4-076).
+          const key = `conversion:${waiting.jobId}`;
+          const job = await ctx.db.query("googleJobs").withIndex("by_company_key", (q) => q.eq("companyId", companyId).eq("key", key)).first();
+          if (!job || job.status === "cancelled") {
+            const out = await enqueue(ctx, { companyId, connectionId: connection._id, kind: "conversion", key, payload: { conversionId: waiting._id }, again: true });
+            if (!out.repeated) queued += 1;
+          }
+          continue;
+        }
+        // Visits made since the lead came in, read from then on: a returning client's earlier visits don't hide the one
+        // the ad brought (P4-077: only the customer's first 20 visits were read).
+        const jobs = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", lead.customerId!).gte("_creationTime", lead.receivedAt)).take(200);
         const first = jobs.filter((j) => !j.migration && j.createdAt >= lead.receivedAt && j.status !== "cancelled" && (j.priceCents ?? 0) > 0).sort((a, b) => a.createdAt - b.createdAt)[0];
         if (!first) continue;
         const done = await ctx.db.query("googleConversions").withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", first._id)).first();
@@ -488,20 +530,21 @@ export const sweepConversions = internalMutation({
   },
 });
 
-/** Every 15 minutes: Local Services leads for each authorized ad account. */
+/** Every 15 minutes: Local Services leads for each authorized ad account, a page of connections at a time (P5-011). */
 export const sweepLocalServices = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const rows = await ctx.db.query("googleResources").withIndex("by_company_kind").take(2000);
-    const bucket = Math.floor(Date.now() / (15 * 60_000));
+  args: { cursor: v.optional(v.union(v.string(), v.null())), bucket: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const bucket = args.bucket ?? Math.floor(Date.now() / (15 * 60_000));
+    const { found, next } = await adsAccountsPage(ctx, args.cursor);
+    if (next) await ctx.scheduler.runAfter(0, internal.googleAds.sweepLocalServices, { cursor: next, bucket });
     let queued = 0;
-    for (const row of rows) {
-      if (row.kind !== "ads_account" || row.access === "lost") continue;
-      const connection = await activeConnection(ctx, row.companyId, "ads");
-      if (!connection || connection.status !== "connected" || !connection.grantedScopes.includes("https://www.googleapis.com/auth/adwords")) continue;
-      // From the newest lead already read, with an hour's overlap (a lead seen twice is taken once), not a week every time.
-      await enqueue(ctx, { companyId: row.companyId, connectionId: connection._id, kind: "lsa_poll", key: `lsa_poll:${row.externalId}:${bucket}`, payload: { accountId: row.externalId, loginCustomerId: row.detail, since: lsaSince(row.cursor, Date.now()) } });
-      queued += 1;
+    for (const { connection, accounts } of found) {
+      for (const row of accounts) {
+        if (row.access === "lost") continue;
+        // From the newest lead already read, with an hour's overlap (a lead seen twice is taken once), not a week every time.
+        await enqueue(ctx, { companyId: row.companyId, connectionId: connection._id, kind: "lsa_poll", key: `lsa_poll:${row.externalId}:${bucket}`, payload: { accountId: row.externalId, loginCustomerId: row.detail, since: lsaSince(row.cursor, Date.now()) } });
+        queued += 1;
+      }
     }
     return queued;
   },

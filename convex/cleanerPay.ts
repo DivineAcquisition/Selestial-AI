@@ -29,12 +29,14 @@ export const summary = ownerQuery({
       .order("desc")
       .take(50);
 
-    // Finance › Team Pay's own records for the same 90 days.
+    // Finance › Team Pay's own records for the same 90 days. Newest first, and enough for any one person's 90 days:
+    // a busy cleaner has over 300, and the newest are the ones still to review or pay (platform review P4-080).
     const earnings = (
       await ctx.db
         .query("earnings")
         .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).gte("jobStartsAt", args.asOf - 90 * DAY))
-        .take(300)
+        .order("desc")
+        .take(2000)
     ).filter((e) => e.status !== "void");
     const byAssignment = new Map(earnings.map((e) => [e.assignmentId as string, e]));
     const payments = await ctx.db

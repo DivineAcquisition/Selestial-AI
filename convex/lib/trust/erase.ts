@@ -5,6 +5,7 @@
  *
  * Every step is written to a deletion record with what it did, and what was kept and why.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { assignmentLinks, revokeLink } from "../dispatch/links";
@@ -21,6 +22,7 @@ export type EraseStep = { step: string; state: "done" | "kept" | "failed"; detai
 type Ctx = MutationCtx & { companyId: Id<"companies"> };
 
 const MAX_ROWS = 5000;
+const DAY = 24 * 60 * 60_000;
 
 /** Reasons shared by both kinds of erasure. */
 export const SHARED_KEPT: EraseStep[] = [
@@ -156,7 +158,7 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   const name = customer.name;
   const phone = customer.phone ? normalAddress("sms", customer.phone) : null;
 
-  await ctx.db.patch(customer._id, { name: ERASED_CUSTOMER, email: undefined, phone: undefined, preferences: undefined, privateNotes: undefined, communication: undefined, relationshipNote: undefined, archivedReason: undefined, status: "archived" });
+  await ctx.db.patch(customer._id, { name: ERASED_CUSTOMER, email: undefined, phone: undefined, phoneKey: "", preferences: undefined, privateNotes: undefined, communication: undefined, relationshipNote: undefined, archivedReason: undefined, status: "archived" });
   steps.push({ step: "Customer details", state: "done", detail: "Name replaced with \"Erased customer\"; email, phone, preferences and notes removed; the customer is archived." });
 
   const contacts = await ctx.db
@@ -285,15 +287,53 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
       .withIndex("by_company_opportunity", (q) => q.eq("companyId", ctx.companyId).eq("opportunityId", opportunity._id))
       .take(MAX_ROWS);
     for (const message of outbox) await ctx.db.patch(message._id, { body: "Erased.", to: undefined, subject: undefined, ...(message.status === "queued" || message.status === "held" ? { status: "not_sent" as const, problem: "The customer's details were erased before it went." } : {}) });
-    // What the customer told Sales goes; the reply address stops naming this conversation.
-    await ctx.db.patch(opportunity._id, { inquiry: opportunity.inquiry === undefined ? undefined : "Erased.", facts: opportunity.facts === undefined ? undefined : [], asked: opportunity.asked === undefined ? undefined : [], timing: undefined, replyKey: undefined });
+    // What the customer told Sales goes; the reply address stops naming this conversation. A closed deal keeps why
+    // in a word ("Price"), not in the customer's own words.
+    await ctx.db.patch(opportunity._id, { inquiry: opportunity.inquiry === undefined ? undefined : "Erased.", facts: opportunity.facts === undefined ? undefined : [], asked: opportunity.asked === undefined ? undefined : [], timing: undefined, replyKey: undefined, closedReason: opportunity.closedReason === undefined ? undefined : opportunity.closedReason.split(": ")[0] });
     const open = view((await ctx.db.get(opportunity._id))!);
     if (open && open.agent.stage !== "won" && open.agent.stage !== "closed_lost") {
       await ctx.db.patch(opportunity._id, { followUps: "stopped", nextAction: undefined, nextActionAt: undefined, nextBy: undefined });
       await setStage(ctx, view((await ctx.db.get(opportunity._id))!)!, "closed_lost", SYSTEM, { reason: "other", note: "The customer's details were erased." });
     }
   }
+  // Her quotes keep their amounts, for the company's records. What she wrote on them goes, and their links close
+  // (platform review: the public quote link still served her question and her reason for declining, word for word).
+  const quotes = await ctx.db
+    .query("salesQuotes")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+    .take(MAX_ROWS);
+  let quoteLinks = 0;
+  for (const quote of quotes) {
+    if (quote.publicId !== undefined) quoteLinks += 1;
+    await ctx.db.patch(quote._id, { publicId: undefined, question: undefined, declined: quote.declined ? { at: quote.declined.at } : undefined, acceptance: quote.acceptance ? { name: "Erased.", at: quote.acceptance.at } : undefined });
+  }
   steps.push({ step: "Sales conversations", state: "done", detail: `${opportunities.length} inquir${opportunities.length === 1 ? "y" : "ies"} closed or cleared; the words of ${words} message${words === 1 ? "" : "s"} and what the customer told Sales removed; ${stopped} planned reminder${stopped === 1 ? "" : "s"} cancelled. Quotes keep their amounts, for the company's records.` });
+
+  // Google Ads leads keep that a lead came in, not who it was. The click id goes, and a report not yet sent to Google
+  // stops (platform review P4-072: the leads page showed her name, email and phone, and her click id was still reported).
+  const adLeads = await ctx.db
+    .query("googleLeads")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+    .take(MAX_ROWS);
+  let reportsStopped = 0;
+  for (const lead of adLeads) {
+    await ctx.db.patch(lead._id, { name: undefined, email: undefined, phone: undefined, postalCode: undefined, gclid: undefined });
+    const reports = await ctx.db
+      .query("googleConversions")
+      .withIndex("by_company_lead", (q) => q.eq("companyId", ctx.companyId).eq("leadId", lead._id))
+      .take(MAX_ROWS);
+    for (const report of reports) {
+      if (report.status !== "queued") continue;
+      await ctx.db.patch(report._id, { status: "skipped", reason: "The customer's details were erased." });
+      const job = await ctx.db
+        .query("googleJobs")
+        .withIndex("by_company_key", (q) => q.eq("companyId", ctx.companyId).eq("key", `conversion:${report.jobId}`))
+        .first();
+      if (job && (job.status === "queued" || job.status === "uncertain")) await ctx.db.patch(job._id, { status: "cancelled", lastError: "The customer's details were erased.", updatedAt: Date.now() });
+      reportsStopped += 1;
+    }
+  }
+  steps.push({ step: "Google Ads leads", state: "done", detail: `Name, email, phone, ZIP code and Google click id removed from ${adLeads.length} lead${adLeads.length === 1 ? "" : "s"}; ${reportsStopped} conversion report${reportsStopped === 1 ? "" : "s"} not yet sent stopped.` });
 
   // Every message stored against her, whatever planned it: one still waiting stops, and none keeps her number or words
   // (platform review P4-020: a follow-up the office scheduled before the erasure still went to her old number).
@@ -310,7 +350,7 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   // someone else at the company still uses it (P4-021).
   const inboxCleared = phone ? await eraseInboxConversation(ctx, phone, customer._id) : 0;
   steps.push({ step: "Inbox", state: "done", detail: `${inboxCleared} text${inboxCleared === 1 ? "" : "s"} in the Inbox blanked, and her number removed from the conversation.` });
-  steps.push({ step: "Action links", state: "done", detail: "Customers have no action links." });
+  steps.push({ step: "Action links", state: "done", detail: `${quoteLinks} quote link${quoteLinks === 1 ? "" : "s"} closed.` });
 
   const withdrawn = await withdrawExports(ctx);
   steps.push({ step: "Earlier exports", state: "done", detail: `${withdrawn} earlier export${withdrawn === 1 ? "" : "s"} of the company's records deleted.` });
@@ -322,6 +362,29 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
 
 // ── Cleaners ──────────────────────────────────────────────────────────────────────────────────────
 
+/** Photos deleted in one transaction: each is a row and a file in storage. */
+const PHOTOS_PER_STEP = 500;
+
+/** Deletes up to one step's worth of the photos a cleaner uploaded, files and rows (platform review P2-087). */
+export async function erasePhotoBatch(ctx: MutationCtx, companyId: Id<"companies">, cleanerId: Id<"cleaners">): Promise<{ deleted: number; gone: number; more: boolean }> {
+  const rows = await ctx.db
+    .query("evidence")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId).eq("cleanerId", cleanerId))
+    .take(PHOTOS_PER_STEP + 1);
+  const batch = rows.slice(0, PHOTOS_PER_STEP);
+  let gone = 0;
+  for (const row of batch) {
+    try {
+      await ctx.storage.delete(row.storageId);
+    } catch {
+      // The file is already gone. The row still goes, so nothing points at it.
+      gone += 1;
+    }
+    await ctx.db.delete(row._id);
+  }
+  return { deleted: batch.length, gone, more: rows.length > PHOTOS_PER_STEP };
+}
+
 async function cleanerAssignments(ctx: Ctx, cleaner: Doc<"cleaners">): Promise<Doc<"assignments">[]> {
   return ctx.db
     .query("assignments")
@@ -329,11 +392,27 @@ async function cleanerAssignments(ctx: Ctx, cleaner: Doc<"cleaners">): Promise<D
     .take(MAX_ROWS);
 }
 
-/** An open offer, or an accepted place on a visit that is still to happen or happening. */
+/**
+ * An open offer, or an accepted place on a visit that is still to happen or happening. Read by status and, for accepted
+ * work, by visit start from two days ago on (plus rows with no start kept): the first 5,000 of all the cleaner's rows,
+ * oldest accepted first, missed tomorrow's visit for a cleaner with a long history, and the erasure went ahead
+ * (platform review P2-081).
+ */
 export async function openWorkOf(ctx: Ctx, cleaner: Doc<"cleaners">): Promise<Doc<"assignments">[]> {
   const out: Doc<"assignments">[] = [];
-  for (const assignment of await cleanerAssignments(ctx, cleaner)) {
-    if (assignment.status !== "offered" && assignment.status !== "accepted") continue;
+  const offered = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_cleaner_status", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).eq("status", "offered"))
+    .take(MAX_ROWS);
+  const accepted = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).eq("status", "accepted").gte("jobStartsAt", Date.now() - 2 * DAY))
+    .take(MAX_ROWS);
+  const unknown = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).eq("status", "accepted").eq("jobStartsAt", undefined))
+    .take(MAX_ROWS);
+  for (const assignment of [...offered, ...accepted, ...unknown]) {
     const job = await ctx.db.get(assignment.jobId);
     if (job && (job.status === "scheduled" || job.status === "in_progress")) out.push(assignment);
   }
@@ -361,27 +440,15 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
   steps.push({ step: "Availability and time off", state: "done", detail: `${windows.length} availability window${windows.length === 1 ? "" : "s"} and ${timeOff.length} time-off entr${timeOff.length === 1 ? "y" : "ies"} deleted.` });
 
   const assignments = await cleanerAssignments(ctx, cleaner);
-  const jobIds = [...new Set(assignments.map((row) => row.jobId))];
-  let photos = 0;
-  let photoFailures = 0;
-  for (const jobId of jobIds) {
-    const evidence = await ctx.db
-      .query("evidence")
-      .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", jobId))
-      .take(MAX_ROWS);
-    for (const row of evidence) {
-      if (row.cleanerId !== cleaner._id) continue;
-      try {
-        await ctx.storage.delete(row.storageId);
-      } catch {
-        // The file is already gone. The row still goes, so nothing points at it.
-        photoFailures += 1;
-      }
-      await ctx.db.delete(row._id);
-      photos += 1;
-    }
-  }
-  steps.push({ step: "Photos", state: "done", detail: `${photos} photo${photos === 1 ? "" : "s"} the cleaner uploaded deleted from file storage${photoFailures ? ` (${photoFailures} were already gone)` : ""}.` });
+  // Read by the cleaner, not through their first 5,000 assignments' jobs: photos on any later visit stayed in file
+  // storage (platform review P2-087). More than one step deletes go in steps of their own, straight after.
+  const photos = await erasePhotoBatch(ctx, ctx.companyId, cleaner._id);
+  if (photos.more) await ctx.scheduler.runAfter(0, internal.dataRights.erasePhotos, { companyId: ctx.companyId, cleanerId: cleaner._id });
+  steps.push({
+    step: "Photos",
+    state: "done",
+    detail: `${photos.deleted} photo${photos.deleted === 1 ? "" : "s"} the cleaner uploaded deleted from file storage${photos.gone ? ` (${photos.gone} were already gone)` : ""}${photos.more ? ". The rest are being deleted now, a few hundred at a time" : ""}.`,
+  });
 
   const messages = await ctx.db
     .query("messages")
@@ -434,8 +501,18 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
     .query("portalLinks")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
     .take(MAX_ROWS);
-  for (const link of portals) await revokePortalLink(ctx, link, "The cleaner's details were erased.", actor);
-  steps.push({ step: "Pay details, documents and portal", state: "done", detail: `Payout details removed from ${payouts.length} record${payouts.length === 1 ? "" : "s"}; ${files} uploaded document${files === 1 ? "" : "s"} deleted from file storage; ${portals.length} portal link${portals.length === 1 ? "" : "s"} closed.` });
+  let codes = 0;
+  for (const link of portals) {
+    await revokePortalLink(ctx, link, "The cleaner's details were erased.", actor);
+    // The codes sent to her keep the phone or email she typed for them: they go too (platform review P3-057).
+    const sent = await ctx.db
+      .query("portalCodes")
+      .withIndex("by_link", (q) => q.eq("linkId", link._id))
+      .take(MAX_ROWS);
+    for (const row of sent) await ctx.db.delete(row._id);
+    codes += sent.length;
+  }
+  steps.push({ step: "Pay details, documents and portal", state: "done", detail: `Payout details removed from ${payouts.length} record${payouts.length === 1 ? "" : "s"}; ${files} uploaded document${files === 1 ? "" : "s"} deleted from file storage; ${portals.length} portal link${portals.length === 1 ? "" : "s"} closed${codes ? `, with the ${codes} verification code${codes === 1 ? "" : "s"} sent to her` : ""}.` });
   steps.push({ step: "Tax documents", state: "kept", detail: "Tax documents stay as the law requires for the company's filings." });
 
   let located = 0;

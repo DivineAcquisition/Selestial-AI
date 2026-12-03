@@ -22,7 +22,9 @@ export async function enqueue(
   if (existing && !input.again) return { jobId: existing._id, repeated: true, status: existing.status };
   const now = Date.now();
   if (existing) {
-    await ctx.db.patch(existing._id, { status: "queued", attempts: 0, nextAt: input.at ?? now, payload: JSON.stringify(input.payload), lastError: undefined, updatedAt: now });
+    // Queued again on today's connection and for whoever asked: a job stopped by a disconnect otherwise kept the old
+    // connection and was cancelled again every time (platform review P4-075).
+    await ctx.db.patch(existing._id, { status: "queued", attempts: 0, nextAt: input.at ?? now, payload: JSON.stringify(input.payload), lastError: undefined, updatedAt: now, ...(input.connectionId ? { connectionId: input.connectionId } : {}), ...(input.requestedBy ? { requestedBy: input.requestedBy } : {}) });
     return { jobId: existing._id, repeated: false, status: "queued" };
   }
   const jobId = await ctx.db.insert("googleJobs", { companyId: input.companyId, connectionId: input.connectionId, kind: input.kind, key: input.key, status: "queued", payload: JSON.stringify(input.payload), attempts: 0, nextAt: input.at ?? now, requestedBy: input.requestedBy, createdAt: now, updatedAt: now });

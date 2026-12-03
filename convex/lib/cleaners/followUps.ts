@@ -68,6 +68,8 @@ export async function needFor(ctx: MutationCtx, company: Doc<"companies">, clean
   }
   if (topic === "availability") {
     if (cleaner.status !== "ready") return null;
+    // A cleaner who said they want to stop isn't asked to confirm their hours either; that answer is a person's.
+    if (cleaner.checkIn?.answer === "stop") return null;
     const since = cleaner.availabilityConfirmedAt ?? cleaner.createdAt;
     if (now - since <= settings.availabilityConfirmDays * DAY) return null;
     return { summary: cleaner.availabilityConfirmedAt ? `Weekly hours last confirmed more than ${settings.availabilityConfirmDays} days ago.` : "Weekly hours have never been confirmed with them.", items: [] };
@@ -229,7 +231,8 @@ async function send(ctx: MutationCtx, company: Doc<"companies">, cleaner: Doc<"c
     await note(ctx, followUp, `could not send a reminder: ${message.problem ?? "it could not be sent"}`);
     return { ok: false, detail: message.problem ?? "The reminder could not be sent." };
   }
-  await ctx.db.patch(followUp._id, { status: "sent", attempt, lastSentAt: now, messageId: message._id, linkId: link?._id, channel, dueAt: now + settings.reminderEveryHours * HOUR, summary: need.summary, updatedAt: now });
+  // An approval covers one reminder: the next one is asked about again.
+  await ctx.db.patch(followUp._id, { status: "sent", attempt, lastSentAt: now, messageId: message._id, linkId: link?._id, channel, dueAt: now + settings.reminderEveryHours * HOUR, summary: need.summary, approvedSend: undefined, updatedAt: now });
   await note(ctx, followUp, `${message.status === "held" ? "prepared" : "sent"} reminder ${attempt} by ${channel === "sms" ? "text" : "email"}: ${need.summary}`);
   return { ok: true, detail: message.status === "held" ? "Prepared. Waiting for sending hours." : "Queued for sending." };
 }
@@ -279,15 +282,20 @@ export async function runFollowUp(ctx: MutationCtx, followUpId: Id<"followUps">,
     return { ok: false, detail: done ? "What it was about is already done." : "They are not active now." };
   }
   const settings = cleanersSettings(company);
+  // Approved in Approvals, now or before it had to wait. An approved reminder that has to wait goes back on the
+  // schedule, approved, so the sweep sends it after the window (platform review: it stayed "awaiting approval" with
+  // no approval left to decide, and never went).
+  const approved = options.approved === true || followUp.approvedSend === true;
+  const waitApproved = options.approved === true ? { status: "scheduled" as const, approvedSend: true } : {};
   // Their own question comes first: nothing routine goes to them until a person has answered it.
   if (await liveTaskByKey(ctx, company._id, helpKey(cleaner._id))) {
-    await ctx.db.patch(followUp._id, { dueAt: now + settings.reminderEveryHours * HOUR, updatedAt: now });
+    await ctx.db.patch(followUp._id, { dueAt: now + settings.reminderEveryHours * HOUR, updatedAt: now, ...waitApproved });
     return { ok: false, detail: WAITING_ON_US };
   }
   // Did they act on the last reminder's link? Then wait for the review; acting is an answer.
   if (followUp.status === "sent" && followUp.linkId) {
     const link = await ctx.db.get(followUp.linkId);
-    if (link?.lastActionAt && followUp.lastSentAt && link.lastActionAt > followUp.lastSentAt && options.approved !== true) {
+    if (link?.lastActionAt && followUp.lastSentAt && link.lastActionAt > followUp.lastSentAt && !approved) {
       await ctx.db.patch(followUp._id, { summary: need.summary, dueAt: now + settings.reminderEveryHours * HOUR, lastSentAt: link.lastActionAt, updatedAt: now });
       return { ok: false, detail: "They acted on the last reminder; the next one waits." };
     }
@@ -303,10 +311,10 @@ export async function runFollowUp(ctx: MutationCtx, followUpId: Id<"followUps">,
   // One routine message per window per person, whichever workspace sent it.
   const recent = await recentRoutine(ctx, followUp, now - settings.reminderEveryHours * HOUR);
   if (recent) {
-    await ctx.db.patch(followUp._id, { dueAt: recent.queuedAt + settings.reminderEveryHours * HOUR, updatedAt: now });
+    await ctx.db.patch(followUp._id, { dueAt: recent.queuedAt + settings.reminderEveryHours * HOUR, updatedAt: now, ...waitApproved });
     return { ok: false, detail: "Another message went to them recently; this one waits." };
   }
-  if (!options.approved) {
+  if (!approved) {
     const authority = await authorityFor(ctx, company._id, TOPIC_ACTION[followUp.topic]);
     if (authority.kind === "paused") {
       await ctx.db.patch(followUp._id, { dueAt: now + HOUR, updatedAt: now });
@@ -336,7 +344,7 @@ export async function runFollowUp(ctx: MutationCtx, followUpId: Id<"followUps">,
     }
   }
   const sent = await send(ctx, company, cleaner, followUp, need, now);
-  if (sent.ok && !options.approved) {
+  if (sent.ok && !approved) {
     const authority = await authorityFor(ctx, company._id, TOPIC_ACTION[followUp.topic]);
     const action = TOPIC_ACTION[followUp.topic];
     if (authority.kind === "level") await reportAction(ctx, { companyId: company._id, agent: action.startsWith("recruiter.") ? "recruiter" : "dispatch", action, level: authority.level, subject: { table: "cleaners", id: cleaner._id }, ref: `${followUp._id}:${followUp.attempt ?? 0}`, stage: "queued", kind: followUp.topic, data: { cleanerId: cleaner._id } });

@@ -708,6 +708,11 @@ export const qualityTables = {
     /** Calls are read from here on: the poll window's start, never further back than the Owner chose. */
     readFrom: v.number(),
     syncCursor: v.optional(v.number()),
+    /**
+     * HighLevel: while a backlog is read a few conversations a sync, where it began. Messages from here on are read
+     * in every conversation the backlog lists, so a conversation listed late does not lose its earlier texts.
+     */
+    syncFloor: v.optional(v.number()),
     failures: v.number(),
     leaseUntil: v.optional(v.number()),
     connectedBy: v.id("members"),
@@ -797,7 +802,9 @@ export const qualityTables = {
     .index("by_company_occurred", ["companyId", "occurredAt"])
     .index("by_company_job", ["companyId", "jobId", "occurredAt"])
     .index("by_company_counterpart", ["companyId", "counterpart", "occurredAt"])
-    .index("by_recheck", ["recheckAt"]),
+    .index("by_recheck", ["recheckAt"])
+    /** A connection's own due rechecks, so one stopped connection's calls never crowd out another's (platform review P2-074). */
+    .index("by_connection_recheck", ["connectionId", "recheckAt"]),
 
   /** Selestial's reading of a transcript or message: a suggestion tied to segments, never invented words. */
   qualityExtracts: defineTable({

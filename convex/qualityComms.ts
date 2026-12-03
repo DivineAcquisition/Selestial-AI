@@ -193,8 +193,9 @@ export const syncBegin = internalMutation({
     const now = Date.now();
     if (connection.leaseUntil !== undefined && connection.leaseUntil > now) return null;
     await ctx.db.patch(connection._id, { leaseUntil: now + 5 * MINUTE, lastSyncAt: now, numbers: numbersOf(quo) });
-    const due = await ctx.db.query("qualityComms").withIndex("by_recheck", (q) => q.gt("recheckAt", 0).lte("recheckAt", now)).take(40);
-    return { quoConnectionId: connection.quoConnectionId, numbers: quo.selected.map((n) => n.id), since: Math.max(connection.readFrom, connection.syncCursor ?? connection.readFrom), recheck: due.filter((c) => c.connectionId === connection._id).slice(0, 15).map((c) => ({ commId: c._id, providerId: c.providerId })) };
+    // This connection's own due calls only (platform review P2-074).
+    const due = await ctx.db.query("qualityComms").withIndex("by_connection_recheck", (q) => q.eq("connectionId", connection._id).gt("recheckAt", 0).lte("recheckAt", now)).take(15);
+    return { quoConnectionId: connection.quoConnectionId, numbers: quo.selected.map((n) => n.id), since: Math.max(connection.readFrom, connection.syncCursor ?? connection.readFrom), recheck: due.map((c) => ({ commId: c._id, providerId: c.providerId })) };
   },
 });
 
@@ -205,7 +206,11 @@ export const syncApply = internalMutation({
   args: { connectionId: v.id("qualityConnections"), calls: v.array(callValidator), transcripts: v.array(v.object({ providerId: v.string(), items: v.array(transcriptValidator), gone: v.optional(v.boolean()) })) },
   handler: async (ctx, args) => {
     const connection = await ctx.db.get(args.connectionId);
-    if (!connection || connection.status === "disconnected") return 0;
+    // A sync already reading when the Owner stopped reading or switched it off keeps nothing it read after that
+    // (platform review P3-064).
+    if (!connection || connection.status === "disconnected" || connection.status === "expired") return 0;
+    const company = await ctx.db.get(connection.companyId);
+    if (!company || !qualitySettings(company).readPhonePlatform) return 0;
     let n = 0;
     for (const call of args.calls) if (await ingestCall(ctx, connection, call)) n += 1;
     for (const t of args.transcripts) {
@@ -273,19 +278,37 @@ export const sync = internalAction({
   },
 });
 
-/** Every ten minutes: each platform Quality reads is synced once. An expired connection waits for the Owner. */
+const SWEEP_READ_CAP = 500;
+
+/**
+ * Every ten minutes: each platform Quality reads is synced once. An expired connection waits for the Owner.
+ * Every connection is reached, however many there are: connections whose company switched reading off stay
+ * "connected" and are read past (platform review P2-075: 200 of them stopped every later company's sync). Past
+ * SWEEP_READ_CAP rows the rest of a status carries on in a step of its own.
+ */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { status: v.optional(v.union(v.literal("connected"), v.literal("error"))), from: v.optional(v.number()) },
+  handler: async (ctx, args) => {
     let n = 0;
-    for (const status of ["connected", "error"] as const) {
-      const rows = await ctx.db.query("qualityConnections").withIndex("by_status", (q) => q.eq("status", status)).take(200);
-      for (const c of rows) {
+    const statuses = args.status === "error" ? (["error"] as const) : (["connected", "error"] as const);
+    for (const [i, status] of statuses.entries()) {
+      const from = i === 0 ? args.from : undefined;
+      const rows = ctx.db.query("qualityConnections").withIndex("by_status", (q) => (from === undefined ? q.eq("status", status) : q.eq("status", status).gte("_creationTime", from)));
+      let read = 0;
+      let more = false;
+      for await (const c of rows) {
+        if (++read > SWEEP_READ_CAP) {
+          await ctx.scheduler.runAfter(0, internal.qualityComms.sweep, { status, from: c._creationTime });
+          more = true;
+          break;
+        }
         const company = await ctx.db.get(c.companyId);
         if (!company || company.suspendedAt || !qualitySettings(company).readPhonePlatform) continue;
         await ctx.scheduler.runAfter(0, c.provider === "highlevel" ? internal.qualityHighLevel.sync : internal.qualityComms.sync, { connectionId: c._id });
         n += 1;
       }
+      // The later status is reached by the step that finishes this one.
+      if (more) break;
     }
     return n;
   },

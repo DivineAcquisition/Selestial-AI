@@ -1041,6 +1041,30 @@ describe("billing", () => {
       } else expect(composed.problem).toMatch(/Email|morning|sender/i);
     });
 
+    // Platform review P3-050: the in-app notice gave the end date in UTC, so an offer ending the evening of March 1
+    // in Chicago read "ends on March 2", while the email said March 1. Before the repair: "March 2, 2028".
+    it("gives the end date in the company's time zone in the app, the same day as the email", async () => {
+      const t = start();
+      const a = await fresh(t, "owner-a", "Alpha Cleaning");
+      await buy(t, a);
+      const row = (await offerOf(t, a.companyId))!;
+      // 9pm on March 1 in Chicago, already March 2 in UTC.
+      const endsAt = Date.UTC(2028, 2, 2, 3, 0);
+      await t.run(async (ctx) => ctx.db.patch(row._id, { offerEndsAt: endsAt }));
+      vi.setSystemTime(endsAt - 29 * DAY);
+      await sweep(t);
+      const view = await a.as.query(api.billing.planAndUsage, { companyId: a.companyId });
+      const inApp = (view.connected && view.account?.notices.filter((n) => n.kind === "price_change")) || [];
+      expect(inApp).toHaveLength(1);
+      expect(inApp[0].text).toContain("ends on March 1, 2028.");
+      const sent = await t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => m.companyId === a.companyId && m.notice?.event === "plan_price_change"));
+      const composed = await t.run(async (ctx) => {
+        const { composeNotice } = await import("./lib/notify/compose");
+        return composeNotice(ctx, sent[0], Date.now());
+      });
+      if (composed.ok) expect(composed.email.subject).toContain("March 1, 2028");
+    });
+
     it("lets staff see the places and release only a place that was reserved and never paid", async () => {
       const t = start();
       const a = await fresh(t, "owner-a", "Alpha Cleaning");

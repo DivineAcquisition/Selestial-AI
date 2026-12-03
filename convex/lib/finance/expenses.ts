@@ -19,6 +19,8 @@ import { endOfLocalDate, localDateKey } from "./settings";
 
 const DAY = 86_400_000;
 export const REPEAT_WINDOW_DAYS = 3;
+/** The most one expense can be ($100,000): what a person, a statement row or a receipt reading can put on one. */
+export const MAX_EXPENSE_CENTS = 10_000_000;
 
 /** "The Home Depot #4521" → "home depot". Store numbers, punctuation and company suffixes are dropped. */
 export function vendorKey(name: string | null | undefined): string | undefined {
@@ -58,13 +60,19 @@ function sameVendor(a: string | undefined, b: string | undefined): boolean {
   return a === b || a.includes(b) || b.includes(a);
 }
 
+type RepeatOf = { _id?: Id<"expenses">; amountCents?: number; spentOn?: string; vendorKey?: string; receiptId?: Id<"expenseReceipts"> };
+
 /** A recorded or waiting expense this one may repeat: same amount, within three days, same vendor or no vendor to tell. */
-export async function findRepeat(
-  ctx: QueryCtx | MutationCtx,
-  companyId: Id<"companies">,
-  e: { _id?: Id<"expenses">; amountCents?: number; spentOn?: string; vendorKey?: string; receiptId?: Id<"expenseReceipts"> },
-): Promise<Doc<"expenses"> | null> {
-  if (e.amountCents === undefined || !e.spentOn) return null;
+export async function findRepeat(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, e: RepeatOf): Promise<Doc<"expenses"> | null> {
+  return (await repeatCandidates(ctx, companyId, e))[0] ?? null;
+}
+
+/**
+ * Every expense this one may repeat, the best match first. A statement with two identical purchases ties each row
+ * to its own expense (platform review: the second row found the first expense taken and was added again).
+ */
+export async function repeatCandidates(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, e: RepeatOf): Promise<Doc<"expenses">[]> {
+  if (e.amountCents === undefined || !e.spentOn) return [];
   const same = await ctx.db
     .query("expenses")
     .withIndex("by_company_amount", (q) => q.eq("companyId", companyId).eq("amountCents", e.amountCents))
@@ -72,7 +80,7 @@ export async function findRepeat(
   const candidates = same.filter((o) => o._id !== e._id && o.status !== "void" && o.spentOn && daysBetween(o.spentOn, e.spentOn!) <= REPEAT_WINDOW_DAYS && sameVendor(o.vendorKey, e.vendorKey));
   // A recorded one is the better match: it's the one already in the books.
   candidates.sort((x, y) => (x.status === "recorded" ? 0 : 1) - (y.status === "recorded" ? 0 : 1) || x.createdAt - y.createdAt);
-  return candidates[0] ?? null;
+  return candidates;
 }
 
 /** How the same vendor was filed before, when the Owner has been consistent: "You filed Home Depot as Supplies 4 times." */
