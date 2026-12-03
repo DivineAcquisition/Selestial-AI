@@ -60,21 +60,27 @@ export function phoneKeyOf(phone: string | undefined | null): string {
 }
 
 /**
- * The clients whose own phone is this number, found by the phone key at any size of company. A client written
- * before the key existed is found among the newest such records, until it is next saved or customers.keyPhones
- * fills the key in (platform review P2-063: a client past the first 2,000 was taken for a stranger).
+ * The clients whose own phone is this number, found by the phone key at any size of company (platform review P2-063:
+ * a client past the first 2,000 was taken for a stranger). A record whose key is missing (written before the key, until
+ * customers.keyPhones fills it in) or out of step (a phone written some other way) is still found among the newest
+ * records, as it was before the key. The phone itself always decides.
  */
 export async function customersAtPhone(ctx: Ctx, companyId: Id<"companies">, address: string): Promise<Doc<"customers">[]> {
+  const found = new Map<string, Doc<"customers">>();
   const keyed = await ctx.db
     .query("customers")
     .withIndex("by_company_phone_key", (q) => q.eq("companyId", companyId).eq("phoneKey", address))
     .take(50);
-  const unkeyed = await ctx.db
-    .query("customers")
-    .withIndex("by_company_phone_key", (q) => q.eq("companyId", companyId).eq("phoneKey", undefined))
-    .order("desc")
-    .take(SCAN_LIMIT);
-  return [...keyed, ...unkeyed.filter((row) => normalAddress("sms", row.phone) === address)];
+  for (const row of keyed) if (normalAddress("sms", row.phone) === address) found.set(row._id, row);
+  for (const status of RECORD_STATUSES) {
+    const rows = await ctx.db
+      .query("customers")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .take(SCAN_LIMIT);
+    for (const row of rows) if (!found.has(row._id) && normalAddress("sms", row.phone) === address) found.set(row._id, row);
+  }
+  return [...found.values()];
 }
 
 /** The clients whose own email is this address: by the email index, and among the newest records for one kept in another case. */
