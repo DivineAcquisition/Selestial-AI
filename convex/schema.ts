@@ -1127,7 +1127,9 @@ export default defineSchema({
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_assignment_key", ["companyId", "assignmentId", "clientKey"])
     // So an upload already kept as evidence is never deleted through another link (lib/uploads.ts).
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    // Every photo one cleaner uploaded, for erasing them (platform review P2-087).
+    .index("by_company_cleaner", ["companyId", "cleanerId"]),
 
   /**
    * Something a cleaner reported from the job: an unexpected condition, work left incomplete, or a

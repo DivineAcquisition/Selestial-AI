@@ -216,12 +216,20 @@ describe("renewal due times", () => {
   }
 
   // P3-063. Before the repair: the renewal case was due at 17:00 UTC (11 am in Chicago, the next day east of UTC+7), its
-  // service review counted the term from UTC midnight (7 pm the evening before in Chicago), and the renewal signal's
-  // deadline added 17 hours to local midnight, an hour off on the day the clocks change.
+  // service review (in the case and in the case's detail) counted the term from UTC midnight (7 pm the evening before in
+  // Chicago), and the renewal signal's deadline added 17 hours to local midnight, an hour off on the day the clocks change.
   it("makes a renewal due at 5 pm on the company's clock, even on the day the clocks change, and counts the term from its midnight", async () => {
     const s = await retentionSetup();
     // Notice is due on March 14, 2027, the day Chicago moves to daylight time.
     await agreement(s, { effectiveOn: "2026-04-13", termMonths: 12, renewalOn: "2027-04-13" });
+    // One visit in the term, and one at 7:30 pm on the evening before it began (00:30 UTC on the first day).
+    const inTerm = await s.completed();
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...visit } = (await ctx.db.get(inTerm))!;
+      void _id;
+      void _creationTime;
+      await ctx.db.insert("jobs", { ...visit, startsAt: Date.UTC(2026, 3, 13, 0, 30), endsAt: Date.UTC(2026, 3, 13, 2, 30) });
+    });
     await s.reconcile();
     const fivePm = Date.UTC(2027, 2, 14, 22, 0);
     const [signal] = (await s.signals()).filter((row) => row.kind === "renewal_approaching");
@@ -229,7 +237,9 @@ describe("renewal due times", () => {
     const renewal = (await s.cases()).find((c) => c.kind === "renewal")!;
     expect({ caseDue: renewal.dueAt, signalDeadline: signal.deadlineAt }).toEqual({ caseDue: fivePm, signalDeadline: fivePm });
     const entries = await s.t.run(async (ctx) => (await ctx.db.query("retentionEntries").collect()).filter((e) => e.caseId === renewal._id).map((e) => e.text));
-    expect(entries.some((e) => e.startsWith("Since 2026-04-13:"))).toBe(true);
+    expect(entries.find((e) => e.startsWith("Since "))).toMatch(/^Since 2026-04-13: 1 visit completed/);
+    // The case's own service review counts the same term.
+    expect((await s.detail(renewal._id)).review?.totals.completed).toBe(1);
   });
 
   // P4-089. Before the repair: the agreement's end-of-term task was due at noon UTC on the renewal day, which is 1 am the next

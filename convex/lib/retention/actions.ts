@@ -282,10 +282,11 @@ export async function submitAction(ctx: MutationCtx, company: Doc<"companies">, 
   return { status: (await ctx.db.get(action._id))!.status, detail: result.detail };
 }
 
+/** What approving authorizes. Managers read it in Approvals, so a correction visit's crew pay is not named (platform review P2-088). */
 function authorizes(action: Action, timezone: string): string {
   if (action.visit) {
     const when = action.visit.startsAt ? whenWords(action.visit.startsAt, timezone) : "a time Dispatch finds";
-    return `Book one correction visit (${action.visit.minutes} minutes, ${action.visit.areas.join(", ") || "the reported work"}) for ${when}, at no charge to the customer, and hand it to Dispatch to staff. The crew is paid from a basis of ${money(action.visit.payBasisCents ?? 0)}, set by the Owner. Nothing else.`;
+    return `Book one correction visit (${action.visit.minutes} minutes, ${action.visit.areas.join(", ") || "the reported work"}) for ${when}, at no charge to the customer, and hand it to Dispatch to staff. The crew is paid from the basis the Owner set. Nothing else.`;
   }
   if (action.money) return `${action.kind === "refund" ? "Ask the Owner to refund" : "Credit"} ${money(action.money.amountCents)}${action.money.invoiceId ? " on the linked invoice" : ""}. The money moves only through Finance.`;
   if (action.message) return `Send this exact ${action.message.channel === "sms" ? "text" : "email"} to the customer, if they have not written again since it was prepared: "${action.message.body.slice(0, 600)}"`;

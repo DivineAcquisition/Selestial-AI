@@ -107,7 +107,7 @@ function ActionCard({ action, detail, now, timezone }: { action: ActionRow; deta
   const [body, setBody] = useState(action.message?.body ?? "");
   const [pay, setPayText] = useState("");
   // What the crew is paid for a correction is the Owner's decision each time; it is never filled in for them.
-  const needsPay = action.kind === "correction_visit" && action.status === "proposed" && action.visit?.payBasisCents === null;
+  const needsPay = action.kind === "correction_visit" && action.status === "proposed" && action.visit?.paySet === false;
   const [told, setTold] = useState<string | null>(null);
   const live = action.status === "proposed" || action.status === "awaiting_approval" || action.status === "underway";
   const mayApprove = detail.can.manage && (!action.permission.ownerOnly || detail.can.owner);
@@ -147,7 +147,10 @@ function ActionCard({ action, detail, now, timezone }: { action: ActionRow; deta
         {action.visit && action.kind === "correction_visit" ? (
           <div>
             <dt className="text-muted-foreground">Customer is charged</dt>
-            <dd className="font-medium text-strong">Nothing{action.visit.payBasisCents !== null ? `. Crew pay is worked out from ${money(action.visit.payBasisCents)}, set by the Owner` : ". Crew pay is not set yet"}</dd>
+            <dd className="font-medium text-strong">
+              {/* The amount is the Owner's to see; everyone sees whether it is set (platform review P2-088). */}
+              Nothing{action.visit.payBasisCents !== null ? `. Crew pay is worked out from ${money(action.visit.payBasisCents)}, set by the Owner` : action.visit.paySet ? ". Crew pay is set by the Owner" : ". Crew pay is not set yet"}
+            </dd>
           </div>
         ) : null}
         {action.money ? (
