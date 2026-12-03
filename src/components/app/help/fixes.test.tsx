@@ -30,8 +30,8 @@ const ready = {
   title: 'Try "Make a booking page" again',
   state: "ready",
   does: "Queues this work again through the Sales agent. Anything it already finished is kept and never redone.",
-  before: [{ label: "Now", value: "Failed after 3 tries" }],
-  after: [{ label: "Now", value: "Queued again: it goes through the same checks as before" }],
+  before: [{ label: "State", value: "Failed after 3 tries" }],
+  after: [{ label: "State", value: "Queued again: it goes through the same checks as before" }],
   notes: [],
   words: null,
   link: { label: "Review your agents' work", href: "/app/first-work" },
@@ -109,14 +109,14 @@ describe("Help & Support fixes", () => {
       <FixHistory
         timezone="America/Chicago"
         rows={[
-          { id: "f1", title: 'Try "Make a booking page" again', who: "Selestial Support", bySupport: true, via: "help", reason: "Booking page failed on a provider timeout", before: [{ label: "Now", value: "Failed" }], after: [{ label: "Now", value: "Queued again" }], result: "started", words: "Queued again.", at: AT, request: { id: "r1", reference: "S-ABC234" } },
+          { id: "f1", title: 'Try "Make a booking page" again', who: "Selestial Support", bySupport: true, via: "help", reason: "Booking page failed on a provider timeout", before: [{ label: "State", value: "Failed" }], after: [{ label: "State", value: "Queued again" }], result: "started", words: "Queued again.", at: AT, request: { id: "r1", reference: "S-ABC234" } },
         ]}
       />,
     );
     expect(html).toContain("Selestial Support");
     expect(html).toContain("Why: Booking page failed on a provider timeout");
     expect(html).toContain("request S-ABC234");
-    expect(html).toContain("Before: Now Failed");
+    expect(html).toContain("Before: State Failed");
   });
 
   it("an offered fix renders under the answer, and a confirmed one as a note", () => {

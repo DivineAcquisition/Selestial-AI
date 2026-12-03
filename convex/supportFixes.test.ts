@@ -77,7 +77,7 @@ describe("Help & Support fixes", () => {
     const target = { kind: "retry_first_work" as const, taskId };
     const preview = await owner.query(api.supportFixes.preview, { companyId, target });
     expect(preview).toMatchObject({ state: "ready", title: 'Try "Make a booking page" again', reasonRequired: false });
-    expect(preview.before).toContainEqual({ label: "Now", value: "Failed after 3 tries" });
+    expect(preview.before).toContainEqual({ label: "State", value: "Failed after 3 tries" });
     // Nothing ran yet: a preview only reads.
     expect((await t.run((ctx) => ctx.db.get(taskId)))!.state).toBe("failed");
 

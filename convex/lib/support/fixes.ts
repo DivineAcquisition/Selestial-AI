@@ -172,10 +172,10 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
         does: `Queues this work again through the ${AGENT_PROFILES[task.agent].name} agent. Anything it already finished is kept and never redone.`,
         before: [
           { label: "Agent", value: AGENT_PROFILES[task.agent].name },
-          { label: "Now", value: task.statusLine || task.state },
+          { label: "State", value: task.statusLine || task.state },
           ...(task.blocker?.words ? [{ label: "Why", value: task.blocker.words }] : []),
         ],
-        after: [{ label: "Now", value: "Queued again: it goes through the same checks as before" }],
+        after: [{ label: "State", value: "Queued again: it goes through the same checks as before" }],
         notes: blockedByPlan(task) ? ["It is checked against your plan and today's records first, so it either goes or waits for the one thing it still needs."] : [],
         words: null,
         link: { label: "Review your agents' work", href: "/app/first-work" },
@@ -201,10 +201,10 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
         does: "Prepares this part of your setup again. Drafts you edited are kept as you left them.",
         before: [
           { label: "Part", value: BUILD_LABELS[target.item] },
-          { label: "Now", value: row.state === "failed" ? "Stopped after its retries" : row.state },
+          { label: "State", value: row.state === "failed" ? "Stopped after its retries" : row.state },
           ...(row.lastError ? [{ label: "Why", value: row.lastError.slice(0, 200) }] : []),
         ],
-        after: [{ label: "Now", value: "Queued to be prepared again" }],
+        after: [{ label: "State", value: "Queued to be prepared again" }],
         words: null,
         link: { label: "Open setup", href: "/app/setup" },
         fingerprint: `${row.state}:${row.updatedAt}`,
@@ -224,10 +224,10 @@ async function read(ctx: ReadCtx, target: FixTarget, now: number): Promise<FixPr
         does: "Makes the document again from the answers and certification the worker already gave. Nothing is asked of them again.",
         before: [
           { label: "Worker", value: cleaner.name },
-          { label: "Now", value: doc.status === "failed" ? "Failed" : doc.status.replace(/_/g, " ") },
+          { label: "State", value: doc.status === "failed" ? "Failed" : doc.status.replace(/_/g, " ") },
           ...(doc.problem ? [{ label: "Why", value: doc.problem.slice(0, 200) }] : []),
         ],
-        after: [{ label: "Now", value: "Being prepared again" }],
+        after: [{ label: "State", value: "Being prepared again" }],
         words: null,
         link: { label: "Open the worker", href: `/app/cleaners/${cleaner._id}` },
         fingerprint: `${doc.status}:${doc.updatedAt}`,
@@ -314,19 +314,19 @@ export async function runFix(ctx: WriteCtx, target: FixTarget, now: number): Pro
     case "retry_first_work": {
       await retryTask(ctx, target.taskId, Boolean(ctx.support));
       const task = await ctx.db.get(target.taskId);
-      return { result: "started", words: "Queued again. You'll see it move in your agents' work.", after: [{ label: "Now", value: task?.statusLine ?? "Queued" }] };
+      return { result: "started", words: "Queued again. You'll see it move in your agents' work.", after: [{ label: "State", value: task?.statusLine ?? "Queued" }] };
     }
     case "retry_build_item": {
       const queued = await requeueKind(ctx, target.item);
       const setup = await setupOf(ctx, ctx.companyId);
       await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.build_retried", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { item: target.item, priority: setup?.priority ?? "none" } });
       return queued.length
-        ? { result: "started", words: `Preparing "${BUILD_LABELS[target.item]}" again. It shows in setup when it's ready.`, after: [{ label: "Now", value: "Queued" }] }
+        ? { result: "started", words: `Preparing "${BUILD_LABELS[target.item]}" again. It shows in setup when it's ready.`, after: [{ label: "State", value: "Queued" }] }
         : { result: "nothing", words: "It was already queued.", after: [] };
     }
     case "retry_tax_document": {
       await retryTaxDocumentFor(ctx, target.cleanerId);
-      return { result: "started", words: "Being prepared again. It shows on the worker when it's ready.", after: [{ label: "Now", value: "Being prepared again" }] };
+      return { result: "started", words: "Being prepared again. It shows on the worker when it's ready.", after: [{ label: "State", value: "Being prepared again" }] };
     }
     case "resume_agent": {
       const name = AGENT_PROFILES[target.agent].name;
