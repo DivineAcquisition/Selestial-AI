@@ -299,6 +299,15 @@ system (`lib/notify`), so each person's notification settings, night hours and o
   client's words, while a question about a visit isn't; the same request through Selestial's own number isn't a
   HighLevel notice; the summary's counts, and no section without HighLevel.
 
+## Phase 6: end-to-end test
+
+`convex/highlevelEndToEnd.test.ts` runs one company from install to uninstall, all mocked. Installed but not turned on,
+a text starts nothing. Once turned on, Care answers in the same HighLevel conversation and the Owner and Managers are
+told of the schedule change. A team member's reply makes the agents step back, so the client's next text gets no agent
+reply. Handed back, a missed call opens a callback task, and the team calling back closes it. Every send went through
+HighLevel, was recorded once and was charged nothing. An uninstall forgets the tokens, tells the Owner once, and later
+events start nothing. The live test on a test sub-account is still to do (see Still open).
+
 ## Writing into HighLevel: what was built
 
 The Owner chose "build them first" (December 3, 2026), so every scope the app asks for is in use before review. The code is in `convex/highlevelMirror.ts`.
