@@ -30,6 +30,7 @@ import { setTaskState } from "./lib/taskState";
 import { clock } from "./lib/time";
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 export const ACT_ON_REPLY = "dispatch.act_on_cleaner_reply";
 /** What Dispatch may carry out on its own. Taking a job always needs a person: a text is weaker proof than the cleaner's link. */
 const DISPATCH_MAY = new Set(["running_late", "decline_offer", "cannot_attend"]);
@@ -41,11 +42,18 @@ async function optionsFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">
   const now = Date.now();
   const out: Option[] = [];
   for (const status of ["offered", "accepted"] as const) {
-    const rows = await ctx.db
+    // Read from the visits that have not ended, soonest first, so a long history of finished visits (whose
+    // assignments stay accepted) never pushes today's out of reach (platform review: the 50 oldest were read).
+    // A visit is at most a day long. Rows from before the start was kept are read too.
+    const current = await ctx.db
       .query("assignments")
-      .withIndex("by_company_cleaner_status", (q) => q.eq("companyId", company._id).eq("cleanerId", cleanerId).eq("status", status))
+      .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", company._id).eq("cleanerId", cleanerId).eq("status", status).gte("jobStartsAt", now - DAY - 2 * HOUR))
       .take(50);
-    for (const row of rows) {
+    const unknown = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", company._id).eq("cleanerId", cleanerId).eq("status", status).eq("jobStartsAt", undefined))
+      .take(50);
+    for (const row of [...current, ...unknown]) {
       const job = await ctx.db.get(row.jobId);
       if (!job || job.status === "cancelled" || job.status === "completed") continue;
       if (status === "offered" && row.respondBy < now) continue;

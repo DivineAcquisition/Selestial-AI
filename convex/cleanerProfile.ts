@@ -11,7 +11,7 @@ import { attentionFor, conflictsOf, weekSummary } from "./lib/cleaners/attention
 import { applyTemplate, ENGAGEMENT_WORDS, STATUS_WORDS } from "./lib/cleaners/enroll";
 import { cleanerReadiness, companyDefinitions, initialsOf } from "./lib/cleaners/records";
 import { engagementValidator } from "./lib/cleaners/schema";
-import { cleanerTime, commitmentsBetween, jobLabel } from "./lib/cleaners/schedule";
+import { cleanerCommitments, cleanerTime, jobLabel } from "./lib/cleaners/schedule";
 import { cleanersSettings, DAY } from "./lib/cleaners/settings";
 import { changeRoutineStatus } from "./lib/cleaners/status";
 import { onJobNow, STANDING_WORDS, standingOf } from "./lib/cleaners/teams";
@@ -34,7 +34,7 @@ export const profile = companyQuery({
     const { readiness, rows, windows } = await cleanerReadiness(ctx, company, cleaner, now);
     const definitions = await companyDefinitions(ctx, company);
     const today = startOfLocalDay(now, tz);
-    const commitments = ((await commitmentsBetween(ctx, company, today, addLocalDays(today, 21, tz))).get(cleaner._id) ?? []).sort((a, b) => a.startsAt - b.startsAt);
+    const commitments = await cleanerCommitments(ctx, company, cleaner._id, today, addLocalDays(today, 21, tz));
     const time = await cleanerTime(ctx, company, cleaner._id, today);
     const weekly = windows.map((row) => ({ weekday: row.weekday, startMinute: row.startMinute, endMinute: row.endMinute }));
     const conflicts = conflictsOf({ commitments, absences: time.absences, windows: weekly, extraAvailable: time.extraAvailable, timezone: tz });

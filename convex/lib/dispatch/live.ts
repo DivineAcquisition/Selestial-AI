@@ -193,12 +193,19 @@ export type Affected = { jobId: Id<"jobs">; assignmentId: Id<"assignments">; sta
 export async function affectedLaterJobs(ctx: QueryCtx | MutationCtx, loaded: Pick<Loaded, "assignment" | "job" | "company">, freeAt: number): Promise<Affected[]> {
   const { assignment, job, company } = loaded;
   const buffer = dispatchSettings(company).travelBufferMinutes * MINUTE;
-  const rows = await ctx.db
+  // The cleaner's visits after this one, soonest first, read by their start: the 200 oldest accepted were read, all
+  // finished visits for an established cleaner, so the visits a delay reaches were never seen (platform review).
+  // Rows from before the start was kept are read too.
+  const later = await ctx.db
     .query("assignments")
-    .withIndex("by_company_cleaner_status", (q) => q.eq("companyId", company._id).eq("cleanerId", assignment.cleanerId).eq("status", "accepted"))
+    .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", company._id).eq("cleanerId", assignment.cleanerId).eq("status", "accepted").gt("jobStartsAt", job.startsAt))
+    .take(200);
+  const unknown = await ctx.db
+    .query("assignments")
+    .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", company._id).eq("cleanerId", assignment.cleanerId).eq("status", "accepted").eq("jobStartsAt", undefined))
     .take(200);
   const out: Affected[] = [];
-  for (const row of rows) {
+  for (const row of [...later, ...unknown]) {
     if (row._id === assignment._id) continue;
     const other = await ctx.db.get(row.jobId);
     if (!other || other.status !== "scheduled" || other.startsAt <= job.startsAt) continue;
