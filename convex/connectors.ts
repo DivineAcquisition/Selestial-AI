@@ -42,12 +42,15 @@ import {
 } from "./lib/connectors/housecall";
 import {
   authorizeUrl,
+  codeChallengeOf,
   exchange,
   jobberApp,
   jobberRedirect,
+  pkceEnabled,
   readJobber,
-  refreshTokens,
 } from "./lib/connectors/jobber";
+import { jobberAccess, sealAccess } from "./jobberAccess";
+import { ACCOUNT_QUERY, graphql } from "./lib/jobber/api";
 import {
   connectorSystemValidator,
   importRowValidator,
@@ -196,11 +199,16 @@ export const startJobber = ownerMutation({
         "Connecting Jobber isn’t available yet. Use a Jobber export for now.",
       );
     const state = await randomToken();
+    const stateHash = await hashToken(state);
+    // PKCE, when turned on: the verifier is sealed to this one sign-in and only its challenge leaves.
+    const verifier = pkceEnabled() ? `${await randomToken()}${await randomToken()}` : null;
+    const sealedVerifier = verifier ? await seal(verifier, `pkce:${stateHash}`) : null;
     await ctx.db.insert("connectorStates", {
       companyId: ctx.companyId,
       memberId: ctx.member._id,
-      stateHash: await hashToken(state),
+      stateHash,
       returnOrigin: returnOrigin(args.returnTo) ?? undefined,
+      ...(sealedVerifier ? { sealedVerifier } : {}),
       expiresAt: Date.now() + STATE_LIFE,
     });
     await recordEvent(ctx, {
@@ -210,7 +218,7 @@ export const startJobber = ownerMutation({
       subject: { table: "companies", id: ctx.companyId },
       data: { system: "jobber" },
     });
-    return { url: authorizeUrl(app, redirect, state) };
+    return { url: authorizeUrl(app, redirect, state, verifier ? await codeChallengeOf(verifier) : undefined) };
   },
 });
 
@@ -242,6 +250,7 @@ export const takeState = internalMutation({
       companyId: row.companyId,
       memberId: row.memberId,
       returnOrigin: row.returnOrigin ?? null,
+      sealedVerifier: row.sealedVerifier ?? null,
     };
   },
 });
@@ -383,21 +392,29 @@ export async function jobberCallback(
       params.get("error") === "access_denied" ? "declined" : "failed",
       taken.returnOrigin,
     );
-  let refreshToken: string;
+  const verifier = taken.sealedVerifier ? await unseal(taken.sealedVerifier, `pkce:${await hashToken(state)}`) : null;
+  if (taken.sealedVerifier && !verifier) return afterJobber("failed", taken.returnOrigin);
+  let tokens: Awaited<ReturnType<typeof exchange>>;
+  let account: { id: string; name: string | null };
   try {
-    refreshToken = (await exchange(app, code, redirect, go)).refreshToken;
+    tokens = await exchange(app, code, redirect, go, verifier ?? undefined);
+    // Which Jobber account this is comes from Jobber's API, never from the address Jobber sent the Owner back to.
+    const { data } = await graphql<{ account?: { id?: string | null; name?: string | null } | null }>(go, tokens.accessToken, ACCOUNT_QUERY, {}, noWait);
+    if (!data.account?.id) return afterJobber("failed", taken.returnOrigin);
+    account = { id: data.account.id, name: data.account.name?.trim() || null };
   } catch {
     return afterJobber("failed", taken.returnOrigin);
   }
-  // The account's name is filled in by the first read.
-  const saved = await ctx.runMutation(internal.connectors.saveConnection, {
+  const saved = await ctx.runMutation(internal.connectors.saveJobberConnection, {
     companyId: taken.companyId,
     memberId: taken.memberId,
-    system: "jobber",
-    credential: refreshToken,
-    status: "connected",
+    refreshToken: tokens.refreshToken,
+    accessToken: tokens.accessToken,
+    accessExpiresAt: tokens.accessExpiresAt,
+    accountId: account.id,
+    account: account.name ?? undefined,
   });
-  if (!saved.ok) return afterJobber("failed", taken.returnOrigin);
+  if (!saved.ok) return afterJobber(saved.outcome, taken.returnOrigin);
   await ctx.runMutation(internal.connectors.queueRead, {
     companyId: taken.companyId,
     memberId: taken.memberId,
@@ -405,6 +422,61 @@ export async function jobberCallback(
   });
   return afterJobber("connected", taken.returnOrigin);
 }
+
+/**
+ * Keeps a Jobber sign-in, after checking which account it is. Refused: an account already connected to
+ * another Selestial company (one company per Jobber account), and a different account from the one this
+ * company's records came from while those records are still kept (disconnect first, choosing what happens
+ * to them). Reconnecting the same account keeps everything already brought in.
+ */
+export const saveJobberConnection = internalMutation({
+  args: {
+    companyId: v.id("companies"),
+    memberId: v.id("members"),
+    refreshToken: v.string(),
+    accessToken: v.string(),
+    accessExpiresAt: v.number(),
+    accountId: v.string(),
+    account: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ ok: true } | { ok: false; outcome: "elsewhere" | "different_account" | "failed" }> => {
+    const sameAccount = await ctx.db
+      .query("connectorConnections")
+      .withIndex("by_jobber_account", (q) => q.eq("jobberAccountId", args.accountId))
+      .collect();
+    if (sameAccount.some((c) => c.companyId !== args.companyId && c.status !== "disconnected")) return { ok: false, outcome: "elsewhere" };
+    const before = await connectionOf(ctx, args.companyId, "jobber");
+    const keptRecords = before
+      ? await ctx.db
+          .query("jobberRecords")
+          .withIndex("by_connection_kind", (q) => q.eq("connectionId", before._id))
+          .first()
+      : null;
+    if (before?.jobberAccountId && before.jobberAccountId !== args.accountId && keptRecords && !keptRecords.detachedAt) return { ok: false, outcome: "different_account" };
+    const saved = await saveConnectionIn(ctx, { companyId: args.companyId, memberId: args.memberId, system: "jobber", credential: args.refreshToken, status: "connected", account: args.account });
+    if (!saved.ok) return { ok: false, outcome: "failed" };
+    const sealedAccess = await sealAccess(saved.connectionId, args.accessToken);
+    const credential = await ctx.db
+      .query("connectorCredentials")
+      .withIndex("by_connection", (q) => q.eq("connectionId", saved.connectionId))
+      .first();
+    if (credential && sealedAccess) await ctx.db.patch(credential._id, { sealedAccess, accessExpiresAt: args.accessExpiresAt });
+    // Reconnecting the same account: the records already kept move to the new connection and stay in sync.
+    const carried = before?.jobberAccountId === args.accountId && before.sync && !before.recordChoice ? before.sync : undefined;
+    await ctx.db.patch(saved.connectionId, { jobberAccountId: args.accountId, ...(carried ? { sync: { ...carried, state: "connected" as const, problem: undefined } } : {}) });
+    if (carried && before) {
+      for (const kind of ["user", "client", "property", "request", "quote", "job", "visit", "invoice"] as const) {
+        const rows = await ctx.db
+          .query("jobberRecords")
+          .withIndex("by_connection_kind", (q) => q.eq("connectionId", before._id).eq("kind", kind))
+          .take(4000);
+        for (const row of rows) await ctx.db.patch(row._id, { connectionId: saved.connectionId });
+      }
+      await ctx.scheduler.runAfter(0, internal.jobberSync.sweep, {});
+    }
+    return { ok: true };
+  },
+});
 
 // ── Housecall Pro key ───────────────────────────────────────────────────────────────────────────
 
@@ -628,18 +700,9 @@ export const run = internalAction({
             "failed",
             "Connecting Jobber isn’t available right now.",
           );
-        const tokens = await refreshTokens(app, secret, go);
-        // Jobber has already retired the old refresh token: keep the new one before reading anything.
-        const stored = await ctx.runMutation(internal.connectors.rotate, {
-          connectionId,
-          credential: tokens.refreshToken,
-        });
-        if (!stored)
-          throw new ConnectorError(
-            "failed",
-            "Jobber's new sign-in could not be stored safely.",
-          );
-        result = await readJobber(go, tokens.accessToken, input);
+        // The shared, lease-guarded sign-in: a refresh token is never spent twice (convex/jobberAccess.ts).
+        const accessToken = await jobberAccess(ctx, connectionId, go, fetcher ? noWait : undefined);
+        result = await readJobber(go, accessToken, input);
       } else {
         result = await readHousecall(go, secret, input);
       }
@@ -662,33 +725,6 @@ export const run = internalAction({
       account: result.account ?? undefined,
     });
     return null;
-  },
-});
-
-/** Stores Jobber's rotated refresh token in place of the old one. */
-export const rotate = internalMutation({
-  args: { connectionId: v.id("connectorConnections"), credential: v.string() },
-  handler: async (ctx, args) => {
-    const connection = await ctx.db.get(args.connectionId);
-    if (!connection || connection.status !== "connected") return false;
-    const sealed = await seal(args.credential, args.connectionId);
-    if (!sealed) return false;
-    const current = await ctx.db
-      .query("connectorCredentials")
-      .withIndex("by_connection", (q) =>
-        q.eq("connectionId", args.connectionId),
-      )
-      .first();
-    if (current)
-      await ctx.db.patch(current._id, { sealed, createdAt: Date.now() });
-    else
-      await ctx.db.insert("connectorCredentials", {
-        companyId: connection.companyId,
-        connectionId: args.connectionId,
-        sealed,
-        createdAt: Date.now(),
-      });
-    return true;
   },
 });
 
@@ -774,7 +810,18 @@ export const disconnect = ownerMutation({
   handler: async (ctx, args) => {
     const connection = await connectionOf(ctx, ctx.companyId, args.system);
     if (!connection || connection.status === "disconnected") return null;
-    await dropConnection(ctx, connection, false);
+    if (args.system === "jobber" && connection.sync)
+      throw userError("Choose what happens to the records brought in from Jobber before disconnecting it.");
+    if (args.system === "jobber" && connection.status === "connected") {
+      // Removed from the Jobber account too (convex/jobberSync.ts tellJobber), then the credential is deleted.
+      await ctx.db.patch(connection._id, { recordChoice: "keep" });
+      for (const read of await ctx.db
+        .query("connectorReads")
+        .withIndex("by_company_started", (q) => q.eq("companyId", connection.companyId))
+        .take(50))
+        if (read.connectionId === connection._id) await ctx.db.delete(read._id);
+      await ctx.scheduler.runAfter(0, internal.jobberSync.tellJobber, { connectionId: connection._id });
+    } else await dropConnection(ctx, connection, false);
     await recordEvent(ctx, {
       companyId: ctx.companyId,
       type: "connector.disconnected",

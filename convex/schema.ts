@@ -41,6 +41,7 @@ import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
 import { connectorTables } from "./lib/connectors/schema";
+import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
@@ -1207,6 +1208,7 @@ export default defineSchema({
   ...agreementTables,
   ...googleTables,
   ...connectorTables,
+  ...jobberTables,
   ...quickbooksTables,
   ...configureTables,
   ...quoTables,

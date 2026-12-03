@@ -160,6 +160,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   // Google (convex/lib/google/schema.ts). What was connected, chosen, received and sent; never a credential.
   { table: "googleConnections", index: "by_company" },
   { table: "connectorConnections", index: "by_company_system" },
+  { table: "jobberRecords", index: "by_company_kind_jobber" },
   { table: "quickbooksConnections", index: "by_company" },
   { table: "setupWork", index: "by_company_agent" },
   { table: "googleResources", index: "by_company_kind" },
@@ -327,6 +328,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   quickbooksCredentials: "Sealed tokens for the company's QuickBooks Online company; they open its books, so a copy must never leave. The connection itself is exported.",
   quickbooksStates: "Ten-minute, single-use records of a QuickBooks sign-in in progress; nothing in them is about the business.",
   connectorReads: "A copy of another system's client list kept for a day while the owner checks it; what was imported is exported as clients and properties.",
+  jobberSyncRuns: "Progress records of Jobber imports; what was imported is exported as clients, properties and the records kept from Jobber.",
+  jobberWebhookEvents: "Jobber's notices that a record changed: ids and times only; the records themselves are exported.",
   googleTravel: "Cached drive times between rounded map points, recomputed as needed.",
   portalCodes: "Hashes of one-time codes that unlock a portal for ten minutes; nothing in them is about the business.",
   capacityHolds: "Short-lived reservations of a day's minutes while a booking waits; the booking keeps what matters.",

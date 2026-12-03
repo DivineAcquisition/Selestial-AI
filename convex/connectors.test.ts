@@ -40,6 +40,8 @@ type Call = { url: string; method: string; body: string; auth: string | null };
 function fakeJobber(
   input: {
     refresh?: "ok" | "rejected";
+    /** Seconds each access token lasts; Jobber's are 3600. */
+    accessLife?: number;
     clients?: unknown[];
     visits?: unknown[];
   } = {},
@@ -65,12 +67,13 @@ function fakeJobber(
       return json({
         access_token: `access-${issued}`,
         refresh_token: `refresh-${issued}`,
+        expires_in: input.accessLife ?? 3600,
       });
     }
     if (url === "https://api.getjobber.com/api/graphql") {
       const query = (JSON.parse(body) as { query: string }).query;
       if (query.includes("SelestialAccount"))
-        return json({ data: { account: { name: "Test Cleaning Co" } } });
+        return json({ data: { account: { id: "account-test-1", name: "Test Cleaning Co" } } });
       if (query.includes("SelestialVisits"))
         return json({
           data: {
@@ -336,7 +339,8 @@ describe("Jobber", () => {
       truncated: false,
     });
 
-    // The stored credential is the rotated refresh token, sealed to the connection, never the plain text.
+    // The stored credential is the refresh token, sealed to the connection, never the plain text. The access
+    // token from signing in still works, so the read used it and spent no refresh token.
     const stored = await t.run(async (ctx) => {
       const connection = (
         await ctx.db.query("connectorConnections").collect()
@@ -350,7 +354,7 @@ describe("Jobber", () => {
     expect(stored.credentials).toHaveLength(1);
     expect(stored.credentials[0]).not.toContain("refresh-");
     expect(await unseal(stored.credentials[0], stored.connectionId)).toBe(
-      "refresh-2",
+      "refresh-1",
     );
 
     // Only sign-in and read-only queries went to Jobber.
@@ -360,7 +364,7 @@ describe("Jobber", () => {
         expect(
           (JSON.parse(call.body) as { query: string }).query.trim(),
         ).toMatch(/^query /);
-        expect(call.auth).toBe("Bearer access-2");
+        expect(call.auth).toBe("Bearer access-1");
       }
     }
 
@@ -481,7 +485,8 @@ describe("Jobber", () => {
 
   it("when Jobber ends the authorization, the read fails plainly and the credential is removed", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
-    fakeJobber({ refresh: "rejected" });
+    // The access token from signing in has already run out, so the read must refresh, and Jobber refuses.
+    fakeJobber({ refresh: "rejected", accessLife: 1 });
     await connectJobber(t, as, companyId);
     await settle(t);
     const status = await as.query(api.connectors.status, { companyId });

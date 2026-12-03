@@ -35,6 +35,8 @@ const RETURN_WORDS: Record<string, string> = {
   declined: "Jobber wasn't connected: access was declined in Jobber.",
   expired: "That Jobber sign-in took too long or was already used. Try again.",
   failed: "Jobber couldn't be connected. Try again, or use a Jobber export.",
+  elsewhere: "That Jobber account is already connected to another Selestial company, so it wasn't connected here.",
+  different_account: "That's a different Jobber account from the one your records came from. Disconnect Jobber first, choosing what happens to those records, then connect the other account.",
 };
 
 export function ConnectedImport() {

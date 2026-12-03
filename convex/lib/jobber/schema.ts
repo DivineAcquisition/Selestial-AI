@@ -1,0 +1,156 @@
+/**
+ * Jobber kept in sync (docs/integrations/jobber/phase-1.md, section 4).
+ *
+ * Jobber owns its records. Clients and properties become Selestial's own `customers` and `properties`, linked
+ * here by Jobber's opaque id, so every agent finds the same client. Jobber's jobs, visits, quotes, requests,
+ * invoices and team members are kept as they are in Jobber, in `jobberRecords`, which no existing workflow
+ * reads: nothing offers, reminds, invoices or pays from them by accident. A recurring Jobber job keeps each
+ * of its visits as its own record.
+ */
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+
+import { literals } from "../statuses";
+
+/** In the order a sync reads them: a client before its properties, work after the clients it is for. */
+export const RECORD_KINDS = ["user", "client", "property", "request", "quote", "job", "visit", "invoice"] as const;
+export type RecordKind = (typeof RECORD_KINDS)[number];
+export const recordKindValidator = literals(RECORD_KINDS);
+
+export const addressFieldsValidator = v.object({
+  line1: v.optional(v.string()),
+  line2: v.optional(v.string()),
+  city: v.optional(v.string()),
+  region: v.optional(v.string()),
+  postalCode: v.optional(v.string()),
+});
+
+/** One record as Jobber described it, before it is stored. Every field is Jobber's. */
+export const recordInputValidator = v.object({
+  kind: recordKindValidator,
+  jobberId: v.string(),
+  /** The number Jobber shows people (quote #, job #, invoice #), when it has one. */
+  number: v.optional(v.string()),
+  parent: v.object({
+    clientId: v.optional(v.string()),
+    propertyId: v.optional(v.string()),
+    jobId: v.optional(v.string()),
+    quoteId: v.optional(v.string()),
+  }),
+  title: v.optional(v.string()),
+  /** Jobber's own status word, kept as Jobber wrote it. */
+  status: v.optional(v.string()),
+  startsAt: v.optional(v.number()),
+  endsAt: v.optional(v.number()),
+  /** Jobber's own time text, kept with the instant so a time zone question can be checked later. */
+  startText: v.optional(v.string()),
+  allDay: v.optional(v.boolean()),
+  /** Work with no time set in Jobber. Kept, never dropped. */
+  unscheduled: v.optional(v.boolean()),
+  recurring: v.optional(v.boolean()),
+  completedAt: v.optional(v.number()),
+  assignedUserIds: v.optional(v.array(v.string())),
+  /** Money in cents, as Jobber reported it. Never a Selestial invoice, payment or revenue. */
+  amountCents: v.optional(v.number()),
+  balanceCents: v.optional(v.number()),
+  name: v.optional(v.string()),
+  companyName: v.optional(v.string()),
+  isCompany: v.optional(v.boolean()),
+  email: v.optional(v.string()),
+  phone: v.optional(v.string()),
+  address: v.optional(addressFieldsValidator),
+  lead: v.optional(v.boolean()),
+  archived: v.optional(v.boolean()),
+  jobberCreatedAt: v.optional(v.number()),
+  jobberUpdatedAt: v.optional(v.number()),
+});
+
+export const RUN_STATUSES = ["running", "done", "partial", "failed", "cancelled"] as const;
+export const EVENT_STATUSES = ["received", "done", "ignored", "failed", "cancelled"] as const;
+
+export const jobberTables = {
+  jobberRecords: defineTable({
+    companyId: v.id("companies"),
+    connectionId: v.id("connectorConnections"),
+    accountId: v.string(),
+    ...recordInputValidator.fields,
+    /** A Jobber client's Selestial client, and a Jobber property's Selestial property. Work points at both. */
+    customerId: v.optional(v.id("customers")),
+    propertyId: v.optional(v.id("properties")),
+    /**
+     * A Jobber client that may be a client Selestial already has. Nothing is created or merged until a person
+     * decides (jobberSync.resolveClient).
+     */
+    match: v.optional(v.object({ customerId: v.id("customers"), reason: v.string() })),
+    /** A Jobber team member a person confirmed is this cleaner. A suggestion is only a suggestion. */
+    cleanerId: v.optional(v.id("cleaners")),
+    suggestedCleanerId: v.optional(v.id("cleaners")),
+    fetchedAt: v.number(),
+    /** The sync run that last saw it, so a reconciliation can tell what Jobber no longer lists. */
+    seenRunId: v.optional(v.id("jobberSyncRuns")),
+    /** Deleted in Jobber, or no longer readable by this connection. Kept, so history stays explainable. */
+    removedAt: v.optional(v.number()),
+    removedWhy: v.optional(v.union(v.literal("deleted"), v.literal("inaccessible"))),
+    /** Jobber was disconnected and the Owner kept the records: a snapshot, no longer synced. */
+    detachedAt: v.optional(v.number()),
+  })
+    .index("by_company_kind_jobber", ["companyId", "kind", "jobberId"])
+    .index("by_connection_kind", ["connectionId", "kind"])
+    .index("by_company_kind_start", ["companyId", "kind", "startsAt"])
+    .index("by_company_customer_kind", ["companyId", "customerId", "kind"])
+    .index("by_company_parent_client", ["companyId", "parent.clientId"])
+    .index("by_company_parent_job", ["companyId", "parent.jobId"]),
+
+  /** One import or reconciliation, checkpointed page by page so an interrupted one resumes where it stopped. */
+  jobberSyncRuns: defineTable({
+    companyId: v.id("companies"),
+    connectionId: v.id("connectorConnections"),
+    kind: v.union(v.literal("initial"), v.literal("reconcile")),
+    status: literals(RUN_STATUSES),
+    steps: v.array(
+      v.object({
+        kind: recordKindValidator,
+        /** Jobber's page cursor to continue from. null: not started, or finished. */
+        cursor: v.union(v.string(), v.null()),
+        done: v.boolean(),
+        fetched: v.number(),
+        problem: v.optional(v.string()),
+      }),
+    ),
+    /** Work and quotes from before this are left out (12 months, the Owner's decision). Upcoming work is all read. */
+    since: v.number(),
+    /** A step runs only while it holds the lease, so two workers never read the same page. */
+    leaseUntil: v.number(),
+    attempts: v.number(),
+    startedBy: v.optional(v.id("members")),
+    startedAt: v.number(),
+    finishedAt: v.optional(v.number()),
+    problem: v.optional(v.string()),
+  })
+    .index("by_company_started", ["companyId", "startedAt"])
+    .index("by_connection_started", ["connectionId", "startedAt"])
+    .index("by_status_lease", ["status", "leaseUntil"]),
+
+  /**
+   * Jobber's webhook deliveries, accepted once the signature checked out. A delivery only names what changed;
+   * the record itself is read from Jobber afterwards. The same delivery twice is kept once.
+   */
+  jobberWebhookEvents: defineTable({
+    key: v.string(),
+    accountId: v.string(),
+    topic: v.string(),
+    itemId: v.string(),
+    occurredAt: v.string(),
+    companyId: v.optional(v.id("companies")),
+    connectionId: v.optional(v.id("connectorConnections")),
+    status: literals(EVENT_STATUSES),
+    attempts: v.number(),
+    receivedAt: v.number(),
+    processedAt: v.optional(v.number()),
+    problem: v.optional(v.string()),
+  })
+    .index("by_key", ["key"])
+    .index("by_company_received", ["companyId", "receivedAt"])
+    .index("by_status_received", ["status", "receivedAt"])
+    .index("by_connection_status", ["connectionId", "status"]),
+};

@@ -50,15 +50,41 @@ export const connectorTables = {
     connectedAt: v.number(),
     lastReadAt: v.optional(v.number()),
     disconnectedAt: v.optional(v.number()),
+    // ── Jobber kept in sync (convex/jobberSync.ts). ──
+    /** Jobber's own id for the account, from its API. Webhooks name it; one Selestial company per account. */
+    jobberAccountId: v.optional(v.string()),
+    /** Held while one worker refreshes Jobber's sign-in, so a refresh token is never spent twice. */
+    refreshLease: v.optional(v.object({ holder: v.string(), until: v.number() })),
+    /** Where keeping Jobber in sync stands. Absent: never started (the one-time read is separate). */
+    sync: v.optional(
+      v.object({
+        state: v.union(v.literal("importing"), v.literal("connected"), v.literal("partial"), v.literal("attention")),
+        since: v.number(),
+        initialDoneAt: v.optional(v.number()),
+        lastSyncAt: v.optional(v.number()),
+        lastWebhookAt: v.optional(v.number()),
+        problem: v.optional(v.string()),
+        /** Records kept from Jobber by type, counted when a run finishes. Only real counts are shown. */
+        counts: v.optional(v.record(v.string(), v.number())),
+        /** Jobber clients that may be clients Selestial already has, waiting for a person to decide. */
+        toReview: v.optional(v.number()),
+      }),
+    ),
+    /** After a disconnect: what the Owner chose for the records already brought in. */
+    recordChoice: v.optional(v.union(v.literal("pending"), v.literal("keep"), v.literal("remove"))),
   })
     .index("by_company_system", ["companyId", "system"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_jobber_account", ["jobberAccountId"]),
 
   /** The sealed credential for one connection, bound to its id. Never sent to a browser and never exported. */
   connectorCredentials: defineTable({
     companyId: v.id("companies"),
     connectionId: v.id("connectorConnections"),
     sealed: v.string(),
+    /** Jobber: the current access token (sealed) and when it stops working, reused until shortly before. */
+    sealedAccess: v.optional(v.string()),
+    accessExpiresAt: v.optional(v.number()),
     createdAt: v.number(),
   }).index("by_connection", ["connectionId"]),
 
@@ -68,6 +94,8 @@ export const connectorTables = {
     memberId: v.id("members"),
     stateHash: v.string(),
     returnOrigin: v.optional(v.string()),
+    /** The PKCE verifier, sealed to this state (only when JOBBER_PKCE is "on"). */
+    sealedVerifier: v.optional(v.string()),
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
   }).index("by_stateHash", ["stateHash"]),

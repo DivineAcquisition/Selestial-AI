@@ -134,4 +134,8 @@ crons.interval("providers answer a read-only health check", { hours: 1 }, intern
 // Admin Support Sessions past their hour end and send the owner their summary. Requests already refuse them.
 crons.interval("support sessions end when they expire", { minutes: 1 }, internal.support.expireDue, {});
 
+// Jobber: interrupted imports resume, deliveries stuck waiting are read again, and each connected account is
+// reconciled every six hours to catch what webhooks missed (convex/jobberSync.ts). Nothing is written to Jobber.
+crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.jobberSync.sweep, {});
+
 export default crons;

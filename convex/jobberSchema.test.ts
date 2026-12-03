@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
+import { setConnectorFetchForTests } from "./connectors";
 import { setSchemaFetchForTests } from "./jobberSchema";
 import { summarize, typeName, type RawSchema } from "./lib/connectors/jobberSchema";
 import { unseal } from "./lib/recruiter/secrets";
@@ -71,6 +72,7 @@ describe("inspecting a connected company's Jobber schema", () => {
   });
   afterEach(() => {
     setSchemaFetchForTests(null);
+    setConnectorFetchForTests(null);
     vi.unstubAllEnvs();
     vi.useRealTimers();
   });
@@ -79,7 +81,7 @@ describe("inspecting a connected company's Jobber schema", () => {
   function fakeJobber(schema: "ok" | "error" = "ok") {
     const bodies: string[] = [];
     let issued = 0;
-    setSchemaFetchForTests(async (url, init) => {
+    const fake = async (url: string, init?: RequestInit) => {
       const body = typeof init?.body === "string" ? init.body : "";
       bodies.push(body);
       if (url === "https://api.getjobber.com/api/oauth/token") {
@@ -89,11 +91,13 @@ describe("inspecting a connected company's Jobber schema", () => {
       if (url === "https://api.getjobber.com/api/graphql") {
         const query = (JSON.parse(body) as { query: string }).query;
         if (query.includes("SelestialSchema")) return schema === "ok" ? json({ data: { __schema: SCHEMA } }) : json({ errors: [{ message: "Not allowed" }] });
-        if (query.includes("SelestialAccount")) return json({ data: { account: { name: "Test Cleaning Co" } } });
+        if (query.includes("SelestialAccount")) return json({ data: { account: { id: "account-test-1", name: "Test Cleaning Co" } } });
         return json({ data: { visits: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }, clients: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } });
       }
       return json({ error: "not faked" }, 404);
-    });
+    };
+    setSchemaFetchForTests(fake);
+    setConnectorFetchForTests(fake);
     return bodies;
   }
 
@@ -108,7 +112,7 @@ describe("inspecting a connected company's Jobber schema", () => {
     return owner;
   }
 
-  it("returns the schema summary, keeps the rotated refresh token, and never returns a token", async () => {
+  it("returns the schema summary and never returns a token", async () => {
     fakeJobber();
     const { companyId } = await connected();
     const result = await t.action(internal.jobberSchema.inspect, { companyId });
@@ -121,19 +125,8 @@ describe("inspecting a connected company's Jobber schema", () => {
       const credential = await ctx.db.query("connectorCredentials").first();
       return connection && credential ? unseal(credential.sealed, connection._id) : null;
     });
-    // Connect issued refresh-1, the read refreshed to refresh-2, the inspection to refresh-3.
-    expect(stored).toBe("refresh-3");
-  });
-
-  it("refuses while a read is running, so the same refresh token is never spent twice", async () => {
-    fakeJobber();
-    const { companyId } = await connected();
-    await t.run(async (ctx) => {
-      const read = await ctx.db.query("connectorReads").first();
-      if (read) await ctx.db.patch(read._id, { status: "reading", startedAt: Date.now() });
-    });
-    const result = await t.action(internal.jobberSchema.inspect, { companyId });
-    expect(result).toEqual({ ok: false, problem: "A Jobber read is running for this company. Try again when it has finished." });
+    // The access token from signing in still works: nothing was refreshed.
+    expect(stored).toBe("refresh-1");
   });
 
   it("says so when Jobber refuses the schema, and when nothing is connected", async () => {

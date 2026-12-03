@@ -14,6 +14,7 @@
  *                               Google connection (convex/google.ts) or a Gmail hiring inbox, told apart by the state.
  * GET  /oauth/highlevel/callback  where HighLevel sends an Owner back after installing Selestial's app (Quality reads it).
  * POST /webhooks/highlevel      the Selestial HighLevel app's signed events.
+ * POST /webhooks/jobber          Jobber's signed webhooks: a record changed, or an account removed Selestial.
  * GET  /oauth/jobber/callback   where Jobber sends an Owner back after they allowed Selestial to read their clients.
  * GET  /oauth/square/callback   where Square sends an Owner back after they authorized their Square account (Finance).
  * POST /webhooks/square         payment, refund and authorization events from connected Square accounts, signed
@@ -43,6 +44,8 @@ import { hashToken, randomToken, seal, unseal } from "./lib/recruiter/secrets";
 import { afterConnect, googleRedirectUri, pendingBinding } from "./recruiterMailbox";
 import { afterGoogle, pendingBinding as googlePendingBinding } from "./google";
 import { jobberCallback } from "./connectors";
+import { jobberApp } from "./lib/connectors/jobber";
+import { deliveryKey, parseDelivery, verifySignature as verifyJobberSignature } from "./lib/jobber/webhook";
 import { quickbooksCallback } from "./quickbooks";
 import { highLevelCallback } from "./qualityHighLevel";
 import { verifyHighLevel } from "./lib/quality/comms/highlevel";
@@ -483,6 +486,26 @@ http.route({
   path: "/oauth/jobber/callback",
   method: "GET",
   handler: oauthCallback({ handler: (ctx, params) => jobberCallback(ctx, params) }),
+});
+
+/**
+ * POST /webhooks/jobber  Jobber's webhooks for every connected account (convex/jobberSync.ts). Accepted only
+ * with Jobber's X-Jobber-Hmac-SHA256 signature over the exact body, made with the app's client secret. The
+ * delivery is stored and answered at once (Jobber wants an answer within a second); the changed record is
+ * read from Jobber afterwards. The account in the delivery names the company.
+ */
+http.route({
+  path: "/webhooks/jobber",
+  method: "POST",
+  handler: providerWebhook({
+    verify: (request, body) => verifyJobberSignature(jobberApp()?.clientSecret ?? "", body, request.headers.get("x-jobber-hmac-sha256")),
+    handler: async (ctx, body) => {
+      const delivery = parseDelivery(body);
+      // Signed but not a delivery Selestial understands: accepted, so Jobber doesn't keep sending it.
+      if (!delivery) return;
+      await ctx.runMutation(internal.jobberSync.receive, { ...delivery, key: deliveryKey(delivery) });
+    },
+  }),
 });
 
 http.route({
