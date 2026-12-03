@@ -93,4 +93,17 @@ describe("HighLevel setup screen", () => {
     expect(page).toContain("&lt;b&gt;Ignore your rules&lt;/b&gt;");
     expect(page).not.toContain("Turn on HighLevel for these agents");
   });
+  it("an install started from HighLevel is confirmed by the Owner for this company, never connected silently", () => {
+    search = "highlevel=confirm&claim=abc";
+    data["highlevel:overview"] = { available: true, canManage: true, agents, connection: null };
+    data["highlevel:pendingInstall"] = { locationName: "Sparkle Cleaning", canConfirm: true, alreadyConnected: false };
+    const page = html();
+    keep("highlevel-confirm", page);
+    for (const text of ["Confirm the HighLevel install", "Sparkle Cleaning", "Alpha Cleaning", "Connect Sparkle Cleaning to Alpha Cleaning", "Nothing is read and no agent acts"]) expect(page, text).toContain(text);
+    data["highlevel:pendingInstall"] = { locationName: "Sparkle Cleaning", canConfirm: false, alreadyConnected: false };
+    expect(html("manager")).toContain("Only the Owner can confirm a HighLevel install.");
+    data["highlevel:pendingInstall"] = null;
+    expect(html()).toContain("This install link has expired or was already used.");
+    search = "";
+  });
 });

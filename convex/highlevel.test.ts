@@ -102,6 +102,86 @@ describe("Connecting HighLevel", () => {
   });
 });
 
+describe("Installs started from HighLevel's Marketplace", () => {
+  const fromMarketplace = async (s: Setup, query = "code=the-code") => {
+    const back = await s.t.fetch(`/oauth/highlevel/callback?${query}`, { method: "GET" });
+    await flush(s.t);
+    return back.headers.get("location") ?? "";
+  };
+  const pending = (s: Setup) => s.t.run(async (ctx) => ctx.db.query("highlevelPendingInstalls").collect());
+
+  it("holds the install sealed until the Owner confirms it for their company; one use", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    const to = await fromMarketplace(s);
+    expect(to).toContain("/app/settings/integrations/highlevel?highlevel=confirm&claim=");
+    const claim = new URL(to, "https://app.test").searchParams.get("claim")!;
+    // Nothing is connected for anyone yet, and the held tokens are sealed.
+    expect(await connections(s)).toEqual([]);
+    const [held] = await pending(s);
+    expect(held).toMatchObject({ locationId: "LOC1", locationName: "Sparkle Cleaning" });
+    expect(JSON.stringify(held)).not.toMatch(/access-|refresh-/);
+    expect(held.claimHash).not.toBe(claim);
+    expect(await s.as.query(api.highlevel.pendingInstall, { companyId: s.companyId, claim })).toEqual({ locationName: "Sparkle Cleaning", canConfirm: true, alreadyConnected: false });
+    expect(await s.as.query(api.highlevel.pendingInstall, { companyId: s.companyId, claim: "not-it" })).toBeNull();
+    // A manager sees it but can't confirm it.
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-1", "manager");
+    expect(await manager.query(api.highlevel.pendingInstall, { companyId: s.companyId, claim })).toMatchObject({ canConfirm: false });
+    await expect(manager.mutation(api.highlevel.claimInstall, { companyId: s.companyId, claim })).rejects.toThrow();
+    expect(await s.as.mutation(api.highlevel.claimInstall, { companyId: s.companyId, claim })).toBe("installed");
+    await flush(s.t);
+    const [connection] = await connections(s);
+    expect(connection).toMatchObject({ companyId: s.companyId, locationId: "LOC1", status: "connected" });
+    // Connected exactly as an install from Selestial: not turned on until the Owner does.
+    expect(connection.setup.activatedAt).toBeUndefined();
+    expect(await pending(s)).toEqual([]);
+    expect(await s.as.mutation(api.highlevel.claimInstall, { companyId: s.companyId, claim })).toBe("expired");
+  });
+
+  it("says plainly when access was declined or no single sub-account was named, and holds nothing", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    expect(await fromMarketplace(s, "error=access_denied")).toContain("highlevel=declined");
+    expect(await fromMarketplace(s, "code=agency-code")).toContain("highlevel=choose_location");
+    expect(await fromMarketplace(s, "")).toContain("highlevel=failed");
+    expect(await pending(s)).toEqual([]);
+  });
+
+  it("an installed sub-account installed again from HighLevel only renews its tokens and stays with its company", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await connectAndActivate(s);
+    const [before] = await credentials(s);
+    const to = await fromMarketplace(s);
+    expect(to).toContain("highlevel=reconnected");
+    expect(to).not.toContain("claim=");
+    expect(await pending(s)).toEqual([]);
+    const [connection] = await connections(s);
+    expect(connection.companyId).toBe(s.companyId);
+    expect(connection.setup.activatedAt).toBeDefined();
+    const [after] = await credentials(s);
+    expect(after.generation).toBe(before.generation + 1);
+  });
+
+  it("expires after an hour, and can't take a company's place on another sub-account", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    const claim = new URL(await fromMarketplace(s), "https://app.test").searchParams.get("claim")!;
+    // This company already uses another sub-account: the install is kept for the right company's Owner.
+    const member = (await s.t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)))!;
+    await s.t.mutation(internal.highlevel.installed, { companyId: s.companyId, memberId: member._id, locationId: "LOC2", scopes: [], refreshToken: "r", accessToken: "a", accessExpiresAt: Date.now() + DAY });
+    expect(await s.as.query(api.highlevel.pendingInstall, { companyId: s.companyId, claim })).toMatchObject({ alreadyConnected: true });
+    expect(await s.as.mutation(api.highlevel.claimInstall, { companyId: s.companyId, claim })).toBe("different_location");
+    expect(await pending(s)).toHaveLength(1);
+    await s.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("highlevelPendingInstalls").collect()) await ctx.db.patch(row._id, { expiresAt: Date.now() - 1 });
+    });
+    expect(await s.as.query(api.highlevel.pendingInstall, { companyId: s.companyId, claim })).toBeNull();
+    expect(await s.as.mutation(api.highlevel.claimInstall, { companyId: s.companyId, claim })).toBe("expired");
+    expect((await connections(s)).map((c) => c.locationId)).toEqual(["LOC2"]);
+  });
+});
+
 describe("Tokens", () => {
   it("lets one worker refresh at a time and never stores tokens over a newer generation", async () => {
     const s = await qualitySetup();

@@ -65,10 +65,14 @@ export const start = ownerMutation({
   handler: async (ctx, args) => beginInstall(ctx, args.returnTo),
 });
 
-/** GET /oauth/highlevel/callback (convex/http.ts). The one-time state names the company and its Owner. */
+/**
+ * GET /oauth/highlevel/callback (convex/http.ts). The one-time state names the company and its Owner. An install
+ * started from HighLevel's Marketplace carries no state: it is held for an Owner to confirm (`marketplaceInstall`).
+ */
 export async function highLevelCallback(ctx: ActionCtx, params: URLSearchParams): Promise<string> {
   const state = params.get("state");
-  if (!state || state.length > 200) return afterInstall("failed");
+  if (!state) return marketplaceInstall(ctx, params);
+  if (state.length > 200) return afterInstall("failed");
   const taken = await ctx.runMutation(internal.connectors.takeState, { stateHash: await hashToken(state) });
   if (taken.kind === "unknown") return afterInstall("failed");
   if (taken.kind === "expired") return afterInstall("expired", taken.returnOrigin);
@@ -88,29 +92,126 @@ export async function highLevelCallback(ctx: ActionCtx, params: URLSearchParams)
   return afterInstall(saved, taken.returnOrigin);
 }
 
+const installArgs = { companyId: v.id("companies"), memberId: v.id("members"), locationId: v.string(), scopes: v.array(v.string()), refreshToken: v.string(), accessToken: v.string(), accessExpiresAt: v.number() };
+type InstallArgs = { companyId: Id<"companies">; memberId: Id<"members">; locationId: string; scopes: string[]; refreshToken: string; accessToken: string; accessExpiresAt: number; fromMarketplace?: boolean };
+
 export const installed = internalMutation({
-  args: { companyId: v.id("companies"), memberId: v.id("members"), locationId: v.string(), scopes: v.array(v.string()), refreshToken: v.string(), accessToken: v.string(), accessExpiresAt: v.number() },
+  args: installArgs,
+  handler: async (ctx, args): Promise<string> => saveInstall(ctx, args),
+});
+
+/** Connects (or reconnects) the company's one location with these tokens, sealed, then checks it. */
+async function saveInstall(ctx: MutationCtx, args: InstallArgs): Promise<string> {
+  // One location belongs to one company.
+  const elsewhere = (await ctx.db.query("highlevelConnections").withIndex("by_location", (q) => q.eq("locationId", args.locationId)).take(10)).find((c) => c.status !== "disconnected" && c.companyId !== args.companyId);
+  if (elsewhere) return "location_in_use";
+  const mine = await liveConnection(ctx, args.companyId);
+  // One sub-account per company: a different one needs the current one disconnected first.
+  if (mine && mine.locationId !== args.locationId) return "different_location";
+  const now = Date.now();
+  const health = { status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN_CAPABILITIES, opportunities: mine?.capabilities.opportunities ?? "not_used", appointments: mine?.capabilities.appointments ?? "not_used" }, scopes: args.scopes.slice(0, 60) };
+  const connectionId = mine
+    ? (await ctx.db.patch(mine._id, health), mine._id)
+    : await ctx.db.insert("highlevelConnections", { companyId: args.companyId, locationId: args.locationId, ...health, setup: { ...DEFAULT_SETUP, agents: [...DEFAULT_SETUP.agents] }, connectedAt: now, connectedBy: args.memberId, readFrom: now });
+  const sealedRefresh = await seal(args.refreshToken, connectionId);
+  const sealedAccess = await seal(args.accessToken, connectionId);
+  if (!sealedRefresh || !sealedAccess) return "failed";
+  const prior = await ctx.db.query("highlevelCredentials").withIndex("by_connection", (q) => q.eq("connectionId", connectionId)).first();
+  if (prior) await ctx.db.patch(prior._id, { sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: prior.generation + 1, refreshingUntil: undefined, updatedAt: now });
+  else await ctx.db.insert("highlevelCredentials", { companyId: args.companyId, connectionId, sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: 1, createdAt: now });
+  await recordEvent(ctx, { companyId: args.companyId, type: mine ? "highlevel.reconnected" : "highlevel.installed", actor: args.fromMarketplace ? SYSTEM : { kind: "member", memberId: args.memberId }, subject: { table: "highlevelConnections", id: connectionId } });
+  await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId });
+  return mine ? "reconnected" : "installed";
+}
+
+// ── Installs started from HighLevel's Marketplace ────────────────────────────────────────────────
+
+/** How long a Marketplace install waits for an Owner to confirm it. */
+const PENDING_LIFE = 60 * MINUTE;
+const pendingBinding = (locationId: string) => `highlevel-pending:${locationId}`;
+
+/**
+ * An install that began on HighLevel's Marketplace page has no Selestial state, so nothing says which company it is
+ * for. The code is exchanged and the tokens are held, sealed, for an hour; the installer lands in Selestial with a
+ * one-time claim, and an Owner who is signed in confirms it for their company. A location that is already connected
+ * only has its tokens renewed: it stays with the company it belongs to and its setup is unchanged.
+ */
+async function marketplaceInstall(ctx: ActionCtx, params: URLSearchParams): Promise<string> {
+  const app = highLevelApp();
+  const redirect = highLevelRedirect();
+  const code = params.get("code");
+  if (params.get("error") === "access_denied") return afterInstall("declined");
+  if (!code || code.length > 2000 || params.get("error") || !app || !redirect || !(await secretsConfigured())) return afterInstall("failed");
+  let tokens: HighLevelTokens;
+  try {
+    tokens = await exchangeCode(app, code, redirect);
+  } catch {
+    return afterInstall("failed");
+  }
+  // An agency-wide or bulk install names no single location. Each location is connected from its company in Selestial.
+  if (!tokens.locationId) return afterInstall("choose_location");
+  let locationName: string | undefined;
+  try {
+    locationName = (await highLevelClient(tokens.accessToken, app.version).location(tokens.locationId))?.name;
+  } catch {
+    // The name is only shown to the Owner; the check after confirming opens the location properly.
+  }
+  const claim = await randomToken();
+  const held = await ctx.runMutation(internal.highlevel.holdInstall, { claimHash: await hashToken(claim), locationId: tokens.locationId, ...(locationName ? { locationName } : {}), scopes: tokens.scope, refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, accessExpiresAt: tokens.expiresAt });
+  if (held !== "held") return afterInstall(held);
+  return `${afterInstall("confirm")}&claim=${encodeURIComponent(claim)}`;
+}
+
+export const holdInstall = internalMutation({
+  args: { claimHash: v.string(), locationId: v.string(), locationName: v.optional(v.string()), scopes: v.array(v.string()), refreshToken: v.string(), accessToken: v.string(), accessExpiresAt: v.number() },
   handler: async (ctx, args): Promise<string> => {
-    // One location belongs to one company.
-    const elsewhere = (await ctx.db.query("highlevelConnections").withIndex("by_location", (q) => q.eq("locationId", args.locationId)).take(10)).find((c) => c.status !== "disconnected" && c.companyId !== args.companyId);
-    if (elsewhere) return "location_in_use";
-    const mine = await liveConnection(ctx, args.companyId);
-    // One sub-account per company: a different one needs the current one disconnected first.
-    if (mine && mine.locationId !== args.locationId) return "different_location";
     const now = Date.now();
-    const health = { status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN_CAPABILITIES, opportunities: mine?.capabilities.opportunities ?? "not_used", appointments: mine?.capabilities.appointments ?? "not_used" }, scopes: args.scopes.slice(0, 60) };
-    const connectionId = mine
-      ? (await ctx.db.patch(mine._id, health), mine._id)
-      : await ctx.db.insert("highlevelConnections", { companyId: args.companyId, locationId: args.locationId, ...health, setup: { ...DEFAULT_SETUP, agents: [...DEFAULT_SETUP.agents] }, connectedAt: now, connectedBy: args.memberId, readFrom: now });
-    const sealedRefresh = await seal(args.refreshToken, connectionId);
-    const sealedAccess = await seal(args.accessToken, connectionId);
+    const live = (await ctx.db.query("highlevelConnections").withIndex("by_location", (q) => q.eq("locationId", args.locationId)).take(10)).find((c) => c.status !== "disconnected");
+    if (live) {
+      // Installed again from HighLevel: the same location, the same company. Only the tokens are renewed.
+      return saveInstall(ctx, { companyId: live.companyId, memberId: live.connectedBy, locationId: args.locationId, scopes: args.scopes, refreshToken: args.refreshToken, accessToken: args.accessToken, accessExpiresAt: args.accessExpiresAt, fromMarketplace: true });
+    }
+    for (const old of await ctx.db.query("highlevelPendingInstalls").withIndex("by_expires", (q) => q.lt("expiresAt", now)).take(20)) await ctx.db.delete(old._id);
+    // A newer install of the same location replaces one still waiting.
+    for (const same of await ctx.db.query("highlevelPendingInstalls").withIndex("by_location", (q) => q.eq("locationId", args.locationId)).take(10)) await ctx.db.delete(same._id);
+    const sealedRefresh = await seal(args.refreshToken, pendingBinding(args.locationId));
+    const sealedAccess = await seal(args.accessToken, pendingBinding(args.locationId));
     if (!sealedRefresh || !sealedAccess) return "failed";
-    const prior = await ctx.db.query("highlevelCredentials").withIndex("by_connection", (q) => q.eq("connectionId", connectionId)).first();
-    if (prior) await ctx.db.patch(prior._id, { sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: prior.generation + 1, refreshingUntil: undefined, updatedAt: now });
-    else await ctx.db.insert("highlevelCredentials", { companyId: args.companyId, connectionId, sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: 1, createdAt: now });
-    await recordEvent(ctx, { companyId: args.companyId, type: mine ? "highlevel.reconnected" : "highlevel.installed", actor: { kind: "member", memberId: args.memberId }, subject: { table: "highlevelConnections", id: connectionId } });
-    await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId });
-    return mine ? "reconnected" : "installed";
+    await ctx.db.insert("highlevelPendingInstalls", { claimHash: args.claimHash, locationId: args.locationId, locationName: args.locationName, scopes: args.scopes.slice(0, 60), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, expiresAt: now + PENDING_LIFE, createdAt: now });
+    return "held";
+  },
+});
+
+async function pendingFor(ctx: { db: QueryCtx["db"] }, claim: string): Promise<Doc<"highlevelPendingInstalls"> | null> {
+  if (!claim || claim.length > 200) return null;
+  const claimHash = await hashToken(claim);
+  const row = await ctx.db.query("highlevelPendingInstalls").withIndex("by_claim", (q) => q.eq("claimHash", claimHash)).unique();
+  return row && row.expiresAt > Date.now() ? row : null;
+}
+
+/** What the Owner is asked to confirm: the sub-account's name, never its tokens. */
+export const pendingInstall = companyQuery({
+  args: { claim: v.string() },
+  handler: async (ctx, args) => {
+    const row = await pendingFor(ctx, args.claim);
+    if (!row) return null;
+    return { locationName: row.locationName ?? null, canConfirm: ctx.role === "owner", alreadyConnected: (await liveConnection(ctx, ctx.companyId)) !== null };
+  },
+});
+
+/** The Owner confirms a Marketplace install for their company. One use; it connects exactly as an install from here does. */
+export const claimInstall = ownerMutation({
+  args: { claim: v.string() },
+  handler: async (ctx, args): Promise<string> => {
+    const row = await pendingFor(ctx, args.claim);
+    if (!row) return "expired";
+    const refreshToken = await unseal(row.sealedRefresh, pendingBinding(row.locationId));
+    const accessToken = await unseal(row.sealedAccess, pendingBinding(row.locationId));
+    if (!refreshToken || !accessToken) return "failed";
+    const outcome = await saveInstall(ctx, { companyId: ctx.companyId, memberId: ctx.member._id, locationId: row.locationId, scopes: row.scopes, refreshToken, accessToken, accessExpiresAt: row.accessExpiresAt });
+    // Kept when it couldn't be used here, so the Owner of the right company can still confirm it within the hour.
+    if (outcome === "installed" || outcome === "reconnected") await ctx.db.delete(row._id);
+    return outcome;
   },
 });
 

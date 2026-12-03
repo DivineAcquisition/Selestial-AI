@@ -9,6 +9,8 @@
  *   highlevelMessages      every text, email and call read, with its provenance. The original is kept apart from any
  *                          summary or finding drawn from it. Untrusted content: shown as text, never an instruction.
  *   highlevelContacts      a HighLevel contact and the Selestial record it is, once known; unknown ones wait for review.
+ *   highlevelPendingInstalls  an install started from HighLevel's Marketplace (no Selestial state), held until an Owner
+ *                          signed in to Selestial confirms which company it is for. Sealed tokens, one hour, one use.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -197,4 +199,20 @@ export const highlevelTables = {
   })
     .index("by_connection_contact", ["connectionId", "contactId"])
     .index("by_company_state", ["companyId", "state", "lastMessageAt"]),
+
+  highlevelPendingInstalls: defineTable({
+    /** The one-time claim, hashed. The claim itself only ever travels in the installer's own redirect. */
+    claimHash: v.string(),
+    locationId: v.string(),
+    locationName: v.optional(v.string()),
+    scopes: v.array(v.string()),
+    sealedRefresh: v.string(),
+    sealedAccess: v.string(),
+    accessExpiresAt: v.number(),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_claim", ["claimHash"])
+    .index("by_location", ["locationId"])
+    .index("by_expires", ["expiresAt"]),
 };

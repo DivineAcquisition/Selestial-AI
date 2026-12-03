@@ -10,11 +10,11 @@ The portal doesn't publish limits for the tagline, the description length, the l
 
 ## Before you submit: blockers
 
-1. **Marketplace-started installs.** Today an install has to start from Selestial (Settings › Integrations › HighLevel).
-   - An install started from HighLevel's own marketplace page reaches our callback without Selestial's one-time state. It ends as "failed".
-   - Reviewers install from the marketplace. Guideline 3 says installation must complete without errors.
-   - **Being built next:** the install is held for that HighLevel location, and the Owner confirms it after signing in to Selestial.
-2. **Sending through HighLevel is mid-build.** The listing and the demo below describe agents replying through HighLevel. Submit only once that is live.
+1. **Marketplace-started installs: built.**
+   - An install from HighLevel's own Marketplace page is held for an hour. The installer lands in Selestial, signs in if needed, and the Owner confirms it for their company. Guideline 3 says installation must complete without errors.
+   - Installing again on a sub-account that is already connected just renews its access.
+   - Still open: an agency-wide bulk install that names no single sub-account is answered with "choose one sub-account". Each location is connected from its own company.
+2. **Sending through HighLevel: texts are built; emails and calls are not yet routed to agents.** Before submitting, either finish those or trim the description's "texts, emails and calls" to what is live.
    - Guideline 5.1: the app may be rejected if it differs materially from the description or the demo.
 3. **Redirect URL domain.** Guideline 3 says redirect URLs must match a verified domain.
    - Ours is the Convex site URL: `https://<deployment>.convex.site/oauth/highlevel/callback`.
@@ -149,7 +149,7 @@ npx convex env set HIGHLEVEL_INSTALL_URL "<the app's install link from the porta
 
 Record it on a HighLevel test account (Sandbox) with test contacts only. No real customers, and no real messages sent to real people.
 
-1. **Install:** from the HighLevel marketplace, then the Owner confirms in Selestial (needs blocker 1 fixed). Also show starting the install from Selestial.
+1. **Install:** from the HighLevel marketplace, then the Owner confirms in Selestial. Also show starting the install from Selestial.
 2. **Setup:**
    - Show the checked capabilities.
    - Choose the agents and the history setting.

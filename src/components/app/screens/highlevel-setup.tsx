@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
@@ -75,6 +75,7 @@ export function HighLevelSetupScreen() {
   const view = useQuery(api.highlevel.overview, { companyId });
   const params = useSearchParams();
   const result = params.get("highlevel");
+  const claim = result === "confirm" ? params.get("claim") : null;
   const shown = result ? RESULT_WORDS[result] : undefined;
   const start = useMutation(api.highlevel.start);
   const { busy, error, run } = useRun();
@@ -97,6 +98,8 @@ export function HighLevelSetupScreen() {
           {shown.words}
         </p>
       ) : null}
+
+      {claim ? <ConfirmInstall claim={claim} /> : null}
 
       {view === undefined ? (
         <Skeleton className="h-48 rounded-2xl" />
@@ -136,6 +139,58 @@ export function HighLevelSetupScreen() {
 
       {view?.connection && canManage(role) ? <ContactsToReview /> : null}
     </div>
+  );
+}
+
+/**
+ * An install started from HighLevel's Marketplace: HighLevel didn't say which Selestial company it is for, so the
+ * Owner confirms it here. Nothing is read until they do, and then only after setup, as with any install.
+ */
+function ConfirmInstall({ claim }: { claim: string }) {
+  const { companyId, name } = useCompany();
+  const pending = useQuery(api.highlevel.pendingInstall, { companyId, claim });
+  const confirm = useMutation(api.highlevel.claimInstall);
+  const router = useRouter();
+  const { busy, error, run } = useRun();
+  if (pending === undefined) return <Skeleton className="h-32 rounded-2xl" />;
+  if (pending === null) {
+    return (
+      <Panel title="Confirm the HighLevel install">
+        <p className="text-sm text-muted-foreground">This install link has expired or was already used. Install Selestial&apos;s app again, from HighLevel or with Connect HighLevel below. Nothing was connected.</p>
+      </Panel>
+    );
+  }
+  const where = pending.locationName ?? "the HighLevel sub-account you chose";
+  return (
+    <Panel title="Confirm the HighLevel install">
+      <div className="grid gap-3 text-sm">
+        <p>
+          Selestial&apos;s app was installed from HighLevel on <strong className="text-strong">{where}</strong>. Confirm it&apos;s for <strong className="text-strong">{name}</strong> to connect it here.
+        </p>
+        <p className="text-muted-foreground">Nothing is read and no agent acts until you choose the setup and turn it on. If this isn&apos;t the right company, switch to the right one before confirming. The install waits for an hour.</p>
+        {pending.alreadyConnected ? <p className="text-muted-foreground">This company already has a HighLevel sub-account. Confirming only works for that same sub-account; to use another, disconnect the current one first.</p> : null}
+        {pending.canConfirm ? (
+          <div>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={busy}
+              onClick={() =>
+                void run(async () => {
+                  const outcome = await confirm({ companyId, claim });
+                  router.replace(`/app/settings/integrations/highlevel?highlevel=${encodeURIComponent(outcome)}`);
+                })
+              }
+            >
+              Connect {where} to {name}
+            </Button>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Only the Owner can confirm a HighLevel install.</p>
+        )}
+        <FormError message={error} />
+      </div>
+    </Panel>
   );
 }
 

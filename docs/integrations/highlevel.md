@@ -198,7 +198,18 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
   - STOP.
   - Release after review.
 
-Not built yet: emails and calls routed to agents; notes, tags, opportunities and appointments as actions; notices and digest; **installs started from HighLevel's marketplace** (needed for review, see `highlevel-listing/SUBMISSION.md`).
+Not built yet: emails and calls routed to agents; notes, tags, opportunities and appointments as actions; notices and digest.
+
+## Installs started from HighLevel's Marketplace: what was built
+
+HighLevel's reviewers install from the Marketplace page. That install comes back to the callback with a code but none of Selestial's one-time state, so nothing says which company it is for (`convex/highlevel.ts`, `marketplaceInstall`).
+- **A new sub-account is held, not connected.** The code is exchanged, and the tokens are sealed into `highlevelPendingInstalls` with the location's name.
+  - The installer lands on Settings › Integrations › HighLevel with a one-time claim (`?highlevel=confirm&claim=…`); only its hash is stored. Sign-in keeps the claim in the return path, and the app's referrer policy is same-origin.
+  - An Owner confirms it for the company they're in (`claimInstall`). It then connects exactly like an install started from Selestial: checked, not turned on, setup still to do.
+  - A manager sees it but can't confirm it. The hold lasts an hour and is used once. An install this company can't take (it already has another sub-account; the sub-account belongs to another company) stays held for the right Owner.
+- **An already-connected sub-account installed again** only renews its tokens. It stays with its company, its setup and activation are unchanged, and the event is recorded as the system's, not a member's.
+- **Declined:** "declined". **An agency-wide or bulk install naming no single location:** "choose_location", and nothing is held. Connecting each location from its own company is a follow-up.
+- Tests (mocked): `convex/highlevel.test.ts` "Installs started from HighLevel's Marketplace" (4) and the confirm panel in `highlevel-screens.test.tsx`.
 
 ## Phases
 
