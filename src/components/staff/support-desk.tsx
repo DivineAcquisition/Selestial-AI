@@ -39,6 +39,7 @@ const PRIORITY_TONE: Record<Priority, string> = {
   normal: "border-border bg-muted/60 text-strong",
   low: "border-border bg-transparent text-muted-foreground",
 };
+const FIX_RESULT_WORDS = { done: "Done", started: "Started", nothing: "Nothing to do", refused: "Not made" } as const;
 const PRIORITY_WORDS: Record<Priority, string> = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
 
 function PriorityChip({ priority }: { priority: Priority }) {
@@ -555,6 +556,24 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
                   </Detail>
                 ) : null}
               </div>
+            </Panel>
+          ) : null}
+
+          {data.fixes.length ? (
+            <Panel title="Fixes on this request">
+              <ul className="grid gap-3 p-4 text-sm">
+                {data.fixes.map((fix) => (
+                  <li key={fix.id} className="grid gap-0.5">
+                    <span className="font-medium text-strong">{fix.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {fix.who}
+                      {fix.bySupport ? "" : " (company)"} · {formatWhen(fix.at)} · {FIX_RESULT_WORDS[fix.result]}
+                    </span>
+                    <span className="text-muted-foreground">{fix.words}</span>
+                    {fix.reason ? <span className="text-xs text-muted-foreground">Reason: {fix.reason}</span> : null}
+                  </li>
+                ))}
+              </ul>
             </Panel>
           ) : null}
 

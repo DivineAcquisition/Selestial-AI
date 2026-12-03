@@ -17,8 +17,6 @@ import { addMember, company, drainScheduled, person, refusal, start, type T } fr
 const DAY = 24 * 60 * 60 * 1000;
 const DOMAIN = "reply.selestial.test";
 
-const NO_CONTEXT = {};
-
 async function paid(t: T, companyId: Id<"companies">, plan: "operate" | "recruiter" = "operate") {
   await t.run((ctx) => ctx.db.patch(companyId, { plan }));
 }

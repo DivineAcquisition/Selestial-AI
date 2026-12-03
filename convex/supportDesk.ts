@@ -45,6 +45,7 @@ import {
 } from "./lib/support/requestCatalog";
 import { attachmentView, audit, changeState, conversation, emailRequester, systemMessage } from "./lib/support/requests";
 import { countReceiving, FAN_OUT_PAGE, incidentPostValidator, linkedIncidents, postTo, startFanOut } from "./lib/support/incidentUpdates";
+import { fixesOn } from "./supportFixes";
 
 type StaffCtx = (QueryCtx | MutationCtx) & StaffAccess;
 
@@ -319,6 +320,8 @@ export const request = staffQuery({
       health: company ? await accountHealth(ctx, company, "staff") : [],
       earlier,
       sessions: sessionRows,
+      /** Help & Support fixes confirmed for this request, by the company or by staff in a support session. */
+      fixes: await fixesOn(ctx, request),
       messages: messageRows,
       notes: noteRows,
       history,

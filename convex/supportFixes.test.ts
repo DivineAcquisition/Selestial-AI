@@ -106,6 +106,9 @@ describe("Help & Support fixes", () => {
     expect(await owner.query(api.supportFixes.forRequest, { companyId, requestId })).toHaveLength(1);
     const conversation = await owner.query(api.supportRequests.get, { companyId, requestId });
     expect(conversation.messages.at(-1)).toMatchObject({ author: "system", body: expect.stringContaining('confirmed a fix: Try "Make a booking page" again.') });
+    // Staff answering the request see the fix the company made, with its reason.
+    const desk = await t.withIdentity(admin).query(api.supportDesk.request, { requestId });
+    expect(desk.fixes).toEqual([expect.objectContaining({ title: preview.title, bySupport: false, reason: "It failed overnight", result: "started" })]);
   });
 
   test("each fix keeps its operation's own permissions: Owner-only stays Owner-only, and Office can't act", async () => {

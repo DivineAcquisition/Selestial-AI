@@ -533,10 +533,180 @@ makes it say what it checked, what it found and what might explain it, and to la
   told to say it has no guide for that and offer the team.
 - **English only.**
 
+## Phase 4: fixes, open issues, shared incidents and metrics
+
+### Decisions (confirmed with the owner, December 3, 2026)
+
+- **Fixes are a short, explicit list.** Each runs through the operation the product already has, with that
+  operation's permissions, approvals and duplicate protection. Nothing new can send, book, charge or approve.
+- **Who:** company people, by their existing role; and staff only inside an existing Manage support session,
+  with a reason. Every fix is recorded under who really made it, never as the customer.
+- **The assistant offers, the person confirms.** Code builds the preview from live records and checks
+  permission. Nothing runs until the person presses Confirm. The assistant never runs a fix and never says
+  one worked.
+- **Manage access:** unchanged (the Owner's grant in Settings, or an open incident). No new way to grant it
+  from a request.
+- **Shared incidents:** staff write one update; it is posted in-app on every linked open request. Email
+  follows each person's notice settings. Each company sees only its own request.
+- **Fixed by checks:** when an incident's own check confirms the fix, each linked request says so with the
+  time and waits on the customer. A person resolves each request. Nothing is closed for silence.
+- **Metrics:** for staff who work support requests. No targets anywhere; companies never see response-time
+  promises.
+- **Open issues:** Help home lists the company's open issues with their next step. The assistant reads them as
+  plain titles and next steps only.
+- **Fix records:** every fix is kept (who, why, before and after, result, request) and shown in the Owner's
+  support history. Staff fixes also go into the existing one-per-session Owner summary. No email for the
+  company's own fixes.
+
+### Fixes (`convex/lib/support/fixes.ts`, `convex/supportFixes.ts`)
+
+| Fix | Runs through | Company | Staff (Manage session) |
+| --- | --- | --- | --- |
+| `check_message` | `checkUnconfirmed` (operations) | Owner, Manager | `agents.recover` and the per-person `communications.send` grant |
+| `retry_first_work` | `retryTask` (activation) | Owner | `agents.recover` |
+| `retry_build_item` | `requeueKind` (setup build) | Owner | Never |
+| `retry_tax_document` | `retryTaxDocumentFor` | Owner | Never |
+| `resume_agent` | `applyPolicy` (resume) | Owner | Never: only the company resumes an agent |
+| `change_level` | `applyPermission`, with the expected revision | Owner | Never: it widens what an agent may do |
+| `recheck_issue` | `verifyIncident` | Owner, Manager | `agents.recover` |
+
+- **Resending a text:** `check_message` settles an unconfirmed text first. The send is repeated under the same
+  Telnyx idempotency key (`convex/lib/operations/reconcile.ts`): if the first attempt reached Telnyx, the
+  stored answer comes back and nothing new is sent. If it never did, the text goes now, after consent, STOP,
+  pauses, quiet hours, billing and the record's own checks run again. A Quo text is settled from Quo's own
+  message list and is never queued again.
+- **Preview:** `preview` reads live records and returns what will happen, Now and After rows, notes, and a
+  `fingerprint` of the state it read. View-only sessions and people without the role see `not_allowed`, with
+  who can.
+- **Apply:** `apply` takes the target, the fingerprint, a `clientKey` and where it was confirmed (`help`,
+  `assistant`, `issue`, `request`). Steps:
+  1. A repeated `clientKey` returns the first result.
+  2. Staff must give a reason.
+  3. The preview is read again; a changed fingerprint is refused ("This changed since you looked").
+  4. 30 fixes per person per hour.
+  5. The operation runs. A refusal rolls everything back, so no record says a change happened that didn't.
+  6. The `supportFixes` row is written, and a note is posted on the request or assistant conversation.
+- **Results:** `done`, `started` (handed to the worker or provider; its outcome shows where that work is
+  tracked), `nothing`, `refused`. A `started` fix is never shown as done.
+- **Available:** `available` lists ready or not-allowed fixes for the company's open issues, failed first
+  work, failed setup parts, failed tax documents and paused agents (at most 12).
+
+**Assistant:** three more tools for the Owner and Managers:
+
+- `open_issues`;
+- `available_fixes`, which returns opaque refs, never record ids;
+- `offer_fix`, which takes a ref, or an action and level from the catalog.
+
+A fix card is offered only when its preview is ready. The card renders the live preview and its own Confirm.
+
+### Shared incident updates (`convex/lib/support/incidentUpdates.ts`)
+
+- **Audience:** `incidentAudience` shows staff how many open linked requests an update would reach,
+  including requests linked to each company's part of a shared provider outage.
+- **Posting:** `postIncidentUpdate` (at least 10 characters) writes one note on the incident's timeline and
+  posts the update as a staff reply on each open linked request.
+  - It is posted in pages of 50 (`supportDesk.fanOut`), one transaction per page.
+  - A new or triaged request moves to investigating. The requester is emailed only as their notice settings
+    allow.
+  - It does not count as the request's first personal reply.
+- **Fixed by checks:** when `resolveIncident` runs with `by: "system"`, each linked open request gets a system
+  message: "Selestial's checks confirmed the problem behind this request is fixed, as of <time in the
+  company's timezone>". The request moves to waiting on customer. There is no email for this. Only a person
+  resolves it.
+
+### Support metrics (`convex/lib/support/metrics.ts`, `convex/supportMetrics.ts`)
+
+`/staff/support/metrics`, for staff with `support.requests` (anyone else gets Not found). Periods: 7, 30 or
+90 days.
+
+- **Times:**
+  - first reply and resolution, median and 90th percentile, overall, by priority and by area;
+  - measured from when a request reached the team (sent, or moved there from the assistant).
+- **Reopen rate:** of requests resolved at least once, how many came back.
+- **Assistant:**
+  - questions and conversations;
+  - rated-helpful rate;
+  - sent-to-team rate;
+  - backup model use;
+  - cost in the period and for the last three months.
+- **Top problems:**
+  - requests by agent, integration and account area;
+  - incidents by kind, area and provider (a shared outage counts once).
+
+The result holds counts and times only: no company, person or customer's words. It reads at most 5,000
+requests per period and says when a period has more.
+
+### Routes and functions
+
+- **Screens:**
+  - Help home (`/app/help`) shows Open issues with fixes, for the Owner and Managers.
+  - The assistant's fix cards.
+  - Settings → Support access → "Fixes from Help & Support".
+  - `/staff/support/[id]`: Fixes on this request, and Post an incident update.
+  - `/staff/support/metrics`.
+- **Public functions:**
+  - `supportFixes.preview`, `available`, `apply`, `history`, `forRequest`;
+  - `supportDesk.incidentAudience`, `postIncidentUpdate`;
+  - `supportMetrics.overview`.
+- **Internal:** `supportDesk.fanOut`.
+- **New table:** `supportFixes`. It is in the company export (without `clientKey`) and deleted with the
+  company.
+- **New indexes:** `supportRequests.by_stage_created`, `supportAssistantStats.by_day`.
+- **New field:** `supportAssistantStats.backups`.
+- **Configuration:** no new environment variables.
+
+### Tests
+
+- **`convex/supportFixes.test.ts`:**
+  - preview, confirm once and history;
+  - each fix keeping its operation's permissions;
+  - tenant isolation;
+  - resume and level changes through their own rules;
+  - re-check closing only when the check passes;
+  - staff in view versus Manage mode, with a reason, recorded as themselves;
+  - the provider replay for unconfirmed texts;
+  - staff without `communications.send`.
+- **`convex/supportAssistant.test.ts`:** a fix offered as a card that runs only on Confirm.
+- **`convex/incidentUpdates.test.ts`:**
+  - one update reaching every open linked request, with each company seeing only its own;
+  - email per notice settings;
+  - not counted as a first reply;
+  - the fixed-by-checks message and waiting on the customer, never resolved.
+- **`convex/supportMetrics.test.ts`:**
+  - percentiles;
+  - times from escalation;
+  - the reopen rate;
+  - assistant figures;
+  - top problems;
+  - no company or customer words;
+  - refused for other staff roles and for companies.
+- **`src/components/app/help/fixes.test.tsx`:**
+  - the preview card;
+  - Confirm disabled until a staff reason;
+  - one key per press;
+  - results;
+  - open issues;
+  - history.
+- **`src/components/staff/support-metrics.test.tsx`:** times in words, and no target language.
+
+### Limits of Phase 4
+
+- **Resending a failed text isn't on the list:** only an unconfirmed text is settled and, if it never
+  reached Telnyx, sent. The product has no operation that resends one specific failed message (a booking's
+  "Send again" sends a reminder, not the failed text), and Phase 4 adds no new way to send. A failed text
+  stays with the flow that sent it.
+- **"Fixed" is in-app only:** the fixed-by-checks message sends no email.
+- **Staff checks of texts need two grants:** `agents.recover` (every staff fix) and the per-person
+  `communications.send`.
+- **A shared update isn't a first reply:** a request answered only by incident updates still shows no first
+  reply in the metrics.
+- **Metrics cap:** 5,000 requests per period. Escalated assistant conversations fall in a period by when the
+  conversation started.
+- **Live model:** the assistant's offers are still untested against the live model (no `ANTHROPIC_API_KEY`
+  here).
+- **Not deployed:** nothing was deployed, and no outbound automation was switched on.
+
 ## Later phases (not built)
 
-- **Phase 4:**
-  - an allowlist of safe fixes, with no duplicate external effects and every one audited;
-  - support sessions started from a request;
-  - proactive issues grouped into shared incidents;
-  - support metrics (first reply, resolution and reopen rates).
+- Staff-side AI for drafting replies (none so far, by decision).
+- Response-time commitments, only once configured and staffed.
