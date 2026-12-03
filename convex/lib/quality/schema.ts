@@ -708,6 +708,11 @@ export const qualityTables = {
     /** Calls are read from here on: the poll window's start, never further back than the Owner chose. */
     readFrom: v.number(),
     syncCursor: v.optional(v.number()),
+    /**
+     * HighLevel: while a backlog is read a few conversations a sync, where it began. Messages from here on are read
+     * in every conversation the backlog lists, so a conversation listed late does not lose its earlier texts.
+     */
+    syncFloor: v.optional(v.number()),
     failures: v.number(),
     leaseUntil: v.optional(v.number()),
     connectedBy: v.id("members"),

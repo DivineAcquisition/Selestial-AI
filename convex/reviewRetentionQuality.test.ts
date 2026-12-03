@@ -49,12 +49,12 @@ describe("Quality reading HighLevel", () => {
   function fakeHighLevel() {
     const state = { conversations: [] as { id: string; lastMessageAt: number }[], down: false, messages: new Map<string, HighLevelMessage[]>(), transcriptions: new Map<string, HighLevelSentence[]>(), asked: [] as string[] };
     const api: HighLevelApi = {
-      // As HighLevel's search does: activity since `since`, newest first, at most `limit`.
+      // As HighLevel's search does: activity after `since`, oldest first, at most `limit` (platform review P2-083).
       async conversations(_location, since, limit) {
         if (state.down) throw new HighLevelError("unavailable", "HighLevel could not be reached.");
         return state.conversations
           .filter((c) => c.lastMessageAt >= since)
-          .sort((a, b) => b.lastMessageAt - a.lastMessageAt)
+          .sort((a, b) => a.lastMessageAt - b.lastMessageAt)
           .slice(0, limit);
       },
       async messages(conversationId) {

@@ -20,7 +20,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
 import { optionalText } from "./lib/text";
 import { refreshClient } from "./lib/clients/directory";
-import { eraseCleanerRecords, eraseCustomerRecords, openVisitsOf, openWorkOf, type EraseStep } from "./lib/trust/erase";
+import { ERASED_CLEANER, eraseCleanerRecords, eraseCustomerRecords, erasePhotoBatch, openVisitsOf, openWorkOf, type EraseStep } from "./lib/trust/erase";
 import { COMPANY_OMIT, EXPORT_TABLES, without } from "./lib/trust/exportTables";
 import { saveRequest } from "./lib/trust/requests";
 
@@ -340,5 +340,20 @@ export const requestCompanyDeletion = ownerMutation({
     );
     await recordEvent(ctx, { companyId: ctx.companyId, type: "company.deletion_requested", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     return { reference, alreadyOpen: false };
+  },
+});
+
+/**
+ * The photos an erasure could not delete in its own transaction, a step at a time until none is left. Only for a cleaner
+ * already erased (platform review P2-087).
+ */
+export const erasePhotos = internalMutation({
+  args: { companyId: v.id("companies"), cleanerId: v.id("cleaners") },
+  handler: async (ctx, args): Promise<null> => {
+    const cleaner = await ctx.db.get(args.cleanerId);
+    if (!cleaner || cleaner.companyId !== args.companyId || cleaner.name !== ERASED_CLEANER) return null;
+    const { more } = await erasePhotoBatch(ctx, args.companyId, args.cleanerId);
+    if (more) await ctx.scheduler.runAfter(0, internal.dataRights.erasePhotos, args);
+    return null;
   },
 });

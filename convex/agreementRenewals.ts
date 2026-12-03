@@ -11,6 +11,7 @@ import { localParts } from "./lib/availability";
 import { recordEvent } from "./lib/events";
 import { addDays } from "./lib/agreements/store";
 import { openTask } from "./lib/taskState";
+import { atLocalMinute, startOfDate } from "./lib/time";
 
 const DAY = 24 * 60 * 60 * 1000;
 const LEAD_DAYS = 30;
@@ -47,12 +48,14 @@ export const sweep = internalMutation({
         // A restricted document's name does not appear in a task a wider group can read.
         const named = agreement.access === "company" ? `"${agreement.title}"` : "an agreement";
         const renews = agreement.terms.autoRenew === true;
+        // Noon on the company's clock on the renewal day. Noon UTC was the next day east of UTC+12 (platform review P4-089).
+        const noon = atLocalMinute(startOfDate(l.renewalOn, company.timezone), 12 * 60, company.timezone);
         await openTask(ctx, {
           companyId: company._id,
           agent: agreement.category === "customer" || agreement.category === "supporting" ? "retention" : "recruiter",
           title: `Decide on the end of term for ${named}`.slice(0, 200),
           nextAction: `Open Agreements and decide: ${renews ? "it is set to renew; confirm, change or end it" : "it ends; renew it, replace it, or let it end"}. Selestial will not renew it for you.`,
-          dueAt: new Date(`${l.renewalOn}T12:00:00Z`).getTime() > Date.now() ? new Date(`${l.renewalOn}T12:00:00Z`).getTime() : Date.now() + DAY,
+          dueAt: noon > Date.now() ? noon : Date.now() + DAY,
           completionCondition: "A person has decided, and any renewal or amendment is its own signed document.",
           key,
           actor: { kind: "system" },
