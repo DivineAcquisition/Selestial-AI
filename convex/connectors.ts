@@ -109,8 +109,10 @@ async function latestRead(
     .first();
 }
 
-export function afterJobber(outcome: string, origin?: string | null): string {
-  return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/setup?connector=jobber&result=${encodeURIComponent(outcome)}`;
+/** Back to where the Owner started: Setup, or the Jobber page in Settings. */
+export function afterJobber(outcome: string, origin?: string | null, page?: "setup" | "jobber" | null): string {
+  const path = page === "jobber" ? "/app/settings/jobber" : "/app/setup";
+  return `${returnOrigin(origin) ?? appOrigin() ?? ""}${path}?connector=jobber&result=${encodeURIComponent(outcome)}`;
 }
 
 // ── Reading ─────────────────────────────────────────────────────────────────────────────────────
@@ -190,7 +192,7 @@ export const readRows = managerQuery({
 // ── Jobber sign-in ──────────────────────────────────────────────────────────────────────────────
 
 export const startJobber = ownerMutation({
-  args: { returnTo: v.optional(v.string()) },
+  args: { returnTo: v.optional(v.string()), page: v.optional(v.union(v.literal("setup"), v.literal("jobber"))) },
   handler: async (ctx, args) => {
     const app = jobberApp();
     const redirect = jobberRedirect();
@@ -208,6 +210,7 @@ export const startJobber = ownerMutation({
       memberId: ctx.member._id,
       stateHash,
       returnOrigin: returnOrigin(args.returnTo) ?? undefined,
+      ...(args.page ? { returnPage: args.page } : {}),
       ...(sealedVerifier ? { sealedVerifier } : {}),
       expiresAt: Date.now() + STATE_LIFE,
     });
@@ -244,12 +247,14 @@ export const takeState = internalMutation({
       return {
         kind: "expired" as const,
         returnOrigin: row.returnOrigin ?? null,
+        returnPage: row.returnPage ?? null,
       };
     return {
       kind: "ok" as const,
       companyId: row.companyId,
       memberId: row.memberId,
       returnOrigin: row.returnOrigin ?? null,
+      returnPage: row.returnPage ?? null,
       sealedVerifier: row.sealedVerifier ?? null,
     };
   },
@@ -383,27 +388,27 @@ export async function jobberCallback(
   });
   if (taken.kind === "unknown") return afterJobber("failed");
   if (taken.kind === "expired")
-    return afterJobber("expired", taken.returnOrigin);
+    return afterJobber("expired", taken.returnOrigin, taken.returnPage);
   const app = jobberApp();
   const redirect = jobberRedirect();
   const code = params.get("code");
   if (!code || params.get("error") || !app || !redirect)
     return afterJobber(
       params.get("error") === "access_denied" ? "declined" : "failed",
-      taken.returnOrigin,
+      taken.returnOrigin, taken.returnPage,
     );
   const verifier = taken.sealedVerifier ? await unseal(taken.sealedVerifier, `pkce:${await hashToken(state)}`) : null;
-  if (taken.sealedVerifier && !verifier) return afterJobber("failed", taken.returnOrigin);
+  if (taken.sealedVerifier && !verifier) return afterJobber("failed", taken.returnOrigin, taken.returnPage);
   let tokens: Awaited<ReturnType<typeof exchange>>;
   let account: { id: string; name: string | null };
   try {
     tokens = await exchange(app, code, redirect, go, verifier ?? undefined);
     // Which Jobber account this is comes from Jobber's API, never from the address Jobber sent the Owner back to.
     const { data } = await graphql<{ account?: { id?: string | null; name?: string | null } | null }>(go, tokens.accessToken, ACCOUNT_QUERY, {}, noWait);
-    if (!data.account?.id) return afterJobber("failed", taken.returnOrigin);
+    if (!data.account?.id) return afterJobber("failed", taken.returnOrigin, taken.returnPage);
     account = { id: data.account.id, name: data.account.name?.trim() || null };
   } catch {
-    return afterJobber("failed", taken.returnOrigin);
+    return afterJobber("failed", taken.returnOrigin, taken.returnPage);
   }
   const saved = await ctx.runMutation(internal.connectors.saveJobberConnection, {
     companyId: taken.companyId,
@@ -414,13 +419,13 @@ export async function jobberCallback(
     accountId: account.id,
     account: account.name ?? undefined,
   });
-  if (!saved.ok) return afterJobber(saved.outcome, taken.returnOrigin);
+  if (!saved.ok) return afterJobber(saved.outcome, taken.returnOrigin, taken.returnPage);
   await ctx.runMutation(internal.connectors.queueRead, {
     companyId: taken.companyId,
     memberId: taken.memberId,
     system: "jobber",
   });
-  return afterJobber("connected", taken.returnOrigin);
+  return afterJobber("connected", taken.returnOrigin, taken.returnPage);
 }
 
 /**
@@ -463,7 +468,7 @@ export const saveJobberConnection = internalMutation({
     if (credential && sealedAccess) await ctx.db.patch(credential._id, { sealedAccess, accessExpiresAt: args.accessExpiresAt });
     // Reconnecting the same account: the records already kept move to the new connection and stay in sync.
     const carried = before?.jobberAccountId === args.accountId && before.sync && !before.recordChoice ? before.sync : undefined;
-    await ctx.db.patch(saved.connectionId, { jobberAccountId: args.accountId, ...(carried ? { sync: { ...carried, state: "connected" as const, problem: undefined } } : {}) });
+    await ctx.db.patch(saved.connectionId, { jobberAccountId: args.accountId, ...(carried ? { sync: { ...carried, state: "connected" as const, problem: undefined }, jobberSetup: before?.jobberSetup } : {}) });
     if (carried && before) {
       for (const kind of ["user", "client", "property", "request", "quote", "job", "visit", "invoice"] as const) {
         const rows = await ctx.db

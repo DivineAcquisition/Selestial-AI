@@ -6,6 +6,7 @@
  * spreadsheet path stays beside it either way.
  */
 import { useMutation, useQuery } from "convex/react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
@@ -143,7 +144,6 @@ function JobberCard({ status }: { status: Status }) {
   const { companyId } = useCompany();
   const start = useMutation(api.connectors.startJobber);
   const read = useMutation(api.connectors.read);
-  const disconnect = useMutation(api.connectors.disconnect);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { connection, available } = status.jobber;
@@ -194,36 +194,33 @@ function JobberCard({ status }: { status: Status }) {
           </Button>
         </>
       ) : null}
-      {status.canManage && connection?.status === "connected" ? (
+      {connection?.status === "connected" ? (
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            loading={busy}
-            onClick={() =>
-              void act(() => read({ companyId, system: "jobber" }))
-            }
-          >
-            <RefreshCw className="size-3.5" aria-hidden />
-            Read clients again
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() =>
-              void act(() => disconnect({ companyId, system: "jobber" }))
-            }
-          >
-            <Unplug className="size-3.5" aria-hidden />
-            Disconnect
+          {status.canManage ? (
+            <Button
+              variant="outline"
+              size="sm"
+              loading={busy}
+              onClick={() =>
+                void act(() => read({ companyId, system: "jobber" }))
+              }
+            >
+              <RefreshCw className="size-3.5" aria-hidden />
+              Read clients again
+            </Button>
+          ) : null}
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/app/settings/jobber">
+              <Unplug className="size-3.5" aria-hidden />
+              Keep in sync or disconnect
+            </Link>
           </Button>
         </div>
       ) : null}
       {connection?.status === "connected" ? (
         <p className="text-xs text-muted-foreground">
-          Disconnecting stops Selestial at once. To remove the app from Jobber
-          too, do it in Jobber under Settings › Apps.
+          Settings › Jobber keeps Jobber in sync for your agents, and is where
+          you disconnect.
         </p>
       ) : null}
       {error ? (

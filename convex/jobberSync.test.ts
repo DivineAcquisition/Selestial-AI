@@ -7,13 +7,15 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, refusal, start, type T } from "../tests/harness";
+import { company, dispatchCleaner, dispatchJob, dispatchPlace, JOB_END, JOB_START, NOW, refusal, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setConnectorFetchForTests } from "./connectors";
 import { setSchemaFetchForTests } from "./jobberSchema";
 import { setJobberSyncFetchForTests } from "./jobberSync";
+import { assess } from "./lib/dispatch/eligibility";
+import { cleanerFacts, jobFacts, jobHistory } from "./lib/dispatch/facts";
 import { signatureOf } from "./lib/jobber/webhook";
 
 const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 11)));
@@ -357,5 +359,125 @@ describe("keeping Jobber in sync", () => {
     const client = (await records(t, "client"))[0];
     expect(await refusal(beta.as.mutation(api.jobberSync.resolveClient, { companyId: beta.companyId, recordId: client._id, decision: "new" }))).toMatch(/wasn't found/);
     expect(new Set((await records(t)).map((r) => r.companyId))).toEqual(new Set([alpha.companyId]));
+  });
+});
+
+/** Phase 3 (docs/integrations/jobber/phase-3.md): setup choices, findings, and Jobber visits in the Calendar and Dispatch. Mocked. */
+describe("giving the AI team Jobber's context", () => {
+  let t: T;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
+    t = start();
+  });
+  afterEach(() => {
+    setConnectorFetchForTests(null);
+    setJobberSyncFetchForTests(null);
+    setSchemaFetchForTests(null);
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  const findings = (t: T) => t.run((ctx) => ctx.db.query("jobberFindings").collect());
+
+  it("turns historical records into findings with their evidence and limits, and contacts no one", async () => {
+    fakeJobber();
+    const { as, companyId } = await synced(t);
+    const open = (await findings(t)).filter((f) => f.status === "open");
+    expect(open.map((f) => f.kind).sort()).toEqual(["quote_follow_up", "request_waiting", "team_to_link", "visit_unscheduled"]);
+    const quote = open.find((f) => f.kind === "quote_follow_up")!;
+    expect(quote).toMatchObject({ agent: "sales", needs: "decision", records: [{ kind: "quote", jobberId: "Q1", label: "Quote #12" }] });
+    // What Jobber can't tell is said, so nobody treats an old quote as unanswered.
+    expect(quote.missing.join(" ")).toMatch(/doesn't share its emails, texts or calls/);
+    expect(quote.evidence.join(" ")).toMatch(/awaiting a response/);
+    // No backlog of outreach: nothing was queued or sent to anyone.
+    // (The Owner's own welcome notice from creating the company is the only message, and it's to the Owner.)
+    const messages = await t.run((ctx) => ctx.db.query("messages").collect());
+    expect(messages.filter((m) => m.purpose !== "member_notice")).toHaveLength(0);
+    const listed = await as.query(api.jobberFindings.list, { companyId });
+    expect(listed.findings).toHaveLength(4);
+    expect(listed.byAgent).toMatchObject({ sales: 2, dispatch: 2 });
+  });
+
+  it("resolves a finding by itself when Jobber changes, and keeps a dismissed one dismissed", async () => {
+    const fake = fakeJobber();
+    const { as, companyId } = await synced(t);
+    const request = (await findings(t)).find((f) => f.kind === "request_waiting")!;
+    await as.mutation(api.jobberFindings.dismiss, { companyId, findingId: request._id });
+    // The quote is accepted in Jobber: its follow-up is no longer needed.
+    fake.one.Q1 = { ...QUOTES[0], quoteStatus: "approved", updatedAt: at(0) };
+    expect((await deliver(t, { topic: "QUOTE_UPDATE", accountId: "account-1", itemId: "Q1", occurredAt: at(0) })).status).toBe(200);
+    await settle(t);
+    const after = await findings(t);
+    expect(after.find((f) => f.kind === "quote_follow_up")).toMatchObject({ status: "resolved" });
+    expect(after.find((f) => f.kind === "request_waiting")).toMatchObject({ status: "dismissed" });
+    await t.mutation(internal.jobberFindings.refresh, { companyId });
+    expect((await findings(t)).find((f) => f.kind === "request_waiting")).toMatchObject({ status: "dismissed" });
+  });
+
+  it("brings over only what the Owner chose, gives findings only to the agents turned on, and adds a record type later", async () => {
+    fakeJobber();
+    const owner = await onOperate(t, "owner", "Alpha");
+    await connect(t, owner.as, owner.companyId);
+    await owner.as.mutation(api.jobberSync.start, { companyId: owner.companyId, kinds: ["job"], agents: ["dispatch"] });
+    await settle(t);
+    expect(new Set((await records(t)).map((r) => r.kind))).toEqual(new Set(["client", "property", "job", "visit"]));
+    expect((await findings(t)).filter((f) => f.status === "open").map((f) => f.kind)).toEqual(["visit_unscheduled"]);
+    // A change to something the Owner left out is accepted and ignored.
+    await deliver(t, { topic: "QUOTE_UPDATE", accountId: "account-1", itemId: "Q1", occurredAt: at(0) });
+    expect((await t.run((ctx) => ctx.db.query("jobberWebhookEvents").collect()))[0]).toMatchObject({ status: "ignored", problem: "The Owner chose not to bring these over." });
+    // Turning a synced type off isn't silent; adding one imports it.
+    expect(await refusal(owner.as.mutation(api.jobberSync.updateSetup, { companyId: owner.companyId, kinds: [], agents: ["dispatch"] }))).toMatch(/disconnect Jobber/);
+    expect(await owner.as.mutation(api.jobberSync.updateSetup, { companyId: owner.companyId, kinds: ["job", "quote"], agents: ["dispatch", "sales"] })).toEqual({ added: ["quote"] });
+    await settle(t);
+    expect(await records(t, "quote")).toHaveLength(1);
+    expect((await findings(t)).filter((f) => f.status === "open").map((f) => f.kind).sort()).toEqual(["quote_follow_up", "visit_unscheduled"]);
+  });
+
+  it("notices a client with nothing booked, by how often that kind of client books", async () => {
+    fakeJobber();
+    const { companyId } = await synced(t);
+    const offices = (await t.run((ctx) => ctx.db.query("customers").collect())).find((c) => c.name === "Example Offices LLC")!;
+    const visitFor = (jobberId: string, daysAgo: number) =>
+      t.run(async (ctx) => {
+        const any = (await ctx.db.query("jobberRecords").first())!;
+        await ctx.db.insert("jobberRecords", { companyId, connectionId: any.connectionId, accountId: any.accountId, kind: "visit", jobberId, parent: { clientId: "C2" }, startsAt: NOW - daysAgo * DAY, completedAt: NOW - daysAgo * DAY, customerId: offices._id, fetchedAt: NOW });
+      });
+    await visitFor("V-old", 150);
+    await t.mutation(internal.jobberFindings.refresh, { companyId });
+    const lapsed = (await findings(t)).find((f) => f.kind === "service_lapsed")!;
+    expect(lapsed).toMatchObject({ agent: "retention", status: "open", customerId: offices._id });
+    expect(lapsed.missing.join(" ")).toMatch(/paused on purpose/);
+    // A newer visit means they're not lapsed: the finding resolves.
+    await visitFor("V-recent", 5);
+    await t.mutation(internal.jobberFindings.refresh, { companyId });
+    expect((await findings(t)).find((f) => f.kind === "service_lapsed")).toMatchObject({ status: "resolved" });
+  });
+
+  it("shows Jobber visits in the Calendar and keeps Dispatch from booking a linked cleaner Jobber already has", async () => {
+    fakeJobber();
+    const { as, companyId } = await synced(t);
+    const cleanerId = await dispatchCleaner(as, companyId, "Rosa");
+    const sam = (await records(t, "user"))[0];
+    // Only a confirmed match counts: the suggestion alone links nothing.
+    await as.mutation(api.jobberSync.linkTeamMember, { companyId, recordId: sam._id, cleanerId });
+    // Jobber has Rosa (as Sam) at the same time as a Selestial visit.
+    await t.run(async (ctx) => {
+      await ctx.db.insert("jobberRecords", { companyId, connectionId: sam.connectionId, accountId: sam.accountId, kind: "visit", jobberId: "V-clash", title: "Office clean", parent: { clientId: "C1" }, startsAt: JOB_START - 60 * 60 * 1000, endsAt: JOB_END, assignedUserIds: ["U1"], fetchedAt: NOW });
+    });
+    const calendar = await as.query(api.calendar.range, { companyId, from: NOW, to: NOW + 7 * DAY });
+    const fromJobber = calendar.items.filter((i) => i.kind === "jobber_visit");
+    expect(fromJobber.map((i) => i.title)).toContain("Office clean");
+    expect(fromJobber.find((i) => i.title === "Office clean")!.resources).toEqual([expect.objectContaining({ id: cleanerId, name: "Rosa" })]);
+    const place = await dispatchPlace(as, companyId);
+    const jobId = await dispatchJob(as, companyId, place);
+    const verdict = await t.run(async (ctx) => {
+      const job = (await ctx.db.get(jobId))!;
+      const cleaner = (await ctx.db.get(cleanerId))!;
+      const company = (await ctx.db.get(companyId))!;
+      return assess(await cleanerFacts(ctx, job, cleaner, await jobHistory(ctx, job, [])), await jobFacts(ctx, company, job));
+    });
+    expect(verdict).toEqual({ code: "calendar_event", reason: "is on a visit in Jobber then" });
   });
 });

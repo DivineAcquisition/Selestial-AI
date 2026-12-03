@@ -22,9 +22,10 @@ const ENV = {
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const named = (name: string) => ({ kind: "OBJECT", name });
-const nonNull = (ofType: object) => ({ kind: "NON_NULL", name: null, ofType });
-const list = (ofType: object) => ({ kind: "LIST", name: null, ofType });
+type Ref = { kind: string; name: string | null; ofType?: Ref | null };
+const named = (name: string): Ref => ({ kind: "OBJECT", name });
+const nonNull = (ofType: Ref): Ref => ({ kind: "NON_NULL", name: null, ofType });
+const list = (ofType: Ref): Ref => ({ kind: "LIST", name: null, ofType });
 
 /** A small made-up schema in the shape GraphQL introspection returns. */
 const SCHEMA: RawSchema = {

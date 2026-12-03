@@ -7,7 +7,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { staffing } from "../dispatch/crew";
 import { assess, DISPATCH_RULES, type Exclusion } from "../dispatch/eligibility";
-import { calendarEventsAround, cleanerFacts, jobAssignments, jobFacts, jobHistory } from "../dispatch/facts";
+import { calendarEventsAround, cleanerFacts, jobberAround, jobAssignments, jobFacts, jobHistory } from "../dispatch/facts";
 import { personRules } from "../dispatch/offers";
 import { isOwner, type Role } from "../roles";
 import { STATUS_WORDS } from "./enroll";
@@ -24,7 +24,7 @@ export async function crewOptionsForJob(ctx: Ctx, job: Doc<"jobs">) {
   const assignments = await jobAssignments(ctx, job);
   const history = await jobHistory(ctx, job, assignments);
   const view = await jobFacts(ctx, company, job);
-  const known = { company, facts: await companyFacts(ctx, company), events: await calendarEventsAround(ctx, job) };
+  const known = { company, facts: await companyFacts(ctx, company), events: await calendarEventsAround(ctx, job), jobber: await jobberAround(ctx, job) };
   const cleaners = await ctx.db
     .query("cleaners")
     .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "ready"))

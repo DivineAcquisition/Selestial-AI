@@ -104,6 +104,7 @@ export function assess(cleaner: CleanerFacts, job: JobFacts, rules: Rules = DISP
   if ((cleaner.exceptionsOff ?? []).some((off) => overlaps(off, job.span))) return { code: "date_exception", reason: "said they cannot work that day" };
   if (cleaner.timeOff.some((off) => overlaps(off, job.span))) return { code: "time_off", reason: "has time off then" };
   const event = (cleaner.events ?? []).find((row) => overlaps(row, job.span));
+  if (event?.kind === "jobber_visit") return { code: "calendar_event", reason: "is on a visit in Jobber then" };
   if (event) return { code: "calendar_event", reason: event.kind === "unavailable" ? "is marked unavailable on the Calendar then" : `is booked into ${event.kind === "inspection" ? "an inspection" : `a ${event.kind}`} on the Calendar then` };
   if (cleaner.held.some((other) => overlaps(other, job.span))) return { code: "already_booked", reason: "already has an offer or a job that overlaps this one" };
   if (rules.travelBuffer && job.travelBufferMinutes > 0) {

@@ -24,6 +24,7 @@ const OPEN_LABEL: Partial<Record<Item["kind"], string>> = {
   unavailable: "Open the cleaner's availability",
   renewal_due: "Open the agreement",
   projected_visit: "Open the recurring plan",
+  jobber_visit: "Open the client",
 };
 
 /**
@@ -95,6 +96,7 @@ export function ItemPanel({ item, missing, timezone, onClose }: { item: Item | n
               ) : null}
 
               {item.timing === "projected" ? <p className="text-sm text-muted-foreground">This visit is not booked yet. The plan books it automatically when it comes within its booking window, and Dispatch staffs it then. Change the plan on its own page.</p> : null}
+              {item.kind === "jobber_visit" ? <p className="text-sm text-muted-foreground">This visit is kept in Jobber. Selestial shows it so no one books the same cleaner twice; change or staff it in Jobber and the change comes over by itself.</p> : null}
               {item.kind === "external_busy" ? <p className="text-sm text-muted-foreground">Selestial reads only free and busy times from connected calendars, so it shows this as Busy and knows nothing else about it.</p> : null}
 
               {item.href ? (

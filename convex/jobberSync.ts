@@ -25,17 +25,18 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { createClient } from "./clientImports";
 import { jobberAccess } from "./jobberAccess";
+import { queueRefresh } from "./jobberFindings";
 import { verifiedPlan } from "./lib/billing/access";
 import { isFullPlan } from "./lib/billing/catalog";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { possibleDuplicates, refreshClient } from "./lib/clients/directory";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 import { ConnectorError, type Fetcher } from "./lib/connectors/common";
-import { jobberNumber } from "./lib/connectors/jobber";
+import { jobberApp, jobberNumber, jobberRedirect } from "./lib/connectors/jobber";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { DISCONNECT_MUTATION, graphql, inWindow, listable, listQuery, oneQuery, toRecords, type RecordInput, type Wait } from "./lib/jobber/api";
-import { recordInputValidator, RECORD_KINDS, recordKindValidator, type RecordKind } from "./lib/jobber/schema";
+import { choosableKindValidator, jobberAgentValidator, kindsOf, recordInputValidator, RECORD_KINDS, recordKindValidator, type ChoosableKind, type JobberAgent, type RecordKind } from "./lib/jobber/schema";
 import { meaningOf } from "./lib/jobber/webhook";
 import { cleanAddress } from "./properties";
 
@@ -88,9 +89,11 @@ const usable = (c: Doc<"connectorConnections"> | null): c is Doc<"connectorConne
 
 const SYNC_STEPS = RECORD_KINDS.filter(listable);
 
-async function createRun(ctx: MutationCtx, connection: Doc<"connectorConnections">, kind: "initial" | "reconcile", since: number, startedBy?: Id<"members">) {
+async function createRun(ctx: MutationCtx, connection: Doc<"connectorConnections">, kind: "initial" | "reconcile", since: number, startedBy?: Id<"members">, only?: RecordKind[]) {
   const now = Date.now();
-  const steps = (kind === "initial" ? SYNC_STEPS : SYNC_STEPS.filter((k) => k !== "user")).map((k) => ({ kind: k, cursor: null, done: false, fetched: 0 }));
+  // Only what the Owner chose to bring over is read.
+  const chosen = new Set(only ?? kindsOf(connection.jobberSetup));
+  const steps = (kind === "initial" ? SYNC_STEPS : SYNC_STEPS.filter((k) => k !== "user")).filter((k) => chosen.has(k)).map((k) => ({ kind: k, cursor: null, done: false, fetched: 0 }));
   const runId = await ctx.db.insert("jobberSyncRuns", { companyId: connection.companyId, connectionId: connection._id, kind, status: "running", steps, since, leaseUntil: 0, attempts: 0, startedBy, startedAt: now });
   await ctx.scheduler.runAfter(0, internal.jobberSync.step, { runId });
   return runId;
@@ -101,8 +104,8 @@ async function createRun(ctx: MutationCtx, connection: Doc<"connectorConnections
 /** The Owner starts keeping Jobber in sync. Operate only. Starting again while it runs returns the same run. */
 export const start = ownerMutation({
   fullPlan: true,
-  args: {},
-  handler: async (ctx) => {
+  args: { kinds: v.optional(v.array(choosableKindValidator)), agents: v.optional(v.array(jobberAgentValidator)) },
+  handler: async (ctx, args) => {
     const plan = verifiedPlan(ctx.company);
     if (!plan || !isFullPlan(plan)) throw userError("Keeping Jobber in sync is part of Operate. Choose Operate in Plan & Usage to turn it on.", "plan");
     const connection = await jobberConnection(ctx, ctx.companyId);
@@ -111,10 +114,46 @@ export const start = ownerMutation({
     const running = await runningRun(ctx, connection._id);
     if (running) return { runId: running._id };
     const since = Date.now() - HISTORY;
-    await ctx.db.patch(connection._id, { sync: { ...(connection.sync ?? {}), state: "importing", since, problem: undefined } });
-    const runId = await createRun(ctx, connection, connection.sync?.initialDoneAt ? "reconcile" : "initial", since, ctx.member._id);
+    const jobberSetup = args.kinds || args.agents ? setupOf(args.kinds, args.agents, ctx.member._id) : connection.jobberSetup;
+    await ctx.db.patch(connection._id, { jobberSetup, sync: { ...(connection.sync ?? {}), state: "importing", since, problem: undefined } });
+    const runId = await createRun(ctx, { ...connection, jobberSetup }, connection.sync?.initialDoneAt ? "reconcile" : "initial", since, ctx.member._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "jobber.sync_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: {} });
     return { runId };
+  },
+});
+
+function setupOf(kinds: ChoosableKind[] | undefined, agents: JobberAgent[] | undefined, chosenBy: Id<"members">) {
+  return { kinds: [...new Set(kinds ?? (["request", "quote", "job", "invoice", "user"] as ChoosableKind[]))], agents: [...new Set(agents ?? (["sales", "dispatch", "retention", "care"] as JobberAgent[]))], chosenAt: Date.now(), chosenBy };
+}
+
+/**
+ * The Owner changes what Selestial brings over, or which agents use it. A record type added later is imported
+ * on its own (12 months and everything upcoming). A record type can't be dropped while syncing: what was
+ * brought in would go stale without saying so. Disconnecting, with its keep-or-remove choice, is the way out.
+ */
+export const updateSetup = ownerMutation({
+  fullPlan: true,
+  args: { kinds: v.array(choosableKindValidator), agents: v.array(jobberAgentValidator) },
+  handler: async (ctx, args) => {
+    const connection = await jobberConnection(ctx, ctx.companyId);
+    if (!usable(connection)) throw userError("Connect Jobber first.");
+    const before = kindsOf(connection.jobberSetup);
+    const after = kindsOf({ kinds: args.kinds });
+    if (connection.sync && before.some((kind) => !after.includes(kind))) {
+      throw userError("Record types already being kept in sync can't be turned off here. To stop syncing them, disconnect Jobber and choose what happens to the records.");
+    }
+    const added = after.filter((kind) => !before.includes(kind));
+    if (added.length && (await runningRun(ctx, connection._id))) throw userError("Wait for the current import to finish, then add more.");
+    const jobberSetup = setupOf(args.kinds, args.agents, ctx.member._id);
+    await ctx.db.patch(connection._id, { jobberSetup });
+    if (added.length && connection.sync) {
+      const since = Date.now() - HISTORY;
+      await ctx.db.patch(connection._id, { sync: { ...connection.sync, state: "importing", problem: undefined } });
+      await createRun(ctx, { ...connection, jobberSetup }, "initial", since, ctx.member._id, added);
+    }
+    await ctx.scheduler.runAfter(0, internal.jobberFindings.refresh, { companyId: ctx.companyId });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "jobber.setup_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { kinds: after.join(","), agents: args.agents.join(",") } });
+    return { added };
   },
 });
 
@@ -235,6 +274,8 @@ export const finishRun = internalMutation({
       },
     });
     await ctx.scheduler.runAfter(0, internal.jobberSync.recount, { connectionId: connection._id });
+    // What agents can notice is worked out from what was just read. Nothing is sent.
+    await ctx.scheduler.runAfter(0, internal.jobberFindings.refresh, { companyId: run.companyId });
     // A reconciliation also checks the visits in its window that Jobber didn't list this time.
     if (run.kind === "reconcile") {
       const missing = await ctx.db
@@ -508,6 +549,7 @@ export const resolveClient = managerMutation({
     await attachClient(ctx, record, customerId);
     const connection = await ctx.db.get(record.connectionId);
     if (connection?.sync?.toReview) await ctx.db.patch(connection._id, { sync: { ...connection.sync, toReview: Math.max(0, connection.sync.toReview - 1) } });
+    if (connection) await queueRefresh(ctx, connection);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "jobber.client_resolved", actor: byMember(ctx), subject: { table: "customers", id: customerId }, data: { decision: args.decision } });
     return { customerId };
   },
@@ -524,6 +566,8 @@ export const linkTeamMember = ownerMutation({
       if (!cleaner || cleaner.companyId !== ctx.companyId) throw userError("That cleaner wasn't found.");
     }
     await ctx.db.patch(record._id, { cleanerId: args.cleanerId ?? undefined, suggestedCleanerId: args.cleanerId ? undefined : record.suggestedCleanerId });
+    const connection = await ctx.db.get(record.connectionId);
+    if (connection) await queueRefresh(ctx, connection);
     return null;
   },
 });
@@ -552,7 +596,9 @@ export const receive = internalMutation({
         ? "Not a topic Selestial uses."
         : meaning.kind === "record" && (!connection.sync || connection.recordChoice)
           ? "Selestial isn't keeping this Jobber account in sync."
-          : null;
+          : meaning.kind === "record" && !kindsOf(connection.jobberSetup).includes(meaning.record)
+            ? "The Owner chose not to bring these over."
+            : null;
     const eventId = await ctx.db.insert("jobberWebhookEvents", {
       ...args,
       companyId: connection?.companyId,
@@ -591,6 +637,8 @@ export const settleEvent = internalMutation({
       return null;
     }
     await ctx.db.patch(event._id, { status: args.status === "retry" ? "failed" : args.status, attempts, processedAt: Date.now(), problem: args.problem });
+    const connection = args.status === "done" && event.connectionId ? await ctx.db.get(event.connectionId) : null;
+    if (connection) await queueRefresh(ctx, connection);
     return null;
   },
 });
@@ -728,6 +776,9 @@ async function stopWorkIn(ctx: MutationCtx, connectionId: Id<"connectorConnectio
     .withIndex("by_connection_status", (q) => q.eq("connectionId", connectionId).eq("status", "received"))
     .take(500);
   for (const event of events) await ctx.db.patch(event._id, { status: "cancelled", processedAt: now, problem: reason });
+  // Findings can't be kept current without Jobber: open ones close.
+  const connection = await ctx.db.get(connectionId);
+  if (connection) await ctx.scheduler.runAfter(0, internal.jobberFindings.refresh, { companyId: connection.companyId });
   return null;
 }
 
@@ -888,9 +939,16 @@ export const status = companyQuery({
         if (connection.sync?.toReview && health === "connected") health = "needs_attention";
       }
     }
+    const plan = verifiedPlan(ctx.company);
     return {
       health,
       canManage: ctx.role === "owner",
+      // Connecting needs Selestial's Jobber app configured; keeping in sync needs Operate.
+      available: jobberApp() !== null && jobberRedirect() !== null,
+      planReady: Boolean(plan && isFullPlan(plan)),
+      connected: connection?.status === "connected",
+      setup: connection?.jobberSetup ? { kinds: connection.jobberSetup.kinds, agents: connection.jobberSetup.agents } : null,
+      startedAt: running?.startedAt ?? null,
       account: connection?.account ?? null,
       syncing: Boolean(connection?.sync),
       problem: connection?.sync?.problem ?? connection?.problem ?? null,

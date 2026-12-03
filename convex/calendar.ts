@@ -25,6 +25,7 @@ import { dispatchSettings } from "./lib/dispatch/settings";
 import { userError } from "./lib/errors";
 import { literals } from "./lib/statuses";
 import { calendarBusy } from "./lib/google/busy";
+import { jobberVisitsAround } from "./lib/jobber/busy";
 import { activeConnection } from "./lib/google/connection";
 import { addDays, localInstant } from "./lib/sales/cadence";
 import { versionsOf } from "./lib/sales/plans";
@@ -606,6 +607,49 @@ async function external(ctx: Ctx, from: number, to: number) {
   };
 }
 
+/**
+ * Visits Jobber has, shown beside Selestial's own in the one Calendar (docs/integrations/jobber/phase-3.md).
+ * Read-only: they change in Jobber. A cleaner a person linked to the Jobber team member has that time taken,
+ * so a Selestial visit at the same time shows the conflict.
+ */
+async function jobberVisits(ctx: Ctx, from: number, to: number, limits: Limit[], cleaner: (id: Id<"cleaners">) => Promise<string>) {
+  const { visits, limited } = await jobberVisitsAround(ctx, ctx.companyId, from, to, SOURCE_LIMIT);
+  if (limited) limits.push({ source: "Jobber visits", shown: SOURCE_LIMIT });
+  const byCleaner = new Map<string, Away[]>();
+  const items: Item[] = [];
+  for (const visit of visits) {
+    if (visit.startsAt >= to) continue;
+    const { record } = visit;
+    for (const id of visit.cleanerIds) byCleaner.set(id, [...(byCleaner.get(id) ?? []), { startsAt: visit.startsAt, endsAt: visit.endsAt, label: "a visit in Jobber" }]);
+    const assigned = record.assignedUserIds?.length ?? 0;
+    items.push({
+      key: `jobberRecords:${record._id}`,
+      source: { table: "jobberRecords", id: record._id },
+      kind: "jobber_visit",
+      layer: "jobs",
+      timing: "appointment",
+      title: record.title ?? "Visit in Jobber",
+      detail: "Booked in Jobber. Change it there.",
+      startsAt: visit.startsAt,
+      endsAt: visit.endsAt,
+      allDay: record.allDay ? dayOf(visit.startsAt, ctx.company.timezone) : null,
+      arrivalEndsAt: null,
+      timezone: ctx.company.timezone,
+      status: "jobber",
+      statusLabel: "In Jobber",
+      resources: await Promise.all(visit.cleanerIds.map(async (id) => ({ kind: "cleaner" as const, id, name: await cleaner(id), state: "assigned" as const }))),
+      customerId: record.customerId ?? null,
+      propertyId: record.propertyId ?? null,
+      agent: null,
+      // Only what the record shows: someone may be going who isn't linked to a cleaner here.
+      problems: assigned === 0 ? ["No one is assigned in Jobber."] : assigned > visit.cleanerIds.length ? [`${assigned - visit.cleanerIds.length} of the people on it in Jobber ${assigned - visit.cleanerIds.length === 1 ? "isn't" : "aren't"} linked to a cleaner here.`] : [],
+      href: record.customerId ? `/app/clients/${record.customerId}` : "/app/settings/jobber",
+      version: record.jobberUpdatedAt ?? record.fetchedAt,
+    });
+  }
+  return { items, byCleaner };
+}
+
 // ── The read ────────────────────────────────────────────────────────────────────────────────────────
 
 export const range = companyQuery({
@@ -634,6 +678,8 @@ export async function readCalendar(ctx: Ctx, args: { from: number; to: number; l
     // Visits are read whenever availability is shown too: a cleaner's conflicts need both.
     const jobs = wanted.has("jobs") || wanted.has("availability") ? await visits(ctx, args.from, args.to, limits, { cleaner }) : null;
     const absent = wanted.has("jobs") || wanted.has("availability") ? await away(ctx, args.from, args.to, limits, cleaner, manager) : null;
+    const fromJobber = wanted.has("jobs") || wanted.has("availability") ? await jobberVisits(ctx, args.from, args.to, limits, cleaner) : null;
+    if (absent && fromJobber) for (const [id, list] of fromJobber.byCleaner) absent.byCleaner.set(id, [...(absent.byCleaner.get(id) ?? []), ...list]);
     if (jobs && absent) {
       // Each cleaner's own commitments against their own hours and time off: one person's problem never marks another's visit.
       const windows = new Map<string, Doc<"availabilityWindows">[]>();
@@ -652,6 +698,7 @@ export async function readCalendar(ctx: Ctx, args: { from: number; to: number; l
       }
     }
     if (wanted.has("jobs") && jobs) items.push(...jobs.items, ...(await projected(ctx, args.from, args.to, jobs.bookedPlanDays, limits)));
+    if (wanted.has("jobs") && fromJobber) items.push(...fromJobber.items);
     if (wanted.has("availability") && absent) items.push(...absent.items);
     if (wanted.has("hiring")) items.push(...(await hiring(ctx, args.from, args.to, limits, member)));
     if (wanted.has("sales")) items.push(...(await walkthroughs(ctx, args.from, args.to, limits, member)));

@@ -9,6 +9,8 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { jobberSetupValidator } from "../jobber/schema";
+
 export const connectorSystemValidator = v.union(
   v.literal("jobber"),
   v.literal("housecall_pro"),
@@ -68,8 +70,12 @@ export const connectorTables = {
         counts: v.optional(v.record(v.string(), v.number())),
         /** Jobber clients that may be clients Selestial already has, waiting for a person to decide. */
         toReview: v.optional(v.number()),
+        /** When findings were last queued to be worked out again, so a burst of changes queues it once. */
+        findingsQueuedAt: v.optional(v.number()),
       }),
     ),
+    /** Jobber: what the Owner chose to bring over, and which agents use it (the guided setup). */
+    jobberSetup: v.optional(jobberSetupValidator),
     /** After a disconnect: what the Owner chose for the records already brought in. */
     recordChoice: v.optional(v.union(v.literal("pending"), v.literal("keep"), v.literal("remove"))),
   })
@@ -94,6 +100,8 @@ export const connectorTables = {
     memberId: v.id("members"),
     stateHash: v.string(),
     returnOrigin: v.optional(v.string()),
+    /** Where the Owner started connecting, to send them back there. */
+    returnPage: v.optional(v.union(v.literal("setup"), v.literal("jobber"))),
     /** The PKCE verifier, sealed to this state (only when JOBBER_PKCE is "on"). */
     sealedVerifier: v.optional(v.string()),
     expiresAt: v.number(),

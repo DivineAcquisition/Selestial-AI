@@ -17,6 +17,40 @@ export const RECORD_KINDS = ["user", "client", "property", "request", "quote", "
 export type RecordKind = (typeof RECORD_KINDS)[number];
 export const recordKindValidator = literals(RECORD_KINDS);
 
+/**
+ * What the Owner chooses to bring over. Clients and their properties always come: everything else is linked
+ * to them. Jobs bring their visits with them, so a recurring job is never kept without its visits.
+ */
+export const CHOOSABLE_KINDS = ["request", "quote", "job", "invoice", "user"] as const;
+export type ChoosableKind = (typeof CHOOSABLE_KINDS)[number];
+export const choosableKindValidator = literals(CHOOSABLE_KINDS);
+
+/** The agents that use Jobber's records. Recruiter doesn't: a Jobber user is not an applicant or a hire. */
+export const JOBBER_AGENTS = ["sales", "dispatch", "retention", "care"] as const;
+export type JobberAgent = (typeof JOBBER_AGENTS)[number];
+export const jobberAgentValidator = literals(JOBBER_AGENTS);
+
+/** The Owner's choices in the guided setup. Stored on the connection; absent means everything (before setup existed). */
+export const jobberSetupValidator = v.object({
+  kinds: v.array(choosableKindValidator),
+  agents: v.array(jobberAgentValidator),
+  chosenAt: v.number(),
+  chosenBy: v.optional(v.id("members")),
+});
+
+/** The record kinds a setup brings over, in sync order. */
+export function kindsOf(setup: { kinds: readonly ChoosableKind[] } | undefined): RecordKind[] {
+  if (!setup) return [...RECORD_KINDS];
+  const chosen = new Set<RecordKind>(["client", "property", ...setup.kinds]);
+  if (chosen.has("job")) chosen.add("visit");
+  return RECORD_KINDS.filter((kind) => chosen.has(kind));
+}
+
+/** The agents a setup turned on. Absent setup: every agent may read the records, as before. */
+export function agentsOf(setup: { agents: readonly JobberAgent[] } | undefined): JobberAgent[] {
+  return setup ? [...setup.agents] : [...JOBBER_AGENTS];
+}
+
 export const addressFieldsValidator = v.object({
   line1: v.optional(v.string()),
   line2: v.optional(v.string()),
@@ -65,6 +99,9 @@ export const recordInputValidator = v.object({
   jobberUpdatedAt: v.optional(v.number()),
 });
 
+export const FINDING_KINDS = ["quote_follow_up", "request_waiting", "visit_unassigned", "visit_unscheduled", "service_lapsed", "care_after_visit", "clients_to_review", "team_to_link", "contact_missing"] as const;
+export type FindingKind = (typeof FINDING_KINDS)[number];
+
 export const RUN_STATUSES = ["running", "done", "partial", "failed", "cancelled"] as const;
 export const EVENT_STATUSES = ["received", "done", "ignored", "failed", "cancelled"] as const;
 
@@ -100,6 +137,40 @@ export const jobberTables = {
     .index("by_company_customer_kind", ["companyId", "customerId", "kind"])
     .index("by_company_parent_client", ["companyId", "parent.clientId"])
     .index("by_company_parent_job", ["companyId", "parent.jobId"]),
+
+  /**
+   * What an agent noticed in the records kept from Jobber (docs/integrations/jobber/phase-3.md). Worked out
+   * again whenever the records change: a finding whose condition no longer holds is resolved by itself. A
+   * finding never contacts anyone; it says what was seen, what can't be known from Jobber, and the next step.
+   */
+  jobberFindings: defineTable({
+    companyId: v.id("companies"),
+    /** One per condition and record ("quote_follow_up:<jobber id>"), so working it out again never duplicates. */
+    key: v.string(),
+    kind: literals(FINDING_KINDS),
+    /** The agent whose work it is. Absent: a decision for the Owner during setup, not any agent's. */
+    agent: v.optional(jobberAgentValidator),
+    status: v.union(v.literal("open"), v.literal("dismissed"), v.literal("resolved")),
+    headline: v.string(),
+    why: v.string(),
+    /** What the records show, one fact a line. */
+    evidence: v.array(v.string()),
+    /** What Jobber's records can't establish, said plainly so no one acts on a guess. */
+    missing: v.array(v.string()),
+    records: v.array(v.object({ kind: recordKindValidator, jobberId: v.string(), label: v.string() })),
+    customerId: v.optional(v.id("customers")),
+    next: v.object({ words: v.string(), href: v.optional(v.string()) }),
+    /** What has to happen before an agent could act: nothing, a person's decision, more information, or a permission. */
+    needs: v.union(v.literal("nothing"), v.literal("decision"), v.literal("information"), v.literal("permission")),
+    /** When the condition was first seen, and when it was last worked out. */
+    detectedAt: v.number(),
+    updatedAt: v.number(),
+    resolvedAt: v.optional(v.number()),
+    dismissedAt: v.optional(v.number()),
+    dismissedBy: v.optional(v.id("members")),
+  })
+    .index("by_company_key", ["companyId", "key"])
+    .index("by_company_status", ["companyId", "status", "updatedAt"]),
 
   /** One import or reconciliation, checkpointed page by page so an interrupted one resumes where it stopped. */
   jobberSyncRuns: defineTable({

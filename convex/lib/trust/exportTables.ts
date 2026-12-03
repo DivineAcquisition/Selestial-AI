@@ -161,6 +161,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "googleConnections", index: "by_company" },
   { table: "connectorConnections", index: "by_company_system" },
   { table: "jobberRecords", index: "by_company_kind_jobber" },
+  { table: "jobberFindings", index: "by_company_key" },
   { table: "quickbooksConnections", index: "by_company" },
   { table: "setupWork", index: "by_company_agent" },
   { table: "googleResources", index: "by_company_kind" },

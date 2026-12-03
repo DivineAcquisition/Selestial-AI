@@ -33,7 +33,13 @@ async function connectorCard(ctx: { db: QueryCtx["db"]; companyId: Id<"companies
     .withIndex("by_company_system", (q) => q.eq("companyId", ctx.companyId).eq("system", system))
     .order("desc")
     .first();
-  if (row?.status === "connected") return { state: "connected", detail: row.account ?? null };
+  if (row?.status === "connected") {
+    // Jobber kept in sync: the card says where the sync stands, in the same words as Settings › Jobber.
+    if (row.sync?.state === "importing") return { state: "in_progress", detail: null };
+    if (row.sync?.state === "attention" || row.sync?.toReview) return { state: "in_progress", detail: "Choose what Selestial may use" };
+    return { state: "connected", detail: row.account ?? null };
+  }
+  if (row?.status === "disconnected" && row.recordChoice === "pending") return { state: "in_progress", detail: "Choose what Selestial may use" };
   if (row?.status === "checking") return { state: "in_progress", detail: null };
   if (row?.status === "expired") return { state: "in_progress", detail: "Reconnect needed" };
   return { state: available ? "ready" : "not_set_up", detail: null };
