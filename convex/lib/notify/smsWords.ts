@@ -24,4 +24,6 @@ export const SMS_WORDS: Partial<Record<NoticeEvent, string>> = {
   recruiter_attention: "an applicant needs a reply.",
   care_urgent: "a client's request is urgent.",
   care_attention: "a client's request needs you.",
+  highlevel_attention: "the HighLevel connection stopped working.",
+  highlevel_request: "a client asked through HighLevel to change or cancel, or complained.",
 };

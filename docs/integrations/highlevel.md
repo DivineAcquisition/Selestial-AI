@@ -198,7 +198,7 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
   - STOP.
   - Release after review.
 
-Emails and calls are built (next sections). Not built yet: notices and digest.
+Emails, calls, notices and the weekly summary are built (next sections).
 
 ## Emails through HighLevel: what was built
 
@@ -270,6 +270,34 @@ documented ones: pending, completed, answered, busy, no-answer, failed, canceled
   text when Care isn't allowed or the client texts through another number; pending then no-answer; an answered call;
   a voicemail with its transcription; a call back closing the task and dropping a held text; a team member's call
   pausing the agents and a workflow's not; an applicant's call; a contact released from review.
+
+## Notices and the weekly summary: what was built
+
+The Owner chose (December 3, 2026): approvals, complaints and cancellation risk, schedule changes and connection
+problems are told at once; everything else waits for the weekly summary. Notices go through Selestial's own notice
+system (`lib/notify`), so each person's notification settings, night hours and one-notice-per-thing rules apply.
+- **Already told at once, unchanged:** an approval an agent asks for (`approval_needed`), an urgent or serious client
+  request (`care_urgent`), and a customer case marked serious (`retention_serious`). These work the same whether the
+  message came through HighLevel or not.
+- **New: `highlevel_attention`** (Account & connections, to the Owner). HighLevel ended Selestial's access, or the app
+  was removed in HighLevel. One a day per kind of problem; not sent if HighLevel is connected again before it goes. It
+  says what stops (agents see nothing new; nothing is sent through HighLevel) and that HighLevel's own inbox and
+  workflows keep working. An Owner disconnecting on purpose isn't told.
+- **New: `highlevel_request`** (Urgent operations, to the Owners and Managers, or Care's escalation contacts). A client
+  asked through HighLevel to reschedule or cancel, or complained, and Care opened a request for it. Urgent ones
+  already go as `care_urgent` instead. What the client wrote stays on the request and never goes in the email. A
+  request a person took, or Care closed, before the notice goes sends nothing. A question about a visit isn't a notice.
+- **Not covered:** a cancellation risk that reaches Retention rather than Care (when Care isn't allowed to use
+  HighLevel) is told only if its case is serious or needs a decision, as for any other source. Retention's cases don't
+  record which channel they came from.
+- **Weekly summary.** A HighLevel section for a company with HighLevel turned on: messages and calls that came in and
+  how many agents were handed, replies agents sent through HighLevel, how often the team answered in HighLevel, missed
+  calls and voicemails that got a callback task, and contacts still waiting to be matched. Counted from the messages
+  Selestial read that week; history read at connection isn't counted.
+- **Tests.** `convex/highlevelNotices.test.ts`, all mocked, emails composed but never sent: an uninstall told once; a
+  refused token told once a day and dropped once reconnected; a cancellation through HighLevel told without the
+  client's words, while a question about a visit isn't; the same request through Selestial's own number isn't a
+  HighLevel notice; the summary's counts, and no section without HighLevel.
 
 ## Writing into HighLevel: what was built
 

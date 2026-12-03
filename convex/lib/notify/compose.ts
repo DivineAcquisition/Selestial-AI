@@ -419,6 +419,60 @@ async function quoAttention(ctx: MutationCtx, company: Doc<"companies">, ref: st
   return alertEmail({ ...base, tone: "warning", subject: "Quo needs your attention", heading: "Texts through Quo are waiting", body: `${connection.problem.words} Texts through your Quo numbers wait until it's fixed; nothing is sent through another number instead.`, button });
 }
 
+/** The HighLevel connection stopped working. Read when it goes: a connection already fixed sends nothing. */
+async function highlevelAttention(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("highlevelConnections", ref) : null;
+  const connection = id ? await ctx.db.get(id) : null;
+  if (!connection || connection.companyId !== company._id) return { problem: "The HighLevel connection no longer exists." };
+  if (connection.status !== "reconnect_required") return { problem: "HighLevel was connected again, or disconnected on purpose." };
+  const removed = str(facts, "kind") === "uninstalled";
+  return alertEmail({
+    ...c,
+    eyebrow: "HighLevel",
+    essential: true,
+    because: "you're the Owner, and the HighLevel connection is part of your account",
+    tone: "warning",
+    subject: removed ? "The Selestial app was removed in HighLevel" : "HighLevel needs reconnecting",
+    heading: removed ? "Selestial was removed from HighLevel" : "HighLevel stopped working with Selestial",
+    body: `${connection.problem ?? "HighLevel ended Selestial's access."} Until then your agents don't see new HighLevel texts, emails or calls, and nothing is sent through HighLevel. Your HighLevel inbox and its workflows keep working as before.`,
+    note: "What Selestial already read stays on your records. Nothing is sent another way instead.",
+    button: { label: removed ? "Install again" : "Reconnect HighLevel", path: "/app/settings/integrations/highlevel" },
+  });
+}
+
+const HIGHLEVEL_ASKS: Record<string, { subject: string; heading: string; words: string }> = {
+  reschedule: { subject: "A client asked through HighLevel to move a visit", heading: "A schedule change came in through HighLevel", words: "asked to move a visit" },
+  cancellation: { subject: "A client asked through HighLevel to cancel", heading: "A cancellation came in through HighLevel", words: "asked to cancel" },
+  complaint: { subject: "A client complained through HighLevel", heading: "A complaint came in through HighLevel", words: "raised a complaint" },
+};
+
+/**
+ * A client's schedule change, cancellation or complaint that reached Care through HighLevel. Read when it goes: a request a
+ * person took or Care already closed sends nothing. What the client wrote stays on the request, never in the email.
+ */
+async function highlevelRequest(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("careRequests", ref) : null;
+  const row = id ? await ctx.db.get(id) : null;
+  if (!row || row.companyId !== company._id) return { problem: "The request no longer exists." };
+  if (row.status === "resolved" || row.status === "closed_no_action") return { problem: "Care closed the request before this notice went." };
+  if (row.owner.kind === "member") return { problem: "A person took the request before this notice went." };
+  const ask = HIGHLEVEL_ASKS[str(facts, "category") ?? row.category];
+  if (!ask) return { problem: "The request isn't a schedule change, a cancellation or a complaint." };
+  const customer = await ctx.db.get(row.customerId);
+  return alertEmail({
+    ...c,
+    eyebrow: "HighLevel",
+    tone: "warning",
+    subject: ask.subject,
+    heading: ask.heading,
+    body: `${customer?.name ?? "A client"} ${ask.words}. Care is working it within your rules and answers in the same HighLevel conversation; anything that needs your approval asks you separately.`,
+    note: "Open the request to read what they wrote and what Care did.",
+    facts: [{ label: "Client", value: customer?.name ?? "A client" }],
+    button: { label: "Open the request", path: `/app/agents/customer-care/requests?request=${encodeURIComponent(row._id)}` },
+    because: "urgent operations alerts are on",
+  });
+}
+
 /** Written only while it is still true: the worker is active and their onboarding was approved. */
 async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("cleaners", ref) : null;
@@ -599,6 +653,10 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return workerReady(ctx, company, notice.ref, c);
     case "quo_attention":
       return quoAttention(ctx, company, notice.ref, facts, c);
+    case "highlevel_attention":
+      return highlevelAttention(ctx, company, notice.ref, facts, c);
+    case "highlevel_request":
+      return highlevelRequest(ctx, company, notice.ref, facts, c);
     case "inbox_reconnect":
       return inboxReconnect(ctx, notice.ref, facts, c);
     case "dispatch_escalation":
