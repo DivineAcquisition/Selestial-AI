@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { useLayoutVariable } from "@/components/app/layout";
@@ -25,11 +25,21 @@ export function helpHref(view: HelpView): string {
  * Help & Support beside the page. The page underneath stays as it was: nothing typed there is lost, and the
  * panel remembers where it was until it is closed. On a phone it fills the screen.
  */
+// Below Tailwind's sm breakpoint the panel fills the screen (its classes below).
+const PHONE = "(max-width: 39.99rem)";
+const subscribePhone = (change: () => void) => {
+  const query = window.matchMedia(PHONE);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+};
+
 export function HelpPanel() {
   const help = useHelp();
+  // Full screen, the page behind can't be seen, so the panel behaves as a modal: focus and screen readers stay in it.
+  const fullScreen = useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE).matches, () => false);
   const pathname = usePathname();
   const router = useRouter();
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const open = Boolean(help?.open) && !onHelpPage(pathname);
   useLayoutVariable("--app-panel-width", panel, open, (element) => (element.getBoundingClientRect().width >= window.innerWidth ? 0 : element.getBoundingClientRect().width));
@@ -46,15 +56,31 @@ export function HelpPanel() {
   if (!help || !open) return null;
   const { view, show, closeHelp } = help;
   return (
-    <aside
+    <div
       id="help-support"
       ref={panel}
+      // Beside the page it is a complementary region; filling a phone's screen it is a modal dialog.
+      role={fullScreen ? "dialog" : "complementary"}
+      aria-modal={fullScreen || undefined}
       aria-label="Help & Support"
       className="live-enter fixed inset-0 z-panel flex flex-col bg-background sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[27rem] sm:border-l sm:border-border sm:shadow-[-24px_0_60px_-30px_rgba(27,14,69,0.45)]"
       onKeyDown={(event) => {
+        if (event.key === "Tab" && fullScreen && panel.current) {
+          const stops = [...panel.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((element) => element.getClientRects().length);
+          const first = stops[0];
+          const last = stops.at(-1);
+          if (event.shiftKey && (document.activeElement === first || document.activeElement === heading.current)) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
+        }
         if (event.key === "Escape" && !event.defaultPrevented) {
           const target = event.target as HTMLElement;
-          if (target.closest("[role=menu],[role=listbox],[role=dialog]")) return;
+          const inner = target.closest("[role=menu],[role=listbox],[role=dialog]");
+          if (inner && inner !== panel.current) return;
           closeHelp();
         }
       }}
@@ -90,7 +116,7 @@ export function HelpPanel() {
           />
         </HelpBoundary>
       </div>
-    </aside>
+    </div>
   );
 }
 

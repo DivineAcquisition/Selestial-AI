@@ -104,6 +104,8 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
         })}
       </div>
       <section id={`${ids}-panel`} role="tabpanel" aria-labelledby={`${ids}-tab-${tab}`} className="min-w-0 pt-1">
+        {/* The open tab's name as a heading, so the sections inside sit under it for screen-reader navigation. */}
+        <h2 className="sr-only">{tabs.find((entry) => entry.id === tab)?.label}</h2>
         {tab === "guides" ? (
           <TutorialDirectory embedded />
         ) : (
@@ -145,6 +147,7 @@ export function HelpRequestPage({ requestId }: { requestId: string }) {
             readOnly={overview?.inSupportSession ?? false}
             emailUpdates={overview?.replyByEmail ?? false}
             onReportNew={() => router.push("/app/help?tab=report")}
+            titleLevel={1}
           />
           <SentWith companyId={companyId} requestId={id} />
         </div>

@@ -160,7 +160,8 @@ function Body({ data }: { data: Overview }) {
 function TimesTable({ caption, first, rows }: { caption: string; first: string; rows: Group[] }) {
   if (!rows.length) return <EmptyState title="No requests in this period" className="m-4" />;
   return (
-    <div className="overflow-x-auto">
+    // Wider than a phone: the box scrolls sideways, and takes focus so the keyboard can scroll it too.
+    <div className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-brand-500" tabIndex={0} role="region" aria-label={caption}>
       <table className="w-full min-w-[44rem] text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-muted/40 text-left text-xs text-muted-foreground">

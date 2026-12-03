@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Field, FormError, TextArea, TextInput, messageOf } from "@/components/app/form";
 import { CheckCircle2, Info, Loader2, Mail, ShieldCheck, X } from "@/components/icons";
@@ -142,11 +143,18 @@ export function ReportForm({
   const missing = { area: !area, subject: !subject.trim(), description: description.trim().length < 3 };
   const invalid = missing.area || missing.subject || missing.description;
 
-  async function send(event: React.FormEvent) {
+  async function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setTried(true);
-    setError(null);
-    if (invalid || !area) return;
+    const form = event.currentTarget;
+    // Shown now, so the first field that needs something can take focus and its message is read out with it.
+    flushSync(() => {
+      setTried(true);
+      setError(null);
+    });
+    if (invalid || !area) {
+      form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     if (attachments.waiting) return setError("A file is still being checked. Send once it's ready.");
     if (attachments.refused) return setError("Remove the files that were refused, then send.");
     setBusy(true);
@@ -268,7 +276,7 @@ export function ReportForm({
       </section>
 
       <FormError message={error} />
-      <div className={cn("flex flex-wrap items-center gap-2", compact && "sticky bottom-0 -mx-4 border-t border-border bg-background px-4 py-3")}>
+      <div className={cn("flex flex-wrap items-center gap-2", compact && "sticky -bottom-4 -mx-4 border-t border-border bg-background px-4 py-3")}>
         <Button type="submit" variant="primary" disabled={busy || attachments.waiting}>
           {busy ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : null}
           {busy ? "Sending…" : attachments.waiting ? "Checking files…" : words.send}

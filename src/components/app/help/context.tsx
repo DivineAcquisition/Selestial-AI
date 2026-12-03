@@ -39,11 +39,15 @@ export function HelpProvider({ children, enabled = true }: { children: React.Rea
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<HelpView>({ name: "home" });
   const launcher = useRef<HTMLElement | null>(null);
+  // Whatever opened the panel ("Need help?", a guide's "Ask our team"); focus goes back there when it closes.
+  const opener = useRef<HTMLElement | null>(null);
   const chat = useChat();
   const { panelOpen, closePanel } = chat;
 
   const openHelp = useCallback(
     (next?: HelpView) => {
+      const from = document.activeElement;
+      if (from instanceof HTMLElement && from !== document.body && !from.closest("#help-support")) opener.current = from;
       if (next) setView(next);
       if (panelOpen) closePanel();
       setOpen(true);
@@ -52,8 +56,13 @@ export function HelpProvider({ children, enabled = true }: { children: React.Rea
   );
   const closeHelp = useCallback(() => {
     setOpen(false);
-    // Focus returns to what opened it.
-    window.setTimeout(() => launcher.current?.focus(), 0);
+    // Focus returns to what opened it, or to the sidebar's Help & Support when that is gone or hidden.
+    window.setTimeout(() => {
+      const back = opener.current;
+      opener.current = null;
+      if (back?.isConnected && back.getClientRects().length) back.focus();
+      else launcher.current?.focus();
+    }, 0);
   }, []);
 
   // Ask Selestial opening takes the same side of the screen, so Help closes (adjusted while rendering, not after).

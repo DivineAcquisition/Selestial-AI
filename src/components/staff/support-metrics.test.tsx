@@ -49,5 +49,7 @@ describe("Staff › Support metrics", () => {
     expect(html).toContain("Inbox needs reconnecting");
     expect(html).toContain("Nothing in this period.");
     for (const word of ["target:", "breach", "overdue", "late", "SLA"]) expect(html).not.toContain(word);
+    // A table wider than a phone scrolls in a box that takes keyboard focus and is named.
+    expect(html).toMatch(/<div[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label="Reply and resolution times by priority"/);
   });
 });

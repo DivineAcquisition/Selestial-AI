@@ -76,7 +76,7 @@ export function AssistantAnswers({
       </div>
     );
   }
-  return <StartView companyId={companyId} availability={availability} compact={compact} page={page} onConversation={onConversation} onAskTeam={onAskTeam} />;
+  return <StartView companyId={companyId} availability={availability} page={page} onConversation={onConversation} onAskTeam={onAskTeam} />;
 }
 
 // ── Starting ─────────────────────────────────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ const STARTERS: { words: string; account: boolean }[] = [
   { words: "How do I share our job application link?", account: false },
 ];
 
-function StartView({ companyId, availability, compact, page, onConversation, onAskTeam }: { companyId: Id<"companies">; availability: Availability; compact: boolean; page?: string | null; onConversation: (id: Id<"supportRequests">) => void; onAskTeam: (question: string) => void }) {
+function StartView({ companyId, availability, page, onConversation, onAskTeam }: { companyId: Id<"companies">; availability: Availability; page?: string | null; onConversation: (id: Id<"supportRequests">) => void; onAskTeam: (question: string) => void }) {
   const starters = STARTERS.filter((row) => !row.account || availability.accountTools).filter((row) => availability.billingTools || !row.words.includes("credits"));
   return (
     <div className="grid gap-4">
@@ -101,7 +101,8 @@ function StartView({ companyId, availability, compact, page, onConversation, onA
             : "The assistant answers from Selestial's guides. Checking the account itself is for the Owner and Managers; our team can look for you."}
         </p>
       </div>
-      <Composer companyId={companyId} conversationId={null} writing={false} page={page} onSent={onConversation} autoFocus={!compact} />
+      {/* No autofocus: on the full page it would skip the heading and open issues, and pull focus out of the tab row. */}
+      <Composer companyId={companyId} conversationId={null} writing={false} page={page} onSent={onConversation} />
       <div className="grid gap-1.5">
         <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Try asking</h3>
         <StarterList companyId={companyId} starters={starters.map((row) => row.words)} page={page} onSent={onConversation} />
@@ -186,7 +187,7 @@ function TeamBox({ onTeam, words, label = "Talk to our team" }: { onTeam: () => 
         <MessageCircleQuestion className="size-4 text-brand-300" aria-hidden />
         Talk to our team
       </p>
-      <p className="text-sm text-muted-foreground">{words}</p>
+      <p className="text-sm text-strong/70">{words}</p>
       <div>
         <Button type="button" variant="primary" size="sm" onClick={onTeam}>
           {label}
@@ -198,7 +199,7 @@ function TeamBox({ onTeam, words, label = "Talk to our team" }: { onTeam: () => 
 
 // ── Asking ───────────────────────────────────────────────────────────────────────────────────────
 
-function Composer({ companyId, conversationId, writing, page, onSent, autoFocus = false, disabledWords }: { companyId: Id<"companies">; conversationId: Id<"supportRequests"> | null; writing: boolean; page?: string | null; onSent?: (id: Id<"supportRequests">) => void; autoFocus?: boolean; disabledWords?: string | null }) {
+function Composer({ companyId, conversationId, writing, page, onSent, disabledWords }: { companyId: Id<"companies">; conversationId: Id<"supportRequests"> | null; writing: boolean; page?: string | null; onSent?: (id: Id<"supportRequests">) => void; disabledWords?: string | null }) {
   const ask = useMutation(api.supportAssistant.ask);
   const stop = useMutation(api.supportAssistant.stop);
   const [text, setText] = useState("");
@@ -240,11 +241,10 @@ function Composer({ companyId, conversationId, writing, page, onSent, autoFocus 
       <label htmlFor={id} className="sr-only">
         Your question
       </label>
-      <div className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 focus-within:border-brand-500/60">
+      <div className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 focus-within:border-brand-500/60 focus-within:outline-2 focus-within:outline-brand-500/30">
         <textarea
           id={id}
           value={text}
-          autoFocus={autoFocus}
           rows={2}
           disabled={Boolean(disabledWords)}
           onChange={(event) => setText(event.target.value)}

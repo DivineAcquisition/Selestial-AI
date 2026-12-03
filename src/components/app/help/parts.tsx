@@ -11,7 +11,7 @@ export const AREA_OPTIONS = AREAS.map((area) => ({ value: area, label: AREA_INFO
 const STATUS_LOOK: Record<CustomerStatus, { icon: typeof Clock; tone: string }> = {
   received: { icon: Clock, tone: "border-border bg-muted/60 text-strong" },
   investigating: { icon: Search, tone: "border-brand-500/30 bg-brand-500/10 text-brand-300" },
-  waiting_on_you: { icon: Hourglass, tone: "border-warning/40 bg-warning/10 text-warning-foreground" },
+  waiting_on_you: { icon: Hourglass, tone: "border-warning/40 bg-warning/10 text-amber-800 dark:text-amber-300" },
   resolved: { icon: CheckCircle2, tone: "border-success/40 bg-success/10 text-success-foreground" },
 };
 

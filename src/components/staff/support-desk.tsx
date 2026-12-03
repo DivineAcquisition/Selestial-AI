@@ -35,7 +35,7 @@ type View = "open" | "unassigned" | "mine" | "urgent" | "waiting_customer" | "in
 
 const PRIORITY_TONE: Record<Priority, string> = {
   urgent: "border-destructive/45 bg-destructive/10 text-destructive-foreground",
-  high: "border-warning/45 bg-warning/10 text-warning-foreground",
+  high: "border-warning/45 bg-warning/10 text-amber-800 dark:text-amber-300",
   normal: "border-border bg-muted/60 text-strong",
   low: "border-border bg-transparent text-muted-foreground",
 };
@@ -319,33 +319,35 @@ export function EscalationSummary({ escalation, now }: { escalation: NonNullable
         <p className="text-xs text-muted-foreground">
           The person reviewed and sent this summary {ago(escalation.at, now)}. Check it yourself: the assistant can be wrong.
         </p>
-        <Detail label="The issue">
-          <span className="whitespace-pre-wrap">{escalation.issue}</span>
-        </Detail>
-        {escalation.checked.length ? (
-          <Detail label="What was checked">
-            <ul className="grid gap-0.5">
-              {escalation.checked.map((line, index) => (
-                <li key={index}>· {line}</li>
-              ))}
-            </ul>
+        <dl className="grid gap-3">
+          <Detail label="The issue">
+            <span className="whitespace-pre-wrap">{escalation.issue}</span>
           </Detail>
-        ) : null}
-        {escalation.unknown ? (
-          <Detail label="Still unknown">
-            <span className="whitespace-pre-wrap">{escalation.unknown}</span>
-          </Detail>
-        ) : null}
-        {escalation.impact ? (
-          <Detail label="Effect on their business">
-            <span className="whitespace-pre-wrap">{escalation.impact}</span>
-          </Detail>
-        ) : null}
-        {escalation.nextStep ? (
-          <Detail label="Suggested next step">
-            <span className="whitespace-pre-wrap">{escalation.nextStep}</span>
-          </Detail>
-        ) : null}
+          {escalation.checked.length ? (
+            <Detail label="What was checked">
+              <ul className="grid gap-0.5">
+                {escalation.checked.map((line, index) => (
+                  <li key={index}>· {line}</li>
+                ))}
+              </ul>
+            </Detail>
+          ) : null}
+          {escalation.unknown ? (
+            <Detail label="Still unknown">
+              <span className="whitespace-pre-wrap">{escalation.unknown}</span>
+            </Detail>
+          ) : null}
+          {escalation.impact ? (
+            <Detail label="Effect on their business">
+              <span className="whitespace-pre-wrap">{escalation.impact}</span>
+            </Detail>
+          ) : null}
+          {escalation.nextStep ? (
+            <Detail label="Suggested next step">
+              <span className="whitespace-pre-wrap">{escalation.nextStep}</span>
+            </Detail>
+          ) : null}
+        </dl>
         <p className="text-xs text-muted-foreground">
           {escalation.sharedConversation ? "They shared their conversation with the assistant; it’s in the thread below." : "They didn’t share their conversation with the assistant, so it isn’t shown."}{" "}
           {escalation.sharedStatus ? "Account status was recorded with it." : "They chose not to send account status."}
@@ -385,7 +387,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
         <div className="grid min-w-0 content-start gap-5">
           {data.escalation ? <EscalationSummary escalation={data.escalation} now={now} /> : null}
           <Panel title="Conversation">
-            <ol className="grid gap-3 p-4 sm:p-5">
+            <ol className="grid gap-3 p-4 sm:p-5" aria-live="polite" aria-label="Conversation">
               {data.messages.map((message) =>
                 message.author === "system" ? (
                   <li key={message.id} className="text-center text-xs text-muted-foreground">
@@ -401,7 +403,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
                       <span className="text-muted-foreground" title={formatWhen(message.at)}>
                         {ago(message.at, now)}
                       </span>
-                      {message.asksForInfo ? <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 text-[11px] text-warning-foreground">Asked for information</span> : null}
+                      {message.asksForInfo ? <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 text-[11px] text-amber-800 dark:text-amber-300">Asked for information</span> : null}
                     </p>
                     <p className="text-sm break-words whitespace-pre-wrap text-strong">{message.body}</p>
                     {message.cards.length ? <DeskCards cards={message.cards} /> : null}
@@ -472,30 +474,31 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
 
           <Panel title="Account">
             <div className="grid gap-3 p-4 text-sm">
-              {company ? (
-                <>
-                  <Detail label="Company">
-                    <span className="flex items-center gap-1.5">
-                      <Building2 className="size-3.5 text-muted-foreground" aria-hidden /> {company.name}
+              {company ? null : <p className="text-muted-foreground">The company was deleted.</p>}
+              <dl className="grid gap-3">
+                {company ? (
+                  <>
+                    <Detail label="Company">
+                      <span className="flex items-center gap-1.5">
+                        <Building2 className="size-3.5 text-muted-foreground" aria-hidden /> {company.name}
+                      </span>
+                    </Detail>
+                    <Detail label="Plan">{company.plan ?? (company.cancelled ? "Cancelled" : "No plan")}</Detail>
+                    {company.locked ? <Detail label="Billing">Locked for an unpaid plan</Detail> : null}
+                    {company.closing ? <Detail label="Account">Being deleted at the Owner&rsquo;s request</Detail> : null}
+                    <Detail label="Time zone">{company.timezone}</Detail>
+                  </>
+                ) : null}
+                {requester ? (
+                  <Detail label="Asked by">
+                    {requester.name} · {requester.role}
+                    <span className="block text-xs text-muted-foreground">
+                      {requester.email}
+                      {requester.active ? "" : " · no longer in the company"}
                     </span>
                   </Detail>
-                  <Detail label="Plan">{company.plan ?? (company.cancelled ? "Cancelled" : "No plan")}</Detail>
-                  {company.locked ? <Detail label="Billing">Locked for an unpaid plan</Detail> : null}
-                  {company.closing ? <Detail label="Account">Being deleted at the Owner&rsquo;s request</Detail> : null}
-                  <Detail label="Time zone">{company.timezone}</Detail>
-                </>
-              ) : (
-                <p className="text-muted-foreground">The company was deleted.</p>
-              )}
-              {requester ? (
-                <Detail label="Asked by">
-                  {requester.name} · {requester.role}
-                  <span className="block text-xs text-muted-foreground">
-                    {requester.email}
-                    {requester.active ? "" : " · no longer in the company"}
-                  </span>
-                </Detail>
-              ) : null}
+                ) : null}
+              </dl>
               {company ? (
                 <Button size="sm" variant="outline" onClick={() => setWorkspace(true)}>
                   Open workspace (view only)
@@ -507,12 +510,14 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
 
           <Panel title="Sent with it">
             <div className="grid gap-2 p-4 text-sm">
-              <Detail label="Page">{request.context.page}</Detail>
-              <Detail label="Browser">{request.context.browser}</Detail>
-              <Detail label="Window">{request.context.viewport}</Detail>
-              <Detail label="Time zone">{request.context.timezone}</Detail>
-              <Detail label="App version">{request.context.appVersion}</Detail>
-              {request.references.length ? <Detail label="Related">{request.references.map((row) => row.label).join(", ")}</Detail> : null}
+              <dl className="grid gap-2">
+                <Detail label="Page">{request.context.page}</Detail>
+                <Detail label="Browser">{request.context.browser}</Detail>
+                <Detail label="Window">{request.context.viewport}</Detail>
+                <Detail label="Time zone">{request.context.timezone}</Detail>
+                <Detail label="App version">{request.context.appVersion}</Detail>
+                {request.references.length ? <Detail label="Related">{request.references.map((row) => row.label).join(", ")}</Detail> : null}
+              </dl>
               {!request.context.page && !request.context.browser && request.references.length === 0 ? <p className="text-xs text-muted-foreground">Nothing else was sent.</p> : null}
             </div>
           </Panel>
@@ -535,7 +540,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
 
           {incident || data.openIssues.length ? (
             <Panel title="Issues">
-              <div className="grid gap-2 p-4 text-sm">
+              <dl className="grid gap-2 p-4 text-sm">
                 {incident ? (
                   <Detail label="Linked incident">
                     {incident.reference} · {incident.title}
@@ -555,7 +560,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
                     </ul>
                   </Detail>
                 ) : null}
-              </div>
+              </dl>
             </Panel>
           ) : null}
 
@@ -579,13 +584,13 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
 
           {data.earlier.length || data.sessions.length ? (
             <Panel title="Before this">
-              <div className="grid gap-2 p-4 text-sm">
+              <dl className="grid gap-2 p-4 text-sm">
                 {data.earlier.length ? (
                   <Detail label="Earlier requests">
                     <ul className="grid gap-1">
                       {data.earlier.map((row) => (
                         <li key={row.id}>
-                          <Link href={`/staff/support/${row.id}`} className="text-brand-300 underline-offset-4 hover:underline">
+                          <Link href={`/staff/support/${row.id}`} className="text-brand-300 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-500">
                             {row.reference}
                           </Link>{" "}
                           {row.subject} <span className="text-xs text-muted-foreground">({row.stateLabel})</span>
@@ -606,7 +611,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
                     </ul>
                   </Detail>
                 ) : null}
-              </div>
+              </dl>
             </Panel>
           ) : null}
         </aside>

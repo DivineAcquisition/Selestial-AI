@@ -706,6 +706,106 @@ requests per period and says when a period has more.
   here).
 - **Not deployed:** nothing was deployed, and no outbound automation was switched on.
 
+## Verifying the whole experience
+
+Run after Phase 4 (December 3, 2026), across all four phases. Nothing was deployed, no real customer was
+contacted, and the model was the scripted mock throughout.
+
+### The support plan's scenarios, and where each is proved
+
+| Scenario | Proved by |
+|---|---|
+| A Recruiter-only company reports a problem | `supportScenarios.test.ts`: assistant, then the team, then an email reply, then resolved and reopened, then metrics |
+| Another company's ids | `supportScenarios.test.ts` (every Help & Support door at once); `supportRequests.test.ts`, `supportAssistant.test.ts`, `supportFixes.test.ts`, `support.test.ts` |
+| A customer trying to read staff notes | `supportScenarios.test.ts`: not in the app, the lists, an email, the assistant, the fix history or an export; `supportRequests.test.ts` |
+| Staff without the support role | `supportScenarios.test.ts` (every desk door); `supportRequests.test.ts` |
+| Expired support sessions | `supportScenarios.test.ts` (no reading the company, no fix); `support.test.ts` |
+| Email replies land on the right request | `supportScenarios.test.ts`; `supportRequests.test.ts` (own address on the request's own reply address only) |
+| Duplicate and out-of-order provider events | `supportScenarios.test.ts` (the same email twice; a late one); `supportRequests.test.ts` (the notice delivered again) |
+| Unsafe attachments | `supportRequests.test.ts` (a strict type list, checked by the file's own bytes) |
+| Missing or old diagnostics | `supportHealth.test.ts` ("says what's missing or old instead of calling it healthy") |
+| The assistant unavailable | `supportScenarios.test.ts` (the team still answers); `supportAssistant.test.ts` (backup model, off switch); `assistant.test.tsx` |
+| An uncertain send isn't retried blindly | `supportFixes.test.ts` (the Owner's check replays the provider's answer before anything is sent) |
+| A cancelled subscription still needs billing help | `supportScenarios.test.ts` |
+| Reopening a request | `supportScenarios.test.ts` (in the app, after resolution); `supportRequests.test.ts` (within 30 days, not after) |
+| Desktop, phone, keyboard and screen reader | The browser pass below, and the render tests in `src/components/app/help` and `src/components/staff` |
+
+**Bug found and fixed:** an email that arrived late set "last heard from the customer" back in time. It now
+keeps the later time (`convex/lib/support/inbound.ts`).
+
+### Browser pass
+
+**What was run:**
+- **Seed data:** a temporary script seeded one company and a staff desk through the real functions: three
+  requests in different states, an assistant conversation sent to the team, a confirmed fix, a staff note,
+  an open issue and a held email.
+- **Screens:** the real components ran in Chromium on that data, with stand-ins for Convex and Next routing:
+  - Help (all five tabs) and a request page in three states;
+  - the side panel;
+  - the staff queue, a request on the desk, and Support metrics.
+- **Accessibility checks:** axe-core (WCAG 2.2 AA and best practice) at 1280 px and 390 px, light and dark.
+- **Overflow check:** no sideways scrolling at 390 px.
+- **Keyboard checks:**
+  - a Tab walk on every screen, looking for a visible focus ring and a name at each stop;
+  - 26 keyboard flows on the main screens and 17 checks of the side panel.
+
+**Found and fixed:**
+- **Focus ring:** no select, combobox, checkbox, radio or switch anywhere in the product showed a ring. In
+  Tailwind v4, `outline-none` sets the outline style to none, and `outline-2` only adds a width.
+  `src/components/ui/selection/tokens.ts` now names the style on focus.
+- **Assistant autofocus:** the box took focus when the page loaded. It skipped the heading and open issues,
+  and it pulled focus out of the tab row when arrowing onto Get answers. It no longer autofocuses, and it
+  shows the same 2px ring as the other fields.
+- **Side panel:**
+  - Closing it returned focus to the sidebar link, which is hidden on a phone. It now returns to whatever
+    opened it.
+  - On a phone the panel fills the screen. There it is now a modal dialog that keeps Tab inside it; beside
+    the page it stays a complementary region.
+  - Escape works in both forms, and the Send bar sits on the bottom edge.
+- **Report form:** an empty Send now moves focus to the first field that needs something, and its message is
+  read with it.
+- **Fix card:** Review and Confirm replaced the pressed button and lost focus. Focus now moves to the fix's
+  title.
+- **Contrast:**
+  - warning chips and the "Waiting on you" status;
+  - grey text on a team reply's tinted fill (the reply is now marked by its border);
+  - the Talk to our team note;
+  - the page eyebrow, which now uses `brand-300`, the shade the colour tokens name for eyebrows.
+- **Structure:**
+  - a hidden heading for the open Help tab;
+  - an `h1` on a request's own page;
+  - staff label/value rows in a `<dl>`;
+  - links underlined inside text;
+  - the metrics tables that scroll sideways on a phone take focus and are named.
+- **Announcements:** a reply that arrives while a request is open is read out (a polite live region).
+
+**Not covered:**
+- **Screen readers:** no real screen reader (VoiceOver, NVDA) was used. Roles, names and live regions were
+  checked through the accessibility tree and axe.
+- **Live backend:** no live Convex, Clerk or email. Writes were recorded, not run; the functions behind them
+  are covered by the Convex tests.
+- **Live model:** the assistant didn't answer live in the browser.
+- **Same focus bug elsewhere:** `src/components/applicant/form/fields.tsx`,
+  `src/components/app/recruiter-forms/builder.tsx` and `src/components/app/booking/builder.tsx` repeat the
+  `outline-none` pattern for their own controls. They aren't Help & Support, and they weren't changed.
+
+### Deployed configuration (read-only, December 3, 2026)
+
+- **Resend receiving domain:** `reply.selestial.io` is verified with receiving on. It can carry the request
+  reply addresses and `help@` once `SUPPORT_REPLY_DOMAIN` (or `SALES_REPLY_DOMAIN`) names it.
+- **Resend webhooks:** both webhooks for `/webhooks/resend` (one on each of two Convex deployments) are
+  **disabled**. Until the live deployment's webhook is enabled, no reply email, `help@` mail or delivery
+  report reaches Selestial.
+- **Convex variables:** couldn't be read from here. Check them on the live deployment:
+  - `SUPPORT_EMAILS`, `SUPPORT_REPLY_DOMAIN`, `SUPPORT_ACCESS`, `SUPPORT_ASSISTANT`,
+    `SUPPORT_ASSISTANT_MONTHLY_USD`, `STAFF_BOOTSTRAP_EMAIL`;
+  - `ANTHROPIC_API_KEY`, and the backup model's `OPENROUTER_API_KEY` and `OPENROUTER_CHAT_MODEL`;
+  - `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_PROVIDER`;
+  - `ACTION_LINK_SECRET`, `APP_ORIGIN`, `ADMIN_ORIGIN`.
+- **Vercel variables:** couldn't be read either; the connection was refused permission.
+- **Not changed:** nothing was enabled or deployed. A passing build and test suite isn't evidence that
+  production is ready.
+
 ## Later phases (not built)
 
 - Staff-side AI for drafting replies (none so far, by decision).

@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { messageOf } from "@/components/app/form";
 import { ArrowRight, CheckCircle2, ChevronRight, Clock, ShieldCheck, WrenchIcon as Wrench } from "@/components/icons";
@@ -31,6 +31,14 @@ export function FixCard({ companyId, target, via, requestId, defaultOpen = false
   const [open, setOpen] = useState(defaultOpen);
   const [applied, setApplied] = useState<Applied | null>(null);
   const bodyId = useId();
+  // Review and Confirm both replace the button that was pressed; focus moves to the fix's title instead of being lost.
+  const title = useRef<HTMLSpanElement>(null);
+  const moveFocus = useRef(false);
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    title.current?.focus();
+  }, [open, applied]);
   if (preview === undefined) return <div className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">Checking this fix…</div>;
   if (!open && !applied) {
     return (
@@ -38,7 +46,17 @@ export function FixCard({ companyId, target, via, requestId, defaultOpen = false
         <Wrench className="size-4 shrink-0 text-brand-300" aria-hidden />
         <span className="min-w-0 flex-1 text-sm font-medium text-strong">{preview.title}</span>
         {preview.state === "ready" ? null : <span className="text-xs text-muted-foreground">{preview.state === "not_allowed" ? "Needs someone else" : "Nothing to do"}</span>}
-        <Button type="button" size="xs" variant="outline" aria-expanded={false} aria-controls={bodyId} onClick={() => setOpen(true)}>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          aria-expanded={false}
+          aria-controls={bodyId}
+          onClick={() => {
+            moveFocus.current = true;
+            setOpen(true);
+          }}
+        >
           Review
           <ChevronRight aria-hidden className="size-3.5" />
         </Button>
@@ -53,10 +71,26 @@ export function FixCard({ companyId, target, via, requestId, defaultOpen = false
         </span>
         <div className="grid min-w-0 gap-0.5">
           <span className="text-xs font-medium text-muted-foreground">Fix · nothing changes until you confirm</span>
-          <span className="text-sm font-semibold text-strong">{preview.title}</span>
+          <span ref={title} tabIndex={-1} className="text-sm font-semibold text-strong outline-none">
+            {preview.title}
+          </span>
         </div>
       </div>
-      {applied ? <AppliedNotice applied={applied} /> : <FixBody companyId={companyId} target={target} via={via} requestId={requestId} preview={preview} onApplied={setApplied} />}
+      {applied ? (
+        <AppliedNotice applied={applied} />
+      ) : (
+        <FixBody
+          companyId={companyId}
+          target={target}
+          via={via}
+          requestId={requestId}
+          preview={preview}
+          onApplied={(next) => {
+            moveFocus.current = true;
+            setApplied(next);
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -25,6 +25,8 @@ describe("Staff › Support desk › from the assistant", () => {
     expect(html).not.toContain("Effect on their business");
     expect(html).toContain("didn’t share their conversation with the assistant");
     expect(html).toContain("Account status was recorded with it.");
+    // Label and value rows sit in a <dl>, so a screen reader reads them as pairs.
+    expect(html.slice(html.indexOf("<dl"), html.indexOf("</dl>"))).toContain(">The issue</dt>");
 
     const shared = renderToStaticMarkup(<EscalationSummary escalation={{ ...escalation, sharedConversation: true, sharedStatus: false }} now={AT} />);
     expect(shared).toContain("it’s in the thread below");

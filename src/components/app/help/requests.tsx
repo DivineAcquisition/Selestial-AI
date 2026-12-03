@@ -127,6 +127,7 @@ export function RequestThread({
   onBack,
   onReportNew,
   compact = false,
+  titleLevel = 2,
 }: {
   companyId: Id<"companies">;
   requestId: Id<"supportRequests">;
@@ -137,6 +138,8 @@ export function RequestThread({
   onBack?: () => void;
   onReportNew?: () => void;
   compact?: boolean;
+  /** 1 when the request is the page itself (its own address), 2 inside Help. */
+  titleLevel?: 1 | 2;
 }) {
   const data = useQuery(api.supportRequests.get, { companyId, requestId });
   const markSeen = useMutation(api.supportRequests.markSeen);
@@ -165,6 +168,7 @@ export function RequestThread({
   const earlier = messages.filter((message) => message.phase === "assistant");
   const later = messages.filter((message) => message.phase !== "assistant");
   const status = request.status as CustomerStatus;
+  const Title = titleLevel === 1 ? "h1" : "h2";
   const mayConfirm = !readOnly && status !== "resolved" && (request.mine || isOwner);
 
   async function solved() {
@@ -188,9 +192,9 @@ export function RequestThread({
       ) : null}
       <header className="grid gap-2">
         <div className="flex flex-wrap items-start gap-2">
-          <h2 id={titleId} className={cn("min-w-0 flex-1 font-heading tracking-tight text-strong", compact ? "text-base" : "text-xl")}>
+          <Title id={titleId} className={cn("min-w-0 flex-1 font-heading tracking-tight text-strong", compact ? "text-base" : "text-xl")}>
             {request.subject}
-          </h2>
+          </Title>
           <StatusPill status={status} label={request.statusLabel} />
         </div>
         <p className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
@@ -238,7 +242,8 @@ export function RequestThread({
         </details>
       ) : null}
 
-      <ol className="grid gap-3" aria-label="Conversation">
+      {/* A reply that arrives while the page is open is read out; what was already here is not. */}
+      <ol className="grid gap-3" aria-live="polite" aria-label="Conversation">
         {later.map((message) => (
           <Message key={message.id} message={message} now={now} companyId={companyId} />
         ))}
@@ -290,7 +295,8 @@ function Message({ message, now, companyId }: { message: MessageView; now: numbe
   const staff = message.author === "staff";
   const assistant = message.author === "assistant";
   return (
-    <li className={cn("grid gap-2 rounded-2xl border p-3", staff ? "border-brand-500/30 bg-brand-500/[0.06]" : assistant ? "border-border bg-muted/40" : "border-border bg-card")}>
+    // A team reply is marked by its border and name; its fill stays plain so the small grey text on it stays readable.
+    <li className={cn("grid gap-2 rounded-2xl border p-3", staff ? "border-brand-500/45 bg-card" : assistant ? "border-border bg-muted/40" : "border-border bg-card")}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
         {staff ? <LifeBuoy className="size-3.5 text-brand-300" aria-hidden /> : null}
         <span className={cn("font-medium", staff ? "text-brand-300" : "text-strong")}>{message.name}</span>
@@ -302,7 +308,7 @@ function Message({ message, now, companyId }: { message: MessageView; now: numbe
         <span className="text-muted-foreground" title={exactTime(message.at)}>
           {whenWords(message.at, now)}
         </span>
-        {message.asksForInfo ? <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[11px] font-medium text-warning-foreground">Needs your answer</span> : null}
+        {message.asksForInfo ? <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">Needs your answer</span> : null}
       </div>
       {assistant ? (
         <>
