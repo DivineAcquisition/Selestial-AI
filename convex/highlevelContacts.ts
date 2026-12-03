@@ -17,7 +17,7 @@ import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
-import { decideMatch, RELEASE_ROUTE_MS, routeEmail, routeText } from "./lib/highlevel/ingest";
+import { decideMatch, RELEASE_ROUTE_MS, routeCall, routeEmail, routeText } from "./lib/highlevel/ingest";
 import { recipientsAt } from "./lib/compliance/recipients";
 
 export const toReview = managerQuery({
@@ -53,6 +53,7 @@ async function release(ctx: MutationCtx, contact: Doc<"highlevelContacts">, to: 
     if (connection && connection.status !== "disconnected" && m.occurredAt > Date.now() - RELEASE_ROUTE_MS) {
       const fresh = (await ctx.db.get(m._id))!;
       if (fresh.channel === "email") await routeEmail(ctx, connection, fresh);
+      else if (fresh.channel === "call" || fresh.channel === "voicemail") await routeCall(ctx, connection, fresh);
       else await routeText(ctx, connection, fresh);
     }
   }

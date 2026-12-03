@@ -198,7 +198,7 @@ Built as one unit, so no agent receives a HighLevel text it can't answer correct
   - STOP.
   - Release after review.
 
-Emails are built (next section). Not built yet: calls routed to agents; notices and digest.
+Emails and calls are built (next sections). Not built yet: notices and digest.
 
 ## Emails through HighLevel: what was built
 
@@ -239,6 +239,30 @@ Selestial sends them goes back through HighLevel, in that thread, whichever agen
 - **Tests.** `convex/highlevelEmails.test.ts`, all mocked: Care answering in the same thread and charged nothing;
   out-of-office kept; a person's task when no client agent is allowed; an applicant's email to a person; a person
   answering from HighLevel versus a workflow; an agent not allowed; an uncertain send settled; HTML escaping.
+
+## Calls through HighLevel: what was built
+
+No agent answers a call, and nothing sends a text in reply to one. Calls are routed once HighLevel gives their outcome
+(`routeCall` in `lib/highlevel/ingest.ts`); a call first reported as `pending` waits for its update. The statuses are
+HighLevel's documented ones: pending, completed, answered, busy, no-answer, failed, canceled, voicemail.
+
+- **Missed** (no-answer, busy, canceled) **or voicemail**, from a matched contact: one task per number for a person to
+  call them back. Care's for a client, Recruiter's for an applicant, Dispatch's for a cleaner. A later missed call
+  updates the same task.
+- **Voicemail words.** When HighLevel has a transcription of the voicemail, an excerpt is added to the task. Only
+  HighLevel's own transcription is read; recordings are never fetched and nothing new is transcribed.
+- **Answered:** a person already spoke with them. No task; the call stays as context for the agents and as evidence for
+  Quality.
+- **A person calls back** from HighLevel and gets through (a HighLevel user, or a sender HighLevel doesn't name; not a
+  workflow): the callback task is closed with that outcome.
+- **Failed calls, history, and contacts waiting for review** start nothing. A person's decision on a contact releases
+  a missed call from the last 24 hours to the callback task, as with texts and emails.
+- **Not decided, so not built:** whether a person calling from HighLevel should also make the agents step back from
+  that client's text conversation (today only a HighLevel user's text or email does), and whether an agent may text
+  a client back after a missed call.
+- **Tests.** `convex/highlevelCalls.test.ts`, all mocked: a missed call's task (and only one), pending then no-answer,
+  an answered call, a voicemail with its transcription, a call back closing the task and a workflow's not, an
+  applicant's call, and a contact released from review.
 
 ## Writing into HighLevel: what was built
 

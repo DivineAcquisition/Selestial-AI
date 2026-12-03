@@ -47,6 +47,7 @@ Aim for about 6–8 minutes, in one continuous take where you can. Say each step
    - Show a HighLevel workflow message in a conversation. It does not stop the agents.
    - Text from an unknown test number. It waits in "Contacts to review", and no agent acts until a person decides.
    - Text STOP from the test phone. The contact is opted out and no automatic reply goes from Selestial.
+   - Call the sub-account's number from the test client's phone and don't answer. A "Missed call" task to call them back appears in Selestial; no agent calls or texts back.
 9. **Uninstall (45s).**
    - Remove the app in HighLevel. Selestial shows "Reconnect needed", and reading and sending stop.
    - Also show **Disconnect** in Selestial.

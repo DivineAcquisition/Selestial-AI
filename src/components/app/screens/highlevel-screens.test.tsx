@@ -61,7 +61,7 @@ describe("HighLevel setup screen", () => {
       "The last 30 days, as context",
       "Nothing from before you turn it on creates a task, a case or a message.",
       "Uses it now",
-      "Answers texts and emails now; calls are kept for it",
+      "Answers texts and emails; missed calls go to a person",
       "never clients&#x27;",
       "Selestial can&#x27;t see or pause HighLevel workflows",
       "Turn on HighLevel for these agents",

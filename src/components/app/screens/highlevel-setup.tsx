@@ -333,7 +333,7 @@ function Connected({ view, connection, onReconnect, busy: connecting, error: con
                 <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-strong">
                   <Checkbox checked={on} disabled={!can || busy} onCheckedChange={(checked) => change({ agents: checked ? [...setup.agents, line.agent] : setup.agents.filter((a: Agent) => a !== line.agent) })} />
                   {line.name}
-                  {on ? line.today === "acts" ? <Badge variant="success" size="sm">Uses it now</Badge> : line.today === "messages" ? <Badge variant="success" size="sm">Answers texts and emails now; calls are kept for it</Badge> : line.today === "texts" ? <Badge variant="success" size="sm">Answers texts now; emails and calls are kept for it</Badge> : <Badge variant="info" size="sm">Kept for it; acting on it is being built</Badge> : null}
+                  {on ? line.today === "acts" ? <Badge variant="success" size="sm">Uses it now</Badge> : line.today === "messages" ? <Badge variant="success" size="sm">Answers texts and emails; missed calls go to a person</Badge> : line.today === "texts" ? <Badge variant="success" size="sm">Answers texts; emails and missed calls go to a person</Badge> : <Badge variant="info" size="sm">Kept for it; acting on it is being built</Badge> : null}
                 </label>
                 <p className="mt-1 text-xs text-muted-foreground">{line.gets}</p>
               </li>

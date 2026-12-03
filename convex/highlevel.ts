@@ -514,8 +514,8 @@ export const mirror = internalMutation({
  */
 /**
  * What each agent does with HighLevel today, said honestly: "acts" on everything it gets, "messages" answers texts and
- * emails (calls are kept for it), "texts" answers texts (an email to it becomes a person's task), "recorded" only keeps
- * what it gets (a person answers).
+ * emails, "texts" answers texts (an email to it becomes a person's task), "recorded" only keeps what it gets (a person
+ * answers). No agent answers a call: a missed call or a voicemail becomes a callback task for a person.
  */
 export const AGENT_TODAY: Record<(typeof HIGHLEVEL_AGENTS)[number], { name: string; gets: string; today: "acts" | "messages" | "texts" | "recorded" }> = {
   sales: { name: "Sales", gets: "New inquiries and leads' replies.", today: "messages" },

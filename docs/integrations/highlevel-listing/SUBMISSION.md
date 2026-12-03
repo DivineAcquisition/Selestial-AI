@@ -14,7 +14,7 @@ The portal doesn't publish limits for the tagline, the description length, the l
    - An install from HighLevel's own Marketplace page is held for an hour. The installer lands in Selestial, signs in if needed, and the Owner confirms it for their company. Guideline 3 says installation must complete without errors.
    - Installing again on a sub-account that is already connected just renews its access.
    - Still open: an agency-wide bulk install that names no single sub-account is answered with "choose one sub-account". Each location is connected from its own company.
-2. **Sending through HighLevel: texts and emails are built; calls are kept and used by Quality only.** Calls aren't routed to the other agents yet. The description below says only what is live: agents reply to texts and emails, and calls are used as Quality evidence.
+2. **Messages through HighLevel: built.** Agents reply to texts and emails. Missed calls and voicemails become callback tasks for a person; answered calls are context and Quality evidence. No agent answers or returns a call.
    - Guideline 5.1: the app may be rejected if it differs materially from the description or the demo.
 3. **Redirect URL domain.** Guideline 3 says redirect URLs must match a verified domain.
    - Ours is the Convex site URL: `https://<deployment>.convex.site/oauth/highlevel/callback`.

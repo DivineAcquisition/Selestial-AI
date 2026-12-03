@@ -134,7 +134,10 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
       if (origin !== "unknown") Object.assign(patch, { origin, sentByUserId: message.userId, providerSource: message.source });
     }
     if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
-    return { message: (await ctx.db.get(existing._id))!, created: false };
+    const updated = (await ctx.db.get(existing._id))!;
+    // HighLevel sends a call first as "pending", then its outcome: it is routed once that is known.
+    if (patch.callStatus || patch.callDurationSec !== undefined) await routeCall(ctx, connection, updated);
+    return { message: updated, created: false };
   }
 
   const channel = channelOf(message.kind);
@@ -188,6 +191,7 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
     else if (origin === "highlevel_user" || origin === "unknown") await stepBack(ctx, connection, row);
   }
   if (!historical && channel === "email" && message.direction === "incoming") await routeEmail(ctx, connection, row);
+  if (!historical && isCall) await routeCall(ctx, connection, row);
   return { message: (await ctx.db.get(id))!, created: true };
 }
 
@@ -309,6 +313,86 @@ async function emailTask(ctx: MutationCtx, row: Doc<"highlevelMessages">, text: 
   await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: question, dueAt: at + HOUR, withPersonSince: Date.now() }, SYSTEM);
 }
 
+/** HighLevel's call outcomes (spec: pending, completed, answered, busy, no-answer, failed, canceled, voicemail). */
+const MISSED = ["no-answer", "busy", "canceled"];
+const ANSWERED = ["completed", "answered"];
+
+/** What a call through HighLevel was, once HighLevel says. `pending` (or no status yet): not known, nothing done. */
+export function callOutcome(row: Pick<Doc<"highlevelMessages">, "channel" | "callStatus" | "callDurationSec">): "voicemail" | "missed" | "answered" | "failed" | "pending" {
+  const status = row.callStatus?.toLowerCase();
+  if (row.channel === "voicemail" || status === "voicemail") return "voicemail";
+  if (status && MISSED.includes(status)) return "missed";
+  if (status === "failed") return "failed";
+  if ((status && ANSWERED.includes(status)) || (row.callDurationSec ?? 0) > 0) return "answered";
+  return "pending";
+}
+
+const callKey = (counterpart: string) => `highlevel.call:${counterpart}`;
+
+/**
+ * A call through the company's HighLevel phone system, once its outcome is known. A call is never answered by an agent:
+ *
+ *  - A matched contact's missed call or voicemail: one task per number for a person to call them back (Care's for a
+ *    client, Recruiter's for an applicant, Dispatch's for a cleaner). A voicemail's transcription, when HighLevel has
+ *    one, is added to the task as an excerpt. Recordings are never fetched.
+ *  - A call someone answered: a person already spoke with them. It stays as context for the agents, and as evidence
+ *    for Quality (lib/quality/comms/ingest.ts). No task.
+ *  - A person calling the contact back from HighLevel, and getting through, closes the callback task.
+ *  - Failed calls, calls to contacts waiting for review, and history: kept, nothing started.
+ */
+export async function routeCall(ctx: MutationCtx, connection: Connection, row: Doc<"highlevelMessages">) {
+  if ((row.channel !== "call" && row.channel !== "voicemail") || row.historical || !row.counterpart) return;
+  const outcome = callOutcome(row);
+  if (outcome === "pending") return;
+  if (row.direction === "outgoing") {
+    if (outcome !== "answered" || row.origin === "highlevel_automation") return;
+    const task = await liveTaskByKey(ctx, row.companyId, callKey(row.counterpart));
+    if (task && task._creationTime <= row.occurredAt) await setTaskState(ctx, task, "done", { outcome: "A person called them back from HighLevel and got through.", closedAt: Date.now(), withPersonSince: null }, SYSTEM);
+    if (row.processing === "received") await ctx.db.patch(row._id, { processing: "skipped" });
+    return;
+  }
+  if (row.processing !== "received") return;
+  if (outcome !== "missed" && outcome !== "voicemail") {
+    await ctx.db.patch(row._id, { processing: "skipped" });
+    return;
+  }
+  await callbackTask(ctx, row, outcome);
+  await ctx.db.patch(row._id, { processing: "routed", routedTo: [] });
+}
+
+async function callbackTask(ctx: MutationCtx, row: Doc<"highlevelMessages">, outcome: "missed" | "voicemail", heard?: string) {
+  const companyId = row.companyId;
+  const key = callKey(row.counterpart!);
+  const customer = row.customerId ? await ctx.db.get(row.customerId) : null;
+  const applicant = row.applicantId ? await ctx.db.get(row.applicantId) : null;
+  const cleaner = row.cleanerId ? await ctx.db.get(row.cleanerId) : null;
+  const who = customer?.name ?? cleaner?.name ?? applicant?.name ?? row.counterpart!;
+  const what = outcome === "voicemail" ? `${who} left a voicemail on the company's HighLevel number` : `${who} called the company's HighLevel number and nobody answered`;
+  const words = heard ? ` They said: "${excerpt(heard)}".` : outcome === "voicemail" ? " Listen to it in HighLevel." : "";
+  const question = `${what}.${words} Call them back.`.slice(0, 1000);
+  const at = row.occurredAt;
+  const existing = await liveTaskByKey(ctx, companyId, key);
+  if (existing) {
+    await setTaskState(ctx, existing, "needs_decision", { openQuestion: question, dueAt: Math.min(existing.dueAt ?? at + HOUR, at + HOUR), withPersonSince: existing.withPersonSince ?? Date.now() }, SYSTEM, { sameStatus: true });
+    return;
+  }
+  if (heard) return;
+  if (!(await allow(ctx, `highlevel-call-task:${companyId}:${row.counterpart}`, 5, HOUR))) return;
+  const agent: Agent = applicant ? "recruiter" : cleaner ? "dispatch" : "customer-care";
+  const taskId = await openTask(ctx, {
+    companyId,
+    agent,
+    title: outcome === "voicemail" ? `Voicemail from ${who}` : `Missed call from ${who}`,
+    nextAction: "Call them back",
+    dueAt: at + HOUR,
+    completionCondition: "A person called them back",
+    about: cleaner ? { table: "cleaners", id: cleaner._id } : customer ? { table: "customers", id: customer._id } : undefined,
+    key,
+    actor: SYSTEM,
+  });
+  await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: question, dueAt: at + HOUR, withPersonSince: Date.now() }, SYSTEM);
+}
+
 /**
  * Someone answered from HighLevel: a HighLevel user, or a sender HighLevel doesn't name. Agents step back from the
  * conversation until a person hands it back. A text of Selestial's own still settling is not someone stepping in.
@@ -338,6 +422,8 @@ export async function applyTranscript(ctx: MutationCtx, row: Doc<"highlevelMessa
   if (sentences.length) {
     const text = sentences.map((s) => s.text).join("\n").slice(0, 20_000);
     await ctx.db.patch(row._id, { transcript: "available", transcriptText: text, transcriptCheckAt: undefined });
+    // A voicemail's words go to the person calling back. Only what HighLevel transcribed; nothing is fetched.
+    if (row.direction === "incoming" && row.processing === "routed" && callOutcome(row) === "voicemail") await callbackTask(ctx, row, "voicemail", text);
     return "stored";
   }
   const checks = (row.transcriptChecks ?? 0) + 1;
