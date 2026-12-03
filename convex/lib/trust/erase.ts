@@ -5,6 +5,7 @@
  *
  * Every step is written to a deletion record with what it did, and what was kept and why.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { assignmentLinks, revokeLink } from "../dispatch/links";
@@ -361,6 +362,29 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
 
 // ── Cleaners ──────────────────────────────────────────────────────────────────────────────────────
 
+/** Photos deleted in one transaction: each is a row and a file in storage. */
+const PHOTOS_PER_STEP = 500;
+
+/** Deletes up to one step's worth of the photos a cleaner uploaded, files and rows (platform review P2-087). */
+export async function erasePhotoBatch(ctx: MutationCtx, companyId: Id<"companies">, cleanerId: Id<"cleaners">): Promise<{ deleted: number; gone: number; more: boolean }> {
+  const rows = await ctx.db
+    .query("evidence")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId).eq("cleanerId", cleanerId))
+    .take(PHOTOS_PER_STEP + 1);
+  const batch = rows.slice(0, PHOTOS_PER_STEP);
+  let gone = 0;
+  for (const row of batch) {
+    try {
+      await ctx.storage.delete(row.storageId);
+    } catch {
+      // The file is already gone. The row still goes, so nothing points at it.
+      gone += 1;
+    }
+    await ctx.db.delete(row._id);
+  }
+  return { deleted: batch.length, gone, more: rows.length > PHOTOS_PER_STEP };
+}
+
 async function cleanerAssignments(ctx: Ctx, cleaner: Doc<"cleaners">): Promise<Doc<"assignments">[]> {
   return ctx.db
     .query("assignments")
@@ -416,27 +440,15 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
   steps.push({ step: "Availability and time off", state: "done", detail: `${windows.length} availability window${windows.length === 1 ? "" : "s"} and ${timeOff.length} time-off entr${timeOff.length === 1 ? "y" : "ies"} deleted.` });
 
   const assignments = await cleanerAssignments(ctx, cleaner);
-  const jobIds = [...new Set(assignments.map((row) => row.jobId))];
-  let photos = 0;
-  let photoFailures = 0;
-  for (const jobId of jobIds) {
-    const evidence = await ctx.db
-      .query("evidence")
-      .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", jobId))
-      .take(MAX_ROWS);
-    for (const row of evidence) {
-      if (row.cleanerId !== cleaner._id) continue;
-      try {
-        await ctx.storage.delete(row.storageId);
-      } catch {
-        // The file is already gone. The row still goes, so nothing points at it.
-        photoFailures += 1;
-      }
-      await ctx.db.delete(row._id);
-      photos += 1;
-    }
-  }
-  steps.push({ step: "Photos", state: "done", detail: `${photos} photo${photos === 1 ? "" : "s"} the cleaner uploaded deleted from file storage${photoFailures ? ` (${photoFailures} were already gone)` : ""}.` });
+  // Read by the cleaner, not through their first 5,000 assignments' jobs: photos on any later visit stayed in file
+  // storage (platform review P2-087). More than one step deletes go in steps of their own, straight after.
+  const photos = await erasePhotoBatch(ctx, ctx.companyId, cleaner._id);
+  if (photos.more) await ctx.scheduler.runAfter(0, internal.dataRights.erasePhotos, { companyId: ctx.companyId, cleanerId: cleaner._id });
+  steps.push({
+    step: "Photos",
+    state: "done",
+    detail: `${photos.deleted} photo${photos.deleted === 1 ? "" : "s"} the cleaner uploaded deleted from file storage${photos.gone ? ` (${photos.gone} were already gone)` : ""}${photos.more ? ". The rest are being deleted now, a few hundred at a time" : ""}.`,
+  });
 
   const messages = await ctx.db
     .query("messages")

@@ -14,7 +14,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { localParts } from "./lib/availability";
 import { bookingMutation, bookingQuery } from "./lib/builders";
-import { acquireHold, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply } from "./lib/booking/capacity";
+import { acquireHold, CALENDAR_VISIT_READ, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply } from "./lib/booking/capacity";
 import { calendarBusy, isBusy } from "./lib/google/busy";
 import { checkAnswer, plain } from "./lib/booking/definition";
 import { cancelStartedPayments } from "./finance";
@@ -72,7 +72,8 @@ export const days = bookingQuery({
     const n = need(L, session);
     const { earliest, until } = window(L);
     const tz = company.timezone;
-    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until) : null;
+    // The whole horizon at once, nearest visits first: a day past what was read isn't shown as open (platform review P3-066).
+    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ }) : null;
     const capacity = Boolean(supply && hasSupply(supply)) && requestReason(session, L, session.quote ?? null) === null;
     // Busy times on the Owner's Google calendars are not offered (convex/lib/google/busy.ts).
     const busy = await calendarBusy(ctx, company._id, earliest, until);

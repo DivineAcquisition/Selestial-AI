@@ -215,7 +215,11 @@ export const syncApply = internalMutation({
   args: { connectionId: v.id("qualityConnections"), calls: v.array(callValidator), transcripts: v.array(v.object({ providerId: v.string(), items: v.array(transcriptValidator), gone: v.optional(v.boolean()) })) },
   handler: async (ctx, args) => {
     const connection = await ctx.db.get(args.connectionId);
-    if (!connection || connection.status === "disconnected") return 0;
+    // A sync already reading when the Owner stopped reading or switched it off keeps nothing it read after that
+    // (platform review P3-064).
+    if (!connection || connection.status === "disconnected" || connection.status === "expired") return 0;
+    const company = await ctx.db.get(connection.companyId);
+    if (!company || !qualitySettings(company).readPhonePlatform) return 0;
     let n = 0;
     for (const call of args.calls) if (await ingestCall(ctx, connection, call)) n += 1;
     for (const t of args.transcripts) {

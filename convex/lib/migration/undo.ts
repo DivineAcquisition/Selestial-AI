@@ -20,6 +20,12 @@ export type UndoTable = (typeof UNDO_ORDER)[number];
 /** How long after a customer was created a property or contact still counts as made by the same import. */
 const SAME_IMPORT_MS = 5 * 60 * 1000;
 
+/**
+ * Rows read to decide one record's undo (a cleaner's assignments, a property's or customer's visits): as many as one
+ * import can hold (migration.ts LIMITS.rows). Past that, the record stays.
+ */
+const IMPORT_ROWS = 5000;
+
 /** Which kinds of migration rows each table's records came from, for choosing what to undo. */
 export const TABLE_KIND: Record<UndoTable, string> = { jobs: "bookings", servicePlans: "recurring", importedHistory: "history", openingBalances: "balances", properties: "properties", cleaners: "cleaners", customers: "customers" };
 
@@ -86,8 +92,11 @@ export async function undoBlocker(ctx: Ctx, link: Doc<"migrationLinks">, sets: U
       if (!cleaner) return null;
       if (!cleaner.migration?.held) return "They were released to your team. End their engagement on their profile instead.";
       if (cleaner.status !== "onboarding") return "Their status was changed after the import.";
-      const work = await ctx.db.query("assignments").withIndex("by_company_cleaner_status", (q) => q.eq("companyId", companyId).eq("cleanerId", cleaner._id)).take(100);
+      // Every one of their assignments, not the first 100: with more imported visits, one that stays was unread and the
+      // preview said they'd be removed, which the undo then didn't do (platform review P4-090).
+      const work = await ctx.db.query("assignments").withIndex("by_company_cleaner_status", (q) => q.eq("companyId", companyId).eq("cleanerId", cleaner._id)).take(IMPORT_ROWS + 1);
       if (work.some((a) => !a.imported)) return "They were offered work.";
+      if (work.length > IMPORT_ROWS) return "They're on more visits than an undo checks.";
       // Moved already accepted: fine only if every one of those visits is being undone too.
       if (work.some((a) => classify(sets, a.jobId) !== "going")) return "They're on an imported visit that stays.";
       const requirements = await ctx.db.query("workerRequirements").withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId).eq("cleanerId", cleaner._id)).take(50);
@@ -108,7 +117,9 @@ export async function undoBlocker(ctx: Ctx, link: Doc<"migrationLinks">, sets: U
 async function propertyBlocker(ctx: Ctx, property: Doc<"properties">, sets: UndoSets): Promise<string | null> {
   const companyId = property.companyId;
   if ((property.revision ?? 1) > 1) return "It was edited after the import.";
-  const visits = await ctx.db.query("jobs").withIndex("by_company_property_start", (q) => q.eq("companyId", companyId).eq("propertyId", property._id)).take(100);
+  // All its visits, not the first 100 (platform review P4-091, as P4-090 for a cleaner's).
+  const visits = await ctx.db.query("jobs").withIndex("by_company_property_start", (q) => q.eq("companyId", companyId).eq("propertyId", property._id)).take(IMPORT_ROWS + 1);
+  if (visits.length > IMPORT_ROWS) return "It has more visits than an undo checks.";
   if (visits.some((v) => classify(sets, v._id) === "outside")) return "It has visits from outside this import.";
   if (visits.some((v) => classify(sets, v._id) === "kept")) return "Some of its imported visits can't be undone.";
   const plans = await ctx.db.query("servicePlans").withIndex("by_company_property", (q) => q.eq("companyId", companyId).eq("propertyId", property._id)).take(50);
@@ -140,10 +151,12 @@ async function customerBlocker(ctx: Ctx, customer: Doc<"customers">, sets: UndoS
     if (rows.some((r) => classify(sets, r._id) === "kept")) return kept;
     return null;
   };
-  const visits = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(200);
+  // All its visits, history and balances, not the first 200 or 500 (platform review P4-091).
+  const visits = await ctx.db.query("jobs").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(IMPORT_ROWS + 1);
   const plans = await ctx.db.query("servicePlans").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(50);
-  const history = await ctx.db.query("importedHistory").withIndex("by_company_customer_day", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(500);
-  const owed = await ctx.db.query("openingBalances").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(200);
+  const history = await ctx.db.query("importedHistory").withIndex("by_company_customer_day", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(IMPORT_ROWS + 1);
+  const owed = await ctx.db.query("openingBalances").withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id)).take(IMPORT_ROWS + 1);
+  if ([visits, history, owed].some((rows) => rows.length > IMPORT_ROWS)) return "It has more visits, history or balances than an undo checks.";
   const dependents =
     (await owned(visits, "It has visits from outside this import.", "Some of its imported visits can't be undone.")) ??
     (await owned(plans, "It has a recurring service from outside this import.", "Some of its imported recurring services can't be undone.")) ??

@@ -107,7 +107,9 @@ export const syncApply = internalMutation({
   args: { connectionId: v.id("highlevelConnections"), messages: v.array(messageValidator), transcripts: v.array(v.object({ messageId: v.string(), sentences: v.array(sentenceValidator) })) },
   handler: async (ctx, args) => {
     const connection = await ctx.db.get(args.connectionId);
-    if (!connection || connection.status === "disconnected") return 0;
+    // A sync already reading when the Owner disconnected, or the app was removed in HighLevel, keeps nothing it read
+    // after that (platform review P3-064).
+    if (!connection || connection.status === "disconnected" || connection.status === "reconnect_required") return 0;
     let created = 0;
     for (const m of args.messages) if ((await recordMessage(ctx, connection, m))?.created) created += 1;
     for (const t of args.transcripts) {

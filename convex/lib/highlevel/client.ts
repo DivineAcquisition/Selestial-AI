@@ -316,8 +316,19 @@ export function highLevelClient(accessToken: string, version: string | null, fet
   }
   return {
     async conversations(locationId, since, limit) {
-      const data = (await get(`/conversations/search?locationId=${encodeURIComponent(locationId)}&sort=desc&sortBy=last_message_date&limit=${Math.min(100, limit)}&startAfterDate=${since}`)) as { conversations?: Record<string, unknown>[] };
-      return (data.conversations ?? []).filter((c) => typeof c.id === "string").map((c) => ({ id: String(c.id), ...(typeof c.contactId === "string" ? { contactId: c.contactId } : {}), ...(typeof c.lastMessageDate === "number" ? { lastMessageAt: c.lastMessageDate } : {}) }));
+      // Oldest first from `since`: `startAfterDate` is the sort value of the last document read, so newest first it
+      // listed conversations whose last message came before `since` (platform review P2-083).
+      const data = (await get(`/conversations/search?locationId=${encodeURIComponent(locationId)}&sort=asc&sortBy=last_message_date&limit=${Math.min(100, limit)}&startAfterDate=${Math.floor(since)}`)) as { conversations?: Record<string, unknown>[] };
+      return (data.conversations ?? [])
+        .filter((c) => typeof c.id === "string")
+        .map((c) => {
+          const raw = c.lastMessageDate;
+          // Milliseconds as a number or a string of digits, or a date written out.
+          const at = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? (/^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Date.parse(raw)) : NaN;
+          return { id: String(c.id), ...(typeof c.contactId === "string" ? { contactId: c.contactId } : {}), ...(Number.isFinite(at) ? { lastMessageAt: at } : {}) };
+        })
+        .filter((c) => c.lastMessageAt === undefined || c.lastMessageAt >= since)
+        .sort((a, b) => (a.lastMessageAt ?? 0) - (b.lastMessageAt ?? 0));
     },
     async messages(conversationId, after) {
       type Page = { messages?: unknown[] | Page; lastMessageId?: string; nextPage?: boolean };
