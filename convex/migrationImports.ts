@@ -309,7 +309,8 @@ async function plansFor(ctx: QueryCtx, companyId: Id<"companies">, customerId: I
 
 /**
  * Gives each imported visit of one client on one day a Selestial visit on that day, each visit used
- * once. A record already linked to a visit keeps it; then the same property is preferred.
+ * once. A record already linked to a visit keeps it. A record that names its property pairs only with a visit
+ * there: a visit at the client's other home is not it (platform review P2-067). A record with no property takes any.
  */
 function pairVisits(records: Doc<"migrationRecords">[], jobs: Doc<"jobs">[]): Map<Id<"migrationRecords">, Doc<"jobs">> {
   const out = new Map<Id<"migrationRecords">, Doc<"jobs">>();
@@ -322,7 +323,7 @@ function pairVisits(records: Doc<"migrationRecords">[], jobs: Doc<"jobs">[]): Ma
   const ordered = [...records].sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
   for (const record of ordered) if (record.jobId) take(record, (job) => job._id === record.jobId);
   for (const record of ordered) if (record.propertyId) take(record, (job) => job.propertyId === record.propertyId);
-  for (const record of ordered) take(record, () => true);
+  for (const record of ordered) if (!record.propertyId) take(record, () => true);
   return out;
 }
 
@@ -472,15 +473,16 @@ async function matchFor(ctx: MutationCtx, row: Doc<"migrationRecords">, timezone
     if (!row.day) return null;
     const taken = new Set(others.map((other) => other.jobId));
     const jobs = ((await visitsByDay(ctx, row.companyId, row.customerId, timezone, row.day, row.day)).get(row.day) ?? []).filter((job) => !taken.has(job._id));
-    const job = (row.propertyId ? jobs.find((j) => j.propertyId === row.propertyId) : undefined) ?? jobs[0];
+    // A record that names its property answers only for a visit there, never one at the client's other home (platform review P2-067).
+    const job = row.propertyId ? jobs.find((j) => j.propertyId === row.propertyId) : jobs[0];
     return job ? { jobId: job._id } : null;
   }
   const plans = await plansFor(ctx, row.companyId, row.customerId);
   const service = plans.service.filter((plan) => !others.some((other) => other.servicePlanId === plan._id));
-  const servicePlan = (row.propertyId ? service.find((plan) => plan.propertyId === row.propertyId) : undefined) ?? service[0];
+  const servicePlan = row.propertyId ? service.find((plan) => plan.propertyId === row.propertyId) : service[0];
   if (servicePlan) return { servicePlanId: servicePlan._id };
   const recurring = plans.recurring.filter((plan) => !others.some((other) => other.recurringPlanId === plan._id));
-  const recurringPlan = (row.propertyId ? recurring.find((plan) => plan.propertyId === row.propertyId) : undefined) ?? recurring[0];
+  const recurringPlan = row.propertyId ? recurring.find((plan) => plan.propertyId === row.propertyId) : recurring[0];
   return recurringPlan ? { recurringPlanId: recurringPlan._id } : null;
 }
 

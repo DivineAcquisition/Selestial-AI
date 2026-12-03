@@ -11,21 +11,30 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { chunks } from "./lib/ai/knowledge";
 import { AiError } from "./lib/ai/errors";
+import { featureOn, settingFor } from "./lib/ai/media";
 import { embed } from "./lib/ai/openai";
 import { resolve } from "./lib/ai/registry";
 import { recordUsage } from "./lib/ai/usage";
 
 type Source = { kind: "knowledge"; id: Id<"companyKnowledge"> } | { kind: "artifact"; id: Id<"chatArtifacts"> };
 
-/** What a source says now, and who may find it. Null when it should not be in the index. */
+/**
+ * What a source says now, and who may find it. Null when it should not be in the index. `searchOn` is the company's
+ * document search switch and `setting` staff's switch for embeddings: either off, the text is not sent to the
+ * embeddings provider at all (platform review P2-070).
+ */
 export const sourceText = internalQuery({
   args: { kind: v.union(v.literal("knowledge"), v.literal("artifact")), id: v.string() },
   handler: async (ctx, args) => {
+    const switches = async (companyId: Id<"companies">) => {
+      const company = await ctx.db.get(companyId);
+      return { searchOn: company !== null && featureOn(company, "documentSearch"), setting: await settingFor(ctx, "embed") };
+    };
     if (args.kind === "knowledge") {
       const id = ctx.db.normalizeId("companyKnowledge", args.id);
       const row = id ? await ctx.db.get(id) : null;
       if (!row || row.status !== "confirmed") return null;
-      return { companyId: row.companyId, audience: `company:${row.companyId}`, text: row.text, version: 0, memberId: null };
+      return { companyId: row.companyId, audience: `company:${row.companyId}`, text: row.text, version: 0, memberId: null, ...(await switches(row.companyId)) };
     }
     const id = ctx.db.normalizeId("chatArtifacts", args.id);
     const artifact = id ? await ctx.db.get(id) : null;
@@ -35,7 +44,7 @@ export const sourceText = internalQuery({
       .withIndex("by_company_artifact_version", (q) => q.eq("companyId", artifact.companyId).eq("artifactId", artifact._id).eq("version", artifact.currentVersion))
       .unique();
     if (!version) return null;
-    return { companyId: artifact.companyId, audience: `member:${artifact.createdBy}`, text: `${artifact.title}\n\n${version.content}`, version: artifact.currentVersion, memberId: artifact.createdBy };
+    return { companyId: artifact.companyId, audience: `member:${artifact.createdBy}`, text: `${artifact.title}\n\n${version.content}`, version: artifact.currentVersion, memberId: artifact.createdBy, ...(await switches(artifact.companyId)) };
   },
 });
 
@@ -84,11 +93,11 @@ export const remove = internalMutation({
 export const index = internalAction({
   args: { kind: v.union(v.literal("knowledge"), v.literal("artifact")), id: v.string() },
   handler: async (ctx, args): Promise<null> => {
-    const resolved = resolve("embed");
-    if (!resolved.ready) return null;
     const current = await ctx.runQuery(internal.knowledge.sourceText, args);
     const sourceKey = `${args.kind}:${args.id}`;
-    if (!current) return null;
+    if (!current || !current.searchOn) return null;
+    const resolved = resolve("embed", current.setting);
+    if (!resolved.ready) return null;
     const passages = chunks(current.text);
     try {
       const vectors: number[][] = [];

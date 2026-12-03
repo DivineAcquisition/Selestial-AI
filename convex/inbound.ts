@@ -135,7 +135,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     if (to && !args.companyId && platformNumbers().includes(to)) {
       const from = normalAddress("sms", args.from);
       if (!from) return { kind: "bad_number", replied: false };
-      const answered = await answerNoReply(ctx, { from, keyword: classify(args.body), at: args.receivedAt });
+      const answered = await answerNoReply(ctx, { from, keyword: args.answeredBy ?? classify(args.body), at: args.receivedAt });
       return { kind: "platform_number", replied: answered.answered };
     }
     const companyId = args.companyId ?? (to ? await companyForNumber(ctx, to) : null);
@@ -145,7 +145,10 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     if (args.billing) await chargeInbound(ctx, { companyId, providerMessageId: args.billing.providerMessageId, provider: "telnyx", mms: args.billing.mms, parts: args.billing.parts, activity: args.billing.mms ? "Incoming picture message" : "Incoming text" });
     const from = normalAddress("sms", args.from);
     if (!from) return { kind: "bad_number", replied: false };
-    const kind = classify(args.body);
+    // The provider's own word for it decides when it gives one: a text Telnyx answered as a STOP (for any keyword the
+    // messaging profile lists, not only Selestial's) has stopped texts at the carrier, so it is recorded as a STOP here
+    // too. Otherwise the company would go on sending to someone the carrier refuses (platform review P2-062).
+    const kind = args.answeredBy ?? classify(args.body);
     // The conversation, whichever provider carries it: its route is fixed on its first text (lib/quo/route.ts), and
     // every text received is kept with it, so the thread is complete. Received and handled even while agents are paused.
     const conversation = await ensureConversation(ctx, companyId, from, args.provider === "quo" && args.quo ? { provider: "quo", sender: to, connectionId: args.quo.connectionId, senderId: args.quo.senderId, providerConversationId: args.quo.providerConversationId } : { provider: "native", sender: to });

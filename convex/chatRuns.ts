@@ -27,7 +27,7 @@ import { businessContext, conversationFocus, personContext } from "./lib/chat/bu
 import { runStatusValidator, type RunStatus } from "./lib/chat/schema";
 import { addPart, currentMember, monthOf, setState, stateAfter, usageRow } from "./lib/chat/state";
 import { finishDeferred, stepFromModel } from "./lib/chat/steps";
-import { performWork } from "./lib/chat/work";
+import { capabilityOf, performWork, workAllowance } from "./lib/chat/work";
 import { describeRecord, toolSpecs, type RecordTable } from "./lib/chat/tools";
 
 const TEXT_LIMIT = 120_000;
@@ -102,7 +102,7 @@ export const load = internalQuery({
     ).reverse();
     while (window.length && window[0].role !== "user") window.shift();
 
-    const access = { ...ctx, company, role: now.role };
+    const access = { ...ctx, company, role: now.role, member: now.member };
     const history: HistoryEntry[] = [];
     for (const message of window) {
       if (message.role === "user") {
@@ -218,6 +218,14 @@ export const runStep = internalMutation({
       return { halt: false, content: JSON.stringify({ status: "invalid_input", why: "The input was not readable JSON." }), isError: true, waiting: false };
     }
     const answer = await stepFromModel(ctx, { run, company, member: now.member, role: now.role, name: args.name, rawInput: input, toolUseId: args.toolUseId });
+    if (answer.deferred) {
+      // The work runs outside this transaction. It carries staff's switch for its capability as it stands now, so work
+      // they switched off is never sent; and the run is given the time the provider may take, so the sweep does not
+      // close a run that is still waiting on it and throw its result away (platform review P3-054).
+      const setting = await settingFor(ctx, capabilityOf(answer.deferred.work));
+      await ctx.db.patch(run._id, { heartbeatAt: Date.now() + workAllowance(answer.deferred.work) });
+      return { halt: false, ...answer, deferred: { ...answer.deferred, setting } };
+    }
     return { halt: false, ...answer };
   },
 });
@@ -282,8 +290,16 @@ async function effectsSoFar(ctx: MutationCtx, run: Doc<"chatRuns">): Promise<str
   return steps.filter((step) => step.status === "done" || step.status === "proposed").filter((step) => !["calculate", "price_service", "read_draft"].includes(step.tool) && !step.tool.startsWith("list_") && !step.tool.startsWith("inspect_") && !["company_profile", "attention_summary", "find_records", "get_record"].includes(step.tool)).map((step) => step.summary ?? step.tool);
 }
 
-async function close(ctx: MutationCtx, run: Doc<"chatRuns">, status: RunStatus, error?: string, notice?: string) {
+async function close(ctx: MutationCtx, run: Doc<"chatRuns">, given: RunStatus, error?: string, notice?: string) {
   const now = Date.now();
+  const waiting = await ctx.db
+    .query("chatActionSteps")
+    .withIndex("by_company_conversation_created", (q) => q.eq("companyId", run.companyId).eq("conversationId", run.conversationId))
+    .order("desc")
+    .take(200);
+  // A run that ended waiting for an approval the person has already given (while the answer was still being written)
+  // waits for nothing: it is complete, and the chat is not left marked as needing approval (platform review P4-084).
+  const status: RunStatus = given === "awaiting_approval" && !waiting.some((step) => step.runId === run._id && step.status === "awaiting_approval") ? "completed" : given;
   await ctx.db.patch(run._id, { status, error, endedAt: now, heartbeatAt: now });
   // An answer that was given is charged once; a stopped or failed one releases its credits.
   if (run.executionId) await finishExecution(ctx, run.executionId, status === "completed" || status === "awaiting_approval" || status === "needs_input" ? { completedUnits: 1 } : { ended: status === "stopped" ? "canceled" : "failed" });
@@ -298,11 +314,6 @@ async function close(ctx: MutationCtx, run: Doc<"chatRuns">, status: RunStatus, 
     }
     await ctx.db.patch(message._id, { status: status === "failed" ? "failed" : status === "stopped" ? "stopped" : "complete" });
   }
-  const waiting = await ctx.db
-    .query("chatActionSteps")
-    .withIndex("by_company_conversation_created", (q) => q.eq("companyId", run.companyId).eq("conversationId", run.conversationId))
-    .order("desc")
-    .take(200);
   const conversation = await ctx.db.get(run.conversationId);
   if (conversation && conversation.shelf !== "deleted") await setState(ctx, conversation._id, stateAfter(status, waiting.some((step) => step.status === "awaiting_approval")));
 }
@@ -559,7 +570,7 @@ export const execute = internalAction({
           waiting ||= answer.waiting;
           let content = answer.content;
           if (answer.deferred) {
-            const result = await performWork(ctx, { companyId: loaded.companyId, memberId: loaded.memberId, work: answer.deferred.work });
+            const result = await performWork(ctx, { companyId: loaded.companyId, memberId: loaded.memberId, work: answer.deferred.work, setting: "setting" in answer.deferred ? answer.deferred.setting : null });
             content = (await ctx.runMutation(internal.chatRuns.completeStep, { runId: args.runId, stepId: answer.deferred.stepId, result: JSON.stringify(result) })).content;
           }
           results.push({ id: call.id, content, isError: answer.isError });

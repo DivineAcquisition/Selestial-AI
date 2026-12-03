@@ -9,7 +9,9 @@ import { startOfDate } from "../time";
 export function localDay(date: string, timezone: string): number {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) throw userError(`"${date}" is not a date written as YYYY-MM-DD.`);
-  const noon = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
-  if (Number.isNaN(noon)) throw userError(`"${date}" is not a date.`);
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  // A day that does not exist ("2027-04-31") is refused, never rolled over into the next month (platform review P4-085).
+  const back = new Date(Date.UTC(y, m - 1, d, 12));
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) throw userError(`"${date}" is not a date.`);
   return startOfDate(date, timezone);
 }

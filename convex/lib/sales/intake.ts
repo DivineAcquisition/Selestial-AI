@@ -19,17 +19,16 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { setPermission } from "../compliance/permissions";
-import { normalAddress } from "../compliance/recipients";
+import { customersAtEmail, customersAtPhone, normalAddress, phoneKeyOf } from "../compliance/recipients";
 import type { Channel, PermissionSource } from "../compliance/schema";
 import { recordEvent, type Actor } from "../events";
-import { RECORD_STATUSES, type WorkKind } from "../statuses";
+import type { WorkKind } from "../statuses";
 import { quiet } from "./actions";
 import { agentStage, load, SALES, SEGMENT_OF_KIND, setNext, type Opp } from "./agentOpportunity";
 import type { Fact, ServiceKind, Source } from "./agentSchema";
 
 type Ctx = QueryCtx | MutationCtx;
 const MINUTE = 60_000;
-const SCAN_LIMIT = 2000;
 
 const WORK_KIND: Record<ServiceKind, WorkKind> = { residential: "home", commercial: "commercial", short_term_rental: "short_term_rental" };
 const fold = (value: string | undefined) => (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -38,23 +37,14 @@ export type Contact = { name: string; email?: string; phone?: string };
 
 export type Matched = { state: "matched"; customer: Doc<"customers"> } | { state: "none" } | { state: "needs_review"; candidates: Doc<"customers">[] };
 
-/** Who on record this contact is, by their own address. Reads a bounded number of customers; the table has no index on an address yet. */
+/** Who on record this contact is, by their own address. */
 export async function matchCustomer(ctx: Ctx, companyId: Id<"companies">, contact: Contact): Promise<Matched> {
   const email = normalAddress("email", contact.email);
   const phone = normalAddress("sms", contact.phone);
   if (!email && !phone) return { state: "none" };
-  const byEmail: Doc<"customers">[] = [];
-  const byPhone: Doc<"customers">[] = [];
-  for (const status of RECORD_STATUSES) {
-    const rows = await ctx.db
-      .query("customers")
-      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
-      .take(SCAN_LIMIT);
-    for (const row of rows) {
-      if (email && normalAddress("email", row.email) === email) byEmail.push(row);
-      else if (phone && normalAddress("sms", row.phone) === phone) byPhone.push(row);
-    }
-  }
+  // Found by index, so a client past the first few thousand is still recognised (platform review P2-063).
+  const byEmail = email ? await customersAtEmail(ctx, companyId, email) : [];
+  const byPhone = phone ? (await customersAtPhone(ctx, companyId, phone)).filter((row) => !byEmail.some((other) => other._id === row._id)) : [];
   if (byEmail.length === 1) return { state: "matched", customer: byEmail[0] };
   if (byEmail.length > 1) return { state: "needs_review", candidates: byEmail.slice(0, 5) };
   // The same number is the same person only when the name agrees. Otherwise someone decides.
@@ -115,7 +105,7 @@ export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, i
     const found = await matchCustomer(ctx, company._id, { ...input.contact, name });
     if (found.state === "matched") customer = found.customer;
     else {
-      const customerId = await ctx.db.insert("customers", { companyId: company._id, name, kind: WORK_KIND[input.kind], email: normalAddress("email", input.contact.email) ?? undefined, phone: input.contact.phone?.trim().slice(0, 40) || undefined, status: "active", createdAt: now });
+      const customerId = await ctx.db.insert("customers", { companyId: company._id, name, kind: WORK_KIND[input.kind], email: normalAddress("email", input.contact.email) ?? undefined, phone: input.contact.phone?.trim().slice(0, 40) || undefined, phoneKey: phoneKeyOf(input.contact.phone?.trim().slice(0, 40)), status: "active", createdAt: now });
       await recordEvent(ctx, { companyId: company._id, type: "customer.created", actor: input.actor, subject: { table: "customers", id: customerId }, data: { from: "sales_inquiry" } });
       customer = (await ctx.db.get(customerId))!;
       match = found.state === "needs_review" ? { state: "needs_review", candidates: found.candidates.map((row) => row._id) } : { state: "created" };

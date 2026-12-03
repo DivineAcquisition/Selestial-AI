@@ -32,6 +32,7 @@ import { literals, type WORK_KINDS } from "./lib/statuses";
 type WorkKind = (typeof WORK_KINDS)[number];
 import { optionalEmail, optionalText, text } from "./lib/text";
 import { addressValidator } from "./schema";
+import { phoneKeyOf } from "./lib/compliance/recipients";
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 
@@ -410,7 +411,7 @@ export const quickCreate = companyMutation({
     const phone = optionalText(args.customer.phone, "Phone", 40);
     if (!email && !phone) throw userError("Add an email or a phone number, so the customer can be reached.");
     const kind = KIND_FOR_SEGMENT[draft.segment];
-    const customerId = await ctx.db.insert("customers", { companyId: ctx.companyId, name: text(args.customer.name, "Name", 160), kind, email, phone, preferences: optionalText(args.customer.preferences, "Preferences"), status: "active", relationship: "prospect", source: "sales", createdAt: Date.now() });
+    const customerId = await ctx.db.insert("customers", { companyId: ctx.companyId, name: text(args.customer.name, "Name", 160), kind, email, phone, phoneKey: phoneKeyOf(phone), preferences: optionalText(args.customer.preferences, "Preferences"), status: "active", relationship: "prospect", source: "sales", createdAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "customer.created", actor: byMember(ctx), subject: { table: "customers", id: customerId }, data: { from: "sales_workspace" } });
     let propertyId: Id<"properties"> | undefined;
     if (args.property) propertyId = await insertProperty(ctx, customerId, kind, args.property);

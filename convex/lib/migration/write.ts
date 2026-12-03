@@ -24,6 +24,7 @@ import type { Schedule } from "../services/spec";
 import { optionalEmail, optionalText, text } from "../text";
 import { cleanAddress } from "../../properties";
 import { addressComplete, addressKey, customerNameOf, firstEmail, firstPhone, isOptOut, nameKey, type Category } from "./rules";
+import { phoneKeyOf } from "../compliance/recipients";
 
 export type WriteCtx = MutationCtx & MemberAccess;
 export type Outcome = { outcome: "created" | "updated" | "linked" | "skipped" | "failed"; table?: string; id?: string; reason?: string };
@@ -41,10 +42,22 @@ export function linkSource(migration: { source: string | null }): string {
   return migration.source === "jobber" || migration.source === "housecall_pro" || migration.source === "instant_shine" ? migration.source : "csv";
 }
 
+/**
+ * Visits and history: the id an export gives them is often the job's, shared by every visit of a recurring job
+ * ("Job #"), so a visit is known by that id with its day and time (platform review P2-065: every visit after the first
+ * was taken for one already imported and never made).
+ */
+const VISIT_KINDS: ReadonlySet<string> = new Set(["bookings", "history"]);
+
 /** The key a record is found again by: the old system's id, or else what identifies it in the file. */
 export function stableKey(row: Doc<"migrationRows">): string {
   const values = effective(row);
-  if (values.externalId?.trim()) return values.externalId.trim().slice(0, 120);
+  const id = values.externalId?.trim();
+  if (id && VISIT_KINDS.has(row.kind)) {
+    const p = row.parsed ?? {};
+    return `${id.slice(0, 80)}|${p.day ?? p.startsOn ?? ""}|${p.time ?? ""}`.slice(0, 120);
+  }
+  if (id) return id.slice(0, 120);
   if (row.kind === "customers") return `name:${nameKey(customerNameOf(values))}|${(firstEmail(values.email) ?? "").toLowerCase()}|${(values.phone ?? "").replace(/\D/g, "")}`.slice(0, 120);
   if (row.kind === "properties") return `address:${addressKey(values)}`.slice(0, 120);
   if (row.kind === "cleaners") return `person:${nameKey(customerNameOf(values))}|${(firstEmail(values.email) ?? "").toLowerCase()}|${(values.phone ?? "").replace(/\D/g, "")}`.slice(0, 120);
@@ -52,15 +65,30 @@ export function stableKey(row: Doc<"migrationRows">): string {
   return `${row.kind}:${row.parent?.customerId ?? row.parent?.rowId ?? ""}|${row.parent?.propertyId ?? row.parent?.propertyRowId ?? ""}|${p.serviceId ?? ""}|${p.day ?? p.startsOn ?? ""}|${p.time ?? ""}`.slice(0, 120);
 }
 
+function linksAt(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">, key: string) {
+  return ctx.db.query("migrationLinks").withIndex("by_company_source_kind_external", (q) => q.eq("companyId", ctx.companyId).eq("source", linkSource(migration)).eq("kind", row.kind).eq("externalId", key));
+}
+
 async function linked(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">) {
-  return ctx.db
-    .query("migrationLinks")
-    .withIndex("by_company_source_kind_external", (q) => q.eq("companyId", ctx.companyId).eq("source", linkSource(migration)).eq("kind", row.kind).eq("externalId", stableKey(row)))
-    .first();
+  const exact = await linksAt(ctx, migration, row, stableKey(row)).first();
+  if (exact) return exact;
+  // A visit imported before its key had a day and time is kept under the bare id: it is this visit only if it was
+  // on the same day at the same time; another visit of the same job is a different visit.
+  const id = effective(row).externalId?.trim();
+  if (!id || !VISIT_KINDS.has(row.kind)) return null;
+  const p = row.parsed ?? {};
+  for (const earlier of await linksAt(ctx, migration, row, id.slice(0, 120)).take(100)) {
+    const source = await ctx.db.get(earlier.rowId);
+    // Its row is gone: nothing says it was another visit, so it is taken as this one, as before.
+    if (!source) return earlier;
+    const q = source.parsed ?? {};
+    if ((q.day ?? q.startsOn ?? "") === (p.day ?? p.startsOn ?? "") && (q.time ?? "") === (p.time ?? "")) return earlier;
+  }
+  return null;
 }
 
 async function link(ctx: WriteCtx, migration: Doc<"migrations">, row: Doc<"migrationRows">, table: string, recordId: string) {
-  if (await linked(ctx, migration, row)) return;
+  if (await linksAt(ctx, migration, row, stableKey(row)).first()) return;
   await ctx.db.insert("migrationLinks", { companyId: ctx.companyId, source: linkSource(migration), kind: row.kind, externalId: stableKey(row), table, recordId, migrationId: migration._id, rowId: row._id, createdAt: Date.now() });
 }
 
@@ -204,20 +232,28 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     const existing = (await ownCustomer(ctx, target(row, "customers"))) ?? failRow("Choose which existing customer to update.");
     const fields = row.decision?.fields ?? [];
     if (!fields.length) failRow("Choose which fields to update.");
+    // Every check runs before the first write, so a row that fails leaves the client as it was and a retry adds
+    // nothing twice (platform review P4-083: the notes were saved, then the phone failed its check).
+    const email = optionalEmail(firstEmail(values.email));
+    const phone = optionalText(firstPhone(values.phone), "Phone", 40);
+    const address = fields.includes("address") && addressComplete(values) ? addressOf(values) : null;
     const patch: Partial<Doc<"customers">> = {};
-    if (fields.includes("email")) patch.email = optionalEmail(firstEmail(values.email));
-    if (fields.includes("phone")) patch.phone = optionalText(firstPhone(values.phone), "Phone", 40);
+    if (fields.includes("email")) patch.email = email;
+    if (fields.includes("phone")) {
+      patch.phone = phone;
+      patch.phoneKey = phoneKeyOf(phone);
+    }
     if (fields.includes("notes") && values.notes) patch.preferences = [existing.preferences, values.notes].filter(Boolean).join("\n").slice(0, 2000);
     if (fields.includes("category") && category) patch.kind = kinds(category).customer;
     const now = Date.now();
     await ctx.db.patch(existing._id, { ...patch, revision: (existing.revision ?? 0) + 1, updatedAt: now });
-    if (fields.includes("address") && addressComplete(values)) {
+    if (address) {
       const list = await ctx.db.query("properties").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", existing._id)).take(100);
       if (!list.some((p) => addressKey({ line1: p.address.line1, line2: p.address.line2 ?? "", postalCode: p.address.postalCode }) === addressKey(values))) {
-        await ctx.db.insert("properties", { companyId: ctx.companyId, customerId: existing._id, address: addressOf(values), kind: kinds(category).property, status: "active", revision: 1, createdAt: now, updatedAt: now });
+        await ctx.db.insert("properties", { companyId: ctx.companyId, customerId: existing._id, address, kind: kinds(category).property, status: "active", revision: 1, createdAt: now, updatedAt: now });
       }
     }
-    await keepRowOptOuts(ctx, values, migration, actor);
+    await keepOptOuts(ctx, values, migration, actor, email, phone);
     await refreshClient(ctx, existing._id);
     return { outcome: "updated", table: "customers", id: existing._id, reason: `Updated ${fields.join(", ")}.` };
   }
@@ -236,6 +272,7 @@ async function writeCustomer(ctx: WriteCtx, migration: Doc<"migrations">, row: D
     type: business ? "business" : "person",
     email,
     phone,
+    phoneKey: phoneKeyOf(phone),
     ...(values.notes ? { preferences: values.notes.slice(0, 2000) } : {}),
     status: "active",
     relationship: "active",
@@ -579,11 +616,12 @@ export async function writeRow(ctx: WriteCtx, migration: Doc<"migrations">, row:
   if (choice === "skip") return { outcome: "skipped", reason: row.decision ? "You chose to skip it." : (row.notes[0] ?? "Skipped.") };
   // Imported before under the same key: what it became, whatever kind of record that was. A person's own choice wins.
   const prior = choice === "create" || (choice === "keep_existing" && !row.decision) ? await linked(ctx, migration, row) : null;
-  if (prior) {
-    if (row.kind === "customers") await keepRowOptOuts(ctx, effective(row), migration, actor);
-    return { outcome: "linked", table: prior.table, id: prior.recordId, reason: "Imported before; not copied again." };
-  }
   try {
+    // Inside the try: a linked row whose phone fails its check fails that row only, never the whole batch.
+    if (prior) {
+      if (row.kind === "customers") await keepRowOptOuts(ctx, effective(row), migration, actor);
+      return { outcome: "linked", table: prior.table, id: prior.recordId, reason: "Imported before; not copied again." };
+    }
     const result =
       row.kind === "customers"
         ? await writeCustomer(ctx, migration, row, choice, actor)

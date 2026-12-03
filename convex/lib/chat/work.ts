@@ -12,7 +12,7 @@ import { reviewPhotos, type PhotoInput } from "../ai/anthropic";
 import { AiError } from "../ai/errors";
 import { analyzeVideo } from "../ai/google";
 import { searchKnowledge } from "../ai/knowledge";
-import { REGISTRY, resolve } from "../ai/registry";
+import { REGISTRY, resolve, type Override } from "../ai/registry";
 
 export const workValidator = v.union(
   v.object({ kind: v.literal("photo_review"), jobId: v.id("jobs"), scope: v.string(), checklist: v.array(v.string()), photos: v.array(v.object({ storageId: v.id("_storage"), label: v.string(), contentType: v.string() })) }),
@@ -24,12 +24,31 @@ export type Work = typeof workValidator.type;
 export type WorkResult = { ok: true; summary: string; data: Record<string, unknown>; usage?: { feature: "photo_review" | "video_review" | "document_search"; capability: "image_understanding" | "video_understanding" | "embed"; provider: string; model: string; inputTokens?: number; outputTokens?: number } } | { ok: false; why: string; kind: string };
 
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MINUTE = 60_000;
 
-export async function performWork(ctx: ActionCtx, input: { companyId: Id<"companies">; memberId: Id<"members">; work: Work }): Promise<WorkResult> {
+/** The AI capability a piece of work uses. */
+export function capabilityOf(work: Work): "image_understanding" | "video_understanding" | "embed" {
+  return work.kind === "photo_review" ? "image_understanding" : work.kind === "video_review" ? "video_understanding" : "embed";
+}
+
+/**
+ * How long the work may take: the provider's own timeout with its two retries, and a margin (a video also waits up to
+ * five minutes for the provider to prepare it). The run is given this long before the sweep takes it for dead.
+ */
+export function workAllowance(work: Work): number {
+  const timeout = REGISTRY[capabilityOf(work)].primary.timeoutMs;
+  return timeout * 3 + (work.kind === "video_review" ? 5 * MINUTE : MINUTE);
+}
+
+/**
+ * Carries out the work. `setting` is Selestial staff's switch for the capability, read when the step was checked:
+ * work they switched off is never sent to a provider (platform review P2-069).
+ */
+export async function performWork(ctx: ActionCtx, input: { companyId: Id<"companies">; memberId: Id<"members">; work: Work; setting?: Override | null }): Promise<WorkResult> {
   const { work } = input;
   try {
     if (work.kind === "photo_review") {
-      const resolved = resolve("image_understanding");
+      const resolved = resolve("image_understanding", input.setting);
       if (!resolved.ready) return { ok: false, why: resolved.words, kind: "not_configured" };
       const photos: PhotoInput[] = [];
       for (const photo of work.photos) {
@@ -48,7 +67,7 @@ export async function performWork(ctx: ActionCtx, input: { companyId: Id<"compan
       };
     }
     if (work.kind === "video_review") {
-      const resolved = resolve("video_understanding");
+      const resolved = resolve("video_understanding", input.setting);
       if (!resolved.ready) return { ok: false, why: resolved.words, kind: "not_configured" };
       const blob = await ctx.storage.get(work.storageId);
       if (!blob) return { ok: false, why: "The video is no longer stored.", kind: "rejected_input" };
@@ -56,7 +75,7 @@ export async function performWork(ctx: ActionCtx, input: { companyId: Id<"compan
       const { text } = await analyzeVideo(resolved.model, { prompt, bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: work.contentType });
       return { ok: true, summary: "Reviewed the video", data: { description: text.slice(0, 20_000), timestamps: "MM:SS" }, usage: { feature: "video_review", capability: "video_understanding", provider: resolved.model.provider, model: resolved.model.model } };
     }
-    const found = await searchKnowledge(ctx, { companyId: input.companyId, memberId: input.memberId, query: work.query });
+    const found = await searchKnowledge(ctx, { companyId: input.companyId, memberId: input.memberId, query: work.query, setting: input.setting });
     if (!found.ok) return { ok: false, why: found.why, kind: "not_configured" };
     return {
       ok: true,

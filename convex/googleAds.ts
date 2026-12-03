@@ -28,6 +28,7 @@ import { AGENT_PROFILES } from "./lib/departments";
 import { fileInquiry } from "./lib/sales/intake";
 import { enqueueRun } from "./lib/sales/runs";
 import { text } from "./lib/text";
+import { phoneKeyOf } from "./lib/compliance/recipients";
 
 const DAY = 86_400_000;
 /** The most a draft may ask for per day, in cents. A larger budget is set in Google Ads by the Owner. */
@@ -87,7 +88,7 @@ export async function takeLead(ctx: MutationCtx, input: { companyId: Id<"compani
   const matched = Boolean(customer);
   if (!customer) {
     // A lead is a prospect until it books: the same record becomes the client, so nothing is duplicated.
-    const id = await ctx.db.insert("customers", { companyId: input.companyId, name: fields.name ?? fields.email ?? fields.phone ?? "Google lead", kind: "home", email: fields.email, phone: fields.phone, status: "active", relationship: "prospect", relationshipAt: Date.now(), source: "google_lead", revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
+    const id = await ctx.db.insert("customers", { companyId: input.companyId, name: fields.name ?? fields.email ?? fields.phone ?? "Google lead", kind: "home", email: fields.email, phone: fields.phone, phoneKey: phoneKeyOf(fields.phone), status: "active", relationship: "prospect", relationshipAt: Date.now(), source: "google_lead", revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
     customer = (await ctx.db.get(id))!;
   }
   const from = input.source === "local_services" ? "Local Services Ads" : "a Google Ads lead form";

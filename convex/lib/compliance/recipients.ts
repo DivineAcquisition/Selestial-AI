@@ -54,6 +54,54 @@ function applicantRecord(doc: Doc<"applicants">): RecipientRecord {
 
 const SCAN_LIMIT = 2000;
 
+/** A client's phone in the one form texts arrive from, kept on the record to find it by. "" when there is no usable phone. */
+export function phoneKeyOf(phone: string | undefined | null): string {
+  return normalAddress("sms", phone) ?? "";
+}
+
+/**
+ * The clients whose own phone is this number, found by the phone key at any size of company (platform review P2-063:
+ * a client past the first 2,000 was taken for a stranger). A record whose key is missing (written before the key, until
+ * customers.keyPhones fills it in) or out of step (a phone written some other way) is still found among the newest
+ * records, as it was before the key. The phone itself always decides.
+ */
+export async function customersAtPhone(ctx: Ctx, companyId: Id<"companies">, address: string): Promise<Doc<"customers">[]> {
+  const found = new Map<string, Doc<"customers">>();
+  const keyed = await ctx.db
+    .query("customers")
+    .withIndex("by_company_phone_key", (q) => q.eq("companyId", companyId).eq("phoneKey", address))
+    .take(50);
+  for (const row of keyed) if (normalAddress("sms", row.phone) === address) found.set(row._id, row);
+  for (const status of RECORD_STATUSES) {
+    const rows = await ctx.db
+      .query("customers")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .take(SCAN_LIMIT);
+    for (const row of rows) if (!found.has(row._id) && normalAddress("sms", row.phone) === address) found.set(row._id, row);
+  }
+  return [...found.values()];
+}
+
+/** The clients whose own email is this address: by the email index, and among the newest records for one kept in another case. */
+export async function customersAtEmail(ctx: Ctx, companyId: Id<"companies">, address: string): Promise<Doc<"customers">[]> {
+  const found = new Map<string, Doc<"customers">>();
+  const exact = await ctx.db
+    .query("customers")
+    .withIndex("by_company_email", (q) => q.eq("companyId", companyId).eq("email", address))
+    .take(50);
+  for (const row of exact) found.set(row._id, row);
+  for (const status of RECORD_STATUSES) {
+    const rows = await ctx.db
+      .query("customers")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .take(SCAN_LIMIT);
+    for (const row of rows) if (normalAddress("email", row.email) === address) found.set(row._id, row);
+  }
+  return [...found.values()];
+}
+
 /**
  * Everyone in the company whose record has this address. The people tables have no index on the
  * address, so this reads a bounded number of rows; an index on the normalised address replaces it once
@@ -71,15 +119,8 @@ export async function recipientsAt(ctx: Ctx, companyId: Id<"companies">, channel
       if (normalAddress(channel, doc[field]) === address) out.push({ kind: "cleaner", id: doc._id, name: doc.name, phone: normalAddress("sms", doc.phone), email: normalAddress("email", doc.email) });
     }
   }
-  for (const status of RECORD_STATUSES) {
-    const rows = await ctx.db
-      .query("customers")
-      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
-      .take(SCAN_LIMIT);
-    for (const doc of rows) {
-      if (normalAddress(channel, doc[field]) === address) out.push({ kind: "customer", id: doc._id, name: doc.name, phone: normalAddress("sms", doc.phone), email: normalAddress("email", doc.email) });
-    }
-  }
+  const customers = channel === "sms" ? await customersAtPhone(ctx, companyId, address) : await customersAtEmail(ctx, companyId, address);
+  for (const doc of customers) out.push({ kind: "customer", id: doc._id, name: doc.name, phone: normalAddress("sms", doc.phone), email: normalAddress("email", doc.email) });
   // Applicants are found through their own indexes, so a STOP or an unsubscribe reaches them too.
   const applicants =
     channel === "email"

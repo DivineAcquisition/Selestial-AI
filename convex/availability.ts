@@ -11,7 +11,7 @@ import type { QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyQuery, managerMutation, type MemberAccess } from "./lib/builders";
 import { conflictsOf, type Absence } from "./lib/cleaners/attention";
-import { cleanerTime, commitmentsBetween, exceptionSpan } from "./lib/cleaners/schedule";
+import { cleanerCommitments, cleanerTime, exceptionSpan } from "./lib/cleaners/schedule";
 import { localParts, type Span, type WeeklyWindow } from "./lib/availability";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -68,7 +68,7 @@ async function clashesAfter(ctx: QueryCtx & MemberAccess, cleaner: Doc<"cleaners
   const tz = ctx.company.timezone;
   const now = Date.now();
   const today = startOfLocalDay(now, tz);
-  const commitments = ((await commitmentsBetween(ctx, ctx.company, today, addLocalDays(today, IMPACT_DAYS, tz))).get(cleaner._id) ?? []).filter((row) => row.endsAt > now);
+  const commitments = (await cleanerCommitments(ctx, ctx.company, cleaner._id, today, addLocalDays(today, IMPACT_DAYS, tz))).filter((row) => row.endsAt > now);
   if (commitments.length === 0) return [];
   const time = await cleanerTime(ctx, ctx.company, cleaner._id, today);
   const week = await weekOf(ctx, cleaner);

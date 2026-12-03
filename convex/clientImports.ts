@@ -17,6 +17,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { optionalEmail, optionalText, text } from "./lib/text";
 import { cleanAddress } from "./properties";
+import { phoneKeyOf } from "./lib/compliance/recipients";
 
 const rowValidator = importRowValidator;
 const sourceValidator = v.union(v.literal("csv"), v.literal("jobber"), v.literal("housecall_pro"));
@@ -129,6 +130,7 @@ async function createClient(ctx: Parameters<typeof refreshClient>[0] & { company
     type: typeOf(row),
     email,
     phone,
+    phoneKey: phoneKeyOf(phone),
     ...(notes ? { preferences: notes.slice(0, 2000) } : {}),
     status: "active",
     relationship: "active",
