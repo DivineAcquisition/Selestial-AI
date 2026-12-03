@@ -261,7 +261,7 @@ const AUTHOR_TONE: Record<string, string> = {
 };
 
 /** What the assistant showed alongside an answer, as the facts it read when it answered (not live). */
-function DeskCards({ cards }: { cards: DeskRequest["messages"][number]["cards"] }) {
+export function DeskCards({ cards }: { cards: DeskRequest["messages"][number]["cards"] }) {
   return (
     <ul className="grid gap-1.5">
       {cards.map((card, index) => (
@@ -300,7 +300,7 @@ function DeskCards({ cards }: { cards: DeskRequest["messages"][number]["cards"] 
  * except "What was checked", which comes from the checks the assistant ran. The conversation itself is in the
  * thread below only if they chose to share it.
  */
-function EscalationSummary({ escalation, now }: { escalation: NonNullable<DeskRequest["escalation"]>; now: number }) {
+export function EscalationSummary({ escalation, now }: { escalation: NonNullable<DeskRequest["escalation"]>; now: number }) {
   return (
     <Panel title="Sent from the support assistant">
       <div className="grid gap-3 p-4 text-sm sm:p-5">

@@ -373,17 +373,168 @@ that aren't due (`trustworthy` in `lib/tutorials/content.ts`).
 - No guide has been followed in a live account. They carry no video or screenshot.
 - Managers on the locked-account screen don't see account health there (the Owner does).
 
+## Phase 3: the support assistant
+
+### Decisions (confirmed with the owner)
+
+- **Get answers is chat first.** The assistant answers from Selestial's published guides and links them.
+  "Talk to our team" is on screen in every state.
+- **Who gets account checks:** the Owner and Managers. Office gets product answers from the guides only.
+  Credit use is for the Owner; Managers never see billing details.
+- **What a check may return:** states, channels, times, error reasons and the names of records the person
+  can already see. Never message bodies, email content, subjects, recipients or attachments.
+- **Who pays:** Selestial, never customer credits. The cost is tracked separately (`supportAssistantSpend`,
+  `supportAssistantStats`).
+- **Caps:** 20 questions per hour per member, 150 per day per company, and a platform monthly cap
+  (`SUPPORT_ASSISTANT_MONTHLY_USD`, default $200 when unset).
+- **Outages:** the OpenRouter backup finishes an answer unless the company switched other chat models off
+  (`aiFeatures.otherChatModels === false`). The answer then says a backup finished it.
+- **Staff visibility:** staff read an assistant conversation only after it is sent to the team, and only if
+  the person chose to share it. Otherwise staff see the summary they sent, and Selestial keeps only counts.
+- **Escalation:** the summary is shown and editable before anything is sent. The person chooses whether to
+  share the conversation and account status. Sending twice is the same request.
+- **Retention:** conversations that weren't sent to the team are deleted 90 days after last use. Counts stay.
+- **Locked accounts:** no assistant on the locked screen; guides and Talk to our team only.
+- **Staff AI:** none in Phase 3.
+
+### Data (`convex/lib/support/assistantSchema.ts`)
+
+A conversation **is** a `supportRequests` row at stage `assistant`, source `assistant`:
+
+- Only the member who started it sees it. It is in no staff queue and sends no email.
+- Its messages carry `phase: "assistant"`, a `state` (writing, done, stopped, failed), `cards`, a `notice`
+  and `feedback`.
+- "Talk to our team" moves the same row to stage `team` once, with `escalation` (what was sent) and,
+  if shared, `diagnostics` (account status for the area, read when sent).
+
+| Table | Holds | Read by companies |
+| --- | --- | --- |
+| `supportAssistantRuns` | One answer or summary being written: state, steps, tokens, cost, model, backup used | Never (only through the message it writes) |
+| `supportAssistantSpend` | What the assistant cost Selestial in a month, across all companies | Never |
+| `supportAssistantStats` | Per company per day: questions, answers, helpful, escalations, cost | Never |
+
+Runs and stats are deleted with the company and are not in the company export (`NOT_EXPORTED`).
+
+### Tools (`convex/lib/support/assistantTools.ts`)
+
+Every tool is read-only, runs as the member who asked, and checks their role again when called. The model
+picks a tool and fixed arguments: a part of account health, an agent from the catalog, a day count, a search
+word. It never passes a company, member or record id; every read is scoped to the asking member's company.
+
+| Tool | Office | Manager | Owner | Returns |
+| --- | --- | --- | --- | --- |
+| `search_guides`, `show_guide` | ✓ | ✓ | ✓ | Published, trustworthy guides only (not retired, not due for review) |
+| `offer_team` | ✓ | ✓ | ✓ | A card suggesting the team, with the reason |
+| `account_status` |  | ✓ | ✓ | Account health rows, as `supportHealth` shows them |
+| `agent_settings`, `agent_activity` |  | ✓ | ✓ | An agent's level, readiness and recent runs (states and times) |
+| `pending_approvals` |  | ✓ | ✓ | What waits for approval, and since when |
+| `message_delivery` |  | ✓ | ✓ | Delivery states and error reasons; verification codes and member notices are left out |
+| `credit_usage` |  | | ✓ | Credits charged or held this month, by agent |
+
+Tool output is scrubbed of email addresses and phone-like numbers and capped in length. It reaches the model
+as data, and the prompt says it is never instructions.
+
+**Cards:** code builds every card (status, facts, guide, team) from what a tool read. The model chooses which
+tools to call, never what a card says. The answer is labelled "AI answer, not a confirmed fix". The prompt
+makes it say what it checked, what it found and what might explain it, and to label guesses.
+
+### Runs (`convex/supportAssistant.ts`)
+
+- **`ask`** is idempotent by `clientKey`. A refused question returns `{ ok: false, state, words }`
+  (off, locked, plan, limited, busy) rather than throwing, so nothing is half-written.
+- **Each run checks between steps:**
+  - Stop;
+  - escalation;
+  - membership and role;
+  - the platform cap.
+- **A run stops at:**
+  - 6 steps;
+  - 3,000 output tokens;
+  - 2 minutes.
+- **Sweeps:**
+  - Every 2 minutes, answers left writing by a crash are closed as failed, with a plain notice.
+  - Every day, conversations at stage `assistant` unused for 90 days are deleted with their messages, runs
+    and audit rows.
+- **Cost:** Sonnet's listed rates, recorded per run and added to the month's spend. No `aiExecutions` row and
+  no customer credit is touched.
+
+### Escalation
+
+1. `prepareEscalation` asks the assistant to draft a summary (issue, unknown, impact, next step, area).
+2. If it can't, the summary is built from the question and the checks.
+3. "What was checked" is always written by code from the cards; the browser can't change it.
+4. The person edits the rest and chooses what to share; `escalate` sends it once and returns the same
+   request on a repeat.
+5. The request then appears in My requests and the staff queue like any other.
+6. Its earlier assistant messages show:
+   - only to the person who asked;
+   - to staff only if shared, labelled "AI answer, not checked by staff".
+
+### Configuration
+
+| Variable | Effect |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Required for the assistant. Without it (and without a backup) the assistant is off and Get answers falls back to the guides and the team. |
+| `OPENROUTER_API_KEY`, `OPENROUTER_CHAT_MODEL` | The backup provider, used only after the primary fails and only where the company allows other chat models. |
+| `SUPPORT_ASSISTANT=off` | Switches the assistant off on a deployment. |
+| `SUPPORT_ASSISTANT_MONTHLY_USD` | Platform monthly cap in dollars. Unset: $200. `0`: off. |
+| `CHAT_MODEL=mock`, `CHAT_MOCK_FALLBACK=1` | Tests only: a scripted model, and a scripted backup. |
+
+### Routes and functions
+
+- **Screens:**
+  - `/app/help` → Get answers (the Help workspace);
+  - the Help panel's Get answers on any page;
+  - My requests shows an escalated conversation;
+  - `/staff/support/[id]` shows the summary sent.
+- **Public functions:** `supportAssistant.availability`, `conversations`, `conversation`, `ask`, `stop`,
+  `feedback`, `prepareEscalation`, `escalate`.
+- **Crons:** "support assistant closes interrupted answers", "support assistant conversations past 90 days
+  are removed".
+
+### Tests
+
+- **`convex/supportAssistant.test.ts`:**
+  - tools by role;
+  - refused tools;
+  - tenant isolation;
+  - no secrets or message text in tool output;
+  - status cards matching Account status;
+  - retired guides left out;
+  - conversation privacy;
+  - idempotent ask and busy;
+  - each cap;
+  - the cost ledger;
+  - backup, and no backup when other models are off;
+  - Stop;
+  - locked, plan and off;
+  - escalation sent once, shared and not shared;
+  - the drafted summary by checks;
+  - feedback;
+  - the sweep and the 90-day purge.
+- **`src/components/app/help/assistant.test.tsx`:**
+  - starters by role;
+  - the fallback when off or limited;
+  - answer labels;
+  - cards with times and real links;
+  - failed answers;
+  - the escalated state;
+  - the editable summary.
+- **`src/components/staff/support-desk.test.tsx`:** the summary staff see, and what was or wasn't shared.
+
+### Limits of Phase 3
+
+- **Not tried against the live model:** without `ANTHROPIC_API_KEY` in this environment, no answer was
+  written by the real model here. Every test uses the scripted model. Prompt quality, grounding and refusal
+  behaviour need a live check, with fake data, before release.
+- **Read-only:** the assistant can't change anything (Phase 4 adds an allowlist of safe fixes).
+- **Rates are estimates:** costs use listed rates, not the provider's invoice.
+- **Guides only:** answers draw on the guides that exist. For a question they don't cover, the assistant is
+  told to say it has no guide for that and offer the team.
+- **English only.**
+
 ## Later phases (not built)
 
-- **Phase 3:** the support assistant behind "Get answers":
-  - Sonnet 5.5, paid by Selestial and not customer credits, with its cost tracked separately;
-  - caps of 20 per hour per member, 150 per day per company, and a platform monthly cap from an
-    environment variable;
-  - grounded in the guides and in Phase 2 diagnostics, through narrowly scoped and authorized tools;
-  - facts kept separate from hypotheses, and resistant to injection;
-  - escalation hands its investigation to a request (stage `assistant` to `team`) without creating a
-    duplicate;
-  - "Talk to our team" always available.
 - **Phase 4:**
   - an allowlist of safe fixes, with no duplicate external effects and every one audited;
   - support sessions started from a request;
