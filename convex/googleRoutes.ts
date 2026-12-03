@@ -16,7 +16,7 @@ import { enqueue } from "./lib/google/jobs";
 import { mapsServerKey } from "./lib/google/platform";
 import { matrix, optimize, type Visit, type Worker } from "./lib/google/routes";
 import { serviceAccountToken } from "./lib/google/serviceAccount";
-import { addLocalDays, startOfLocalDay } from "./lib/time";
+import { addLocalDays, startOfDate } from "./lib/time";
 
 const DAY = 86_400_000;
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -25,7 +25,7 @@ export const pairKey = (a: { lat: number; lng: number }, b: { lat: number; lng: 
 
 export function dayBounds(day: string, timezone: string): { start: number; end: number } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw userError("Choose a day as YYYY-MM-DD.");
-  const start = startOfLocalDay(Date.parse(`${day}T12:00:00Z`), timezone);
+  const start = startOfDate(day, timezone);
   return { start, end: addLocalDays(start, 1, timezone) };
 }
 

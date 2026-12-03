@@ -245,6 +245,20 @@ describe("a cleaner's statement", () => {
     await s.as.mutation(api.teamPay.issueStatement, { companyId: s.companyId, cleanerId: s.rosa });
     expect(await s.t.query(api.statement.view, { token })).toBeNull();
   });
+
+  // Platform review P4-081: a new link closed only open links among the cleaner's first 50, oldest first. From the
+  // 52nd link on, the one before it stayed open. Before the repair: the 51st link still showed the statement.
+  it("closes the last link when a new one is made, however many links the cleaner has had", async () => {
+    const s = await setup();
+    await workedJob(s.t, s.as, s.companyId, [{ cleanerId: s.rosa }]);
+    await s.as.mutation(api.teamPay.refresh, { companyId: s.companyId });
+    let url = "";
+    for (let i = 0; i < 51; i += 1) url = (await s.as.mutation(api.teamPay.issueStatement, { companyId: s.companyId, cleanerId: s.rosa })).url;
+    const token = url.split("/c/earnings/")[1];
+    expect(await s.t.query(api.statement.view, { token })).not.toBeNull();
+    await s.as.mutation(api.teamPay.issueStatement, { companyId: s.companyId, cleanerId: s.rosa });
+    expect(await s.t.query(api.statement.view, { token })).toBeNull();
+  });
 });
 
 describe("team pay on the Overview", () => {

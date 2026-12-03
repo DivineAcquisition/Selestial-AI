@@ -307,6 +307,32 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   }
   steps.push({ step: "Sales conversations", state: "done", detail: `${opportunities.length} inquir${opportunities.length === 1 ? "y" : "ies"} closed or cleared; the words of ${words} message${words === 1 ? "" : "s"} and what the customer told Sales removed; ${stopped} planned reminder${stopped === 1 ? "" : "s"} cancelled. Quotes keep their amounts, for the company's records.` });
 
+  // Google Ads leads keep that a lead came in, not who it was. The click id goes, and a report not yet sent to Google
+  // stops (platform review P4-072: the leads page showed her name, email and phone, and her click id was still reported).
+  const adLeads = await ctx.db
+    .query("googleLeads")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+    .take(MAX_ROWS);
+  let reportsStopped = 0;
+  for (const lead of adLeads) {
+    await ctx.db.patch(lead._id, { name: undefined, email: undefined, phone: undefined, postalCode: undefined, gclid: undefined });
+    const reports = await ctx.db
+      .query("googleConversions")
+      .withIndex("by_company_lead", (q) => q.eq("companyId", ctx.companyId).eq("leadId", lead._id))
+      .take(MAX_ROWS);
+    for (const report of reports) {
+      if (report.status !== "queued") continue;
+      await ctx.db.patch(report._id, { status: "skipped", reason: "The customer's details were erased." });
+      const job = await ctx.db
+        .query("googleJobs")
+        .withIndex("by_company_key", (q) => q.eq("companyId", ctx.companyId).eq("key", `conversion:${report.jobId}`))
+        .first();
+      if (job && (job.status === "queued" || job.status === "uncertain")) await ctx.db.patch(job._id, { status: "cancelled", lastError: "The customer's details were erased.", updatedAt: Date.now() });
+      reportsStopped += 1;
+    }
+  }
+  steps.push({ step: "Google Ads leads", state: "done", detail: `Name, email, phone, ZIP code and Google click id removed from ${adLeads.length} lead${adLeads.length === 1 ? "" : "s"}; ${reportsStopped} conversion report${reportsStopped === 1 ? "" : "s"} not yet sent stopped.` });
+
   // Every message stored against her, whatever planned it: one still waiting stops, and none keeps her number or words
   // (platform review P4-020: a follow-up the office scheduled before the erasure still went to her old number).
   const toHer = await ctx.db

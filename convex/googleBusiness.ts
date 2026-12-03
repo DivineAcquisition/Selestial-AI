@@ -74,7 +74,9 @@ export async function approveAndQueue(ctx: MutationCtx, companyId: Id<"companies
   if (review.state === "publishing" && (await publishingNow(ctx, review))) throw userError("This reply is already being published.");
   const approved = text(words, "The reply", 4000);
   await ctx.db.patch(review._id, { draft: approved, approvedText: approved, approvedBy: memberId, state: "publishing", problem: undefined });
-  const queued = await enqueue(ctx, { companyId, connectionId: connection._id, kind: "review_reply", key: `review_reply:${review._id}:${(await hashToken(approved)).slice(0, 24)}`, payload: { reviewId: review._id }, requestedBy: memberId });
+  // Approving the same words again after publishing was stopped (a disconnect, the outbound pause) publishes them: the
+  // stopped job is queued again. One that is still live or done is never redone (platform review P4-074).
+  const queued = await enqueue(ctx, { companyId, connectionId: connection._id, kind: "review_reply", key: `review_reply:${review._id}:${(await hashToken(approved)).slice(0, 24)}`, payload: { reviewId: review._id }, requestedBy: memberId, again: true });
   await recordEvent(ctx, { companyId, type: "google.review_reply_approved", actor: { kind: "member", memberId }, subject: { table: "companies", id: companyId }, data: { stars: review.stars } });
   return { ...queued, state: "publishing" as const };
 }

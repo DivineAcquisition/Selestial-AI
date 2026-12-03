@@ -33,7 +33,14 @@ const SWITCH_BACKOFF = [1, 3, 6].map((hours) => hours * HOUR);
 /** After a request Autumn accepted, its record is read back; if the move is not on it after this, it is asked again. */
 const SWITCH_VERIFY_MS = 6 * HOUR;
 
-const fmtDate = (at: number) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }).format(new Date(at));
+/** The date in the company's own time zone, as the email gives it (platform review P3-050). */
+const fmtDate = (at: number, timeZone: string) => {
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone, month: "long", day: "numeric", year: "numeric" }).format(new Date(at));
+  } catch {
+    return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }).format(new Date(at));
+  }
+};
 const dollars = (cents: number) => `$${Math.round(cents / 100)}`;
 
 /** Whether the month-12 move is due now: the plan is still $199 and the current billing period ends at (or after) the end of month 12. */
@@ -85,7 +92,8 @@ export const sweep = internalMutation({
 async function remind(ctx: MutationCtx, row: Doc<"earlyOffers">, account: Doc<"billingAccounts">, now: number) {
   const endsAt = row.offerEndsAt!;
   const full = dollars(PLANS[EARLY_OFFER.plan].monthlyCents);
-  const words = `Your early-user price of ${dollars(EARLY_OFFER.monthlyCents)} a month ends on ${fmtDate(endsAt)}. From then, Operate is ${full} a month. Nothing else changes, and you don't need to do anything.`;
+  const company = await ctx.db.get(row.companyId);
+  const words = `Your early-user price of ${dollars(EARLY_OFFER.monthlyCents)} a month ends on ${fmtDate(endsAt, company?.timezone ?? "UTC")}. From then, Operate is ${full} a month. Nothing else changes, and you don't need to do anything.`;
   await ctx.db.patch(row._id, { reminderSentAt: now, updatedAt: now });
   // The in-app notice, on Plan & Usage. Owner notices are part of the plan: they never use the messaging balance.
   await ctx.db.patch(account._id, { notices: [{ kind: "price_change" as const, at: now, text: words }, ...account.notices].slice(0, 10) });

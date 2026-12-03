@@ -33,6 +33,17 @@ export function maySee(row: Pick<Case, "restricted" | "escalated" | "ownerId">, 
   return row.escalated?.toMemberId === viewer.memberId || row.ownerId === viewer.memberId;
 }
 
+/**
+ * Whether a task is a restricted case's that this person may not see. Its title names the customer and the
+ * concern, so it is left out of Decisions and the hand-over list like the case itself (platform review P4-069).
+ */
+export async function qualityTaskHidden(ctx: Ctx, task: Pick<Doc<"tasks">, "agent" | "key">, viewer: { role: Role; memberId: Id<"members"> }): Promise<boolean> {
+  if (task.agent !== "quality" || !task.key?.startsWith("quality.case:")) return false;
+  const id = ctx.db.normalizeId("qualityCases", task.key.slice("quality.case:".length));
+  const row = id ? await ctx.db.get(id) : null;
+  return row !== null && !maySee(row, viewer);
+}
+
 /** Cleaner statements and customer submissions: managers and the Owner. Office staff see that one exists. */
 export function maySeeStatements(role: Role): boolean {
   return role === "owner" || role === "manager";

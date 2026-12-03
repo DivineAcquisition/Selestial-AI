@@ -154,8 +154,10 @@ export async function preconditions(ctx: QueryCtx | MutationCtx, company: Doc<"c
     .withIndex("by_company_settled", (q) => q.eq("companyId", companyId).eq("settledAt", undefined))
     .take(200);
   const refunds = unsettled.filter((row) => row.status === "sending" || row.status === "pending" || row.status === "checking");
-  const succeeded = await ctx.db.query("payments").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "succeeded")).take(2000);
-  const disputes = succeeded.filter((row) => row.dispute && !["won", "lost", "warning_closed"].includes(row.dispute.status));
+  // Only payments that were ever disputed, however many the company has taken (platform review P5-012: the first 2,000
+  // were read, and a dispute moves its payment to the end of that order).
+  const disputed = await ctx.db.query("payments").withIndex("by_company_dispute", (q) => q.eq("companyId", companyId).gte("dispute.status", "")).take(2000);
+  const disputes = disputed.filter((row) => row.dispute && !["won", "lost", "warning_closed"].includes(row.dispute.status));
   const openInvoices = await ctx.db.query("invoices").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open")).take(200);
   const money = [inFlight.length ? plural(inFlight.length, "card payment in progress", "card payments in progress") : "", refunds.length ? plural(refunds.length, "refund in progress", "refunds in progress") : "", disputes.length ? plural(disputes.length, "open dispute", "open disputes") : "", openInvoices.length ? plural(openInvoices.length, "open invoice", "open invoices") : ""].filter(Boolean);
   item("payments", "No customer payments, refunds or disputes in flight", money.length === 0, money.length ? `${money.join(", ")}. Let them settle, or have the Owner void the invoices.` : "Nothing in flight.");

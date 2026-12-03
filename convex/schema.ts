@@ -781,6 +781,8 @@ export default defineSchema({
     suggestedReasons: v.optional(v.object({ skip: v.array(v.object({ code: v.string(), label: v.string() })), change: v.array(v.object({ code: v.string(), label: v.string() })) })),
     /** Whether an approved proposal was carried out, checked again at that moment, and why not if not. */
     carriedOut: v.optional(v.object({ ok: v.boolean(), detail: v.string(), at: v.number() })),
+    /** When its deciders were reminded that its deadline is near (convex/notifications.ts hourly): once only. */
+    expiryRemindedAt: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_company_status_decideBy", ["companyId", "status", "decideBy"])

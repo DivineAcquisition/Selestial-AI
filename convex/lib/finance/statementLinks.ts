@@ -70,9 +70,11 @@ export async function liveStatementLink(ctx: QueryCtx | MutationCtx, companyId: 
 /** Issues a fresh link and revokes any open one. */
 export async function issueStatementLink(ctx: MutationCtx, input: { companyId: Id<"companies">; cleanerId: Id<"cleaners">; by: Id<"members"> }): Promise<Doc<"statementLinks">> {
   const now = Date.now();
+  // Newest first: the open link is the last one made, never among the oldest (platform review P4-081).
   const open = await ctx.db
     .query("statementLinks")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", input.companyId).eq("cleanerId", input.cleanerId))
+    .order("desc")
     .take(50);
   for (const row of open) if (row.revokedAt === undefined) await ctx.db.patch(row._id, { revokedAt: now });
   const id = await ctx.db.insert("statementLinks", { companyId: input.companyId, cleanerId: input.cleanerId, publicId: newPublicId(), issuedBy: input.by, issuedAt: now, expiresAt: now + STATEMENT_DAYS * DAY });

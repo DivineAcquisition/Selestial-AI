@@ -6,6 +6,7 @@
  * open texting incidents. Below, each staff member's own phone for critical alerts (convex/staffAlerts.ts).
  */
 import { useMutation, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -165,7 +166,7 @@ function AlertPhone() {
             </Button>
           </div>
         ) : mine.pending ? (
-          <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => (event.preventDefault(), void run(() => confirm({ code })))}>
+          <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => (event.preventDefault(), void run(async () => { const result = await confirm({ code }); if (!result.ok) throw new ConvexError({ message: result.message }); }))}>
             <Field label={`Code sent to the phone ending ${mine.pending.last4}`}>
               <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} />
             </Field>

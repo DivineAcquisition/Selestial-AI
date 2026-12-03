@@ -158,7 +158,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
             {existing.override ? (
               <li className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Changed price</span>
-                <span className="text-strong">{existing.override.state === "approved" ? "Approved" : existing.override.state === "waiting" ? "Waiting for the Owner" : "Declined"}</span>
+                <span className="text-strong">{existing.override.state === "approved" ? "Approved" : existing.override.state === "waiting" ? "Waiting for the Owner" : existing.override.state === "expired" ? "Not decided in time" : "Declined"}</span>
               </li>
             ) : null}
           </ul>
@@ -183,7 +183,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
                 </Button>
               )
             ) : null}
-            {existing.status !== "confirmed" && (existing.payment.state === "awaiting" || (existing.payment.state === "link_needed" && manager)) ? (
+            {existing.status !== "confirmed" && (!existing.override || existing.override.state === "approved") && (existing.payment.state === "awaiting" || (existing.payment.state === "link_needed" && manager)) ? (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => run(async () => (await resend({ companyId, bookingId: existing._id }), "The payment link was sent."))}>
                 {existing.payment.state === "link_needed" ? "Send payment link" : "Send reminder"}
               </Button>

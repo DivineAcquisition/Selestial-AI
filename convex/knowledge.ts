@@ -120,6 +120,9 @@ export const passages = internalQuery({
       if (chunk.source.kind === "knowledge") {
         const row = await ctx.db.get(chunk.source.id);
         if (!row || row.status !== "confirmed" || row.companyId !== args.companyId) continue;
+        // Only words the knowledge still says: a passage of text the Owner has since changed (and not yet indexed
+        // again, or indexing failed) is never given out as confirmed (platform review P4-082).
+        if (!chunks(row.text).includes(chunk.text)) continue;
         out.push({ text: chunk.text, source: { kind: "knowledge" as const, label: "Confirmed company knowledge" } });
       } else {
         const artifact: Doc<"chatArtifacts"> | null = await ctx.db.get(chunk.source.id);

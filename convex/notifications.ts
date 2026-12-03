@@ -194,11 +194,19 @@ export const hourly = internalMutation({
         const planned = await notifyMembers(ctx, { companyId: company._id, event: "weekly_digest", key: String(weekStart), facts: { weekStart } });
         digests += planned.planned.length;
       }
-      const due = await ctx.db
+      // Each undecided proposal due within two hours is reminded once, up to 50 a company a run. The next run reaches
+      // the rest, even once less than an hour is left: a full first page no longer pushes them past the window
+      // (platform review P5-010).
+      let budget = 50;
+      for await (const approval of ctx.db
         .query("approvals")
-        .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", company._id).eq("status", "pending").gt("decideBy", now + HOUR).lte("decideBy", now + 2 * HOUR))
-        .take(50);
-      for (const approval of due) {
+        .withIndex("by_company_status_decideBy", (q) => q.eq("companyId", company._id).eq("status", "pending").gt("decideBy", now).lte("decideBy", now + 2 * HOUR))) {
+        if (budget === 0) break;
+        if (approval.expiryRemindedAt !== undefined) continue;
+        // One given an hour or less to decide was only just announced: its "needs your decision" notice is enough.
+        if (approval.decideBy - approval.createdAt <= HOUR) continue;
+        budget -= 1;
+        await ctx.db.patch(approval._id, { expiryRemindedAt: now });
         const only = await approvalAudience(ctx, company, approval);
         reminders += (await notifyMembers(ctx, { companyId: company._id, event: "approval_expiring", ref: approval._id, ...(only ? { only } : {}) })).planned.length;
       }

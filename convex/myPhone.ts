@@ -70,12 +70,15 @@ export const confirm = signedInMutation({
     const row = await rowFor(ctx, ctx.userId);
     const now = Date.now();
     const answer = await checkCode(`user:${ctx.userId}`, row?.check, args.code, now);
-    if (answer !== "ok") {
-      if (answer === "wrong" && row?.check) await ctx.db.patch(row._id, { check: { ...row.check, attempts: row.check.attempts + 1 } });
-      throw userError(CHECK_WORDS[answer]);
+    // A wrong code is answered, not thrown: a thrown error would undo the count, and the five-try limit with it
+    // (platform review P4-068).
+    if (answer === "wrong" && row?.check) {
+      await ctx.db.patch(row._id, { check: { ...row.check, attempts: row.check.attempts + 1 } });
+      return { ok: false as const, message: CHECK_WORDS.wrong };
     }
+    if (answer !== "ok") throw userError(CHECK_WORDS[answer]);
     await ctx.db.patch(row!._id, { phone: row!.check!.phone, verifiedAt: now, check: undefined, updatedAt: now });
-    return { last4: row!.check!.phone.slice(-4) };
+    return { ok: true as const, last4: row!.check!.phone.slice(-4) };
   },
 });
 

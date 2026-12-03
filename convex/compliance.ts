@@ -195,6 +195,11 @@ export const setSuspended = staffMutation({
     const note = text(args.note, "The note", 500);
     if (note.length < 10) throw userError("Say why, so the next person can tell what happened and when it can be lifted.");
     await ctx.db.patch(company._id, { suspendedAt: args.suspended ? (company.suspendedAt ?? Date.now()) : undefined });
+    // During a restore's lock-down, the decision is kept on the company's lock-down row, so release never undoes it
+    // however busy the company was (platform review P5-013: release looked for it among 2,000 events only).
+    const lockdown = (await ctx.db.query("lockdowns").withIndex("by_started").order("desc").take(5)).find((row) => row.releasedAt === undefined);
+    const held = lockdown ? await ctx.db.query("lockdownCompanies").withIndex("by_lockdown_company", (q) => q.eq("lockdownId", lockdown._id).eq("companyId", company._id)).first() : null;
+    if (held) await ctx.db.patch(held._id, { staffDecidedAt: Date.now() });
     await recordEvent(ctx, {
       companyId: company._id,
       type: args.suspended ? "company.suspended" : "company.unsuspended",
