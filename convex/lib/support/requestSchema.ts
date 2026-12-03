@@ -122,6 +122,8 @@ export const supportRequestTables = {
     .index("by_reference", ["reference"])
     .index("by_replyKey", ["replyKey"])
     .index("by_stage_updated", ["stage", "updatedAt"])
+    // Support metrics (convex/supportMetrics.ts): requests sent to the team in a period.
+    .index("by_stage_created", ["stage", "createdAt"])
     .index("by_stage_state_updated", ["stage", "state", "updatedAt"])
     .index("by_assignee_state", ["assigneeId", "state", "updatedAt"])
     .index("by_incident", ["incidentId"]),

@@ -705,6 +705,7 @@ import type * as supportDesk from "../supportDesk.js";
 import type * as supportHealth from "../supportHealth.js";
 import type * as supportMail from "../supportMail.js";
 import type * as supportFixes from "../supportFixes.js";
+import type * as supportMetrics from "../supportMetrics.js";
 import type * as supportRequests from "../supportRequests.js";
 import type * as tasks from "../tasks.js";
 import type * as teamCoordinatorRetirement from "../teamCoordinatorRetirement.js";
@@ -1438,6 +1439,7 @@ declare const fullApi: ApiFromModules<{
   supportHealth: typeof supportHealth;
   supportMail: typeof supportMail;
   supportFixes: typeof supportFixes;
+  supportMetrics: typeof supportMetrics;
   supportRequests: typeof supportRequests;
   tasks: typeof tasks;
   teamCoordinatorRetirement: typeof teamCoordinatorRetirement;

@@ -126,7 +126,7 @@ export async function availability(ctx: QueryCtx | MutationCtx, company: Doc<"co
 
 // ── Counts and cost ──────────────────────────────────────────────────────────────────────────────
 
-type StatField = "conversations" | "questions" | "answers" | "failed" | "limited" | "helpful" | "unhelpful" | "escalations" | "micros";
+type StatField = "conversations" | "questions" | "answers" | "failed" | "limited" | "helpful" | "unhelpful" | "escalations" | "micros" | "backups";
 
 export async function bumpStats(ctx: MutationCtx, companyId: Id<"companies">, at: number, change: Partial<Record<StatField, number>>) {
   const day = dayOf(at);
@@ -135,7 +135,7 @@ export async function bumpStats(ctx: MutationCtx, companyId: Id<"companies">, at
     .withIndex("by_company_day", (q) => q.eq("companyId", companyId).eq("day", day))
     .unique();
   const add = (field: StatField) => (row?.[field] ?? 0) + (change[field] ?? 0);
-  const next = { conversations: add("conversations"), questions: add("questions"), answers: add("answers"), failed: add("failed"), limited: add("limited"), helpful: add("helpful"), unhelpful: add("unhelpful"), escalations: add("escalations"), micros: add("micros") };
+  const next = { conversations: add("conversations"), questions: add("questions"), answers: add("answers"), failed: add("failed"), limited: add("limited"), helpful: add("helpful"), unhelpful: add("unhelpful"), escalations: add("escalations"), micros: add("micros"), backups: add("backups") };
   if (row) await ctx.db.patch(row._id, next);
   else await ctx.db.insert("supportAssistantStats", { companyId, day, ...next });
 }

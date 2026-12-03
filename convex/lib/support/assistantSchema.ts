@@ -155,5 +155,10 @@ export const assistantTables = {
     unhelpful: v.number(),
     escalations: v.number(),
     micros: v.number(),
-  }).index("by_company_day", ["companyId", "day"]),
+    /** Answers a backup provider finished after the main one failed. Absent on days before it was counted. */
+    backups: v.optional(v.number()),
+  })
+    .index("by_company_day", ["companyId", "day"])
+    // Support metrics across companies (convex/supportMetrics.ts).
+    .index("by_day", ["day"]),
 };

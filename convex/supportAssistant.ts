@@ -616,7 +616,8 @@ export const addUsage = internalMutation({
       heartbeatAt: now,
     });
     await addSpend(ctx, run.startedAt, micros, run.costMicros === 0);
-    await bumpStats(ctx, run.companyId, now, { micros });
+    // A run the backup finished counts once, the first time the backup answers for it.
+    await bumpStats(ctx, run.companyId, now, { micros, ...(args.backup && !run.usedBackup ? { backups: 1 } : {}) });
     return null;
   },
 });

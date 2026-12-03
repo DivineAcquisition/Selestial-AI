@@ -46,7 +46,7 @@ function PriorityChip({ priority }: { priority: Priority }) {
 }
 
 /** A staff member without the support role is told the page isn't there, the same as the server says. */
-class DeskBoundary extends Component<{ children: React.ReactNode }, { error: unknown }> {
+export class DeskBoundary extends Component<{ children: React.ReactNode }, { error: unknown }> {
   state = { error: null as unknown };
   static getDerivedStateFromError(error: unknown) {
     return { error };
@@ -78,7 +78,16 @@ function Queue() {
   if (counts === null) return <EmptyState title="Not found" body="This page isn't available to your staff role." />;
   return (
     <>
-      <PageHeader eyebrow="Operate" title="Support" lead="Help & Support requests from companies. A person reads every one; replies show in the company's workspace." />
+      <PageHeader
+        eyebrow="Operate"
+        title="Support"
+        lead="Help & Support requests from companies. A person reads every one; replies show in the company's workspace."
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href="/staff/support/metrics">Metrics</Link>
+          </Button>
+        }
+      />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Waiting on us" value={counts?.needsStaff} tone={counts?.needsStaff ? "brand" : "neutral"} hint="Yours or unassigned, with the last word from the company" />
         <StatTile label="Unassigned" value={counts?.unassigned} tone={counts?.unassigned ? "warning" : "neutral"} hint="Open, with nobody on it" />
