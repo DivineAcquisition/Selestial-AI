@@ -144,7 +144,8 @@ function HealthRowView({ companyId, role, row, now, compact, onReport }: { compa
         </ul>
       ) : null}
 
-      <p className="pl-7 text-xs text-muted-foreground" role="status" aria-live="polite">
+      {/* Kept mounted where a check can start, so "Checking now…" is announced; otherwise an empty line takes no space. */}
+      <p className={cn("pl-7 text-xs text-muted-foreground", !row.canCheck && "empty:hidden")} role="status" aria-live="polite">
         {state === "checking" ? (
           <span className="inline-flex items-center gap-1.5 text-brand-300">
             <RefreshCw className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden /> Checking now…
@@ -161,7 +162,7 @@ function HealthRowView({ companyId, role, row, now, compact, onReport }: { compa
         )}
       </p>
 
-      <div className="flex flex-wrap items-center gap-1.5 pl-6">
+      <div className="flex flex-wrap items-center gap-1.5 pl-6 empty:hidden">
         {row.fix ? (
           <Button size="sm" variant={row.tone === "problem" || row.tone === "attention" ? "primary" : "outline"} render={<Link href={row.fix.href} />}>
             {row.fix.label}

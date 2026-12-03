@@ -383,8 +383,8 @@ export const publishGuideDraft = staffMutation({
     if (!args.confirmed) throw userError("Confirm you checked every step against the product today.");
     const row = await contentFor(ctx, tutorial);
     if (!row.draft) throw userError("There's no draft to publish.");
-    const { by: _by, at: _at, ...draft } = row.draft;
-    const words = checkGuideWords(draft);
+    const { title, purpose, steps, audience, related } = row.draft;
+    const words = checkGuideWords({ title, purpose, steps, audience, related });
     const now = Date.now();
     await ctx.db.patch(row._id, { live: { ...words, revision: (row.live?.revision ?? 0) + 1, by: staffName(ctx), at: now }, draft: undefined, reviewedOn: dayOf(now), reviewedBy: staffName(ctx), updatedAt: now });
     return null;

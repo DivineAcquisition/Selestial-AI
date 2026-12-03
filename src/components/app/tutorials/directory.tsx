@@ -11,7 +11,6 @@ import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/app/shell";
 import { BookOpen, ExternalLink, LifeBuoy, PlayCircle, Search } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 
 import { PLATFORM_WORDS, TASK_WORDS, type Platform } from "../../../../convex/lib/tutorials/catalog";
 import { audienceWords, isSetupGuide, lengthWords, supportHref, useTutorials } from "./host";

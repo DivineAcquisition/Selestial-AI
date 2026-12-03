@@ -162,7 +162,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     steps: [
       "Open Settings, then Connected apps. On the Gmail card, choose Connect Gmail.",
       "Choose Connect a Gmail inbox (or Connect another inbox).",
-      "Answer What is this inbox for?: Sales, Hiring, Care & Retention or Operations.",
+      "Under What is this inbox for?, tick each use: Sales, Hiring, Care & Retention, Operations.",
       "Optionally, read only one Gmail label. The label must already exist in Gmail.",
       "Choose how far back the first read goes: from now on, or the last 7, 30 or 90 days.",
       "Tick Let agents send as this address only if agents should send from it. Read the permission note, then choose Continue to Google.",

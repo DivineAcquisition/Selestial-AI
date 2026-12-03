@@ -271,7 +271,7 @@ function LibraryRow({ row, canEdit }: { row: Row; canEdit: boolean }) {
             {row.reports.length ? <Badge variant="warning">{row.reports.length} reported changed</Badge> : null}
           </p>
           <p className="text-xs text-muted-foreground">
-            <code>{row.id}</code> · {AREA_INFO[library.area].label} · for {library.words.audience.map((who) => AUDIENCE_WORDS[who]).join(", ")} · reviewed {library.reviewedOn}
+            <code>{row.id}</code> · {library.area === "other" ? "General" : AREA_INFO[library.area].label} · for {library.words.audience.map((who) => AUDIENCE_WORDS[who]).join(", ")} · reviewed {library.reviewedOn}
             {library.reviewedBy ? ` by ${library.reviewedBy}` : " (release)"} · {library.live ? `edited here, revision ${library.live.revision} by ${library.live.by}` : "release words"}
           </p>
           {library.setAside ? <p className="text-xs text-warning-foreground">A release rewrote this guide. Earlier edits here were set aside; companies read the release&apos;s words.</p> : null}
