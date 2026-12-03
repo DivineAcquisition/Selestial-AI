@@ -660,8 +660,61 @@ function Actions({ data }: { data: DeskRequest }) {
           />
         </Field>
       ) : null}
+      {data.incident ? <IncidentUpdate key={data.incident.id} incidentId={data.incident.id as Id<"incidents">} /> : null}
       <FormError message={error} />
     </div>
+  );
+}
+
+/**
+ * One update about the linked incident, posted as a reply on every open request linked to it (and, for a shared
+ * outage, to each company's part of it). Each company sees it on its own request only.
+ */
+function IncidentUpdate({ incidentId }: { incidentId: Id<"incidents"> }) {
+  const audience = useQuery(api.supportDesk.incidentAudience, { incidentId });
+  const post = useMutation(api.supportDesk.postIncidentUpdate);
+  const [open, setOpen] = useState(false);
+  const [body, setBody] = useState("");
+  const [sent, setSent] = useState<number | null>(null);
+  const { busy, error, run } = useRun();
+  if (!audience || audience.requests === 0) return null;
+  const reach = `${audience.requests} open ${audience.requests === 1 ? "request" : "requests"}`;
+  if (!open) {
+    return (
+      <div className="grid gap-1">
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Update every request about {audience.reference}
+        </Button>
+        {sent !== null ? <p className="text-xs text-muted-foreground" role="status">Posting to {sent} {sent === 1 ? "request" : "requests"}.</p> : null}
+      </div>
+    );
+  }
+  return (
+    <form
+      className="grid gap-2 rounded-xl border border-border p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void run(async () => {
+          const result = await post({ incidentId, body: body.trim() });
+          setSent(result.requests);
+          setBody("");
+          setOpen(false);
+        });
+      }}
+    >
+      <Field label={`Update for ${reach}`} hint={`Posted as your reply on each one${audience.shared ? ", across every company affected" : ""}. Each company sees only its own request; the person who asked is emailed if their settings allow. It doesn't resolve anything.`}>
+        <TextArea value={body} onChange={(event) => setBody(event.target.value)} rows={4} maxLength={6000} />
+      </Field>
+      <FormError message={error} />
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" variant="primary" loading={busy} disabled={body.trim().length < 10}>
+          Post to {reach}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -14,6 +14,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { KIND_LABELS, MAX_RELATED, OUTAGE_COMPANIES, OUTAGE_STARTED_WITHIN_MS, OUTAGE_WINDOW_MS, REOPEN_WITHIN_MS, severityRank, type Check, type Kind, type OpenState, type Severity } from "./catalog";
 import type { Detector, Finding, Related } from "./detectors";
 import { afterIncidentChange } from "./notify";
+import { startFanOut } from "../support/incidentUpdates";
 
 /** The more a state needs a person, the higher it ranks; a group of records takes its worst. */
 const STATE_RANK: Record<OpenState, number> = { needs_staff: 4, waiting_owner: 3, waiting_provider: 2, recovering: 1, investigating: 0 };
@@ -114,6 +115,15 @@ export async function resolveIncident(ctx: MutationCtx, incident: Doc<"incidents
   await ctx.db.patch(incident._id, { state: "resolved", resolvedAt: now, resolvedBy: how.by, resolution: how.resolution, evidence: how.evidence, updatedAt: now });
   await note(ctx, incident._id, "resolved", `${how.resolution} ${how.evidence}`, how.by, "resolved");
   await afterIncidentChange(ctx, incident, incident._id, now);
+  // Its check found the problem gone: each support request about it says so and waits on the customer
+  // (lib/support/incidentUpdates.ts). A person still resolves each request.
+  if (how.by === "system") {
+    const linked = await ctx.db
+      .query("supportRequests")
+      .withIndex("by_incident", (q) => q.eq("incidentId", incident._id))
+      .first();
+    if (linked) await startFanOut(ctx, [incident._id], { kind: "fixed", at: now });
+  }
 }
 
 /** Looks at every record an incident names again. The findings still there, or none. */

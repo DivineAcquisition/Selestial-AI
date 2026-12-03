@@ -16,8 +16,9 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { staffMutation, staffQuery, type StaffAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { stateWords } from "./lib/operations/incidents";
@@ -43,6 +44,7 @@ import {
   type RequestState,
 } from "./lib/support/requestCatalog";
 import { attachmentView, audit, changeState, conversation, emailRequester, systemMessage } from "./lib/support/requests";
+import { countReceiving, FAN_OUT_PAGE, incidentPostValidator, linkedIncidents, postTo, startFanOut } from "./lib/support/incidentUpdates";
 
 type StaffCtx = (QueryCtx | MutationCtx) & StaffAccess;
 
@@ -466,6 +468,62 @@ export const linkIncident = staffMutation({
     await ctx.db.patch(request._id, { incidentId: to });
     await audit(ctx, request, me(ctx), "linked", { from: request.incidentId ?? "none", to: to ?? "none" });
     return { changed: true };
+  },
+});
+
+// ── Shared incident updates ──────────────────────────────────────────────────────────────────────
+
+/** Who an update about this incident would reach: open requests linked to it, or to a company's part of it. */
+export const incidentAudience = staffQuery({
+  args: { incidentId: v.id("incidents") },
+  handler: async (ctx, args) => {
+    requireDesk(ctx);
+    const incident = await ctx.db.get(args.incidentId);
+    if (!incident) notFound();
+    const ids = await linkedIncidents(ctx, incident);
+    return { reference: incidentReference(incident._id), shared: incident.kind === "provider_outage", requests: await countReceiving(ctx, ids), resolved: incident.resolvedAt > 0 };
+  },
+});
+
+/**
+ * One update, written once, posted as a reply on every open request linked to the incident (lib/support/
+ * incidentUpdates.ts). Written as the customer will read it: it goes to every company affected, each on its own
+ * request. Never a staff-only note.
+ */
+export const postIncidentUpdate = staffMutation({
+  args: { incidentId: v.id("incidents"), body: v.string() },
+  handler: async (ctx, args) => {
+    requireDesk(ctx);
+    const incident = await ctx.db.get(args.incidentId);
+    if (!incident) notFound();
+    const body = text(args.body, "The update", LIMITS.message);
+    if (body.length < 10) throw userError("Write the update as the customer will read it.");
+    const ids = await linkedIncidents(ctx, incident);
+    const requests = await countReceiving(ctx, ids);
+    if (!requests) throw userError("No open request is linked to this incident.");
+    const now = Date.now();
+    // On the incident's own timeline, for staff: what went out and to how many.
+    await ctx.db.insert("incidentUpdates", { incidentId: incident._id, kind: "note", words: `Update posted to ${requests} linked ${requests === 1 ? "request" : "requests"}: ${body}`.slice(0, 1000), by: ctx.staff._id, at: now });
+    await startFanOut(ctx, ids, { kind: "update", body, staffId: ctx.staff._id, staffName: firstName(ctx.staff.name), at: now });
+    return { requests };
+  },
+});
+
+/** One page of an incident post. Schedules the next page, then the next incident, until every request has it. */
+export const fanOut = internalMutation({
+  args: { incidentIds: v.array(v.id("incidents")), position: v.number(), cursor: v.union(v.string(), v.null()), post: incidentPostValidator },
+  handler: async (ctx, args) => {
+    const incidentId = args.incidentIds[args.position];
+    if (!incidentId) return { posted: 0 };
+    const page = await ctx.db
+      .query("supportRequests")
+      .withIndex("by_incident", (q) => q.eq("incidentId", incidentId))
+      .paginate({ cursor: args.cursor, numItems: FAN_OUT_PAGE });
+    let posted = 0;
+    for (const request of page.page) if (await postTo(ctx, request, args.post)) posted += 1;
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.supportDesk.fanOut, { ...args, cursor: page.continueCursor });
+    else if (args.position + 1 < args.incidentIds.length) await ctx.scheduler.runAfter(0, internal.supportDesk.fanOut, { ...args, position: args.position + 1, cursor: null });
+    return { posted };
   },
 });
 
