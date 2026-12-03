@@ -11,8 +11,11 @@ import { company, refusal, start } from "../tests/harness";
 import { ADMIN, staffSetup } from "../tests/trustHarness";
 import { api } from "./_generated/api";
 import { NOT_FOUND } from "./lib/errors";
-import { matches, PLACEMENTS, SETUP_SERIES, TUTORIALS, tutorialById } from "./lib/tutorials/catalog";
+import { LIBRARY, matches, PLACEMENTS, relatedLinkProblem, reviewDue, SETUP_SERIES, TUTORIALS, tutorialById } from "./lib/tutorials/catalog";
+import { checkGuideWords, wordsOf } from "./lib/tutorials/content";
 import { SETUP_TUTORIALS } from "./lib/tutorials/setup";
+
+const LIBRARY_IDS = LIBRARY.map((guide) => guide.id);
 
 const MEDIA = { version: 2, video: "https://media.example/t/v2.mp4", poster: "https://media.example/t/v2.jpg", captions: "https://media.example/t/v2.vtt", durationSeconds: 84 };
 
@@ -26,8 +29,15 @@ describe("The tutorial catalog", () => {
       expect(tutorial.docsCheckedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(tutorial.steps.length, tutorial.id).toBeGreaterThan(0);
       expect(tutorial.placements.every((placement) => (PLACEMENTS as readonly string[]).includes(placement))).toBe(true);
-      // Nothing starts published in a release without the interface checked and the narration reviewed.
-      if (tutorial.defaultState === "published") expect(tutorial.interfaceVerifiedOn && tutorial.transcript).toBeTruthy();
+      // Nothing starts published in a release without the interface checked and the narration reviewed, except a
+      // written help guide, which carries the day its steps were reviewed against Selestial's screens instead.
+      if (tutorial.defaultState === "published" && !tutorial.library) expect(tutorial.interfaceVerifiedOn && tutorial.transcript).toBeTruthy();
+      if (tutorial.library) {
+        expect(tutorial.library.reviewedOn, tutorial.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        // Help guides are written: they never claim a recording or a narration that doesn't exist.
+        expect(tutorial.media, tutorial.id).toBeNull();
+        expect(tutorial.transcript, tutorial.id).toBeNull();
+      }
       // Every platform export tutorial ends by sending the owner back to Selestial.
       if (tutorial.platform !== "spreadsheet" && tutorial.platform !== "selestial" && tutorial.steps.length > 1) expect(tutorial.steps.at(-1), tutorial.id).toMatch(/Selestial/);
     }
@@ -55,8 +65,8 @@ describe("Tutorial publication", () => {
     const t = start();
     const { admin } = await staffSetup(t);
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
-    // The company-setup video ships published. Nothing else does until staff publish it.
-    expect((await as.query(api.tutorials.published, { companyId })).map((row) => row.id)).toEqual(["setup-company", "setup-services"]);
+    // The company-setup videos and the help library ship published. Nothing else does until staff publish it.
+    expect((await as.query(api.tutorials.published, { companyId })).map((row) => row.id)).toEqual(["setup-company", "setup-services", ...LIBRARY_IDS]);
 
     // Jobber's steps are from its help center but not yet followed in an account.
     await expect(admin.mutation(api.tutorials.setState, { tutorialId: "jobber-export-clients", state: "published" })).rejects.toThrow(/real account/);
@@ -64,7 +74,7 @@ describe("Tutorial publication", () => {
     // Verified in Selestial itself, with no video yet: published as written steps, never as an empty player.
     await admin.mutation(api.tutorials.setState, { tutorialId: "spreadsheet-prepare-clients", state: "published" });
     const shown = await as.query(api.tutorials.published, { companyId });
-    expect(shown.map((row) => row.id)).toEqual(["setup-company", "setup-services", "spreadsheet-prepare-clients"]);
+    expect(shown.map((row) => row.id)).toEqual(["setup-company", "setup-services", "spreadsheet-prepare-clients", ...LIBRARY_IDS]);
     expect(shown.find((row) => row.id === "spreadsheet-prepare-clients")?.media).toBeNull();
     expect(shown.find((row) => row.id === "setup-company")?.media?.video).toMatch(/^\//);
 
@@ -97,7 +107,7 @@ describe("Tutorial publication", () => {
 
     // Needs update takes it away from owners until it is reviewed again.
     await admin.mutation(api.tutorials.setState, { tutorialId: row.id, state: "needs_update" });
-    expect((await as.query(api.tutorials.published, { companyId })).map((item) => item.id)).toEqual(["setup-company", "setup-services"]);
+    expect((await as.query(api.tutorials.published, { companyId })).map((item) => item.id)).toEqual(["setup-company", "setup-services", ...LIBRARY_IDS]);
     await admin.mutation(api.tutorials.resolveReport, { reportId: row.reports[0].id });
     await admin.mutation(api.tutorials.setState, { tutorialId: row.id, state: "published" });
     expect((await as.query(api.tutorials.published, { companyId })).find((item) => item.id === "spreadsheet-prepare-clients")?.reported).toBe(false);
@@ -185,5 +195,84 @@ describe("Setup guides", () => {
     expect(shown.some((row) => ["setup-clients", "setup-cleaners", "setup-communication"].includes(row.id))).toBe(false);
     // A transcript address must be https or on Selestial's own site.
     await expect(admin.mutation(api.tutorials.setMedia, { tutorialId: "setup-company", media: { ...MEDIA, transcript: "ftp://media.example/t.txt" } })).rejects.toThrow(/https/);
+  });
+});
+
+describe("The help library", () => {
+  beforeEach(() => {
+    process.env.STAFF_BOOTSTRAP_EMAIL = ADMIN.email;
+  });
+  afterEach(() => {
+    delete process.env.STAFF_BOOTSTRAP_EMAIL;
+  });
+
+  it("has the eleven guides, each with an audience, an area, working links and a review date", () => {
+    expect(LIBRARY_IDS).toEqual([
+      "help-activate-first-agent",
+      "help-share-application-link",
+      "help-hiring-requirements",
+      "help-connect-email",
+      "help-agent-controls",
+      "help-import-records",
+      "help-services-pricing",
+      "help-phone-messaging",
+      "help-credits-charges",
+      "help-manage-subscription",
+      "help-connection-problems",
+    ]);
+    for (const guide of LIBRARY) {
+      expect(guide.library!.audience.length, guide.id).toBeGreaterThan(0);
+      expect(guide.placements, guide.id).toContain("help");
+      expect(guide.action.kind === "open" && guide.action.href.startsWith("/app"), guide.id).toBe(true);
+      // Words staff could save are words a release may ship: the same checks apply.
+      expect(() => checkGuideWords(wordsOf(guide)), guide.id).not.toThrow();
+      for (const link of guide.library!.related) expect(relatedLinkProblem(link), `${guide.id} ${link.href}`).toBeNull();
+    }
+  });
+
+  it("lets staff who edit guides draft, publish with a review, and go back to the release's words", async () => {
+    const t = start();
+    const { admin, reviewer } = await staffSetup(t);
+    const { as, companyId } = await company(t, "owner-lib", "Alpha Cleaning");
+    const guide = tutorialById("help-connect-email")!;
+    const shown = async () => (await as.query(api.tutorials.published, { companyId })).find((row) => row.id === guide.id)!;
+    const words = { ...wordsOf(guide), title: "Connect your Gmail" };
+
+    // A reviewer reads guides but can't change them; an owner can't even see the staff functions.
+    await expect(reviewer.mutation(api.tutorials.saveGuideDraft, { tutorialId: guide.id, words })).rejects.toThrow();
+    expect(await refusal(as.mutation(api.tutorials.saveGuideDraft, { tutorialId: guide.id, words }))).toBe(NOT_FOUND);
+    // Only library guides have editable words, and only links into the workspace or to another guide.
+    expect(await refusal(admin.mutation(api.tutorials.saveGuideDraft, { tutorialId: "setup-company", words }))).toBe(NOT_FOUND);
+    await expect(admin.mutation(api.tutorials.saveGuideDraft, { tutorialId: guide.id, words: { ...words, related: [{ label: "Elsewhere", href: "https://example.com" }] } })).rejects.toThrow();
+
+    // A draft changes nothing an owner reads.
+    await admin.mutation(api.tutorials.saveGuideDraft, { tutorialId: guide.id, words });
+    expect((await shown()).title).toBe("Connect email");
+    const before = (await shown()).contentVersion;
+
+    // Publishing is a review: it needs the confirmation, and records who and when.
+    expect(await refusal(admin.mutation(api.tutorials.publishGuideDraft, { tutorialId: guide.id, confirmed: false }))).toMatch(/Confirm/);
+    await admin.mutation(api.tutorials.publishGuideDraft, { tutorialId: guide.id, confirmed: true });
+    const after = await shown();
+    expect(after.title).toBe("Connect your Gmail");
+    expect(after.contentVersion).toBeGreaterThan(before);
+    const row = (await admin.query(api.tutorials.staffList, {})).find((item) => item.id === guide.id)!;
+    expect(row.library).toMatchObject({ live: { revision: 1 }, draft: null, reviewDue: false });
+    expect(row.library?.reviewedBy).toBeTruthy();
+
+    // Back to the release's words, kept as a new revision.
+    await admin.mutation(api.tutorials.useReleaseWords, { tutorialId: guide.id });
+    expect((await shown()).title).toBe("Connect email");
+
+    // Help guides never carry a video, and stay written.
+    await expect(admin.mutation(api.tutorials.setMedia, { tutorialId: guide.id, media: MEDIA })).rejects.toThrow(/video/);
+    expect(after.media).toBeNull();
+  });
+
+  it("marks a guide past its review date, and won't publish it again until someone confirms it", () => {
+    const reviewed = LIBRARY[0].library!.reviewedOn;
+    const day = Date.parse(`${reviewed}T00:00:00Z`);
+    expect(reviewDue(reviewed, day + 30 * 86_400_000)).toBe(false);
+    expect(reviewDue(reviewed, day + 181 * 86_400_000)).toBe(true);
   });
 });

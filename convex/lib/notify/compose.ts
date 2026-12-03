@@ -7,7 +7,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
-import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, securityEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
+import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
@@ -24,6 +24,9 @@ import { unsubscribable } from "./route";
 import { unsubscribeFor } from "./unsubscribe";
 import { waitingMessages } from "../inbox/events";
 import { OUTCOME_WORDS } from "../retention/cases";
+import { SUPPORT_NAME } from "../support/catalog";
+import { CUSTOMER_STATUS_WORDS, customerStatusOf } from "../support/requestCatalog";
+import { replyAddressFor, supportDomain } from "../support/requests";
 
 export type Composed =
   | { ok: true; email: Email; from: string; replyTo?: string; headers: Record<string, string> }
@@ -690,12 +693,55 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
         essential: true,
         because: "Selestial tells the Owner whenever its support team changes something in the workspace.",
       });
+    case "support_received":
+    case "support_reply":
+    case "support_needs_info":
+    case "support_resolved":
+      return supportNotice(ctx, company, member, notice.event, notice.ref, facts, c);
     case "weekly_digest": {
       const weekStart = num(facts, "weekStart");
       if (weekStart === null) return { problem: "The notice didn't say which week it was for." };
       return weeklyDigestEmail({ ...c, memberName: member.name, ...(await weeklyDigestData(ctx, company, member, weekStart)) });
     }
   }
+}
+
+/** The request a support notice is about, if it is still this person's own request in this company. */
+async function supportRequestFor(ctx: MutationCtx, company: Doc<"companies">, member: Doc<"members">, ref: string | undefined): Promise<Doc<"supportRequests"> | null> {
+  const id = ref ? ctx.db.normalizeId("supportRequests", ref) : null;
+  const request = id ? await ctx.db.get(id) : null;
+  return request && request.companyId === company._id && request.requesterId === member._id && request.stage === "team" ? request : null;
+}
+
+/**
+ * Help & Support updates, to the person who asked and nobody else, written from the request as it is now. A
+ * staff reply is quoted; staff-only notes, diagnostics and other requests are never read here.
+ */
+async function supportNotice(ctx: MutationCtx, company: Doc<"companies">, member: Doc<"members">, event: "support_received" | "support_reply" | "support_needs_info" | "support_resolved", ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const request = await supportRequestFor(ctx, company, member, ref);
+  if (!request) return { problem: "The request isn't this person's any more, so nothing was sent." };
+  const base = { ...c, replyByEmail: supportDomain() !== null, button: { label: "Open your request", path: `/app/help/requests/${request._id}` } };
+  const rows = [
+    { label: "Reference", value: request.reference },
+    { label: "About", value: request.subject },
+    { label: "Status", value: CUSTOMER_STATUS_WORDS[customerStatusOf(request.state)] },
+  ];
+  if (event === "support_received") {
+    return supportEmail({ ...base, subject: `We have your request (${request.reference})`, heading: "We have your request", body: "A person on Selestial's support team will read it. We'll reply in Help & Support in the app and by email.", facts: rows });
+  }
+  if (event === "support_resolved") {
+    if (request.state !== "resolved" || !request.resolution) return { problem: "The request was reopened before this went." };
+    return supportEmail({ ...base, subject: `Resolved: ${request.subject} (${request.reference})`, heading: "Your request is resolved", body: request.resolution.summary, facts: rows, note: "Not fixed after all? Reply within 30 days and the same request reopens with its history." });
+  }
+  const messageId = str(facts, "messageId");
+  const id = messageId ? ctx.db.normalizeId("supportMessages", messageId) : null;
+  const message = id ? await ctx.db.get(id) : null;
+  if (!message || message.requestId !== request._id || message.author !== "staff") return { problem: "The reply isn't on this request any more." };
+  const by = message.staffName ? `${message.staffName} at ${SUPPORT_NAME}` : SUPPORT_NAME;
+  if (event === "support_needs_info") {
+    return supportEmail({ ...base, subject: `We need something from you (${request.reference})`, heading: "We need something from you", body: "To carry on with your request, Selestial Support needs the details below.", quote: { by, text: message.body }, facts: rows, tone: "warning", note: "Your request waits on you until you answer." });
+  }
+  return supportEmail({ ...base, subject: `Re: ${request.subject} (${request.reference})`, heading: "Selestial Support replied", body: "Here's the reply to your request.", quote: { by, text: message.body }, facts: rows });
 }
 
 /**
@@ -979,6 +1025,12 @@ function dateOnly(at: number, timezone: string): string {
   }
 }
 
+async function supportReplyTo(ctx: MutationCtx, ref: string | undefined): Promise<string | null> {
+  const id = ref ? ctx.db.normalizeId("supportRequests", ref) : null;
+  const request = id ? await ctx.db.get(id) : null;
+  return request ? replyAddressFor(request) : null;
+}
+
 /** The notice as it should go now, or why it shouldn't. */
 export async function composeNotice(ctx: MutationCtx, message: Doc<"messages">, now: number): Promise<Composed> {
   if (!message.notice || !message.memberId || !message.to) return { ok: false, problem: "The notice is missing who it's for." };
@@ -1003,6 +1055,9 @@ export async function composeNotice(ctx: MutationCtx, message: Doc<"messages">, 
   const context: Context = { companyName: company.name, timezone: company.timezone, role, origin: appOrigin(), unsubscribeUrl: unsubscribe?.pageUrl ?? null };
   const built = await build(ctx, message, company, member, context);
   if ("problem" in built) return { ok: false, problem: built.problem };
-  return { ok: true, email: built, from: sender.from, ...(sender.replyTo ? { replyTo: sender.replyTo } : {}), headers: unsubscribe?.headers ?? {} };
+  // A support update's replies go to its request's own address, so a reply finds the request (never by subject).
+  const supportReply = message.notice.event.startsWith("support_") && message.notice.event !== "support_summary" ? await supportReplyTo(ctx, message.notice.ref) : null;
+  const replyTo = supportReply ?? sender.replyTo;
+  return { ok: true, email: built, from: sender.from, ...(replyTo ? { replyTo } : {}), headers: unsubscribe?.headers ?? {} };
 }
 

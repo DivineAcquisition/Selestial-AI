@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 
+import { useHelp } from "@/components/app/help/context";
 import { useNavOwner } from "@/components/app/nav-owner";
 
 import { agentPortrait } from "@/components/app/agent";
@@ -22,6 +23,7 @@ import {
   Hand,
   HouseIcon,
   InsightsIcon,
+  LifeBuoy,
   LightningIcon,
   PriceTagIcon,
   ScheduleIcon,
@@ -64,6 +66,7 @@ const ITEM_ICON: Record<NavItemId, LucideIcon> = {
   cleaners: BroomIcon,
   finance: Wallet,
   reports: InsightsIcon,
+  help: LifeBuoy,
   settings: GearIcon,
 };
 
@@ -181,8 +184,11 @@ function Disclosure({ open, controls, label, onToggle }: { open: boolean; contro
   );
 }
 
-/** A company-wide destination. One that is not built is listed and says so; it is not a link. */
-function ItemRow({ item, active, badge, onNavigate }: { item: NavItem; active: boolean; badge?: Badge | null; onNavigate?: () => void }) {
+/**
+ * A company-wide destination. One that is not built is listed and says so; it is not a link. `onOpen` makes a
+ * plain click open a panel instead (Help & Support); a new-tab click still follows the link to the full page.
+ */
+function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }: { item: NavItem; active: boolean; badge?: Badge | null; onNavigate?: () => void; onOpen?: () => void; expanded?: boolean; launcher?: React.Ref<HTMLAnchorElement> }) {
   const Icon = ITEM_ICON[item.id];
   const href = hrefFor(item);
   const inner = (
@@ -202,7 +208,21 @@ function ItemRow({ item, active, badge, onNavigate }: { item: NavItem; active: b
     );
   }
   return (
-    <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(row, active ? current : linked)}>
+    <Link
+      ref={launcher}
+      href={href}
+      onClick={(event) => {
+        if (onOpen && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
+          event.preventDefault();
+          onOpen();
+        }
+        onNavigate?.();
+      }}
+      aria-current={active ? "page" : undefined}
+      aria-expanded={onOpen ? Boolean(expanded) : undefined}
+      aria-controls={onOpen ? "help-support" : undefined}
+      className={cn(row, active || expanded ? current : linked)}
+    >
       {inner}
     </Link>
   );
@@ -505,6 +525,7 @@ export function Sidebar({
   facts,
   onNavigate,
   chatSessions,
+  helpAttention = 0,
 }: {
   company: string;
   companyId: string;
@@ -516,8 +537,11 @@ export function Sidebar({
   onNavigate?: () => void;
   /** Previous chats under Chat, drawn by the caller from the live record. */
   chatSessions?: (onNavigate?: () => void) => React.ReactNode;
+  /** Help & Support requests that need this person: a reply not yet read, or a question waiting on them. */
+  helpAttention?: number;
 }) {
   const pathname = usePathname();
+  const help = useHelp();
   const { state, update } = useSidebarStore();
   // A page whose address serves two tabs (the Sales workspace) says which one it is.
   const owner = useNavOwner();
@@ -582,11 +606,23 @@ export function Sidebar({
           </section>
         </div>
 
-        {/* Settings stays in reach at the bottom, whatever is open above it. */}
+        {/* Help & Support and Settings stay in reach at the bottom, whatever is open above them. */}
         <ul className="grid gap-0.5 border-t border-border px-3 py-2.5">
           {shown(FOOTER_ITEMS).map((item) => (
             <li key={item.id}>
-              <ItemRow item={item} active={active.item === item.id} onNavigate={onNavigate} />
+              {item.id === "help" && help ? (
+                <ItemRow
+                  item={item}
+                  active={active.item === item.id}
+                  badge={helpAttention > 0 ? { kind: "attention", label: `${helpAttention} new`, count: helpAttention } : null}
+                  onOpen={() => (help.open ? help.closeHelp() : help.openHelp())}
+                  expanded={help.open}
+                  launcher={help.launcher as React.Ref<HTMLAnchorElement>}
+                  onNavigate={onNavigate}
+                />
+              ) : (
+                <ItemRow item={item} active={active.item === item.id} badge={item.id === "help" && helpAttention > 0 ? { kind: "attention", label: `${helpAttention} new`, count: helpAttention } : null} onNavigate={onNavigate} />
+              )}
             </li>
           ))}
         </ul>

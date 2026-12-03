@@ -3,10 +3,12 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { useHelp } from "@/components/app/help/context";
 import { CheckCircle2, ChevronRight, Clock, Mail, RefreshCw, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FACTS } from "@/lib/trust/documents/types";
@@ -49,15 +51,28 @@ function IssueCard({ card }: { card: Card }) {
   const { companyId, timezone, role } = useCompany();
   const [open, setOpen] = useState(false);
   const retry = useMutation(api.activation.retry);
-  const contact = useMutation(api.operations.contactSupport);
+  const contact = useMutation(api.supportRequests.fromIssue);
+  const help = useHelp();
+  const router = useRouter();
   const { busy, error, run } = useRun();
   const [asked, setAsked] = useState(card.supportAsked);
+  const [request, setRequest] = useState<{ id: Id<"supportRequests">; reference: string } | null>(null);
+  // One key per card on screen: pressing again, or a retry after a dropped connection, is the same request.
+  const [clientKey] = useState(() => `issue-${card.id}-${Math.random().toString(36).slice(2, 10)}`.slice(0, 64));
   const action = card.action;
   const detailsId = `issue-${card.id}`;
 
+  const openRequest = (id: Id<"supportRequests">) => (help ? help.openHelp({ name: "request", id }) : router.push(`/app/help/requests/${id}`));
+
+  /** A Help & Support request with this issue attached; by email only for a company that has no plan for requests. */
   async function askSupport() {
-    const handoff = await contact({ companyId, incidentId: card.id as Id<"incidents"> });
+    const handoff = await contact({ companyId, incidentId: card.id as Id<"incidents">, clientKey: clientKey.replace(/[^A-Za-z0-9_-]/g, "") });
     setAsked(true);
+    if (handoff.kind === "request") {
+      setRequest({ id: handoff.requestId, reference: handoff.reference });
+      openRequest(handoff.requestId);
+      return;
+    }
     window.location.href = `mailto:${FACTS.supportEmail}?subject=${encodeURIComponent(handoff.subject)}&body=${encodeURIComponent(handoff.body)}`;
   }
 
@@ -119,6 +134,11 @@ function IssueCard({ card }: { card: Card }) {
               <span className="flex items-center gap-1">
                 <CheckCircle2 aria-hidden className="size-3.5 text-success-foreground" />
                 Selestial support has been told
+                {request ? (
+                  <button type="button" onClick={() => openRequest(request.id)} className="ml-1 font-medium text-brand-300 underline-offset-4 hover:underline">
+                    View {request.reference}
+                  </button>
+                ) : null}
               </span>
             ) : (
               <Button size="xs" variant="outline" loading={busy} onClick={() => void run(askSupport)}>

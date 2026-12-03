@@ -11,7 +11,7 @@ import type { Role } from "../roles";
 
 // ── Categories: what a person can turn on or off ─────────────────────────────────────────────────
 
-export const NOTICE_CATEGORIES = ["security", "account", "approvals", "escalations", "activity", "digest", "product"] as const;
+export const NOTICE_CATEGORIES = ["security", "account", "support", "approvals", "escalations", "activity", "digest", "product"] as const;
 export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number];
 export const noticeCategoryValidator = v.union(...NOTICE_CATEGORIES.map((c) => v.literal(c)));
 
@@ -33,6 +33,7 @@ export type CategoryInfo = {
 export const CATEGORY_INFO: Record<NoticeCategory, CategoryInfo> = {
   security: { label: "Security", about: "Changes to who can get in, connected inboxes, where payouts go, and your company's data.", defaultOn: true, locked: "everyone", unsubscribable: false },
   account: { label: "Account & connections", about: "A payment that didn't go through, credits running out, or an inbox that needs reconnecting.", defaultOn: true, locked: "owner", unsubscribable: false },
+  support: { label: "Help & Support", about: "Your own requests to Selestial Support: that we have it, our replies, when we need something from you, and when it's resolved. Every reply is also in Help & Support in the app.", defaultOn: true, unsubscribable: false },
   approvals: { label: "Approvals", about: "When an agent you've set to Ask me first wants to do something, and a reminder before its deadline.", defaultOn: true, unsubscribable: true },
   escalations: { label: "Urgent operations", about: "When a visit is at risk and Dispatch can't fix it on its own, a customer raises a serious concern, a customer case needs your decision, or a commitment to a customer is overdue.", defaultOn: true, unsubscribable: true },
   activity: { label: "What your agents did", about: "Things agents did on their own when set to Act and notify me, how customer cases ended, and customer payments that failed.", defaultOn: true, unsubscribable: true },
@@ -57,7 +58,7 @@ export type Priority = "critical" | "high" | "normal" | "digest";
 /** Who gets it, by role. "connector" adds the member who connected the thing it's about. */
 export type Audience = "owner" | "managers" | "everyone";
 
-export const NOTICE_EVENTS = ["welcome", "security_change", "approval_needed", "approval_expiring", "agent_acted", "dispatch_escalation", "weekly_digest", "plan_payment_failed", "credits_exhausted", "customer_payment_failed", "inbox_reconnect", "retention_serious", "retention_attention", "retention_outcome", "quality_serious", "quality_attention", "texting_progress", "texting_attention", "activation_result", "activation_summary", "support_summary", "service_attention", "plan_access", "worker_ready", "plan_price_change", "quo_attention", "migration_complete", "recruiter_attention", "recruiter_activity", "calendar_event", "founding_claimed", "care_urgent", "care_attention", "plan_subscription"] as const;
+export const NOTICE_EVENTS = ["welcome", "security_change", "approval_needed", "approval_expiring", "agent_acted", "dispatch_escalation", "weekly_digest", "plan_payment_failed", "credits_exhausted", "customer_payment_failed", "inbox_reconnect", "retention_serious", "retention_attention", "retention_outcome", "quality_serious", "quality_attention", "texting_progress", "texting_attention", "activation_result", "activation_summary", "support_summary", "service_attention", "plan_access", "worker_ready", "plan_price_change", "quo_attention", "migration_complete", "recruiter_attention", "recruiter_activity", "calendar_event", "founding_claimed", "care_urgent", "care_attention", "plan_subscription", "support_received", "support_reply", "support_needs_info", "support_resolved"] as const;
 export type NoticeEvent = (typeof NOTICE_EVENTS)[number];
 export const noticeEventValidator = v.union(...NOTICE_EVENTS.map((e) => v.literal(e)));
 
@@ -106,6 +107,12 @@ export const EVENT_INFO: Record<NoticeEvent, EventInfo> = {
   care_urgent: { category: "escalations", priority: "critical", audience: "managers", owner: "selestial", when: "A client reports a safety, damage, theft, injury or conduct concern, or another urgent request reaches Care. Your Care Setup escalation contacts are told, or every Owner and Manager." },
   care_attention: { category: "escalations", priority: "high", audience: "managers", owner: "selestial", when: "A client's request needs a person and no approval is already waiting: Care can't do it, a change was made but the client's message didn't go, or the client stopped answering." },
   calendar_event: { category: "activity", priority: "normal", audience: "managers", owner: "selestial", when: "Someone else puts you on a Calendar event (a meeting, appointment, training session or inspection), or moves or cancels one you are on. Only the people on it are told." },
+  // Help & Support (docs/support/00-architecture.md): only ever to the person who opened the request, and only
+  // when SUPPORT_EMAILS=on. "critical" for the receipt only because the person just asked and is waiting for it.
+  support_received: { category: "support", priority: "critical", audience: "owner", owner: "selestial", when: "Right after you send a request to Selestial Support: its reference, and that a person will read it. Only to you." },
+  support_reply: { category: "support", priority: "high", audience: "owner", owner: "selestial", when: "Selestial Support replied to your request. Only to the person who asked." },
+  support_needs_info: { category: "support", priority: "high", audience: "owner", owner: "selestial", when: "Selestial Support needs something from you to carry on with your request. Only to the person who asked." },
+  support_resolved: { category: "support", priority: "normal", audience: "owner", owner: "selestial", when: "Selestial Support resolved your request, with what fixed it. Only to the person who asked." },
 };
 
 /** The roles an audience reaches. */

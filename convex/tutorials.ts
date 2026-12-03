@@ -13,14 +13,16 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { companyMutation, companyQuery, staffMutation, staffQuery } from "./lib/builders";
-import { notFound } from "./lib/errors";
+import { notAllowed, notFound } from "./lib/errors";
 import { userError } from "./lib/errors";
+import { capabilitiesOf } from "./lib/support/catalog";
 import { allow } from "./lib/rateLimit";
 import { optionalText } from "./lib/text";
-import { SETUP_SERIES, TUTORIALS, tutorialById, WRITTEN_CRITERIA, WRITTEN_MAX_AGE_DAYS, type Media, type State, type Tutorial } from "./lib/tutorials/catalog";
+import { LIBRARY_REVIEW_DAYS, reviewDue, SETUP_SERIES, TUTORIALS, tutorialById, WRITTEN_CRITERIA, WRITTEN_MAX_AGE_DAYS, type Media, type State, type Tutorial } from "./lib/tutorials/catalog";
+import { checkGuideWords, contentRow, contentRows, dayOf, effectiveTutorial, liveWords, wordsOf } from "./lib/tutorials/content";
 import { activeConfig } from "./lib/texting/case";
 import { businessSettingsOf } from "./lib/settings/business";
-import { mediaValidator, placementValidator, stateValidator, tutorialEventValidator, TUTORIAL_EVENTS } from "./lib/tutorials/schema";
+import { guideWordsValidator, mediaValidator, placementValidator, stateValidator, tutorialEventValidator, TUTORIAL_EVENTS } from "./lib/tutorials/schema";
 
 type Settings = Doc<"tutorialSettings">;
 
@@ -50,16 +52,22 @@ export const published = companyQuery({
   args: {},
   handler: async (ctx) => {
     const settings = await settingsMap(ctx);
+    const contents = await contentRows(ctx);
     // Staff may place a tutorial at more screens through the forms configuration; never fewer than the catalog's.
     const { config } = await activeConfig(ctx);
-    return TUTORIALS.flatMap((tutorial) => {
-      const row = settings.get(tutorial.id);
-      const now = effective(tutorial, row);
+    return TUTORIALS.flatMap((base) => {
+      const row = settings.get(base.id);
+      const now = effective(base, row);
       if (now.state !== "published") return [];
+      // A help library guide reads in the words staff last published, if any.
+      const tutorial = effectiveTutorial(base, contents.get(base.id));
       const extra = config.tutorials.filter((entry) => entry.tutorialId === tutorial.id).map((entry) => entry.placement as Tutorial["placements"][number]);
-      // How it was checked, said plainly: a walkthrough followed in a real account, or a written guide checked against the platform's documentation.
-      const guide = tutorial.interfaceVerifiedOn ? ("walkthrough" as const) : ("written" as const);
-      return [{ ...tutorial, placements: [...new Set([...tutorial.placements, ...extra])], media: guide === "written" ? null : now.media, guide, reported: now.reportedAt !== null }];
+      // How it was checked, said plainly: a walkthrough followed in a real account, a written guide checked against
+      // the platform's documentation, or a help guide checked against Selestial's own screens on its review date.
+      const guide = tutorial.library ? ("library" as const) : tutorial.interfaceVerifiedOn ? ("walkthrough" as const) : ("written" as const);
+      // A help guide past its review date stays readable but says so: outdated steps never pass silently as current.
+      const overdue = tutorial.library ? reviewDue(tutorial.library.reviewedOn, Date.now()) : false;
+      return [{ ...tutorial, placements: [...new Set([...tutorial.placements, ...extra])], media: guide === "walkthrough" ? now.media : null, guide, reported: now.reportedAt !== null, overdue }];
     });
   },
 });
@@ -100,7 +108,12 @@ export const progress = companyQuery({
       .query("tutorialProgress")
       .withIndex("by_member_tutorial", (q) => q.eq("memberId", ctx.member._id))
       .take(200);
-    return rows.filter((row) => row.companyId === ctx.companyId && tutorialById(row.tutorialId)?.contentVersion === row.contentVersion).map((row) => ({ tutorialId: row.tutorialId, done: row.done, completedAt: row.completedAt ?? null }));
+    const contents = await contentRows(ctx);
+    const versionOf = (id: string) => {
+      const tutorial = tutorialById(id);
+      return tutorial ? effectiveTutorial(tutorial, contents.get(id)).contentVersion : null;
+    };
+    return rows.filter((row) => row.companyId === ctx.companyId && versionOf(row.tutorialId) === row.contentVersion).map((row) => ({ tutorialId: row.tutorialId, done: row.done, completedAt: row.completedAt ?? null }));
   },
 });
 
@@ -109,8 +122,9 @@ export const markStep = companyMutation({
   args: { tutorialId: v.string(), step: v.number(), done: v.boolean() },
   handler: async (ctx, args) => {
     if (ctx.support) return null;
-    const tutorial = tutorialById(args.tutorialId);
-    if (!tutorial) throw userError("That tutorial is not in the catalog.");
+    const found = tutorialById(args.tutorialId);
+    if (!found) throw userError("That tutorial is not in the catalog.");
+    const tutorial = effectiveTutorial(found, await contentRow(ctx, found.id));
     if (!Number.isInteger(args.step) || args.step < 0 || args.step >= tutorial.steps.length) throw userError("That step isn't in this tutorial.");
     const row = await ctx.db
       .query("tutorialProgress")
@@ -158,7 +172,8 @@ export const reportOutdated = companyMutation({
     const now = Date.now();
     const settings = await ctx.db.query("tutorialSettings").withIndex("by_tutorial", (q) => q.eq("tutorialId", tutorial.id)).first();
     const media = settings?.media ?? tutorial.media;
-    await ctx.db.insert("tutorialReports", { tutorialId: tutorial.id, companyId: ctx.companyId, note: optionalText(args.note?.trim() || undefined, "The note", 1000), contentVersion: tutorial.contentVersion, mediaVersion: media?.version, status: "open", createdAt: now });
+    const version = effectiveTutorial(tutorial, await contentRow(ctx, tutorial.id)).contentVersion;
+    await ctx.db.insert("tutorialReports", { tutorialId: tutorial.id, companyId: ctx.companyId, note: optionalText(args.note?.trim() || undefined, "The note", 1000), contentVersion: version, mediaVersion: media?.version, status: "open", createdAt: now });
     if (settings) await ctx.db.patch(settings._id, { reportedAt: now });
     else await ctx.db.insert("tutorialSettings", { tutorialId: tutorial.id, state: tutorial.defaultState, reportedAt: now, updatedBy: "owner report", updatedAt: now });
     await ctx.db.insert("tutorialEvents", { companyId: ctx.companyId, tutorialId: tutorial.id, kind: "reported_outdated", placement: args.placement, at: now });
@@ -173,13 +188,18 @@ export const staffList = staffQuery({
   args: {},
   handler: async (ctx) => {
     const settings = await settingsMap(ctx);
+    const contents = await contentRows(ctx);
     const open = await ctx.db.query("tutorialReports").withIndex("by_status", (q) => q.eq("status", "open")).take(500);
+    const at = Date.now();
     return TUTORIALS.map((tutorial) => {
       const row = settings.get(tutorial.id);
       const now = effective(tutorial, row);
+      const content = contents.get(tutorial.id);
+      const reads = effectiveTutorial(tutorial, content);
+      const live = liveWords(tutorial, content);
       return {
         id: tutorial.id,
-        title: tutorial.title,
+        title: reads.title,
         platform: tutorial.platform,
         task: tutorial.task,
         state: now.state,
@@ -196,6 +216,20 @@ export const staffList = staffQuery({
         updatedBy: row?.updatedBy ?? null,
         updatedAt: row?.updatedAt ?? null,
         reports: open.filter((report) => report.tutorialId === tutorial.id).map((report) => ({ id: report._id, note: report.note ?? null, at: report.createdAt, mediaVersion: report.mediaVersion ?? null })),
+        library: reads.library
+          ? {
+              area: reads.library.area,
+              reviewedOn: reads.library.reviewedOn,
+              reviewedBy: content?.base === tutorial.contentVersion ? (content.reviewedBy ?? null) : null,
+              reviewDue: reviewDue(reads.library.reviewedOn, at),
+              words: wordsOf(reads),
+              release: wordsOf(tutorial),
+              live: live ? { revision: live.revision, by: live.by, at: live.at } : null,
+              draft: content?.draft && content.base === tutorial.contentVersion ? { ...content.draft } : null,
+              /** Staff words written against an older release; the release's newer words are what owners read. */
+              setAside: Boolean(content && (content.live || content.draft) && content.base !== tutorial.contentVersion),
+            }
+          : null,
       };
     });
   },
@@ -217,7 +251,13 @@ export const setState = staffMutation({
   handler: async (ctx, args) => {
     const tutorial = tutorialById(args.tutorialId);
     if (!tutorial) throw userError("That tutorial is not in the catalog.");
-    if (args.state === "published") {
+    // Help library guides are changed only by staff who may edit guides.
+    if (tutorial.library && !capabilitiesOf(ctx.staff).has("guides.edit")) notAllowed();
+    if (args.state === "published" && tutorial.library) {
+      // A help guide is published only while its last review is recent: a stale guide is reviewed again first.
+      const reads = effectiveTutorial(tutorial, await contentRow(ctx, tutorial.id));
+      if (reviewDue(reads.library!.reviewedOn, Date.now())) throw userError(`This guide was last reviewed more than ${LIBRARY_REVIEW_DAYS} days ago. Check its steps against the product and confirm it first.`);
+    } else if (args.state === "published") {
       const row = await ctx.db.query("tutorialSettings").withIndex("by_tutorial", (q) => q.eq("tutorialId", tutorial.id)).first();
       const media = row?.media ?? tutorial.media;
       if (!tutorial.interfaceVerifiedOn) {
@@ -257,6 +297,7 @@ export const setMedia = staffMutation({
   handler: async (ctx, args) => {
     const tutorial = tutorialById(args.tutorialId);
     if (!tutorial) throw userError("That tutorial is not in the catalog.");
+    if (tutorial.library) throw userError("Help guides don't carry a video. Link to a setup walkthrough under Related instead.");
     if (args.media) checkMedia(args.media);
     await upsert(ctx, tutorial, { media: args.media ?? undefined });
     return null;
@@ -274,6 +315,105 @@ export const resolveReport = staffMutation({
       const row = await ctx.db.query("tutorialSettings").withIndex("by_tutorial", (q) => q.eq("tutorialId", report.tutorialId)).first();
       if (row) await ctx.db.patch(row._id, { reportedAt: undefined });
     }
+    return null;
+  },
+});
+
+// ── Help library guides: words staff can change without a release ─────────────────────────────────
+
+/** A help library guide, or "Not found" for anything else: only library guides have editable words. */
+function libraryGuide(tutorialId: string): Tutorial {
+  const tutorial = tutorialById(tutorialId);
+  if (!tutorial?.library) notFound();
+  return tutorial;
+}
+
+type StaffCtx = Parameters<Parameters<typeof staffMutation>[0]["handler"]>[0];
+
+/** The guide's content row for this release, starting one if there is none or the release has moved on. */
+async function contentFor(ctx: StaffCtx, tutorial: Tutorial) {
+  const row = await contentRow(ctx, tutorial.id);
+  if (row && row.base === tutorial.contentVersion) return row;
+  // Edits against an older release are set aside, not merged: the release's words are the new starting point.
+  if (row) {
+    await ctx.db.patch(row._id, { base: tutorial.contentVersion, live: undefined, draft: undefined, reviewedOn: undefined, reviewedBy: undefined, updatedAt: Date.now() });
+    return (await ctx.db.get(row._id))!;
+  }
+  const id = await ctx.db.insert("tutorialContent", { tutorialId: tutorial.id, base: tutorial.contentVersion, updatedAt: Date.now() });
+  return (await ctx.db.get(id))!;
+}
+
+function staffName(ctx: StaffCtx): string {
+  return ctx.staff.name || ctx.email;
+}
+
+/** Saves words as a draft. Owners keep reading the published words until the draft is published. */
+export const saveGuideDraft = staffMutation({
+  args: { tutorialId: v.string(), words: guideWordsValidator },
+  capability: "guides.edit",
+  handler: async (ctx, args) => {
+    const tutorial = libraryGuide(args.tutorialId);
+    const words = checkGuideWords(args.words);
+    const row = await contentFor(ctx, tutorial);
+    await ctx.db.patch(row._id, { draft: { ...words, by: staffName(ctx), at: Date.now() }, updatedAt: Date.now() });
+    return null;
+  },
+});
+
+export const discardGuideDraft = staffMutation({
+  args: { tutorialId: v.string() },
+  capability: "guides.edit",
+  handler: async (ctx, args) => {
+    const tutorial = libraryGuide(args.tutorialId);
+    const row = await contentRow(ctx, tutorial.id);
+    if (row?.draft) await ctx.db.patch(row._id, { draft: undefined, updatedAt: Date.now() });
+    return null;
+  },
+});
+
+/**
+ * Publishes the draft: owners read it from now on. Publishing is a review, so the guide records who checked
+ * it against the product and on what day; `confirmed` must say so.
+ */
+export const publishGuideDraft = staffMutation({
+  args: { tutorialId: v.string(), confirmed: v.boolean() },
+  capability: "guides.edit",
+  handler: async (ctx, args) => {
+    const tutorial = libraryGuide(args.tutorialId);
+    if (!args.confirmed) throw userError("Confirm you checked every step against the product today.");
+    const row = await contentFor(ctx, tutorial);
+    if (!row.draft) throw userError("There's no draft to publish.");
+    const { title, purpose, steps, audience, related } = row.draft;
+    const words = checkGuideWords({ title, purpose, steps, audience, related });
+    const now = Date.now();
+    await ctx.db.patch(row._id, { live: { ...words, revision: (row.live?.revision ?? 0) + 1, by: staffName(ctx), at: now }, draft: undefined, reviewedOn: dayOf(now), reviewedBy: staffName(ctx), updatedAt: now });
+    return null;
+  },
+});
+
+/** Staff checked the guide against the product and it still matches: the review date moves to today. */
+export const confirmGuideReviewed = staffMutation({
+  args: { tutorialId: v.string() },
+  capability: "guides.edit",
+  handler: async (ctx, args) => {
+    const tutorial = libraryGuide(args.tutorialId);
+    const row = await contentFor(ctx, tutorial);
+    const now = Date.now();
+    await ctx.db.patch(row._id, { reviewedOn: dayOf(now), reviewedBy: staffName(ctx), updatedAt: now });
+    return null;
+  },
+});
+
+/** Goes back to the release's words. Kept as a published revision, so step progress against the edit starts over. */
+export const useReleaseWords = staffMutation({
+  args: { tutorialId: v.string() },
+  capability: "guides.edit",
+  handler: async (ctx, args) => {
+    const tutorial = libraryGuide(args.tutorialId);
+    const row = await contentFor(ctx, tutorial);
+    if (!row.live) return null;
+    const now = Date.now();
+    await ctx.db.patch(row._id, { live: { ...wordsOf(tutorial), revision: row.live.revision + 1, by: staffName(ctx), at: now }, updatedAt: now });
     return null;
   },
 });
