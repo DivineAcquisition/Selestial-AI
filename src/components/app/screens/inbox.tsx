@@ -27,7 +27,7 @@ const OWNER_BADGE: Record<Row["owner"], { label: string; variant: "outline" | "i
   review: { label: "Needs review", variant: "warning" },
 };
 
-const PROVIDER = { quo: "Quo", native: "Selestial number" } as const;
+const PROVIDER = { quo: "Quo", highlevel: "HighLevel", native: "Selestial number" } as const;
 
 function when(at: number | null): string {
   return at ? new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
