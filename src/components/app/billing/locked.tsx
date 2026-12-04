@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 
 import { useRun } from "@/components/app/form";
+import { LockedHelp } from "@/components/app/help/locked";
 import { useNow } from "@/components/app/use-now";
 import { UserMenu, useSignOut } from "@/components/auth/user-menu";
 import { Logo } from "@/components/brand/logo";
@@ -265,6 +266,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
               </ul>
             </section>
             {status.owner ? <LockedExport companyId={companyId} /> : null}
+            <LockedHelp companyId={companyId} isOwner={status.owner} />
           </aside>
         </div>
 

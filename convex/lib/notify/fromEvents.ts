@@ -40,6 +40,9 @@ export const NOTICE_EVENT_TYPES = new Set([
   "retention.reported",
   "recruiter.reported",
   "customer-care.reported",
+  // HighLevel stopped working (convex/highlevel.ts).
+  "highlevel.reconnect_required",
+  "highlevel.uninstalled",
   // Care requests (docs/care/00-architecture.md).
   "care_request.opened",
   "care_request.waiting_owner",
@@ -71,6 +74,18 @@ async function actorName(ctx: MutationCtx, actor: Actor): Promise<string> {
   if (actor.kind === "member") return (await ctx.db.get(actor.memberId))?.name ?? "Someone in your company";
   if (actor.kind === "agent") return `The ${actor.agent} agent`;
   return "Selestial";
+}
+
+/** Care request kinds that, arriving through HighLevel, are told at once: the schedule, a cancellation, a complaint. */
+const HIGHLEVEL_AT_ONCE = new Set<string>(["reschedule", "cancellation", "complaint"]);
+
+/** Whether the message that opened this request reached Care through the company's HighLevel. */
+async function cameThroughHighLevel(ctx: MutationCtx, row: Doc<"careRequests">): Promise<boolean> {
+  const messages = await ctx.db
+    .query("careMessages")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", row.companyId).eq("customerId", row.customerId).eq("receivedAt", row.lastCustomerAt))
+    .take(10);
+  return messages.some((m) => m.providerKey.startsWith("highlevel:"));
 }
 
 export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promise<void> {
@@ -197,6 +212,14 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       await notifyMembers(ctx, { ...base, event: "retention_outcome", ref: row._id, facts: { outcome: row.outcome.code, at }, except: event.actor.kind === "member" ? [event.actor.memberId] : [] });
       return;
     }
+    case "highlevel.reconnect_required":
+    case "highlevel.uninstalled": {
+      const row = await ctx.db.get(event.subject.id as Id<"highlevelConnections">);
+      if (!row || row.companyId !== event.companyId) return;
+      // One notice a day per kind of problem, however many syncs find it.
+      await notifyMembers(ctx, { ...base, event: "highlevel_attention", ref: row._id, key: `${event.type}:${Math.floor(at / DAY)}`, facts: { kind: event.type === "highlevel.uninstalled" ? "uninstalled" : "reconnect" } });
+      return;
+    }
     case "care_request.opened":
     case "care_request.waiting_owner":
     case "care_request.needs_attention": {
@@ -207,6 +230,9 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       const routing = chosen && chosen.length ? { only: chosen } : {};
       if (event.type === "care_request.opened") {
         if (row.urgency === "urgent") await notifyMembers(ctx, { ...base, event: "care_urgent", ref: row._id, ...routing });
+        // Through HighLevel, a change to the schedule, a cancellation or a complaint is told at once (the Owner's choice
+        // in HighLevel setup); everything else waits for the weekly summary.
+        else if (HIGHLEVEL_AT_ONCE.has(row.category) && (await cameThroughHighLevel(ctx, row))) await notifyMembers(ctx, { ...base, event: "highlevel_request", ref: row._id, facts: { category: row.category }, ...routing });
         return;
       }
       if (row.status !== "waiting_owner" && event.type === "care_request.waiting_owner") return;

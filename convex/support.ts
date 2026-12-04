@@ -70,7 +70,7 @@ async function endSession(ctx: MutationCtx, session: Doc<"supportSessions">, rea
 
 /** Opens a company's workspace in View mode, for a reason, for an hour. Needs a second factor confirmed in the last ten minutes. */
 export const start = staffMutation({
-  args: { companyId: v.id("companies"), reason: v.string(), incidentId: v.optional(v.id("incidents")), ticket: v.optional(v.string()), previewRole: v.optional(previewRoleValidator) },
+  args: { companyId: v.id("companies"), reason: v.string(), incidentId: v.optional(v.id("incidents")), ticket: v.optional(v.string()), requestId: v.optional(v.id("supportRequests")), previewRole: v.optional(previewRoleValidator) },
   handler: async (ctx, args) => {
     if (!supportEnabled()) throw userError("Support sessions are turned off on this deployment.", "not_allowed");
     if (!capabilitiesOf(ctx.staff).has("workspace.view")) notAllowed();
@@ -83,6 +83,9 @@ export const start = staffMutation({
       const incident = await ctx.db.get(args.incidentId);
       if (!incident || incident.companyId !== company._id) notFound();
     }
+    // A Help & Support request it is opened for: the same company's, and the session is remembered on it.
+    const request = args.requestId ? await ctx.db.get(args.requestId) : null;
+    if (args.requestId && (!request || request.companyId !== company._id)) notFound();
     await ensureSupportMember(ctx, company._id);
     const now = Date.now();
     const sessionId = await ctx.db.insert("supportSessions", {
@@ -91,13 +94,15 @@ export const start = staffMutation({
       mode: "view",
       reason,
       incidentId: args.incidentId,
-      ticket: optionalText(args.ticket, "The ticket", 100),
+      ticket: optionalText(args.ticket, "The ticket", 100) ?? request?.reference,
+      ...(request ? { requestId: request._id } : {}),
       previewRole: args.previewRole ?? "owner",
       startedAt: now,
       expiresAt: now + SESSION_MS,
       changes: 0,
     });
     await log(ctx, (await ctx.db.get(sessionId))!, "started", `viewed your workspace: ${reason}`);
+    if (request) await ctx.db.insert("supportAudit", { requestId: request._id, companyId: company._id, actor: { kind: "staff", staffId: ctx.staff._id }, kind: "session", to: "view", at: now });
     return sessionId;
   },
 });

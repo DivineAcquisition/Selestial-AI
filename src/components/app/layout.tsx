@@ -188,7 +188,7 @@ export function PageHeader({ title, lead, actions, eyebrow, crumbs, className }:
     <header className={cn("flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
       <div className="min-w-0 flex-[1_1_20rem]">
         {crumbs && crumbs.length > 0 ? <Breadcrumbs crumbs={crumbs} /> : null}
-        {eyebrow ? <p className="mb-1 text-[0.6875rem] font-semibold tracking-wide text-brand-600 uppercase">{eyebrow}</p> : null}
+        {eyebrow ? <p className="mb-1 text-[0.6875rem] font-semibold tracking-wide text-brand-300 uppercase">{eyebrow}</p> : null}
         <h1 className="font-heading text-2xl tracking-tight break-words text-strong">{title}</h1>
         {lead ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{lead}</p> : null}
       </div>

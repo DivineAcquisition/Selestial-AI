@@ -40,8 +40,12 @@ import { configureTables } from "./lib/configure/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
+import { assistantTables } from "./lib/support/assistantSchema";
+import { supportRequestTables } from "./lib/support/requestSchema";
+import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
+import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
@@ -857,6 +861,8 @@ export default defineSchema({
       v.literal("operator_alert"),
       /** The answer to a STOP, HELP or START the person texted (convex/inbound.ts). */
       v.literal("compliance_reply"),
+      /** An agent's text to someone whose call to the company's HighLevel number went unanswered (lib/highlevel/ingest.ts). */
+      v.literal("missed_call_reply"),
       // Recruiter, to applicants.
       v.literal("application_invitation"),
       v.literal("application_follow_up"),
@@ -1250,6 +1256,7 @@ export default defineSchema({
   ...quickbooksTables,
   ...configureTables,
   ...quoTables,
+  ...highlevelTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────
   ...cleanersTables,
@@ -1287,6 +1294,9 @@ export default defineSchema({
   ...operationsTables,
   // ── Admin Support Sessions: staff inside a company, for a reason and a time (convex/lib/support) ─────
   ...supportTables,
+  ...supportRequestTables,
+  ...assistantTables,
+  ...fixTables,
 
   // ── Agent Controls: policy history and money allowances (convex/lib/controls/schema.ts) ─────────
   ...controlsTables,

@@ -42,6 +42,8 @@ export async function weeklyDigestData(ctx: MutationCtx, company: Doc<"companies
     .withIndex("by_company_stage", (q) => q.eq("companyId", company._id).eq("stage", "won").gte("updatedAt", weekStart).lt("updatedAt", weekEnd))
     .take(500);
 
+  const highlevel = await highlevelWeek(ctx, company, weekStart, weekEnd);
+
   const role = member.role;
   // Approvals are decided by Owners and Managers; Office sees the count only.
   const waiting =
@@ -72,7 +74,50 @@ export async function weeklyDigestData(ctx: MutationCtx, company: Doc<"companies
         items: applicants.length ? [{ label: "Review applicants", path: "/app/agents/recruiter" }] : [],
         empty: "No new applicants this week.",
       },
+      ...(highlevel ? [highlevel] : []),
     ],
+  };
+}
+
+/**
+ * What came in through the company's HighLevel this week, counted from the messages Selestial read: what agents were
+ * handed, what a person answered there, calls missed, and contacts waiting to be matched. Nothing when HighLevel isn't
+ * turned on. History read at connection is context and isn't counted.
+ */
+async function highlevelWeek(ctx: MutationCtx, company: Doc<"companies">, weekStart: number, weekEnd: number) {
+  const connections = await ctx.db
+    .query("highlevelConnections")
+    .withIndex("by_company", (q) => q.eq("companyId", company._id))
+    .take(10);
+  const connection = connections.find((row) => row.status !== "disconnected" && row.setup.activatedAt !== undefined);
+  if (!connection) return null;
+  const rows = (
+    await ctx.db
+      .query("highlevelMessages")
+      .withIndex("by_company_occurred", (q) => q.eq("companyId", company._id).gte("occurredAt", weekStart).lt("occurredAt", weekEnd))
+      .take(5000)
+  ).filter((row) => !row.historical);
+  const incoming = rows.filter((row) => row.direction === "incoming");
+  const handed = incoming.filter((row) => row.processing === "routed" && row.routedTo.length > 0).length;
+  const sent = rows.filter((row) => row.direction === "outgoing" && row.origin === "selestial").length;
+  const people = rows.filter((row) => row.direction === "outgoing" && row.origin === "highlevel_user" && row.channel !== "call").length;
+  const missed = incoming.filter((row) => (row.channel === "call" || row.channel === "voicemail") && row.processing === "routed").length;
+  const waiting = await ctx.db
+    .query("highlevelContacts")
+    .withIndex("by_company_state", (q) => q.eq("companyId", company._id).eq("state", "review"))
+    .take(100);
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const lines = [
+    incoming.length ? `${plural(incoming.length, "message or call", "messages and calls")} came in; agents were handed ${handed}.` : null,
+    sent ? `Agents sent ${plural(sent, "reply", "replies")} through HighLevel.` : null,
+    people ? `Your team answered ${plural(people, "time", "times")} in HighLevel.` : null,
+    missed ? `${plural(missed, "missed call or voicemail", "missed calls or voicemails")} got a callback task.` : null,
+  ].filter((line): line is string => line !== null);
+  return {
+    heading: "HighLevel",
+    summary: lines.length ? lines.join(" ") : undefined,
+    items: waiting.length ? [{ label: `${plural(waiting.length, "contact matches", "contacts match")}${waiting.length === 100 ? " or more" : ""} no one yet`, detail: "Their messages wait until you say who they are", path: "/app/settings/integrations/highlevel" }] : [],
+    empty: "Nothing came in through HighLevel this week.",
   };
 }
 

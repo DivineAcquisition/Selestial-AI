@@ -138,6 +138,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "supportSessions", index: "by_company_started" },
   { table: "supportGrants", index: "by_company_granted" },
   { table: "supportEvents", index: "by_company_at" },
+  // Help & Support requests (convex/lib/support/requestSchema.ts): what the company asked and what Selestial answered.
+  { table: "supportRequests", index: "by_company_created", omit: ["replyKey", "clientKey"], why: "The reply key is the secret part of the request's reply address; the client key is a one-time send marker." },
+  { table: "supportMessages", index: "by_company_at", omit: ["staffId"], why: "Selestial's internal staff id; each reply keeps the staff member's first name." },
+  { table: "supportAttachments", index: "by_company_at", omit: ["storageId"], why: "An internal file reference; open each file from Help & Support while it is kept." },
+  { table: "supportDrafts", index: "by_company_member" },
+  { table: "supportChecks", index: "by_company_key" },
+  { table: "supportFixes", index: "by_company_at", omit: ["clientKey"], why: "A one-time marker that stops a double press running a fix twice." },
   { table: "chatRuns", index: "by_company_started", omit: ["error"], why: "Run errors are words for the person who was chatting." },
   { table: "chatActionSteps", index: "by_company_key" },
   { table: "chatArtifacts", index: "by_company_creator_updated" },
@@ -189,6 +196,10 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "smsConversations", index: "by_company_address" },
   { table: "smsInbound", index: "by_company_received" },
   { table: "quoConnections", index: "by_company" },
+  // The company's own HighLevel sub-account (convex/lib/highlevel/schema.ts). The sealed tokens are not on the connection.
+  { table: "highlevelConnections", index: "by_company" },
+  { table: "highlevelMessages", index: "by_company_occurred" },
+  { table: "highlevelContacts", index: "by_company_state" },
   // Retention (convex/lib/retention/schema.ts): signals, cases and their history, actions, feedback, and background runs.
   { table: "retentionSignals", index: "by_company_status" },
   { table: "retentionCases", index: "by_company_status" },
@@ -323,6 +334,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   googleBusy: "A short-lived copy of busy times read from Google Calendar; the calendar itself is the record.",
   connectorCredentials: "A sealed authorization to the company's Jobber or Housecall Pro account; it opens that account, so a copy must never leave. The connection itself is exported.",
   qualityCredentials: "A sealed key to the company's phone platform; it opens that account, so a copy must never leave. The connection itself is exported.",
+  highlevelMirrors: "Selestial's bookkeeping of what it last wrote into the company's HighLevel (ids and fingerprints); the records themselves are exported, and HighLevel holds the copies.",
+  highlevelCredentials: "Sealed tokens for the company's HighLevel sub-account; they open that account, so a copy must never leave. The connection itself is exported.",
   quoSecrets: "The company's sealed Quo API key and webhook secret; they open the Quo account, so a copy must never leave. The connection itself is exported.",
   connectorStates: "Ten-minute, single-use records of a Jobber sign-in in progress; nothing in them is about the business.",
   quickbooksCredentials: "Sealed tokens for the company's QuickBooks Online company; they open its books, so a copy must never leave. The connection itself is exported.",
@@ -338,6 +351,10 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   incidents: "Selestial's own operational records about the service (what broke, what recovery ran). What happened to the company's records is exported in those records and the event log.",
   trustRequests: "Requests to Selestial are Selestial's records about a person, answered through the privacy request process.",
   companyDeletions: "Selestial's record of a staff-run deletion of the company; it exists only once the company is being deleted.",
+  supportNotes: "Selestial staff's internal notes on support requests. They are never shown to the company, in the app, an email or an export.",
+  supportAudit: "Selestial's internal record of who handled each support request and when; the requests, messages and their status are exported.",
+  supportAssistantRuns: "Selestial's own cost and run records for the support assistant, which Selestial pays for; the questions and answers are exported as support requests and messages.",
+  supportAssistantStats: "Selestial's daily counts of how the support assistant was used; the questions and answers themselves are exported as support requests and messages.",
 };
 
 /** Fields of the company row itself that never leave. */

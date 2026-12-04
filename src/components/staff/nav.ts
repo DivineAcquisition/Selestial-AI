@@ -1,5 +1,6 @@
 import {
   Activity,
+  BarChart3,
   BookOpen,
   Brain,
   Building2,
@@ -7,6 +8,7 @@ import {
   FunnelIcon,
   Gauge,
   ClipboardList,
+  LifeBuoy,
   LayoutList,
   ListChecks,
   MessageSquareText,
@@ -23,7 +25,7 @@ import {
 /** Any icon from the app's icon set. */
 export type StaffIcon = typeof Gauge;
 
-export type CountKey = "incidents" | "requests" | "texting" | "messaging" | "unpaid" | "agentRequests";
+export type CountKey = "incidents" | "support" | "requests" | "texting" | "messaging" | "unpaid" | "agentRequests";
 
 export type StaffNavItem = {
   href: string;
@@ -54,6 +56,8 @@ export const STAFF_NAV: StaffNavGroup[] = [
     label: "Operate",
     items: [
       { href: "/staff/operations", label: "Operations", hint: "Open incidents, recovery and who acts next", icon: Gauge, count: "incidents", keywords: "incidents monitoring health alerts" },
+      { href: "/staff/support", label: "Support", hint: "Help & Support requests from companies", icon: LifeBuoy, count: "support", keywords: "help support tickets customers questions problems help@" },
+      { href: "/staff/support/metrics", label: "Support metrics", hint: "Reply and resolution times, the assistant, top problems", icon: BarChart3, keywords: "support metrics response times resolution reopen assistant cost" },
       { href: "/staff/requests", label: "Requests", hint: "Privacy, vulnerability and security requests", icon: ClipboardList, count: "requests", keywords: "privacy gdpr ccpa deletion vulnerability security" },
       { href: "/staff/companies", label: "Companies", hint: "Registration, suspension and support sessions", icon: Building2, keywords: "workspace support session suspend" },
     ],

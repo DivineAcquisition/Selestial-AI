@@ -27,6 +27,8 @@ export const supportTables = {
     incidentId: v.optional(v.id("incidents")),
     /** A support ticket or conversation reference, when there is one. */
     ticket: v.optional(v.string()),
+    /** The Help & Support request it was opened for (./requestSchema.ts), when there is one. */
+    requestId: v.optional(v.id("supportRequests")),
     /** "View as" a role: what that role would see. Never that person's identity or authority. */
     previewRole: previewRoleValidator,
     startedAt: v.number(),

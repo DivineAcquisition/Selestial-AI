@@ -9,7 +9,7 @@
  * queue, agent replies paused in the thread, and Sales working an open inquiry each stop it. An answer drafted
  * before the client wrote again is stale and does not go; a confirmation of a change already made still does.
  */
-import { conversationAt, textingProvider } from "../quo/route";
+import { conversationAt, highlevelEmailProvider, textingProvider } from "../quo/route";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -76,7 +76,7 @@ export async function queueCareReply(ctx: MutationCtx, planned: PlannedCareReply
   const channel = request.conversation.channel;
   const email = channel === "email";
   const to = request.conversation.address;
-  const provider = email ? ((await routeFor(ctx, company._id, "care")).kind === "gmail" ? { name: "gmail" } : emailProvider()) : await textingProvider(ctx, company._id, to);
+  const provider = email ? ((await highlevelEmailProvider(ctx, company._id, to)) ?? ((await routeFor(ctx, company._id, "care")).kind === "gmail" ? { name: "gmail" } : emailProvider())) : await textingProvider(ctx, company._id, to);
   const intent = careIntent(customer, request, planned.actor);
   const now = Date.now();
   let problem: string | null = null;

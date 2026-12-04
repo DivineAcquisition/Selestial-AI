@@ -54,7 +54,7 @@ const SYSTEM: Actor = { kind: "system" };
  * by the plan). A plan change never starts it by itself: what the Owner wanted then may not be what they want
  * after an upgrade, so the task only says it is now included and waits for the Owner to start it (retry).
  */
-function blockedByPlan(task: Pick<Doc<"activationTasks">, "state" | "blocker">): boolean {
+export function blockedByPlan(task: Pick<Doc<"activationTasks">, "state" | "blocker">): boolean {
   return task.state === "unavailable" && task.blocker?.kind === "plan";
 }
 

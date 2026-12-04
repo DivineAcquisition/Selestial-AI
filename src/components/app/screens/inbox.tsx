@@ -27,7 +27,7 @@ const OWNER_BADGE: Record<Row["owner"], { label: string; variant: "outline" | "i
   review: { label: "Needs review", variant: "warning" },
 };
 
-const PROVIDER = { quo: "Quo", native: "Selestial number" } as const;
+const PROVIDER = { quo: "Quo", highlevel: "HighLevel", native: "Selestial number" } as const;
 
 function when(at: number | null): string {
   return at ? new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
@@ -187,7 +187,7 @@ function Thread({ conversationId }: { conversationId: Id<"smsConversations"> }) 
             <p className="mt-1 text-[11px] text-muted-foreground">
               {when(item.at)}
               {item.direction === "outgoing" ? ` · ${item.by} · ${item.statusWords}` : ""}
-              {item.direction === "outgoing" && item.provider ? ` · ${item.provider === "quo" ? "Quo" : "Selestial number"}` : ""}
+              {item.direction === "outgoing" && item.provider ? ` · ${item.provider === "quo" ? "Quo" : item.provider === "highlevel" ? "HighLevel" : "Selestial number"}` : ""}
             </p>
             {item.problem ? <p className="mt-1 text-[11px] text-warning-foreground">{item.problem}</p> : null}
             {item.outcome ? <p className="mt-1 text-[11px] font-medium text-strong">Outcome: {item.outcome}</p> : null}

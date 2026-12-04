@@ -21,10 +21,12 @@ export const controlPadding: Record<Density, string> = {
 /** The accent, as a CSS colour. Every selected indicator, focus ring and selected surface derives from it. */
 export const ACCENT = "var(--sel-accent,var(--brand))";
 
-export const focusRing = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)]";
+// `outline-none` sets Tailwind's outline style to none, and `outline-2` only adds a width, so the focused state names
+// the style again (outline-solid); without it no ring is drawn.
+export const focusRing = "outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)]";
 
 /** Inside a composite (a card, a row) the ring is drawn by the wrapper when its control has focus. */
-export const focusWithin = "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)]";
+export const focusWithin = "has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)]";
 
 /** A closed field: the trigger of a select, the input of a searchable one. */
 export const fieldSurface =

@@ -13,7 +13,7 @@ import { normalAddress, recipientsAt } from "../../compliance/recipients";
 import { clientsAtPhone } from "../../clients/conversations";
 import { enqueueQualityRun } from "../runs";
 import { SYSTEM, MINUTE, DAY } from "../words";
-import type { HighLevelMessage, HighLevelSentence } from "./highlevel";
+import type { HighLevelMessage, HighLevelSentence } from "../../highlevel/client";
 import type { QuoCall, QuoMessage, QuoTranscript } from "./quo";
 
 type Connection = Doc<"qualityConnections">;
@@ -179,7 +179,11 @@ export const LOOKBACK = { visitsBefore: 14 * DAY, visitsAfter: 2 * DAY };
  * other side is the sender (incoming) or the recipient (outgoing); an email is matched by address, the rest by
  * phone. A call is re-checked a few times for its transcription. Never read before the connection's start.
  */
-export async function ingestHighLevel(ctx: MutationCtx, connection: Connection, message: HighLevelMessage): Promise<{ comm: Comm; created: boolean } | null> {
+/**
+ * `contextOnly`: kept as evidence for later visits, but no Quality run is queued, so it can never open a case or
+ * contact anyone (the shared HighLevel import's history, convex/lib/highlevel/ingest.ts).
+ */
+export async function ingestHighLevel(ctx: MutationCtx, connection: Connection, message: HighLevelMessage, options: { contextOnly?: boolean } = {}): Promise<{ comm: Comm; created: boolean } | null> {
   if (message.occurredAt < connection.readFrom || message.kind === "other") return null;
   const found = await existing(ctx, connection, message.id);
   if (found) {
@@ -212,7 +216,7 @@ export async function ingestHighLevel(ctx: MutationCtx, connection: Connection, 
     rechecks: 0,
   });
   await recordEvent(ctx, { companyId: connection.companyId, type: "quality_comm.received", actor: SYSTEM, subject: { table: "qualityComms", id }, data: { kind: message.kind, direction: message.direction } });
-  await enqueueQualityRun(ctx, { companyId: connection.companyId, kind: "message_received", key: `comm:${id}`, commId: id, historical: message.occurredAt < connection.connectedAt });
+  if (!options.contextOnly) await enqueueQualityRun(ctx, { companyId: connection.companyId, kind: "message_received", key: `comm:${id}`, commId: id, historical: message.occurredAt < connection.connectedAt });
   return { comm: (await ctx.db.get(id))!, created: true };
 }
 

@@ -16,7 +16,7 @@ import { AGENT_PROFILES } from "../departments";
 import { covers } from "../texting/plan";
 import type { Agent } from "../statuses";
 import { clock } from "../time";
-import { conversationAt, ownerBlocks, quoGaps, smsRouteFor } from "../quo/route";
+import { conversationAt, emailOwnerBlocks, highlevelEmailRoute, highlevelGaps, ownerBlocks, quoGaps, smsRouteFor } from "../quo/route";
 import { recipientTimezone, SENDING_FLOOR } from "./recipientTime";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -162,7 +162,9 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
   // A text goes by its conversation's route: the company's own Selestial number, or its connected Quo account
   // (lib/quo/route.ts). Each has its own readiness; a blocked route is reported, never swapped for another.
   const route = input.channel === "sms" ? await smsRouteFor(ctx, input.companyId, input.to) : null;
-  const gaps = route?.kind === "quo" ? quoGaps(route, input) : senderGaps(profile.messaging, input.channel).map((gap) => gap.words);
+  // An email to someone whose latest email came through the company's HighLevel goes back through HighLevel.
+  const hlMail = input.channel === "email" ? await highlevelEmailRoute(ctx, input.companyId, input.to, input.now) : null;
+  const gaps = route?.kind === "quo" ? quoGaps(route, input) : route?.kind === "highlevel" ? highlevelGaps(route, input) : hlMail ? highlevelGaps(hlMail, input) : senderGaps(profile.messaging, input.channel).map((gap) => gap.words);
   if (gaps.length > 0) return no("sender_not_ready", gaps.join(" "));
 
   const address = normalAddress(input.channel, input.to);
@@ -173,12 +175,16 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
     const owned = ownerBlocks(await conversationAt(ctx, input.companyId, address), input);
     if (owned) return no("conversation_owned", owned);
   }
+  if (hlMail && !input.reply) {
+    const owned = emailOwnerBlocks(hlMail, input);
+    if (owned) return no("conversation_owned", owned);
+  }
 
   // A text goes only if the registration was filed for this audience and this kind of text. A reply to
-  // STOP, HELP or START answers the person's own text and is always allowed on a registered number. A Quo
-  // number's registration is the company's own with Quo: Selestial cannot read what it covers.
+  // STOP, HELP or START answers the person's own text and is always allowed on a registered number. A Quo or
+  // HighLevel number's registration is the company's own with that provider: Selestial cannot read what it covers.
   const coverage = profile.messaging.registration.coverage;
-  if (input.channel === "sms" && route?.kind !== "quo" && !input.reply && coverage) {
+  if (input.channel === "sms" && route?.kind !== "quo" && route?.kind !== "highlevel" && !input.reply && coverage) {
     const kinds = input.recipient ? [input.recipient.kind] : [...new Set((await recipientsAt(ctx, input.companyId, "sms", address)).map((row) => row.kind))];
     if (kinds.length === 0 && !covers(coverage, undefined, input.category)) {
       return no("not_registered", `Your texting registration doesn't cover ${CATEGORY_WORDS[input.category]} texts. Add them in Set up business texting.`);

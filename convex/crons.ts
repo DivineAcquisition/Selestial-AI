@@ -65,6 +65,8 @@ crons.interval("billing settles and recovers AI work", { minutes: 5 }, internal.
 // Selestial's own conversion events to Meta: retries that are due, sends interrupted mid-flight, held events once delivery is on.
 crons.interval("acquisition: reconcile iClosed calls and contacts", { minutes: 15 }, internal.iclosedSync.reconcile, {});
 crons.interval("acquisition: booking-incomplete grace period", { minutes: 10 }, internal.prospects.bookingIncompleteSweep, {});
+// A cleaning company's own HighLevel (shared by its agents): catch what webhooks missed, look for late transcriptions.
+crons.interval("highlevel: read connected sub-accounts", { minutes: 10 }, internal.highlevelSync.sweep, {});
 crons.interval("acquisition: GoHighLevel sync retries", { minutes: 5 }, internal.prospects.syncSweep, {});
 crons.interval("acquisition: Selestial-sent prospect messages", { minutes: 5 }, internal.prospects.messageSweep, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
@@ -129,6 +131,12 @@ crons.interval("business setup recovers interrupted preparation", { minutes: 5 }
 crons.interval("operations checks find and verify incidents", { minutes: 5 }, internal.operations.tick, {});
 // Staff alerts go out grouped: one message per staff member with everything waiting (convex/lib/operations/alerts.ts).
 crons.interval("operations alerts reach staff", { minutes: 5 }, internal.operations.sendStaffAlerts, {});
+// Help & Support (docs/support/00-architecture.md): replies and email waiting on staff, grouped; new requests go at once.
+crons.interval("support alerts reach staff", { minutes: 5 }, internal.supportMail.sendStaffAlerts, {});
+crons.interval("support files past their time are removed", { hours: 24 }, internal.supportMail.sweep, {});
+// The support assistant: answers whose worker stopped are closed; conversations nobody escalated go after 90 days.
+crons.interval("support assistant closes interrupted answers", { minutes: 2 }, internal.supportAssistant.sweep, {});
+crons.interval("support assistant conversations past 90 days are removed", { hours: 24 }, internal.supportAssistant.purge, {});
 // Selestial's own Telnyx account, read only: the key still works, Telnyx answers, and the balance (convex/providerHealth.ts).
 crons.interval("providers answer a read-only health check", { hours: 1 }, internal.providerHealth.probe, {});
 // Admin Support Sessions past their hour end and send the owner their summary. Requests already refuse them.

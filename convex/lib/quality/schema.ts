@@ -692,6 +692,8 @@ export const qualityTables = {
     provider: commProviderValidator,
     /** Quo: the shared connection Quality reads through. */
     quoConnectionId: v.optional(v.id("quoConnections")),
+    /** HighLevel: the company's shared connection Quality reads through (convex/highlevel.ts). */
+    highlevelConnectionId: v.optional(v.id("highlevelConnections")),
     /** HighLevel: the location (sub-account) id the app was installed on; webhooks are matched by it. */
     externalId: v.optional(v.string()),
     /** Kept for rows made before reading moved onto the shared connection. */
@@ -722,6 +724,7 @@ export const qualityTables = {
     .index("by_company_provider", ["companyId", "provider"])
     .index("by_publicId", ["publicId"])
     .index("by_quo_connection", ["quoConnectionId"])
+    .index("by_highlevel_connection", ["highlevelConnectionId"])
     .index("by_provider_external", ["provider", "externalId"])
     .index("by_status", ["status"]),
 

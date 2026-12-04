@@ -30,7 +30,7 @@ export type EmailInput = {
 
 const HEADER_NAME = /^[A-Za-z][A-Za-z0-9-]{1,40}$/;
 /** Headers a caller may set. Everything that decides who a message is from or to is the provider's job. */
-const ALLOWED_HEADERS = new Set(["list-unsubscribe", "list-unsubscribe-post", "x-entity-ref-id", "in-reply-to", "references"]);
+const ALLOWED_HEADERS = new Set(["list-unsubscribe", "list-unsubscribe-post", "x-entity-ref-id", "in-reply-to", "references", "auto-submitted"]);
 
 /** The extra headers that are safe to send, or null when any of them isn't. */
 export function cleanHeaders(headers: Record<string, string> | undefined): Record<string, string> | null {
