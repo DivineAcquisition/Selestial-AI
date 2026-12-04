@@ -17,6 +17,8 @@ import { byMember, recordEvent } from "./lib/events";
 import { foundFact, stateFact } from "./lib/setup/facts";
 import { extract, isPrivateAddress, MAX_PAGE_BYTES, MAX_PAGES, MAX_REDIRECTS, normalizeSite, PAGE_TIMEOUT_MS, pickLinks, readPage, sameSite, type Extraction, type Page } from "./lib/setup/website";
 import { readWithModel } from "./lib/setup/websiteModel";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 let fetcher: Fetcher | null = null;
@@ -111,7 +113,7 @@ export const context = internalQuery({
   args: { readId: v.id("websiteReads") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.readId);
-    return row ? { host: row.host, status: row.status } : null;
+    return row ? { companyId: row.companyId, host: row.host, status: row.status } : null;
   },
 });
 
@@ -250,7 +252,9 @@ export const run = internalAction({
       if (!goOn) return null;
     }
     const rules = extract(pages, job.host);
-    const model = await readWithModel(pages);
+    const meter = usageMeter();
+    const model = await readWithModel(pages, meter);
+    await recordMeter(ctx, meter, { companyId: job.companyId, agent: "setup", task: "setup.website_read", feature: "setup_read" });
     const merged = merge(rules, model);
     await ctx.runMutation(internal.setupWebsite.finish, { readId: args.readId, ok: true, findings: merged.findings, services: merged.services, reader: model ? "rules_and_model" : "rules" });
     return null;

@@ -83,6 +83,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "billingAccounts", index: "by_company_env" },
   { table: "billingDunning", index: "by_company_resolved" },
   { table: "aiExecutions", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a credit hold." },
+  // The Impact report (convex/lib/impact/schema.ts): the work counted, and every version of the Owner's assumptions.
+  { table: "impactWork", index: "by_company_completed" },
+  { table: "impactAssumptions", index: "by_company_version" },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
   // Selestial's own acquisition records (convex/lib/acquisition/schema.ts).
@@ -313,6 +316,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  impactDaily: "Per-day totals of the Impact work, rebuilt from impactWork, which is exported.",
+  economicsMonthly: "Selestial's internal account economics (its own provider costs and margins), derived from records listed here; not the company's data.",
+  impactCoverage: "How far Selestial's Impact collector has read each record; nothing of the company's own.",
   clientViews: "The client directory's search rows, rebuilt from clients, contacts and properties, which are exported.",
   numberSearches: "Lists of numbers that were for sale at the moment of a search; the number the company asked for is in its texting request.",
   actionLinks: "Each row is half of a cleaner's link; a copy of it must never leave the record.",

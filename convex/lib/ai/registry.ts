@@ -92,6 +92,15 @@ const VERIFIED_ON = "2026-11-16";
 const docs = (how: string): ModelEntry["verification"] => ({ state: "verified", on: VERIFIED_ON, how });
 const unverified = (how: string): ModelEntry["verification"] => ({ state: "unverified", on: null, how });
 
+/** Names the published rates below. Change it whenever a rate changes, so a cost estimated earlier says which rates it used. */
+export const RATES_VERSION = "rates-2026-11-16";
+
+/** The model entry Selestial knows for a provider's model ID, for its published rates. Null when it isn't one. */
+export function knownModel(provider: string, model: string): ModelEntry | null {
+  for (const entry of Object.values(REGISTRY)) for (const row of [entry.primary, ...entry.fallbacks]) if (row.provider === provider && row.model === model) return row;
+  return null;
+}
+
 const SONNET: ModelEntry = { provider: "anthropic", model: "claude-sonnet-5-5", verification: docs("Anthropic model overview and SDK reference"), rates: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1 }, timeoutMs: 120_000 };
 const HAIKU: ModelEntry = { provider: "anthropic", model: "claude-haiku-5-5", verification: docs("Anthropic model overview"), rates: { inputPerMTok: 0.1, outputPerMTok: 0.5 }, timeoutMs: 60_000 };
 const OPUS: ModelEntry = { provider: "anthropic", model: "claude-opus-5-5", verification: docs("Anthropic model overview"), rates: { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 }, timeoutMs: 180_000 };

@@ -17,6 +17,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY } from "../ai/registry";
 import { plainText } from "./mail";
+import type { UsageMeter } from "../ai/meter";
 
 export type DraftInput = {
   company: string;
@@ -97,8 +98,8 @@ ${strip(plainText(input.message, 3000))}
 </message>`;
 }
 
-function claudeDrafter(apiKey: string): ReplyDrafter {
-  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2 });
+function claudeDrafter(apiKey: string, meter?: UsageMeter): ReplyDrafter {
+  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch });
   return {
     name: "claude",
     async draft(input) {
@@ -135,10 +136,10 @@ const mock: ReplyDrafter = {
   },
 };
 
-export function replyDrafter(): ReplyDrafter | null {
+export function replyDrafter(meter?: UsageMeter): ReplyDrafter | null {
   const choice = process.env.RECRUITER_MODEL?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
-  if (choice === "claude" && key) return claudeDrafter(key);
+  if (choice === "claude" && key) return claudeDrafter(key, meter);
   return null;
 }

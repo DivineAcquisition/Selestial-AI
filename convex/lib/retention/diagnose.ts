@@ -20,6 +20,7 @@ import { REGISTRY } from "../ai/registry";
 import { areasIn, cleanAreas, seriousReason } from "./cases";
 import { about, type Evidence } from "./evidence";
 import type { Basis, Diagnosis } from "./schema";
+import type { UsageMeter } from "../ai/meter";
 
 export const DIAGNOSIS_WORDS: Record<Diagnosis, string> = {
   quality_miss: "Quality miss",
@@ -165,8 +166,8 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-function claude(apiKey: string): RetentionModel {
-  const client = new Anthropic({ apiKey, timeout: 45_000, maxRetries: 2 });
+function claude(apiKey: string, meter?: UsageMeter): RetentionModel {
+  const client = new Anthropic({ apiKey, timeout: 45_000, maxRetries: 2, fetch: meter?.fetch });
   return {
     name: "claude",
     async read(words) {
@@ -194,11 +195,11 @@ function claude(apiKey: string): RetentionModel {
 }
 
 /** RETENTION_MODEL picks the reader: "claude" (needs ANTHROPIC_API_KEY), "mock" for tests, anything else the rules. */
-export function retentionModel(): RetentionModel | null {
+export function retentionModel(meter?: UsageMeter): RetentionModel | null {
   const choice = process.env.RETENTION_MODEL?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
-  return choice === "claude" && key ? claude(key) : null;
+  return choice === "claude" && key ? claude(key, meter) : null;
 }
 
 /**

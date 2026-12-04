@@ -39,6 +39,8 @@ import { enqueueRun } from "./lib/sales/runs";
 import { salesSettings } from "./lib/sales/settings";
 import { acceptWording } from "./lib/sales/words";
 import { publishedCatalog } from "./lib/services/store";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 const MINUTE = 60_000;
 const MAX_ATTEMPTS = 3;
@@ -203,7 +205,8 @@ export const run = internalAction({
       const started = await ctx.runMutation(internal.salesAgent.begin, { runId: args.runId, messageId: args.messageId });
       if (!started) return null;
       const notes: string[] = [];
-      let model = salesModel();
+      const meter = usageMeter();
+      let model = salesModel(undefined, meter);
       // The AI reader is used only with credits verified as held for this reading.
       if (model.name !== "rules") {
         const held = started.executionId ? await reserveExecution(ctx, started.executionId) : null;
@@ -237,6 +240,7 @@ export const run = internalAction({
         }
         wording.push({ actionId: draft.actionId, text });
       }
+      await recordMeter(ctx, meter, { agent: "sales", task: "sales.inquiry_read", executionId: started.executionId ?? undefined });
       await ctx.runMutation(internal.salesAgent.finish, { runId: args.runId, wording, reader: model.name, read });
     } catch (error) {
       if (process.env.SALES_DEBUG) console.error("sales run failed", error);

@@ -174,6 +174,8 @@ export const billingTables = {
   })
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_created", ["companyId", "createdAt"])
+    // Read in order by the Impact collector: a finished execution's updatedAt is at or after its completion.
+    .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_settlement_next", ["settlement", "nextSettleAt"])
     .index("by_state_updated", ["state", "updatedAt"]),
 
