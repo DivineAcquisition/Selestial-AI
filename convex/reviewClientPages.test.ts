@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AREA, company, HOUR, JOB_END, JOB_START, NOW, readyCleaner, readyMessaging, start, withLinkSecret } from "../tests/harness";
+import { AREA, company, dispatchCleaner, HOUR, JOB_END, JOB_START, NOW, readyMessaging, start, withLinkSecret } from "../tests/harness";
 import { accepted as acceptedJob, dispatchTestEnv, setup as dispatchSetup } from "../tests/dispatchHarness";
 import { agentSetup, agentTestEnv, flush, homeSpec, PROSPECT, publish, quoteLink } from "../tests/salesHarness";
 import { api } from "./_generated/api";
@@ -148,7 +148,7 @@ describe("A client's documents", () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     const key = await publish(as, companyId, homeSpec());
-    await readyCleaner(as, companyId, "Rosa");
+    await dispatchCleaner(as, companyId, "Rosa");
     const customerId = await as.mutation(api.customers.create, { companyId, name: "Dana Whitfield", kind: "home", email: "dana@example.com" });
     const propertyId = await as.mutation(api.properties.create, { companyId, customerId, kind: "home", address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: "78701" } });
     const draftId = await as.mutation(api.sales.startDraft, { companyId, mode: "booking", customerId, propertyId, bookingKind: "one_time" });

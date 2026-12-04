@@ -67,6 +67,8 @@ crons.interval("acquisition: reconcile iClosed calls and contacts", { minutes: 1
 crons.interval("acquisition: booking-incomplete grace period", { minutes: 10 }, internal.prospects.bookingIncompleteSweep, {});
 // A cleaning company's own HighLevel (shared by its agents): catch what webhooks missed, look for late transcriptions.
 crons.interval("highlevel: read connected sub-accounts", { minutes: 10 }, internal.highlevelSync.sweep, {});
+// And once a day, what each sub-account allows and its name and number (convex/highlevel.ts `check`).
+crons.daily("highlevel: check connected sub-accounts", { hourUTC: 11, minuteUTC: 7 }, internal.highlevel.checkSweep, {});
 crons.interval("acquisition: GoHighLevel sync retries", { minutes: 5 }, internal.prospects.syncSweep, {});
 crons.interval("acquisition: Selestial-sent prospect messages", { minutes: 5 }, internal.prospects.messageSweep, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
