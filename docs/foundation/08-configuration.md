@@ -69,9 +69,9 @@ provider's real key is already in Convex, where the code reads it.
 |---|---|---|
 | `CONVEX_PROD_DEPLOY_KEY` | The build reads `CONVEX_DEPLOY_KEY`. Two copies of the live deploy key. | Delete. |
 | `CLERK_JWT_ISSUER_DOMAIN` | Read only by Convex (`convex/auth.config.ts`), where it is set. | Delete from Vercel. |
-| `CLERK_PUBLISHABLE_KEY` | The site reads `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. | Delete. |
-| `GOOGLE_PLACE_API` | Address search reads `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, which is set. | Delete. |
-| `GOOGLE_PICKER_API` | **Wrong name, and it is a defect.** The Drive picker reads `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` (`src/lib/app/google-picker.ts`). A sensitive, non-`NEXT_PUBLIC_` value never reaches browser code, so **the picker is off in production**. | Create `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` (Production; a browser key restricted to the Picker API and selestial.io referrers), then delete `GOOGLE_PICKER_API`. |
+| `CLERK_PUBLISHABLE_KEY` | Used only if `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is missing (see "Plain names" below). Production has the `NEXT_PUBLIC_` one, so this copy is never used. | Keep only one; delete either. |
+| `GOOGLE_PLACE_API` | Address search reads `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, which is set. Deliberately not accepted as a plain name: it may be a server key, and this value would ship to browsers. | Delete. |
+| `GOOGLE_PICKER_API` | `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` was added on December 4, 2026, which fixes the Drive picker. This name is now accepted as a fallback too, but the `NEXT_PUBLIC_` one wins. | Keep only one; delete either. |
 | `BLOB_READ_WRITE_TOKEN` | Read only by `tutorials/scripts/publish.mjs`, run on a laptop. Vercel flags it "readable-secret". | Scope to **Development only** (for `vercel env pull`), or keep it only in the operator's shell. |
 
 ### 3. Preview needs its own backend
@@ -146,6 +146,31 @@ Sealing keys (`MAILBOX_TOKEN_KEY`, `TAX_ID_KEY`) live only in Convex. Changing o
 with it unreadable, so connections must be made again. `MAILBOX_TOKEN_KEY` seals more than mailboxes
 (every connection above uses it). The name is historical.
 
+## Plain names the website also accepts
+
+The website reads public settings by their `NEXT_PUBLIC_` name, and also accepts the plain name when the
+`NEXT_PUBLIC_` one is missing (`scripts/public-env.mjs`, applied by `next.config.ts`). If both are set, the
+`NEXT_PUBLIC_` name wins. Only values that are public by nature are accepted this way, because the value ends
+up in the browser. Each must also look right: a secret saved under one of these names by mistake is refused,
+and the build log names the setting (never its value).
+
+| `NEXT_PUBLIC_` name | Also accepted as |
+|---|---|
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `CLERK_PUBLISHABLE_KEY` (must start `pk_live_` or `pk_test_`) |
+| `NEXT_PUBLIC_SITE_ORIGIN` | `SITE_ORIGIN` (an https address) |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | `GOOGLE_CLIENT_ID` (`….apps.googleusercontent.com`) |
+| `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` | `GOOGLE_PICKER_API_KEY`, `GOOGLE_PICKER_API` (a Google browser key, `AIza…`) |
+| `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | `GOOGLE_CLOUD_PROJECT_NUMBER` |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | `GOOGLE_MAPS_API_KEY` (a Google browser key; never `GOOGLE_MAPS_SERVER_KEY`) |
+| `NEXT_PUBLIC_META_PIXEL_ID` | `META_PIXEL_ID` |
+| `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID` | `GA4_ID`, `GOOGLE_ADS_ID` |
+| `NEXT_PUBLIC_VERCEL_ANALYTICS`, `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | `VERCEL_ANALYTICS`, `ATTRIBUTION_COOKIE` (`1`) |
+
+Not accepted under a plain name: `NEXT_PUBLIC_CONVEX_URL`. The build sets the backend's address itself and the
+preview safety check reads that one name. No secret has a public alias.
+
+Like every `NEXT_PUBLIC_` setting, these are built into the site, so changing one needs a redeploy.
+
 ## Values held in both places, and why
 
 | Value | Vercel reads it for | Convex reads it for |
@@ -184,7 +209,7 @@ the code has a safe default.
 | `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Address search (Places API New) | Vercel | Public (referrer-restricted) | Prod; optional elsewhere |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google Drive picker sign-in | Vercel | Public | Prod |
-| `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` | Google Drive picker. **Missing: see finding 2.** | Vercel | Public (restricted) | Prod |
+| `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` | Google Drive picker (added December 4, 2026) | Vercel | Public (restricted) | Prod |
 | `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | Google Drive picker app id | Vercel | Public | Prod |
 | `NEXT_PUBLIC_META_PIXEL_ID` | Meta Pixel on allowed public pages, after consent | Vercel | Public | Prod |
 | `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | `"1"` keeps campaign attribution in a first-party cookie | Vercel | Public | Prod |

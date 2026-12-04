@@ -25,7 +25,8 @@ const withSession = clerkMiddleware(
     }
     return undefined;
   },
-  { signInUrl: AUTH.login, signUpUrl: AUTH.signup },
+  // Named here so a key saved as CLERK_PUBLISHABLE_KEY (filled in by next.config.ts) reaches Clerk too.
+  { signInUrl: AUTH.login, signUpUrl: AUTH.signup, publishableKey: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY },
 );
 
 const NOINDEX = "noindex, nofollow";

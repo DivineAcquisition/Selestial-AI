@@ -94,7 +94,8 @@ export function hostMap(env: Env): HostMap {
   const map: HostMap = {};
   const taken = new Set<string>();
   for (const role of HOST_ROLES) {
-    const origin = parseOrigin(env[HOST_SETTINGS[role]]);
+    // The public site's address may also be saved as SITE_ORIGIN (scripts/public-env.mjs).
+    const origin = parseOrigin(env[HOST_SETTINGS[role]] || (role === "public" ? env.SITE_ORIGIN : undefined));
     if (!origin) continue;
     const host = withoutWww(hostName(origin));
     if (taken.has(host)) continue;
