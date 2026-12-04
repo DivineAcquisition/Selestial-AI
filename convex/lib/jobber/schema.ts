@@ -241,6 +241,20 @@ export const jobberTables = {
     .index("by_record_status", ["record.recordId", "status"])
     .index("by_connection_status", ["connectionId", "status"]),
 
+  /**
+   * The companies Selestial invites to keep Jobber in sync (docs/integrations/jobber/phase-5.md). Selestial's
+   * Jobber app isn't in Jobber's App Marketplace, so it runs as a Draft app, which Jobber blocks once it is
+   * connected to more than 5 paying Jobber accounts. Only invited companies can connect, and at most 5 of them
+   * may be paying accounts. `testing`: the company connects a Jobber developer testing account, which
+   * doesn't count.
+   */
+  jobberInvites: defineTable({
+    companyId: v.id("companies"),
+    testing: v.boolean(),
+    note: v.optional(v.string()),
+    invitedAt: v.number(),
+  }).index("by_company", ["companyId"]),
+
   /** One import or reconciliation, checkpointed page by page so an interrupted one resumes where it stopped. */
   jobberSyncRuns: defineTable({
     companyId: v.id("companies"),

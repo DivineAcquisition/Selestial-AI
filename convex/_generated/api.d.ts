@@ -111,6 +111,7 @@ import type * as invitations from "../invitations.js";
 import type * as jobberAccess from "../jobberAccess.js";
 import type * as jobberActions from "../jobberActions.js";
 import type * as jobberFindings from "../jobberFindings.js";
+import type * as jobberInvites from "../jobberInvites.js";
 import type * as jobberReview from "../jobberReview.js";
 import type * as jobberSchema from "../jobberSchema.js";
 import type * as jobberSync from "../jobberSync.js";
@@ -841,6 +842,7 @@ declare const fullApi: ApiFromModules<{
   jobberAccess: typeof jobberAccess;
   jobberActions: typeof jobberActions;
   jobberFindings: typeof jobberFindings;
+  jobberInvites: typeof jobberInvites;
   jobberReview: typeof jobberReview;
   jobberSchema: typeof jobberSchema;
   jobberSync: typeof jobberSync;

@@ -57,6 +57,7 @@ import {
   type ConnectorSystem,
 } from "./lib/connectors/schema";
 import { notFound, userError } from "./lib/errors";
+import { isInvited, NOT_INVITED } from "./lib/jobber/invites";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import {
@@ -138,7 +139,8 @@ export const status = companyQuery({
     return {
       canManage: ctx.role === "owner",
       jobber: {
-        available: sealing && jobberApp() !== null && jobberRedirect() !== null,
+        // Invite-only while Selestial's Jobber app is a Draft app (lib/jobber/invites.ts).
+        available: sealing && jobberApp() !== null && jobberRedirect() !== null && (await isInvited(ctx, ctx.companyId)),
         connection: shapeConnection(
           await connectionOf(ctx, ctx.companyId, "jobber"),
         ),
@@ -200,6 +202,7 @@ export const startJobber = ownerMutation({
       throw userError(
         "Connecting Jobber isn’t available yet. Use a Jobber export for now.",
       );
+    if (!(await isInvited(ctx, ctx.companyId))) throw userError(NOT_INVITED);
     const state = await randomToken();
     const stateHash = await hashToken(state);
     // PKCE, when turned on: the verifier is sealed to this one sign-in and only its challenge leaves.
@@ -444,7 +447,9 @@ export const saveJobberConnection = internalMutation({
     accountId: v.string(),
     account: v.optional(v.string()),
   },
-  handler: async (ctx, args): Promise<{ ok: true } | { ok: false; outcome: "elsewhere" | "different_account" | "failed" }> => {
+  handler: async (ctx, args): Promise<{ ok: true } | { ok: false; outcome: "elsewhere" | "different_account" | "not_invited" | "failed" }> => {
+    // Checked again here: an invitation can end while the Owner is signing in to Jobber.
+    if (!(await isInvited(ctx, args.companyId))) return { ok: false, outcome: "not_invited" };
     const sameAccount = await ctx.db
       .query("connectorConnections")
       .withIndex("by_jobber_account", (q) => q.eq("jobberAccountId", args.accountId))

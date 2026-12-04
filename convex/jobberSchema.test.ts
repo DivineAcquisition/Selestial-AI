@@ -104,6 +104,7 @@ describe("inspecting a connected company's Jobber schema", () => {
 
   async function connected() {
     const owner = await company(t, "owner", "Alpha");
+    await t.mutation(internal.jobberInvites.invite, { companyId: owner.companyId, testing: true });
     const { url } = await owner.as.mutation(api.connectors.startJobber, { companyId: owner.companyId });
     await t.fetch(`/oauth/jobber/callback?state=${encodeURIComponent(new URL(url).searchParams.get("state")!)}&code=auth-code`, { method: "GET" });
     for (let i = 0; i < 4; i += 1) {

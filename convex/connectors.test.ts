@@ -169,6 +169,7 @@ async function connectJobber(
   as: ReturnType<T["withIdentity"]>,
   companyId: Id<"companies">,
 ) {
+  await t.mutation(internal.jobberInvites.invite, { companyId, testing: true });
   const { url } = await as.mutation(api.connectors.startJobber, { companyId });
   const state = new URL(url).searchParams.get("state")!;
   const response = await t.fetch(
@@ -289,6 +290,7 @@ describe("Jobber", () => {
       await refusal(as.mutation(api.connectors.startJobber, { companyId })),
     ).toMatch(/isn’t available yet/);
     vi.stubEnv("JOBBER_CLIENT_ID", ENV.JOBBER_CLIENT_ID);
+    await t.mutation(internal.jobberInvites.invite, { companyId, testing: true });
     expect(
       (await as.query(api.connectors.status, { companyId })).jobber.available,
     ).toBe(true);

@@ -18,7 +18,9 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { jobberAccess } from "./jobberAccess";
 import { ConnectorError, type Fetcher } from "./lib/connectors/common";
 import { readSchema, summarize, type SchemaSummary } from "./lib/connectors/jobberSchema";
-import { mutationNames } from "./lib/jobber/writes";
+import { graphql, listable, listQuery } from "./lib/jobber/api";
+import { RECORD_KINDS } from "./lib/jobber/schema";
+import { mutationNames, WRITES, type WriteKind } from "./lib/jobber/writes";
 
 let fetcher: Fetcher | null = null;
 /** Tests only. */
@@ -70,5 +72,80 @@ export const storeWrites = internalMutation({
     if (!connection) return null;
     await ctx.db.patch(connection._id, { jobberWrites: { checkedAt: Date.now(), version: args.version, mutations: args.mutations.slice(0, 2000), refused: connection.jobberWrites?.refused ?? [] } });
     return null;
+  },
+});
+
+// ── Phase 5: checking what the code relies on against a live Jobber testing account ─────────────────
+
+/** The status words Selestial compares against, by record type (findings, follow-ups, the 12-month window). */
+export const EXPECTED_STATUS: Record<string, string[]> = {
+  quote: ["awaiting_response", "changes_requested", "approved", "converted", "archived"],
+  request: ["new"],
+  visit: ["completed"],
+  job: ["archived"],
+};
+/** Webhook topics the sync relies on: one change topic per record type it keeps. */
+export const EXPECTED_TOPICS = ["CLIENT_UPDATE", "PROPERTY_UPDATE", "REQUEST_UPDATE", "QUOTE_UPDATE", "JOB_UPDATE", "VISIT_UPDATE", "INVOICE_UPDATE", "APP_DISCONNECT"];
+
+const normWord = (s: string) => s.toLowerCase().replace(/ \(deprecated\)$/, "").replace(/[^a-z]+/g, "_");
+
+export type LiveCheck = {
+  account: string | null;
+  /** Each list query Selestial sends, read once: whether Jobber accepted it, and how many records came back (no record content). */
+  queries: { kind: string; ok: boolean; records: number; errors: string[] }[];
+  /** Each expected status word, and whether any enum in the account's schema has it. */
+  statuses: { kind: string; word: string; found: boolean }[];
+  topics: { topic: string; found: boolean }[];
+  /** The candidate change mutations: whether the schema lists them, and the visit mutations it does list, to correct the candidates. */
+  writes: { kind: string; mutation: string; found: boolean; verifiedInCode: boolean }[];
+  visitMutations: string[];
+};
+
+/**
+ * Phase 5's live check (docs/integrations/jobber/phase-5.md). Read-only: it reads the schema and the first page
+ * of each record type, and returns only whether each query worked, counts, and API names. It changes nothing in
+ * Jobber and returns no client, job or other business data. Run it for the company connected to the testing account:
+ *
+ *   npx convex run --prod jobberSchema:verify '{"companyId":"<id>"}'
+ */
+export const verify = internalAction({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args): Promise<{ ok: true; check: LiveCheck } | { ok: false; problem: string }> => {
+    const found = await ctx.runQuery(internal.jobberSchema.target, args);
+    if (!found.ok) return { ok: false, problem: found.problem };
+    const pause = fetcher ? yieldForTests : async (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    try {
+      const token = await jobberAccess(ctx, found.connectionId, go, fetcher ? yieldForTests : undefined);
+      const schema = summarize(await readSchema(go, token));
+      const mutations = mutationNames(schema.mutations);
+      await ctx.runMutation(internal.jobberSchema.storeWrites, { connectionId: found.connectionId, version: schema.version, mutations });
+      const queries: LiveCheck["queries"] = [];
+      const now = Date.now();
+      for (const kind of RECORD_KINDS.filter(listable)) {
+        try {
+          const variables: Record<string, unknown> = kind === "visit" ? { after: null, from: new Date(now - 30 * 86_400_000).toISOString(), to: new Date(now + 30 * 86_400_000).toISOString() } : { after: null };
+          const { data, errors } = await graphql<Record<string, { nodes?: unknown[] } | null>>(go, token, listQuery(kind), variables, pause);
+          const list = Object.values(data)[0];
+          queries.push({ kind, ok: errors.length === 0 && Boolean(list), records: list?.nodes?.length ?? 0, errors: errors.slice(0, 3) });
+        } catch (error) {
+          queries.push({ kind, ok: false, records: 0, errors: [error instanceof ConnectorError ? error.message : "The query failed."] });
+        }
+      }
+      const enumWords = new Set(Object.values(schema.enums).flat().map(normWord));
+      const topics = new Set(schema.webhookTopics.map((t) => t.replace(/ \(deprecated\)$/, "")));
+      return {
+        ok: true,
+        check: {
+          account: found.account,
+          queries,
+          statuses: Object.entries(EXPECTED_STATUS).flatMap(([kind, words]) => words.map((word) => ({ kind, word, found: enumWords.has(word) }))),
+          topics: EXPECTED_TOPICS.map((topic) => ({ topic, found: topics.has(topic) })),
+          writes: (Object.keys(WRITES) as WriteKind[]).map((kind) => ({ kind, mutation: WRITES[kind].mutation, found: mutations.includes(WRITES[kind].mutation), verifiedInCode: WRITES[kind].verified })),
+          visitMutations: mutations.filter((m) => /^visit/i.test(m)).sort(),
+        },
+      };
+    } catch (error) {
+      return { ok: false, problem: error instanceof ConnectorError ? error.message : "Jobber couldn't be reached. Try again in a few minutes." };
+    }
   },
 });

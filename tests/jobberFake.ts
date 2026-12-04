@@ -49,10 +49,12 @@ export type Fake = {
   mutations: { op: string; variables: Record<string, unknown> }[];
   /** How Jobber answers a change. "no_answer": the request is lost on the way back (a timeout). */
   onMutation: ((op: string, variables: Record<string, unknown>) => Response | "no_answer") | null;
+  /** The schema Jobber answers introspection with. Default: an empty one. */
+  schema: unknown;
 };
 
 export function fakeJobber(): Fake {
-  const fake: Fake = { calls: [], accountId: "account-1", one: {}, broken: new Set(), throttleOnce: new Set(), tokenDelay: false, mutations: [], onMutation: null };
+  const fake: Fake = { calls: [], accountId: "account-1", one: {}, broken: new Set(), throttleOnce: new Set(), tokenDelay: false, mutations: [], onMutation: null, schema: null };
   let issued = 0;
   const handler = async (url: string, init?: RequestInit) => {
     const body = typeof init?.body === "string" ? init.body : "";
@@ -73,7 +75,7 @@ export function fakeJobber(): Fake {
       if (answer === "no_answer") throw new TypeError("network timeout");
       return answer;
     }
-    if (op === "SelestialSchema") return json({ data: { __schema: { queryType: { name: "Query" }, mutationType: null, types: [] } } });
+    if (op === "SelestialSchema") return json({ data: { __schema: fake.schema ?? { queryType: { name: "Query" }, mutationType: null, types: [] } } });
     const sync = /^SelestialSync(\w+)$/.exec(op)?.[1]?.toLowerCase();
     if (sync) {
       if (fake.broken.has(sync)) return json({ data: null, errors: [{ message: `Field '${sync}s' doesn't exist on type 'Query'` }] });
@@ -111,7 +113,13 @@ export async function onOperate(t: T, subject: string, name: string) {
   return owner;
 }
 
+/** Selestial invites the company to keep Jobber in sync (convex/jobberInvites.ts). */
+export async function invited(t: T, companyId: Id<"companies">, testing = true) {
+  await t.mutation(internal.jobberInvites.invite, { companyId, testing });
+}
+
 export async function connect(t: T, as: ReturnType<T["withIdentity"]>, companyId: Id<"companies">) {
+  await invited(t, companyId);
   const { url } = await as.mutation(api.connectors.startJobber, { companyId });
   const response = await t.fetch(`/oauth/jobber/callback?state=${encodeURIComponent(new URL(url).searchParams.get("state")!)}&code=auth-code`, { method: "GET" });
   await settle(t);

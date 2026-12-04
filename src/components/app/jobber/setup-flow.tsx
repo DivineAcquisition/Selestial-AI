@@ -10,6 +10,7 @@
  * available yet until each is verified (docs/integrations/jobber/phase-4.md), never as a switch that does nothing.
  */
 import { useMutation } from "convex/react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { AgentAvatar } from "@/components/app/agent";
@@ -143,6 +144,15 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
             </p>
           ) : !status.available ? (
             <p className="mt-5 text-sm text-muted-foreground">Connecting Jobber isn&rsquo;t switched on for your account yet. A Jobber export works in Setup in the meantime.</p>
+          ) : !status.invited ? (
+            <div className="mt-5 rounded-xl border border-border bg-[#f8f9fc] p-4 text-sm dark:bg-muted/30">
+              <p className="font-medium text-strong">Live Jobber sync is invite-only for now</p>
+              <p className="mt-1 text-muted-foreground">It&rsquo;s open to a small number of businesses. You can still bring your clients and properties over from a Jobber export, and your AI team works from them the same way.</p>
+              <Link href="/app/setup?step=records" className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                Import a Jobber export
+                <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            </div>
           ) : (
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Button

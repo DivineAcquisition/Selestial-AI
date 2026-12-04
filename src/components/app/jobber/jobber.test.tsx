@@ -36,6 +36,7 @@ const base = {
   health: "not_connected",
   canManage: true,
   available: true,
+  invited: true,
   planReady: true,
   connected: false,
   setup: null,
@@ -108,10 +109,20 @@ describe("Settings › Jobber", () => {
     expect(html).toContain("Connect Jobber. Give your AI team the context to get to work.");
     expect(html).toContain("Selestial doesn&#x27;t change anything in Jobber.");
     expect(html).not.toMatch(/OAuth|GraphQL|webhook|scope/i);
+    expect(html).toMatch(/Connect Jobber<\/button>/);
     // The server says who may manage it; a Manager is told who can.
     data = { "jobberSync:status": { ...base, canManage: false } };
     expect(render("manager", <JobberWorkspace />)).toContain("Only the Owner can connect Jobber.");
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("tells a company that isn't invited how to bring Jobber records in instead, with no connect button", () => {
+    data = { "jobberSync:status": { ...base, invited: false } };
+    const html = render("owner", <JobberWorkspace />, "0-invite-only");
+    expect(html).toContain("Live Jobber sync is invite-only for now");
+    expect(html).toContain("Import a Jobber export");
+    expect(html).toContain("/app/setup?step=records");
+    expect(html).not.toMatch(/Connect Jobber<\/button>/);
   });
 
   it("after signing in, confirms the business Jobber reported", () => {

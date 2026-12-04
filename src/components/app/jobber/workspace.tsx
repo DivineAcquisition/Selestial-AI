@@ -35,6 +35,7 @@ const RETURN_WORDS: Record<string, string> = {
   expired: "That Jobber sign-in took too long or was already used. Try again.",
   failed: "Jobber couldn't be connected. Try again in a moment.",
   elsewhere: "That Jobber account is already connected to another Selestial company, so it wasn't connected here.",
+  not_invited: "Live Jobber sync is open to a small number of businesses for now, so Jobber wasn't connected. A Jobber export works in Setup.",
   different_account: "That's a different Jobber account from the one your records came from. Disconnect first, choosing what happens to those records, then connect the other account.",
 };
 
@@ -165,7 +166,7 @@ function Overview({ status }: { status: JobberStatus }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {status.lastSyncAt ? <span className="text-xs text-muted-foreground">Last full check {ago(status.lastSyncAt)}</span> : null}
-          {status.canManage && (status.health === "reconnect_required" || (status.health === "disconnected" && status.available)) ? (
+          {status.canManage && (status.health === "reconnect_required" || (status.health === "disconnected" && status.available && status.invited)) ? (
             <Button
               variant="primary"
               size="sm"

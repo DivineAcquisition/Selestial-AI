@@ -27,6 +27,7 @@ import { createClient } from "./clientImports";
 import { jobberAccess } from "./jobberAccess";
 import { queueRefresh } from "./jobberFindings";
 import { afterRecordChanged, stopActions } from "./jobberActions";
+import { isInvited } from "./lib/jobber/invites";
 import { verifiedPlan } from "./lib/billing/access";
 import { isFullPlan } from "./lib/billing/catalog";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
@@ -953,6 +954,8 @@ export const status = companyQuery({
       canManage: ctx.role === "owner",
       // Connecting needs Selestial's Jobber app configured; keeping in sync needs Operate.
       available: jobberApp() !== null && jobberRedirect() !== null,
+      // Invite-only while Selestial's Jobber app is a Draft app (lib/jobber/invites.ts).
+      invited: await isInvited(ctx, ctx.companyId),
       planReady: Boolean(plan && isFullPlan(plan)),
       connected: connection?.status === "connected",
       setup: connection?.jobberSetup ? { kinds: connection.jobberSetup.kinds, agents: connection.jobberSetup.agents } : null,
