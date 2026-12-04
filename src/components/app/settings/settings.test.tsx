@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { getFunctionName } from "convex/server";
@@ -77,8 +77,10 @@ beforeEach(() => {
 describe("business settings forms", () => {
   it("shows the Owner editable fields and a save control", () => {
     data["settings:business"] = business();
-    data["coverage:view"] = coverage();
+    data["coverage:view"] = coverage({ serviceAreas: ["78701", "78702", "78703", "78704", "78705"], excludedAreas: ["78719"], radii: [{ id: "r1", label: "Downtown office", lat: 30.2672, lng: -97.7431, miles: 12 }] });
     const html = page("owner", <BusinessSection />);
+    // With VISUAL_OUT set, written out to be looked at with the built styles.
+    if (process.env.VISUAL_OUT) writeFileSync(`${process.env.VISUAL_OUT}/settings-coverage.html`, `<div class="@container/main p-6">${html}</div>`);
     expect(html).toContain("Elm Cleaning");
     expect(html).toContain("78701");
     expect(html).toContain("Add ZIP codes you serve");

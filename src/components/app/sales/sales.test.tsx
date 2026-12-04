@@ -127,6 +127,7 @@ describe("booking workspace", () => {
     expect(html).toContain("Due now");
     expect(html).not.toContain("Estimated costs (Owner only)");
     const schedule = render("office", <SalesWorkspace draftId={draftId} initialStep="schedule" />);
+    snapshot("booking-step-schedule", schedule);
     expect(schedule).toContain("Every 2 weeks");
     expect(schedule).toContain("Upcoming visits");
     // Business time, never the viewer's.
@@ -134,8 +135,10 @@ describe("booking workspace", () => {
     // A preferred cleaner is a preference, not an assignment.
     expect(schedule).toContain("A preference, not an assignment");
     const service = render("office", <SalesWorkspace draftId={draftId} initialStep="service" />);
+    snapshot("booking-step-service", service);
     expect(service).toContain("First visit");
     const review = render("office", <SalesWorkspace draftId={draftId} initialStep="review" />);
+    snapshot("booking-step-review", review);
     // Office staff are told the Owner approves changed prices.
     expect(review).toContain("The Owner approves a changed price");
     // No card details in notes (the notes are with the client and property).
