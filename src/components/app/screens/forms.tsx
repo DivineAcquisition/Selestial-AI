@@ -108,11 +108,9 @@ export function NewCustomerForm({ onDone }: { onDone: () => void }) {
           setForm((current) => ({ ...current, line1: picked.line1, line2: picked.line2 || current.line2, city: picked.city, region: picked.region, postalCode: picked.postalCode }));
         }}
       />
-      {form.line2 ? (
-        <Field label="Unit">
-          <TextInput value={form.line2} onChange={set("line2")} autoComplete="address-line2" />
-        </Field>
-      ) : null}
+      <Field label="Apt, suite or unit (optional)">
+        <TextInput value={form.line2} onChange={set("line2")} autoComplete="address-line2" />
+      </Field>
       {/* The city gets the room; state and postal code are short. On a narrow screen the city has its own line. */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <Field label="City" className="col-span-2 sm:col-span-1">

@@ -20,6 +20,10 @@ type Props = {
   disabled?: boolean;
   className?: string;
   hint?: string;
+  /** A problem with what is in the field, shown under it and announced with it. */
+  error?: string | null;
+  /** Leaving the street field, after the suggestion list has had its chance to take a click. */
+  onBlur?: () => void;
 };
 
 /**
@@ -27,7 +31,7 @@ type Props = {
  * the rest of the address (and its map location) through `onPick`. Without the Maps key it is a plain
  * field, so every form still works.
  */
-export function AddressField({ label, value, onChange, onPick, required, disabled, className, hint }: Props) {
+export function AddressField({ label, value, onChange, onPick, required, disabled, className, hint, error, onBlur }: Props) {
   const enabled = mapsKey() !== null;
   const list = useId();
   const [open, setOpen] = useState(false);
@@ -109,7 +113,12 @@ export function AddressField({ label, value, onChange, onPick, required, disable
       aria-controls={enabled ? list : undefined}
       aria-autocomplete={enabled ? "list" : undefined}
       aria-activedescendant={enabled && open && active >= 0 ? `${list}-${active}` : undefined}
-      onBlur={() => setTimeout(() => setOpen(false), 120)}
+      onBlur={() =>
+        setTimeout(() => {
+          setOpen(false);
+          onBlur?.();
+        }, 120)
+      }
       onFocus={() => setOpen(shown.length > 0)}
       onKeyDown={(event) => {
         if (!enabled || !open || shown.length === 0) return;
@@ -132,6 +141,7 @@ export function AddressField({ label, value, onChange, onPick, required, disable
       label={label}
       required={required}
       hint={problem ?? (empty && value.trim().length >= 3 ? "No matching address. Keep typing, or enter it in full: a typed address is saved the same way." : (hint ?? (enabled ? "Start typing and pick the address, or type it in full. Add an apartment, suite or unit in its own field." : undefined)))}
+      error={error}
       className={className}
     >
       <AddressBox box={box}>

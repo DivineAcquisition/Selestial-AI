@@ -12,6 +12,7 @@ import { Component, useState, type ReactNode } from "react";
 import { eyebrow } from "@/components/app/agent";
 import { useChat, useOfferChatContext } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
+import { AddressField } from "@/components/app/address-field";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { AlertTriangle, CalendarCheckIcon, ChatIcon, Hand, Loader2, RotateCcw, SendIcon, Sparkles } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -592,8 +593,16 @@ function Address({ detail }: { detail: Detail }) {
   const { companyId } = useCompany();
   const setProperty = useMutation(api.salesInquiries.setProperty);
   const { busy, error, run } = useRun();
-  const [form, setForm] = useState({ line1: "", city: "", region: "", postalCode: String(detail.checklist.find((row) => row.key === "postalCode")?.raw ?? ""), access: "" });
-  const field = (key: keyof typeof form) => ({ value: form[key], onChange: (event: React.ChangeEvent<HTMLInputElement>) => setForm((before) => ({ ...before, [key]: event.target.value })) });
+  const [form, setForm] = useState({ line1: "", line2: "", city: "", region: "", postalCode: String(detail.checklist.find((row) => row.key === "postalCode")?.raw ?? ""), access: "" });
+  /** The place and map location of an address picked from search. Changing the street, city, state or ZIP by hand drops it. */
+  const [place, setPlace] = useState<{ placeId: string; lat?: number; lng?: number } | null>(null);
+  const field = (key: keyof typeof form) => ({
+    value: form[key],
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      if (key !== "line2" && key !== "access") setPlace(null);
+      setForm((before) => ({ ...before, [key]: event.target.value }));
+    },
+  });
   if (detail.property) {
     const address = detail.property.address;
     return (
@@ -609,8 +618,21 @@ function Address({ detail }: { detail: Detail }) {
   return (
     <Section title="Where" hint="The address becomes a property on the customer’s record. The customer can also give it on their quote page.">
       <div className="grid gap-3 rounded-xl border border-border bg-background p-3.5 sm:grid-cols-2">
-        <Field label="Street address" className="sm:col-span-2">
-          <TextInput autoComplete="off" {...field("line1")} />
+        <AddressField
+          label="Street address"
+          className="sm:col-span-2"
+          value={form.line1}
+          onChange={(line1) => {
+            setPlace(null);
+            setForm((before) => ({ ...before, line1 }));
+          }}
+          onPick={({ placeId, lat, lng, ...picked }) => {
+            setPlace({ placeId, lat, lng });
+            setForm((before) => ({ ...before, line1: picked.line1, line2: picked.line2 || before.line2, city: picked.city, region: picked.region, postalCode: picked.postalCode }));
+          }}
+        />
+        <Field label="Apt, suite or unit (optional)" className="sm:col-span-2">
+          <TextInput autoComplete="address-line2" {...field("line2")} />
         </Field>
         <Field label="City">
           <TextInput {...field("city")} />
@@ -628,7 +650,7 @@ function Address({ detail }: { detail: Detail }) {
         </Field>
         <div className="sm:col-span-2">
           <FormError message={error} />
-          <Button size="sm" variant="outline" loading={busy} disabled={!form.line1.trim() || !form.city.trim() || !form.region.trim() || !form.postalCode.trim()} onClick={() => void run(() => setProperty({ companyId, opportunityId: detail.card.opportunityId, address: { line1: form.line1, city: form.city, region: form.region, postalCode: form.postalCode }, ...(form.access.trim() ? { accessInstructions: form.access } : {}) }))}>
+          <Button size="sm" variant="outline" loading={busy} disabled={!form.line1.trim() || !form.city.trim() || !form.region.trim() || !form.postalCode.trim()} onClick={() => void run(() => setProperty({ companyId, opportunityId: detail.card.opportunityId, address: { line1: form.line1, ...(form.line2.trim() ? { line2: form.line2.trim() } : {}), city: form.city, region: form.region, postalCode: form.postalCode, ...(place ?? {}) }, ...(form.access.trim() ? { accessInstructions: form.access } : {}) }))}>
             Save the address
           </Button>
         </div>
