@@ -1106,6 +1106,8 @@ export default defineSchema({
   valueAssumptions: defineTable({
     companyId: v.id("companies"),
     minutes: v.record(v.string(), v.number()),
+    /** What an hour of office time costs the company, in cents. Absent means the starting value. */
+    hourlyCents: v.optional(v.number()),
     updatedAt: v.number(),
     updatedBy: v.id("members"),
   }).index("by_company", ["companyId"]),

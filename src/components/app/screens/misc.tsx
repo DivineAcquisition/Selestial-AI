@@ -2,12 +2,12 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
+import Link from "next/link";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { WeekMeasures } from "@/components/app/overview/week-measures";
-import { ValueReport } from "@/components/app/screens/value-report";
 import { NotBuilt, PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
@@ -38,11 +38,15 @@ export function InsightsScreen() {
       ) : (
         <Skeleton className="h-40 rounded-2xl" />
       )}
-      {/* What was paid and what was done: company-wide spending, so the Owner only. */}
+      {/* The cost-to-fulfill comparison lives with credits and usage; the Owner gets a way there from here. */}
       {role === "owner" ? (
-        <div className="mt-5">
-          <ValueReport />
-        </div>
+        <p className="mt-5 text-sm text-muted-foreground">
+          What your agents&apos; verified work would cost by hand, against what you pay Selestial, is in{" "}
+          <Link className="font-medium text-strong underline underline-offset-2" href="/app/settings/billing?tab=usage#cost-to-fulfill">
+            Settings › Plan &amp; usage › AI credits
+          </Link>
+          .
+        </p>
       ) : null}
       <div className="mt-5">
         <NotBuilt

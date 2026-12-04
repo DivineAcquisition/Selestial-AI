@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accepted, dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
 import { addMember, company, JOB_END, JOB_START, refusal, start } from "../tests/harness";
 import { api } from "./_generated/api";
-import { checkedMinutes, defaultMinutes, estimatedHours, mergedMinutes, paidInPeriod } from "./lib/value/report";
+import { byHandCost, checkedHourly, checkedMinutes, compared, DEFAULT_HOURLY_CENTS, defaultMinutes, estimatedHours, mergedHourly, mergedMinutes, paidInPeriod } from "./lib/value/report";
 
 const DAY = 86_400_000;
 
@@ -32,9 +32,23 @@ describe("the value report's arithmetic", () => {
     ];
     expect(paidInPeriod(invoices, 0, 100)).toEqual({ cents: 9900, count: 2, otherCurrency: true });
   });
+
+  it("prices the work by hand at the hourly cost, and compares it with what was paid, either way round", () => {
+    const counts = { messages_delivered: 20, visits_staffed: 5, bookings_confirmed: 0, visit_reports: 4 };
+    // 144 minutes at $25 an hour is $60.00: 60 messages' minutes $25, 60 staffing minutes $25, 24 report minutes $10.
+    expect(byHandCost(counts, defaultMinutes(), 2500)).toEqual({ total: 6000, byActivity: { messages_delivered: 2500, visits_staffed: 2500, bookings_confirmed: 0, visit_reports: 1000 } });
+    expect(compared(6000, 2000)).toEqual({ savingCents: 4000, multiple: 3 });
+    expect(compared(1000, 4000)).toEqual({ savingCents: -3000, multiple: 0.3 });
+    expect(compared(1000, 0)).toEqual({ savingCents: 1000, multiple: null });
+    expect(mergedHourly(undefined)).toBe(DEFAULT_HOURLY_CENTS);
+    expect(mergedHourly(999_999)).toBe(20_000);
+    expect(checkedHourly(3250)).toEqual({ ok: true, cents: 3250 });
+    expect(checkedHourly(25_000)).toEqual({ ok: false, problem: "The hourly cost must be from $0 to $200." });
+    expect(checkedHourly(12.5)).toMatchObject({ ok: false });
+  });
 });
 
-describe("Reports → What Selestial did", () => {
+describe("Plan & usage → Cost to fulfill", () => {
   let undo = () => {};
   beforeEach(() => {
     undo = dispatchTestEnv();
@@ -46,7 +60,7 @@ describe("Reports → What Selestial did", () => {
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     const now = Date.now();
     const report = await as.query(api.valueReport.view, { companyId, from: now - 30 * DAY, to: now });
-    expect(report).toMatchObject({ anyWork: false, hours: null, customized: false, cost: { available: false } });
+    expect(report).toMatchObject({ anyWork: false, hours: null, byHandCents: null, comparison: null, hourlyCents: DEFAULT_HOURLY_CENTS, customized: false, cost: { available: false } });
     expect(report.work.every((row) => row.count === 0)).toBe(true);
     const manager = await addMember(t, as, companyId, "manager-a", "manager");
     expect(await refusal(manager.query(api.valueReport.view, { companyId, from: now - 30 * DAY, to: now }))).toBe("Not allowed.");
@@ -77,9 +91,20 @@ describe("Reports → What Selestial did", () => {
     expect(await refusal(s.as.mutation(api.valueReport.saveMinutes, { companyId: s.companyId, minutes: { visits_staffed: 500 } }))).toBe("Minutes must be a whole number from 0 to 240.");
     await s.as.mutation(api.valueReport.saveMinutes, { companyId: s.companyId, minutes: { messages_delivered: 0, visits_staffed: 60, visit_reports: 0 } });
     report = await s.as.query(api.valueReport.view, range);
-    expect(report).toMatchObject({ customized: true, hours: 1 });
+    expect(report).toMatchObject({ customized: true, hours: 1, byHandCents: DEFAULT_HOURLY_CENTS });
+    // Billing isn't connected in tests, so no saving is worked out from half a comparison.
+    expect(report.comparison).toBeNull();
+
+    await s.as.mutation(api.valueReport.saveMinutes, { companyId: s.companyId, minutes: { messages_delivered: 0, visits_staffed: 60, visit_reports: 0 }, hourlyCents: 4000 });
+    report = await s.as.query(api.valueReport.view, range);
+    expect(report).toMatchObject({ hourlyCents: 4000, byHandCents: 4000 });
+    expect(report.work.find((row) => row.key === "visits_staffed")!.byHandCents).toBe(4000);
+    // Saving minutes alone keeps the hourly cost the Owner set.
+    await s.as.mutation(api.valueReport.saveMinutes, { companyId: s.companyId, minutes: { messages_delivered: 0, visits_staffed: 30, visit_reports: 0 } });
+    expect(await s.as.query(api.valueReport.view, range)).toMatchObject({ hourlyCents: 4000, byHandCents: 2000 });
+    expect(await refusal(s.as.mutation(api.valueReport.saveMinutes, { companyId: s.companyId, minutes: {}, hourlyCents: 30_000 }))).toBe("The hourly cost must be from $0 to $200.");
     await s.as.mutation(api.valueReport.saveMinutes, { companyId: s.companyId, minutes: {}, reset: true });
-    expect((await s.as.query(api.valueReport.view, range)).customized).toBe(false);
+    expect(await s.as.query(api.valueReport.view, range)).toMatchObject({ customized: false, hourlyCents: DEFAULT_HOURLY_CENTS });
 
     // A period with no visits has nothing to estimate.
     expect(await s.as.query(api.valueReport.view, { companyId: s.companyId, from: JOB_END + 30 * DAY, to: JOB_END + 60 * DAY })).toMatchObject({ anyWork: false, hours: null });
