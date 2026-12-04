@@ -88,7 +88,7 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
   return (
     <div className="grid gap-4">
       <section aria-labelledby="summary-title" className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-        <div className="border-b border-brand-500/15 bg-brand-50/70 px-5 py-4 dark:bg-brand-500/8">
+        <div className="border-b border-brand-500/15 bg-brand-500/6 px-5 py-4">
           <p id="summary-title" className="flex items-center gap-1.5 text-[0.6875rem] font-semibold tracking-wide text-brand-600 uppercase dark:text-brand-300">
             <Sparkles aria-hidden className="size-3.5" /> Live quote {saving ? <span className="font-normal text-muted-foreground normal-case">· updating</span> : null}
           </p>
