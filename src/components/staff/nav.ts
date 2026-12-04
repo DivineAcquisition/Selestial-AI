@@ -80,6 +80,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { href: "/staff/acquisition", label: "Acquisition", hint: "Selestial’s own prospects, calls and pipeline", icon: Target, keywords: "prospects pipeline iclosed ghl gohighlevel calls leads sales crm" },
       { href: "/staff/setup", label: "Setup funnel", hint: "Demo bookings and setup progress", icon: FunnelIcon, keywords: "demo onboarding activation ghl" },
       { href: "/staff/agent-requests", label: "Agent requests", hint: "Early access asks for unreleased agents", icon: Rocket, count: "agentRequests", keywords: "early access beta" },
+      { href: "/staff/economics", label: "Account economics", hint: "Revenue, provider costs and margin per company", icon: BarChart3, keywords: "margin cost of service unit economics profitability provider costs allocations" },
       { href: "/staff/tracking", label: "Tracking", hint: "Pixels, attribution and event health", icon: Activity, keywords: "meta pixel attribution events" },
     ],
   },

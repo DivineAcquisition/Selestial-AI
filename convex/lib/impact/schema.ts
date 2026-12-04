@@ -13,6 +13,8 @@ import { v } from "convex/values";
 export const IMPACT_SOURCES = ["messages", "executions", "assignments_accepted", "assignments_reported", "bookings", "events"] as const;
 export type ImpactSource = (typeof IMPACT_SOURCES)[number];
 
+const bucket = v.object({ calls: v.number(), actualMicros: v.number(), estimatedMicros: v.number(), missingCalls: v.number(), failedCalls: v.number() });
+
 export const impactTables = {
   impactWork: defineTable({
     companyId: v.id("companies"),
@@ -91,4 +93,39 @@ export const impactTables = {
     createdBy: v.id("staff"),
     createdAt: v.number(),
   }).index("by_env_from", ["env", "effectiveFrom"]),
+
+  /**
+   * Staff-only: one company's economics for one UTC calendar month in one billing environment, recomputed in
+   * full each time (convex/economics.ts), so a rerun never double-counts. Never read by a company-facing function.
+   */
+  economicsMonthly: defineTable({
+    companyId: v.id("companies"),
+    env: v.union(v.literal("sandbox"), v.literal("production")),
+    month: v.string(),
+    revenue: v.union(
+      v.object({ available: v.literal(false), why: v.string() }),
+      v.object({
+        available: v.literal(true),
+        planCents: v.number(),
+        creditTopUpCents: v.number(),
+        messagingTopUpCents: v.number(),
+        otherCents: v.number(),
+        refundsCents: v.number(),
+        discountsCents: v.number(),
+        disputesCents: v.number(),
+        totalCents: v.number(),
+        /** Cost attributed to the month, as the Owner's Impact report shows it; not used in the margin. */
+        attributedCents: v.union(v.number(), v.null()),
+        gaps: v.array(v.string()),
+      }),
+    ),
+    ai: v.object({ total: bucket, byAgent: v.record(v.string(), bucket), byProvider: v.record(v.string(), bucket), byTask: v.record(v.string(), bucket), agentMetered: v.number() }),
+    messaging: v.object({ captured: v.number(), providerUnits: v.number(), missing: v.number(), byChannel: v.record(v.string(), v.object({ captured: v.number(), providerUnits: v.number(), missing: v.number() })) }),
+    /** Reads that hit their cap: the month's figures are then known to be short. */
+    truncated: v.array(v.string()),
+    billingSyncedAt: v.optional(v.number()),
+    computedAt: v.number(),
+  })
+    .index("by_env_month", ["env", "month"])
+    .index("by_company_env_month", ["companyId", "env", "month"]),
 };

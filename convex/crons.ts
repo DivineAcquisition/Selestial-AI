@@ -145,5 +145,7 @@ crons.interval("providers answer a read-only health check", { hours: 1 }, intern
 crons.interval("support sessions end when they expire", { minutes: 1 }, internal.support.expireDue, {});
 // The Impact report (convex/impact.ts): each company's completed AI work is read into the ledger, from where the last run stopped.
 crons.interval("impact collector reads completed work", { minutes: 30 }, internal.impact.kick, {});
+// Staff Account Economics (convex/economics.ts): this month's and last month's rollups, replaced whole each run.
+crons.interval("account economics rollups refresh", { hours: 6 }, internal.economics.kick, { both: true });
 
 export default crons;

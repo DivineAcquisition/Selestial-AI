@@ -85,6 +85,8 @@ import type * as lib_dispatch_focusLinks from "../lib/dispatch/focusLinks.js";
 import type * as lib_booking_agreementGate from "../lib/booking/agreementGate.js";
 import type * as valueReport from "../valueReport.js";
 import type * as lib_value_report from "../lib/value/report.js";
+import type * as economics from "../economics.js";
+import type * as lib_economics_costs from "../lib/economics/costs.js";
 import type * as agentUsage from "../agentUsage.js";
 import type * as lib_ai_meter from "../lib/ai/meter.js";
 import type * as impact from "../impact.js";
@@ -860,6 +862,8 @@ declare const fullApi: ApiFromModules<{
   "lib/booking/agreementGate": typeof lib_booking_agreementGate;
   valueReport: typeof valueReport;
   "lib/value/report": typeof lib_value_report;
+  economics: typeof economics;
+  "lib/economics/costs": typeof lib_economics_costs;
   agentUsage: typeof agentUsage;
   "lib/ai/meter": typeof lib_ai_meter;
   impact: typeof impact;

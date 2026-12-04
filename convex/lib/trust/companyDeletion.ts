@@ -151,6 +151,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("impactWork", "The Impact report's count of the AI team's work, made from records listed here; the billing ledger keeps what was charged."),
   del("impactDaily", "Per-day totals of the Impact report."),
   del("impactCoverage", "How far the Impact report had read the company's records."),
+  del("economicsMonthly", "Selestial's monthly economics rollup for the company, rebuilt from the billing ledger, which is kept."),
   del("impactAssumptions", "The Owner's minutes and hourly rates for the Impact report's estimates."),
   keep("messagingTopUps", "Messaging balance purchases and refunds: Selestial's billing ledger.", { personal: ["invoiceUrl", "problem"] }),
   keep("messagingCharges", "What each message cost and how it was settled: Selestial's billing ledger.", { personal: ["reason", "settleProblem"] }),
