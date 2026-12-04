@@ -109,6 +109,7 @@ import type * as integrations from "../integrations.js";
 import type * as interviews from "../interviews.js";
 import type * as invitations from "../invitations.js";
 import type * as jobberAccess from "../jobberAccess.js";
+import type * as jobberActions from "../jobberActions.js";
 import type * as jobberFindings from "../jobberFindings.js";
 import type * as jobberReview from "../jobberReview.js";
 import type * as jobberSchema from "../jobberSchema.js";
@@ -838,6 +839,7 @@ declare const fullApi: ApiFromModules<{
   interviews: typeof interviews;
   invitations: typeof invitations;
   jobberAccess: typeof jobberAccess;
+  jobberActions: typeof jobberActions;
   jobberFindings: typeof jobberFindings;
   jobberReview: typeof jobberReview;
   jobberSchema: typeof jobberSchema;

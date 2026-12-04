@@ -302,6 +302,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("connectorReads", "Copies of another system's client list."),
   del("jobberRecords", "Records kept as they are in Jobber; Jobber keeps the originals."),
   del("jobberFindings", "What agents noticed in the records kept from Jobber."),
+  del("jobberActions", "Actions agents prepared from the records kept from Jobber."),
   del("jobberSyncRuns", "Progress records of Jobber imports."),
   del("jobberWebhookEvents", "Jobber's notices that a record changed; they hold ids, not the records."),
   del("subcontractors", "Subcontractor companies and contacts."),

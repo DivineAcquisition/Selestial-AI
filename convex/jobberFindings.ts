@@ -15,7 +15,11 @@ import { companyQuery, managerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { findingsFor } from "./lib/jobber/findings";
-import { agentsOf, JOBBER_AGENTS } from "./lib/jobber/schema";
+import { agentsOf, JOBBER_AGENTS, type ActionKind, type FindingKind } from "./lib/jobber/schema";
+import { prepareFromFindings } from "./jobberActions";
+
+/** The action a finding can lead to, on the record it rests on (convex/jobberActions.ts). */
+const ACTION_FOR: Partial<Record<FindingKind, ActionKind>> = { quote_follow_up: "quote_follow_up", visit_unassigned: "assign_visit", visit_unscheduled: "reschedule_visit" };
 
 /** Changes from Jobber arrive in bursts; findings are worked out again at most this often. */
 export const REFRESH_EVERY = 60_000;
@@ -71,9 +75,25 @@ export const refresh = internalMutation({
       }
     }
     if (connection?.sync) await ctx.db.patch(connection._id, { sync: { ...connection.sync, findingsQueuedAt: undefined } });
-    return { open: drafts.length, opened };
+    // Within the Owner's permissions, agents prepare what a finding calls for. Off, nothing is prepared.
+    const prepared = syncing ? await prepareFromFindings(ctx, args.companyId, drafts.map((d) => ({ ...d, status: "open" as const }))) : 0;
+    return { open: drafts.length, opened, prepared };
   },
 });
+
+/** What a finding can lead to: the action and record, and the action already prepared for it, if any. */
+async function actionOf(ctx: { db: QueryCtx["db"] }, row: Doc<"jobberFindings">) {
+  const kind = ACTION_FOR[row.kind];
+  const ref = row.records[0];
+  if (!kind || !ref) return null;
+  const record = await ctx.db
+    .query("jobberRecords")
+    .withIndex("by_company_kind_jobber", (q) => q.eq("companyId", row.companyId).eq("kind", ref.kind).eq("jobberId", ref.jobberId))
+    .first();
+  if (!record) return null;
+  const prepared = (await ctx.db.query("jobberActions").withIndex("by_record_status", (q) => q.eq("record.recordId", record._id)).take(20)).filter((a) => a.kind === kind).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  return { kind, recordId: record._id, preparedId: prepared?._id ?? null, preparedStatus: prepared?.status ?? null };
+}
 
 /** Open findings, newest first, grouped by agent on the screen. Everyone in the company may read them. */
 export const list = companyQuery({
@@ -104,6 +124,7 @@ export const list = companyQuery({
         next: row.next,
         needs: row.needs,
         detectedAt: row.detectedAt,
+        action: await actionOf(ctx, row),
       })),
     );
     return {

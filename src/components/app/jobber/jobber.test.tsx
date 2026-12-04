@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/app/settings/jobber", u
 
 const { JobberWorkspace } = await import("./workspace");
 const { FindingsPanel } = await import("./findings");
+const { ActionsPanel } = await import("./actions");
 const { RecordsPanel, ReviewPanel } = await import("./records");
 
 const companyId = "company1" as Id<"companies">;
@@ -49,6 +50,13 @@ const base = {
   progress: null,
 };
 
+const NOT_VERIFIED = "Not available yet. Selestial offers a change to Jobber only after checking that Jobber's API supports it, on a Jobber testing account. That check hasn't been done for this one.";
+const OFFERS_OFF = {
+  offers: { assign_visit: { available: false, why: NOT_VERIFIED }, reschedule_visit: { available: false, why: NOT_VERIFIED }, quote_follow_up: { available: false, why: "Off in Agent permissions. The Owner can turn it on." } },
+  canPrepare: true,
+  actions: [],
+};
+
 const FINDINGS = {
   findings: [
     {
@@ -64,6 +72,7 @@ const FINDINGS = {
       next: { words: "Check your messages with Avery Test, then decide whether to follow up", href: "/app/clients/c1" },
       needs: "decision",
       detectedAt: 0,
+      action: { kind: "quote_follow_up", recordId: "r9", preparedId: null, preparedStatus: null },
     },
     {
       id: "f2",
@@ -78,6 +87,7 @@ const FINDINGS = {
       next: { words: "Review them", href: "/app/settings/jobber?tab=review" },
       needs: "decision",
       detectedAt: 0,
+      action: null,
     },
   ],
   agents: ["sales", "dispatch", "retention", "care"],
@@ -124,14 +134,47 @@ describe("Settings › Jobber", () => {
   });
 
   it("explains each finding with its evidence, what isn't known, the agent, and a next step that sends nothing", () => {
-    data = { "jobberFindings:list": FINDINGS };
+    data = { "jobberFindings:list": FINDINGS, "jobberActions:list": OFFERS_OFF };
     const html = render("owner", <FindingsPanel />, "5-findings");
     expect(html).toContain("What the records show");
     expect(html).toContain("What isn");
     expect(html).toContain("Sales · Needs your decision");
     expect(html).toContain("For you · Needs your decision");
-    expect(html).toContain("They haven’t contacted anyone.");
+    expect(html).toContain("A finding never contacts anyone by itself");
     expect(html).not.toMatch(/>Send|>Text them|>Email them/);
+    // Off in Agent permissions: the card says so instead of offering to prepare it.
+    expect(html).toContain("A follow-up: Off in Agent permissions.");
+    expect(html).not.toContain("Prepare a follow-up");
+    // Turned on: an Owner or Manager may prepare it.
+    data["jobberActions:list"] = { ...OFFERS_OFF, offers: { ...OFFERS_OFF.offers, quote_follow_up: { available: true, why: null } } };
+    expect(render("owner", <FindingsPanel />, "5b-findings-on")).toContain("Prepare a follow-up");
+  });
+
+  it("shows each action with what changes, where, whether a client is contacted, and where it stands", () => {
+    data = {
+      "jobberActions:list": {
+        ...OFFERS_OFF,
+        offers: { ...OFFERS_OFF.offers, quote_follow_up: { available: true, why: null } },
+        actions: [
+          { id: "a1", kind: "quote_follow_up", agent: "sales", record: "Quote #13", customer: "Avery Test", platform: "Selestial email", contactsCustomer: true, change: ["Subject: Your quote from Elm Cleaning", "Hi Avery, it's Elm Cleaning. Just checking in on the quote we sent for Window clean."], status: { state: "waiting", words: "Waiting for approval" }, approvalId: "ap1", preparedBy: "agent", createdAt: 0, updatedAt: 0 },
+          { id: "a2", kind: "assign_visit", agent: "dispatch", record: "Biweekly clean", customer: null, platform: "Jobber", contactsCustomer: false, change: ["Team on the visit: Sam Crew"], status: { state: "unknown", words: "Not known yet whether Jobber made the change: Jobber didn't answer in time. Selestial checks the visit before trying anything again." }, approvalId: null, preparedBy: "person", createdAt: 0, updatedAt: 0 },
+        ],
+      },
+    };
+    const html = render("owner", <ActionsPanel />, "8-actions");
+    expect(html).toContain("What will change");
+    expect(html).toContain("Selestial email");
+    expect(html).toContain("Yes, by email");
+    expect(html).toContain("Waiting for approval");
+    expect(html).toContain("Approve");
+    // A write Jobber didn't answer isn't shown as done.
+    expect(html).toContain("Being checked");
+    expect(html).toContain("Selestial checks the visit before trying anything again.");
+    expect(html).toContain("never from Jobber");
+    expect(html).toContain(NOT_VERIFIED.replace(/'/g, "&#x27;"));
+    // An Office member sees the actions without deciding them.
+    data["jobberActions:list"] = { ...(data["jobberActions:list"] as object), canPrepare: false };
+    expect(render("office", <ActionsPanel />)).not.toContain(">Approve");
   });
 
   it("lists records with Jobber's own status, and lets a person settle held clients and team matches", () => {

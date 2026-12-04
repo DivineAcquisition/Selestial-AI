@@ -242,3 +242,57 @@ export function inWindow(record: RecordInput, since: number): boolean {
   if ((record.kind === "quote" || record.kind === "request") && !/archived|converted|approved|declined|closed/.test(status)) return true;
   return false;
 }
+
+// ── Changes written to Jobber (convex/jobberActions.ts) ─────────────────────────────────────────────
+
+/**
+ * What became of one change sent to Jobber. `unknown`: no answer, or a server error after the request may have
+ * been applied, so whether it happened is found out by reading the record back, never by sending it again.
+ * `denied`: Jobber says this connection may not make the change (a write permission that wasn't granted).
+ */
+export type MutationOutcome =
+  | { outcome: "unknown"; why: string }
+  | { outcome: "auth"; why: string }
+  | { outcome: "denied"; why: string }
+  | { outcome: "answer"; data: Record<string, unknown> | null; errors: string[] };
+
+const DENIED = /ACCESS_DENIED|FORBIDDEN|UNAUTHORIZED|permission|scope|not authori[sz]ed/i;
+
+/** Sends one change, once. A THROTTLED answer was not applied, so it is waited out and sent again (at most three times). */
+export async function mutate(fetcher: Fetcher, token: string, query: string, variables: Record<string, unknown>, wait: Wait): Promise<MutationOutcome> {
+  for (let attempt = 0; ; attempt += 1) {
+    let response: Response;
+    try {
+      response = await timed(
+        fetcher,
+        GRAPHQL,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json", "X-JOBBER-GRAPHQL-VERSION": JOBBER_API_VERSION },
+          body: JSON.stringify({ query, variables }),
+        },
+        SYSTEM,
+      );
+    } catch {
+      return { outcome: "unknown", why: "Jobber didn't answer in time." };
+    }
+    if (response.status === 401) return { outcome: "auth", why: "Jobber's sign-in for Selestial ended. Reconnect Jobber." };
+    if (response.status === 403) return { outcome: "denied", why: "Jobber didn't allow Selestial to make this change." };
+    if (response.status >= 500) return { outcome: "unknown", why: `Jobber answered with an error (${response.status}) after receiving the change.` };
+    let json: { data?: Record<string, unknown> | null; errors?: GraphqlError[]; extensions?: { cost?: Cost } };
+    try {
+      json = (await response.json()) as typeof json;
+    } catch {
+      return { outcome: "unknown", why: "Jobber's answer couldn't be read." };
+    }
+    const errors = json.errors ?? [];
+    if (errors.some((e) => e.extensions?.code === "THROTTLED")) {
+      if (attempt >= 3) return { outcome: "answer", data: null, errors: ["Jobber asked Selestial to slow down."] };
+      await wait(throttleDelay(json.extensions?.cost, attempt));
+      continue;
+    }
+    const denied = errors.find((e) => DENIED.test(`${e.extensions?.code ?? ""} ${e.message ?? ""}`));
+    if (denied) return { outcome: "denied", why: `Jobber didn't allow Selestial to make this change${denied.message ? `: ${denied.message.slice(0, 200)}` : "."}` };
+    return { outcome: "answer", data: json.data ?? null, errors: errors.map((e) => (e.message ?? "unknown error").slice(0, 300)) };
+  }
+}

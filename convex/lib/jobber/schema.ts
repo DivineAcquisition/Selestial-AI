@@ -102,6 +102,32 @@ export const recordInputValidator = v.object({
 export const FINDING_KINDS = ["quote_follow_up", "request_waiting", "visit_unassigned", "visit_unscheduled", "service_lapsed", "care_after_visit", "clients_to_review", "team_to_link", "contact_missing"] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
+/**
+ * What an agent may do from Jobber's records (docs/integrations/jobber/phase-4.md). Two are changes written to
+ * Jobber, offered only once their mutation is verified (convex/lib/jobber/writes.ts). One is a message to the
+ * client, sent through Selestial's own messaging, never through Jobber.
+ */
+export const ACTION_KINDS = ["assign_visit", "reschedule_visit", "quote_follow_up"] as const;
+export type ActionKind = (typeof ACTION_KINDS)[number];
+export const actionKindValidator = literals(ACTION_KINDS);
+
+/**
+ * awaiting_approval: in the shared approvals queue. queued: approved (or allowed without asking) and waiting
+ * to go. sending: being written to Jobber, or handed to Selestial messaging. unconfirmed: Jobber didn't answer,
+ * so whether it happened is checked by reading the record back, before anything is tried again. done: Jobber
+ * confirmed the change, or the provider accepted the message. failed and cancelled say why.
+ */
+export const ACTION_STATUSES = ["awaiting_approval", "queued", "sending", "unconfirmed", "done", "failed", "cancelled"] as const;
+export type ActionStatus = (typeof ACTION_STATUSES)[number];
+export const OPEN_ACTION_STATUSES: readonly ActionStatus[] = ["awaiting_approval", "queued", "sending", "unconfirmed"];
+
+export const actionChangeValidator = v.union(
+  /** Who Jobber shows on the visit afterwards: these team members, replacing whoever was there. */
+  v.object({ kind: v.literal("assign_visit"), userIds: v.array(v.string()), names: v.array(v.string()) }),
+  v.object({ kind: v.literal("reschedule_visit"), startAt: v.number(), endAt: v.number() }),
+  v.object({ kind: v.literal("quote_follow_up"), channel: v.union(v.literal("sms"), v.literal("email")), subject: v.optional(v.string()), body: v.string() }),
+);
+
 export const RUN_STATUSES = ["running", "done", "partial", "failed", "cancelled"] as const;
 export const EVENT_STATUSES = ["received", "done", "ignored", "failed", "cancelled"] as const;
 
@@ -130,6 +156,12 @@ export const jobberTables = {
     removedWhy: v.optional(v.union(v.literal("deleted"), v.literal("inaccessible"))),
     /** Jobber was disconnected and the Owner kept the records: a snapshot, no longer synced. */
     detachedAt: v.optional(v.number()),
+    /**
+     * The last change Selestial itself wrote to this record, with the version Jobber reported back. When the
+     * webhook for that change arrives, the record reads as Selestial's own change, so nothing reacts to it as
+     * if someone had edited it in Jobber.
+     */
+    selestialWrite: v.optional(v.object({ actionId: v.id("jobberActions"), at: v.number(), updatedAt: v.optional(v.number()) })),
   })
     .index("by_company_kind_jobber", ["companyId", "kind", "jobberId"])
     .index("by_connection_kind", ["connectionId", "kind"])
@@ -171,6 +203,43 @@ export const jobberTables = {
   })
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_status", ["companyId", "status", "updatedAt"]),
+
+  /**
+   * One thing an agent prepared from Jobber's records: a change to write to Jobber, or a message to send
+   * through Selestial. Keyed, so preparing it again never makes a second one. Its id is the persisted action
+   * id: an outcome nobody knows is settled by reading the record back before any retry.
+   */
+  jobberActions: defineTable({
+    companyId: v.id("companies"),
+    connectionId: v.id("connectorConnections"),
+    key: v.string(),
+    kind: actionKindValidator,
+    agent: jobberAgentValidator,
+    /** The Agent permissions entry it is allowed by (convex/lib/permissionCatalog.ts). */
+    permission: v.string(),
+    findingKey: v.optional(v.string()),
+    record: v.object({ recordId: v.id("jobberRecords"), kind: recordKindValidator, jobberId: v.string(), label: v.string() }),
+    customerId: v.optional(v.id("customers")),
+    change: actionChangeValidator,
+    /** The record as it was when this was prepared. Anything else at the moment of acting stops it. */
+    stamp: v.string(),
+    status: literals(ACTION_STATUSES),
+    approvalId: v.optional(v.id("approvals")),
+    messageId: v.optional(v.id("messages")),
+    attempts: v.number(),
+    /** Held while one worker writes it, so it is never written twice at once. */
+    leaseUntil: v.optional(v.number()),
+    result: v.optional(v.string()),
+    preparedBy: v.union(v.object({ kind: v.literal("agent") }), v.object({ kind: v.literal("member"), memberId: v.id("members") })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    doneAt: v.optional(v.number()),
+  })
+    .index("by_company_key", ["companyId", "key"])
+    .index("by_company_status", ["companyId", "status", "updatedAt"])
+    .index("by_company_updated", ["companyId", "updatedAt"])
+    .index("by_record_status", ["record.recordId", "status"])
+    .index("by_connection_status", ["connectionId", "status"]),
 
   /** One import or reconciliation, checkpointed page by page so an interrupted one resumes where it stopped. */
   jobberSyncRuns: defineTable({

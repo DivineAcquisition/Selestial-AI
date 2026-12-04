@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { ActionsPanel } from "./actions";
 import { FindingsPanel } from "./findings";
 import { RecordsPanel, ReviewPanel } from "./records";
 import { AGENT_CHOICES, KIND_CHOICES, SetupFlow, type JobberAgent, type Kind } from "./setup-flow";
@@ -52,6 +53,7 @@ const KIND_WORDS: Record<string, string> = { user: "Team members", client: "Clie
 
 const TABS = [
   { id: "findings", label: "What agents noticed" },
+  { id: "actions", label: "Actions" },
   { id: "records", label: "Records" },
   { id: "review", label: "Waiting for you" },
   { id: "settings", label: "Settings" },
@@ -118,7 +120,7 @@ export function JobberWorkspace() {
                 </button>
               ))}
             </div>
-            {tab === "findings" ? <FindingsPanel /> : tab === "records" ? <RecordsPanel /> : tab === "review" ? <ReviewPanel /> : <SettingsPanel status={status} />}
+            {tab === "findings" ? <FindingsPanel /> : tab === "actions" ? <ActionsPanel /> : tab === "records" ? <RecordsPanel /> : tab === "review" ? <ReviewPanel /> : <SettingsPanel status={status} />}
           </div>
         </>
       )}

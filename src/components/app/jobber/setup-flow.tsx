@@ -5,8 +5,9 @@
  * choose what comes over, choose the AI team's role, review, start. Owners never see OAuth, scopes or
  * webhooks: only what Selestial reads, who owns what, and what agents will and won't do.
  *
- * Only what is built is offered. Agents can read and point things out; changes in Jobber and messages to
- * clients are shown as not available yet, never as a switch that does nothing.
+ * Only what is built is offered. Agents read and point things out. Following up on a quote, through Selestial's
+ * own messaging, is off until the Owner turns it on in Agent permissions. Changes in Jobber are shown as not
+ * available yet until each is verified (docs/integrations/jobber/phase-4.md), never as a switch that does nothing.
  */
 import { useMutation } from "convex/react";
 import { useState } from "react";
@@ -235,16 +236,16 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
                 <Check className="size-3.5 text-brand-500" aria-hidden />
                 Read your records and point out what needs you
               </li>
-              <li className="flex items-center gap-2 text-muted-foreground">
-                <Lock className="size-3.5" aria-hidden />
-                Prepare changes for your approval: not available yet
+              <li className="flex items-center gap-2 text-strong">
+                <Check className="size-3.5 text-brand-500" aria-hidden />
+                Follow up on new open quotes by Selestial text or email: off until you turn it on
               </li>
               <li className="flex items-center gap-2 text-muted-foreground">
                 <Lock className="size-3.5" aria-hidden />
-                Make changes in Jobber within your permissions: not available yet
+                Make changes in Jobber, like assigning or moving a visit: not available yet
               </li>
             </ul>
-            <p className="mt-2 text-xs text-muted-foreground">Changes in Jobber come once each one is confirmed to work safely. They&rsquo;ll start on &ldquo;Ask me first&rdquo; in Agent permissions.</p>
+            <p className="mt-2 text-xs text-muted-foreground">You choose in Agent permissions whether each one asks you first or goes ahead and tells you. Quotes that are already old when you connect are never followed up by an agent. Changes in Jobber come once each one is confirmed to work safely.</p>
           </div>
           {nav("Next")}
         </section>

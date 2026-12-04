@@ -58,6 +58,7 @@ export const review = companyQuery({
           .filter((u) => !u.removedAt && !u.detachedAt && !u.archived)
           .map(async (u) => ({
             recordId: u._id,
+            jobberId: u.jobberId,
             name: u.name ?? "Jobber team member",
             email: u.email ?? null,
             linked: u.cleanerId ? { id: u.cleanerId, name: await name(u.cleanerId) } : null,

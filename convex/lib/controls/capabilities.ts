@@ -6,6 +6,7 @@
  * money limit measures, and whether it is routine work a preset may delegate. Agent Controls, presets,
  * "Test these rules" and execution all read it, so the screen never offers something the agent cannot do.
  */
+import { NOT_VERIFIED, verified, WRITES, type WriteKind } from "../jobber/writes";
 import type { Agent } from "../statuses";
 
 /**
@@ -52,6 +53,9 @@ export const CAPABILITIES: Record<string, Capability> = {
   "dispatch.close_visit": missing("Dispatch doesn't close visits on its own yet. A person closes each visit."),
   "dispatch.reassign_confirmed_visit": ready(["sms", "links"]),
   "dispatch.availability_check_in": ready(["sms"], { routine: true }),
+  // Read through capabilityOf, which checks whether the write is verified at the moment of asking.
+  "dispatch.jobber_assign_visit": missing(NOT_VERIFIED),
+  "dispatch.jobber_reschedule_visit": missing(NOT_VERIFIED),
   "dispatch.override_time_between_jobs": missing("Dispatch never overrides the time-between-jobs rule. A person changes the rule in the playbook."),
 
   "sales.reply_and_quote": ready(["outreach", "pricing"], { ai: true }),
@@ -59,6 +63,7 @@ export const CAPABILITIES: Record<string, Capability> = {
   "sales.discount_in_band": missing("Sales never discounts: quotes come from your published prices. Your team can still lower a price inside your discount band."),
   "sales.draft_ad_campaign": ready(["google_ads"]),
   "sales.confirm_booking": ready(["outreach", "pricing"]),
+  "sales.jobber_quote_follow_up": ready(["outreach"], { note: "Sent from Selestial's own texting or email, never through Jobber. Not for quotes that were already old when Jobber was connected, and stopped if the quote is accepted, the client replies or someone on your team writes first." }),
   "sales.discount_out_of_band": missing("Sales never discounts. A price your team changes outside the band still comes to an Owner for approval."),
 
   "retention.request_feedback": ready(["outreach"], { routine: true }),
@@ -116,7 +121,12 @@ Object.assign(CAPABILITIES, {
   "care.hand_off": ready([]),
 } satisfies Record<string, Capability>);
 
+/** A change to Jobber is available once it is verified (convex/lib/jobber/writes.ts), read now rather than at load. */
+const JOBBER_WRITE = new Map(Object.entries(WRITES).map(([kind, def]) => [def.permission, kind as WriteKind]));
+
 export function capabilityOf(action: string): Capability {
+  const write = JOBBER_WRITE.get(action);
+  if (write) return verified(write) ? ready([], { note: "Only for a Jobber account connected in Settings › Jobber. Shown as done only after Jobber confirms." }) : missing(NOT_VERIFIED);
   return CAPABILITIES[action] ?? missing("This isn't something an agent can do.");
 }
 

@@ -18,6 +18,12 @@ describe("permissions per action", () => {
       const level = actions.find((row) => row.key === def.key)!.level;
       // The Owner's decision of November 25, 2026: Care's verified answers, invoice look-ups and
       // acknowledgments start automatic. Nothing else may start above Ask me first.
+      // The Owner's Jobber decision (docs/integrations/jobber/decisions.md): each Jobber action starts off.
+      if (def.initial === "off") {
+        expect(def.key, def.key).toMatch(/\.jobber_/);
+        expect(level, def.key).toBe("off");
+        continue;
+      }
       if (def.initial) {
         expect(def.agent, def.key).toBe("customer-care");
         expect(["care.answer_question", "care.acknowledge", "care.send_invoice_link", "care.complaint_intake"]).toContain(def.key);

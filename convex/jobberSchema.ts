@@ -14,10 +14,11 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalAction, internalQuery } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { jobberAccess } from "./jobberAccess";
 import { ConnectorError, type Fetcher } from "./lib/connectors/common";
 import { readSchema, summarize, type SchemaSummary } from "./lib/connectors/jobberSchema";
+import { mutationNames } from "./lib/jobber/writes";
 
 let fetcher: Fetcher | null = null;
 /** Tests only. */
@@ -51,9 +52,23 @@ export const inspect = internalAction({
     try {
       // The shared, lease-guarded sign-in (convex/jobberAccess.ts): safe while a sync or read is running.
       const token = await jobberAccess(ctx, found.connectionId, go, fetcher ? yieldForTests : undefined);
-      return { ok: true, account: found.account, schema: summarize(await readSchema(go, token)) };
+      const schema = summarize(await readSchema(go, token));
+      // Which changes this account's API offers. A change is offered only when it is also verified in code (lib/jobber/writes.ts).
+      await ctx.runMutation(internal.jobberSchema.storeWrites, { connectionId: found.connectionId, version: schema.version, mutations: mutationNames(schema.mutations) });
+      return { ok: true, account: found.account, schema };
     } catch (error) {
       return { ok: false, problem: error instanceof ConnectorError ? error.message : "Jobber couldn't be reached. Try again in a few minutes." };
     }
+  },
+});
+
+/** Keeps the account's mutation names on the connection. What Jobber refused before stays refused until reconnecting. */
+export const storeWrites = internalMutation({
+  args: { connectionId: v.id("connectorConnections"), version: v.string(), mutations: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const connection = await ctx.db.get(args.connectionId);
+    if (!connection) return null;
+    await ctx.db.patch(connection._id, { jobberWrites: { checkedAt: Date.now(), version: args.version, mutations: args.mutations.slice(0, 2000), refused: connection.jobberWrites?.refused ?? [] } });
+    return null;
   },
 });

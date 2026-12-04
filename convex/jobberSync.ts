@@ -26,6 +26,7 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx, type M
 import { createClient } from "./clientImports";
 import { jobberAccess } from "./jobberAccess";
 import { queueRefresh } from "./jobberFindings";
+import { afterRecordChanged, stopActions } from "./jobberActions";
 import { verifiedPlan } from "./lib/billing/access";
 import { isFullPlan } from "./lib/billing/catalog";
 import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
@@ -63,8 +64,8 @@ export function setJobberSyncFetchForTests(next: Fetcher | null) {
       }
     : null;
 }
-const go: Fetcher = (url, init) => (fetcher ?? fetch)(url, init);
-const wait: Wait = (ms) => (waiter ? waiter(ms) : new Promise<void>((resolve) => setTimeout(resolve, ms)));
+export const go: Fetcher = (url, init) => (fetcher ?? fetch)(url, init);
+export const wait: Wait = (ms) => (waiter ? waiter(ms) : new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
 async function jobberConnection(ctx: { db: QueryCtx["db"] }, companyId: Id<"companies">) {
   return ctx.db
@@ -84,7 +85,7 @@ async function runningRun(ctx: { db: QueryCtx["db"] }, connectionId: Id<"connect
 }
 
 /** A connection the sync may use: connected, with a verified Jobber account, not being disconnected. */
-const usable = (c: Doc<"connectorConnections"> | null): c is Doc<"connectorConnections"> & { jobberAccountId: string } =>
+export const usable = (c: Doc<"connectorConnections"> | null): c is Doc<"connectorConnections"> & { jobberAccountId: string } =>
   Boolean(c && c.system === "jobber" && c.status === "connected" && c.jobberAccountId && !c.recordChoice);
 
 const SYNC_STEPS = RECORD_KINDS.filter(listable);
@@ -388,6 +389,8 @@ export const applyBatch = internalMutation({
         void _creationTime;
         await ctx.db.replace(_id, { ...kept, ...row });
         recordId = existing._id;
+        // Anything prepared on the old version is checked against the new one.
+        await afterRecordChanged(ctx, recordId);
       } else recordId = await ctx.db.insert("jobberRecords", { companyId, ...row });
       if (input.kind === "client") clients.push(recordId);
       if (input.kind === "property" && client?.customerId) await linkProperty(ctx, recordId);
@@ -649,7 +652,10 @@ export const markRemoved = internalMutation({
     const connection = await ctx.db.get(args.connectionId);
     if (!connection) return null;
     const record = await recordOf(ctx, connection.companyId, args.kind, args.jobberId);
-    if (record && !record.removedAt) await ctx.db.patch(record._id, { removedAt: Date.now(), removedWhy: args.why });
+    if (record && !record.removedAt) {
+      await ctx.db.patch(record._id, { removedAt: Date.now(), removedWhy: args.why });
+      await afterRecordChanged(ctx, record._id);
+    }
     return null;
   },
 });
@@ -776,6 +782,8 @@ async function stopWorkIn(ctx: MutationCtx, connectionId: Id<"connectorConnectio
     .withIndex("by_connection_status", (q) => q.eq("connectionId", connectionId).eq("status", "received"))
     .take(500);
   for (const event of events) await ctx.db.patch(event._id, { status: "cancelled", processedAt: now, problem: reason });
+  // Nothing prepared from Jobber goes ahead once it is disconnected.
+  await stopActions(ctx, connectionId, reason);
   // Findings can't be kept current without Jobber: open ones close.
   const connection = await ctx.db.get(connectionId);
   if (connection) await ctx.scheduler.runAfter(0, internal.jobberFindings.refresh, { companyId: connection.companyId });

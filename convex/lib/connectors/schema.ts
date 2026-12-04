@@ -76,6 +76,11 @@ export const connectorTables = {
     ),
     /** Jobber: what the Owner chose to bring over, and which agents use it (the guided setup). */
     jobberSetup: v.optional(jobberSetupValidator),
+    /**
+     * Jobber: the changes this account's API offers, from its schema (jobberSchema.inspect stores it), and the
+     * ones Jobber refused for this connection. A change is offered only when it is verified in code and found here.
+     */
+    jobberWrites: v.optional(v.object({ checkedAt: v.number(), version: v.string(), mutations: v.array(v.string()), refused: v.array(v.string()) })),
     /** After a disconnect: what the Owner chose for the records already brought in. */
     recordChoice: v.optional(v.union(v.literal("pending"), v.literal("keep"), v.literal("remove"))),
   })
