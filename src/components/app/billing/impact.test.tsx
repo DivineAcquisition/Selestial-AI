@@ -50,7 +50,11 @@ const assumptions = {
   currentVersion: null,
   newerExists: false,
   registryVersion: "impact-2026-12-v1",
-  rates: [{ role: "office", label: "Office and coordination time", cents: 2500, defaultCents: 2500, rationale: "A modeling assumption. Not a market benchmark." }],
+  rates: [{ role: "office", label: "Office and coordination time", cents: 2323, defaultCents: 2323, rationale: "Starts at the US median wage.", source: { label: "BLS", url: "https://www.bls.gov/ooh/office-and-administrative-support/secretaries-and-administrative-assistants.htm" } }],
+  pay: [
+    { role: "office", label: "Office staff (scheduling, messages, hiring admin)", cents: 2323, entered: false, defaultCents: 2323, source: { label: "BLS", url: "https://www.bls.gov/ooh/office-and-administrative-support/secretaries-and-administrative-assistants.htm" }, used: true },
+    { role: "creative", label: "Design and content (images and videos)", cents: 3027, entered: false, defaultCents: 3027, source: { label: "BLS", url: "https://www.bls.gov/ooh/arts-and-design/graphic-designers.htm" }, used: false },
+  ],
   tasks: [{ id: "dispatch.visit_staffed", agent: "dispatch", agentName: "Dispatch", label: "Visits staffed", kind: "outcome", minutes: 12, defaultMinutes: 12, role: "office", rationale: "Offering and confirming a visit by hand.", eligible: "A cleaner accepted.", countedOnce: "Once per visit.", includedIn: null, editable: true, reviewIncluded: true }],
   excluded: ["Failed, canceled, expired, pending and duplicate work."],
   limits: { maxMinutes: 240, maxRateCents: 20000 },
@@ -144,9 +148,16 @@ describe("Your AI team's impact", () => {
       "Included",
       "Show more",
       "Add interview availability",
+      "What you pay your staff",
+      "Office staff (scheduling, messages, hiring admin)",
+      "23.23",
+      "Bureau of Labor Statistics",
+      "Save what I pay",
     ])
       expect(page, text).toContain(text);
     expect(allowedGuarantee(page)).not.toMatch(FORBIDDEN);
+    // Design pay is asked for only when there is design work to price.
+    expect(page).not.toContain("Design and content (images and videos)");
   });
 
   it("states a lower estimate neutrally", () => {

@@ -104,6 +104,7 @@ export function ImpactTab() {
         <>
           <Status view={data} recalculate={recalculate} whatIf={whatIf !== null} onRecalculate={setRecalculate} onClearWhatIf={() => setWhatIf(null)} />
           <Metrics view={data} />
+          <StaffPay view={data} />
           {data.overview.quantity === 0 ? <Empty view={data} /> : null}
           {data.agents.length ? <Agents view={data} onActivity={(agent) => setAgentFilter(agent)} /> : null}
           <Comparison view={data} onAssumptions={() => setDrawer(true)} />
@@ -271,6 +272,91 @@ function Metrics({ view }: { view: View }) {
         <HeroStat label="Selestial spending" value={spend.value} hint={spend.hint} />
       </dl>
     </HeroCard>
+  );
+}
+
+/**
+ * What the Owner pays their staff, front and centre: the estimate starts at a cited US median wage and uses the
+ * Owner's own figure once entered. Saving adds an assumptions version, so earlier periods keep theirs.
+ */
+function StaffPay({ view }: { view: View }) {
+  const { companyId } = useCompany();
+  const save = useMutation(api.impact.savePay);
+  const { busy, error, run } = useRun();
+  const pay = view.assumptions.pay.filter((row) => row.role === "office" || row.used || row.entered);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState(false);
+  const max = view.assumptions.limits.maxRateCents / 100;
+  const parsed = Object.fromEntries(Object.entries(draft).map(([role, value]) => [role, value.trim() === "" ? NaN : Math.round(Number(value) * 100)]));
+  const problem = Object.values(parsed).some((cents) => !Number.isFinite(cents) || cents < 0 || cents > view.assumptions.limits.maxRateCents) ? `Enter an hourly amount from $0 to $${max}.` : null;
+  const changed = Object.entries(parsed).some(([role, cents]) => cents !== pay.find((row) => row.role === role)?.cents);
+  const anyEntered = pay.some((row) => row.entered);
+  return (
+    <section aria-labelledby="impact-pay" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <h3 id="impact-pay" className="text-base font-semibold text-strong">
+        What you pay your staff
+      </h3>
+      <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
+        {anyEntered ? "The labor estimate uses what you entered. Change it any time." : "Until you enter your own, the labor estimate uses the US median hourly wage for each kind of work. Enter what you actually pay, including payroll taxes and benefits if you want the full cost of an hour."}
+      </p>
+      <form
+        className="mt-3 grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (problem || !changed) return;
+          void run(async () => {
+            await save({ companyId, rates: parsed });
+            setDraft({});
+            setSaved(true);
+          });
+        }}
+      >
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {pay.map((row) => (
+            <li key={row.role} className="grid gap-1">
+              <label className="grid gap-1 text-sm text-strong">
+                {row.label}
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  $
+                  <input
+                    inputMode="decimal"
+                    aria-label={`${row.label}, dollars per hour`}
+                    value={draft[row.role] ?? (row.cents / 100).toFixed(2)}
+                    onChange={(event) => {
+                      setSaved(false);
+                      setDraft((prev) => ({ ...prev, [row.role]: event.target.value }));
+                    }}
+                    className="h-9 w-28 rounded-lg border border-border bg-background px-2 text-right text-sm text-strong tabular-nums"
+                  />
+                  per hour
+                </span>
+              </label>
+              <p className="text-xs text-muted-foreground">
+                {row.entered ? (
+                  <>Your figure. US median: {money(row.defaultCents)}/h.</>
+                ) : (
+                  <>
+                    US median wage, May 2025, from the{" "}
+                    <a href={row.source.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-strong">
+                      Bureau of Labor Statistics
+                    </a>
+                    .
+                  </>
+                )}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" size="sm" loading={busy} disabled={!changed || problem !== null}>
+            Save what I pay
+          </Button>
+          {problem ? <span className="text-xs text-destructive-foreground">{problem}</span> : null}
+          {saved ? <span className="text-xs text-strong">Saved. This period and later ones use it; earlier periods offer to recalculate.</span> : null}
+        </div>
+        <FormError message={error} />
+      </form>
+    </section>
   );
 }
 
@@ -696,7 +782,12 @@ function AssumptionsDrawer({ open, onOpenChange, view, whatIf, onWhatIf }: { ope
                     /h
                   </span>
                 </label>
-                <p className="text-xs text-muted-foreground">{rate.rationale}</p>
+                <p className="text-xs text-muted-foreground">
+                  {rate.rationale}{" "}
+                  <a href={rate.source.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-strong">
+                    Source
+                  </a>
+                </p>
               </li>
             ))}
           </ul>

@@ -34,19 +34,27 @@ export const AGENT_WORDS: Record<ImpactAgent, { name: string; page: string; avat
   services: { name: "Services research", page: "/app/services/research", avatar: null },
 };
 
-/** Labor roles a task's minutes are priced at. Each rate is an editable assumption, never a benchmark. */
+/**
+ * Labor roles a task's minutes are priced at. Until the Owner enters what they pay, each starts at a published US
+ * median wage, cited, so the starting figure is an average rather than a guess. The Owner's own figure replaces it.
+ */
 export const ROLES = ["office", "creative"] as const;
 export type Role = (typeof ROLES)[number];
-export const ROLE_INFO: Record<Role, { label: string; defaultCents: number; rationale: string }> = {
+export type RoleInfo = { label: string; payLabel: string; defaultCents: number; rationale: string; source: { label: string; url: string } };
+export const ROLE_INFO: Record<Role, RoleInfo> = {
   office: {
     label: "Office and coordination time",
-    defaultCents: 2500,
-    rationale: "A modeling assumption for an office coordinator's wage plus payroll taxes. Not a market benchmark: enter what an hour costs your company.",
+    payLabel: "Office staff (scheduling, messages, hiring admin)",
+    defaultCents: 2323,
+    rationale: "Starts at the US median wage for secretaries and administrative assistants ($23.23 an hour, May 2025). Wages only: add payroll taxes and benefits for the full cost of an hour. Enter what you pay.",
+    source: { label: "U.S. Bureau of Labor Statistics, Occupational Outlook Handbook: Secretaries and Administrative Assistants (2025 median pay)", url: "https://www.bls.gov/ooh/office-and-administrative-support/secretaries-and-administrative-assistants.htm" },
   },
   creative: {
     label: "Design and content time",
-    defaultCents: 4000,
-    rationale: "A modeling assumption for a freelance designer's or content writer's hour. Not a market benchmark: enter what you pay.",
+    payLabel: "Design and content (images and videos)",
+    defaultCents: 3027,
+    rationale: "Starts at the US median wage for graphic designers ($30.27 an hour, May 2025). Wages only: a freelancer usually charges more. Enter what you pay.",
+    source: { label: "U.S. Bureau of Labor Statistics, Occupational Outlook Handbook: Graphic Designers (2025 median pay)", url: "https://www.bls.gov/ooh/arts-and-design/graphic-designers.htm" },
   },
 };
 
