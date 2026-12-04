@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, readyCleaner, refusal, start, type T } from "../tests/harness";
+import { addMember, company, dispatchCleaner, NOW, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { localInstant } from "./lib/sales/cadence";
@@ -49,7 +49,7 @@ describe("bookings", () => {
     const t = start();
     const owner = await company(t, "owner-a", "Alpha Cleaning");
     const key = await publish(owner.as, owner.companyId, homeSpec());
-    for (let i = 0; i < cleaners; i += 1) await readyCleaner(owner.as, owner.companyId, `Cleaner ${i + 1}`);
+    for (let i = 0; i < cleaners; i += 1) await dispatchCleaner(owner.as, owner.companyId, `Cleaner ${i + 1}`);
     return { t, ...owner, key };
   }
 
@@ -288,8 +288,8 @@ describe("recurring plans", () => {
     const owner = await company(t, "owner-a", "Alpha Cleaning");
     const key = await publish(owner.as, owner.companyId, homeSpec({ modifiers: { ...homeSpec().modifiers, recurring: { enabled: true, options: [{ schedule: "every_14_days", discount: { kind: "percent", value: 10 } }] } } }));
     const deepKey = await publish(owner.as, owner.companyId, homeSpec({ name: "Deep clean", pricing: { method: "bed_bath", baseCents: 20000, includedBedrooms: 1, includedBathrooms: 1, perBedroomCents: 3000, perBathroomCents: 3000, perHalfBathCents: 1000, baseLaborMinutes: 200, perBedroomMinutes: 40, perBathroomMinutes: 40, perHalfBathMinutes: 20 } }));
-    await readyCleaner(owner.as, owner.companyId, "Ana");
-    await readyCleaner(owner.as, owner.companyId, "Bo");
+    await dispatchCleaner(owner.as, owner.companyId, "Ana", { shareBps: null });
+    await dispatchCleaner(owner.as, owner.companyId, "Bo", { shareBps: null });
     const { draftId, revision } = await readyDraft(owner.as, owner.companyId, key, { payment: { policy: "after_service" }, firstVisit: { mode: "different", service: { key: deepKey, input: { bedrooms: 3, bathrooms: 2 } } }, recurring: { cadence, billing: "per_visit" } }, "recurring");
     const { bookingId } = await owner.as.mutation(api.bookings.request, { companyId: owner.companyId, draftId, revision, sendLinks: false });
     await owner.as.mutation(api.bookings.confirmNow, { companyId: owner.companyId, bookingId });

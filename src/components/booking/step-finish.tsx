@@ -11,6 +11,7 @@ import { ArrowLeft, Bank, CalendarBlank, CalendarCheck, CheckCircle, Clock, Enve
 import { useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AddressSearchInput, type SuggestionLook } from "@/components/address-search";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
@@ -174,6 +175,14 @@ function Agreement() {
   );
 }
 
+/** The address suggestions in the booking page's own colors. */
+const BOOKING_LOOK: SuggestionLook = {
+  list: "border-[#dedbe6] bg-white",
+  active: "bg-[rgba(var(--bk-brand-rgb),0.08)]",
+  main: "text-[color:var(--bk-ink)]",
+  muted: "text-[color:var(--bk-muted-text)]",
+};
+
 export function DetailsStep() {
   const { def, view, actions, next, back } = useBooking();
   const copy = copyOf(def, "details").copy;
@@ -181,6 +190,8 @@ export function DetailsStep() {
   const [answers, setAnswers] = useState<Record<string, string | number | boolean | string[]>>(() => ({ ...(view?.answers ?? {}) }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A picked address in another ZIP than the one this booking was priced for: it is not filled in. */
+  const [zipNote, setZipNote] = useState<string | null>(null);
   if (!view) return null;
   const questions = view.questions.filter((q) => !q.showIf || (q.showIf.kind === "answer_equals" ? String(answers[q.showIf.questionId]) === q.showIf.value : true));
   const missing = questions.filter((q) => q.required && (answers[q.id] === undefined || answers[q.id] === "") && !(q.purpose === "access" && view.accessSaved));
@@ -219,7 +230,33 @@ export function DetailsStep() {
           <div className="space-y-4 text-left">
             <h3 className="text-base font-semibold @3xl:text-lg">Service address</h3>
             <Field id="bk-line1" label="Street address" required>
-              <input id="bk-line1" className="bk-input" autoComplete="address-line1" value={address.line1} onChange={(e) => setAddress({ ...address, line1: e.target.value })} />
+              <AddressSearchInput
+                id="bk-line1"
+                label="Street address"
+                className="bk-input"
+                look={BOOKING_LOOK}
+                messageClassName="text-[color:var(--bk-muted-text)]"
+                value={address.line1}
+                onChange={(line1) => {
+                  setZipNote(null);
+                  setAddress({ ...address, line1 });
+                }}
+                onPick={(picked) => {
+                  // The price and coverage were worked out for the ZIP code given first, which stays fixed here.
+                  const zip = picked.postalCode.slice(0, 5);
+                  if (address.postalCode && zip && zip !== address.postalCode.slice(0, 5)) {
+                    setZipNote(`That address is in ${zip}, but this booking is for ${address.postalCode}. Choose an address in ${address.postalCode}, or go back to change the ZIP code.`);
+                    return;
+                  }
+                  setZipNote(null);
+                  setAddress({ ...address, line1: picked.line1, line2: picked.line2 || address.line2, city: picked.city, region: picked.region });
+                }}
+              />
+              {zipNote ? (
+                <p role="alert" className="mt-1.5 text-xs text-[color:var(--bk-ink)]">
+                  {zipNote}
+                </p>
+              ) : null}
             </Field>
             <Field id="bk-line2" label="Apartment, suite or unit">
               <input id="bk-line2" className="bk-input" autoComplete="address-line2" value={address.line2} onChange={(e) => setAddress({ ...address, line2: e.target.value })} />

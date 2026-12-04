@@ -503,12 +503,19 @@ async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: str
 /**
  * A crew reported the visit done. Written from the record when the email goes: a report sent back, a visit
  * cancelled or a cleaner taken off it sends nothing. It says what is recorded, and that nothing is approved.
+ * One email per report: a report sent back and made again while this one waited has its own notice, so this
+ * one doesn't go with the newer report's words.
  */
-async function visitReported(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+async function visitReported(ctx: MutationCtx, company: Doc<"companies">, message: Doc<"messages">, c: Context): Promise<Built> {
+  const ref = message.notice?.ref;
   const id = ref ? ctx.db.normalizeId("assignments", ref) : null;
   const assignment = id ? await ctx.db.get(id) : null;
   if (!assignment || assignment.companyId !== company._id) return { problem: "The assignment no longer exists." };
   if (!assignment.completion) return { problem: "The report was sent back before this notice went." };
+  // The report this notice is about: kept on it, or (planned before that) the time in its key,
+  // notice:visit_reported:<assignment>:<assignment>:<submittedAt>:<member> (lib/notify/route.ts noticeKey).
+  const reported = num(message.notice?.facts, "submittedAt") ?? Number(message.dedupeKey.split(":")[4]);
+  if (Number.isFinite(reported) && reported !== assignment.completion.submittedAt) return { problem: "The report was sent back and made again before this notice went; the newer report has its own notice." };
   const job = await ctx.db.get(assignment.jobId);
   if (!job || job.status === "cancelled") return { problem: "The visit was cancelled before this notice went." };
   const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(assignment.cleanerId)]);
@@ -699,7 +706,7 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "worker_ready":
       return workerReady(ctx, company, notice.ref, c);
     case "visit_reported":
-      return visitReported(ctx, company, notice.ref, c);
+      return visitReported(ctx, company, message, c);
     case "quo_attention":
       return quoAttention(ctx, company, notice.ref, facts, c);
     case "highlevel_attention":

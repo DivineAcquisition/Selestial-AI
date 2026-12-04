@@ -12,7 +12,9 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useId, useState } from "react";
 
+import { AddressSearchInput } from "@/components/address-search";
 import { problemWords } from "@/components/cleaner/shell";
+import type { PickedAddress } from "@/lib/app/address";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
@@ -24,6 +26,13 @@ const control =
   "block w-full min-h-12 rounded-xl border border-border bg-card px-3.5 py-2.5 text-base text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30 disabled:opacity-60";
 const primary = "min-h-12 w-full rounded-xl bg-brand-500 px-4 text-base font-semibold text-white shadow-[0_10px_28px_-14px_var(--color-brand-500)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60";
 const quiet = "min-h-11 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-strong focus-visible:outline-2 focus-visible:outline-brand-500 disabled:opacity-60";
+
+type AddressForm = { line1: string; line2: string; city: string; region: string; postalCode: string };
+
+/** A picked suggestion fills the address; a unit already typed is kept when Google has none. */
+const fromPick = (picked: PickedAddress, before: AddressForm): AddressForm => ({ line1: picked.line1, line2: picked.line2 || before.line2, city: picked.city, region: picked.region, postalCode: picked.postalCode });
+/** The address as the page sends it: no empty unit. */
+const sendable = ({ line2, ...rest }: AddressForm) => ({ ...rest, ...(line2.trim() ? { line2: line2.trim() } : {}) });
 
 function Shell({ company, children }: { company: string | null; children: React.ReactNode }) {
   return (
@@ -61,7 +70,7 @@ function Accept({ token, view }: { token: string; view: View }) {
   const id = useId();
   const [name, setName] = useState(view.customerName && !/^[+\d]|@/.test(view.customerName) ? view.customerName : "");
   const [slot, setSlot] = useState<number | null>(null);
-  const [address, setAddress] = useState({ line1: "", city: "", region: "", postalCode: "" });
+  const [address, setAddress] = useState({ line1: "", line2: "", city: "", region: "", postalCode: "" });
   const [access, setAccess] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -75,7 +84,7 @@ function Accept({ token, view }: { token: string; view: View }) {
     if (!addressDone) return setProblem("Enter the address where the service will be.");
     setBusy(true);
     try {
-      const result = await accept({ token, hash: view.quote.hash ?? "", name, ...(slot !== null ? { startsAt: slot } : {}), ...(view.needsAddress ? { address } : {}), ...(access.trim() ? { access } : {}) });
+      const result = await accept({ token, hash: view.quote.hash ?? "", name, ...(slot !== null ? { startsAt: slot } : {}), ...(view.needsAddress ? { address: sendable(address) } : {}), ...(access.trim() ? { access } : {}) });
       if (result.status !== "accepted") setProblem(result.message);
       else if (result.time === "not_open") setNote("Your acceptance is in. The time you chose was just taken, so choose another below.");
     } catch (error) {
@@ -95,7 +104,13 @@ function Accept({ token, view }: { token: string; view: View }) {
             <legend className="mb-1 text-sm font-semibold text-strong">Where is the service?</legend>
             <div className="grid gap-1.5">
               <Label id={`${id}-line1`}>Street address</Label>
-              <input id={`${id}-line1`} autoComplete="address-line1" value={address.line1} onChange={(event) => setAddress({ ...address, line1: event.target.value })} disabled={busy} className={control} />
+              <AddressSearchInput id={`${id}-line1`} label="Street address" value={address.line1} onChange={(line1) => setAddress({ ...address, line1 })} onPick={(picked) => setAddress(fromPick(picked, address))} disabled={busy} className={control} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label id={`${id}-line2`} optional>
+                Apartment, suite or unit
+              </Label>
+              <input id={`${id}-line2`} autoComplete="address-line2" value={address.line2} onChange={(event) => setAddress({ ...address, line2: event.target.value })} disabled={busy} className={control} />
             </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_6rem_8rem]">
               <div className="grid gap-1.5">
@@ -168,7 +183,7 @@ function Finish({ token, view }: { token: string; view: View }) {
   const finish = useMutation(api.quotePage.finish);
   const id = useId();
   const [slot, setSlot] = useState<number | null>(view.chosen?.startsAt ?? null);
-  const [address, setAddress] = useState({ line1: "", city: "", region: "", postalCode: "" });
+  const [address, setAddress] = useState({ line1: "", line2: "", city: "", region: "", postalCode: "" });
   const [access, setAccess] = useState("");
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<{ ok: boolean; message: string } | null>(null);
@@ -178,7 +193,7 @@ function Finish({ token, view }: { token: string; view: View }) {
     setAnswer(null);
     try {
       const addressGiven = address.line1.trim() && address.city.trim() && address.region.trim() && address.postalCode.trim();
-      setAnswer(await finish({ token, ...(slot !== null && slot !== view.chosen?.startsAt ? { startsAt: slot } : {}), ...(view.needsAddress && addressGiven ? { address } : {}), ...(access.trim() ? { access } : {}) }));
+      setAnswer(await finish({ token, ...(slot !== null && slot !== view.chosen?.startsAt ? { startsAt: slot } : {}), ...(view.needsAddress && addressGiven ? { address: sendable(address) } : {}), ...(access.trim() ? { access } : {}) }));
     } catch (error) {
       setAnswer({ ok: false, message: problemWords(error) });
     } finally {
@@ -192,7 +207,8 @@ function Finish({ token, view }: { token: string; view: View }) {
         {view.needsAddress ? (
           <fieldset className="grid gap-3">
             <legend className="mb-1 text-sm font-semibold text-strong">Where is the service?</legend>
-            <input aria-label="Street address" autoComplete="address-line1" placeholder="Street address" value={address.line1} onChange={(event) => setAddress({ ...address, line1: event.target.value })} disabled={busy} className={control} />
+            <AddressSearchInput aria-label="Street address" label="Street address" placeholder="Street address" value={address.line1} onChange={(line1) => setAddress({ ...address, line1 })} onPick={(picked) => setAddress(fromPick(picked, address))} disabled={busy} className={control} />
+            <input aria-label="Apartment, suite or unit (optional)" autoComplete="address-line2" placeholder="Apartment, suite or unit (optional)" value={address.line2} onChange={(event) => setAddress({ ...address, line2: event.target.value })} disabled={busy} className={control} />
             <div className="grid gap-3 sm:grid-cols-[1fr_6rem_8rem]">
               <input aria-label="City" autoComplete="address-level2" placeholder="City" value={address.city} onChange={(event) => setAddress({ ...address, city: event.target.value })} disabled={busy} className={control} />
               <input aria-label="State" autoComplete="address-level1" placeholder="State" value={address.region} onChange={(event) => setAddress({ ...address, region: event.target.value })} disabled={busy} className={control} />

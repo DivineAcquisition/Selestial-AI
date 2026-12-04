@@ -131,6 +131,8 @@ export function roleOfPath(pathname: string): PathRole {
   // Crawler rules, icons, domain checks and Clerk's own proxy path are needed wherever the app answers.
   if (path === "/robots.txt" || path === "/icon.svg" || path === "/favicon.ico") return "shared";
   if (under(path, "/.well-known") || under(path, "/__clerk")) return "shared";
+  // Address search from the server (src/app/api/address/route.ts): the workspace and the link pages both use it.
+  if (path === "/api/address") return "shared";
   // Google's and QuickBooks' return after an Owner allows access, passed straight through to the backend (next.config.ts).
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its

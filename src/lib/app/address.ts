@@ -96,6 +96,20 @@ export function mapsKey(): string | null {
   return process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || null;
 }
 
+/** The words for a failure, naming Google's own reason when Selestial doesn't recognize it. */
+export function failureWords(error: unknown): string {
+  if (!(error instanceof AddressSearchError)) {
+    const name = (error as { name?: unknown } | null)?.name;
+    return typeof name === "string" && /^[A-Za-z]{1,40}$/.test(name) ? `Address suggestions are unavailable right now (code: ${name}). Type the address in full.` : CAUSE_WORDS.unknown;
+  }
+  // An unrecognised refusal always carries a code, so a screenshot of the message says what to fix.
+  if (error.cause === "unknown") {
+    const code = error.reason ?? (error.status ? `HTTP ${error.status}` : null);
+    if (code) return `Address suggestions are unavailable right now (code: ${code}). Type the address in full.`;
+  }
+  return CAUSE_WORDS[error.cause];
+}
+
 type GoogleError = { error?: { code?: number; status?: string; message?: string; details?: { reason?: string; "@type"?: string }[] } };
 
 /** Turns Google's error body into a cause. Pure, so it is tested against Google's real shapes. */
@@ -119,10 +133,14 @@ export function classify(status: number, body: unknown): AddressSearchError {
   return new AddressSearchError(cause, status, reason ?? (word || null));
 }
 
-async function call(url: string, init: RequestInit): Promise<unknown> {
+/** How a request reaches Google: from the browser (the page's origin is the Referer) or from Selestial's server. */
+export type GoogleWay = { key: string; server?: { referer?: string } };
+
+async function call(url: string, init: RequestInit, way: GoogleWay): Promise<unknown> {
   let response: Response;
+  const headers = { ...(init.headers as Record<string, string>), "X-Goog-Api-Key": way.key, ...(way.server?.referer ? { Referer: way.server.referer } : {}) };
   try {
-    response = await fetch(url, { ...init, referrerPolicy: REFERRER, credentials: "omit", cache: "no-store" });
+    response = await fetch(url, way.server ? { ...init, headers, cache: "no-store" } : { ...init, headers, referrerPolicy: REFERRER, credentials: "omit", cache: "no-store" });
   } catch (caught) {
     if ((caught as { name?: string })?.name === "AbortError") throw caught;
     throw new AddressSearchError("network", null, null);
@@ -165,18 +183,25 @@ export function newSession(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Suggestions for what has been typed so far. US addresses only. */
-export async function suggest(input: string, session: string, signal?: AbortSignal): Promise<Suggestion[]> {
-  const key = mapsKey();
-  if (!key) throw new AddressSearchError("not_configured", null, null);
-  if (input.trim().length < 3) return [];
-  const json = (await call(`${API}/places:autocomplete`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
-    // Address types are Table B types, which Autocomplete (New) accepts in includedPrimaryTypes (up to five).
-    body: JSON.stringify({ input, sessionToken: session, includedRegionCodes: ["us"], includedPrimaryTypes: ["street_address", "premise", "subpremise", "route"] }),
-    signal,
-  })) as { suggestions?: { placePrediction?: { placeId?: string; text?: { text?: string }; structuredFormat?: { mainText?: { text?: string }; secondaryText?: { text?: string } } } }[] } | null;
+type Autocomplete = { suggestions?: { placePrediction?: { placeId?: string; text?: { text?: string }; structuredFormat?: { mainText?: { text?: string }; secondaryText?: { text?: string } } } }[] } | null;
+
+/** Address types: Table B types, which Autocomplete (New) takes in includedPrimaryTypes (up to five). */
+const ADDRESS_TYPES = ["street_address", "premise", "subpremise", "route"];
+
+/** Google refused the request itself (not the key, the API or billing): worth one try without the type filter. */
+const requestRefused = (error: unknown) => error instanceof AddressSearchError && error.cause === "unknown" && error.status === 400;
+
+/** Google's suggestions, by whichever way is given. US only. */
+export async function googleSuggest(way: GoogleWay, input: string, session: string, signal?: AbortSignal): Promise<Suggestion[]> {
+  const ask = (types: boolean) =>
+    call(`${API}/places:autocomplete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input, sessionToken: session, includedRegionCodes: ["us"], ...(types ? { includedPrimaryTypes: ADDRESS_TYPES } : {}) }), signal }, way) as Promise<Autocomplete>;
+  let json: Autocomplete;
+  try {
+    json = await ask(true);
+  } catch (error) {
+    if (!requestRefused(error)) throw error;
+    json = await ask(false);
+  }
   return (json?.suggestions ?? []).flatMap((row) => {
     const prediction = row.placePrediction;
     if (!prediction?.placeId) return [];
@@ -185,14 +210,70 @@ export async function suggest(input: string, session: string, signal?: AbortSign
   });
 }
 
-/** The full address of a picked suggestion. Ends the search session. */
-export async function details(placeId: string, session: string): Promise<PickedAddress> {
+/** The full address of a place, by whichever way is given. Ends the search session. */
+export async function googleDetails(way: GoogleWay, placeId: string, session: string): Promise<PickedAddress> {
+  const json = (await call(`${API}/places/${encodeURIComponent(placeId)}?sessionToken=${encodeURIComponent(session)}`, { headers: { "X-Goog-FieldMask": "id,addressComponents,location" } }, way)) as { id?: string; addressComponents?: Component[]; location?: { latitude?: number; longitude?: number } } | null;
+  return addressFrom(json?.addressComponents ?? [], json?.id ?? placeId, json?.location);
+}
+
+/** Selestial's own address search route (src/app/api/address/route.ts), which asks Google with the server's key. */
+export const ADDRESS_ROUTE = "/api/address";
+/** Set once the server says it has no key of its own, so the browser key is used from then on. */
+let serverless = false;
+
+type RouteAnswer = { suggestions?: Suggestion[]; address?: PickedAddress; error?: { cause: AddressSearchCause; reason: string | null } };
+
+/** Asks Selestial's server. Undefined means the server has no key, so the browser asks Google itself. */
+async function viaServer(body: Record<string, unknown>, signal?: AbortSignal): Promise<RouteAnswer | undefined> {
+  if (serverless || typeof window === "undefined") return undefined;
+  let response: Response;
+  try {
+    response = await fetch(ADDRESS_ROUTE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal, credentials: "same-origin", cache: "no-store" });
+  } catch (caught) {
+    if ((caught as { name?: string })?.name === "AbortError") throw caught;
+    // Selestial's server could not be reached: the browser asks Google itself, when it has a key.
+    if (mapsKey()) return undefined;
+    throw new AddressSearchError("network", null, null);
+  }
+  const answer = (await response.json().catch(() => null)) as RouteAnswer | null;
+  if (answer?.error?.cause === "not_configured") {
+    serverless = true;
+    return undefined;
+  }
+  // Google's own refusals come back as 502 with Google's cause, and a busy visitor as 429. Anything else is
+  // the server itself (a page in the way, a refusal of the request): the browser asks Google directly instead.
+  if ((!response.ok || !answer || answer.error) && response.status !== 502 && response.status !== 429 && mapsKey()) {
+    if (typeof console !== "undefined") console.warn(`[address search] Selestial's address search answered ${response.status}${answer?.error?.reason ? ` (${answer.error.reason})` : ""}; asking Google from the browser instead.`);
+    return undefined;
+  }
+  if (!response.ok || !answer || answer.error) {
+    const error = answer?.error ?? { cause: response.status === 429 ? ("quota" as const) : ("unknown" as const), reason: null };
+    if (typeof console !== "undefined") console.warn(`[address search] Selestial's address search answered ${response.status}: ${error.cause}${error.reason ? ` (${error.reason})` : ""}. ${CAUSE_FIX[error.cause]}`);
+    throw new AddressSearchError(error.cause, response.status, error.reason);
+  }
+  return answer;
+}
+
+/** The browser's own way to Google, with the public key. */
+function browserWay(): GoogleWay {
   const key = mapsKey();
   if (!key) throw new AddressSearchError("not_configured", null, null);
-  const json = (await call(`${API}/places/${encodeURIComponent(placeId)}?sessionToken=${encodeURIComponent(session)}`, {
-    headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "id,addressComponents,location" },
-  })) as { id?: string; addressComponents?: Component[]; location?: { latitude?: number; longitude?: number } } | null;
-  return addressFrom(json?.addressComponents ?? [], json?.id ?? placeId, json?.location);
+  return { key };
+}
+
+/** Suggestions for what has been typed so far. US addresses only. Selestial's server asks first; the browser key is the fallback. */
+export async function suggest(input: string, session: string, signal?: AbortSignal): Promise<Suggestion[]> {
+  if (input.trim().length < 3) return [];
+  const answer = await viaServer({ kind: "suggest", input, session }, signal);
+  if (answer) return answer.suggestions ?? [];
+  return googleSuggest(browserWay(), input, session, signal);
+}
+
+/** The full address of a picked suggestion. Ends the search session. */
+export async function details(placeId: string, session: string): Promise<PickedAddress> {
+  const answer = await viaServer({ kind: "details", placeId, session });
+  if (answer?.address) return answer.address;
+  return googleDetails(browserWay(), placeId, session);
 }
 
 export type SearchHealth = { state: "working" } | { state: "failing"; cause: AddressSearchCause; reason: string | null };

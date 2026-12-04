@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv, flush, setup as dispatchSetup } from "../tests/dispatchHarness";
-import { addMember, company, NOW, person, readyCleaner, start, staffWith, type T } from "../tests/harness";
+import { addMember, company, dispatchCleaner, NOW, person, start, staffWith, type T } from "../tests/harness";
 import { qualitySetup } from "../tests/qualityHarness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
@@ -218,7 +218,7 @@ describe("price changes waiting for the Owner", () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     const key = await publish(as, companyId, homeSpec());
-    await readyCleaner(as, companyId, "Cleaner 1");
+    await dispatchCleaner(as, companyId, "Cleaner 1");
     const manager = await addMember(t, as, companyId, "manager-1", "manager");
     const draftId = await bookingDraft(as, companyId, key);
     const draft = await manager.query(api.sales.draft, { companyId, draftId });
@@ -240,7 +240,7 @@ describe("price changes waiting for the Owner", () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     const key = await publish(as, companyId, homeSpec());
-    await readyCleaner(as, companyId, "Cleaner 1");
+    await dispatchCleaner(as, companyId, "Cleaner 1");
     const manager = await addMember(t, as, companyId, "manager-1", "manager");
     // A visit a week out: the Owner has two days to decide.
     const draftId = await bookingDraft(as, companyId, key, "2027-03-09");

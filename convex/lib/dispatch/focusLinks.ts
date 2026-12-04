@@ -5,14 +5,19 @@
  * kind of photo, and the checklist link ticks items off. Neither shows the way in or the pay.
  *
  * Every send is claimed by its dedupe key before anything goes out, so whichever trigger comes first
- * (the five-minute watch, check-in, a person resending) sends it, and nothing sends it twice. Each send
- * reads the visit again first: a cleaner no longer on it, a visit cancelled or finished, a report already
- * in, or photos of that kind already added all mean nothing goes out.
+ * (the five-minute watch, check-in, a person resending) sends it, and nothing sends it twice. A text that
+ * could not go (no number on file, texting not ready, the sending policy refused it) is tried again by a
+ * later trigger once the reason has cleared, under a key of its own, still once. Each send reads the visit
+ * again first: a cleaner no longer on it, a visit cancelled or finished, a report already in, or photos of
+ * that kind already added all mean nothing goes out.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Actor } from "../events";
-import { messageByKey, queueMessage } from "../messaging/outbox";
+import { messageByKey, originOf, queueMessage } from "../messaging/outbox";
+import { checkSend } from "../messaging/policy";
+import { sendablePhone } from "../messaging/provider";
+import { textingProvider } from "../quo/route";
 import { issueLink, liveLink, revokeLink, type PhotoKind } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
 import { afterPhotosSms, beforePhotoLinkSms, beforePhotosSms, checklistSms } from "./sms";
@@ -33,6 +38,33 @@ export function focusExpiry(company: Doc<"companies">, job: Pick<Doc<"jobs">, "e
   return job.endsAt + dispatchPolicy(company).jobAccessGraceHours * HOUR;
 }
 
+/** At most this many tries of one focused text that could not go. */
+const MAX_TRIES = 10;
+
+/**
+ * The text already planned under this key, or the key a send goes under now. A text that was not sent is tried
+ * again only once a text to the cleaner could go: until then the refused one stands and nothing new is planned.
+ */
+async function claim(ctx: MutationCtx, visit: Visit, key: string, actor: Actor): Promise<{ planned: Doc<"messages"> } | { key: string }> {
+  let row = await messageByKey(ctx, visit.company._id, key);
+  if (!row) return { key };
+  for (let tries = 1; row.status === "not_sent" && tries < MAX_TRIES; tries += 1) {
+    const next = `${key}:after:${row._id}`;
+    const again = await messageByKey(ctx, visit.company._id, next);
+    if (!again) return (await couldText(ctx, visit.company._id, visit.cleaner, actor)) ? { key: next } : { planned: row };
+    row = again;
+  }
+  return { planned: row };
+}
+
+/** Whether a text to this cleaner could go now: a number, texting connected, and the sending policy's yes (or a wait it plans for). */
+async function couldText(ctx: MutationCtx, companyId: Id<"companies">, cleaner: Doc<"cleaners">, actor: Actor): Promise<boolean> {
+  const to = sendablePhone(cleaner.phone);
+  if (!to || !(await textingProvider(ctx, companyId, to))) return false;
+  const answer = await checkSend(ctx, { companyId, channel: "sms", to, now: Date.now(), category: "operational", recipient: { kind: "cleaner", id: cleaner._id }, ...originOf(actor) });
+  return answer.ok || answer.retryAt !== undefined;
+}
+
 function stillOn({ job, assignment }: Visit): boolean {
   return assignment.status === "accepted" && !assignment.completion && (job.status === "scheduled" || job.status === "in_progress");
 }
@@ -45,9 +77,8 @@ export function expectedFinish(job: Pick<Doc<"jobs">, "startsAt" | "endsAt">, as
 /** Texts the checklist link once, if the job has a checklist. Returns the message, or null when there is nothing to send. */
 export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: Actor): Promise<Doc<"messages"> | null> {
   const { company, job, assignment, cleaner } = visit;
-  const key = checklistKey(assignment._id);
-  const sent = await messageByKey(ctx, company._id, key);
-  if (sent) return sent;
+  const claimed = await claim(ctx, visit, checklistKey(assignment._id), actor);
+  if ("planned" in claimed) return claimed.planned;
   if (!stillOn(visit)) return null;
   const items = await ctx.db
     .query("checklistItems")
@@ -55,7 +86,7 @@ export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: A
     .take(300);
   if (items.length === 0) return null;
   const link = (await liveLink(ctx, assignment, "checklist")) ?? (await issueLink(ctx, { assignment, purpose: "checklist", expiresAt: focusExpiry(company, job), actor }));
-  return queueMessage(ctx, { companyId: company._id, purpose: "checklist_link", cleaner, jobId: job._id, assignmentId: assignment._id, link, body: checklistSms({ company, job, items: items.length }), dedupeKey: key, actor });
+  return queueMessage(ctx, { companyId: company._id, purpose: "checklist_link", cleaner, jobId: job._id, assignmentId: assignment._id, link, body: checklistSms({ company, job, items: items.length }), dedupeKey: claimed.key, actor });
 }
 
 /** Whether the company asks for this kind of photo at all. */
@@ -66,9 +97,8 @@ export function wantsPhotos(policy: DispatchPolicy, kind: PhotoKind): boolean {
 /** Texts one photos link once. Nothing goes out when that kind of photo is already on the job from this cleaner. */
 export async function sendPhotoLink(ctx: MutationCtx, visit: Visit, kind: PhotoKind, actor: Actor): Promise<Doc<"messages"> | null> {
   const { company, job, assignment, cleaner } = visit;
-  const key = photoKey(assignment._id, kind);
-  const sent = await messageByKey(ctx, company._id, key);
-  if (sent) return sent;
+  const claimed = await claim(ctx, visit, photoKey(assignment._id, kind), actor);
+  if ("planned" in claimed) return claimed.planned;
   if (!stillOn(visit)) return null;
   const policy = dispatchPolicy(company);
   if (!wantsPhotos(policy, kind)) return null;
@@ -87,7 +117,7 @@ export async function sendPhotoLink(ctx: MutationCtx, visit: Visit, kind: PhotoK
     assignmentId: assignment._id,
     link,
     body: kind === "after" ? afterPhotosSms({ company, count }) : assignment.checkIn ? beforePhotosSms({ company, count }) : beforePhotoLinkSms({ company, count }),
-    dedupeKey: key,
+    dedupeKey: claimed.key,
     actor,
   });
 }
