@@ -10,6 +10,7 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { agentVerdict } from "../billing/access";
 import { normalAddress, recipientsAt, type RecipientRecord } from "../compliance/recipients";
 import { recordEvent } from "../events";
 import { ingestHighLevel } from "../quality/comms/ingest";
@@ -129,8 +130,10 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
   const existing = await ctx.db.query("highlevelMessages").withIndex("by_connection_message", (q) => q.eq("connectionId", connection._id).eq("messageId", message.id)).first();
   if (existing) {
     const patch: Partial<Doc<"highlevelMessages">> = {};
-    if (message.callDuration !== undefined && message.callDuration !== existing.callDurationSec) patch.callDurationSec = message.callDuration;
-    if (message.callStatus && message.callStatus !== existing.callStatus) patch.callStatus = message.callStatus;
+    // Deliveries can come late and out of order: a call only moves forward. The longer duration stands, and a call
+    // with its outcome (answered, missed, voicemail, failed) never goes back to "pending" or ringing.
+    if (message.callDuration !== undefined && message.callDuration > (existing.callDurationSec ?? -1)) patch.callDurationSec = message.callDuration;
+    if (message.callStatus && message.callStatus !== existing.callStatus && (!callStatusFinal(existing.callStatus) || callStatusFinal(message.callStatus))) patch.callStatus = message.callStatus;
     // A send Selestial made keeps "selestial"; anything else learns who sent it once HighLevel says.
     if (existing.origin === "unknown") {
       const origin = originOf(message);
@@ -218,7 +221,7 @@ const STOP_REASONS = ["stop_keyword", "natural_language", "provider_block"];
  * one, a keyword through any route in the number's conversation, or a stop made or lifted since (by the person, a
  * provider or a person at the company). The newest choice decides, so an older keyword then changes nothing.
  */
-async function laterChoice(ctx: MutationCtx, companyId: Id<"companies">, address: string, at: number): Promise<boolean> {
+export async function laterChoice(ctx: MutationCtx, companyId: Id<"companies">, address: string, at: number): Promise<boolean> {
   const later = await ctx.db
     .query("highlevelMessages")
     .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", address).gt("occurredAt", at))
@@ -409,6 +412,12 @@ async function emailTask(ctx: MutationCtx, row: Doc<"highlevelMessages">, text: 
 const MISSED = ["no-answer", "busy", "canceled"];
 const ANSWERED = ["completed", "answered"];
 
+/** Whether HighLevel has given the call's outcome; anything else (pending, ringing) is still on its way to one. */
+function callStatusFinal(status: string | undefined): boolean {
+  const s = status?.toLowerCase();
+  return !!s && (MISSED.includes(s) || ANSWERED.includes(s) || s === "failed" || s === "voicemail");
+}
+
 /** What a call through HighLevel was, once HighLevel says. `pending` (or no status yet): not known, nothing done. */
 export function callOutcome(row: Pick<Doc<"highlevelMessages">, "channel" | "callStatus" | "callDurationSec">): "voicemail" | "missed" | "answered" | "failed" | "pending" {
   const status = row.callStatus?.toLowerCase();
@@ -478,6 +487,10 @@ async function textBack(ctx: MutationCtx, connection: Connection, row: Doc<"high
   if ([row.customerId, row.applicantId, row.cleanerId].filter(Boolean).length !== 1) return null;
   const agent = row.customerId ? ("customer-care" as const) : row.applicantId ? ("recruiter" as const) : ("dispatch" as const);
   if (!(connection.setup.agents as readonly string[]).includes(agent)) return null;
+  // The setup allows the agent; the plan has to include it too, or the call would read as handed to an agent the
+  // company doesn't have. The callback task is still a person's.
+  const company = await ctx.db.get(row.companyId);
+  if (!company || !agentVerdict(company, agent).ok) return null;
   const existing = await conversationAt(ctx, row.companyId, counterpart);
   // Their texts go another way (the company's own number, Quo): not moved to HighLevel for this.
   if (existing && existing.provider !== "highlevel") return null;
@@ -486,8 +499,7 @@ async function textBack(ctx: MutationCtx, connection: Connection, row: Doc<"high
   if (!existing) await ensureConversation(ctx, row.companyId, counterpart, { provider: "highlevel", sender: connection.locationPhone, highlevelConnectionId: connection._id, highlevelContactId: row.contactId, providerConversationId: row.conversationId });
   const record = row.customerId ? await ctx.db.get(row.customerId) : row.applicantId ? await ctx.db.get(row.applicantId) : await ctx.db.get(row.cleanerId!);
   const first = record?.name?.trim().split(/\s+/)[0];
-  const company = await ctx.db.get(row.companyId);
-  const sender = (await readProfile(ctx, row.companyId)).messaging.senderName ?? company?.name ?? "the team";
+  const sender = (await readProfile(ctx, row.companyId)).messaging.senderName ?? company.name ?? "the team";
   await queueMissedCallReply(ctx, {
     companyId: row.companyId,
     to: counterpart,

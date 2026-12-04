@@ -63,13 +63,24 @@ type Item =
   | { kind: "opportunity"; sourceId: string; contactId: string; fp: string; remoteId?: string; taken?: string[]; fields: HighLevelOpportunity; note?: string }
   | { kind: "appointment"; sourceId: string; contactId: string; fp: string; remoteId?: string; fields: HighLevelAppointment; startMs: number; note?: string };
 
-/** Which HighLevel contact each matched Selestial record is. Unmatched and dismissed contacts are never written to. */
-async function matchedContacts(ctx: MutationCtx, connection: Connection) {
-  const rows = await ctx.db.query("highlevelContacts").withIndex("by_connection_contact", (q) => q.eq("connectionId", connection._id)).take(2000);
-  const matched = rows.filter((r) => r.state === "matched");
-  const byCustomer = new Map<string, string>();
-  for (const r of matched) if (r.customerId && !byCustomer.has(r.customerId)) byCustomer.set(r.customerId, r.contactId);
-  return { matched, byCustomer };
+/** HighLevel contacts read for tags per run; a round of all of them takes as many runs as it needs. */
+const CONTACT_PAGE = 500;
+/** The most recently changed deals read each run, before a page of the rest. */
+const NEWEST_DEALS = 200;
+
+/**
+ * Which HighLevel contact a client is: the first matched one by HighLevel's id, when there is more than one.
+ * Unmatched and dismissed contacts are never written to. Looked up per client, so no contact is out of reach.
+ */
+function contactsOfCustomers(ctx: MutationCtx, connection: Connection) {
+  const known = new Map<string, string | null>();
+  return async (customerId: Id<"customers">): Promise<string | undefined> => {
+    if (!known.has(customerId)) {
+      const rows = await ctx.db.query("highlevelContacts").withIndex("by_connection_customer", (q) => q.eq("connectionId", connection._id).eq("customerId", customerId)).take(20);
+      known.set(customerId, rows.filter((r) => r.state === "matched").map((r) => r.contactId).sort()[0] ?? null);
+    }
+    return known.get(customerId) ?? undefined;
+  };
 }
 
 async function mirrorOf(ctx: MutationCtx, connectionId: Id<"highlevelConnections">, kind: Item["kind"], sourceId: string) {
@@ -79,33 +90,50 @@ async function mirrorOf(ctx: MutationCtx, connectionId: Id<"highlevelConnections
 /** Due unless this exact state was already written, or refused. */
 const due = (row: Doc<"highlevelMirrors"> | null, print: string) => !row || (row.written !== print && row.refused !== print) || row.state === "uncertain";
 
-async function plan(ctx: MutationCtx, connection: Connection, now: number): Promise<Item[]> {
+type MirrorCursor = Connection["mirrorCursor"];
+
+async function plan(ctx: MutationCtx, connection: Connection, now: number): Promise<{ items: Item[]; cursor: MirrorCursor }> {
   const allowed = writesFor(connection);
-  if (!allowed.opportunities && !allowed.appointments && !allowed.tags) return [];
+  if (!allowed.opportunities && !allowed.appointments && !allowed.tags) return { items: [], cursor: connection.mirrorCursor };
   const company = await ctx.db.get(connection.companyId);
-  if (!company) return [];
-  const { matched, byCustomer } = await matchedContacts(ctx, connection);
+  if (!company) return { items: [], cursor: connection.mirrorCursor };
+  const contactOf = contactsOfCustomers(ctx, connection);
+  const cursor = { ...connection.mirrorCursor };
   const items: Item[] = [];
   const when = (at: number) => new Date(at).toLocaleString("en-US", { timeZone: company.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
   if (allowed.tags) {
-    for (const contact of matched) {
+    // A page of the connection's contacts per run, from where the last run stopped, so every matched contact is
+    // reached however many contacts the location has.
+    const after = connection.mirrorCursor?.contact;
+    const page = await ctx.db.query("highlevelContacts").withIndex("by_connection_contact", (q) => q.eq("connectionId", connection._id).gt("contactId", after ?? "")).take(CONTACT_PAGE);
+    let last = after;
+    let full = false;
+    for (const contact of page) {
+      if (items.length >= PER_RUN) {
+        full = true;
+        break;
+      }
+      last = contact.contactId;
+      if (contact.state !== "matched") continue;
       const tags = [contact.customerId ? "selestial client" : null, contact.applicantId ? "selestial applicant" : null, contact.cleanerId ? "selestial cleaner" : null].filter((t): t is string => t !== null);
       if (!tags.length) continue;
       const print = fp(tags);
       if (due(await mirrorOf(ctx, connection._id, "tags", contact._id), print)) items.push({ kind: "tags", sourceId: contact._id, contactId: contact.contactId, fp: print, tags });
     }
+    // The last page read to its end: the next round starts again from the first contact.
+    cursor.contact = !full && page.length < CONTACT_PAGE ? undefined : last;
   }
 
   if (allowed.opportunities && connection.setup.pipeline) {
     const pipeline = connection.setup.pipeline;
-    const deals = await ctx.db.query("salesOpportunities").withIndex("by_company_updated", (q) => q.eq("companyId", connection.companyId).gte("updatedAt", pipeline.since)).order("desc").take(200);
-    for (const deal of deals) {
-      const contactId = deal.customerId ? byCustomer.get(deal.customerId) : undefined;
-      if (!contactId) continue;
+    const seen = new Set<string>();
+    const consider = async (deal: Doc<"salesOpportunities">) => {
+      const contactId = deal.customerId ? await contactOf(deal.customerId) : undefined;
+      if (!contactId) return;
       const row = await mirrorOf(ctx, connection._id, "opportunity", deal._id);
       // A deal that was already won or lost before it was ever copied isn't brought in closed.
-      if (!row && (deal.stage === "won" || deal.stage === "lost")) continue;
+      if (!row && (deal.stage === "won" || deal.stage === "lost")) return;
       const open = deal.stage === "new" || deal.stage === "qualifying" || deal.stage === "quoting";
       const fields: HighLevelOpportunity = {
         pipelineId: pipeline.id,
@@ -115,7 +143,7 @@ async function plan(ctx: MutationCtx, connection: Connection, now: number): Prom
         ...(deal.estimateCents !== undefined ? { monetaryValue: Math.round(deal.estimateCents) / 100 } : {}),
       };
       const print = fp(fields);
-      if (!due(row, print)) continue;
+      if (!due(row, print)) return;
       const moved = !row || !row.written || (JSON.parse(row.written) as HighLevelOpportunity).status !== fields.status || (JSON.parse(row.written) as HighLevelOpportunity).pipelineStageId !== fields.pipelineStageId;
       // A returning client's deals share a title: the earlier deals' copies are theirs, not this deal's to take over.
       const taken: string[] = [];
@@ -128,6 +156,26 @@ async function plan(ctx: MutationCtx, connection: Connection, now: number): Prom
         }
       }
       items.push({ kind: "opportunity", sourceId: deal._id, contactId, fp: print, remoteId: row?.remoteId, ...(taken.length ? { taken } : {}), fields, ...(moved ? { note: `Selestial: Sales moved "${fields.name}" to ${STAGE_WORDS[deal.stage]}.` } : {}) });
+    };
+    // The deals changed most recently first, then a page of the rest from where the last run stopped: a deal pushed
+    // past the newest ones by busier deals (leads with no HighLevel contact, say) is still reached within a round.
+    const newest = await ctx.db.query("salesOpportunities").withIndex("by_company_updated", (q) => q.eq("companyId", connection.companyId).gte("updatedAt", pipeline.since)).order("desc").take(NEWEST_DEALS);
+    for (const deal of newest) {
+      seen.add(deal._id);
+      await consider(deal);
+    }
+    // Sized to the room left, so nothing the page finds is cut from this run.
+    const room = PER_RUN - items.length;
+    if (room > 0) {
+      const from = connection.mirrorCursor?.deals?.since === pipeline.since ? connection.mirrorCursor.deals.cursor : null;
+      try {
+        const rest = await ctx.db.query("salesOpportunities").withIndex("by_company_updated", (q) => q.eq("companyId", connection.companyId).gte("updatedAt", pipeline.since)).paginate({ cursor: from, numItems: room });
+        for (const deal of rest.page) if (!seen.has(deal._id)) await consider(deal);
+        cursor.deals = rest.isDone ? undefined : { since: pipeline.since, cursor: rest.continueCursor };
+      } catch {
+        // A mark that no longer fits (the period changed): the round starts again on the next run.
+        cursor.deals = undefined;
+      }
     }
   }
 
@@ -136,7 +184,7 @@ async function plan(ctx: MutationCtx, connection: Connection, now: number): Prom
     const jobs = await ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", connection.companyId).gte("startsAt", now - 6 * HOUR).lte("startsAt", now + AHEAD)).take(300);
     for (const job of jobs) {
       if (job.migration) continue;
-      const contactId = byCustomer.get(job.customerId);
+      const contactId = await contactOf(job.customerId);
       if (!contactId) continue;
       const row = await mirrorOf(ctx, connection._id, "appointment", job._id);
       const cancelled = job.status === "cancelled";
@@ -150,7 +198,7 @@ async function plan(ctx: MutationCtx, connection: Connection, now: number): Prom
       items.push({ kind: "appointment", sourceId: job._id, contactId, fp: print, remoteId: row?.remoteId, fields, startMs: job.startsAt, ...(note ? { note } : {}) });
     }
   }
-  return items.slice(0, PER_RUN);
+  return { items: items.slice(0, PER_RUN), cursor: cursor.contact === undefined && cursor.deals === undefined ? undefined : cursor };
 }
 
 /** Takes the run (one at a time) and returns what to write. */
@@ -161,9 +209,13 @@ export const begin = internalMutation({
     if (!connection) return null;
     const now = Date.now();
     if (connection.mirrorLeaseUntil !== undefined && connection.mirrorLeaseUntil > now) return null;
-    const items = await plan(ctx, connection, now);
-    if (!items.length) return null;
-    await ctx.db.patch(connection._id, { mirrorLeaseUntil: now + LEASE });
+    const { items, cursor } = await plan(ctx, connection, now);
+    const mirrorCursor = JSON.stringify(cursor ?? null) === JSON.stringify(connection.mirrorCursor ?? null) ? {} : { mirrorCursor: cursor };
+    if (!items.length) {
+      if ("mirrorCursor" in mirrorCursor) await ctx.db.patch(connection._id, mirrorCursor);
+      return null;
+    }
+    await ctx.db.patch(connection._id, { mirrorLeaseUntil: now + LEASE, ...mirrorCursor });
     return { locationId: connection.locationId, notes: writesFor(connection).notes, items };
   },
 });
