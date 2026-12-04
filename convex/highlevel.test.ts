@@ -496,3 +496,21 @@ describe("Moving Quality's own installs", () => {
     expect((await s.t.run(async (ctx) => ctx.db.query("qualityComms").collect())).map((c) => c.connectionId)).toEqual([legacy]);
   });
 });
+
+describe("The HighLevel card on Settings › Integrations", () => {
+  it("reads ready, then setup incomplete once installed, connected once turned on, and reconnect needed after an uninstall", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel({ locationName: "Sparkle Austin" });
+    const card = async () => (await s.as.query(api.integrations.overview, { companyId: s.companyId })).live.highlevel;
+    expect(await card()).toEqual({ state: "ready", detail: null });
+    await install(s);
+    expect(await card()).toMatchObject({ state: "in_progress", detail: "Setup incomplete" });
+    await s.as.mutation(api.highlevel.saveSetup, { companyId: s.companyId, opportunities: false, appointments: false, history: "none", agents: ["customer-care"] });
+    await s.as.mutation(api.highlevel.activate, { companyId: s.companyId });
+    await flush(s.t);
+    expect(await card()).toEqual({ state: "connected", detail: "Sparkle Austin" });
+    await post(s, JSON.stringify({ type: "UNINSTALL", appId: "APP1", locationId: "LOC1", webhookId: "wh-card" }));
+    await flush(s.t);
+    expect(await card()).toEqual({ state: "in_progress", detail: "Reconnect needed" });
+  });
+});
