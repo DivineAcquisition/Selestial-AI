@@ -1,11 +1,11 @@
 /**
- * Settings → Plan & usage → AI credits → Cost to fulfill: the Owner's comparison of what the verified work
- * would cost done by hand (at minutes and an hourly cost they can change) against what they paid Selestial,
- * and the estimated saving (lib/value/report.ts). Owner only: it shows company-wide spending.
+ * Reports → What Selestial did: the Owner's own view of what they paid, what work is on record as done, and
+ * an estimate of the hours it stands for at minutes they choose (lib/value/report.ts). Owner only: it shows
+ * company-wide spending.
  *
- * The counts and the money paid come from the records. With no billing record, the money paid is "not
- * available" with the reason, never $0, and no saving is worked out. With no verified work, the report says
- * so instead of showing a zero as if that were a finding. The cost by hand and the saving are estimates.
+ * Nothing is claimed that the records don't show. With no billing record, the money paid is "not available"
+ * with the reason, never $0. With no verified work, the report says so instead of showing zero hours as if
+ * that were a finding. No saving is worked out: hours and money are shown side by side, never subtracted.
  */
 import { v } from "convex/values";
 
@@ -15,7 +15,7 @@ import { accountFor, billingState } from "./lib/billing/access";
 import { ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { ACTIVITY_INFO, byHandCost, checkedHourly, checkedMinutes, compared, estimatedHours, mergedHourly, mergedMinutes, paidInPeriod, VALUE_ACTIVITIES, type Counts } from "./lib/value/report";
+import { ACTIVITY_INFO, checkedMinutes, estimatedHours, mergedMinutes, paidInPeriod, VALUE_ACTIVITIES, type Counts } from "./lib/value/report";
 
 const DAY = 86_400_000;
 const SCAN = 3000;
@@ -120,25 +120,17 @@ export const view = ownerQuery({
     if (args.to - args.from > 366 * DAY) throw userError("Choose a period of a year or less.");
     const saved = await savedMinutes(ctx);
     const minutes = mergedMinutes(saved?.minutes);
-    const hourlyCents = mergedHourly(saved?.hourlyCents);
     const { counts, truncated } = await countWork(ctx, args.from, args.to);
     const hours = estimatedHours(counts, minutes);
-    const byHand = byHandCost(counts, minutes, hourlyCents);
     const anyWork = VALUE_ACTIVITIES.some((key) => counts[key] > 0);
-    const cost = await costs(ctx, args.from, args.to);
     return {
       from: args.from,
       to: args.to,
-      cost,
-      work: VALUE_ACTIVITIES.map((key) => ({ key, ...ACTIVITY_INFO[key], count: counts[key], minutes: minutes[key], hours: hours.byActivity[key], byHandCents: byHand.byActivity[key] })),
+      cost: await costs(ctx, args.from, args.to),
+      work: VALUE_ACTIVITIES.map((key) => ({ key, ...ACTIVITY_INFO[key], count: counts[key], minutes: minutes[key], hours: hours.byActivity[key] })),
       anyWork,
       hours: anyWork ? hours.total : null,
-      hourlyCents,
-      /** What the verified work would cost by hand. Null with no verified work: there is nothing to price. */
-      byHandCents: anyWork ? byHand.total : null,
-      /** By hand minus paid. Null when either side is missing: no saving is shown from half a comparison. */
-      comparison: anyWork && cost.available ? compared(byHand.total, cost.paidCents) : null,
-      /** Whether the Owner has changed any minutes or the hourly cost from the starting values. */
+      /** Whether the Owner has changed any minutes from the starting values. */
       customized: Boolean(saved),
       updatedAt: saved?.updatedAt ?? null,
       truncated,
@@ -146,9 +138,9 @@ export const view = ownerQuery({
   },
 });
 
-/** The Owner's minutes per item and hourly cost. Each change is recorded with who made it. */
+/** The Owner's minutes per item. Each change is recorded with who made it. */
 export const saveMinutes = ownerMutation({
-  args: { minutes: v.record(v.string(), v.number()), hourlyCents: v.optional(v.number()), reset: v.optional(v.boolean()) },
+  args: { minutes: v.record(v.string(), v.number()), reset: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const existing = await ctx.db
       .query("valueAssumptions")
@@ -161,17 +153,10 @@ export const saveMinutes = ownerMutation({
     }
     const checked = checkedMinutes(args.minutes);
     if (!checked.ok) throw userError(checked.problem);
-    let hourlyCents = existing?.hourlyCents;
-    if (args.hourlyCents !== undefined) {
-      const hourly = checkedHourly(args.hourlyCents);
-      if (!hourly.ok) throw userError(hourly.problem);
-      hourlyCents = hourly.cents;
-    }
     const now = Date.now();
-    const fields = { minutes: checked.minutes, ...(hourlyCents !== undefined ? { hourlyCents } : {}), updatedAt: now, updatedBy: ctx.member._id };
-    if (existing) await ctx.db.patch(existing._id, fields);
-    else await ctx.db.insert("valueAssumptions", { companyId: ctx.companyId, ...fields });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "value.assumptions_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { ...checked.minutes, ...(hourlyCents !== undefined ? { hourlyCents } : {}) } });
+    if (existing) await ctx.db.patch(existing._id, { minutes: checked.minutes, updatedAt: now, updatedBy: ctx.member._id });
+    else await ctx.db.insert("valueAssumptions", { companyId: ctx.companyId, minutes: checked.minutes, updatedAt: now, updatedBy: ctx.member._id });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "value.assumptions_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: checked.minutes });
     return null;
   },
 });

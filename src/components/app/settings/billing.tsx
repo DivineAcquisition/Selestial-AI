@@ -10,7 +10,6 @@ import { CancelFlowDialog, usd } from "@/components/app/billing/cancel-flow";
 import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/components/app/billing/early-offer";
 import { MessagingTab, ThreeBalances } from "@/components/app/billing/messaging";
 import { UsageDashboard } from "@/components/app/billing/usage";
-import { ValueReport } from "@/components/app/billing/value-report";
 import { AvatarStack, CreditRing, HeroCard, HeroStat, Motion, SegmentedTabs } from "@/components/app/billing/visuals";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -119,15 +118,9 @@ function ConnectedView({ data }: { data: Connected }) {
       {tab === "usage" ? (
         <UsageDashboard
           afterOverview={
-            <>
-              {/* What the agents' verified work would cost by hand, against what was paid: the Owner only, like this page. */}
-              <div id="cost-to-fulfill" className="scroll-mt-24">
-                <ValueReport />
-              </div>
-              <Guard>
-                <AiFeatures />
-              </Guard>
-            </>
+            <Guard>
+              <AiFeatures />
+            </Guard>
           }
         />
       ) : null}
