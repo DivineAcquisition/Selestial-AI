@@ -57,7 +57,7 @@ export type Priority = "critical" | "high" | "normal" | "digest";
 /** Who gets it, by role. "connector" adds the member who connected the thing it's about. */
 export type Audience = "owner" | "managers" | "everyone";
 
-export const NOTICE_EVENTS = ["welcome", "security_change", "approval_needed", "approval_expiring", "agent_acted", "dispatch_escalation", "weekly_digest", "plan_payment_failed", "credits_exhausted", "customer_payment_failed", "inbox_reconnect", "retention_serious", "retention_attention", "retention_outcome", "quality_serious", "quality_attention", "texting_progress", "texting_attention", "activation_result", "activation_summary", "support_summary", "service_attention", "plan_access", "worker_ready", "plan_price_change", "quo_attention", "migration_complete", "recruiter_attention", "recruiter_activity", "calendar_event", "founding_claimed", "care_urgent", "care_attention", "plan_subscription"] as const;
+export const NOTICE_EVENTS = ["welcome", "security_change", "approval_needed", "approval_expiring", "agent_acted", "dispatch_escalation", "weekly_digest", "plan_payment_failed", "credits_exhausted", "customer_payment_failed", "inbox_reconnect", "retention_serious", "retention_attention", "retention_outcome", "quality_serious", "quality_attention", "texting_progress", "texting_attention", "activation_result", "activation_summary", "support_summary", "service_attention", "plan_access", "worker_ready", "plan_price_change", "quo_attention", "migration_complete", "recruiter_attention", "recruiter_activity", "calendar_event", "founding_claimed", "care_urgent", "care_attention", "plan_subscription", "visit_reported"] as const;
 export type NoticeEvent = (typeof NOTICE_EVENTS)[number];
 export const noticeEventValidator = v.union(...NOTICE_EVENTS.map((e) => v.literal(e)));
 
@@ -105,6 +105,7 @@ export const EVENT_INFO: Record<NoticeEvent, EventInfo> = {
   worker_ready: { category: "activity", priority: "normal", audience: "managers", owner: "selestial", when: "A new cleaner's onboarding was approved as complete, so Dispatch can consider them for visits." },
   care_urgent: { category: "escalations", priority: "critical", audience: "managers", owner: "selestial", when: "A client reports a safety, damage, theft, injury or conduct concern, or another urgent request reaches Care. Your Care Setup escalation contacts are told, or every Owner and Manager." },
   care_attention: { category: "escalations", priority: "high", audience: "managers", owner: "selestial", when: "A client's request needs a person and no approval is already waiting: Care can't do it, a change was made but the client's message didn't go, or the client stopped answering." },
+  visit_reported: { category: "activity", priority: "normal", audience: "managers", owner: "selestial", when: "A cleaner reported a visit done, or done with something left, from their job link: the checklist, the photos, and that Quality reviews it next. One email per report." },
   calendar_event: { category: "activity", priority: "normal", audience: "managers", owner: "selestial", when: "Someone else puts you on a Calendar event (a meeting, appointment, training session or inspection), or moves or cancels one you are on. Only the people on it are told." },
 };
 

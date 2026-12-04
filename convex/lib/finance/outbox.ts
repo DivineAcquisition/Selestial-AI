@@ -17,6 +17,7 @@ import { recordEvent, type Actor } from "../events";
 import { emailProvider } from "../messaging/email";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
 import { checkSend, type PolicyAnswer, type PolicyCode } from "../messaging/policy";
+import { agreementGate } from "../booking/agreementGate";
 import { amountRequested } from "./invoiceState";
 import { payToken, payUrl } from "./payLinks";
 import { startingState } from "../messaging/planning";
@@ -135,6 +136,11 @@ export async function customerClaim(
   if (!invoice || !company) return { problem: "The invoice no longer exists." };
   if (invoice.status === "void") return { problem: "The invoice was voided before the message went out." };
   if (message.purpose === "payment_reminder" && amountRequested(invoice) === 0) return { problem: "Nothing was owed any more when the reminder was due to go, so it wasn't sent." };
+  // A booking whose agreement must be signed first can't be paid yet, so no reminder asks the customer to pay it.
+  if (message.purpose === "payment_reminder") {
+    const gate = await agreementGate(ctx, invoice);
+    if (!gate.open) return { problem: "The customer hasn't signed the booking's service agreement at its current version, and the pay link refuses payment until they do, so no payment reminder was sent." };
+  }
   const token = await payToken(invoice);
   if (message.body.includes("{link}") && !token) return { problem: "Pay links aren't set up, so there was no link to send." };
   const body = token ? message.body.replaceAll("{link}", payUrl(token)) : message.body;

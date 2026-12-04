@@ -29,6 +29,8 @@ export const NOTICE_EVENT_TYPES = new Set([
   "approval.requested",
   "assignment.no_check_in_alerted",
   "assignment.no_show_suspected",
+  // A crew's report that the visit is done (or done with something left), from their link.
+  "assignment.completion_submitted",
   "billing.past_due",
   "billing.zero_balance",
   "payment.failed",
@@ -132,6 +134,14 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       const company = await ctx.db.get(event.companyId);
       const only = approval && company ? await approvalAudience(ctx, company, approval) : undefined;
       await notifyMembers(ctx, { ...base, event: "approval_needed", ref: event.subject.id, ...(only ? { only } : {}) });
+      return;
+    }
+    case "assignment.completion_submitted": {
+      if (event.subject.table !== "assignments") return;
+      const assignment = await ctx.db.get(event.subject.id as Id<"assignments">);
+      if (!assignment?.completion) return;
+      // One notice per report: a report sent back and made again is a new report with its own time.
+      await notifyMembers(ctx, { ...base, event: "visit_reported", ref: assignment._id, key: `${assignment._id}:${assignment.completion.submittedAt}` });
       return;
     }
     case "assignment.no_check_in_alerted":

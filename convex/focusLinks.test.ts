@@ -33,8 +33,12 @@ describe("focused links: the checklist and the photos, each on its own text", ()
   let undo = () => {};
   beforeEach(() => {
     undo = dispatchTestEnv();
+    process.env.EMAIL_PROVIDER = "mock";
   });
-  afterEach(() => undo());
+  afterEach(() => {
+    undo();
+    delete process.env.EMAIL_PROVIDER;
+  });
 
   it("texts the checklist on its own link when the cleaner accepts, and that link does only the checklist", async () => {
     const s = await setup();
@@ -112,6 +116,12 @@ describe("focused links: the checklist and the photos, each on its own text", ()
     expect(await refusal(photo(s, after, "before", "before-from-after"))).toBe("Not allowed.");
     // The after link can report the job done, here as incomplete since the checklist was not worked.
     expect(await s.t.mutation(api.links.submitJob, { token: after, incomplete: true, note: "Ran out of time on the mirror" })).toMatchObject({ status: "submitted_for_review" });
+    // The Owner hears about the report once: a second tap is the same report and plans nothing more.
+    expect(await s.t.mutation(api.links.submitJob, { token: after, incomplete: true, note: "Ran out of time on the mirror" })).toMatchObject({ status: "already_submitted" });
+    await flush(s.t);
+    const notices = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.notice?.event === "visit_reported"));
+    expect(notices).toHaveLength(1);
+    expect({ status: notices[0].status, problem: notices[0].problem ?? null }).toEqual({ status: "delivered", problem: null });
     const purposes = (await s.record(jobId)).messages.map((row) => row.purpose);
     expect(purposes.filter((p) => p === "before_photos" || p === "after_photos" || p === "checklist_link")).toEqual(["checklist_link", "before_photos", "after_photos"]);
   });

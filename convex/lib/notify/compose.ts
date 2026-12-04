@@ -443,6 +443,50 @@ async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: str
   });
 }
 
+/**
+ * A crew reported the visit done. Written from the record when the email goes: a report sent back, a visit
+ * cancelled or a cleaner taken off it sends nothing. It says what is recorded, and that nothing is approved.
+ */
+async function visitReported(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("assignments", ref) : null;
+  const assignment = id ? await ctx.db.get(id) : null;
+  if (!assignment || assignment.companyId !== company._id) return { problem: "The assignment no longer exists." };
+  if (!assignment.completion) return { problem: "The report was sent back before this notice went." };
+  const job = await ctx.db.get(assignment.jobId);
+  if (!job || job.status === "cancelled") return { problem: "The visit was cancelled before this notice went." };
+  const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(assignment.cleanerId)]);
+  const items = await ctx.db
+    .query("checklistItems")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+    .take(300);
+  const evidence = await ctx.db
+    .query("evidence")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+    .take(500);
+  const done = items.filter((item) => item.state === "done").length;
+  const skipped = items.filter((item) => item.state === "skipped").length;
+  const who = cleaner?.name ?? "A cleaner";
+  const incomplete = assignment.completion.incomplete;
+  const facts = [
+    { label: "Visit", value: `${customer?.name ?? "A customer"}, ${when(job.startsAt, c.timezone)}` },
+    { label: "Reported", value: when(assignment.completion.submittedAt, c.timezone) },
+    { label: "Checklist", value: items.length ? `${done} done, ${skipped} skipped, of ${items.length}` : "No checklist" },
+    { label: "Photos", value: `${evidence.filter((row) => row.kind === "before").length} before, ${evidence.filter((row) => row.kind === "after").length} after` },
+  ];
+  if (incomplete && assignment.completion.note) facts.push({ label: "Left undone", value: assignment.completion.note });
+  return alertEmail({
+    ...c,
+    eyebrow: "Dispatch",
+    subject: incomplete ? `${who} reported a visit with something left undone` : `${who} reported a visit done`,
+    heading: incomplete ? "A visit was reported with something left undone" : "A visit was reported done",
+    body: `${who} reported it from their job link. Quality reviews the visit next. This is the crew's report: nothing is approved or paid until a person closes the visit.`,
+    tone: incomplete ? "warning" : "info",
+    facts,
+    button: { label: "Open the visit", path: `/app/schedule?open=job:${encodeURIComponent(job._id)}` },
+    because: "notices about what your agents and team did are on",
+  });
+}
+
 /** A Calendar event someone else put you on, moved or cancelled. Read from the event as it is when the email goes. */
 async function calendarEventNotice(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("calendarEvents", ref) : null;
@@ -597,6 +641,8 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return customerPaymentFailed(ctx, notice.ref, c);
     case "worker_ready":
       return workerReady(ctx, company, notice.ref, c);
+    case "visit_reported":
+      return visitReported(ctx, company, notice.ref, c);
     case "quo_attention":
       return quoAttention(ctx, company, notice.ref, facts, c);
     case "inbox_reconnect":
