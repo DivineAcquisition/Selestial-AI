@@ -26,6 +26,8 @@ import { resolveStandard } from "./lib/quality/standards";
 import { followCorrection, onConcern, onRetentionOutcome, reviewVisit, upkeep } from "./lib/quality/workflow";
 import { DAY, HOUR, MINUTE, QUALITY, SYSTEM } from "./lib/quality/words";
 import { isHistorical } from "./lib/quality/evidence";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 /** Runs that only record (they send nothing and open nothing) go ahead even while agent work is blocked. */
 const RECORD_ONLY = new Set<Doc<"qualityRuns">["kind"]>(["correction_completed", "case_outcome", "financial_settled", "statement_submitted", "upkeep"]);
@@ -281,7 +283,8 @@ export const interpret = internalAction({
   handler: async (ctx, args) => {
     const started = await ctx.runMutation(internal.qualityWork.interpretBegin, { runId: args.runId });
     if (!started) return null;
-    const reader = qualityReader();
+    const meter = usageMeter();
+    const reader = qualityReader(meter);
     const held = reader ? await reserveExecution(ctx, started.executionId) : null;
     if (!reader || !held?.ok) {
       await ctx.runMutation(internal.qualityWork.interpretApply, { runId: args.runId, output: null, reader: "rules", read: false, note: !reader ? "no AI reader is connected" : held && !held.ok ? held.message : undefined });
@@ -293,6 +296,7 @@ export const interpret = internalAction({
     } catch {
       output = null;
     }
+    await recordMeter(ctx, meter, { agent: "quality", task: "quality.review", executionId: started.executionId });
     await ctx.runMutation(internal.qualityWork.interpretApply, { runId: args.runId, output, reader: reader.name, read: output !== null, note: output === null ? "the AI reader did not answer" : undefined });
     return null;
   },

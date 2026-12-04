@@ -10,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { resolve } from "../ai/registry";
 import type { Extraction, Finding, FoundService, Page } from "./website";
+import type { UsageMeter } from "../ai/meter";
 
 type Reader = (pages: Page[]) => Promise<Extraction | null>;
 let override: Reader | null = null;
@@ -60,14 +61,14 @@ export function checkModelOutput(raw: Raw, pages: Page[]): Extraction {
 }
 
 /** The model's suggestions, or null when it is not available or does not answer well. Never throws. */
-export async function readWithModel(pages: Page[]): Promise<Extraction | null> {
+export async function readWithModel(pages: Page[], meter?: UsageMeter): Promise<Extraction | null> {
   if (override) return override(pages);
   const resolved = resolve("classify");
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!resolved.ready || !apiKey) return null;
   const body = pages.map((page) => `<page url="${page.url}">\nTitle: ${page.title}\n${page.text.slice(0, 6000)}\n</page>`).join("\n\n");
   try {
-    const client = new Anthropic({ apiKey, timeout: resolved.model.timeoutMs, maxRetries: 1 });
+    const client = new Anthropic({ apiKey, timeout: resolved.model.timeoutMs, maxRetries: 1, fetch: meter?.fetch });
     const response = await client.beta.messages.create({
       model: resolved.model.model,
       max_tokens: 2000,

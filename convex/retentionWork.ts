@@ -29,6 +29,8 @@ import { reconcile } from "./lib/retention/reconcile";
 import { prepareRenewal } from "./lib/retention/relationships";
 import { enqueueRun } from "./lib/retention/runs";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 const MAX_ATTEMPTS = 3;
 const MINUTE = 60_000;
@@ -273,7 +275,8 @@ export const diagnose = internalAction({
   handler: async (ctx, args) => {
     const started = await ctx.runMutation(internal.retentionWork.diagnoseBegin, { runId: args.runId });
     if (!started) return null;
-    const model = retentionModel();
+    const meter = usageMeter();
+    const model = retentionModel(meter);
     const held = model ? await reserveExecution(ctx, started.executionId) : null;
     if (!model || !held?.ok) {
       await ctx.runMutation(internal.retentionWork.diagnoseApply, { runId: args.runId, reading: null, reader: "rules", read: false, note: !model ? "no AI reader is connected" : held && !held.ok ? held.message : undefined });
@@ -285,6 +288,7 @@ export const diagnose = internalAction({
     } catch {
       reading = null;
     }
+    await recordMeter(ctx, meter, { agent: "retention", task: "retention.assessment", executionId: started.executionId });
     await ctx.runMutation(internal.retentionWork.diagnoseApply, { runId: args.runId, reading, reader: model.name, read: reading !== null, note: reading === null ? "the AI reader did not answer" : undefined });
     return null;
   },

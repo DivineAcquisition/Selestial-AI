@@ -13,6 +13,7 @@ import { aiTables } from "./lib/ai/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
 import { demoTables } from "./lib/demo/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
+import { impactTables } from "./lib/impact/schema";
 import { bookingTables } from "./lib/booking/schema";
 import { chatTables } from "./lib/chat/schema";
 import { complianceTables } from "./lib/compliance/schema";
@@ -732,6 +733,9 @@ export default defineSchema({
     .index("by_company_cleaner_status", ["companyId", "cleanerId", "status"])
     /** A cleaner's offers and visits around a time, however long their history (platform review P2-040). */
     .index("by_company_cleaner_status_start", ["companyId", "cleanerId", "status", "jobStartsAt"])
+    // When a cleaner answered and when the crew reported: read in order by the Impact collector.
+    .index("by_company_responded", ["companyId", "respondedAt"])
+    .index("by_company_reported", ["companyId", "completion.submittedAt"])
     .index("by_status_respondBy", ["status", "respondBy"]),
 
   // ── Tasks carry the work (brief, section 10) ───────────────────────────────────────────────────
@@ -1034,6 +1038,8 @@ export default defineSchema({
     .index("by_company_assignment", ["companyId", "assignmentId"])
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_queued", ["companyId", "queuedAt"])
+    // When the provider reported it delivered: the Impact collector reads delivered work in order (convex/impact.ts).
+    .index("by_company_delivered", ["companyId", "deliveredAt"])
     .index("by_company_application", ["companyId", "applicationId"])
     .index("by_company_invoice", ["companyId", "invoiceId"])
     .index("by_company_cleaner", ["companyId", "cleanerId", "queuedAt"])
@@ -1273,6 +1279,7 @@ export default defineSchema({
   ...cancellationTables,
   ...demoTables,
   ...messagingTables,
+  ...impactTables,
   // Services (convex/lib/services/schema.ts).
   ...servicesTables,
 
