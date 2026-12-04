@@ -88,6 +88,9 @@ describe("which host a path belongs to", () => {
     // A marketing page that only starts with the same letter stays public.
     expect(roleOfPath("/news")).toBe("public");
     for (const path of ["/robots.txt", "/icon.svg", "/favicon.ico", "/.well-known/security.txt", "/__clerk/v1/client"]) expect(roleOfPath(path)).toBe("shared");
+    // Address search from the server is used by the workspace and the link pages alike.
+    expect(roleOfPath("/api/address")).toBe("shared");
+    expect(roleOfPath("/api/address/other")).toBe("public");
   });
 
   it("does not mistake a longer word for a section", () => {

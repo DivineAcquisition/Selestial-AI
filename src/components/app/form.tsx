@@ -114,6 +114,9 @@ export function Field({ label, hint, error, children, className, aside, required
   );
 }
 
+/** The text input look, for inputs drawn by another component (the address search). */
+export const textInputClass = control;
+
 export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn(control, props.className)} />;
 }

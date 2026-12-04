@@ -11,7 +11,8 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { AddressSearchInput } from "@/components/address-search";
+import { Field, FormError, TextArea, TextInput, textInputClass, useRun } from "@/components/app/form";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { Notice, Segmented } from "@/components/app/services/shared";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -117,7 +118,14 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
             <TextInput value={state.profile.website} placeholder="https://" onChange={(e) => set({ profile: { ...state.profile, website: e.target.value } })} />
           </Field>
           <Field label="Mailing address" hint="Printed in reminders to finish a booking, which count as marketing email and must include it.">
-            <TextInput value={state.profile.mailingAddress} placeholder="Street, city, state ZIP" onChange={(e) => set({ profile: { ...state.profile, mailingAddress: e.target.value } })} />
+            <AddressSearchInput
+              label="Mailing address"
+              value={state.profile.mailingAddress}
+              placeholder="Street, city, state ZIP"
+              className={textInputClass}
+              onChange={(text) => set({ profile: { ...state.profile, mailingAddress: text } })}
+              onPick={(picked) => set({ profile: { ...state.profile, mailingAddress: `${[picked.line1, picked.line2].filter(Boolean).join(" ")}, ${picked.city}, ${picked.region} ${picked.postalCode}` } })}
+            />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             {(["brandColor", "accentColor"] as const).map((k) => (
