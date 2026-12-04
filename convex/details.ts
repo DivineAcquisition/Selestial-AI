@@ -2,6 +2,7 @@
  * The one detail panel. A job, an approval and a task all answer the same questions in the same order:
  * the current situation, the relevant context, the next action, and the history.
  */
+import { placeLines } from "./lib/properties/requirements";
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
@@ -189,6 +190,7 @@ async function jobDetail(ctx: Ctx, jobId: Id<"jobs">, asOf: number): Promise<Det
     { label: "Property", value: address, ref: null },
     { label: "Service", value: job.serviceType, ref: null },
     { label: "Scope", value: job.scope, ref: null },
+    { label: "The place", value: placeLines(job.placeDetails ?? property?.details).join(" · ") || "No size or details recorded", ref: null, missing: placeLines(job.placeDetails ?? property?.details).length === 0 },
     { label: "Cleaners needed", value: `${staff.required} · ${staff.accepted} accepted`, ref: null },
     { label: "Arrival", value: arrival, ref: null },
     { label: "Must finish by", value: job.hardDeadlineAt ? when(job.hardDeadlineAt, asOf, tz) : "No deadline set", ref: null, missing: !job.hardDeadlineAt },

@@ -115,7 +115,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
     // The property's own price for this service, when the Owner approved one and it is in force on the visit's day.
     const own = catalog ? await priceInForce(ctx, ctx.companyId, property._id, catalog.service._id, dayOf(times.startsAt, ctx.company.timezone)) : null;
     // The company's own rules for where and when it works. Empty rules restrict nothing.
-    checkArea(settings, property.address.postalCode);
+    checkArea(settings, property);
     checkHours(settings, times, ctx.company.timezone);
     // The price: a person's typed price wins and is recorded as theirs; otherwise the engine prices the published version.
     let priced: { input: QuoteInput; result: Quote } | null = null;

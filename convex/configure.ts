@@ -80,6 +80,8 @@ export type Inputs = {
   pricingState: string | null;
   agreementsHave: string | null;
   serviceAreas: string[];
+  /** ZIP codes or a distance circle: either limits where bookings are accepted. */
+  coverageSet: boolean;
   hours: WeeklyWindow[];
 };
 
@@ -116,6 +118,7 @@ export async function inputsOf(ctx: Ctx, company: Doc<"companies">): Promise<Inp
     pricingState,
     agreementsHave: answer("agreements.have"),
     serviceAreas: business.serviceAreas,
+    coverageSet: business.serviceAreas.length > 0 || business.radii.length > 0,
     hours: business.hours,
   };
 }
@@ -579,7 +582,7 @@ async function buildBooking(ctx: Access, row: Doc<"configOutputs">, inputs: Inpu
     out.records.push({ key: kind, table: "bookingExperiences", id: experience._id, label: experience.name, generatedHash, created: false });
   }
   if (!pages.length) out.missing.push({ words: "Pick at least one service so a booking form can be prepared.", href: `${REVIEW_PATH}#services` });
-  if (!inputs.serviceAreas.length) out.missing.push({ words: "Add the ZIP codes you serve, so the form can check a customer's address.", href: `${REVIEW_PATH}#availability` });
+  if (!inputs.coverageSet) out.missing.push({ words: "Add the ZIP codes or the distance you serve, so the form can check a customer's address.", href: `${REVIEW_PATH}#availability` });
   if (!inputs.hours.length) out.missing.push({ words: "Add the days and hours you take bookings, so customers see real times.", href: `${REVIEW_PATH}#availability` });
   return out;
 }

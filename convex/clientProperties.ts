@@ -18,11 +18,14 @@ import { clientTasks, pendingApprovalFor, taskCard, visitSummary } from "./lib/c
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager } from "./lib/roles";
-import { businessSettingsOf, normalizePostalCode } from "./lib/settings/business";
+import { businessSettingsOf, coverageConfig } from "./lib/settings/business";
 import { dayOf, untilWords } from "./lib/services/propertyPrices";
 import { liveTaskByKey, openTask } from "./lib/taskState";
 import { optionalText } from "./lib/text";
 import { propertyView } from "./clients";
+import { evaluateCoverage, coverageWords } from "./lib/coverage";
+import { locateIfNeeded } from "./lib/locate";
+import { cleanDetails } from "./lib/properties/details";
 import { cleanAddress } from "./properties";
 import { addressValidator } from "./schema";
 
@@ -83,40 +86,6 @@ export const detail = companyQuery({
 
 const detailsInput = propertyDetailsValidator;
 
-function cleanDetails(details: typeof detailsInput.type): typeof detailsInput.type {
-  const n = (value: number | undefined, label: string, max: number) => {
-    if (value === undefined) return undefined;
-    if (!Number.isFinite(value) || value < 0 || value > max) throw userError(`${label} must be a number from 0 to ${max}.`);
-    return Math.round(value * 10) / 10;
-  };
-  const t = (value: string | undefined, label: string, max = 200) => optionalText(value, label, max);
-  const time = (value: string | undefined, label: string) => {
-    if (value === undefined || value === "") return undefined;
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw userError(`${label} must be a time of day.`);
-    return value;
-  };
-  const out: typeof detailsInput.type = {
-    bedrooms: n(details.bedrooms, "Bedrooms", 50),
-    bathrooms: n(details.bathrooms, "Bathrooms", 50),
-    halfBaths: n(details.halfBaths, "Half baths", 50),
-    squareFeet: n(details.squareFeet, "Size", 10_000_000),
-    floors: n(details.floors, "Floors", 200),
-    pets: t(details.pets, "Pets"),
-    beds: n(details.beds, "Beds", 100),
-    maxGuests: n(details.maxGuests, "Guests", 200),
-    laundry: details.laundry,
-    supplies: t(details.supplies, "Supplies", 500),
-    checkoutTime: time(details.checkoutTime, "Checkout"),
-    checkinTime: time(details.checkinTime, "Check-in"),
-    serviceDays: details.serviceDays ? [...new Set(details.serviceDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : undefined,
-    serviceWindow: details.serviceWindow && details.serviceWindow.from && details.serviceWindow.to ? { from: time(details.serviceWindow.from, "The service window")!, to: time(details.serviceWindow.to, "The service window")! } : undefined,
-    taskSchedule: details.taskSchedule?.filter((row) => row.task.trim()).slice(0, 30).map((row) => ({ task: row.task.trim().slice(0, 120), frequency: row.frequency.trim().slice(0, 60) || "Every visit" })),
-    occupants: n(details.occupants, "Occupants", 100_000),
-  };
-  for (const key of Object.keys(out) as (keyof typeof out)[]) if (out[key] === undefined) delete out[key];
-  return out;
-}
-
 /**
  * Adds a property, or edits everything about one except its address (changeAddress). Access instructions
  * and office notes are the Owner's and Managers' only.
@@ -164,6 +133,7 @@ export const save = companyMutation({
       if (!args.address) throw userError("Give the property's address.");
       const propertyId = await ctx.db.insert("properties", { companyId: ctx.companyId, customerId: customer._id, address: cleanAddress(args.address), status: "active", revision: 1, createdAt: Date.now(), ...fields });
       await recordEvent(ctx, { companyId: ctx.companyId, type: "property.created", actor: byMember(ctx), subject: { table: "properties", id: propertyId } });
+      await locateIfNeeded(ctx, propertyId);
       await refreshClient(ctx, customer._id);
       return { propertyId, revision: 1 };
     }
@@ -182,7 +152,7 @@ export const save = companyMutation({
 
 /** What changing a property's address would affect, before anything is changed. */
 export const addressImpact = companyQuery({
-  args: { propertyId: v.id("properties"), postalCode: v.string() },
+  args: { propertyId: v.id("properties"), postalCode: v.string(), lat: v.optional(v.number()), lng: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const property = await owned(ctx, args.propertyId);
     const now = Date.now();
@@ -197,14 +167,15 @@ export const addressImpact = companyQuery({
         .withIndex("by_company_property", (q) => q.eq("companyId", ctx.companyId).eq("propertyId", property._id))
         .take(20)
     ).filter((p) => p.state !== "ended");
-    const areas = businessSettingsOf(ctx.company).serviceAreas;
-    const inArea = areas.length === 0 || areas.includes(normalizePostalCode(args.postalCode));
+    const coverage = evaluateCoverage(coverageConfig(businessSettingsOf(ctx.company)), { postalCode: args.postalCode, lat: args.lat, lng: args.lng });
+    const inArea = coverage.state === "in" || coverage.state === "anywhere";
     const name = property.label?.trim() || property.address.line1;
     return {
       upcoming: await Promise.all(upcoming.map((job) => visitSummary(ctx, ctx.company, job, () => name))),
       plans: plans.length,
       inArea,
-      areaWords: areas.length === 0 ? "The company has not limited its service area." : inArea ? "Inside the company's service area." : `${args.postalCode.trim().toUpperCase()} is outside the company's service area.`,
+      coverageState: coverage.state,
+      areaWords: coverageWords(coverage),
       canOverride: isManager(ctx.role),
     };
   },
@@ -222,9 +193,12 @@ export const changeAddress = companyMutation({
     const property = await owned(ctx, args.propertyId);
     if ((property.revision ?? 0) !== args.expectedRevision) throw userError(STALE);
     const address = cleanAddress(args.address);
-    const areas = businessSettingsOf(ctx.company).serviceAreas;
-    const inArea = areas.length === 0 || areas.includes(normalizePostalCode(address.postalCode));
-    if (!inArea && !(args.outsideArea && isManager(ctx.role))) throw userError(`${address.postalCode} is outside the company's service area. An Owner or Manager can confirm the move anyway, or add the area under Business & hours.`);
+    // The same coverage rules as every booking (lib/coverage.ts). Outside, or not yet known for a circle: an
+    // Owner or Manager may confirm it, and the confirmation is kept on the property for the new address.
+    const coverage = evaluateCoverage(coverageConfig(businessSettingsOf(ctx.company)), address);
+    const inArea = coverage.state === "in" || coverage.state === "anywhere";
+    const confirming = !inArea && args.outsideArea === true && isManager(ctx.role);
+    if (!inArea && !confirming) throw userError(`${coverage.state === "out" ? "That address is outside the company's service area. " : ""}${coverageWords(coverage)} An Owner or Manager can confirm the move anyway, or change coverage under Business & hours.`);
     const upcoming = await ctx.db
       .query("jobs")
       .withIndex("by_company_property_start", (q) => q.eq("companyId", ctx.companyId).eq("propertyId", property._id).gte("startsAt", Date.now()))
@@ -232,7 +206,13 @@ export const changeAddress = companyMutation({
       .take(100);
     if (upcoming.map((j) => j._id as string).sort().join(",") !== [...args.shown].map(String).sort().join(",")) throw userError("The property's booked visits changed after you looked. Review them again before changing the address.");
     const revision = (property.revision ?? 0) + 1;
-    await ctx.db.patch(property._id, { address, revision, updatedAt: Date.now() });
+    await ctx.db.patch(property._id, {
+      address,
+      revision,
+      updatedAt: Date.now(),
+      ...(confirming ? { coverageOverride: { by: ctx.member._id, role: ctx.role === "owner" ? ("owner" as const) : ("manager" as const), at: Date.now(), reason: "Confirmed when the address was changed", postalCode: address.postalCode, line1: address.line1, coverageWas: coverageWords(coverage) } } : {}),
+    });
+    await locateIfNeeded(ctx, property._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "property.address_changed", actor: byMember(ctx), subject: { table: "properties", id: property._id }, data: { visits: upcoming.length, outsideArea: !inArea } });
     if (upcoming.length) {
       const key = `property.moved:${property._id}`;

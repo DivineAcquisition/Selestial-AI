@@ -6,6 +6,8 @@
  * The public view never carries internal costs, margins, cleaner names, staffing, other customers, team
  * notes or anything from another company. Access answers are shown back only as "saved".
  */
+import { coverageAnswer, evaluateCoverage, type Place } from "../coverage";
+import { coverageConfig } from "../settings/business";
 import { textConsentFor } from "../texting/pages";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -13,7 +15,7 @@ import { verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
 import { settingsOf as financeSettingsOf, settingsRow as financeRow } from "../finance/settings";
 import { onlinePaymentState } from "../finance/provider";
-import { businessSettingsOf, normalizePostalCode, type BusinessSettings } from "../settings/business";
+import { businessSettingsOf, type BusinessSettings } from "../settings/business";
 import { ENGINE_VERSION } from "../services/engine";
 import { dayFullness } from "../services/operations";
 import { canonical, inputHash, publishedByKey } from "../services/store";
@@ -109,12 +111,19 @@ export async function load(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   };
 }
 
-export function inArea(business: BusinessSettings, postalCode: string): boolean {
-  return business.serviceAreas.length === 0 || business.serviceAreas.includes(normalizePostalCode(postalCode));
+/**
+ * Whether the company serves this place, by the one coverage evaluator (lib/coverage.ts): true, false, or
+ * undefined while it can't be told (a coverage circle needs the address's map location).
+ */
+export function inArea(business: BusinessSettings, place: string | Place): boolean | undefined {
+  const answer = coverageAnswer(evaluateCoverage(coverageConfig(business), typeof place === "string" ? { postalCode: place } : place));
+  return answer === null ? undefined : answer;
 }
 
 /** Why this session must become a request instead of an instant booking, or null. */
 export function requestReason(session: Doc<"bookingSessions">, L: Loaded, quote: SessionQuote | null): string | null {
+  // The address is in, but coverage circles can't place it on the map: the team confirms before it is booked.
+  if (session.address && session.inArea === undefined && L.business.radii.length > 0) return "area_check";
   if (L.def.behavior.mode === "estimate_request") return "estimate";
   if (L.def.behavior.mode === "walkthrough_request") return "walkthrough";
   if (sizeNeedsRequest(L.plan, session.home, L.def.behavior.customQuoteAboveArea)) return "size";
@@ -144,6 +153,7 @@ export const REQUEST_WORDS: Record<string, string> = {
   size: "This property is larger than we price online, so we'll prepare a custom quote.",
   service: "This choice is set up by the team, so it's sent as a request.",
   preferred_time: "You chose a preferred time. The team confirms it with you.",
+  area_check: "We're confirming that we serve your address. The team will reply to confirm your booking.",
 };
 
 /** The quote for the selected service, from the one engine, with tax and the payment split. */

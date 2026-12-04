@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
@@ -15,7 +15,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { messageOf } from "@/components/app/form";
 import { ArrowRight, CheckCircle2, Lock, Plug, Search, Sparkles, X } from "@/components/icons";
-import { mapsKey } from "@/lib/app/address";
+import { CAUSE_FIX, checkSearch, mapsKey, type SearchHealth } from "@/lib/app/address";
 import { CATEGORIES, INTEGRATIONS, integrationsFor, type Integration } from "@/lib/app/integrations";
 import { AGENTS, type AgentId } from "@/lib/app/navigation";
 import { cn } from "@/lib/utils";
@@ -32,9 +32,30 @@ function liveOf(integration: Integration, overview: Overview | undefined): Live 
   return (overview.live as Record<string, Live | undefined>)[integration.id] ?? null;
 }
 
+// One real request per page load, shared by every card that asks: a key existing is not the same as working.
+let searchHealth: Promise<SearchHealth> | null = null;
+
+/** Whether address search answers from this browser on this site. Undefined while it is checked. */
+function useSearchHealth(enabled: boolean): SearchHealth | undefined {
+  const [health, setHealth] = useState<SearchHealth>();
+  useEffect(() => {
+    if (!enabled || !mapsKey()) return;
+    let live = true;
+    searchHealth ??= checkSearch();
+    void searchHealth.then((result) => {
+      if (live) setHealth(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [enabled]);
+  return health;
+}
+
 /** Where an integration stands, as a dot and words, the same way an agent's state is shown. */
 function Status({ integration, live, requested }: { integration: Integration; live: Live | null; requested: boolean }) {
   const { status } = integration;
+  const health = useSearchHealth(status.kind === "built_in");
   const look =
     status.kind === "available"
       ? live?.state === "connected"
@@ -55,9 +76,13 @@ function Status({ integration, live, requested }: { integration: Integration; li
               : { dot: "bg-warning", word: "Setup needed", pulse: false, title: "Selestial's team needs to finish setting this up for your account." }
             : { dot: "bg-muted-foreground/50", word: "Not connected", pulse: false, title: undefined }
       : status.kind === "built_in"
-        ? mapsKey()
-          ? { dot: "bg-success", word: "Built in", pulse: false, title: undefined }
-          : { dot: "bg-warning", word: "Setup needed", pulse: false, title: "Selestial's team needs to finish setting this up for your account." }
+        ? !mapsKey()
+          ? { dot: "bg-warning", word: "Setup needed", pulse: false, title: "Selestial's team needs to finish setting this up for your account." }
+          : health === undefined
+            ? { dot: "bg-muted-foreground/50", word: "Checking…", pulse: true, title: "Trying one address search from this browser." }
+            : health.state === "working"
+              ? { dot: "bg-success", word: "Built in · Working", pulse: false, title: "An address search from this browser just worked." }
+              : { dot: "bg-destructive", word: "Not working", pulse: false, title: `Address search failed from this site. ${CAUSE_FIX[health.cause]}${health.reason ? ` (Google said: ${health.reason})` : ""} Addresses can still be typed in full.` }
         : requested
           ? { dot: "bg-brand-500/70", word: "Requested", pulse: false, title: "Your company asked for this. Selestial builds the most-requested first." }
           : { dot: "bg-muted-foreground/50", word: "Coming soon", pulse: false, title: undefined };

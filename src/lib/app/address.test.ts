@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { addressFrom } from "./address";
+import { addressFrom, AddressSearchError, checkSearch, classify, details, suggest } from "./address";
 
 const c = (longText: string, types: string[], shortText = longText) => ({ longText, shortText, types });
 
@@ -11,7 +11,7 @@ describe("address search: Google's parts become Selestial's fields", () => {
       "abc",
       { latitude: 37.422, longitude: -122.084 },
     );
-    expect(picked).toEqual({ line1: "1600 Amphitheatre Parkway", city: "Mountain View", region: "CA", postalCode: "94043", placeId: "abc", lat: 37.422, lng: -122.084 });
+    expect(picked).toEqual({ line1: "1600 Amphitheatre Parkway", city: "Mountain View", region: "CA", postalCode: "94043", country: "US", placeId: "abc", lat: 37.422, lng: -122.084 });
   });
 
   it("puts a unit on line 2, and writes a bare unit number as a unit", () => {
@@ -28,5 +28,66 @@ describe("address search: Google's parts become Selestial's fields", () => {
   it("leaves the map location out rather than saving a wrong one", () => {
     expect(addressFrom([c("Austin", ["locality"])], "p", { latitude: Number.NaN, longitude: 1 })).not.toHaveProperty("lat");
     expect(addressFrom([c("Austin", ["locality"])], "p")).not.toHaveProperty("lng");
+  });
+});
+
+describe("address search: Google's refusals are told apart", () => {
+  const body = (status: string, message: string, reason?: string) => ({ error: { code: 403, status, message, details: reason ? [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason }] : [] } });
+
+  it("names a website restriction that does not list this site, or an empty referrer", () => {
+    expect(classify(403, body("PERMISSION_DENIED", "Requests from referer <empty> are blocked.", "API_KEY_HTTP_REFERRER_BLOCKED")).cause).toBe("referrer_blocked");
+    expect(classify(403, body("PERMISSION_DENIED", "Requests from referer https://app.example.com/ are blocked.")).cause).toBe("referrer_blocked");
+  });
+
+  it("names Places API (New) switched off, a bad key, billing and quota", () => {
+    expect(classify(403, body("PERMISSION_DENIED", "Places API (New) has not been used in project 123 before or it is disabled.", "SERVICE_DISABLED")).cause).toBe("api_disabled");
+    expect(classify(403, body("PERMISSION_DENIED", "Requests to this API method are blocked.", "API_KEY_SERVICE_BLOCKED")).cause).toBe("api_disabled");
+    expect(classify(400, body("INVALID_ARGUMENT", "API key not valid. Please pass a valid API key.", "API_KEY_INVALID")).cause).toBe("key_invalid");
+    expect(classify(403, body("PERMISSION_DENIED", "This API method requires billing to be enabled.", "BILLING_DISABLED")).cause).toBe("billing");
+    expect(classify(429, body("RESOURCE_EXHAUSTED", "Quota exceeded")).cause).toBe("quota");
+    expect(classify(500, null).cause).toBe("unknown");
+  });
+});
+
+describe("address search: requests", () => {
+  const original = globalThis.fetch;
+  const setKey = (key: string | undefined) => {
+    if (key === undefined) delete process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+    else process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY = key;
+  };
+  afterEach(() => {
+    globalThis.fetch = original;
+    setKey(undefined);
+    vi.restoreAllMocks();
+  });
+
+  it("sends only the site's origin as the referrer, so link pages with no-referrer still satisfy a website-restricted key", async () => {
+    setKey("test-key");
+    const calls: RequestInit[] = [];
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      calls.push(init ?? {});
+      return new Response(JSON.stringify({ suggestions: [{ placePrediction: { placeId: "p1", structuredFormat: { mainText: { text: "10 Main St" }, secondaryText: { text: "Austin, TX" } } } }] }), { status: 200 });
+    }) as typeof fetch;
+    const found = await suggest("10 Main", "s1");
+    expect(found).toEqual([{ placeId: "p1", main: "10 Main St", secondary: "Austin, TX" }]);
+    expect(calls[0]?.referrerPolicy).toBe("origin");
+    expect(calls[0]?.credentials).toBe("omit");
+  });
+
+  it("turns Google's refusal into a classified error, and a dropped connection into a network error", async () => {
+    setKey("test-key");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: { status: "PERMISSION_DENIED", message: "Requests from referer <empty> are blocked.", details: [{ reason: "API_KEY_HTTP_REFERRER_BLOCKED" }] } }), { status: 403 })) as typeof fetch;
+    await expect(suggest("10 Main", "s1")).rejects.toMatchObject({ cause: "referrer_blocked", status: 403 });
+    globalThis.fetch = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    await expect(details("p1", "s1")).rejects.toBeInstanceOf(AddressSearchError);
+    await expect(details("p1", "s1")).rejects.toMatchObject({ cause: "network" });
+  });
+
+  it("reports a missing key instead of claiming search works", async () => {
+    setKey(undefined);
+    await expect(checkSearch()).resolves.toEqual({ state: "failing", cause: "not_configured", reason: null });
   });
 });

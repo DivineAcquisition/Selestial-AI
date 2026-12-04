@@ -256,7 +256,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
               ]}
               onChange={(bookingKind) => update({ bookingKind })}
             />
-            <CustomerSection n={1} data={data} working={working} update={update} setBody={setBody} done={sectionDone("customer")} companyId={companyId} />
+            <CustomerSection n={1} data={data} working={working} update={update} setBody={setBody} done={sectionDone("customer")} companyId={companyId} booking={booking} />
             <ServiceSection n={2} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("service")} />
             <ScheduleSection n={3} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("schedule")} companyId={companyId} />
             <PaymentSection n={4} working={working} setBody={setBody} summary={summary} done={sectionDone("payment")} />

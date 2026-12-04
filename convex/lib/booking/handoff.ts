@@ -11,6 +11,7 @@
  * marked as needing attention and a task is opened. Nobody is told it is confirmed, and no other time is
  * picked for the customer.
  */
+import { locateIfNeeded } from "../locate";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { sha256 } from "../agreements/hash";
@@ -126,7 +127,7 @@ export async function ensureProperty(ctx: MutationCtx, session: Doc<"bookingSess
     (await ctx.db.insert("properties", {
       companyId: session.companyId,
       customerId,
-      address: { line1: address.line1, ...(address.line2 ? { line2: address.line2 } : {}), city: address.city, region: address.region, postalCode: postal },
+      address: { line1: address.line1, ...(address.line2 ? { line2: address.line2 } : {}), city: address.city, region: address.region, postalCode: postal, ...(typeof address.lat === "number" && typeof address.lng === "number" ? { lat: address.lat, lng: address.lng } : {}) },
       kind,
       ...(session.accessNotes ? { accessInstructions: session.accessNotes.slice(0, 2000) } : {}),
       status: "active",
@@ -134,6 +135,7 @@ export async function ensureProperty(ctx: MutationCtx, session: Doc<"bookingSess
     }));
   if (!found) {
     await recordEvent(ctx, { companyId: session.companyId, type: "property.created", actor: SYSTEM, subject: { table: "properties", id: propertyId }, data: { source: "booking" } });
+    await locateIfNeeded(ctx, propertyId);
     await refreshClient(ctx, customerId);
   }
   await ctx.db.patch(session._id, { propertyId });

@@ -18,7 +18,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { applyFindings } from "../../assessments";
 import { cadenceLabel, cadenceProblem, pricingSchedule, type Cadence } from "../sales/cadence";
 import { bookingNeeds, type DraftBody } from "../sales/draft";
-import { priceBooking, priceChoice } from "../sales/pricing";
+import { bookingDetails, detailsCheck, priceBooking, priceChoice } from "../sales/pricing";
 import { buildContent } from "../sales/proposalContent";
 import { publishedByKey, publishedCatalog } from "../services/store";
 import { formatCents } from "../services/words";
@@ -42,7 +42,8 @@ async function bookingFacts(ctx: ToolCtx, draft: Doc<"salesDrafts">) {
   const body = draft.body as DraftBody;
   const customer = draft.customerId ? await ctx.db.get(draft.customerId) : null;
   const property = draft.propertyId ? await ctx.db.get(draft.propertyId) : null;
-  const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property?.address.postalCode ?? null);
+  const details = bookingDetails(property, body);
+  const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property?.address.postalCode ?? null, details);
   const needs = bookingNeeds(body, {
     hasCustomer: Boolean(customer),
     hasProperty: Boolean(property),
@@ -56,6 +57,7 @@ async function bookingFacts(ctx: ToolCtx, draft: Doc<"salesDrafts">) {
     overrideNeedsApproval: Boolean(pricing.override) && !isOwner(ctx.role),
     segment: draft.segment,
     bookingKind: draft.bookingKind,
+    detailsMissing: property ? detailsCheck(draft.segment, details, pricing).missing : [],
   });
   return {
     facts: {

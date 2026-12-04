@@ -18,19 +18,24 @@ import { matchesFor, normalPhone, WHY_WORDS } from "./lib/cleaners/duplicates";
 import { userError } from "./lib/errors";
 import { refreshClient } from "./lib/clients/directory";
 import { byMember, recordEvent } from "./lib/events";
-import { isOwner } from "./lib/roles";
+import { propertyDetailsValidator } from "./lib/clients/schema";
+import { cleanDetails } from "./lib/properties/details";
+import { isManager, isOwner } from "./lib/roles";
 import { checkCapacity } from "./lib/sales/capacity";
 import { cadenceLabel } from "./lib/sales/cadence";
 import { bookingNeeds, cleanBody, proposalNeeds, type DraftBody } from "./lib/sales/draft";
-import { contributionFor, priceBooking, priceChoice, type PricedVisit } from "./lib/sales/pricing";
+import { bookingDetails, contributionFor, detailsCheck, priceBooking, priceChoice, type PricedVisit } from "./lib/sales/pricing";
 import { BOOKING_KINDS, DRAFT_MODES, MILESTONES, segmentValidator, type Milestone, type Segment } from "./lib/sales/schema";
 import { saveQuote } from "./lib/services/operations";
 import { publishedByKey, publishedCatalog } from "./lib/services/store";
-import { businessSettingsOf, normalizePostalCode } from "./lib/settings/business";
+import { businessSettingsOf, coverageConfig, propertyCoverage } from "./lib/settings/business";
+import { coverageAnswer, coverageWords } from "./lib/coverage";
 import { literals, type WORK_KINDS } from "./lib/statuses";
 
 type WorkKind = (typeof WORK_KINDS)[number];
 import { optionalEmail, optionalText, text } from "./lib/text";
+import { cleanAddress } from "./properties";
+import { locateIfNeeded } from "./lib/locate";
 import { addressValidator } from "./schema";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 
@@ -239,6 +244,8 @@ export const draft = companyQuery({
       timezone: ctx.company.timezone,
       role: ctx.role,
       serviceAreas: businessSettingsOf(ctx.company).serviceAreas,
+      coverage: coverageConfig(businessSettingsOf(ctx.company)),
+      canOverrideCoverage: isManager(ctx.role),
       hours: businessSettingsOf(ctx.company).hours,
     };
   },
@@ -424,12 +431,10 @@ export const quickCreate = companyMutation({
 });
 
 async function insertProperty(ctx: MutationCtx & MemberAccess, customerId: Id<"customers">, kind: WorkKind, input: { address: typeof addressValidator.type; label?: string; accessInstructions?: string }) {
-  const a = input.address;
-  const located = typeof a.lat === "number" && typeof a.lng === "number" && Math.abs(a.lat) <= 90 && Math.abs(a.lng) <= 180;
   const propertyId = await ctx.db.insert("properties", {
     companyId: ctx.companyId,
     customerId,
-    address: { line1: text(a.line1, "Street address", 200), line2: optionalText(a.line2, "Address line 2", 200), city: text(a.city, "City", 120), region: text(a.region, "State or region", 80), postalCode: text(a.postalCode, "Postal code", 20).toUpperCase(), ...(a.placeId ? { placeId: a.placeId.slice(0, 300) } : {}), ...(located ? { lat: a.lat, lng: a.lng } : {}) },
+    address: cleanAddress(input.address),
     kind,
     label: optionalText(input.label, "Label", 120),
     accessInstructions: optionalText(input.accessInstructions, "Access instructions"),
@@ -437,6 +442,7 @@ async function insertProperty(ctx: MutationCtx & MemberAccess, customerId: Id<"c
     createdAt: Date.now(),
   });
   await recordEvent(ctx, { companyId: ctx.companyId, type: "property.created", actor: byMember(ctx), subject: { table: "properties", id: propertyId }, data: { from: "sales_workspace" } });
+  await locateIfNeeded(ctx, propertyId);
   await refreshClient(ctx, customerId);
   return propertyId;
 }
@@ -449,6 +455,26 @@ export const addProperty = companyMutation({
     if (!draft.customerId) throw userError("Choose the customer first.");
     const customer = await owned(ctx, draft.customerId);
     return insertProperty(ctx, customer._id, customer.kind, args);
+  },
+});
+
+/**
+ * Saves details entered in the booking onto the chosen property, so the next booking reuses them. Only
+ * the fields given change. Details are not sensitive; access instructions are never saved here.
+ */
+export const savePropertyDetails = companyMutation({
+  fullPlan: true,
+  args: { draftId: v.id("salesDrafts"), details: propertyDetailsValidator },
+  handler: async (ctx, args) => {
+    const draft = await ownedDraft(ctx, args.draftId);
+    if (!draft.propertyId) throw userError("Choose the service address first.");
+    const property = await owned(ctx, draft.propertyId);
+    const given = cleanDetails(args.details);
+    const details = { ...(property.details ?? {}), ...given };
+    const revision = (property.revision ?? 0) + 1;
+    await ctx.db.patch(property._id, { details, revision, updatedAt: Date.now() });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "property.updated", actor: byMember(ctx), subject: { table: "properties", id: property._id }, data: { changed: `details: ${Object.keys(given).join(", ")}`, from: "booking" } });
+    return { revision };
   },
 });
 
@@ -472,7 +498,10 @@ export const price = companyQuery({
     const customer = draft.customerId ? await ctx.db.get(draft.customerId) : null;
     const property = draft.propertyId ? await ctx.db.get(draft.propertyId) : null;
     const settings = businessSettingsOf(ctx.company);
-    const inServiceArea = property ? (settings.serviceAreas.length === 0 ? true : settings.serviceAreas.includes(normalizePostalCode(property.address.postalCode))) : null;
+    const area = property ? propertyCoverage(settings, property) : null;
+    // Inside, anywhere, or an Owner/Manager override that still holds: true. Outside: false. Not yet known: null.
+    const inServiceArea = !area ? null : area.overridden ? true : coverageAnswer(area.coverage);
+    const coverage = area && property ? { answer: inServiceArea, state: area.coverage.state, words: coverageWords(area.coverage), overridden: area.overridden, override: area.overridden && property.coverageOverride ? { reason: property.coverageOverride.reason, at: property.coverageOverride.at, role: property.coverageOverride.role } : null, canOverride: isManager(ctx.role) } : null;
     const reachable = Boolean(customer && (customer.email || customer.phone));
 
     if (draft.mode === "proposal") {
@@ -486,7 +515,9 @@ export const price = companyQuery({
       return { mode: "proposal" as const, sitePrices, needs: proposalNeeds(body, { hasCustomer: Boolean(customer), customerReachable: Boolean(customer?.email), sitePrices }) };
     }
 
-    const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property?.address.postalCode ?? null);
+    const details = bookingDetails(property, body);
+    const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property?.address.postalCode ?? null, details);
+    const detailState = property ? detailsCheck(draft.segment, details, pricing) : null;
     const capacity = pricing.startsAt !== null && pricing.endsAt !== null && pricing.crew !== null ? await checkCapacity(ctx, ctx.company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew, draft.bookingId) : null;
     const lead = pricing.first ?? pricing.visit;
     const needs = bookingNeeds(body, {
@@ -494,6 +525,7 @@ export const price = companyQuery({
       hasProperty: Boolean(property),
       customerReachable: reachable,
       inServiceArea,
+      coverageUnknown: Boolean(property) && inServiceArea === null,
       serviceFound: Boolean(pricing.visit),
       outcome: pricing.visit?.quote.outcome ?? null,
       missing: pricing.visit?.quote.missing ?? [],
@@ -502,9 +534,11 @@ export const price = companyQuery({
       overrideNeedsApproval: Boolean(pricing.override) && !isOwner(ctx.role) && !discountInBand(ctx.company, pricing.override!),
       segment: draft.segment,
       bookingKind: draft.bookingKind,
+      detailsMissing: detailState?.missing ?? [],
     });
     return {
       mode: "booking" as const,
+      details: property && detailState ? { values: details, saved: property.details ?? {}, visit: body.visitPropertyId === property._id ? (body.visitDetails ?? {}) : {}, missing: detailState.missing, warnings: detailState.warnings, kind: property.kind } : null,
       visit: visitView(pricing.visit),
       first: visitView(pricing.first),
       firstNote: pricing.firstNote,
@@ -521,6 +555,7 @@ export const price = companyQuery({
       durationMinutes: pricing.durationMinutes,
       capacity,
       inServiceArea,
+      coverage,
       needs,
       contribution: isOwner(ctx.role) ? await contributionFor(ctx, ctx.companyId, lead, pricing.firstCents) : null,
     };
@@ -554,7 +589,7 @@ export const saveQuoteFromDraft = companyMutation({
     if (!draft.customerId || !draft.propertyId) throw userError("Choose the customer and address first.");
     const property = await owned(ctx, draft.propertyId);
     const body = draft.body as DraftBody;
-    const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property.address.postalCode);
+    const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property.address.postalCode, bookingDetails(property, body));
     if (!pricing.visit) throw userError("Choose a published service first.");
     for (const priced of [pricing.visit, pricing.first]) {
       if (!priced) continue;

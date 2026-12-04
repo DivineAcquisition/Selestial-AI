@@ -6,6 +6,7 @@
  * Reads change nothing. An offer shows the area, never the street: the address and the way in are
  * shown only on the job page, and only while the cleaner is the accepted cleaner on it.
  */
+import { placeLines } from "./lib/properties/requirements";
 import { discardUpload } from "./lib/uploads";
 import { v } from "convex/values";
 
@@ -89,6 +90,8 @@ export const offer = linkQuery({
         when: arrivalWords(job, tz),
         duration: durationWords(job),
         mustFinishBy: job.hardDeadlineAt ? whenWords(job.hardDeadlineAt, tz) : null,
+        /** Size and timing, so the cleaner can judge the work. Never access information. */
+        place: placeLines(job.placeDetails),
         /** City and postal code only. The street and the way in come after acceptance. */
         area: areaWords(await ctx.db.get(job.propertyId)),
         role: roleWords(assignment.role, crew),
@@ -206,6 +209,7 @@ export const job = linkQuery({
         when: arrivalWords(jobDoc, tz),
         duration: durationWords(jobDoc),
         mustFinishBy: jobDoc.hardDeadlineAt ? whenWords(jobDoc.hardDeadlineAt, tz) : null,
+        place: placeLines(jobDoc.placeDetails ?? property?.details),
         startsAt: jobDoc.startsAt,
         arrivalEndsAt: arrivalEndsAt(jobDoc),
         checkInOpensAt: jobDoc.startsAt - EARLY_CHECK_IN_MINUTES * 60_000,

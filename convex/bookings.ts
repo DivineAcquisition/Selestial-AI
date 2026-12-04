@@ -30,13 +30,15 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { payToken, payUrl } from "./lib/finance/payLinks";
 import { isManager, isOwner } from "./lib/roles";
-import { cadenceLabel, cadenceProblem } from "./lib/sales/cadence";
+import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence";
 import { checkCapacity, expireHolds, holdCapacity, liveHold, releaseHolds } from "./lib/sales/capacity";
 import type { DraftBody } from "./lib/sales/draft";
 import { issueBookingInvoice, paidUpFront } from "./lib/sales/invoices";
 import { channelFor, queueSalesMessage } from "./lib/sales/outbox";
 import { createPlanFromBooking } from "./lib/sales/plans";
-import { priceBooking, type PricedVisit } from "./lib/sales/pricing";
+import { bookingDetails, detailsCheck, priceBooking, type PricedVisit } from "./lib/sales/pricing";
+import { checkinDeadline, mergedDetails, missingWords } from "./lib/properties/requirements";
+import { cleanDetails } from "./lib/properties/details";
 import type { AgreementState, PaymentState, ScheduleState } from "./lib/sales/schema";
 import { createVisit } from "./lib/sales/visits";
 import { saveQuote } from "./lib/services/operations";
@@ -114,7 +116,7 @@ export const request = companyMutation({
     const customer = await owned(ctx, draft.customerId);
     const property = await owned(ctx, draft.propertyId);
     if (property.customerId !== customer._id) throw userError("That address belongs to a different customer.");
-    checkArea(businessSettingsOf(ctx.company), property.address.postalCode);
+    checkArea(businessSettingsOf(ctx.company), property);
     const body = draft.body as DraftBody;
     const recurring = draft.bookingKind === "recurring";
     if (recurring) {
@@ -123,8 +125,12 @@ export const request = companyMutation({
       const problem = cadenceProblem(cadence);
       if (problem) throw userError(problem);
     }
-    const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property.address.postalCode);
+    const details = bookingDetails(property, body);
+    const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property.address.postalCode, details);
     if (!pricing.visit) throw userError("Choose a published service.");
+    // The details the price and schedule depend on, checked again here: the summary the person saw may be old.
+    const detailState = detailsCheck(draft.segment, details, pricing);
+    if (detailState.missing.length) throw userError(`Add the property's ${missingWords(detailState.missing)} before booking.`);
     for (const priced of [pricing.visit, pricing.first]) {
       if (!priced) continue;
       if (priced.quote.outcome === "incomplete") throw userError(`The price needs: ${priced.quote.missing.join(", ")}.`);
@@ -175,6 +181,7 @@ export const request = companyMutation({
       },
       ...(pricing.override && overrideState ? { override: { referenceCents: pricing.override.referenceCents, proposedCents: pricing.override.proposedCents, reason: pricing.override.reason, state: overrideState } } : {}),
       instructions: { customer: optionalText(body.notes?.customer, "Customer note", 2000), cleaner: optionalText(body.notes?.cleaner, "Access notes", 2000), office: optionalText(body.notes?.office, "Office note", 2000) },
+      ...(body.visitDetails && body.visitPropertyId === property._id && Object.keys(body.visitDetails).length ? { visitDetails: cleanDetails(body.visitDetails) } : {}),
       ...(body.schedule?.preferredCleanerId ? { preferredCleanerId: (await owned(ctx, body.schedule.preferredCleanerId as Id<"cleaners">))._id } : {}),
       handoff: { state: "not_started", attempts: 0 },
       createdBy: ctx.member._id,
@@ -363,6 +370,15 @@ async function confirm(ctx: MutationCtx, booking: Doc<"bookings">, actor: Actor)
 const HANDOFF_ALERT_AFTER = 3;
 const HANDOFF_TRIES = 10;
 
+/** The property's details for the booked visit, the visit's own changes on top, and an STR's check-in as its deadline. */
+async function placeFor(ctx: MutationCtx, booking: Doc<"bookings">, company: Doc<"companies">) {
+  const property = await ctx.db.get(booking.propertyId);
+  if (!property) return {};
+  const placeDetails = mergedDetails(property.details, booking.visitDetails);
+  const hardDeadlineAt = checkinDeadline(property.kind, placeDetails, booking.slot.startsAt, property.timezone ?? company.timezone, localInstant);
+  return { placeDetails, ...(hardDeadlineAt !== undefined ? { hardDeadlineAt } : {}) };
+}
+
 export const handoff = internalMutation({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
@@ -387,6 +403,7 @@ export const handoff = internalMutation({
           crew: booking.slot.crew,
           arrivalWindowMinutes: booking.slot.arrivalWindowMinutes,
           instructions: booking.instructions?.cleaner,
+          ...(await placeFor(ctx, booking, company)),
           actor: { kind: "system" },
           from: "booking",
         });
@@ -782,7 +799,7 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
   const property = await ctx.db.get(draft.propertyId);
   if (!customer || !property || property.customerId !== customer._id || property.companyId !== company._id) return { ok: false, problem: "The service address belongs to a different customer." };
   try {
-    checkArea(businessSettingsOf(company), property.address.postalCode);
+    checkArea(businessSettingsOf(company), property);
   } catch (caught) {
     return { ok: false, problem: caught instanceof Error ? caught.message : "The address is outside the service area." };
   }
@@ -793,8 +810,11 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
     const problem = cadence ? cadenceProblem(cadence) : "How often the service repeats is not known.";
     if (problem) return { ok: false, problem };
   }
-  const pricing = await priceBooking(ctx, company, body, draft.bookingKind, property.address.postalCode);
+  const details = bookingDetails(property, body);
+  const pricing = await priceBooking(ctx, company, body, draft.bookingKind, property.address.postalCode, details);
   if (!pricing.visit) return { ok: false, problem: "The service is no longer published." };
+  const detailState = detailsCheck(draft.segment, details, pricing);
+  if (detailState.missing.length) return { ok: false, problem: `The property's ${missingWords(detailState.missing)} ${detailState.missing.length === 1 ? "is" : "are"} not known yet.` };
   for (const priced of [pricing.visit, pricing.first]) {
     if (!priced) continue;
     if (priced.quote.outcome === "incomplete") return { ok: false, problem: `The price needs: ${priced.quote.missing.join(", ")}.` };
@@ -894,7 +914,7 @@ export const prepareAgreement = companyMutation({
     const draft = await owned(ctx, booking.draftId);
     const property = await owned(ctx, booking.propertyId);
     const body = draft.body as DraftBody;
-    const pricing = await priceBooking(ctx, ctx.company, body, booking.kind, property.address.postalCode);
+    const pricing = await priceBooking(ctx, ctx.company, body, booking.kind, property.address.postalCode, bookingDetails(property, body));
     const agreementId = await startAgreement(ctx, booking, pricing, body);
     await patchRequirement(ctx, booking, "agreement", { ...booking.requirements.agreement, state: "to_send", agreementId });
     return agreementId;

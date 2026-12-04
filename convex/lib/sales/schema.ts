@@ -20,6 +20,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { quoteInputValidator } from "../services/schema";
+import { propertyDetailsValidator } from "../clients/schema";
 import { literals } from "../statuses";
 import { agentOpportunityFields, agentTables } from "./agentSchema";
 
@@ -244,6 +245,8 @@ export const salesTables = {
     /** What is blocking confirmation, in words, when the booking is waiting on staff (for example a lost time). */
     problem: v.optional(v.string()),
     instructions: v.optional(v.object({ customer: v.optional(v.string()), cleaner: v.optional(v.string()), office: v.optional(v.string()) })),
+    /** Property details changed for this visit only (an earlier check-in, a room closed off). The property keeps its own. */
+    visitDetails: v.optional(propertyDetailsValidator),
     preferredCleanerId: v.optional(v.id("cleaners")),
     invoiceId: v.optional(v.id("invoices")),
     jobId: v.optional(v.id("jobs")),

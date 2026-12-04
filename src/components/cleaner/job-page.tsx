@@ -437,6 +437,7 @@ export function JobPage({ token, view }: { token: string; view: "job" | "delay" 
         <Row label="When">{detail.when}</Row>
         <Row label="How long">{detail.duration}</Row>
         {detail.mustFinishBy ? <Row label="Must finish by">{detail.mustFinishBy}</Row> : null}
+        {detail.place?.length ? <Row label="The place">{detail.place.join(" · ")}</Row> : null}
         <Row label="Your role">{detail.role}</Row>
         <Row label="Estimated pay">{detail.estimatedPay}</Row>
         {detail.crew.length > 1 ? <Row label="Crew">{detail.crew.map((member) => `${member.name}${member.you ? " (you)" : ""}`).join(", ")}</Row> : null}

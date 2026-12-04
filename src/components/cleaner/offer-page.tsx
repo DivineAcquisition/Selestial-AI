@@ -94,6 +94,7 @@ export function OfferPage({ token }: { token: string }) {
         <Row label="When">{offer.when}</Row>
         <Row label="How long">{offer.duration}</Row>
         {offer.mustFinishBy ? <Row label="Must finish by">{offer.mustFinishBy}</Row> : null}
+        {offer.place?.length ? <Row label="The place">{offer.place.join(" · ")}</Row> : null}
         <Row label="Area">{offer.area}</Row>
         <Row label="Your role">{offer.role}</Row>
         <Row label="Estimated pay">

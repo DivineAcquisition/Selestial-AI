@@ -10,6 +10,7 @@ import { v } from "convex/values";
 
 import type { Doc } from "../../_generated/dataModel";
 import { isTimezone, localParts, type Span, type WeeklyWindow } from "../availability";
+import { COVERAGE_LIMITS, coverageWords, evaluateCoverage, normalizePostalCode as normalizeZip, radiusValidator, type Coverage, type CoverageConfig, type Radius } from "../coverage";
 import { userError } from "../errors";
 import { tags, text } from "../text";
 
@@ -31,8 +32,12 @@ export const serviceValidator = v.object({
 export const hoursWindowValidator = v.object({ weekday: v.number(), startMinute: v.number(), endMinute: v.number() });
 
 export const businessSettingsValidator = v.object({
-  /** Postal codes the company works in. Empty or absent means anywhere. */
+  /** Postal codes the company works in. Empty or absent (with no circles) means anywhere. lib/coverage.ts */
   serviceAreas: v.optional(v.array(v.string())),
+  /** Postal codes the company never works in. They win over the list and the circles. */
+  excludedAreas: v.optional(v.array(v.string())),
+  /** Circles around operating locations, in miles, straight-line. */
+  radii: v.optional(v.array(radiusValidator)),
   /** Appointment operating windows. Empty or absent means any time. */
   hours: v.optional(v.array(hoursWindowValidator)),
   services: v.optional(v.array(serviceValidator)),
@@ -57,10 +62,10 @@ export const serviceSnapshotValidator = v.object({
 });
 
 export type Service = typeof serviceValidator.type;
-export type BusinessSettings = { serviceAreas: string[]; hours: WeeklyWindow[]; services: Service[] };
+export type BusinessSettings = { serviceAreas: string[]; excludedAreas: string[]; radii: Radius[]; hours: WeeklyWindow[]; services: Service[] };
 
 export const LIMITS = {
-  areas: 300,
+  areas: COVERAGE_LIMITS.areas,
   windows: 28,
   services: 100,
   duration: { min: 15, max: 24 * 60 },
@@ -69,16 +74,13 @@ export const LIMITS = {
 } as const;
 
 /** A postal code on one spelling: upper case, no spaces or dashes beyond ZIP+4 collapsing to five digits. */
-export function normalizePostalCode(value: string): string {
-  const trimmed = value.trim().toUpperCase().replace(/\s+/g, " ");
-  return /^\d{5}-\d{4}$/.test(trimmed) ? trimmed.slice(0, 5) : trimmed;
-}
+export const normalizePostalCode = normalizeZip;
 
 const POSTAL = /^[A-Z0-9][A-Z0-9 -]{1,9}[A-Z0-9]$/;
 
 export function businessSettingsOf(company: Pick<Doc<"companies">, "businessSettings">): BusinessSettings {
   const own = company.businessSettings ?? {};
-  return { serviceAreas: own.serviceAreas ?? [], hours: own.hours ?? [], services: own.services ?? [] };
+  return { serviceAreas: own.serviceAreas ?? [], excludedAreas: own.excludedAreas ?? [], radii: own.radii ?? [], hours: own.hours ?? [], services: own.services ?? [] };
 }
 
 export function revisionOf(company: Pick<Doc<"companies">, "settingsRevision">): number {
@@ -135,7 +137,7 @@ function normalizeService(input: Service): Service {
  * Checks and tidies the whole draft. Nothing is written until every part is valid. A saved service can
  * be archived but never dropped, because jobs name it.
  */
-export function normalizeBusiness(input: { serviceAreas: string[]; hours: WeeklyWindow[]; services: Service[] }, current: BusinessSettings): BusinessSettings {
+export function normalizeBusiness(input: { serviceAreas?: string[]; hours: WeeklyWindow[]; services: Service[] }, current: BusinessSettings): BusinessSettings {
   if (input.services.length > LIMITS.services) throw userError(`A company can keep up to ${LIMITS.services} services.`);
   const services = input.services.map(normalizeService);
   const ids = new Set<string>();
@@ -148,7 +150,8 @@ export function normalizeBusiness(input: { serviceAreas: string[]; hours: Weekly
   for (const saved of current.services) {
     if (!ids.has(saved.id)) throw userError(`"${saved.name}" cannot be removed. Archive it instead, so earlier visits keep their record.`);
   }
-  return { serviceAreas: normalizeAreas(input.serviceAreas), hours: normalizeHours(input.hours), services };
+  // Coverage has its own editor (convex/coverage.ts). A save that leaves the list out keeps it as it is.
+  return { serviceAreas: input.serviceAreas === undefined ? current.serviceAreas : normalizeAreas(input.serviceAreas), excludedAreas: current.excludedAreas, radii: current.radii, hours: normalizeHours(input.hours), services };
 }
 
 /** Hours on one spelling, whatever order a stored object's keys come back in. */
@@ -167,10 +170,38 @@ export function validTimezone(value: string): string {
   return zone;
 }
 
-/** Refuses a place the company has said it does not work. No areas listed means anywhere. */
-export function checkArea(settings: BusinessSettings, postalCode: string): void {
-  if (settings.serviceAreas.length === 0) return;
-  if (!settings.serviceAreas.includes(normalizePostalCode(postalCode))) throw userError(`The company does not work in ${postalCode.trim() || "that postal code"}. Add it under Business & hours first.`);
+export function coverageConfig(settings: BusinessSettings): CoverageConfig {
+  return { serviceAreas: settings.serviceAreas, excludedAreas: settings.excludedAreas, radii: settings.radii };
+}
+
+type Located = { address: { line1: string; postalCode: string; lat?: number; lng?: number }; coverageOverride?: Doc<"properties">["coverageOverride"] };
+
+/** An Owner's or Manager's decision to serve this property anyway. It holds only for the address it was made for. */
+export function overrideHolds(property: Located): boolean {
+  const o = property.coverageOverride;
+  if (!o || o.revokedAt !== undefined) return false;
+  return normalizeZip(o.postalCode) === normalizeZip(property.address.postalCode) && o.line1.trim().toLowerCase() === property.address.line1.trim().toLowerCase();
+}
+
+/** Where a property stands, the override included. */
+export function propertyCoverage(settings: BusinessSettings, property: Located): { coverage: Coverage; overridden: boolean } {
+  const coverage = evaluateCoverage(coverageConfig(settings), property.address);
+  const inside = coverage.state === "in" || coverage.state === "anywhere";
+  return { coverage, overridden: !inside && overrideHolds(property) };
+}
+
+/**
+ * Refuses a place the company has said it does not work, or one it cannot yet tell is inside its circles.
+ * No coverage set means anywhere. A standing Owner or Manager override lets it through. Takes a property
+ * (its address and override), or a bare postal code where there is no property yet.
+ */
+export function checkArea(settings: BusinessSettings, where: Located | string): void {
+  const property: Located = typeof where === "string" ? { address: { line1: "", postalCode: where } } : where;
+  const { coverage, overridden } = propertyCoverage(settings, property);
+  if (coverage.state === "in" || coverage.state === "anywhere" || overridden) return;
+  if (coverage.state === "unknown") throw userError(`${coverageWords(coverage)} An Owner or Manager can confirm it from the booking.`);
+  const where_ = normalizeZip(property.address.postalCode) || "that area";
+  throw userError(`The company does not work in ${where_}. ${coverageWords(coverage)} Change coverage under Business & hours, or an Owner or Manager can approve this address.`);
 }
 
 /** Refuses an appointment that does not fit inside one operating window on the company's clock. */

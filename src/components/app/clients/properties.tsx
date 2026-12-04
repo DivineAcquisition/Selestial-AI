@@ -480,7 +480,7 @@ function AddressChange({ detail, onDone }: { detail: Detail; onDone: () => void 
   const { busy, error, run } = useRun();
   const [address, setAddress] = useState<AddressValue>(emptyAddress());
   const [confirmOutside, setConfirmOutside] = useState(false);
-  const impact = useQuery(api.clientProperties.addressImpact, address.postalCode.trim().length >= 3 ? { companyId, propertyId: detail.property.id, postalCode: address.postalCode } : "skip");
+  const impact = useQuery(api.clientProperties.addressImpact, address.postalCode.trim().length >= 3 ? { companyId, propertyId: detail.property.id, postalCode: address.postalCode, ...(address.place?.lat !== undefined && address.place.lng !== undefined ? { lat: address.place.lat, lng: address.place.lng } : {}) } : "skip");
   return (
     <form
       className="grid gap-4"

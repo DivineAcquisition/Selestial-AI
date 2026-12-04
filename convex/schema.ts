@@ -512,6 +512,23 @@ export default defineSchema({
     /** Owner and Manager only. */
     officeNotes: v.optional(v.string()),
     siteContactId: v.optional(v.id("clientContacts")),
+    /**
+     * An Owner's or Manager's decision to serve this address although it is outside coverage, or not yet
+     * known to be inside it (lib/coverage.ts). Holds only while the address is the one overridden.
+     */
+    coverageOverride: v.optional(
+      v.object({
+        by: v.id("members"),
+        role: v.union(v.literal("owner"), v.literal("manager")),
+        at: v.number(),
+        reason: v.string(),
+        postalCode: v.string(),
+        line1: v.string(),
+        /** The coverage answer at the time, in words, so the record says what was overridden. */
+        coverageWas: v.string(),
+        revokedAt: v.optional(v.number()),
+      }),
+    ),
     archivedAt: v.optional(v.number()),
     revision: v.optional(v.number()),
     updatedAt: v.optional(v.number()),
@@ -616,6 +633,11 @@ export default defineSchema({
     hardDeadlineAt: v.optional(v.number()),
     /** What the crew needs to know that is not the scope. Shown to a cleaner only after they accept. */
     instructions: v.optional(v.string()),
+    /**
+     * The property's details as they were for this visit (lib/properties/requirements.ts), the visit's own
+     * changes included. Dispatch, the crew and Quality read these; later edits to the property do not move them.
+     */
+    placeDetails: v.optional(propertyDetailsValidator),
     /** When the crew reported the service complete. It is a report: not a quality approval, not a payment. */
     completionReportedAt: v.optional(v.number()),
     /**

@@ -83,6 +83,8 @@ function bookingData() {
       timezone: "America/Chicago",
       role: "office",
       serviceAreas: ["78701"],
+      coverage: { serviceAreas: ["78701"], excludedAreas: [], radii: [] },
+      canOverrideCoverage: true,
       hours: [],
     },
     "sales:price": {

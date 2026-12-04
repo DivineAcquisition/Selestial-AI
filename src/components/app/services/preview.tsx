@@ -30,15 +30,20 @@ export function defaultInput(spec: Spec): QuoteInput {
  * postal code, the visit date, how full the day is and the first-visit choice), so a person never types
  * a value the schedule or the address already decides.
  */
-export function JobInputs({ spec, input, onInput, compact, fromBooking }: { spec: Spec; input: QuoteInput; onInput: (input: QuoteInput) => void; compact?: boolean; fromBooking?: boolean }) {
+/**
+ * `fromProperty`: the property's details panel supplies the size, bedrooms, bathrooms and beds (the server
+ * fills them from the property and the visit), so they are not asked twice here.
+ */
+export function JobInputs({ spec, input, onInput, compact, fromBooking, fromProperty }: { spec: Spec; input: QuoteInput; onInput: (input: QuoteInput) => void; compact?: boolean; fromBooking?: boolean; fromProperty?: boolean }) {
   const p = spec.pricing;
+  const sizeFromProperty = fromProperty && (p.method === "size_bands" || p.method === "per_area") && p.unit === "sq_ft";
   const set = (patch: Partial<QuoteInput>) => onInput({ ...input, ...patch });
   const grid = compact ? "grid gap-3 sm:grid-cols-2" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
   return (
     <div className="grid grid-cols-1 gap-4">
       <div className={grid}>
-        {p.method === "size_bands" || p.method === "per_area" ? <NumberInput label="Property size" unit={areaWord(p.unit)} value={input.area ?? null} onValue={(area) => set({ area: area ?? undefined })} /> : null}
-        {p.method === "bed_bath" ? (
+        {(p.method === "size_bands" || p.method === "per_area") && !sizeFromProperty ? <NumberInput label="Property size" unit={areaWord(p.unit)} value={input.area ?? null} onValue={(area) => set({ area: area ?? undefined })} /> : null}
+        {p.method === "bed_bath" && !fromProperty ? (
           <>
             <Stepper label="Bedrooms" value={input.bedrooms ?? 0} onValue={(bedrooms) => set({ bedrooms })} max={20} />
             <Stepper label="Full bathrooms" value={input.bathrooms ?? 0} onValue={(bathrooms) => set({ bathrooms })} max={20} />
@@ -49,7 +54,7 @@ export function JobInputs({ spec, input, onInput, compact, fromBooking }: { spec
         {p.method === "hourly_per_cleaner" ? <NumberInput label="Expected cleaner-hours" unit="hours, all cleaners" step={0.25} value={input.laborMinutes === undefined ? null : input.laborMinutes / 60} onValue={(h) => set({ laborMinutes: h === null ? undefined : Math.round(h * 60) })} hint={`Usually ${minutesWords(p.estimatedLaborMinutes)}.`} /> : null}
         {p.method === "hourly_per_crew" ? <NumberInput label="Expected time on site" unit="hours" step={0.25} value={input.elapsedMinutes === undefined ? null : input.elapsedMinutes / 60} onValue={(h) => set({ elapsedMinutes: h === null ? undefined : Math.round(h * 60) })} hint={`Usually ${minutesWords(p.estimatedElapsedMinutes)}.`} /> : null}
         {p.method !== "hourly_per_crew" && p.method !== "recurring_package" ? <Stepper label="Cleaners" value={input.crewSize ?? spec.team.crewSize} onValue={(crewSize) => set({ crewSize })} min={1} max={12} /> : null}
-        {spec.str?.enabled ? <Stepper label="Beds to make" value={input.beds ?? 0} onValue={(beds) => set({ beds })} max={30} /> : null}
+        {spec.str?.enabled && !fromProperty ? <Stepper label="Beds to make" value={input.beds ?? 0} onValue={(beds) => set({ beds })} max={30} /> : null}
         {spec.modifiers.condition.enabled ? (
           <label className="grid grid-cols-1 gap-1.5 text-sm">
             <span className="font-medium text-strong">Condition</span>

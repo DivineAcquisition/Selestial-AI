@@ -27,6 +27,7 @@ import { isManager } from "./lib/roles";
 import { literals, workKindValidator } from "./lib/statuses";
 import { optionalEmail, optionalText, text } from "./lib/text";
 import { addressValidator } from "./schema";
+import { locateIfNeeded } from "./lib/locate";
 import { cleanAddress } from "./properties";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 
@@ -385,6 +386,7 @@ export const create = companyMutation({
     if (args.property) {
       const propertyId = await ctx.db.insert("properties", { companyId: ctx.companyId, customerId, address: cleanAddress(args.property.address), kind: args.property.kind, label: optionalText(args.property.label, "Label", 120), status: "active", revision: 1, createdAt: now, updatedAt: now });
       await recordEvent(ctx, { companyId: ctx.companyId, type: "property.created", actor: byMember(ctx), subject: { table: "properties", id: propertyId } });
+      await locateIfNeeded(ctx, propertyId);
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: relationship === "prospect" ? "customer.prospect_added" : "customer.created", actor: byMember(ctx), subject: { table: "customers", id: customerId }, data: { addedAnyway: args.addAnyway === true } });
     await refreshClient(ctx, customerId);

@@ -401,7 +401,10 @@ export const setDetails = bookingMutation({
         accessAnswered.push(q.id);
       } else answers[q.id] = value;
     }
-    await ctx.db.patch(ctx.session._id, { address, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered });
+    // Coverage again with the full address: a ZIP can be decided at the first step, a circle needs the location.
+    const area = inArea(L.business, address);
+    await ctx.db.patch(ctx.session._id, { address, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered, ...(area !== undefined ? { inArea: area } : {}) });
+    if (area === undefined && L.business.radii.length > 0) await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
     const after = await recalc(ctx, ctx.session._id);
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");
     // Paid before the details were given: finishing the details finishes the booking.

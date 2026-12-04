@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { Field, TextInput } from "@/components/app/form";
 import { MapPin } from "@/components/icons";
-import { details, mapsKey, newSession, suggest, type PickedAddress, type Suggestion } from "@/lib/app/address";
+import { AddressSearchError, CAUSE_WORDS, details, mapsKey, newSession, suggest, type PickedAddress, type Suggestion } from "@/lib/app/address";
 import { joinIds, markComposite, useFieldControl } from "@/components/ui/selection/field-context";
 import { cn } from "@/lib/utils";
 import { usePlacement } from "@/components/ui/selection/use-placement";
@@ -34,6 +34,9 @@ export function AddressField({ label, value, onChange, onPick, required, disable
   const [options, setOptions] = useState<Suggestion[]>([]);
   const [active, setActive] = useState(-1);
   const [problem, setProblem] = useState<string | null>(null);
+  /** Searching: a request is out. Empty: Google answered with nothing for what was typed. */
+  const [searching, setSearching] = useState(false);
+  const [empty, setEmpty] = useState(false);
   const session = useRef<string>("");
   const typed = useRef(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -45,21 +48,28 @@ export function AddressField({ label, value, onChange, onPick, required, disable
   useEffect(() => {
     if (!enabled || !typed.current) return;
     const query = value.trim();
+    // Under three letters nothing is asked; the "no match" hint is hidden by the length check where it is shown.
     if (query.length < 3) return;
     if (!session.current) session.current = newSession();
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      setSearching(true);
       suggest(query, session.current, controller.signal)
         .then((found) => {
           setOptions(found);
           setActive(-1);
           setOpen(found.length > 0);
+          setEmpty(found.length === 0);
           setProblem(null);
         })
         .catch((error: unknown) => {
           if ((error as { name?: string })?.name === "AbortError") return;
           setOptions([]);
-          setProblem("Address suggestions are unavailable right now. You can type the address.");
+          setEmpty(false);
+          setProblem(error instanceof AddressSearchError ? CAUSE_WORDS[error.cause] : CAUSE_WORDS.unknown);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearching(false);
         });
     }, 250);
     return () => {
@@ -75,9 +85,10 @@ export function AddressField({ label, value, onChange, onPick, required, disable
     try {
       onPick(await details(option.placeId, session.current || newSession()));
       setProblem(null);
-    } catch {
+    } catch (error) {
+      // Keep what was chosen as typed text so nothing is lost; the person finishes the rest by hand.
       onChange(option.main);
-      setProblem("That address could not be filled in. Please check the city, state and ZIP.");
+      setProblem(error instanceof AddressSearchError && error.cause !== "unknown" ? CAUSE_WORDS[error.cause] : "That address could not be filled in. Enter the city, state and ZIP below.");
     } finally {
       session.current = "";
     }
@@ -117,9 +128,19 @@ export function AddressField({ label, value, onChange, onPick, required, disable
   );
 
   return (
-    <Field label={label} required={required} hint={problem ?? hint ?? (enabled ? "Start typing and pick your address, or type it in full. You can add a unit or suite on the next line." : undefined)} className={className}>
+    <Field
+      label={label}
+      required={required}
+      hint={problem ?? (empty && value.trim().length >= 3 ? "No matching address. Keep typing, or enter it in full: a typed address is saved the same way." : (hint ?? (enabled ? "Start typing and pick the address, or type it in full. Add an apartment, suite or unit in its own field." : undefined)))}
+      className={className}
+    >
       <AddressBox box={box}>
         {input}
+        {enabled && searching ? (
+          <span role="status" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground">
+            Searching…
+          </span>
+        ) : null}
         {enabled && open && shown.length > 0 ? (
           <ul id={list} role="listbox" aria-label={`Suggested addresses for ${label}`} style={{ maxHeight: placement.maxHeight }} className={cn("absolute inset-x-0 z-popover overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg shadow-black/10", placement.side === "top" ? "bottom-full mb-1" : "top-full mt-1")}>
             {shown.map((option, index) => (

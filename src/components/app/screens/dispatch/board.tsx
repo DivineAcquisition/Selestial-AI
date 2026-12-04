@@ -77,6 +77,7 @@ function Card({ row, now, timezone, onOpen, compact }: { row: JobRow; now: numbe
           Expected to end {clock(row.endsAt, timezone)} · {durationLabel(row.endsAt - row.startsAt)}
         </span>
         {deadline ? <span className={cn(deadline < row.endsAt ? "font-medium text-destructive-foreground" : "")}>Must be finished by {whenLabel(deadline, now, timezone)}</span> : null}
+        {!compact && row.place?.length ? <span className="truncate">{row.place.slice(0, 3).join(" · ")}</span> : null}
       </span>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Staffing row={row} />

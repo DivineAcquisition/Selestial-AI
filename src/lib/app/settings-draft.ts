@@ -45,7 +45,8 @@ export type SavedBusiness = {
 export type BusinessPayload = {
   name: string;
   timezone: string;
-  serviceAreas: string[];
+  /** Coverage is saved by its own panel (convex/coverage.ts); the business draft never sends it. */
+  serviceAreas?: string[];
   hours: HoursWindow[];
   services: { id: string; name: string; scope: string; durationMinutes: number; defaultCrew: number; skills: string[]; startingPriceCents?: number; status: "active" | "archived" }[];
 };
@@ -87,7 +88,6 @@ export function payloadFrom(draft: BusinessDraft): BusinessPayload {
   return {
     name: draft.name,
     timezone: draft.timezone,
-    serviceAreas: draft.areas.map(normalizePostalCode).filter(Boolean),
     hours: draft.hoursMode === "any" ? [] : [...draft.hours].sort((a, b) => a.weekday - b.weekday || a.startMinute - b.startMinute),
     services: draft.services.map((s) => {
       const price = s.price.trim() === "" ? undefined : (parseDollars(s.price) ?? Number.NaN);
@@ -130,10 +130,6 @@ export function serviceErrors(s: ServiceDraft): ServiceErrors {
 export function localProblems(draft: BusinessDraft): string[] {
   const out: string[] = [];
   if (!draft.name.trim()) out.push("Enter your company name.");
-  for (const code of draft.areas) {
-    const problem = postalCodeProblem(code);
-    if (problem) out.push(problem);
-  }
   if (draft.hoursMode === "set") {
     if (draft.hours.length === 0) out.push("Booking hours: open at least one day, or choose “Customers can book at any time”.");
     for (const problem of hoursProblems(draft.hours)) out.push(`Booking hours: ${problem}`);
