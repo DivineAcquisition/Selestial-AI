@@ -11,15 +11,17 @@ A setting lives where the code that **reads it runs**, and nowhere else.
 | Runtime | Where its settings live | What belongs there |
 |---|---|---|
 | **Convex** (`convex/`) | Convex dashboard › Deployment › Settings › Environment Variables, or `npx convex env set`. One set per deployment. | Every provider credential and every integration: AI, email, texting, payments, billing, Google, HighLevel, QuickBooks, Square, Jobber, Meta CAPI, webhooks' signing secrets, the sealing keys. **All third-party calls are made here.** |
-| **Next.js server** (Vercel functions, `src/`) | Vercel › selestial-ai › Settings › Environment Variables, scoped to Production / Preview / Development. | Only what the site's own server needs: Clerk's server key, the form-signing secret it shares with Convex, and host routing. |
+| **Next.js server** (Vercel functions, `src/`) | Vercel › selestial-ai › Settings › Environment Variables, scoped to Production / Preview / Development. | Only what the site's own server needs: Clerk's server key, the form-signing secret it shares with Convex, host routing, and the server Places key for address search. |
 | **Browser** (`NEXT_PUBLIC_*`) | Vercel, same screen. Inlined into public JavaScript at build time. | Public identifiers only: the Convex address, the Clerk publishable key, restricted browser API keys, analytics ids. **Never a secret.** |
 | **Build** (`scripts/build.mjs`) | Vercel, Production only. | `CONVEX_DEPLOY_KEY`, so the production build can deploy the backend. |
 | **A company's own accounts** | The database, sealed (AES-256-GCM) and tied to the company's connection row. See "Customer credentials" below. | OAuth tokens, API keys and tax ids a company gives Selestial. Never an environment variable. |
 | **Operator scripts** (`scripts/`, `tests/e2e/`, `tutorials/`) | The operator's own shell or a git-ignored `.env.local`. | Run by hand on a laptop. Never in Vercel or Convex for this reason alone. |
 
-Next.js calls no provider directly. File uploads go straight to Convex storage, and Clerk's
-`/v1/environment` read needs no secret. Every SDK in `package.json` that talks to a provider
-(`@anthropic-ai/sdk` included) is imported only under `convex/`. So a provider key in Vercel has no reader.
+Next.js calls one provider directly: Google Places, for address search (`src/app/api/address/route.ts`, with
+`GOOGLE_PLACE_API`), so suggestions keep working where a browser key is refused. It answers only Selestial's
+own pages, is rate-limited, and never returns the key. Otherwise, file uploads go straight to Convex storage,
+and Clerk's `/v1/environment` read needs no secret. Every SDK in `package.json` that talks to a provider
+(`@anthropic-ai/sdk` included) is imported only under `convex/`. So apart from `GOOGLE_PLACE_API`, a provider key in Vercel has no reader.
 
 **A value is copied into a second runtime only when both runtimes read it.** Each such copy is listed in
 "Values held in both places, and why".
@@ -70,7 +72,6 @@ provider's real key is already in Convex, where the code reads it.
 | `CONVEX_PROD_DEPLOY_KEY` | The build reads `CONVEX_DEPLOY_KEY`. Two copies of the live deploy key. | Delete. |
 | `CLERK_JWT_ISSUER_DOMAIN` | Read only by Convex (`convex/auth.config.ts`), where it is set. | Delete from Vercel. |
 | `CLERK_PUBLISHABLE_KEY` | Used only if `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is missing (see "Plain names" below). Production has the `NEXT_PUBLIC_` one, so this copy is never used. | Keep only one; delete either. |
-| `GOOGLE_PLACE_API` | Address search reads `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, which is set. Deliberately not accepted as a plain name: it may be a server key, and this value would ship to browsers. | Delete. |
 | `GOOGLE_PICKER_API` | `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` was added on December 4, 2026, which fixes the Drive picker. This name is now accepted as a fallback too, but the `NEXT_PUBLIC_` one wins. | Keep only one; delete either. |
 | `BLOB_READ_WRITE_TOKEN` | Read only by `tutorials/scripts/publish.mjs`, run on a laptop. Vercel flags it "readable-secret". | Scope to **Development only** (for `vercel env pull`), or keep it only in the operator's shell. |
 
@@ -207,7 +208,8 @@ the code has a safe default.
 | `PUBLIC_FORM_SECRET` | Signs public form submissions to Convex | Vercel **and** Convex (must match) | Secret | Prod, Preview (test value), Dev |
 | `NEXT_PUBLIC_SITE_ORIGIN` | Canonical address, link previews, sitemap | Vercel | Public | Prod |
 | `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Address search (Places API New) | Vercel | Public (referrer-restricted) | Prod; optional elsewhere |
+| `GOOGLE_PLACE_API` | Address search from the site's server (`src/app/api/address/route.ts`), tried first | Vercel | Secret (server key; never shipped to browsers, and not accepted as a plain name for the browser key) | Prod; optional elsewhere |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Address search in the browser, used when the server key is missing or can't answer | Vercel | Public (referrer-restricted) | Prod; optional elsewhere |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google Drive picker sign-in | Vercel | Public | Prod |
 | `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` | Google Drive picker (added December 4, 2026) | Vercel | Public (restricted) | Prod |
 | `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | Google Drive picker app id | Vercel | Public | Prod |
