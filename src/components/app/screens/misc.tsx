@@ -7,6 +7,7 @@ import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { WeekMeasures } from "@/components/app/overview/week-measures";
+import { ValueReport } from "@/components/app/screens/value-report";
 import { NotBuilt, PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +22,7 @@ import { INVITATION_DAYS } from "../../../../convex/lib/invitationTerms";
 import { EmailInput } from "@/components/ui/fields";
 
 export function InsightsScreen() {
-  const { companyId, timezone } = useCompany();
+  const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const week = useQuery(api.overview.week, now ? { companyId, asOf: now } : "skip");
   return (
@@ -37,6 +38,12 @@ export function InsightsScreen() {
       ) : (
         <Skeleton className="h-40 rounded-2xl" />
       )}
+      {/* What was paid and what was done: company-wide spending, so the Owner only. */}
+      {role === "owner" ? (
+        <div className="mt-5">
+          <ValueReport />
+        </div>
+      ) : null}
       <div className="mt-5">
         <NotBuilt
           title="Agent performance is not measured yet"

@@ -212,6 +212,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("approvalRules", "Standing rules kept from approval decisions."),
   del("actionLinks", "Cleaners' job and offer links."),
   del("coverageRequests", "Requests to cover a visit."),
+  del("valueAssumptions", "The Owner's minutes for the value report's estimate."),
   del("checklistItems", "Visit checklists."),
   del("checklistTemplates", "Checklist templates."),
   del("evidence", "Photos from visits, with their files."),

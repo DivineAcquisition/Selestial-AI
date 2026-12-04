@@ -1091,6 +1091,14 @@ export default defineSchema({
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_issued", ["companyId", "issuedAt"]),
 
+  /** The Owner's minutes per item for the value report's hours estimate (convex/valueReport.ts). Absent: the defaults. */
+  valueAssumptions: defineTable({
+    companyId: v.id("companies"),
+    minutes: v.record(v.string(), v.number()),
+    updatedAt: v.number(),
+    updatedBy: v.id("members"),
+  }).index("by_company", ["companyId"]),
+
   coverageRequests: defineTable({
     companyId: v.id("companies"),
     jobId: v.id("jobs"),

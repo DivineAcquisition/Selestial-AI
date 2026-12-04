@@ -81,6 +81,8 @@ import type * as salesTimes from "../salesTimes.js";
 import type * as lib_sales_times from "../lib/sales/times.js";
 import type * as lib_dispatch_focusLinks from "../lib/dispatch/focusLinks.js";
 import type * as lib_booking_agreementGate from "../lib/booking/agreementGate.js";
+import type * as valueReport from "../valueReport.js";
+import type * as lib_value_report from "../lib/value/report.js";
 import type * as crons from "../crons.js";
 import type * as customers from "../customers.js";
 import type * as dataRights from "../dataRights.js";
@@ -811,6 +813,8 @@ declare const fullApi: ApiFromModules<{
   "lib/sales/times": typeof lib_sales_times;
   "lib/dispatch/focusLinks": typeof lib_dispatch_focusLinks;
   "lib/booking/agreementGate": typeof lib_booking_agreementGate;
+  valueReport: typeof valueReport;
+  "lib/value/report": typeof lib_value_report;
   crons: typeof crons;
   customers: typeof customers;
   dataRights: typeof dataRights;
