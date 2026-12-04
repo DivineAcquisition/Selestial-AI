@@ -59,7 +59,8 @@ const STAGE_WORDS = { new: "New", qualifying: "Qualifying", quoting: "Quoting", 
 
 type Item =
   | { kind: "tags"; sourceId: string; contactId: string; fp: string; tags: string[] }
-  | { kind: "opportunity"; sourceId: string; contactId: string; fp: string; remoteId?: string; fields: HighLevelOpportunity; note?: string }
+  /** `taken`: HighLevel ids already copies of the client's other deals, never adopted for this one. */
+  | { kind: "opportunity"; sourceId: string; contactId: string; fp: string; remoteId?: string; taken?: string[]; fields: HighLevelOpportunity; note?: string }
   | { kind: "appointment"; sourceId: string; contactId: string; fp: string; remoteId?: string; fields: HighLevelAppointment; startMs: number; note?: string };
 
 /** Which HighLevel contact each matched Selestial record is. Unmatched and dismissed contacts are never written to. */
@@ -116,7 +117,17 @@ async function plan(ctx: MutationCtx, connection: Connection, now: number): Prom
       const print = fp(fields);
       if (!due(row, print)) continue;
       const moved = !row || !row.written || (JSON.parse(row.written) as HighLevelOpportunity).status !== fields.status || (JSON.parse(row.written) as HighLevelOpportunity).pipelineStageId !== fields.pipelineStageId;
-      items.push({ kind: "opportunity", sourceId: deal._id, contactId, fp: print, remoteId: row?.remoteId, fields, ...(moved ? { note: `Selestial: Sales moved "${fields.name}" to ${STAGE_WORDS[deal.stage]}.` } : {}) });
+      // A returning client's deals share a title: the earlier deals' copies are theirs, not this deal's to take over.
+      const taken: string[] = [];
+      if (!row?.remoteId && deal.customerId) {
+        const others = await ctx.db.query("salesOpportunities").withIndex("by_company_customer", (q) => q.eq("companyId", connection.companyId).eq("customerId", deal.customerId)).take(100);
+        for (const other of others) {
+          if (other._id === deal._id) continue;
+          const copy = (await mirrorOf(ctx, connection._id, "opportunity", other._id))?.remoteId;
+          if (copy) taken.push(copy);
+        }
+      }
+      items.push({ kind: "opportunity", sourceId: deal._id, contactId, fp: print, remoteId: row?.remoteId, ...(taken.length ? { taken } : {}), fields, ...(moved ? { note: `Selestial: Sales moved "${fields.name}" to ${STAGE_WORDS[deal.stage]}.` } : {}) });
     }
   }
 
@@ -199,7 +210,8 @@ async function writeOne(api: HighLevelApi, locationId: string, item: Item): Prom
   if (item.kind === "tags") return { write: await api.addTags(item.contactId, item.tags) };
   if (item.kind === "opportunity") {
     let remoteId = item.remoteId;
-    if (!remoteId) remoteId = (await api.findOpportunities(locationId, item.contactId, item.fields.pipelineId)).find((o) => o.name === item.fields.name)?.id;
+    // An earlier run that made the copy but never heard back: found by name, unless it's another deal's copy.
+    if (!remoteId) remoteId = (await api.findOpportunities(locationId, item.contactId, item.fields.pipelineId)).find((o) => o.name === item.fields.name && !(item.taken ?? []).includes(o.id))?.id;
     if (remoteId) return { write: await api.updateOpportunity(remoteId, item.fields), remoteId };
     const write = await api.createOpportunity({ ...item.fields, locationId, contactId: item.contactId });
     return { write, remoteId: write.ok && write.id ? write.id : undefined };

@@ -29,7 +29,7 @@ import { allow } from "./lib/rateLimit";
 import { optionalText, text } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
 import { ATTACHMENT_LIMITS, checkAttachmentBytes, checkDeclared, cleanFileName } from "./lib/support/attachments";
-import { AREA_INFO, LIMITS, REFERABLE_TABLES, areaValidator, initialPriority, seesCompanyRequests, type Category } from "./lib/support/requestCatalog";
+import { AREA_INFO, LIMITS, REFERABLE_TABLES, areaValidator, canSee, initialPriority, seesCompanyRequests, type Category } from "./lib/support/requestCatalog";
 import { referenceValidator, requestContextValidator } from "./lib/support/requestSchema";
 import { incidentArea, requestSnapshot } from "./lib/support/health";
 import {
@@ -520,7 +520,8 @@ export const fromIssue = managerMutation({
       .query("supportRequests")
       .withIndex("by_incident", (q) => q.eq("incidentId", incident._id))
       .take(20);
-    const open = linked.find((row) => row.companyId === ctx.companyId && row.state !== "resolved" && row.stage === "team");
+    // Only one this member may open: another member's billing or sign-in request stays theirs (canSee).
+    const open = linked.find((row) => row.companyId === ctx.companyId && row.state !== "resolved" && row.stage === "team" && canSee({ memberId: ctx.member._id, role: ctx.role }, row));
     if (open) return { kind: "request" as const, requestId: open._id, reference: open.reference, existing: true };
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(args.clientKey)) throw userError("Something went wrong preparing your request. Reload and try again.");
     if (!(await allow(ctx, `support-request:${ctx.member._id}`, LIMITS.perMemberHour, HOUR))) throw userError("You've sent a lot of requests in a short time. Try again in a little while.", "limit");

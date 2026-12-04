@@ -401,9 +401,14 @@ export const setDetails = bookingMutation({
         accessAnswered.push(q.id);
       } else answers[q.id] = value;
     }
+    // The same address keeps the map location it was already given; a changed one is located again.
+    const before = ctx.session.address;
+    const same = before && before.line1 === address.line1 && before.line2 === address.line2 && before.city === address.city && before.region === address.region && before.postalCode === address.postalCode;
+    const located = before && same && typeof before.lat === "number" && typeof before.lng === "number" ? { ...address, lat: before.lat, lng: before.lng } : address;
     // Coverage again with the full address: a ZIP can be decided at the first step, a circle needs the location.
-    const area = inArea(L.business, address);
-    await ctx.db.patch(ctx.session._id, { address, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered, ...(area !== undefined ? { inArea: area } : {}) });
+    // An answer that can't be given yet replaces the old address's answer, so the team checks the area first.
+    const area = inArea(L.business, located);
+    await ctx.db.patch(ctx.session._id, { address: located, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered, inArea: area });
     if (area === undefined && L.business.radii.length > 0) await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
     const after = await recalc(ctx, ctx.session._id);
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");

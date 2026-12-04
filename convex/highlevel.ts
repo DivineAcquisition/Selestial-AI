@@ -120,9 +120,36 @@ async function saveInstall(ctx: MutationCtx, args: InstallArgs): Promise<string>
   if (prior) await ctx.db.patch(prior._id, { sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: prior.generation + 1, refreshingUntil: undefined, updatedAt: now });
   else await ctx.db.insert("highlevelCredentials", { companyId: args.companyId, connectionId, sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: 1, createdAt: now });
   await recordEvent(ctx, { companyId: args.companyId, type: mine ? "highlevel.reconnected" : "highlevel.installed", actor: args.fromMarketplace ? SYSTEM : { kind: "member", memberId: args.memberId }, subject: { table: "highlevelConnections", id: connectionId } });
+  if (!mine) {
+    // The same sub-account connected again after a disconnect: its conversations (tied to the old row) carry on here.
+    const before = (await ctx.db.query("highlevelConnections").withIndex("by_location", (q) => q.eq("locationId", args.locationId)).take(10)).filter((c) => c._id !== connectionId && c.companyId === args.companyId && c.status === "disconnected");
+    for (const old of before) await ctx.scheduler.runAfter(0, internal.highlevel.moveConversations, { from: old._id, to: connectionId });
+  }
   await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId });
   return mine ? "reconnected" : "installed";
 }
+
+const MOVE_PAGE = 200;
+
+/**
+ * Moves the conversations of a disconnected HighLevel connection to the company's new connection for the same
+ * sub-account, a page at a time. The HighLevel contacts are the sub-account's, so they still name the same people.
+ */
+export const moveConversations = internalMutation({
+  args: { from: v.id("highlevelConnections"), to: v.id("highlevelConnections") },
+  handler: async (ctx, args) => {
+    const [from, to] = [await ctx.db.get(args.from), await ctx.db.get(args.to)];
+    if (!from || !to || from.status !== "disconnected" || to.status === "disconnected" || from.companyId !== to.companyId || from.locationId !== to.locationId) return { moved: 0 };
+    const rows = await ctx.db
+      .query("smsConversations")
+      .withIndex("by_highlevel_connection", (q) => q.eq("highlevelConnectionId", from._id))
+      .take(MOVE_PAGE);
+    for (const row of rows) await ctx.db.patch(row._id, { highlevelConnectionId: to._id });
+    // Moved rows leave the index range; a full page means there may be more.
+    if (rows.length === MOVE_PAGE) await ctx.scheduler.runAfter(0, internal.highlevel.moveConversations, args);
+    return { moved: rows.length };
+  },
+});
 
 // ── Installs started from HighLevel's Marketplace ────────────────────────────────────────────────
 

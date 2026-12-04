@@ -13,7 +13,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Actor } from "../events";
 import { messageByKey, queueMessage } from "../messaging/outbox";
-import { issueLink, liveLink, type PhotoKind } from "./links";
+import { issueLink, liveLink, revokeLink, type PhotoKind } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
 import { afterPhotosSms, beforePhotoLinkSms, beforePhotosSms, checklistSms } from "./sms";
 
@@ -90,6 +90,37 @@ export async function sendPhotoLink(ctx: MutationCtx, visit: Visit, kind: PhotoK
     dedupeKey: key,
     actor,
   });
+}
+
+/**
+ * When the office issues a cleaner a new job link (a lost phone), the checklist and photos links on the old phone
+ * close too: each can still check in, tick the list or report the visit done. Each one that was working is
+ * replaced by a fresh link, texted to the cleaner, while the visit is still theirs to do.
+ */
+export async function reissueFocusLinks(ctx: MutationCtx, visit: Visit, old: Doc<"actionLinks">[], actor: Actor): Promise<void> {
+  const { company, job, assignment, cleaner } = visit;
+  const now = Date.now();
+  const policy = dispatchPolicy(company);
+  for (const link of old) {
+    if (link.purpose !== "checklist" && link.purpose !== "photos") continue;
+    if (link.revokedAt !== undefined || link.expiresAt <= now) continue;
+    await revokeLink(ctx, link, "Replaced by a new link.", actor);
+    if (!stillOn(visit)) continue;
+    const kind = link.photoKind;
+    const fresh = await issueLink(ctx, { assignment, purpose: link.purpose, ...(kind ? { photoKind: kind } : {}), expiresAt: focusExpiry(company, job), actor });
+    if (!fresh) continue;
+    let body: string;
+    if (link.purpose === "checklist") {
+      const items = await ctx.db
+        .query("checklistItems")
+        .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+        .take(300);
+      body = checklistSms({ company, job, items: items.length });
+    } else if (kind === "after") body = afterPhotosSms({ company, count: policy.afterPhotosRequired });
+    else body = assignment.checkIn ? beforePhotosSms({ company, count: policy.beforePhotosRequired }) : beforePhotoLinkSms({ company, count: policy.beforePhotosRequired });
+    const purpose = link.purpose === "checklist" ? "checklist_link" : kind === "after" ? "after_photos" : "before_photos";
+    await queueMessage(ctx, { companyId: company._id, purpose, cleaner, jobId: job._id, assignmentId: assignment._id, link: fresh, body, dedupeKey: `reissue:${fresh._id}`, actor });
+  }
 }
 
 /**

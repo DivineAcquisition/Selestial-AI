@@ -64,7 +64,8 @@ export async function receiveSupportEmail(ctx: MutationCtx, args: Inbound): Prom
   const at = Math.min(args.receivedAt, Date.now());
 
   if (target.kind === "help") {
-    if (!(await allow(ctx, "support-help-inbox", 500, DAY))) return { taken: false, why: "limited" };
+    // Each sender is limited first, so one address can't use up help@ for everyone else.
+    if (!(await allow(ctx, `support-help-inbox:${sender}`, 20, DAY)) || !(await allow(ctx, "support-help-inbox", 500, DAY))) return { taken: false, why: "limited" };
     const answer = supportEmailsOn() && (await allow(ctx, `support-help-answer:${sender}`, 1, DAY));
     const inboxId = await ctx.db.insert("supportInbox", { kind: "help_address", from: sender, subject: args.subject.slice(0, 200), body: (body || args.text).slice(0, 8000), automatic: false, failedAuthentication: args.failedAuthentication, providerId: args.providerId, receivedAt: at, autoReplied: answer });
     await queueAlert(ctx, { inboxId, reason: "email_inbox", urgent: false });
@@ -83,8 +84,11 @@ export async function receiveSupportEmail(ctx: MutationCtx, args: Inbound): Prom
     await queueAlert(ctx, { inboxId, reason: "email_inbox", urgent: false });
     return { taken: true, why: "unknown_request" };
   }
-  if (!(await allow(ctx, `support-reply-email:${request._id}`, 30, HOUR))) return { taken: false, why: "limited" };
   const member = await memberFor(ctx, request, sender);
+  // The member's own mail is counted apart from everyone else's (a colleague on copy, a forwarding rule, a stranger
+  // who has the address), so other mail can't use up the limit for the customer's reply.
+  const verified = member !== null && !args.failedAuthentication;
+  if (!(await allow(ctx, `support-reply-email:${request._id}${verified ? "" : ":other"}`, 30, HOUR))) return { taken: false, why: "limited" };
   const company = await ctx.db.get(request.companyId);
   const beyondWindow = request.state === "resolved" && !canReopen(request, Date.now());
   if (!member || args.failedAuthentication || !body || !company || company.closingAt !== undefined || company.deletedAt !== undefined || beyondWindow) {

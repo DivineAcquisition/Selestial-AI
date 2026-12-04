@@ -151,6 +151,16 @@ export function highlevelGaps(route: Extract<SmsRoute, { kind: "highlevel" }>, i
   return gaps;
 }
 
+/**
+ * Whether the only thing stopping a HighLevel send is a passing state: the connection is being checked, or the last
+ * few syncs couldn't reach HighLevel. Those texts wait and go once it answers again (lib/messaging/policy.ts).
+ */
+export function highlevelWaits(route: Extract<SmsRoute, { kind: "highlevel" }>, input: { origin: Origin; agent?: Agent }): boolean {
+  const { connection } = route;
+  if (!connection || (connection.status !== "checking" && connection.status !== "needs_attention")) return false;
+  return highlevelGaps({ ...route, connection: { ...connection, status: "connected" } }, input).length === 0;
+}
+
 const AGENT_ORIGIN: readonly Origin[] = ["agent", "dispatch", "follow_up", "win_back", "recruiting"];
 const AGENT_WORDS: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care" };
 

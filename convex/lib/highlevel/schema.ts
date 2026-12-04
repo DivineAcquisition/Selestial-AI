@@ -105,6 +105,11 @@ export const highlevelTables = {
     /** The 30-day import, run once after activation. */
     history: v.optional(v.object({ state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")), cursor: v.optional(v.number()), read: v.number(), startedAt: v.number(), finishedAt: v.optional(v.number()) })),
     syncCursor: v.optional(v.number()),
+    /**
+     * The last sync stopped part way through its window (it read its pages): the next one carries on from the cursor
+     * itself, not ten minutes before it, so a burst of messages can't hold every sync on the same pages.
+     */
+    syncPartial: v.optional(v.boolean()),
     leaseUntil: v.optional(v.number()),
     lastSyncAt: v.optional(v.number()),
     lastSuccessAt: v.optional(v.number()),

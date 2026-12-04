@@ -10,6 +10,7 @@ import { owned } from "./lib/access";
 import { companyMutation, companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { afterOfferTextRefused } from "./lib/dispatch/delivery";
 import { assignmentLinks, issueLink, linkPath, linkState, liveLink, revokeLink, siteOrigin, tokenFor } from "./lib/dispatch/links";
+import { reissueFocusLinks } from "./lib/dispatch/focusLinks";
 import { cannotAttend, declareNoShow, jobChecklist, noCheckInKey, noShowConditions, watchJob } from "./lib/dispatch/live";
 import { checkedPolicy, dispatchPolicy, POLICY_LIMITS } from "./lib/dispatch/policy";
 import { checkedSettings } from "./lib/dispatch/settings";
@@ -369,7 +370,8 @@ export const reissueLink = managerMutation({
     const now = Date.now();
     const expiresAt = purpose === "offer" ? assignment.respondBy : job.endsAt + dispatchPolicy(ctx.company).jobAccessGraceHours * HOUR;
     if (expiresAt <= now) throw userError("The time this link would cover has passed.");
-    for (const old of await assignmentLinks(ctx, assignment)) if (old.purpose === purpose) await revokeLink(ctx, old, "Replaced by a new link.", byMember(ctx));
+    const previous = await assignmentLinks(ctx, assignment);
+    for (const old of previous) if (old.purpose === purpose) await revokeLink(ctx, old, "Replaced by a new link.", byMember(ctx));
     const link = await issueLink(ctx, { assignment, purpose, expiresAt, actor: byMember(ctx) });
     if (!link) throw userError("Action links aren’t available right now.");
     const message = await queueMessage(ctx, {
@@ -383,6 +385,8 @@ export const reissueLink = managerMutation({
       dedupeKey: `reissue:${link._id}`,
       actor: byMember(ctx),
     });
+    // A lost phone also holds the checklist and photos links: they close and come again on new links.
+    if (purpose === "job") await reissueFocusLinks(ctx, { company: ctx.company, job, assignment, cleaner }, previous, byMember(ctx));
     return { linkId: link._id, messageStatus: message.status, problem: message.problem ?? null };
   },
 });

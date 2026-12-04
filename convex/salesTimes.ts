@@ -14,7 +14,7 @@ import type { QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
-import { checkCapacity } from "./lib/sales/capacity";
+import { checkCapacity, placeOf, type CapacityPlace } from "./lib/sales/capacity";
 import { addDays, localInstant } from "./lib/sales/cadence";
 import type { DraftBody } from "./lib/sales/draft";
 import { bookingDetails, priceBooking } from "./lib/sales/pricing";
@@ -23,16 +23,19 @@ import { businessSettingsOf } from "./lib/settings/business";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-type Visit = { minutes: number; crew: number };
+type Visit = { minutes: number; crew: number; place?: CapacityPlace };
 
-/** The visit's length and crew from its priced service, without its date (which these queries choose). */
+/**
+ * The visit's length and crew from its priced service, without its date (which these queries choose), and the place
+ * it is for: a time is open only when a cleaner who works in the property's ZIP, with the service's skills, is free.
+ */
 async function visitOf(ctx: QueryCtx & MemberAccess, draftId: Id<"salesDrafts">): Promise<Visit | null> {
   const draft = await owned(ctx, draftId);
   const body: DraftBody = { ...(draft.body as DraftBody), schedule: undefined };
   const property = draft.propertyId ? await owned(ctx, draft.propertyId) : null;
   const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property?.address.postalCode ?? null, bookingDetails(property, draft.body as DraftBody));
   if (pricing.durationMinutes === null || pricing.crew === null) return null;
-  return { minutes: pricing.durationMinutes, crew: pricing.crew };
+  return { minutes: pricing.durationMinutes, crew: pricing.crew, ...(property ? { place: await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit) } : {}) };
 }
 
 export const day = companyQuery({
@@ -47,7 +50,7 @@ export const day = companyQuery({
     const slots = [];
     for (const { minute } of times) {
       const startsAt = localInstant(args.date, minute, tz);
-      const answer = await checkCapacity(ctx, ctx.company, { startsAt, endsAt: startsAt + visit.minutes * 60_000 }, visit.crew);
+      const answer = await checkCapacity(ctx, ctx.company, { startsAt, endsAt: startsAt + visit.minutes * 60_000 }, visit.crew, undefined, visit.place);
       slots.push({ minute, startsAt, endsAt: startsAt + visit.minutes * 60_000, state: answer.state as SlotState, why: answer.why, calendarNote: answer.calendarNote });
     }
     return {
@@ -80,7 +83,7 @@ export const overview = companyQuery({
       const states: SlotState[] = [];
       for (const { minute } of sample) {
         const startsAt = localInstant(date, minute, tz);
-        states.push((await checkCapacity(ctx, ctx.company, { startsAt, endsAt: startsAt + visit.minutes * 60_000 }, visit.crew)).state);
+        states.push((await checkCapacity(ctx, ctx.company, { startsAt, endsAt: startsAt + visit.minutes * 60_000 }, visit.crew, undefined, visit.place)).state);
       }
       out.push({ date, state: dayState(states) });
     }
