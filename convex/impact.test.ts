@@ -72,7 +72,8 @@ describe("the estimate", () => {
     const result = estimate({ "dispatch.visit_staffed": 38, "dispatch.cleaner_message": 120 }, resolved);
     expect(result.quantity).toBe(158);
     expect(result.hours).toBe(7.6);
-    expect(result.laborCents).toBe(19000);
+    // At the starting rate, the US median wage for administrative work ($23.23 an hour).
+    expect(result.laborCents).toBe(Math.round((38 * 12 * 2323) / 60));
     expect(result.tasks.find((row) => row.task.id === "dispatch.cleaner_message")).toMatchObject({ minutes: 0, laborCents: 0 });
   });
 
@@ -254,6 +255,20 @@ describe("the Impact report and Account Economics on the server", () => {
     expect(await refusal(other.as.query(api.impact.activity, { companyId, from: 0, to: Date.now(), paginationOpts: { numItems: 10, cursor: null } }))).toMatch(/Not (found|allowed)/);
     expect(await refusal(as.query(api.impact.view, { companyId, period: "custom", from: "2027-03-05", to: "2027-03-01" }))).toMatch(/on or after/);
     expect(await refusal(as.query(api.impact.view, { companyId, period: "last_30", whatIf: { minutes: { "dispatch.visit_staffed": 999 } } }))).toBe("Minutes must be a whole number from 0 to 240.");
+
+    // What the Owner pays: starts at the cited median, then theirs, kept as a version that leaves the minutes alone.
+    expect(report.assumptions.pay.find((row) => row.role === "office")).toMatchObject({ cents: 2323, entered: false });
+    await as.mutation(api.impact.saveAssumptions, { companyId, minutes: { "dispatch.visit_staffed": 20 }, rates: {} });
+    expect(await refusal(as.mutation(api.impact.savePay, { companyId, rates: { office: 25000 } }))).toBe("An hourly rate must be from $0 to $200.");
+    expect(await refusal(manager.mutation(api.impact.savePay, { companyId, rates: { office: 3000 } }))).toBe("Not allowed.");
+    expect(await as.mutation(api.impact.savePay, { companyId, rates: { office: 3150 } })).toEqual({ version: 2 });
+    const paid = await as.query(api.impact.view, { companyId, period: "last_30" });
+    expect(paid.assumptions.pay.find((row) => row.role === "office")).toMatchObject({ cents: 3150, entered: true });
+    const versions = await t.run((ctx) => ctx.db.query("impactAssumptions").withIndex("by_company_version", (q) => q.eq("companyId", companyId)).collect());
+    expect(versions.map((row) => [row.version, row.minutes["dispatch.visit_staffed"], row.rates.office])).toEqual([
+      [1, 20, undefined],
+      [2, 20, 3150],
+    ]);
 
     // Staff economics: not for companies, not for staff who aren't admins.
     expect(await refusal(as.query(api.economics.overview, { month: "2027-03" }))).toMatch(/Not (found|allowed)/);

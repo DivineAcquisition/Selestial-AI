@@ -451,7 +451,9 @@ export const view = ownerQuery({
         /** A newer version than the one in force for this period: offer to recalculate with it, labelled. */
         newerExists: mode === "in_force" && current !== undefined && current.version !== inForce?.version,
         registryVersion: resolved.registryVersion,
-        rates: ROLES.map((role) => ({ role, label: ROLE_INFO[role].label, cents: resolved.rates[role], defaultCents: ROLE_INFO[role].defaultCents, rationale: ROLE_INFO[role].rationale })),
+        rates: ROLES.map((role) => ({ role, label: ROLE_INFO[role].label, cents: resolved.rates[role], defaultCents: ROLE_INFO[role].defaultCents, rationale: ROLE_INFO[role].rationale, source: ROLE_INFO[role].source })),
+        /** What the Owner pays now (their latest saved rates, or the cited median until they enter theirs), for the "what you pay" card. */
+        pay: ROLES.map((role) => ({ role, label: ROLE_INFO[role].payLabel, cents: current?.rates[role] ?? ROLE_INFO[role].defaultCents, entered: current?.rates[role] !== undefined && current.rates[role] !== ROLE_INFO[role].defaultCents, defaultCents: ROLE_INFO[role].defaultCents, source: ROLE_INFO[role].source, used: totals.tasks.some((row) => row.task.role === role && row.quantity > 0) })),
         tasks: tasks.map((task) => ({ id: task.id, agent: task.agent, agentName: AGENT_WORDS[task.agent].name, label: task.label, kind: task.kind, minutes: resolved.minutes[task.id], defaultMinutes: task.minutes, role: task.role, rationale: task.rationale, eligible: task.eligible, countedOnce: task.countedOnce, includedIn: task.includedIn ? (taskById(task.includedIn)?.label ?? null) : null, editable: task.editable, reviewIncluded: task.reviewIncluded })),
         excluded: EXCLUDED_V1,
         limits: { maxMinutes: MAX_MINUTES, maxRateCents: MAX_RATE_CENTS },
@@ -494,6 +496,29 @@ export const activity = ownerQuery({
         };
       }),
     };
+  },
+});
+
+/**
+ * What the Owner pays their staff per hour. Saved as a new version that keeps the latest minutes, so changing
+ * pay never touches anything else, and earlier versions stay for past periods.
+ */
+export const savePay = ownerMutation({
+  args: { rates: v.record(v.string(), v.number()) },
+  handler: async (ctx, args) => {
+    const last = await ctx.db
+      .query("impactAssumptions")
+      .withIndex("by_company_version", (q) => q.eq("companyId", ctx.companyId))
+      .order("desc")
+      .first();
+    const rates = { ...(last?.rates ?? {}), ...args.rates };
+    const minutes = last?.minutes ?? {};
+    const checked = checkOverrides(REGISTRY_VERSION, { minutes, rates });
+    if (!checked.ok) throw userError(checked.problem);
+    const version = (last?.version ?? 0) + 1;
+    await ctx.db.insert("impactAssumptions", { companyId: ctx.companyId, version, registryVersion: REGISTRY_VERSION, minutes, rates, effectiveAt: Date.now(), createdBy: ctx.member._id, note: "What you pay your staff" });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "impact.assumptions_saved", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { version } });
+    return { version };
   },
 });
 
