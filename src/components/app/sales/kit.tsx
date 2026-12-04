@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "@/components/icons";
+import { BroomIcon, CalendarIcon, Check, ClipboardList, ListChecks, MapPin, PriceTagIcon, ScrollTextIcon, SendIcon, User, Wallet, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { focusWithin, markBase, markOff, markOn, restingSurface, selectedSurface } from "@/components/ui/selection/tokens";
 
@@ -8,16 +8,38 @@ import { focusWithin, markBase, markOff, markOn, restingSurface, selectedSurface
  * Building blocks of the booking and proposal workspace: numbered sections, selectable cards, summary
  * rows and readiness chips. Every state has words as well as a color.
  */
-export function FormSection({ n, id, title, lead, done, children, aside }: { n?: number; id: string; title: string; lead?: string; done?: boolean; children: React.ReactNode; aside?: React.ReactNode }) {
+/** Each section's icon beside its title, by section id; a section without one shows just its number. */
+const SECTION_ICONS: Record<string, LucideIcon> = {
+  customer: User,
+  service: BroomIcon,
+  schedule: CalendarIcon,
+  payment: Wallet,
+  review: SendIcon,
+  sites: MapPin,
+  assessment: ClipboardList,
+  plan: ListChecks,
+  pricing: PriceTagIcon,
+  terms: ScrollTextIcon,
+};
+
+export function FormSection({ n, id, title, lead, done, children, aside }: { n: number; id: string; title: string; lead?: string; done?: boolean; children: React.ReactNode; aside?: React.ReactNode }) {
+  const Icon = SECTION_ICONS[id];
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 rounded-2xl border border-border bg-card shadow-xs">
-      <header className="flex items-start gap-3 border-b border-border/70 px-4 py-3.5 sm:px-5">
-        {n === undefined ? null : <span aria-hidden className={cn("grid size-8 shrink-0 place-content-center rounded-xl text-sm font-semibold tabular-nums", done ? "bg-success/12 text-success-foreground ring-1 ring-success/30" : "bg-brand-500 text-white shadow-[0_6px_16px_-8px_var(--color-brand-500)]")}>
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 rounded-2xl border border-border bg-card shadow-[0_1px_2px_0_rgb(15_23_42/0.04)] transition-shadow focus-within:shadow-[0_8px_28px_-16px_color-mix(in_oklab,var(--color-brand-500)_45%,transparent)] motion-reduce:transition-none">
+      <header className="flex items-start gap-3 px-4 pt-4 pb-3 sm:px-5">
+        <span
+          aria-hidden
+          className={cn(
+            "inline-flex size-9 shrink-0 items-center justify-center rounded-xl text-sm leading-none font-bold tabular-nums",
+            done ? "bg-success/12 text-success-foreground ring-1 ring-success/30" : "bg-gradient-to-br from-brand-500 to-[#8b6cff] text-white shadow-[0_4px_12px_-4px_var(--color-brand-500)]",
+          )}
+        >
           {done ? <Check className="size-4" /> : n}
-        </span>}
-        <div className="min-w-0 flex-1">
-          <h2 id={`${id}-title`} className="font-heading text-base tracking-tight text-strong">
-            {n === undefined ? null : <span className="sr-only">Step {n}: </span>}
+        </span>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <h2 id={`${id}-title`} className="flex items-center gap-1.5 font-heading text-base font-semibold tracking-tight text-strong">
+            {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-brand-500" /> : null}
+            <span className="sr-only">Step {n}: </span>
             {title}
             {done ? <span className="sr-only"> (complete)</span> : null}
           </h2>
@@ -25,7 +47,7 @@ export function FormSection({ n, id, title, lead, done, children, aside }: { n?:
         </div>
         {aside}
       </header>
-      <div className="grid gap-4 px-4 py-4 sm:px-5">{children}</div>
+      <div className="grid gap-4 px-4 pt-1 pb-5 sm:px-5">{children}</div>
     </section>
   );
 }

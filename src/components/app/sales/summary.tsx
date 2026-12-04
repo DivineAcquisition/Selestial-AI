@@ -9,8 +9,6 @@ import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../convex/_generated/api";
 import { hoursWords, minutesToTime, ReadyLine, SummaryRow, type Readiness } from "./kit";
-import { stepOfSection, useStepNav } from "./steps";
-import { DETAIL_LABELS, placeLines, type PropertyDetails } from "../../../../convex/lib/properties/requirements";
 import type { DraftData, Working } from "./use-draft";
 
 type Summary = FunctionReturnType<typeof api.sales.price>;
@@ -33,7 +31,6 @@ function Lines({ visit, title }: { visit: NonNullable<Booking["visit"]>; title: 
 }
 
 export function NeedsList({ needs }: { needs: Need[] }) {
-  const go = useStepNav();
   if (!needs.length) return <p className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">Nothing missing.</p>;
   return (
     <div className="rounded-lg border border-warning/30 bg-warning/8 p-3">
@@ -41,17 +38,8 @@ export function NeedsList({ needs }: { needs: Need[] }) {
       <ul className="mt-1.5 grid gap-1 text-sm">
         {needs.map((need) => (
           <li key={need.key}>
-            <a
-              href={`#${need.section === "review" ? "review" : need.section}`}
-              onClick={(event) => {
-                if (!go) return;
-                event.preventDefault();
-                go(stepOfSection(need.section));
-              }}
-              className={cn("underline-offset-2 hover:underline", need.blocking ? "text-strong" : "text-muted-foreground")}
-            >
+            <a href={`#${need.section === "review" ? "review" : need.section}`} className={cn("underline-offset-2 hover:underline", need.blocking ? "text-strong" : "text-muted-foreground")}>
               {need.label}
-              {need.blocking ? null : <span className="sr-only"> (not required)</span>}
             </a>
           </li>
         ))}
@@ -72,7 +60,6 @@ function scheduleReadiness(booking: Booking, working: Working): { state: Readine
 
 /** The live summary beside the form: priced on the server whenever the draft is saved. */
 export function BookingSummary({ data, working, summary, saving }: { data: DraftData; working: Working; summary: Summary | undefined; saving: boolean }) {
-  const go = useStepNav();
   if (!summary) return <Skeleton className="h-96 rounded-2xl" />;
   if (summary.mode !== "booking") return null;
   const recurring = working.bookingKind === "recurring";
@@ -82,42 +69,28 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
   const agreement = working.body.agreement;
   const schedule = scheduleReadiness(summary, working);
   const lead = summary.first ?? summary.visit;
-  const next = summary.needs.find((n) => n.blocking) ?? null;
-  const customerName = data.customer && data.customer._id === working.customerId ? data.customer.name : null;
-  const place = placeLines(summary.details?.values as PropertyDetails | undefined);
   return (
     <div className="grid gap-4">
-      <section aria-labelledby="summary-title" className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-        <div className="border-b border-brand-500/15 bg-brand-500/6 px-5 py-4">
-          <p id="summary-title" className="flex items-center gap-1.5 text-[0.6875rem] font-semibold tracking-wide text-brand-600 uppercase dark:text-brand-300">
-            <Sparkles aria-hidden className="size-3.5" /> Live quote {saving ? <span className="font-normal text-muted-foreground normal-case">· updating</span> : null}
-          </p>
-          <p className="mt-1 truncate text-sm font-medium text-strong">{summary.first && summary.visit ? `${summary.first.name}, then ${summary.visit.name}` : summary.visit ? summary.visit.name : "No service chosen"}</p>
-          <p className="mt-2 font-heading text-3xl tracking-tight text-strong tabular-nums" aria-live="polite">
+      <section aria-labelledby="summary-title" className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_30px_-16px_color-mix(in_oklab,var(--color-brand-500)_40%,transparent)]">
+        <div className="relative overflow-hidden bg-gradient-to-br from-brand-500 via-[#6a45ec] to-[#0f766e] px-5 pt-4 pb-5 text-white">
+          <div aria-hidden className="pointer-events-none absolute -top-10 -right-8 size-32 rounded-full bg-white/15 blur-2xl" />
+          <div className="relative flex items-center justify-between gap-2">
+            <p id="summary-title" className="flex items-center gap-1.5 text-sm font-semibold tracking-tight">
+              <Sparkles aria-hidden className="size-4" /> Live quote
+            </p>
+            {/* What the agent is doing with the draft right now, in words as well as a dot. */}
+            <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2 py-0.5 text-[0.6875rem] font-medium ring-1 ring-white/25">
+              <span aria-hidden className={cn("size-1.5 rounded-full", saving ? "animate-pulse bg-amber-200 motion-reduce:animate-none" : "bg-emerald-300")} />
+              {saving ? "Re-checking" : "Checked"}
+            </span>
+          </div>
+          <p className="relative mt-0.5 text-[0.6875rem] text-white/85">Selestial prices this and checks crew and coverage as you edit.</p>
+          <p className="relative mt-3 truncate text-sm font-medium">{summary.first && summary.visit ? `${summary.first.name}, then ${summary.visit.name}` : summary.visit ? summary.visit.name : "No service chosen"}</p>
+          <p className="relative truncate text-xs text-white/80">{property ? `${property.address.line1}, ${property.address.city}` : "No address yet"}</p>
+          <p className="relative mt-2 font-heading text-3xl tracking-tight tabular-nums" aria-live="polite">
             {summary.firstCents !== null ? money(summary.firstCents) : summary.visit?.outcome === "walkthrough" ? "Walkthrough" : "—"}
           </p>
-          <p className="text-xs text-muted-foreground">{recurring ? (summary.first ? "First visit" : "First visit, then each visit") : summary.visit?.outcome === "estimate" ? "Estimate" : "This visit"}</p>
-        </div>
-        {next ? (
-          <div className="flex items-start justify-between gap-2 border-b border-border px-5 py-2.5 text-sm">
-            <span>
-              <span className="block text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">Next</span>
-              <span className="text-strong">{next.label}</span>
-            </span>
-            {go ? (
-              <button type="button" onClick={() => go(stepOfSection(next.section))} className="shrink-0 rounded-lg border border-border px-2 py-1 text-xs font-medium text-strong hover:border-brand-500/40">
-                Go
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        <div className="grid gap-1 border-b border-border px-5 py-3 text-sm">
-          <p className="text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">Client & property</p>
-          <p className="truncate font-medium text-strong">{customerName ?? "No client yet"}</p>
-          <p className="truncate text-xs text-muted-foreground">{property ? `${property.address.line1}${property.address.line2 ? `, ${property.address.line2}` : ""}, ${property.address.city} ${property.address.postalCode}` : "No address yet"}</p>
-          {summary.coverage ? <p className={cn("text-xs", summary.coverage.answer === true ? "text-success-foreground" : summary.coverage.answer === false ? "text-destructive-foreground" : "text-warning-foreground")}>{summary.coverage.overridden ? "Approved outside coverage" : summary.coverage.words}</p> : null}
-          {place.length ? <p className="text-xs text-strong">{place.join(" · ")}</p> : null}
-          {summary.details?.warnings.length ? <p className="text-xs text-muted-foreground">Helpful for the crew: {summary.details.warnings.map((key) => DETAIL_LABELS[key as keyof typeof DETAIL_LABELS].toLowerCase()).join(", ")}</p> : null}
+          <p className="relative text-xs text-white/85">{recurring ? (summary.first ? "First visit" : "First visit, then each visit") : summary.visit?.outcome === "estimate" ? "Estimate" : "This visit"}</p>
         </div>
         <div className="grid gap-4 px-5 py-4">
           {summary.override ? (
@@ -137,7 +110,7 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
             </dl>
           ) : null}
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
+            <div className="rounded-lg border border-brand-500/25 bg-brand-500/6 px-3 py-2">
               <p className="text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">Due now</p>
               <p className="text-base font-semibold text-strong tabular-nums">{summary.dueNowCents !== null ? money(summary.dueNowCents) : "—"}</p>
             </div>
