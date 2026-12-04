@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 
+import { AddressSearchInput } from "@/components/address-search";
 import { Check } from "@/components/icons";
 import { Checkbox, RadioButtonGroup, Select } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
@@ -156,7 +157,18 @@ export function FieldInput({ field, value, onChange, large, files }: { field: Fi
           <Label field={field} large={large} />
         </legend>
         <Help field={field} />
-        <input data-testid={`${id}-0`} aria-label={ADDRESS_PARTS[0]} placeholder={ADDRESS_PARTS[0]} autoComplete="address-line1" maxLength={200} className={inputClass} value={parts[0] ?? ""} onChange={(event) => setPart(0, event.target.value)} />
+        <AddressSearchInput
+          data-testid={`${id}-0`}
+          aria-label={ADDRESS_PARTS[0]}
+          label={ADDRESS_PARTS[0]}
+          placeholder={ADDRESS_PARTS[0]}
+          maxLength={200}
+          className={inputClass}
+          value={parts[0] ?? ""}
+          onChange={(next) => setPart(0, next)}
+          // A picked address fills every part; the applicant can still change any of them.
+          onPick={(picked) => onChange([[picked.line1, picked.line2].filter(Boolean).join(" ").slice(0, 200), picked.city.slice(0, 80), picked.region.slice(0, 30), picked.postalCode.slice(0, 10)])}
+        />
         <div className="grid grid-cols-[1fr_5rem_7rem] gap-2">
           <input data-testid={`${id}-1`} aria-label={ADDRESS_PARTS[1]} placeholder={ADDRESS_PARTS[1]} autoComplete="address-level2" maxLength={80} className={inputClass} value={parts[1] ?? ""} onChange={(event) => setPart(1, event.target.value)} />
           <input data-testid={`${id}-2`} aria-label={ADDRESS_PARTS[2]} placeholder="State" autoComplete="address-level1" maxLength={30} className={inputClass} value={parts[2] ?? ""} onChange={(event) => setPart(2, event.target.value)} />

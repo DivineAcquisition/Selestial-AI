@@ -98,8 +98,15 @@ export function mapsKey(): string | null {
 
 /** The words for a failure, naming Google's own reason when Selestial doesn't recognize it. */
 export function failureWords(error: unknown): string {
-  if (!(error instanceof AddressSearchError)) return CAUSE_WORDS.unknown;
-  if (error.cause === "unknown" && error.reason) return `Address suggestions are unavailable right now (Google: ${error.reason}). Type the address in full.`;
+  if (!(error instanceof AddressSearchError)) {
+    const name = (error as { name?: unknown } | null)?.name;
+    return typeof name === "string" && /^[A-Za-z]{1,40}$/.test(name) ? `Address suggestions are unavailable right now (code: ${name}). Type the address in full.` : CAUSE_WORDS.unknown;
+  }
+  // An unrecognised refusal always carries a code, so a screenshot of the message says what to fix.
+  if (error.cause === "unknown") {
+    const code = error.reason ?? (error.status ? `HTTP ${error.status}` : null);
+    if (code) return `Address suggestions are unavailable right now (code: ${code}). Type the address in full.`;
+  }
   return CAUSE_WORDS[error.cause];
 }
 
@@ -224,11 +231,19 @@ async function viaServer(body: Record<string, unknown>, signal?: AbortSignal): P
     response = await fetch(ADDRESS_ROUTE, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal, credentials: "same-origin", cache: "no-store" });
   } catch (caught) {
     if ((caught as { name?: string })?.name === "AbortError") throw caught;
+    // Selestial's server could not be reached: the browser asks Google itself, when it has a key.
+    if (mapsKey()) return undefined;
     throw new AddressSearchError("network", null, null);
   }
   const answer = (await response.json().catch(() => null)) as RouteAnswer | null;
   if (answer?.error?.cause === "not_configured") {
     serverless = true;
+    return undefined;
+  }
+  // Google's own refusals come back as 502 with Google's cause, and a busy visitor as 429. Anything else is
+  // the server itself (a page in the way, a refusal of the request): the browser asks Google directly instead.
+  if ((!response.ok || !answer || answer.error) && response.status !== 502 && response.status !== 429 && mapsKey()) {
+    if (typeof console !== "undefined") console.warn(`[address search] Selestial's address search answered ${response.status}${answer?.error?.reason ? ` (${answer.error.reason})` : ""}; asking Google from the browser instead.`);
     return undefined;
   }
   if (!response.ok || !answer || answer.error) {

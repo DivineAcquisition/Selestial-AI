@@ -127,9 +127,11 @@ describe("address search: requests", () => {
   });
 
   it("names Google's own reason when Selestial doesn't recognize it", () => {
-    expect(failureWords(new AddressSearchError("unknown", 403, "API_KEY_IP_ADDRESS_BLOCKED"))).toBe("Address suggestions are unavailable right now (Google: API_KEY_IP_ADDRESS_BLOCKED). Type the address in full.");
+    expect(failureWords(new AddressSearchError("unknown", 403, "API_KEY_IP_ADDRESS_BLOCKED"))).toBe("Address suggestions are unavailable right now (code: API_KEY_IP_ADDRESS_BLOCKED). Type the address in full.");
+    expect(failureWords(new AddressSearchError("unknown", 500, null))).toBe("Address suggestions are unavailable right now (code: HTTP 500). Type the address in full.");
     expect(failureWords(new AddressSearchError("referrer_blocked", 403, "API_KEY_HTTP_REFERRER_BLOCKED"))).toContain("blocked for this site");
-    expect(failureWords(new Error("boom"))).toBe("Address suggestions are unavailable right now. Type the address in full.");
+    expect(failureWords(new Error("boom"))).toBe("Address suggestions are unavailable right now (code: Error). Type the address in full.");
+    expect(failureWords("boom")).toBe("Address suggestions are unavailable right now. Type the address in full.");
   });
 
   it("in a browser, asks Selestial's server first, and uses the browser key once the server says it has none", async () => {
@@ -151,6 +153,29 @@ describe("address search: requests", () => {
       // From then on the server is not asked again.
       await suggest("1 Bro", "session-1");
       expect(urls.slice(3)).toEqual(["https://places.googleapis.com/v1/places:autocomplete"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("asks Google from the browser when Selestial's server answers with something other than an address answer, but not after Google's own refusal", async () => {
+    setKey("browser-key");
+    vi.stubGlobal("window", {});
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.resetModules();
+    const fresh = await import("./address");
+    try {
+      const urls: string[] = [];
+      let server: Response = new Response("<html>Not found</html>", { status: 404 });
+      globalThis.fetch = vi.fn(async (url: unknown) => {
+        urls.push(String(url));
+        if (String(url) === "/api/address") return server;
+        return new Response(JSON.stringify({ suggestions: [{ placePrediction: { placeId: "b1", text: { text: "1 Browser St" } } }] }), { status: 200 });
+      }) as typeof fetch;
+      await expect(fresh.suggest("1 Bro", "session-1")).resolves.toEqual([{ placeId: "b1", main: "1 Browser St", secondary: "" }]);
+      expect(urls).toEqual(["/api/address", "https://places.googleapis.com/v1/places:autocomplete"]);
+      server = new Response(JSON.stringify({ error: { cause: "api_disabled", reason: "SERVICE_DISABLED" } }), { status: 502 });
+      await expect(fresh.suggest("1 Bro", "session-1")).rejects.toMatchObject({ cause: "api_disabled", reason: "SERVICE_DISABLED" });
+      expect(urls.slice(2)).toEqual(["/api/address"]);
     } finally {
       vi.unstubAllGlobals();
     }
