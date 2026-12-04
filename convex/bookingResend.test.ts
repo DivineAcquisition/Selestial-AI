@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, readyCleaner, readyMessaging, refusal, start, type T } from "../tests/harness";
+import { company, dispatchCleaner, NOW, readyMessaging, refusal, start, type T } from "../tests/harness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -28,7 +28,7 @@ async function setup() {
     await ctx.db.patch(profile._id, { messaging: { ...profile.messaging, emailFromAddress: "hello@alpha.example" } });
   });
   const key = await publish(owner.as, owner.companyId, homeSpec());
-  for (let i = 0; i < 2; i += 1) await readyCleaner(owner.as, owner.companyId, `Cleaner ${i + 1}`);
+  for (let i = 0; i < 2; i += 1) await dispatchCleaner(owner.as, owner.companyId, `Cleaner ${i + 1}`);
   return { t, ...owner, key };
 }
 

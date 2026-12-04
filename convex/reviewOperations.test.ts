@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, dispatchCleaner, NOW, readyCleaner, start, type T } from "../tests/harness";
+import { company, dispatchCleaner, NOW, start, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { homeSpec as salesHomeSpec, publish as salesPublish } from "../tests/salesHarness";
 import { api, internal } from "./_generated/api";
@@ -156,7 +156,7 @@ async function bookingSetup() {
   const t = start();
   const owner = await company(t, "owner-book", "Book Cleaning");
   const key = await salesPublish(owner.as, owner.companyId, salesHomeSpec());
-  for (let i = 0; i < 2; i += 1) await readyCleaner(owner.as, owner.companyId, `Cleaner ${i + 1}`);
+  for (let i = 0; i < 2; i += 1) await dispatchCleaner(owner.as, owner.companyId, `Cleaner ${i + 1}`);
   return { t, ...owner, key };
 }
 

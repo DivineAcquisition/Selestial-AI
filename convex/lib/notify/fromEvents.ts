@@ -156,7 +156,7 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       const assignment = await ctx.db.get(event.subject.id as Id<"assignments">);
       if (!assignment?.completion) return;
       // One notice per report: a report sent back and made again is a new report with its own time.
-      await notifyMembers(ctx, { ...base, event: "visit_reported", ref: assignment._id, key: `${assignment._id}:${assignment.completion.submittedAt}` });
+      await notifyMembers(ctx, { ...base, event: "visit_reported", ref: assignment._id, key: `${assignment._id}:${assignment.completion.submittedAt}`, facts: { submittedAt: assignment.completion.submittedAt } });
       return;
     }
     case "assignment.no_check_in_alerted":
