@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { addressFrom, AddressSearchError, checkSearch, classify, details, suggest } from "./address";
+import { addressFrom, AddressSearchError, checkSearch, classify, details, failureWords, googleSuggest, suggest } from "./address";
 
 const c = (longText: string, types: string[], shortText = longText) => ({ longText, shortText, types });
 
@@ -89,5 +89,70 @@ describe("address search: requests", () => {
   it("reports a missing key instead of claiming search works", async () => {
     setKey(undefined);
     await expect(checkSearch()).resolves.toEqual({ state: "failing", cause: "not_configured", reason: null });
+  });
+
+  it("tries once more without the address-type filter when Google refuses the request itself, but not a refused key", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const bodies: Record<string, unknown>[] = [];
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      if (body.includedPrimaryTypes) return new Response(JSON.stringify({ error: { code: 400, status: "INVALID_ARGUMENT", message: "Invalid included_primary_types." } }), { status: 400 });
+      return new Response(JSON.stringify({ suggestions: [{ placePrediction: { placeId: "p1", text: { text: "10 Main St, Austin" } } }] }), { status: 200 });
+    }) as typeof fetch;
+    await expect(googleSuggest({ key: "k" }, "10 Main", "s1")).resolves.toEqual([{ placeId: "p1", main: "10 Main St, Austin", secondary: "" }]);
+    expect(bodies.map((b) => Boolean(b.includedPrimaryTypes))).toEqual([true, false]);
+    expect(bodies[1]?.includedRegionCodes).toEqual(["us"]);
+
+    bodies.length = 0;
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ error: { code: 400, status: "INVALID_ARGUMENT", message: "API key not valid.", details: [{ reason: "API_KEY_INVALID" }] } }), { status: 400 });
+    }) as typeof fetch;
+    await expect(googleSuggest({ key: "k" }, "10 Main", "s1")).rejects.toMatchObject({ cause: "key_invalid" });
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("from the server, names the page's site as the Referer and sends the server's key", async () => {
+    const calls: RequestInit[] = [];
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      calls.push(init ?? {});
+      return new Response(JSON.stringify({ suggestions: [] }), { status: 200 });
+    }) as typeof fetch;
+    await googleSuggest({ key: "server-key", server: { referer: "https://link.example.com/" } }, "10 Main", "s1");
+    const headers = calls[0]?.headers as Record<string, string>;
+    expect(headers["X-Goog-Api-Key"]).toBe("server-key");
+    expect(headers.Referer).toBe("https://link.example.com/");
+    expect(calls[0]?.referrerPolicy).toBeUndefined();
+  });
+
+  it("names Google's own reason when Selestial doesn't recognize it", () => {
+    expect(failureWords(new AddressSearchError("unknown", 403, "API_KEY_IP_ADDRESS_BLOCKED"))).toBe("Address suggestions are unavailable right now (Google: API_KEY_IP_ADDRESS_BLOCKED). Type the address in full.");
+    expect(failureWords(new AddressSearchError("referrer_blocked", 403, "API_KEY_HTTP_REFERRER_BLOCKED"))).toContain("blocked for this site");
+    expect(failureWords(new Error("boom"))).toBe("Address suggestions are unavailable right now. Type the address in full.");
+  });
+
+  it("in a browser, asks Selestial's server first, and uses the browser key once the server says it has none", async () => {
+    setKey("browser-key");
+    vi.stubGlobal("window", {});
+    try {
+      const urls: string[] = [];
+      let serverHasKey = true;
+      globalThis.fetch = vi.fn(async (url: unknown) => {
+        urls.push(String(url));
+        if (String(url) === "/api/address") return serverHasKey ? new Response(JSON.stringify({ suggestions: [{ placeId: "s1", main: "1 Server St", secondary: "Austin, TX, USA" }] }), { status: 200 }) : new Response(JSON.stringify({ error: { cause: "not_configured", reason: null } }), { status: 503 });
+        return new Response(JSON.stringify({ suggestions: [{ placePrediction: { placeId: "b1", text: { text: "1 Browser St" } } }] }), { status: 200 });
+      }) as typeof fetch;
+      await expect(suggest("1 Ser", "session-1")).resolves.toEqual([{ placeId: "s1", main: "1 Server St", secondary: "Austin, TX, USA" }]);
+      expect(urls).toEqual(["/api/address"]);
+      serverHasKey = false;
+      await expect(suggest("1 Bro", "session-1")).resolves.toEqual([{ placeId: "b1", main: "1 Browser St", secondary: "" }]);
+      expect(urls.slice(1)).toEqual(["/api/address", "https://places.googleapis.com/v1/places:autocomplete"]);
+      // From then on the server is not asked again.
+      await suggest("1 Bro", "session-1");
+      expect(urls.slice(3)).toEqual(["https://places.googleapis.com/v1/places:autocomplete"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
