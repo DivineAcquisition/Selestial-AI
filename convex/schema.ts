@@ -243,6 +243,23 @@ export default defineSchema({
   ...complianceTables,
   // ── Business texting setup (convex/lib/texting/schema.ts) ────────────────────────────────────────
   ...textingTables,
+  /** Key health runs (convex/keyHealth.ts): whether each provider key works. Verdicts and short words only, never a key. */
+  keyChecks: defineTable({
+    startedAt: v.number(),
+    startedBy: v.id("staff"),
+    status: v.union(v.literal("running"), v.literal("done")),
+    finishedAt: v.optional(v.number()),
+    results: v.array(
+      v.object({
+        key: v.string(),
+        label: v.string(),
+        group: v.string(),
+        names: v.array(v.string()),
+        state: v.union(v.literal("passed"), v.literal("failed"), v.literal("warning"), v.literal("not_set"), v.literal("untestable")),
+        detail: v.string(),
+      }),
+    ),
+  }).index("by_started", ["startedAt"]),
   ...caseTables,
   ...trustTables,
   ...platformTables,

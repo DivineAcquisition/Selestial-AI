@@ -285,6 +285,19 @@ the code has a safe default.
 CI (`.github/workflows/ci.yml`) holds **no** settings: it builds with no backend and no keys, and fails
 if `CONVEX_DEPLOY_KEY` or a production `VERCEL_ENV` ever appears.
 
+## Checking that each key works
+
+Staff › Key health (`/staff/keys`) checks, on request, every provider key on the backend the page is connected
+to. Each check is one harmless request: a read, an OAuth refresh with a made-up token (the provider says whether
+the app's id and secret are right without issuing anything), or a request missing its required fields that the
+provider refuses before acting. Nothing is sent, charged or changed. Keys that can only be proven when a
+provider calls in (webhook signing secrets), or only alongside a company's own account (Google Ads), are marked
+"Set" after a format check. The page keeps verdicts and short words only, never a key or a provider's answer
+(`convex/lib/keyHealth.ts`, `convex/keyHealth.ts`, table `keyChecks`). Run it after changing any key, and open
+it on the test backend's site to check that backend separately.
+
+A key Convex holds that no code reads (section 4) is not checked: the check runs only what the code uses.
+
 ## Keeping this true
 
 - A new `process.env.X` in `convex/` goes into Convex only. A new one in `src/` is either `NEXT_PUBLIC_`
@@ -294,3 +307,4 @@ if `CONVEX_DEPLOY_KEY` or a production `VERCEL_ENV` ever appears.
   table that has `companyId`, or name it as a child in the deletion plan.
 - Re-check names (never values): `npx convex env list | grep -oE '^[A-Z][A-Z0-9_]*='` and Vercel ›
   Settings › Environment Variables.
+- A new provider key gets a check in `KEY_CHECKS` (convex/lib/keyHealth.ts), so Key health covers it.
