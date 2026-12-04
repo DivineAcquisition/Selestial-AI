@@ -7,7 +7,7 @@ import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { WeekMeasures } from "@/components/app/overview/week-measures";
-import { ValueReport } from "@/components/app/screens/value-report";
+import Link from "next/link";
 import { NotBuilt, PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
@@ -38,11 +38,15 @@ export function InsightsScreen() {
       ) : (
         <Skeleton className="h-40 rounded-2xl" />
       )}
-      {/* What was paid and what was done: company-wide spending, so the Owner only. */}
+      {/* What was paid and what was done: company-wide spending, so the Owner only. The report itself is Plan & usage › Impact. */}
       {role === "owner" ? (
-        <div className="mt-5">
-          <ValueReport />
-        </div>
+        <Link href="/app/settings/billing?tab=impact" className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4 transition-colors hover:border-brand-500/40">
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-strong">Your AI team&apos;s impact</span>
+            <span className="block text-sm text-muted-foreground">The work your agents completed, the estimated effort to do it by hand, and what you paid Selestial.</span>
+          </span>
+          <span aria-hidden className="shrink-0 text-sm font-medium text-brand-600">Open →</span>
+        </Link>
       ) : null}
       <div className="mt-5">
         <NotBuilt
