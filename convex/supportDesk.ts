@@ -44,7 +44,7 @@ import {
   requestStateValidator,
   type RequestState,
 } from "./lib/support/requestCatalog";
-import { attachmentView, audit, changeState, conversation, emailRequester, systemMessage } from "./lib/support/requests";
+import { attachmentView, audit, changeState, conversation, emailRequester, latestMessages, systemMessage } from "./lib/support/requests";
 import { countReceiving, FAN_OUT_PAGE, incidentPostValidator, linkedIncidents, postTo, startFanOut } from "./lib/support/incidentUpdates";
 import { fixesOn } from "./supportFixes";
 
@@ -274,10 +274,8 @@ export const request = staffQuery({
     const desk = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && capabilitiesOf(row).has("support.requests")).map((row) => ({ id: row._id, name: row.name }));
     const plan = company ? verifiedPlan(company) : null;
     const messages = await conversation(ctx, request, now, { kind: "staff" });
-    const stored = await ctx.db
-      .query("supportMessages")
-      .withIndex("by_request_at", (q) => q.eq("requestId", request._id))
-      .take(500);
+    // The same newest messages the conversation shows, so every reply in it has its writer's full name.
+    const stored = await latestMessages(ctx, request._id);
     const staffIdOf = new Map(stored.map((row) => [row._id as string, row.staffId ?? null]));
     const messageRows = [];
     for (const message of messages) {

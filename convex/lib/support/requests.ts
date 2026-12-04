@@ -210,6 +210,22 @@ export function showsAssistantPhase(request: Pick<Doc<"supportRequests">, "reque
   return audience.kind === "member" ? audience.memberId === request.requesterId : request.escalation?.shareConversation === true;
 }
 
+/** How many of a request's messages are read at once: its newest ones. */
+export const MESSAGES_SHOWN = 500;
+
+/**
+ * A request's newest messages, oldest first. A long conversation shows its latest words: reading from the start
+ * once hid every message past the 500th from the customer, the team and the assistant.
+ */
+export async function latestMessages(ctx: Ctx, requestId: Id<"supportRequests">, count: number = MESSAGES_SHOWN): Promise<Doc<"supportMessages">[]> {
+  const newestFirst = await ctx.db
+    .query("supportMessages")
+    .withIndex("by_request_at", (q) => q.eq("requestId", requestId))
+    .order("desc")
+    .take(count);
+  return newestFirst.reverse();
+}
+
 /**
  * The conversation as the company sees it: their words, Selestial's replies and automated updates, each with
  * who wrote it. Staff appear as "Selestial Support" and a first name. Notes are not messages and never appear.
@@ -217,12 +233,7 @@ export function showsAssistantPhase(request: Pick<Doc<"supportRequests">, "reque
  */
 export async function conversation(ctx: Ctx, request: Doc<"supportRequests">, now: number, audience: Audience) {
   const shown = showsAssistantPhase(request, audience);
-  const messages = (
-    await ctx.db
-      .query("supportMessages")
-      .withIndex("by_request_at", (q) => q.eq("requestId", request._id))
-      .take(500)
-  ).filter((message) => message.phase !== "assistant" || shown);
+  const messages = (await latestMessages(ctx, request._id)).filter((message) => message.phase !== "assistant" || shown);
   const names = new Map<string, string>();
   const out = [];
   for (const message of messages) {

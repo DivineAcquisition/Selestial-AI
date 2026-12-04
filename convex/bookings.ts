@@ -32,7 +32,7 @@ import { payToken, payUrl } from "./lib/finance/payLinks";
 import { agreementGate, signedAtCurrentVersion } from "./lib/booking/agreementGate";
 import { isManager, isOwner } from "./lib/roles";
 import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence";
-import { checkCapacity, expireHolds, holdCapacity, liveHold, releaseHolds } from "./lib/sales/capacity";
+import { checkCapacity, expireHolds, holdCapacity, liveHold, placeOf, releaseHolds, type CapacityPlace } from "./lib/sales/capacity";
 import type { DraftBody } from "./lib/sales/draft";
 import { issueBookingInvoice, paidUpFront } from "./lib/sales/invoices";
 import { channelFor, queueSalesMessage } from "./lib/sales/outbox";
@@ -193,7 +193,9 @@ export const request = companyMutation({
 
     // The time: held now in the same transaction as the check, or carried as a proposal.
     if (!proposed) {
-      const held = await holdCapacity(ctx, ctx.company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew });
+      // Only cleaners who serve this place count, as in the times offered for it (salesTimes.ts).
+      const place = await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit);
+      const held = await holdCapacity(ctx, ctx.company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, place });
       if (!held.ok) throw userError(`${held.answer.why} Choose another time, or send it as a proposed date.`);
       await patchRequirement(ctx, booking, "schedule", { state: "held", holdId: held.holdId });
     }
@@ -308,6 +310,12 @@ async function startAgreement(ctx: MemberCtx, booking: Doc<"bookings">, pricing:
 
 // ── Confirming ───────────────────────────────────────────────────────────────────────────────────
 
+/** The place a booking's crew must serve: its property's ZIP code and the skills its first visit's service needs. */
+async function bookingPlace(ctx: MutationCtx, booking: Doc<"bookings">): Promise<CapacityPlace | undefined> {
+  const property = await ctx.db.get(booking.propertyId);
+  return property ? placeOf(ctx, property.address.postalCode, { versionId: booking.first?.versionId ?? booking.versionId }) : undefined;
+}
+
 /**
  * Re-reads every requirement and moves the booking on: to "awaiting" while something is outstanding,
  * or confirmed when nothing is. A lapsed hold is re-checked against capacity now; if the time is gone,
@@ -327,7 +335,7 @@ async function refreshStatus(ctx: MutationCtx, bookingId: Id<"bookings">, by?: A
   if (others.length === 0 && !booking.slot.proposed && !hold) {
     // Everything else is done but the hold lapsed (for example the payment came late). Check the time again.
     const company = (await ctx.db.get(booking.companyId))!;
-    const held = await holdCapacity(ctx, company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, holdMinutes: 30 });
+    const held = await holdCapacity(ctx, company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, holdMinutes: 30, place: await bookingPlace(ctx, booking) });
     if (!held.ok) {
       const problem = `Everything is done, but the time is no longer available: ${held.answer.why} Agree a new time with the customer. Any payment stays on the invoice.`;
       await ctx.db.patch(bookingId, { status: "awaiting", problem, requirements: { ...booking.requirements, schedule: { state: "conflict", why: held.answer.why } }, updatedAt: Date.now() });
@@ -478,7 +486,7 @@ export const setTime = companyMutation({
     const booking = await owned(ctx, args.bookingId);
     if (booking.status === "confirmed" || booking.status === "cancelled") throw userError("Move a confirmed visit from Dispatch.");
     const length = booking.slot.endsAt - booking.slot.startsAt;
-    const held = await holdCapacity(ctx, ctx.company, { bookingId: booking._id, startsAt: args.startsAt, endsAt: args.startsAt + length, crew: booking.slot.crew });
+    const held = await holdCapacity(ctx, ctx.company, { bookingId: booking._id, startsAt: args.startsAt, endsAt: args.startsAt + length, crew: booking.slot.crew, place: await bookingPlace(ctx, booking) });
     if (!held.ok) throw userError(held.answer.why);
     await ctx.db.patch(booking._id, { slot: { ...booking.slot, startsAt: args.startsAt, endsAt: args.startsAt + length, proposed: false }, requirements: { ...booking.requirements, schedule: { state: "held", holdId: held.holdId } }, problem: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "booking.time_set", actor: byMember(ctx), subject: { table: "bookings", id: booking._id } });
@@ -619,19 +627,19 @@ export const agreementChanged = internalMutation({
   handler: async (ctx, args) => {
     const agreement = await ctx.db.get(args.agreementId);
     if (!agreement) return null;
-    for (const status of ["requested", "awaiting"] as const) {
-      const rows = await ctx.db
-        .query("bookings")
-        .withIndex("by_company_status", (q) => q.eq("companyId", agreement.companyId).eq("status", status))
-        .take(300);
-      for (const booking of rows) {
-        if (booking.requirements.agreement.agreementId !== agreement._id) continue;
-        // Signed means this exact version: an agreement changed after signing goes back to waiting for a signature.
-        const signed = await signedAtCurrentVersion(ctx, agreement);
-        const state: AgreementState = signed ? "signed" : agreement.workflow === "declined" ? "declined" : booking.requirements.agreement.state === "signed" ? "sent" : booking.requirements.agreement.state;
-        if (state !== booking.requirements.agreement.state) await patchRequirement(ctx, booking, "agreement", { ...booking.requirements.agreement, state });
-        await refreshStatus(ctx, booking._id);
-      }
+    // Read by the agreement itself: reading each waiting status's first 300 bookings missed this one in a company
+    // with more waiting, and it was never confirmed. An agreement belongs to one booking (startAgreement).
+    const rows = await ctx.db
+      .query("bookings")
+      .withIndex("by_company_agreement", (q) => q.eq("companyId", agreement.companyId).eq("requirements.agreement.agreementId", agreement._id))
+      .take(50);
+    // Signed means this exact version: an agreement changed after signing goes back to waiting for a signature.
+    const signed = await signedAtCurrentVersion(ctx, agreement);
+    for (const booking of rows) {
+      if (booking.status !== "requested" && booking.status !== "awaiting") continue;
+      const state: AgreementState = signed ? "signed" : agreement.workflow === "declined" ? "declined" : booking.requirements.agreement.state === "signed" ? "sent" : booking.requirements.agreement.state;
+      if (state !== booking.requirements.agreement.state) await patchRequirement(ctx, booking, "agreement", { ...booking.requirements.agreement, state });
+      await refreshStatus(ctx, booking._id);
     }
     return null;
   },
@@ -838,7 +846,8 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
   // customer never accepted).
   const perVisitChanged = recurring && pricing.visit.quote.totalCents !== quote?.visit.totalCents;
   if (quote && quote.status === "accepted" && ((quote.first?.totalCents ?? quote.visit.totalCents) !== pricing.firstCents || perVisitChanged)) return { ok: false, problem: "The price changed since the customer accepted the quote. Review it before booking." };
-  const capacity = await checkCapacity(ctx, company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew);
+  const place = await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit);
+  const capacity = await checkCapacity(ctx, company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew, undefined, place);
   if (capacity.state !== "fits" && capacity.state !== "tight") return { ok: false, problem: capacity.why || "The chosen time could not be confirmed as open." };
   const policy = body.payment?.policy ?? "after_service";
   const dueNow = policy === "deposit" || policy === "full" ? (pricing.dueNowCents ?? 0) : 0;
@@ -882,7 +891,7 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
     updatedAt: now,
   });
   let booking = (await ctx.db.get(bookingId))!;
-  const held = await holdCapacity(ctx, company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew });
+  const held = await holdCapacity(ctx, company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, place });
   if (!held.ok) throw new Error(held.answer.why);
   await patchRequirement(ctx, booking, "schedule", { state: "held", holdId: held.holdId });
   booking = (await ctx.db.get(bookingId))!;
