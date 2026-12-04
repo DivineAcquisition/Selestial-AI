@@ -142,13 +142,16 @@ async function heldCrew(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, 
   return holds.filter((h) => h.bookingId !== ignoreBooking && h.expiresAt > now && h.startsAt < span.endsAt && span.startsAt < h.endsAt).reduce((sum, h) => sum + h.crew, 0);
 }
 
-/** Holds crew for a booking, after checking in the same transaction that it still fits. */
+/**
+ * Holds crew for a booking, after checking in the same transaction that it still fits. With the booking's place, only
+ * cleaners who serve it count, as in the times offered for it: a time no one who works there can take is not held.
+ */
 export async function holdCapacity(
   ctx: MutationCtx,
   company: Doc<"companies">,
-  input: { bookingId: Id<"bookings">; startsAt: number; endsAt: number; crew: number; holdMinutes?: number },
+  input: { bookingId: Id<"bookings">; startsAt: number; endsAt: number; crew: number; holdMinutes?: number; place?: CapacityPlace },
 ): Promise<{ ok: true; holdId: Id<"capacityHolds">; expiresAt: number } | { ok: false; answer: CapacityAnswer }> {
-  const answer = await checkCapacity(ctx, company, input, input.crew, input.bookingId);
+  const answer = await checkCapacity(ctx, company, { startsAt: input.startsAt, endsAt: input.endsAt }, input.crew, input.bookingId, input.place);
   if (answer.state !== "fits" && answer.state !== "tight") return { ok: false, answer };
   await releaseHolds(ctx, company._id, input.bookingId, "released");
   const now = Date.now();

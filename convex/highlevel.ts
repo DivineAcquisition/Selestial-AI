@@ -384,13 +384,18 @@ function optional(chosen: boolean, scopes: string[], prefix: string): HighLevelC
   return scopes.some((s) => s.startsWith(`${prefix}.`) || s.startsWith(`${prefix}/`)) ? "available" : "unavailable";
 }
 
-/** Opens the location with the tokens and checks what it can read. Run after install, on "Check again", and daily. */
+/**
+ * Opens the location with the tokens and checks what it can read. Run after install, on "Check again", and daily
+ * (`checkSweep`). The daily run only learns: HighLevel not answering it changes nothing, since the ten-minute sync
+ * already says when HighLevel can't be reached (after three failed syncs in a row, not one).
+ */
 export const check = internalAction({
-  args: { connectionId: v.id("highlevelConnections") },
+  args: { connectionId: v.id("highlevelConnections"), daily: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<null> => {
     const app = highLevelApp();
     try {
       const found = await highLevelAccess(ctx, args.connectionId);
+      if ((!found || !app) && args.daily) return null;
       if (!found || !app) {
         await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "refused", problem: "HighLevel isn't available on Selestial right now. Reconnect once it is." });
         return null;
@@ -418,9 +423,35 @@ export const check = internalAction({
       await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "ok", locationName: location.name, ...(location.phone ? { locationPhone: location.phone } : {}), capabilities: { messages: "available", calls, transcripts, contacts: "available" } });
     } catch (error) {
       const refused = error instanceof HighLevelError && error.kind === "unauthorized";
+      if (!refused && args.daily) return null;
       await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: refused ? "refused" : "unreachable", problem: refused ? "HighLevel ended Selestial's access. Reconnect HighLevel." : "HighLevel could not be reached. Selestial tries again shortly." });
     }
     return null;
+  },
+});
+
+const CHECK_PAGE = 200;
+
+/**
+ * Daily (convex/crons.ts): every live connection is checked again, so a location's new name or number, and calls and
+ * transcriptions becoming readable, are learned without the Owner pressing "Check again". A page at a time, spread
+ * over the hour; connected first, then those needing attention.
+ */
+export const checkSweep = internalMutation({
+  args: { status: v.optional(v.union(v.literal("connected"), v.literal("needs_attention"))), cursor: v.optional(v.union(v.string(), v.null())), n: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<number> => {
+    const status = args.status ?? "connected";
+    const page = await ctx.db.query("highlevelConnections").withIndex("by_status", (q) => q.eq("status", status)).paginate({ numItems: CHECK_PAGE, cursor: args.cursor ?? null });
+    let n = args.n ?? 0;
+    for (const row of page.page) {
+      const company = await ctx.db.get(row.companyId);
+      if (!company || company.suspendedAt) continue;
+      await ctx.scheduler.runAfter((n % 3600) * 1_000, internal.highlevel.check, { connectionId: row._id, daily: true });
+      n += 1;
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.highlevel.checkSweep, { status, cursor: page.continueCursor, n });
+    else if (status === "connected") await ctx.scheduler.runAfter(0, internal.highlevel.checkSweep, { status: "needs_attention", cursor: null, n });
+    return n;
   },
 });
 

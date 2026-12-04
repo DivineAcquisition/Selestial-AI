@@ -30,6 +30,7 @@ export type HighLevelClaim = {
   queuedAt: number;
   agentWritten: boolean;
   operational: boolean;
+  /** The phone number (or email) the policy checked. A text is sent to this number, not whichever HighLevel prefers. */
   to: string;
   body: string;
   /** An email, in the thread of the person's latest email through HighLevel. Without it, a text. */
@@ -76,7 +77,7 @@ export async function sendThroughHighLevel(ctx: ActionCtx, messageId: Id<"messag
     if (since.some((m) => m.direction === "incoming" && m.occurredAt > claim.queuedAt + SKEW_MS)) return { ok: false, retryable: false, problem: "A newer reply arrived after this was written, so it wasn't sent. The agent reads the reply first." };
   }
 
-  const sent = claim.email ? await api.sendEmail(claim.contactId, { subject: claim.email.subject, html: emailHtml(claim.body), text: claim.body, emailTo: claim.to, replyMessageId: claim.email.replyMessageId }) : await api.sendText(claim.contactId, claim.body);
+  const sent = claim.email ? await api.sendEmail(claim.contactId, { subject: claim.email.subject, html: emailHtml(claim.body), text: claim.body, emailTo: claim.to, replyMessageId: claim.email.replyMessageId }) : await api.sendText(claim.contactId, claim.body, claim.to || undefined);
   if (sent.ok) {
     await ctx.runMutation(internal.highlevelSend.afterSend, { messageId, highlevelMessageId: sent.messageId, ...(sent.conversationId ? { conversationId: sent.conversationId } : {}) });
     // Taken by HighLevel. Whether the phone got it is HighLevel's to report; Selestial doesn't claim delivery.

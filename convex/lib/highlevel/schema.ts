@@ -120,6 +120,11 @@ export const highlevelTables = {
     /** One mirror run at a time (convex/highlevelMirror.ts). */
     mirrorLeaseUntil: v.optional(v.number()),
     lastMirrorAt: v.optional(v.number()),
+    /**
+     * Where the mirror's rounds of the whole set stopped: the last HighLevel contact read for tags, and the page of
+     * deals in the chosen pipeline's period (`since`). A round ends at the last one and starts again from the first.
+     */
+    mirrorCursor: v.optional(v.object({ contact: v.optional(v.string()), deals: v.optional(v.object({ since: v.number(), cursor: v.string() })) })),
     /** Set on rows moved from Quality's own installation (convex/highlevelMigration.ts). */
     migratedFrom: v.optional(v.id("qualityConnections")),
   })
@@ -221,7 +226,9 @@ export const highlevelTables = {
     updatedAt: v.number(),
   })
     .index("by_connection_contact", ["connectionId", "contactId"])
-    .index("by_company_state", ["companyId", "state", "lastMessageAt"]),
+    .index("by_company_state", ["companyId", "state", "lastMessageAt"])
+    /** Which HighLevel contact a client is, for what the mirror writes about them (convex/highlevelMirror.ts). */
+    .index("by_connection_customer", ["connectionId", "customerId"]),
 
   highlevelPendingInstalls: defineTable({
     /** The one-time claim, hashed. The claim itself only ever travels in the installer's own redirect. */
