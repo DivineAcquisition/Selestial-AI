@@ -265,7 +265,9 @@ export const salesTables = {
     .index("by_company_key", ["companyId", "idempotencyKey"])
     .index("by_company_invoice", ["companyId", "invoiceId"])
     .index("by_company_customer", ["companyId", "customerId"])
-    .index("by_handoff", ["handoff.state", "updatedAt"]),
+    .index("by_handoff", ["handoff.state", "updatedAt"])
+    // The bookings waiting on one agreement, read when it is signed or declined (convex/bookings.ts agreementChanged).
+    .index("by_company_agreement", ["companyId", "requirements.agreement.agreementId"]),
 
   capacityHolds: defineTable({
     companyId: v.id("companies"),

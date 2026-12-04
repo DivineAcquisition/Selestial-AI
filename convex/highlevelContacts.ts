@@ -17,7 +17,8 @@ import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { highLevelApp, highLevelClient, HighLevelError } from "./lib/highlevel/client";
-import { decideMatch, RELEASE_ROUTE_MS, routeCall, routeEmail, routeText } from "./lib/highlevel/ingest";
+import { classify } from "./inbound";
+import { decideMatch, laterChoice, RELEASE_ROUTE_MS, routeCall, routeEmail, routeText } from "./lib/highlevel/ingest";
 import { recipientsAt } from "./lib/compliance/recipients";
 
 export const toReview = managerQuery({
@@ -51,6 +52,12 @@ async function release(ctx: MutationCtx, contact: Doc<"highlevelContacts">, to: 
     await ctx.db.patch(m._id, { processing: to, ...(to === "received" ? { customerId: contact.customerId, applicantId: contact.applicantId, cleanerId: contact.cleanerId } : {}) });
     // A recent text now reaches the agents; an older one stays as context, so nobody is answered days late.
     if (connection && connection.status !== "disconnected" && m.occurredAt > Date.now() - RELEASE_ROUTE_MS) {
+      // A STOP or START was already honoured when it came in (ingest.ts honourKeyword). One the person has since
+      // changed their mind about (a later STOP or START, by any route, or a stop lifted) isn't applied again.
+      if (m.channel === "sms" && m.counterpart && ["stop", "plain_stop", "start"].includes(classify(m.body ?? "")) && (await laterChoice(ctx, m.companyId, m.counterpart, m.occurredAt))) {
+        await ctx.db.patch(m._id, { processing: "skipped" });
+        continue;
+      }
       const fresh = (await ctx.db.get(m._id))!;
       if (fresh.channel === "email") await routeEmail(ctx, connection, fresh);
       else if (fresh.channel === "call" || fresh.channel === "voicemail") await routeCall(ctx, connection, fresh);

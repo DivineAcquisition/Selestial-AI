@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, readyCleaner, refusal, start } from "../tests/harness";
+import { company, dispatchCleaner, NOW, refusal, start } from "../tests/harness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -65,7 +65,7 @@ describe("property details in the internal booking", () => {
     const t = start();
     const owner = await company(t, "owner-a", "Alpha Cleaning");
     const key = await publish(owner.as, owner.companyId, homeSpec());
-    await readyCleaner(owner.as, owner.companyId, "Cleaner 1");
+    await dispatchCleaner(owner.as, owner.companyId, "Cleaner 1");
     return { t, ...owner, key };
   }
 

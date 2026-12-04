@@ -85,6 +85,44 @@ export type HighLevelTokens = { accessToken: string; refreshToken: string; expir
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
+/**
+ * How long any request to HighLevel may take, answer read in full. Well inside the 30-second hold on a token refresh
+ * (convex/highlevel.ts REFRESH_LEASE): a refresh still waiting past its hold let a second worker spend the same refresh
+ * token, and HighLevel refusing the spent one ended the connection.
+ */
+export const HIGHLEVEL_TIMEOUT_MS = 15_000;
+
+/**
+ * One request, given up after HIGHLEVEL_TIMEOUT_MS (headers and body). Giving up throws HighLevelError "unavailable":
+ * a failure that is tried again, never a refusal. A timer rather than AbortSignal.timeout, so it also stops a fetcher
+ * that ignores the signal, and runs on the same clock as everything else.
+ */
+async function timed(fetcher: Fetch, url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new HighLevelError("unavailable", "HighLevel didn't answer in time. Selestial tries again shortly."));
+    }, HIGHLEVEL_TIMEOUT_MS);
+  });
+  late.catch(() => undefined);
+  const read = (async () => {
+    const response = await fetcher(url, { ...init, signal: controller.signal });
+    const text = await response.text();
+    return new Response(text === "" ? null : text, { status: response.status, headers: response.headers });
+  })();
+  read.catch(() => undefined);
+  try {
+    return await Promise.race([read, late]);
+  } catch (error) {
+    if (controller.signal.aborted && !(error instanceof HighLevelError)) throw new HighLevelError("unavailable", "HighLevel didn't answer in time. Selestial tries again shortly.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function tokensFrom(raw: Record<string, unknown>, now: number): HighLevelTokens {
   const access = typeof raw.access_token === "string" ? raw.access_token : null;
   const refresh = typeof raw.refresh_token === "string" ? raw.refresh_token : null;
@@ -102,7 +140,7 @@ function tokensFrom(raw: Record<string, unknown>, now: number): HighLevelTokens 
 }
 
 async function tokenRequest(fetcher: Fetch, fields: Record<string, string>): Promise<HighLevelTokens> {
-  const response = await fetcher(`${HL_BASE}/oauth/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams(fields).toString() });
+  const response = await timed(fetcher, `${HL_BASE}/oauth/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams(fields).toString() });
   if (response.status === 400 || response.status === 401 || response.status === 403) throw new HighLevelError("unauthorized", "HighLevel refused the authorization. Install the app again.");
   if (!response.ok) throw new HighLevelError("unavailable", `HighLevel answered ${response.status}. Try again in a few minutes.`);
   return tokensFrom((await response.json()) as Record<string, unknown>, Date.now());
@@ -215,9 +253,10 @@ export interface HighLevelApi {
   /**
    * Sends one text to a contact from the sub-account's own phone system (POST /conversations/messages, type SMS).
    * HighLevel has no idempotency key, so this is called once per send; an answer that never came is "uncertain"
-   * and is reconciled against the conversation, never resent (convex/highlevelSend.ts).
+   * and is reconciled against the conversation, never resent (convex/highlevelSend.ts). `toNumber` is the number
+   * Selestial checked consent, STOP and quiet hours for; without it HighLevel picks one of the contact's numbers.
    */
-  sendText(contactId: string, body: string): Promise<HighLevelSend>;
+  sendText(contactId: string, body: string, toNumber?: string): Promise<HighLevelSend>;
   /**
    * POST /conversations/messages with type "Email": through the sub-account's own email, in the thread of the email
    * it answers (replyMessageId). Sent once, like a text.
@@ -279,7 +318,7 @@ export function highLevelClient(accessToken: string, version: string | null, fet
     await spaced();
     let response: Response;
     try {
-      response = await fetcher(`${HL_BASE}/conversations/messages`, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor("/conversations/messages"), Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      response = await timed(fetcher, `${HL_BASE}/conversations/messages`, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor("/conversations/messages"), Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     } catch {
       return { ok: false, kind: "uncertain", words: `HighLevel didn't answer, so it isn't known whether the ${noun} went.` };
     }
@@ -300,7 +339,7 @@ export function highLevelClient(accessToken: string, version: string | null, fet
   async function get(path: string): Promise<unknown> {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       await spaced();
-      const response = await fetcher(`${HL_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor(path), Accept: "application/json" } });
+      const response = await timed(fetcher, `${HL_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor(path), Accept: "application/json" } });
       if (response.status === 429) {
         // No Retry-After. A spent daily window is not waited out here: the next sync picks up.
         if (response.headers.get("X-RateLimit-Daily-Remaining") === "0") break;
@@ -376,8 +415,9 @@ export function highLevelClient(accessToken: string, version: string | null, fet
         throw error;
       }
     },
-    async sendText(contactId, body) {
-      return post({ type: "SMS", contactId, message: body }, "text");
+    async sendText(contactId, body, toNumber) {
+      // HighLevel documents toNumber as the recipient's number; live behaviour is unverified until the Marketplace app's keys are available.
+      return post({ type: "SMS", contactId, message: body, ...(toNumber ? { toNumber } : {}) }, "text");
     },
     async sendEmail(contactId, email) {
       return post({ type: "Email", contactId, subject: email.subject, html: email.html, message: email.text, emailTo: email.emailTo, ...(email.replyMessageId ? { replyMessageId: email.replyMessageId } : {}) }, "email");
@@ -430,7 +470,7 @@ export function highLevelClient(accessToken: string, version: string | null, fet
     await spaced();
     let response: Response;
     try {
-      response = await fetcher(`${HL_BASE}${path}`, { method, headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor(path), Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      response = await timed(fetcher, `${HL_BASE}${path}`, { method, headers: { Authorization: `Bearer ${accessToken}`, Version: version ?? versionFor(path), Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body) });
     } catch {
       return { ok: false, kind: "uncertain", words: "HighLevel didn't answer, so it isn't known whether the change was made." };
     }

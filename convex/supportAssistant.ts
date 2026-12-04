@@ -55,7 +55,7 @@ import { runStatusValidator, type AssistantRunStatus } from "./lib/support/assis
 import { assistantToolSpecs, cardLine, runAssistantTool } from "./lib/support/assistantTools";
 import { requestSnapshot } from "./lib/support/health";
 import { AREAS, AREA_INFO, LIMITS, areaValidator, canSee, initialPriority, type Area, type Category } from "./lib/support/requestCatalog";
-import { audit, eligibility, emailRequester, newReference, queueAlert, randomKey } from "./lib/support/requests";
+import { audit, eligibility, emailRequester, latestMessages, newReference, queueAlert, randomKey } from "./lib/support/requests";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -86,13 +86,9 @@ async function latestRun(ctx: Ctx, requestId: Id<"supportRequests">, kind?: "ans
 
 const isLive = (run: Doc<"supportAssistantRuns"> | null) => run !== null && (run.status === "queued" || run.status === "running");
 
+/** The newest messages written with the assistant, oldest first, so the question just asked is always among them. */
 async function assistantMessages(ctx: Ctx, requestId: Id<"supportRequests">) {
-  return (
-    await ctx.db
-      .query("supportMessages")
-      .withIndex("by_request_at", (q) => q.eq("requestId", requestId))
-      .take(500)
-  ).filter((message) => message.phase === "assistant");
+  return (await latestMessages(ctx, requestId)).filter((message) => message.phase === "assistant");
 }
 
 /**
