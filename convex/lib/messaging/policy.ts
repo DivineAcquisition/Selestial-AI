@@ -16,7 +16,7 @@ import { AGENT_PROFILES } from "../departments";
 import { covers } from "../texting/plan";
 import type { Agent } from "../statuses";
 import { clock } from "../time";
-import { conversationAt, emailOwnerBlocks, highlevelEmailRoute, highlevelGaps, ownerBlocks, quoGaps, smsRouteFor } from "../quo/route";
+import { conversationAt, emailOwnerBlocks, highlevelEmailRoute, highlevelGaps, highlevelWaits, ownerBlocks, quoGaps, smsRouteFor } from "../quo/route";
 import { recipientTimezone, SENDING_FLOOR } from "./recipientTime";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -70,6 +70,9 @@ export type PolicyInput = {
 export type PolicyAnswer = { ok: true } | { ok: false; code: PolicyCode; words: string; retryAt?: number };
 
 const AGENT_ORIGINS: readonly Origin[] = ["agent", "dispatch", "follow_up", "win_back", "recruiting"];
+/** How often a message waiting on a briefly unreachable HighLevel is tried again, and for how long it waits at most. */
+const HIGHLEVEL_RETRY_MS = 15 * 60_000;
+const HIGHLEVEL_HOLD_MS = 24 * 60 * 60_000;
 const COUNTED: readonly Doc<"messages">["status"][] = ["queued", "held", "sending", "sent", "delivered", "unconfirmed"];
 
 const CATEGORY_WORDS: Record<Category, string> = { operational: "work", marketing: "marketing", recruiting: "recruiting" };
@@ -165,7 +168,15 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
   // An email to someone whose latest email came through the company's HighLevel goes back through HighLevel.
   const hlMail = input.channel === "email" ? await highlevelEmailRoute(ctx, input.companyId, input.to, input.now) : null;
   const gaps = route?.kind === "quo" ? quoGaps(route, input) : route?.kind === "highlevel" ? highlevelGaps(route, input) : hlMail ? highlevelGaps(hlMail, input) : senderGaps(profile.messaging, input.channel).map((gap) => gap.words);
-  if (gaps.length > 0) return no("sender_not_ready", gaps.join(" "));
+  if (gaps.length > 0) {
+    // HighLevel briefly unreachable (or being checked): a planned message waits and goes once it answers, for a day.
+    const hl = route?.kind === "highlevel" ? route : hlMail;
+    if (hl && highlevelWaits(hl, input)) {
+      const planned = input.messageId ? await ctx.db.get(input.messageId) : null;
+      if (!planned || input.now - planned._creationTime < HIGHLEVEL_HOLD_MS) return no("sender_not_ready", gaps.join(" "), input.now + HIGHLEVEL_RETRY_MS);
+    }
+    return no("sender_not_ready", gaps.join(" "));
+  }
 
   const address = normalAddress(input.channel, input.to);
   if (!address) return no("no_address", input.channel === "sms" ? "There is no valid phone number to text." : "There is no valid email address to send to.");

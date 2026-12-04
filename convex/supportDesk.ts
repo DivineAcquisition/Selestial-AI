@@ -34,6 +34,7 @@ import {
   CUSTOMER_STATUS_WORDS,
   LIMITS,
   PRIORITIES,
+  REQUEST_STATES,
   STATE_CHANGES,
   STATE_WORDS,
   areaValidator,
@@ -74,6 +75,41 @@ const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, normal: 2, l
 
 // ── Reading ──────────────────────────────────────────────────────────────────────────────────────
 
+const OPEN_STATES = REQUEST_STATES.filter((state) => state !== "resolved");
+const PER_STATE = 250;
+
+/**
+ * The open requests with the team, read state by state. Resolved requests stay in stage "team" for good, so one read
+ * of the most recently updated rows would, once enough had been resolved, leave out the requests waiting longest.
+ */
+async function openRequests(ctx: StaffCtx): Promise<Doc<"supportRequests">[]> {
+  const rows: Doc<"supportRequests">[] = [];
+  for (const state of OPEN_STATES)
+    rows.push(
+      ...(await ctx.db
+        .query("supportRequests")
+        .withIndex("by_stage_state_updated", (q) => q.eq("stage", "team").eq("state", state))
+        .take(PER_STATE)),
+    );
+  return rows;
+}
+
+async function queueRows(ctx: StaffCtx, view: (typeof VIEWS)[number], now: number): Promise<Doc<"supportRequests">[]> {
+  if (view === "resolved")
+    return ctx.db
+      .query("supportRequests")
+      .withIndex("by_stage_state_updated", (q) => q.eq("stage", "team").eq("state", "resolved").gt("updatedAt", now - 14 * 24 * 60 * 60 * 1000))
+      .order("desc")
+      .take(500);
+  if (view === "all")
+    return ctx.db
+      .query("supportRequests")
+      .withIndex("by_stage_updated", (q) => q.eq("stage", "team"))
+      .order("desc")
+      .take(500);
+  return openRequests(ctx);
+}
+
 export const queue = staffQuery({
   args: {
     view: viewValidator,
@@ -85,12 +121,8 @@ export const queue = staffQuery({
   },
   handler: async (ctx, args) => {
     requireDesk(ctx);
-    const rows = await ctx.db
-      .query("supportRequests")
-      .withIndex("by_stage_updated", (q) => q.eq("stage", "team"))
-      .order("desc")
-      .take(500);
     const now = Date.now();
+    const rows = await queueRows(ctx, args.view, now);
     const search = args.search?.trim().toLowerCase() ?? "";
     const companies = new Map<string, Doc<"companies"> | null>();
     const people = new Map<string, string>();
@@ -159,13 +191,7 @@ export const counts = staffQuery({
   args: {},
   handler: async (ctx) => {
     if (!capabilitiesOf(ctx.staff).has("support.requests")) return null;
-    const open = (
-      await ctx.db
-        .query("supportRequests")
-        .withIndex("by_stage_updated", (q) => q.eq("stage", "team"))
-        .order("desc")
-        .take(500)
-    ).filter((row) => row.state !== "resolved");
+    const open = await openRequests(ctx);
     const inbox = await ctx.db
       .query("supportInbox")
       .withIndex("by_handled_received", (q) => q.eq("handledAt", undefined))
