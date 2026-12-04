@@ -17,7 +17,7 @@ export async function flush(t: T) {
 }
 
 /** The link in the newest text to this number, as the cleaner would receive it. */
-export function linkFor(phone: string, purpose: "offer" | "job", path = ""): string {
+export function linkFor(phone: string, purpose: "offer" | "job" | "checklist" | "photos", path = ""): string {
   const digits = phone.replace(/\D/g, "");
   const texts = mockOutbox.filter((row) => row.to.endsWith(digits) && row.result === "accepted");
   for (const text of texts.reverse()) {

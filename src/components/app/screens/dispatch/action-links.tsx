@@ -29,7 +29,7 @@ const STATUS: Record<Row["status"], { label: string; variant: Variant }> = {
 };
 /** "Send an ETA" → "send an ETA": only the first letter changes, so ETA keeps its capitals. */
 const lower = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
-const PURPOSE: Record<Row["purpose"], string> = { offer: "Offer", job: "Accepted job" };
+const PURPOSE: Record<Row["purpose"], string> = { offer: "Offer", job: "Accepted job", checklist: "Checklist", photos: "Photos" };
 const ACTION: Record<string, string> = {
   accept: "Accept the offer",
   decline: "Decline the offer",
@@ -105,7 +105,7 @@ function LinkRow({ row, now, timezone }: { row: Row; now: number; timezone: stri
         <div className="min-w-0">
           <p>
             <span className="font-medium text-strong">{row.recipient.name ?? "A cleaner"}</span>
-            <span className="text-muted-foreground"> · {PURPOSE[row.purpose]} link</span>
+            <span className="text-muted-foreground"> · {row.photoKind ? `${row.photoKind === "after" ? "After" : "Before"} photos` : PURPOSE[row.purpose]} link</span>
           </p>
           <button type="button" onClick={() => open({ kind: "job", id: row.jobId })} className="text-left text-xs font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
             {row.customer ?? "Unknown customer"}

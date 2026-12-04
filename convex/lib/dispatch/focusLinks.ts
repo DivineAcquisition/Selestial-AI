@@ -1,0 +1,108 @@
+/**
+ * Focused links: each text opens one task. When a cleaner accepts, the checklist arrives on its own link.
+ * Before photos arrive shortly before the cleaner is due, and after photos shortly before the visit is
+ * expected to finish. Each link can do only its own part (lib/dispatch/links.ts): a photos link adds its
+ * kind of photo, and the checklist link ticks items off. Neither shows the way in or the pay.
+ *
+ * Every send is claimed by its dedupe key before anything goes out, so whichever trigger comes first
+ * (the five-minute watch, check-in, a person resending) sends it, and nothing sends it twice. Each send
+ * reads the visit again first: a cleaner no longer on it, a visit cancelled or finished, a report already
+ * in, or photos of that kind already added all mean nothing goes out.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import type { Actor } from "../events";
+import { messageByKey, queueMessage } from "../messaging/outbox";
+import { issueLink, liveLink, type PhotoKind } from "./links";
+import { dispatchPolicy, type DispatchPolicy } from "./policy";
+import { afterPhotosSms, beforePhotoLinkSms, beforePhotosSms, checklistSms } from "./sms";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** How far ahead of when they are needed the photo links go out. */
+export const PHOTO_LEAD_MINUTES = 10;
+
+export const checklistKey = (assignmentId: Doc<"assignments">["_id"]) => `checklist:${assignmentId}`;
+export const photoKey = (assignmentId: Doc<"assignments">["_id"], kind: PhotoKind) => `${kind}_photos:${assignmentId}`;
+
+type Visit = { company: Doc<"companies">; job: Doc<"jobs">; assignment: Doc<"assignments">; cleaner: Doc<"cleaners"> };
+
+/** A focused link lasts as long as the job link: through the service and the company's grace period after it. */
+export function focusExpiry(company: Doc<"companies">, job: Pick<Doc<"jobs">, "endsAt">): number {
+  return job.endsAt + dispatchPolicy(company).jobAccessGraceHours * HOUR;
+}
+
+function stillOn({ job, assignment }: Visit): boolean {
+  return assignment.status === "accepted" && !assignment.completion && (job.status === "scheduled" || job.status === "in_progress");
+}
+
+/** When this cleaner's visit is expected to finish: their check-in plus the visit's length, or the planned end. */
+export function expectedFinish(job: Pick<Doc<"jobs">, "startsAt" | "endsAt">, assignment: Pick<Doc<"assignments">, "checkIn">): number {
+  return assignment.checkIn ? assignment.checkIn.at + (job.endsAt - job.startsAt) : job.endsAt;
+}
+
+/** Texts the checklist link once, if the job has a checklist. Returns the message, or null when there is nothing to send. */
+export async function sendChecklistLink(ctx: MutationCtx, visit: Visit, actor: Actor): Promise<Doc<"messages"> | null> {
+  const { company, job, assignment, cleaner } = visit;
+  const key = checklistKey(assignment._id);
+  const sent = await messageByKey(ctx, company._id, key);
+  if (sent) return sent;
+  if (!stillOn(visit)) return null;
+  const items = await ctx.db
+    .query("checklistItems")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+    .take(300);
+  if (items.length === 0) return null;
+  const link = (await liveLink(ctx, assignment, "checklist")) ?? (await issueLink(ctx, { assignment, purpose: "checklist", expiresAt: focusExpiry(company, job), actor }));
+  return queueMessage(ctx, { companyId: company._id, purpose: "checklist_link", cleaner, jobId: job._id, assignmentId: assignment._id, link, body: checklistSms({ company, job, items: items.length }), dedupeKey: key, actor });
+}
+
+/** Whether the company asks for this kind of photo at all. */
+export function wantsPhotos(policy: DispatchPolicy, kind: PhotoKind): boolean {
+  return kind === "before" ? policy.beforePhotosRequired > 0 || policy.sendBeforePhotoLink : policy.afterPhotosRequired > 0;
+}
+
+/** Texts one photos link once. Nothing goes out when that kind of photo is already on the job from this cleaner. */
+export async function sendPhotoLink(ctx: MutationCtx, visit: Visit, kind: PhotoKind, actor: Actor): Promise<Doc<"messages"> | null> {
+  const { company, job, assignment, cleaner } = visit;
+  const key = photoKey(assignment._id, kind);
+  const sent = await messageByKey(ctx, company._id, key);
+  if (sent) return sent;
+  if (!stillOn(visit)) return null;
+  const policy = dispatchPolicy(company);
+  if (!wantsPhotos(policy, kind)) return null;
+  const has = await ctx.db
+    .query("evidence")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+    .take(500);
+  if (has.some((row) => row.kind === kind && row.assignmentId === assignment._id)) return null;
+  const link = (await liveLink(ctx, assignment, "photos", kind)) ?? (await issueLink(ctx, { assignment, purpose: "photos", photoKind: kind, expiresAt: focusExpiry(company, job), actor }));
+  const count = kind === "before" ? policy.beforePhotosRequired : policy.afterPhotosRequired;
+  return queueMessage(ctx, {
+    companyId: company._id,
+    purpose: kind === "before" ? "before_photos" : "after_photos",
+    cleaner,
+    jobId: job._id,
+    assignmentId: assignment._id,
+    link,
+    body: kind === "after" ? afterPhotosSms({ company, count }) : assignment.checkIn ? beforePhotosSms({ company, count }) : beforePhotoLinkSms({ company, count }),
+    dedupeKey: key,
+    actor,
+  });
+}
+
+/**
+ * The timed part, run by the day-of-service watch for each accepted cleaner: before photos from ten minutes
+ * before the start, after photos from ten minutes before the expected finish. Paused Dispatch sends nothing,
+ * and the next watch after it resumes sends what is still due.
+ */
+export async function photoCadence(ctx: MutationCtx, visit: Visit, now: number, actor: Actor): Promise<void> {
+  const { company, job, assignment } = visit;
+  if (company.pausedAgents.includes("dispatch") || !stillOn(visit)) return;
+  // A checklist added after the cleaner accepted still gets its text, while the visit is ahead or under way.
+  if (now < job.endsAt) await sendChecklistLink(ctx, visit, actor);
+  const finish = expectedFinish(job, assignment);
+  if (now >= job.startsAt - PHOTO_LEAD_MINUTES * MINUTE && now < finish) await sendPhotoLink(ctx, visit, "before", actor);
+  if (now >= finish - PHOTO_LEAD_MINUTES * MINUTE) await sendPhotoLink(ctx, visit, "after", actor);
+}

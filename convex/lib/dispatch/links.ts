@@ -7,9 +7,11 @@
  * The token is never stored and never written to an event, so a copy of the database opens nothing.
  * With no secret set, no link can be issued or opened.
  *
- * Two kinds, with separate lives. An offer link answers one offer and stops at the response deadline.
+ * Kinds, with separate lives. An offer link answers one offer and stops at the response deadline.
  * A job link is issued when the cleaner accepts and lasts through the service; the offer's expiry never
- * touches it. Both are revoked the moment the assignment ends.
+ * touches it. Focused links each open one task and nothing else (lib/dispatch/focusLinks.ts): the checklist
+ * link, texted on acceptance, and a before- or after-photos link, texted shortly before each is due. All of
+ * them are revoked the moment the assignment ends.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -18,7 +20,21 @@ import { recordEvent, type Actor } from "../events";
 
 export const OFFER_ACTIONS = ["accept", "decline"] as const;
 export const JOB_ACTIONS = ["check_in", "report_delay", "cannot_attend", "checklist", "photos", "report", "complete"] as const;
+/** The checklist text: check in, work the list (with its item photos) and report the job done. */
+export const CHECKLIST_ACTIONS = ["check_in", "checklist", "photos", "complete"] as const;
+/** A before-photos text adds before photos; an after-photos text adds after photos and can report the job done. */
+export const BEFORE_PHOTO_ACTIONS = ["check_in", "photos"] as const;
+export const AFTER_PHOTO_ACTIONS = ["check_in", "photos", "complete"] as const;
 export type LinkAction = (typeof OFFER_ACTIONS)[number] | (typeof JOB_ACTIONS)[number];
+export type LinkPurpose = Doc<"actionLinks">["purpose"];
+export type PhotoKind = "before" | "after";
+
+function actionsFor(purpose: LinkPurpose, photoKind?: PhotoKind): string[] {
+  if (purpose === "offer") return [...OFFER_ACTIONS];
+  if (purpose === "checklist") return [...CHECKLIST_ACTIONS];
+  if (purpose === "photos") return [...(photoKind === "after" ? AFTER_PHOTO_ACTIONS : BEFORE_PHOTO_ACTIONS)];
+  return [...JOB_ACTIONS];
+}
 
 export type LinkState = "active" | "expired" | "revoked";
 
@@ -84,16 +100,16 @@ export async function assignmentLinks(ctx: QueryCtx | MutationCtx, assignment: P
     .take(50);
 }
 
-/** The link of this kind that still works for the assignment, if there is one. */
-export async function liveLink(ctx: QueryCtx | MutationCtx, assignment: Pick<Doc<"assignments">, "_id" | "companyId">, purpose: "offer" | "job"): Promise<Doc<"actionLinks"> | null> {
+/** The link of this kind that still works for the assignment, if there is one. A photos link is also matched on its kind. */
+export async function liveLink(ctx: QueryCtx | MutationCtx, assignment: Pick<Doc<"assignments">, "_id" | "companyId">, purpose: LinkPurpose, photoKind?: PhotoKind): Promise<Doc<"actionLinks"> | null> {
   const now = Date.now();
-  return (await assignmentLinks(ctx, assignment)).find((row) => row.purpose === purpose && linkState(row, now) === "active") ?? null;
+  return (await assignmentLinks(ctx, assignment)).find((row) => row.purpose === purpose && (photoKind === undefined || row.photoKind === photoKind) && linkState(row, now) === "active") ?? null;
 }
 
 /** Issues a link. Null when the deployment has no secret: the caller says so instead of sending a dead link. */
 export async function issueLink(
   ctx: MutationCtx,
-  input: { assignment: Doc<"assignments">; purpose: "offer" | "job"; expiresAt: number; actor: Actor },
+  input: { assignment: Doc<"assignments">; purpose: LinkPurpose; photoKind?: PhotoKind; expiresAt: number; actor: Actor },
 ): Promise<Doc<"actionLinks"> | null> {
   if (!linksConfigured()) return null;
   const { assignment, purpose } = input;
@@ -103,10 +119,11 @@ export async function issueLink(
     companyId: assignment.companyId,
     publicId: base64url(bytes),
     purpose,
+    ...(purpose === "photos" ? { photoKind: input.photoKind ?? "before" } : {}),
     cleanerId: assignment.cleanerId,
     jobId: assignment.jobId,
     assignmentId: assignment._id,
-    allowed: [...(purpose === "offer" ? OFFER_ACTIONS : JOB_ACTIONS)],
+    allowed: actionsFor(purpose, input.photoKind),
     expiresAt: input.expiresAt,
     issuedAt: Date.now(),
   });
@@ -115,7 +132,7 @@ export async function issueLink(
     type: "link.issued",
     actor: input.actor,
     subject: { table: "actionLinks", id: linkId },
-    data: { purpose, assignmentId: assignment._id, jobId: assignment.jobId, cleanerId: assignment.cleanerId, expiresAt: input.expiresAt },
+    data: { purpose, photoKind: purpose === "photos" ? (input.photoKind ?? "before") : null, assignmentId: assignment._id, jobId: assignment.jobId, cleanerId: assignment.cleanerId, expiresAt: input.expiresAt },
   });
   return (await ctx.db.get(linkId))!;
 }
@@ -127,7 +144,7 @@ export async function revokeLink(ctx: MutationCtx, link: Doc<"actionLinks">, rea
 }
 
 /** Ends every link an assignment has. Called whenever an assignment stops being the cleaner's. */
-export async function revokeAssignmentLinks(ctx: MutationCtx, assignment: Pick<Doc<"assignments">, "_id" | "companyId">, reason: string, actor: Actor, only?: "offer" | "job"): Promise<void> {
+export async function revokeAssignmentLinks(ctx: MutationCtx, assignment: Pick<Doc<"assignments">, "_id" | "companyId">, reason: string, actor: Actor, only?: LinkPurpose): Promise<void> {
   for (const link of await assignmentLinks(ctx, assignment)) {
     if (only && link.purpose !== only) continue;
     await revokeLink(ctx, link, reason, actor);
@@ -176,7 +193,21 @@ export function siteOrigin(): string {
   return linkOrigin() ?? NO_LINK_ORIGIN;
 }
 
-export function linkPath(purpose: "offer" | "job", token: string, path = ""): string {
+/** The page a link opens. A photos link opens its own kind: /c/photos/<token> is the before or after page as the link says. */
+export function linkPath(purpose: LinkPurpose, token: string, path = ""): string {
   return `/c/${purpose}/${token}${path}`;
+}
+
+/** Whether a link may act on the job at all: anything but an offer. */
+export function opensJob(link: Pick<Doc<"actionLinks">, "purpose">): boolean {
+  return link.purpose !== "offer";
+}
+
+/** The photo kinds a link may add or remove. */
+export function photoKindsFor(link: Pick<Doc<"actionLinks">, "purpose" | "photoKind">): ("before" | "after" | "item" | "issue")[] {
+  if (link.purpose === "job") return ["before", "after", "item", "issue"];
+  if (link.purpose === "checklist") return ["item"];
+  if (link.purpose === "photos") return [link.photoKind ?? "before"];
+  return [];
 }
 export type { Id };

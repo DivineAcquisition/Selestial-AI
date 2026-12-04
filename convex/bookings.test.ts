@@ -5,6 +5,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { localInstant } from "./lib/sales/cadence";
 import { homeSpec, publish } from "../tests/salesHarness";
+import { payToken } from "./lib/finance/payLinks";
 
 type As = Awaited<ReturnType<typeof company>>["as"];
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -21,6 +22,20 @@ async function readyDraft(as: As, companyId: Id<"companies">, key: string, body:
     body: { service: { key, input: { bedrooms: 3, bathrooms: 2 } }, schedule: { date: "2027-03-02", arrivalMinute: 9 * 60, windowMinutes: 60 }, payment: { policy: "deposit", depositCents: 5000 }, ...body },
   });
   return { customerId, propertyId, draftId, revision };
+}
+
+/** What the signing provider records when every signer signs: a completed request naming the current version and its hash. */
+async function signAtCurrentVersion(t: T, agreementId: Id<"agreements">) {
+  await t.run(async (ctx) => {
+    const agreement = (await ctx.db.get(agreementId))!;
+    const version = (await ctx.db
+      .query("agreementVersions")
+      .withIndex("by_company_agreement_version", (q) => q.eq("companyId", agreement.companyId).eq("agreementId", agreementId).eq("version", agreement.currentVersion))
+      .unique())!;
+    const member = (await ctx.db.query("members").first())!;
+    await ctx.db.insert("agreementSignatureRequests", { companyId: agreement.companyId, agreementId, version: version.version, hash: version.hash, provider: "selestial", status: "completed", signers: [{ role: "customer", name: "Dana Whitfield", email: "dana@example.com", order: 1, status: "signed", signedAt: Date.now() }], expiresAt: Date.now() + 86_400_000, sentBy: member._id, createdAt: Date.now(), completedAt: Date.now(), reminders: 0 });
+    await ctx.db.patch(agreementId, { workflow: "signed", signedVersion: version.version, provenance: "provider_signed" });
+  });
 }
 
 describe("bookings", () => {
@@ -200,13 +215,55 @@ describe("bookings", () => {
     expect(view.booking.requirements.agreement.state).toBe("to_send");
     expect(view.agreement.id).not.toBeNull();
     expect(await refusal(as.mutation(api.bookings.confirmNow, { companyId, bookingId }))).toMatch(/hasn't signed/);
-    // Signing is recorded by the agreement module; a staff note can't stand in for it.
+    // Signing is recorded by the agreement module; a staff note can't stand in for it. Marked signed with no
+    // completed signature for the current version, it still waits.
     await t.run(async (ctx) => {
       await ctx.db.patch(view.agreement.id!, { workflow: "signed" });
     });
     await t.mutation(internal.bookings.agreementChanged, { agreementId: view.agreement.id! });
+    expect((await as.query(api.bookings.get, { companyId, bookingId })).booking.status).not.toBe("confirmed");
+    await signAtCurrentVersion(t, view.agreement.id!);
+    await t.mutation(internal.bookings.agreementChanged, { agreementId: view.agreement.id! });
     await settle(t);
     expect((await as.query(api.bookings.get, { companyId, bookingId })).booking.status).toBe("confirmed");
+  });
+
+  it("refuses payment on the pay link until the exact agreement version is signed", async () => {
+    process.env.ACTION_LINK_SECRET = "test-only-secret-for-action-links-0123456789";
+    try {
+      const { t, as, companyId, key } = await setup();
+      const { draftId, revision } = await readyDraft(as, companyId, key, { agreement: { required: true, docType: "one_time_residential" } });
+      const { bookingId } = await as.mutation(api.bookings.request, { companyId, draftId, revision, sendLinks: false });
+      const view = await as.query(api.bookings.get, { companyId, bookingId });
+      const agreementId = view.agreement.id!;
+      const invoice = (await t.run((ctx) => ctx.db.get(view.booking.invoiceId!)))!;
+      const token = (await payToken(invoice))!;
+      const unsigned = await t.query(api.pay.view, { token });
+      expect(unsigned).toMatchObject({ canPayByCard: false });
+      expect(unsigned!.agreementNeeded).toMatch(/sign the service agreement first, from the separate link/);
+      expect(await refusal(t.mutation(api.pay.start, { token, amountCents: 5000, clientKey: "gate-key-0001" }))).toMatch(/sign the service agreement first/);
+
+      // Signed at the current version: the gate opens (online payments themselves are not set up in this test).
+      await signAtCurrentVersion(t, agreementId);
+      expect((await t.query(api.pay.view, { token }))!.agreementNeeded).toBeNull();
+      expect(await refusal(t.mutation(api.pay.start, { token, amountCents: 5000, clientKey: "gate-key-0002" }))).not.toMatch(/agreement/);
+
+      // Changed after signing: the signature was for another version, so payment waits for the new one.
+      await t.run(async (ctx) => {
+        const row = (await ctx.db.get(agreementId))!;
+        await ctx.db.patch(agreementId, { currentVersion: row.currentVersion + 1 });
+      });
+      expect((await t.query(api.pay.view, { token }))!.agreementNeeded).toMatch(/changed after it was signed/);
+      expect(await refusal(t.mutation(api.pay.start, { token, amountCents: 5000, clientKey: "gate-key-0003" }))).toMatch(/changed after it was signed/);
+
+      // An invoice for a booking with no agreement required is never gated.
+      const plain = await readyDraft(as, companyId, key);
+      const second = await as.mutation(api.bookings.request, { companyId, draftId: plain.draftId, revision: plain.revision, sendLinks: false });
+      const otherInvoice = (await t.run(async (ctx) => ctx.db.get((await ctx.db.get(second.bookingId))!.invoiceId!)))!;
+      expect((await t.query(api.pay.view, { token: (await payToken(otherInvoice))! }))!.agreementNeeded).toBeNull();
+    } finally {
+      delete process.env.ACTION_LINK_SECRET;
+    }
   });
 
   it("keeps bookings to their own company", async () => {

@@ -29,6 +29,7 @@ import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { payToken, payUrl } from "./lib/finance/payLinks";
+import { signedAtCurrentVersion } from "./lib/booking/agreementGate";
 import { isManager, isOwner } from "./lib/roles";
 import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence";
 import { checkCapacity, expireHolds, holdCapacity, liveHold, releaseHolds } from "./lib/sales/capacity";
@@ -618,7 +619,9 @@ export const agreementChanged = internalMutation({
         .take(300);
       for (const booking of rows) {
         if (booking.requirements.agreement.agreementId !== agreement._id) continue;
-        const state: AgreementState = agreement.workflow === "signed" ? "signed" : agreement.workflow === "declined" ? "declined" : booking.requirements.agreement.state;
+        // Signed means this exact version: an agreement changed after signing goes back to waiting for a signature.
+        const signed = await signedAtCurrentVersion(ctx, agreement);
+        const state: AgreementState = signed ? "signed" : agreement.workflow === "declined" ? "declined" : booking.requirements.agreement.state === "signed" ? "sent" : booking.requirements.agreement.state;
         if (state !== booking.requirements.agreement.state) await patchRequirement(ctx, booking, "agreement", { ...booking.requirements.agreement, state });
         await refreshStatus(ctx, booking._id);
       }

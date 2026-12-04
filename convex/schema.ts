@@ -849,6 +849,8 @@ export default defineSchema({
       v.literal("assignment_confirmed"),
       v.literal("reminder"),
       v.literal("before_photos"),
+      v.literal("after_photos"),
+      v.literal("checklist_link"),
       v.literal("check_in_nudge"),
       v.literal("offer_withdrawn"),
       v.literal("assignment_ended"),
@@ -1064,7 +1066,13 @@ export default defineSchema({
   actionLinks: defineTable({
     companyId: v.id("companies"),
     publicId: v.string(),
-    purpose: v.union(v.literal("offer"), v.literal("job")),
+    /**
+     * "job": the whole job. "checklist" and "photos": one focus each, texted on their own (the checklist when the
+     * cleaner accepts, before and after photos shortly before each is due), so each text opens only what it is for.
+     */
+    purpose: v.union(v.literal("offer"), v.literal("job"), v.literal("checklist"), v.literal("photos")),
+    /** A photos link: the only kind of photo it adds. */
+    photoKind: v.optional(v.union(v.literal("before"), v.literal("after"))),
     cleanerId: v.id("cleaners"),
     jobId: v.id("jobs"),
     assignmentId: v.id("assignments"),

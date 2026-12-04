@@ -21,10 +21,11 @@ import { endAssignment } from "./assignmentState";
 import { openCoverageRequest } from "./coverage";
 import { jobAssignments } from "./facts";
 import { handOff } from "./handoffs";
+import { photoCadence, sendPhotoLink } from "./focusLinks";
 import { liveLink } from "./links";
 import { dispatchPolicy, type DispatchPolicy } from "./policy";
 import { dispatchSettings } from "./settings";
-import { arrivalWords, beforePhotosSms, checkInNudgeSms, endedSms, reminderSms } from "./sms";
+import { arrivalWords, checkInNudgeSms, endedSms, reminderSms } from "./sms";
 import { coverJob, whenWords, type CarriedOut } from "./workflow";
 
 const MINUTE = 60_000;
@@ -166,21 +167,8 @@ export async function checkIn(ctx: MutationCtx, assignmentId: Id<"assignments">,
   const waiting = await liveTaskByKey(ctx, company._id, noCheckInKey(assignment._id));
   if (waiting) await setTaskState(ctx, waiting, "done", { outcome: `${cleaner.name} checked in at ${clock(now, company.timezone)}.`, closedAt: now, withPersonSince: null }, DISPATCH);
 
-  const policy = dispatchPolicy(company);
-  if (policy.sendBeforePhotoLink) {
-    await queueMessage(ctx, {
-      companyId: company._id,
-      purpose: "before_photos",
-      cleaner,
-      jobId: job._id,
-      assignmentId: assignment._id,
-      link: await liveLink(ctx, assignment, "job"),
-      linkPath: "/photos",
-      body: beforePhotosSms({ company, count: policy.beforePhotosRequired }),
-      dedupeKey: `before_photos:${assignment._id}`,
-      actor: SYSTEM,
-    });
-  }
+  // The before-photos link, unless the watch already sent it shortly before the start: whichever is first sends it.
+  await sendPhotoLink(ctx, { company, job: (await ctx.db.get(job._id))!, assignment: (await ctx.db.get(assignment._id))!, cleaner }, "before", SYSTEM);
   await coverJob(ctx, job._id);
   return { status: "checked_in", at: now };
 }
@@ -425,6 +413,8 @@ export async function watchJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<voi
     await watchArrival(ctx, { ...loaded, assignment: (await ctx.db.get(assignment._id))! }, policy, now);
     const after = await ctx.db.get(assignment._id);
     if (after && after.status === "accepted") await watchOverrun(ctx, { ...loaded, assignment: after }, now);
+    const current = await ctx.db.get(assignment._id);
+    if (current && current.status === "accepted") await photoCadence(ctx, { ...loaded, assignment: current }, now, DISPATCH);
   }
 }
 

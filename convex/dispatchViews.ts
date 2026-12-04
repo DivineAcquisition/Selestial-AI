@@ -373,6 +373,7 @@ async function linkRows(ctx: Ctx, links: Doc<"actionLinks">[]) {
     out.push({
       linkId: link._id,
       purpose: link.purpose,
+      photoKind: link.photoKind ?? null,
       recipient: { cleanerId: link.cleanerId, name: cleaner?.name ?? null, hasPhone: Boolean(cleaner?.phone) },
       jobId: link.jobId,
       assignmentId: link.assignmentId,

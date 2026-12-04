@@ -587,7 +587,7 @@ export const contactSupport = managerMutation({
 
 // ── Unconfirmed messages: check with the provider, or leave it ───────────────────────────────────────
 
-const PURPOSE: Record<string, string> = { offer: "Job offer", backup_offer: "Job offer", assignment_confirmed: "Job confirmation", reminder: "Visit reminder", before_photos: "Photo reminder", check_in_nudge: "Check-in reminder", offer_withdrawn: "Offer withdrawn", assignment_ended: "Assignment ended" };
+const PURPOSE: Record<string, string> = { offer: "Job offer", backup_offer: "Job offer", assignment_confirmed: "Job confirmation", reminder: "Visit reminder", before_photos: "Photo reminder", after_photos: "Photo reminder", checklist_link: "Checklist", check_in_nudge: "Check-in reminder", offer_withdrawn: "Offer withdrawn", assignment_ended: "Assignment ended" };
 
 function masked(to: string | undefined, channel: string) {
   if (!to) return "";

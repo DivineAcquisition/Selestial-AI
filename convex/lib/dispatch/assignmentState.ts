@@ -12,6 +12,7 @@ import { queueMessage } from "../messaging/outbox";
 import { assertChange, ASSIGNMENT_CHANGES, type AssignmentStatus, type EndCause } from "../statuses";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
 import { requiredCrew, staffing } from "./crew";
+import { sendChecklistLink } from "./focusLinks";
 import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAssignments, standingProblem } from "./facts";
 import { issueLink, revokeAssignmentLinks } from "./links";
 import { dispatchPolicy } from "./policy";
@@ -163,6 +164,8 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
     dedupeKey: `confirmed:${assignment._id}`,
     actor,
   });
+  // The checklist goes on its own link, in its own text, so the cleaner can open just the list on the day.
+  await sendChecklistLink(ctx, { company, job, assignment: accepted, cleaner }, actor);
   await coverJob(ctx, assignment.jobId);
   return { status: "accepted", jobLinkId: jobLink?._id ?? null };
 }

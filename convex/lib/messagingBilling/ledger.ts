@@ -59,6 +59,8 @@ const ACTIVITY: Partial<Record<Message["purpose"], string>> = {
   assignment_confirmed: "Job confirmation to a cleaner",
   reminder: "Job reminder to a cleaner",
   before_photos: "Photo request to a cleaner",
+  after_photos: "After-photo request to a cleaner",
+  checklist_link: "Checklist link to a cleaner",
   check_in_nudge: "Check-in reminder to a cleaner",
   offer_withdrawn: "Offer withdrawn notice to a cleaner",
   assignment_ended: "Assignment ended notice to a cleaner",

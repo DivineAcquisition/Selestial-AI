@@ -17,14 +17,14 @@ import { answerOffer } from "./lib/dispatch/assignmentState";
 import { requiredCrew } from "./lib/dispatch/crew";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { handOff } from "./lib/dispatch/handoffs";
-import { assignmentLinks, linkState, liveLink, tokenFor } from "./lib/dispatch/links";
+import { assignmentLinks, linkState, liveLink, opensJob, photoKindsFor, tokenFor } from "./lib/dispatch/links";
 import { signedPhotoUrl, signingTime } from "./lib/dispatch/photoLinks";
 import { arrivalEndsAt, cannotAttend, checkIn, completionGaps, EARLY_CHECK_IN_MINUTES, jobChecklist, jobEvidence, liveAssignment, reportDelay, submitCompletion } from "./lib/dispatch/live";
 import { money } from "./lib/dispatch/pay";
 import { dispatchPolicy } from "./lib/dispatch/policy";
 import { areaWords, arrivalWords, durationWords, roleWords } from "./lib/dispatch/sms";
 import { whenWords } from "./lib/dispatch/workflow";
-import { notFound, userError } from "./lib/errors";
+import { notAllowed, notFound, userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
 import { qualityOnEvidence } from "./lib/quality/hooks";
 import { isPreserved } from "./lib/quality/cases";
@@ -170,7 +170,9 @@ export const job = linkQuery({
   /** The page's current minute. Photo addresses are signed for it, so they refresh as time passes. */
   args: { asOf: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    if (ctx.link.purpose !== "job") notFound();
+    if (!opensJob(ctx.link)) notFound();
+    // A focused link (the checklist, or one kind of photo) gets what that task needs, not the way in or the pay.
+    const focused = ctx.link.purpose !== "job";
     const { assignment, job: jobDoc, cleaner } = await linked(ctx);
     const now = Date.now();
     let state: JobPageState = "active";
@@ -179,7 +181,8 @@ export const job = linkQuery({
     else if (ctx.linkState === "expired") state = "expired";
     else if (jobDoc.status === "completed") state = "closed";
     else if (assignment.completion) state = "submitted";
-    const base = { company: ctx.company.name, cleanerFirstName: firstName(cleaner.name), state, asOf: now };
+    const focus = { purpose: ctx.link.purpose as "job" | "checklist" | "photos", photoKind: ctx.link.photoKind ?? null, allowed: ctx.link.allowed };
+    const base = { company: ctx.company.name, cleanerFirstName: firstName(cleaner.name), state, asOf: now, focus };
     if (state !== "active" && state !== "submitted") return { ...base, detail: null };
 
     const tz = ctx.company.timezone;
@@ -215,11 +218,11 @@ export const job = linkQuery({
         checkInOpensAt: jobDoc.startsAt - EARLY_CHECK_IN_MINUTES * 60_000,
         customerFirstName: customer ? firstName(customer.name) : null,
         address: property ? { ...property.address, label: property.label ?? null } : null,
-        accessInstructions: property?.accessInstructions ?? null,
+        accessInstructions: focused ? null : (property?.accessInstructions ?? null),
         role: roleWords(assignment.role, crew),
         crewSize: crew,
         crew: crewRows.map((row) => ({ name: names.get(row.cleanerId) ?? "A cleaner", role: row.role ?? "lead", you: row._id === assignment._id, checkedIn: row.checkIn !== undefined, submitted: row.completion !== undefined })),
-        estimatedPay: money(assignment.payCents),
+        estimatedPay: focused ? null : money(assignment.payCents),
         checkedInAt: assignment.checkIn?.at ?? null,
         late: assignment.late ?? null,
         completion: assignment.completion ?? null,
@@ -229,7 +232,7 @@ export const job = linkQuery({
         photos,
         required: { before: policy.beforePhotosRequired, after: policy.afterPhotosRequired },
         /** Requests and reports, with whether a person has decided. A request alone changes no scope and no price. */
-        reports: reports.map((row) => ({ id: row._id, kind: row.kind, text: row.text, status: row.status, decisionNote: row.decisionNote ?? null, mine: row.assignmentId === assignment._id })),
+        reports: (focused ? [] : reports).map((row) => ({ id: row._id, kind: row.kind, text: row.text, status: row.status, decisionNote: row.decisionNote ?? null, mine: row.assignmentId === assignment._id })),
         /** What still has to be done before the job can be submitted as complete. */
         beforeSubmit: await completionGaps(ctx, { assignment, job: jobDoc, company: ctx.company }),
       },
@@ -237,8 +240,14 @@ export const job = linkQuery({
   },
 });
 
+/** Only a link that opens the job acts on it; what each may do is its `allowed` list, checked by linkMutation. */
 function jobLinkOnly(ctx: LinkAccess) {
-  if (ctx.link.purpose !== "job") notFound();
+  if (!opensJob(ctx.link)) notFound();
+}
+
+/** A photo kind this link does not add is refused. */
+function photoKindAllowed(ctx: LinkAccess, kind: Doc<"evidence">["kind"]) {
+  if (!photoKindsFor(ctx.link).includes(kind)) notAllowed();
 }
 
 export const checkInJob = linkMutation({
@@ -325,6 +334,7 @@ export const attachPhoto = linkMutation({
   },
   handler: async (ctx, args) => {
     jobLinkOnly(ctx);
+    photoKindAllowed(ctx, args.kind);
     const { assignment, job: jobDoc } = await liveAssignment(ctx, ctx.link.assignmentId);
     if (!assignment.checkIn) throw userError("Check in before you add photos.");
     const clientKey = args.clientKey.trim().slice(0, 80);
@@ -374,6 +384,7 @@ export const removePhoto = linkMutation({
     if (assignment.completion) throw userError("You have already submitted this job.");
     const row = await ctx.db.get(args.evidenceId);
     if (!row || row.companyId !== ctx.companyId || row.assignmentId !== assignment._id) notFound();
+    photoKindAllowed(ctx, row.kind);
     // A photo a quality case preserves (a serious concern) stays, whoever asks.
     if (await isPreserved(ctx, ctx.companyId, row._id)) throw userError("This photo is kept as evidence on an open case and can't be removed.");
     await ctx.db.delete(row._id);
