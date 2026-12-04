@@ -14,14 +14,15 @@ import { normalAddress, recipientsAt, type RecipientRecord } from "../compliance
 import { recordEvent } from "../events";
 import { ingestHighLevel } from "../quality/comms/ingest";
 import { qualitySettings } from "../quality/settings";
-import { receiveSms } from "../../inbound";
+import { classify, receiveSms } from "../../inbound";
 import { receive as careReceive } from "../clientCare/intake";
-import { excerpt } from "../compliance/permissions";
+import { activeSuppressions, addSuppression, currentPermission, excerpt, liftSuppression, setPermission, withdrawChannel } from "../compliance/permissions";
+import { CATEGORIES } from "../compliance/schema";
 import { allow } from "../rateLimit";
 import { enqueueRun as enqueueRetention } from "../retention/runs";
 import { isAutomatic, replyText } from "../retention/mail";
 import { load } from "../sales/agentOpportunity";
-import { belongsToCare } from "../sales/inbound";
+import { belongsToCare, salesOptedOut } from "../sales/inbound";
 import { openOpportunityFor, recordInbound } from "../sales/intake";
 import { enqueueRun as enqueueSales } from "../sales/runs";
 import type { Agent } from "../statuses";
@@ -135,7 +136,18 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
       const origin = originOf(message);
       if (origin !== "unknown") Object.assign(patch, { origin, sentByUserId: message.userId, providerSource: message.source });
     }
+    // A call first reported "pending" and answered after: its transcription is looked for from now on, exactly as for
+    // a call first seen answered. Decided once: a call already waiting, or with its answer, is left as it is.
+    const isCall = existing.channel === "call" || existing.channel === "voicemail";
+    if (isCall && existing.transcript === "not_applicable" && (patch.callDurationSec ?? existing.callDurationSec ?? 0) > 0) {
+      Object.assign(patch, connection.capabilities.transcripts === "unavailable" ? { transcript: "unavailable" } : { transcript: "waiting", transcriptCheckAt: Date.now() + TRANSCRIPT_CHECKS[0] * MINUTE, transcriptChecks: 0 });
+    }
     if (Object.keys(patch).length) await ctx.db.patch(existing._id, patch);
+    // Quality's copy learns the call's outcome too (its transcription follows the shared one, convex/highlevelSync.ts).
+    if (existing.qualityCommId && (patch.callStatus || patch.callDurationSec !== undefined)) {
+      const reader = await qualityReader(ctx, connection);
+      if (reader) await ingestHighLevel(ctx, reader, message, { contextOnly: existing.historical });
+    }
     const updated = (await ctx.db.get(existing._id))!;
     // HighLevel sends a call first as "pending", then its outcome: it is routed once that is known.
     if (patch.callStatus || patch.callDurationSec !== undefined) await routeCall(ctx, connection, updated);
@@ -188,6 +200,8 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
     if (comm) await ctx.db.patch(id, { qualityCommId: comm.comm._id });
   }
   const row = (await ctx.db.get(id))!;
+  // A STOP or START that won't reach the router below (held for review, or history) still decides for its number.
+  if (channel === "sms" && message.direction === "incoming") await honourKeyword(ctx, connection, row);
   if (!historical && channel === "sms") {
     if (message.direction === "incoming") await routeText(ctx, connection, row, message.to);
     else if (origin === "highlevel_user" || origin === "unknown") await stepBack(ctx, connection, row);
@@ -195,6 +209,82 @@ export async function recordMessage(ctx: MutationCtx, connection: Connection, me
   if (!historical && channel === "email" && message.direction === "incoming") await routeEmail(ctx, connection, row);
   if (!historical && isCall) await routeCall(ctx, connection, row);
   return { message: (await ctx.db.get(id))!, created: true };
+}
+
+const STOP_REASONS = ["stop_keyword", "natural_language", "provider_block"];
+
+/**
+ * Whether a later choice about texts to this number is already known: a STOP or START through HighLevel after this
+ * one, a keyword through any route in the number's conversation, or a stop made or lifted since (by the person, a
+ * provider or a person at the company). The newest choice decides, so an older keyword then changes nothing.
+ */
+async function laterChoice(ctx: MutationCtx, companyId: Id<"companies">, address: string, at: number): Promise<boolean> {
+  const later = await ctx.db
+    .query("highlevelMessages")
+    .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", address).gt("occurredAt", at))
+    .take(200);
+  if (later.some((m) => m.channel === "sms" && m.direction === "incoming" && ["stop", "plain_stop", "start"].includes(classify(m.body ?? "")))) return true;
+  const conversation = await conversationAt(ctx, companyId, address);
+  if (conversation) {
+    const received = await ctx.db
+      .query("smsInbound")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id).gt("receivedAt", at))
+      .take(200);
+    if (received.some((r) => r.routedTo === "stop" || r.routedTo === "start" || r.routedTo === "opt_out_review")) return true;
+  }
+  const stops = await ctx.db
+    .query("suppressions")
+    .withIndex("by_company_channel_address", (q) => q.eq("companyId", companyId).eq("channel", "sms").eq("address", address))
+    .take(50);
+  return stops.some((row) => row.at > at || (row.liftedAt ?? 0) > at);
+}
+
+/**
+ * A STOP or START through HighLevel that the router (convex/inbound.ts) won't see: a text held for review (its
+ * number is on no record, or on several) and history from before activation. Opting out is per number, so it needs
+ * no match. Nothing is sent: HighLevel's own phone system answers keywords, and history is never answered. Only the
+ * newest choice per number counts (`laterChoice`), and a permission given after the STOP stands.
+ */
+async function honourKeyword(ctx: MutationCtx, connection: Connection, row: Doc<"highlevelMessages">) {
+  if (row.channel !== "sms" || row.direction !== "incoming" || !row.counterpart) return;
+  if (row.processing !== "held_for_review" && row.processing !== "context_only") return;
+  const kind = classify(row.body ?? "");
+  if (kind !== "stop" && kind !== "plain_stop" && kind !== "start") return;
+  const companyId = connection.companyId;
+  const address = row.counterpart;
+  const at = row.occurredAt;
+  if (await laterChoice(ctx, companyId, address, at)) return;
+  const people = await recipientsAt(ctx, companyId, "sms", address);
+  const byRecipient = { kind: "recipient" as const };
+  const where = row.historical ? "in HighLevel, before Selestial connected" : "through HighLevel";
+  if (kind === "start") {
+    // START means something only after a STOP, and gives back only what the STOP withdrew.
+    const stops = (await activeSuppressions(ctx, companyId, "sms", address)).filter((s) => STOP_REASONS.includes(s.reason));
+    if (stops.length === 0) return;
+    for (const stop of stops) await liftSuppression(ctx, stop, { liftedBy: byRecipient, note: `Replied START ${where}.`, actor: SYSTEM });
+    for (const person of people) {
+      const recipient = { kind: person.kind, id: person.id };
+      for (const category of CATEGORIES) {
+        const permission = await currentPermission(ctx, companyId, recipient, "sms", category);
+        if (!permission || permission.status !== "withdrawn" || !permission.stopKeyword || permission.at > at) continue;
+        await setPermission(ctx, { companyId, recipient, channel: "sms", category, status: "granted", source: "text_reply", evidence: "Replied START.", recordedBy: byRecipient, at, actor: SYSTEM });
+      }
+    }
+    return;
+  }
+  await addSuppression(ctx, { companyId, channel: "sms", address, scope: "all", reason: kind === "stop" ? "stop_keyword" : "natural_language", sourceMessage: excerpt(row.body ?? ""), note: `Asked to stop texts ${where}.`, at, actor: SYSTEM });
+  for (const person of people) {
+    const recipient = { kind: person.kind, id: person.id };
+    const categories: (typeof CATEGORIES)[number][] = [];
+    for (const category of CATEGORIES) {
+      const permission = await currentPermission(ctx, companyId, recipient, "sms", category);
+      if (permission && permission.status === "granted" && permission.at <= at) categories.push(category);
+    }
+    if (categories.length) await withdrawChannel(ctx, { companyId, recipient, channel: "sms", categories, source: "text_reply", recordedBy: byRecipient, stopKeyword: true, evidence: kind === "stop" ? "Replied STOP." : "Asked in their own words to stop texts.", actor: SYSTEM, at });
+  }
+  // Open Sales conversations by text close, as for a STOP that reaches the router. History leaves today's deals alone:
+  // its suppression already stops their texts.
+  if (!row.historical) await salesOptedOut(ctx, companyId, people);
 }
 
 /**

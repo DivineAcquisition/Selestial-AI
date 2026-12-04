@@ -29,7 +29,7 @@ import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { payToken, payUrl } from "./lib/finance/payLinks";
-import { signedAtCurrentVersion } from "./lib/booking/agreementGate";
+import { agreementGate, signedAtCurrentVersion } from "./lib/booking/agreementGate";
 import { isManager, isOwner } from "./lib/roles";
 import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence";
 import { checkCapacity, expireHolds, holdCapacity, liveHold, releaseHolds } from "./lib/sales/capacity";
@@ -38,7 +38,7 @@ import { issueBookingInvoice, paidUpFront } from "./lib/sales/invoices";
 import { channelFor, queueSalesMessage } from "./lib/sales/outbox";
 import { createPlanFromBooking } from "./lib/sales/plans";
 import { bookingDetails, detailsCheck, priceBooking, type PricedVisit } from "./lib/sales/pricing";
-import { checkinDeadline, mergedDetails, missingWords } from "./lib/properties/requirements";
+import { checkinDeadline, mergedDetails, missingWords, segmentOfKind } from "./lib/properties/requirements";
 import { cleanDetails } from "./lib/properties/details";
 import type { AgreementState, PaymentState, ScheduleState } from "./lib/sales/schema";
 import { createVisit } from "./lib/sales/visits";
@@ -130,7 +130,7 @@ export const request = companyMutation({
     const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property.address.postalCode, details);
     if (!pricing.visit) throw userError("Choose a published service.");
     // The details the price and schedule depend on, checked again here: the summary the person saw may be old.
-    const detailState = detailsCheck(draft.segment, details, pricing);
+    const detailState = detailsCheck(segmentOfKind(property.kind), details, pricing);
     if (detailState.missing.length) throw userError(`Add the property's ${missingWords(detailState.missing)} before booking.`);
     for (const priced of [pricing.visit, pricing.first]) {
       if (!priced) continue;
@@ -534,6 +534,13 @@ export const resend = companyMutation({
       throw userError("This booking's invoice can no longer be paid, so there is no payment link to send. Issue a new invoice for it in Finance, or cancel the booking. Nothing was sent.");
     }
     const agreement = booking.requirements.agreement.state;
+    // The pay link refuses payment until the agreement is signed (lib/booking/agreementGate.ts), so a reminder that
+    // asks for payment before then points at a page that says no: the agreement comes first, from its own link.
+    if (paymentDue && !(await agreementGate(ctx, invoice!)).open) {
+      if (agreement === "to_send") throw userError("The agreement hasn't been sent yet, and the customer can pay only once it's signed. Send it from this booking first. Nothing was sent.");
+      if (agreement === "declined") throw userError("The customer declined the agreement, so the booking can't be paid. Nothing was sent.");
+      throw userError("The customer needs to sign the agreement before they can pay. Use Remind signers on the agreement: their signing link is personal and comes from there. Nothing was sent.");
+    }
     if (!paymentDue) {
       // The customer signs through their own link from the agreement itself; this message never stands in for it.
       if (agreement === "to_send") throw userError("The agreement hasn't been sent yet. Send it from this booking first. Nothing was sent.");
@@ -816,7 +823,7 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
   const details = bookingDetails(property, body);
   const pricing = await priceBooking(ctx, company, body, draft.bookingKind, property.address.postalCode, details);
   if (!pricing.visit) return { ok: false, problem: "The service is no longer published." };
-  const detailState = detailsCheck(draft.segment, details, pricing);
+  const detailState = detailsCheck(segmentOfKind(property.kind), details, pricing);
   if (detailState.missing.length) return { ok: false, problem: `The property's ${missingWords(detailState.missing)} ${detailState.missing.length === 1 ? "is" : "are"} not known yet.` };
   for (const priced of [pricing.visit, pricing.first]) {
     if (!priced) continue;

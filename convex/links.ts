@@ -208,7 +208,8 @@ export const job = linkQuery({
       detail: {
         serviceType: jobDoc.serviceType,
         scope: assignment.scope,
-        instructions: jobDoc.instructions ?? null,
+        // The visit's instructions carry the way in (access notes and answers), so a focused link leaves them out too.
+        instructions: focused ? null : (jobDoc.instructions ?? null),
         when: arrivalWords(jobDoc, tz),
         duration: durationWords(jobDoc),
         mustFinishBy: jobDoc.hardDeadlineAt ? whenWords(jobDoc.hardDeadlineAt, tz) : null,

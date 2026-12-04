@@ -264,5 +264,12 @@ export const supportRequestTables = {
     at: v.number(),
     /** 0 while waiting; when it went out. */
     sentAt: v.number(),
-  }).index("by_sent_at", ["sentAt", "at"]),
+    /**
+     * An urgent alert: when the on-call text was handled (queued, or nobody had a confirmed alert phone). Texts are
+     * kept apart from the grouped email, so an email outage neither repeats them nor hides a new one.
+     */
+    textedAt: v.optional(v.number()),
+  })
+    .index("by_sent_at", ["sentAt", "at"])
+    .index("by_urgent_texted", ["urgent", "textedAt", "at"]),
 };

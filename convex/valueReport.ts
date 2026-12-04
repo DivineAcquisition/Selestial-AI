@@ -68,7 +68,8 @@ async function countWork(ctx: QueryCtx & MemberAccess, from: number, to: number)
       .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
       .take(50);
     const kept = rows.filter((row: Doc<"assignments">) => row.status === "accepted" && row.respondedAt !== undefined && !row.imported);
-    if (kept.length > 0) staffed += 1;
+    // An acceptance the office recorded for the cleaner (a yes on the phone) is a person's work, not the link's.
+    if (kept.some((row) => row.answeredVia !== "office")) staffed += 1;
     if (kept.some((row) => row.completion !== undefined)) reports += 1;
   }
 

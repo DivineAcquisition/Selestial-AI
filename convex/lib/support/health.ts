@@ -352,7 +352,12 @@ async function agents(ctx: Ctx, company: Doc<"companies">, now: number): Promise
     .first();
   const paused = company.pausedAgents.map((agent) => AGENT_CATALOG[agent]?.name ?? agent);
   const recent = now - 14 * DAY;
-  const failed = (await ctx.db.query("activationTasks").withIndex("by_company_state", (q) => q.eq("companyId", company._id).eq("state", "failed")).take(20)).filter((task) => task.updatedAt >= recent);
+  // Newest failures first, by when they failed: a failed task keeps the run time it had (activation.ts finishTask).
+  const failed = await ctx.db
+    .query("activationTasks")
+    .withIndex("by_company_state_updated", (q) => q.eq("companyId", company._id).eq("state", "failed").gte("updatedAt", recent))
+    .order("desc")
+    .take(20);
   const blocked: Doc<"activationTasks">[] = [];
   for (const state of ["waiting_info", "waiting_connection"] as const) blocked.push(...(await ctx.db.query("activationTasks").withIndex("by_company_state", (q) => q.eq("companyId", company._id).eq("state", state)).take(20)));
   if (!activation && !paused.length) return row("agents", { tone: "neutral", summary: "No agents have been activated yet.", fix: { label: "Activate your first agent", href: "/app/first-work" }, noCheck });

@@ -77,15 +77,33 @@ export const markStaffAlertsSent = internalMutation({
   },
 });
 
-/** One text per batch to each support staff member with a confirmed alert phone, for blocking or urgent requests. */
+/**
+ * One text to each support staff member with a confirmed alert phone, for the blocking or urgent requests not yet
+ * texted. Read on their own, not from the grouped email's batch: while email can't go, the batch keeps its rows and
+ * grows, which used to text the same request again with every alert and, past 100 waiting, never read a new one.
+ */
 export const textUrgent = internalMutation({
-  args: { key: v.string(), references: v.array(v.string()) },
-  handler: async (ctx, args) => {
-    if (args.references.length === 0) return { queued: 0 };
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const rows = await ctx.db
+      .query("supportAlerts")
+      .withIndex("by_urgent_texted", (q) => q.eq("urgent", true).eq("textedAt", undefined).gte("at", now - DAY))
+      .take(50);
+    if (rows.length === 0) return { queued: 0 };
+    const references: string[] = [];
+    for (const row of rows) {
+      await ctx.db.patch(row._id, { textedAt: now });
+      // An alert that was already emailed was texted with it, before texts were kept apart.
+      if (row.sentAt > 0) continue;
+      const request = row.requestId ? await ctx.db.get(row.requestId) : null;
+      if (request && !references.includes(request.reference)) references.push(request.reference);
+    }
+    if (references.length === 0) return { queued: 0 };
     const staff = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && capabilitiesOf(row).has("support.requests") && row.alertPhone && row.alertPhoneVerifiedAt);
-    const more = args.references.length > 1 ? ` and ${args.references.length - 1} more` : "";
-    const body = `Selestial support: urgent request ${args.references[0]}${more}. Open staff Support.`;
-    for (const person of staff) await queueNoticeIn(ctx, { kind: "internal_alert", reason: "urgent support request", dedupeKey: `support-alert:${args.key}:${person._id}`, to: person.alertPhone!, staffId: person._id, body });
+    const more = references.length > 1 ? ` and ${references.length - 1} more` : "";
+    const body = `Selestial support: urgent request ${references[0]}${more}. Open staff Support.`;
+    for (const person of staff) await queueNoticeIn(ctx, { kind: "internal_alert", reason: "urgent support request", dedupeKey: `support-alert:${rows[0]._id}:${person._id}`, to: person.alertPhone!, staffId: person._id, body });
     return { queued: staff.length };
   },
 });
@@ -106,11 +124,10 @@ export function staffAlertEmail(lines: { reason: keyof typeof REASON_WORDS; refe
 export const sendStaffAlerts = internalAction({
   args: {},
   handler: async (ctx): Promise<{ sent: number }> => {
+    await ctx.runMutation(internal.supportMail.textUrgent, {});
     const pending = await ctx.runQuery(internal.supportMail.pendingStaffAlerts, {});
     if (!pending) return { sent: 0 };
     const provider = emailProvider();
-    const urgent = pending.lines.filter((line: { urgent: boolean }) => line.urgent).map((line: { reference: string }) => line.reference);
-    if (urgent.length) await ctx.runMutation(internal.supportMail.textUrgent, { key: pending.key, references: urgent });
     if (!provider || pending.recipients.length === 0) {
       // Nobody can be emailed: the alerts stay waiting and the queue in the staff console still shows every request.
       return { sent: 0 };

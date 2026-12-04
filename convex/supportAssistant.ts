@@ -54,7 +54,7 @@ import type { Card } from "./lib/support/assistantSchema";
 import { runStatusValidator, type AssistantRunStatus } from "./lib/support/assistantSchema";
 import { assistantToolSpecs, cardLine, runAssistantTool } from "./lib/support/assistantTools";
 import { requestSnapshot } from "./lib/support/health";
-import { AREAS, AREA_INFO, LIMITS, areaValidator, initialPriority, type Area, type Category } from "./lib/support/requestCatalog";
+import { AREAS, AREA_INFO, LIMITS, areaValidator, canSee, initialPriority, type Area, type Category } from "./lib/support/requestCatalog";
 import { audit, eligibility, emailRequester, newReference, queueAlert, randomKey } from "./lib/support/requests";
 
 const MINUTE = 60_000;
@@ -95,10 +95,19 @@ async function assistantMessages(ctx: Ctx, requestId: Id<"supportRequests">) {
   ).filter((message) => message.phase === "assistant");
 }
 
-/** What was checked in a conversation, one line per card, written by code. Never edited by anyone. */
-export function checkedLines(messages: Doc<"supportMessages">[]): string[] {
+/**
+ * What was checked in a conversation, one line per card, written by code. Never edited by anyone. With
+ * `forManagers`, the Owner's own figures (credit use) are left out: the request's description and first message
+ * are read by Managers unless it is a billing or sign-in request, and Managers never see credits (brief §16).
+ */
+export function checkedLines(messages: Doc<"supportMessages">[], options: { forManagers?: boolean } = {}): string[] {
   const lines: string[] = [];
-  for (const message of messages) for (const card of message.cards ?? []) if (card.kind === "status" || card.kind === "facts") lines.push(cardLine(card));
+  for (const message of messages)
+    for (const card of message.cards ?? []) {
+      if (card.kind !== "status" && card.kind !== "facts") continue;
+      if (options.forManagers && card.kind === "facts" && card.topic === "usage") continue;
+      lines.push(cardLine(card));
+    }
   return [...new Set(lines)].slice(-12);
 }
 
@@ -400,7 +409,9 @@ export const escalate = companyMutation({
     const category: Category = AREA_INFO[area].category ?? "problem";
     const locked = footing === "locked";
     const diagnostics = args.shareStatus ? await requestSnapshot(ctx, ctx.company, area, now) : undefined;
-    const body = summaryText({ issue, checked, unknown, impact, nextStep });
+    // The description and first message are what Managers read (canSee); the team reads the full list.
+    const shown = canSee({ memberId: "", role: "manager" }, { requesterId: ctx.member._id, category }) ? checkedLines(messages, { forManagers: true }) : checked;
+    const body = summaryText({ issue, checked: shown, unknown, impact, nextStep });
     await ctx.db.patch(request._id, {
       stage: "team",
       subject: issue.split("\n")[0].slice(0, LIMITS.subject),

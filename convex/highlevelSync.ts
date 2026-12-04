@@ -21,6 +21,8 @@ const SYSTEM = { kind: "system" as const };
 const LEASE = 5 * MINUTE;
 /** Pages of 100 read per sync, per channel group. The rest is read on the next sync. */
 const PAGES_PER_SYNC = 5;
+/** The most pages read when every one so far is at the window's first moment (a bulk send stamped all at once). */
+const MAX_PAGES_PER_SYNC = 50;
 /** Re-read this far behind the cursor: HighLevel can add a message with a slightly earlier time. Duplicates change nothing. */
 const OVERLAP = 10 * MINUTE;
 /** Transcriptions looked for per sync: a busy day's calls, well inside HighLevel's 100 requests per 10 seconds. */
@@ -59,9 +61,17 @@ export const webhook = internalMutation({
     }
     const locationId = typeof payload.locationId === "string" ? payload.locationId : null;
     if (!locationId) return "no location";
-    const connection = (await ctx.db.query("highlevelConnections").withIndex("by_location", (q) => q.eq("locationId", locationId)).take(10)).find((c) => c.status !== "disconnected");
-    if (!connection) return "not a connected location";
     const type = String(payload.type ?? "unknown").slice(0, 60);
+    let dropped = 0;
+    if (type === "UNINSTALL") {
+      // An install still waiting for the Owner's confirmation goes too, with its tokens: HighLevel has revoked them,
+      // and confirming it would connect with access that no longer exists.
+      const waiting = await ctx.db.query("highlevelPendingInstalls").withIndex("by_location", (q) => q.eq("locationId", locationId)).take(20);
+      for (const row of waiting) await ctx.db.delete(row._id);
+      dropped = waiting.length;
+    }
+    const connection = (await ctx.db.query("highlevelConnections").withIndex("by_location", (q) => q.eq("locationId", locationId)).take(10)).find((c) => c.status !== "disconnected");
+    if (!connection) return dropped ? "uninstalled" : "not a connected location";
     const deliveryId = typeof payload.webhookId === "string" ? payload.webhookId : typeof payload.messageId === "string" ? `${type}:${payload.messageId}` : null;
     if (deliveryId) {
       const seen = await ctx.db.query("highlevelDeliveries").withIndex("by_connection_delivery", (q) => q.eq("connectionId", connection._id).eq("deliveryId", deliveryId)).first();
@@ -99,7 +109,10 @@ export const syncBegin = internalMutation({
     if (connection.leaseUntil !== undefined && connection.leaseUntil > now) return null;
     await ctx.db.patch(connection._id, { leaseUntil: now + LEASE, lastSyncAt: now });
     const due = await ctx.db.query("highlevelMessages").withIndex("by_connection_transcript_check", (q) => q.eq("connectionId", connection._id).gt("transcriptCheckAt", 0).lte("transcriptCheckAt", now)).take(TRANSCRIPT_CHECKS_PER_SYNC);
-    return { since: Math.max(connection.readFrom, connection.setup.activatedAt, (connection.syncCursor ?? connection.setup.activatedAt) - OVERLAP), recheck: due.map((m) => m.messageId) };
+    // After a finished window the overlap is read again for late arrivals; after an unfinished one the sync carries on
+    // from where it stopped, so it always moves forward.
+    const cursor = connection.syncCursor ?? connection.setup.activatedAt;
+    return { since: Math.max(connection.readFrom, connection.setup.activatedAt, connection.syncPartial ? cursor : cursor - OVERLAP), recheck: due.map((m) => m.messageId) };
   },
 });
 
@@ -129,13 +142,16 @@ export const syncApply = internalMutation({
 });
 
 export const syncFinish = internalMutation({
-  args: { connectionId: v.id("highlevelConnections"), ok: v.boolean(), cursor: v.optional(v.number()), problem: v.optional(v.string()), refused: v.optional(v.boolean()) },
+  args: { connectionId: v.id("highlevelConnections"), ok: v.boolean(), cursor: v.optional(v.number()), finished: v.optional(v.boolean()), problem: v.optional(v.string()), refused: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const connection = await ctx.db.get(args.connectionId);
     if (!connection || connection.status === "disconnected") return null;
     const now = Date.now();
     if (args.ok) {
-      await ctx.db.patch(connection._id, { leaseUntil: undefined, lastSuccessAt: now, failures: 0, ...(connection.status === "needs_attention" ? { status: "connected" as const, problem: undefined } : {}), ...(args.cursor !== undefined ? { syncCursor: Math.max(connection.syncCursor ?? 0, args.cursor) } : {}) });
+      // An unfinished window keeps the cursor where it stopped (it may be inside the overlap, already read once: read
+      // again, never skipped). A finished one moves it to its end.
+      const cursor = args.cursor === undefined ? {} : args.finished === false ? { syncCursor: args.cursor, syncPartial: true } : { syncCursor: Math.max(connection.syncCursor ?? 0, args.cursor), syncPartial: undefined };
+      await ctx.db.patch(connection._id, { leaseUntil: undefined, lastSuccessAt: now, failures: 0, ...(connection.status === "needs_attention" ? { status: "connected" as const, problem: undefined } : {}), ...cursor });
     } else if (args.refused) {
       await endConnection(ctx, connection, SYSTEM, "highlevel.reconnect_required", "reconnect_required", "HighLevel ended Selestial's access. Reconnect HighLevel to keep agents informed.");
     } else {
@@ -153,10 +169,13 @@ type Window = { from: number; to: number; historical?: boolean };
 /**
  * Reads the location's messages in [from, to), oldest first, both channel groups (HighLevel exports email apart from
  * everything else). Returns the time read up to: `to` when the window is finished, otherwise the last message read.
+ * A group whose pages all share the window's first moment reads on past its usual pages (to MAX_PAGES_PER_SYNC), so
+ * the next run, which starts at that moment, is never handed the same pages again.
  */
-async function readWindow(ctx: ActionCtx, connectionId: Id<"highlevelConnections">, api: HighLevelApi, locationId: string, window: Window): Promise<{ upTo: number; read: number }> {
+async function readWindow(ctx: ActionCtx, connectionId: Id<"highlevelConnections">, api: HighLevelApi, locationId: string, window: Window): Promise<{ upTo: number; read: number; finished: boolean }> {
   let upTo = window.to;
   let read = 0;
+  let finished = true;
   for (const channel of [undefined, "email" as const]) {
     let cursor: string | undefined;
     let last = window.from;
@@ -169,11 +188,14 @@ async function readWindow(ctx: ActionCtx, connectionId: Id<"highlevelConnections
       for (const m of page.messages) last = Math.max(last, m.occurredAt);
       cursor = page.next ?? undefined;
       pages += 1;
-    } while (cursor && pages < PAGES_PER_SYNC);
-    // Unfinished: the next run starts from the last message read in this group.
-    if (cursor) upTo = Math.min(upTo, last);
+    } while (cursor && (pages < PAGES_PER_SYNC || (last === window.from && pages < MAX_PAGES_PER_SYNC)));
+    // Unfinished: the next run starts from the last message read in this group (that moment is read again).
+    if (cursor) {
+      upTo = Math.min(upTo, last);
+      finished = false;
+    }
   }
-  return { upTo, read };
+  return { upTo, read, finished };
 }
 
 export const sync = internalAction({
@@ -186,11 +208,11 @@ export const sync = internalAction({
       const found = await highLevelAccess(ctx, args.connectionId);
       if (!found || !app) throw new HighLevelError("unauthorized", "HighLevel isn't available on Selestial right now.");
       const api = highLevelClient(found.token, app.version);
-      const { upTo } = await readWindow(ctx, args.connectionId, api, found.locationId, { from: begun.since, to: Date.now() });
+      const { upTo, finished } = await readWindow(ctx, args.connectionId, api, found.locationId, { from: begun.since, to: Date.now() });
       const transcripts = [];
       for (const messageId of begun.recheck) transcripts.push({ messageId, sentences: await api.transcription(found.locationId, messageId) });
       if (transcripts.length) await ctx.runMutation(internal.highlevelSync.syncApply, { connectionId: args.connectionId, messages: [], transcripts });
-      await ctx.runMutation(internal.highlevelSync.syncFinish, { connectionId: args.connectionId, ok: true, cursor: upTo });
+      await ctx.runMutation(internal.highlevelSync.syncFinish, { connectionId: args.connectionId, ok: true, cursor: upTo, finished });
       // Then what the Owner chose to have written into HighLevel, if anything (convex/highlevelMirror.ts).
       await ctx.scheduler.runAfter(0, internal.highlevelMirror.run, { connectionId: args.connectionId });
     } catch (error) {

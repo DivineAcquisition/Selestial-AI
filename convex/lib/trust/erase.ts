@@ -153,10 +153,63 @@ async function eraseInboxConversation(ctx: Ctx, phone: string, erasing: Id<"cust
   return texts.length;
 }
 
+/**
+ * What Selestial kept from the company's HighLevel sub-account about her: the words, number and email of her texts,
+ * calls and emails, and the HighLevel contact linked to her record. An address someone else here still uses keeps
+ * its messages (as the Inbox does); only her link to them goes. HighLevel's own copy is the company's, in HighLevel.
+ */
+async function eraseHighLevelCopies(ctx: Ctx, erasing: Id<"customers">, phone: string | null, email: string | null): Promise<{ messages: number; contacts: number }> {
+  const shared = async (address: string, channel: "sms" | "email") => {
+    const customers = (await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(MAX_ROWS)).some((row) => row._id !== erasing && (channel === "sms" ? row.phone && normalAddress("sms", row.phone) === address : row.email && normalAddress("email", row.email) === address));
+    const cleaners = (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(MAX_ROWS)).some((row) => (channel === "sms" ? row.phone && normalAddress("sms", row.phone) === address : row.email && normalAddress("email", row.email) === address));
+    return customers || cleaners;
+  };
+  let messages = 0;
+  const contactIds = new Set<string>();
+  const keep = new Set<string>();
+  for (const [address, channel] of [[phone, "sms"], [email, "email"]] as const) {
+    if (!address) continue;
+    const others = await shared(address, channel);
+    if (others) keep.add(address);
+    const rows = await ctx.db
+      .query("highlevelMessages")
+      .withIndex("by_company_counterpart", (q) => q.eq("companyId", ctx.companyId).eq("counterpart", address))
+      .take(MAX_ROWS);
+    for (const row of rows) {
+      if (row.contactId) contactIds.add(`${row.connectionId}:${row.contactId}`);
+      if (others) {
+        if (row.customerId === erasing) await ctx.db.patch(row._id, { customerId: undefined });
+        continue;
+      }
+      await ctx.db.patch(row._id, { body: row.body === undefined ? undefined : "(erased)", subject: undefined, transcriptText: undefined, counterpart: undefined, customerId: undefined });
+      messages += 1;
+    }
+  }
+  // The HighLevel contacts linked to her, or holding her number or email.
+  const contacts: Doc<"highlevelContacts">[] = [];
+  for (const state of ["matched", "review", "dismissed"] as const) {
+    const rows = await ctx.db
+      .query("highlevelContacts")
+      .withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", state))
+      .take(MAX_ROWS);
+    contacts.push(...rows.filter((row) => row.customerId === erasing || contactIds.has(`${row.connectionId}:${row.contactId}`) || (phone !== null && row.phones.includes(phone)) || (email !== null && row.emails.includes(email))));
+  }
+  for (const contact of contacts) {
+    const someoneElse = contact.applicantId !== undefined || contact.cleanerId !== undefined || contact.phones.some((p) => keep.has(p)) || contact.emails.some((e) => keep.has(e));
+    if (someoneElse) {
+      await ctx.db.patch(contact._id, { customerId: undefined, ...(contact.customerId === erasing && !contact.applicantId && !contact.cleanerId ? { state: "review" as const, method: undefined } : {}) });
+    } else {
+      await ctx.db.delete(contact._id);
+    }
+  }
+  return { messages, contacts: contacts.length };
+}
+
 export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">): Promise<EraseStep[]> {
   const steps: EraseStep[] = [];
   const name = customer.name;
   const phone = customer.phone ? normalAddress("sms", customer.phone) : null;
+  const email = customer.email ? normalAddress("email", customer.email) : null;
 
   await ctx.db.patch(customer._id, { name: ERASED_CUSTOMER, email: undefined, phone: undefined, phoneKey: "", preferences: undefined, privateNotes: undefined, communication: undefined, relationshipNote: undefined, archivedReason: undefined, status: "archived" });
   steps.push({ step: "Customer details", state: "done", detail: "Name replaced with \"Erased customer\"; email, phone, preferences and notes removed; the customer is archived." });
@@ -350,6 +403,10 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   // someone else at the company still uses it (P4-021).
   const inboxCleared = phone ? await eraseInboxConversation(ctx, phone, customer._id) : 0;
   steps.push({ step: "Inbox", state: "done", detail: `${inboxCleared} text${inboxCleared === 1 ? "" : "s"} in the Inbox blanked, and her number removed from the conversation.` });
+  const highlevel = await eraseHighLevelCopies(ctx, customer._id, phone, email);
+  if (highlevel.messages || highlevel.contacts) {
+    steps.push({ step: "HighLevel", state: "done", detail: `${highlevel.messages} message${highlevel.messages === 1 ? "" : "s"} read from HighLevel blanked and ${highlevel.contacts} HighLevel contact link${highlevel.contacts === 1 ? "" : "s"} removed. HighLevel's own copy stays in the company's sub-account.` });
+  }
   steps.push({ step: "Action links", state: "done", detail: `${quoteLinks} quote link${quoteLinks === 1 ? "" : "s"} closed.` });
 
   const withdrawn = await withdrawExports(ctx);
