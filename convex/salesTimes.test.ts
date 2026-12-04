@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, readyCleaner, refusal, start } from "../tests/harness";
+import { company, dispatchCleaner, NOW, refusal, start } from "../tests/harness";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -62,9 +62,9 @@ describe("times in the internal booking", () => {
     if (!day.ready) throw new Error("ready expected");
     expect(day.slots.length).toBeGreaterThan(0);
     expect(day.slots.every((slot) => slot.state !== "fits" && slot.state !== "tight")).toBe(true);
-    // Two cleaners work Tuesdays 8 to 5: the times inside their day have a crew; Wednesday has none.
-    await readyCleaner(as, companyId, "Cleaner 1");
-    await readyCleaner(as, companyId, "Cleaner 2");
+    // Two cleaners work Tuesdays 8 to 5 in the property's ZIP: the times inside their day have a crew; Wednesday has none.
+    await dispatchCleaner(as, companyId, "Cleaner 1");
+    await dispatchCleaner(as, companyId, "Cleaner 2");
     day = await as.query(api.salesTimes.day, { companyId, draftId, date: "2027-03-02" });
     if (!day.ready) throw new Error("ready expected");
     expect(day.minutes).toBeGreaterThan(0);

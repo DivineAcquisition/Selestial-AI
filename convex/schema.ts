@@ -693,6 +693,11 @@ export default defineSchema({
     offeredAt: v.number(),
     respondBy: v.number(),
     respondedAt: v.optional(v.number()),
+    /**
+     * How the answer came: the cleaner's own link or text reply, or the office recording it for them. The value report
+     * counts only the cleaner's own answers as staffed by Selestial. Unset on answers from before it was kept.
+     */
+    answeredVia: v.optional(v.union(v.literal("link"), v.literal("text"), v.literal("office"))),
     endReason: v.optional(v.string()),
     /** Why a cancelled assignment ended. Only "released" counts against offering the same cleaner again. */
     endCause: v.optional(endCauseValidator),

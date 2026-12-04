@@ -20,8 +20,9 @@ import { refreshClient } from "./lib/clients/directory";
 import { byMember, recordEvent } from "./lib/events";
 import { propertyDetailsValidator } from "./lib/clients/schema";
 import { cleanDetails } from "./lib/properties/details";
+import { segmentOfKind } from "./lib/properties/requirements";
 import { isManager, isOwner } from "./lib/roles";
-import { checkCapacity } from "./lib/sales/capacity";
+import { checkCapacity, placeOf } from "./lib/sales/capacity";
 import { cadenceLabel } from "./lib/sales/cadence";
 import { bookingNeeds, cleanBody, proposalNeeds, type DraftBody } from "./lib/sales/draft";
 import { bookingDetails, contributionFor, detailsCheck, priceBooking, priceChoice, type PricedVisit } from "./lib/sales/pricing";
@@ -517,8 +518,10 @@ export const price = companyQuery({
 
     const details = bookingDetails(property, body);
     const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property?.address.postalCode ?? null, details);
-    const detailState = property ? detailsCheck(draft.segment, details, pricing) : null;
-    const capacity = pricing.startsAt !== null && pricing.endsAt !== null && pricing.crew !== null ? await checkCapacity(ctx, ctx.company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew, draft.bookingId) : null;
+    const detailState = property ? detailsCheck(segmentOfKind(property.kind), details, pricing) : null;
+    // Free crew for this place: a cleaner who works in its ZIP, with the service's skills (as the times offered, salesTimes.ts).
+    const place = property ? await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit) : undefined;
+    const capacity = pricing.startsAt !== null && pricing.endsAt !== null && pricing.crew !== null ? await checkCapacity(ctx, ctx.company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew, draft.bookingId, place) : null;
     const lead = pricing.first ?? pricing.visit;
     const needs = bookingNeeds(body, {
       hasCustomer: Boolean(customer),

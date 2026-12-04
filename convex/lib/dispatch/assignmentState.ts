@@ -29,9 +29,11 @@ export async function endAssignment(
   extra: { endReason?: string; endCause?: EndCause; data?: Record<string, string> } = {},
 ) {
   assertChange(ASSIGNMENT_CHANGES, assignment.status, to, "assignment");
+  const answered = to === "accepted" || to === "declined";
+  const via = extra.data?.via === "link" ? "link" : extra.data?.via === "text" ? "text" : actor.kind === "member" ? "office" : undefined;
   await ctx.db.patch(assignment._id, {
     status: to,
-    ...(to === "accepted" || to === "declined" ? { respondedAt: Date.now() } : {}),
+    ...(answered ? { respondedAt: Date.now(), ...(via ? { answeredVia: via } : {}) } : {}),
     ...(extra.endReason ? { endReason: extra.endReason } : {}),
     ...(extra.endCause ? { endCause: extra.endCause } : {}),
   });
