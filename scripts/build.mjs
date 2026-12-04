@@ -21,6 +21,21 @@ import { spawnSync } from "node:child_process";
 
 /** The live backend. Keep convex/lib/environment.ts's copy the same (convex/environment.test.ts checks). */
 const PRODUCTION_DEPLOYMENTS = ["stoic-gazelle-731"];
+/** Its custom domains. Keep convex/lib/environment.ts's DEPLOYMENT_DOMAINS the same (convex/environment.test.ts checks). */
+const DEPLOYMENT_DOMAINS = { "api.selestial.io": "stoic-gazelle-731" };
+
+/**
+ * Whether an address belongs to the live backend, by either of its own addresses (<name>.convex.cloud or
+ * <name>.convex.site) or a custom domain. The same rule as isLiveBackend() in src/lib/app/server-backend.ts.
+ * On December 4, 2026 Preview's address was the live backend's .convex.site, which an earlier check
+ * (.convex.cloud only) let through into a preview's browser code.
+ */
+function isLiveBackend(url) {
+  const host = /^https?:\/\/([a-z0-9.-]+?)(?::\d+)?(?:\/.*)?$/i.exec((url ?? "").trim())?.[1].toLowerCase();
+  if (!host) return false;
+  const name = /^([a-z0-9-]+)\.convex\.(?:cloud|site)$/.exec(host)?.[1] ?? DEPLOYMENT_DOMAINS[host];
+  return name !== undefined && PRODUCTION_DEPLOYMENTS.includes(name);
+}
 
 const production = process.env.VERCEL_ENV === "production";
 const key = process.env.CONVEX_DEPLOY_KEY?.trim();
@@ -36,8 +51,7 @@ const run = (command, args) => {
  * backend at all: its signed-in and link pages say Selestial isn't available, and nothing reaches real data.
  * Point Preview's NEXT_PUBLIC_CONVEX_URL at the test backend to get working previews.
  */
-const backend = /^https?:\/\/([a-z0-9-]+)\.convex\.cloud\/?$/i.exec(process.env.NEXT_PUBLIC_CONVEX_URL?.trim() ?? "");
-if (process.env.VERCEL_ENV === "preview" && backend && PRODUCTION_DEPLOYMENTS.includes(backend[1].toLowerCase())) {
+if (process.env.VERCEL_ENV === "preview" && isLiveBackend(process.env.NEXT_PUBLIC_CONVEX_URL)) {
   console.log("Preview build: NEXT_PUBLIC_CONVEX_URL is the live backend, so it is left out. This preview shows no live data.");
   delete process.env.NEXT_PUBLIC_CONVEX_URL;
   delete process.env.NEXT_PUBLIC_CONVEX_SITE_URL;

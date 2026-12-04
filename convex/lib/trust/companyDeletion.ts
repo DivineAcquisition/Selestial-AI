@@ -51,9 +51,15 @@ export type TablePlan = {
    * not counted, because counting would read every company's rows.
    */
   uncounted?: boolean;
+  /**
+   * Tables with no companyId that hang off this one's rows, found through an index on their reference to the
+   * row (for example a connection's sealed secrets, keyed by connectionId). Deleted with each row, so a sealed
+   * credential never outlives the company whose connection it opened.
+   */
+  children?: readonly { table: string; index: string; field: string }[];
 };
 
-const del = (table: string, reason: string): TablePlan => ({ table, treatment: "delete", reason });
+const del = (table: string, reason: string, extra: Partial<TablePlan> = {}): TablePlan => ({ table, treatment: "delete", reason, ...extra });
 const keep = (table: string, reason: string, extra: Partial<TablePlan> = {}): TablePlan => ({ table, treatment: "retain", reason, ...extra });
 const anon = (table: string, reason: string, personal: readonly string[], extra: Partial<TablePlan> = {}): TablePlan => ({ table, treatment: "anonymize", reason, personal, ...extra });
 
@@ -237,7 +243,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("recruiterSetupChanges", "Changes made through the Recruiter setup workspace."),
   del("mailboxConnections", "Connected inboxes, disconnected and revoked first."),
   // Quo (convex/quo.ts): the company's own phone account. What was sent is kept in messages.
-  del("quoConnections", "The connected Quo account: its sealed API key and webhook secret, and which numbers agents may use."),
+  del("quoConnections", "The connected Quo account: its sealed API key and webhook secret, and which numbers agents may use.", {
+    children: [{ table: "quoSecrets", index: "by_connection", field: "connectionId" }],
+  }),
   del("smsConversations", "Which number each texting conversation runs on. The messages themselves are kept in messages."),
   del("smsInbound", "Texts received through Quo. Opt-outs they carried are kept in contactPermissions and suppressions."),
   // The company's own HighLevel sub-account (convex/highlevel.ts). Not Selestial's acquisition account.

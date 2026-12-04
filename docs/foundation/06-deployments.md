@@ -118,7 +118,13 @@ can sign in on one.
    Production only (good). Several provider keys in Vercel (`TELNYX_API_KEY`, `STRIPE_SECRET_KEY`,
    `CLAUDE_API_KEY`, `GOOGLE_PRIVATE_KEY`, others) are set for **Production and Preview**. The site itself
    does not use most of them (the backend holds its own), but they should be Production only, or test keys
-   for Preview.
+   for Preview. **December 4, 2026 audit:** the site reads none of them; they should be deleted from Vercel,
+   not narrowed. The full list, and every other setting by where it is read, is in
+   [08-configuration.md](08-configuration.md).
+4. **Preview's backend address.** The shared `NEXT_PUBLIC_CONVEX_URL` was found to be the live backend's
+   `.convex.site` address, which the build's preview check (then `.convex.cloud` only) did not catch. The
+   check now recognises every live address; the value itself still needs splitting (08-configuration.md,
+   finding 3).
 
 ## Notes
 

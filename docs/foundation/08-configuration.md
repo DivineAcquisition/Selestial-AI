@@ -1,0 +1,296 @@
+# Configuration: every setting, where it is read, and where it lives
+
+Audited December 4, 2026 against the code on `main` (7e40d2d), the Vercel project `selestial-ai`, and the
+live Convex deployment `stoic-gazelle-731`. Only setting **names** were read. No value appears here, and none
+should ever be added.
+
+## The rule
+
+A setting lives where the code that **reads it runs**, and nowhere else.
+
+| Runtime | Where its settings live | What belongs there |
+|---|---|---|
+| **Convex** (`convex/`) | Convex dashboard › Deployment › Settings › Environment Variables, or `npx convex env set`. One set per deployment. | Every provider credential and every integration: AI, email, texting, payments, billing, Google, HighLevel, QuickBooks, Square, Jobber, Meta CAPI, webhooks' signing secrets, the sealing keys. **All third-party calls are made here.** |
+| **Next.js server** (Vercel functions, `src/`) | Vercel › selestial-ai › Settings › Environment Variables, scoped to Production / Preview / Development. | Only what the site's own server needs: Clerk's server key, the form-signing secret it shares with Convex, and host routing. |
+| **Browser** (`NEXT_PUBLIC_*`) | Vercel, same screen. Inlined into public JavaScript at build time. | Public identifiers only: the Convex address, the Clerk publishable key, restricted browser API keys, analytics ids. **Never a secret.** |
+| **Build** (`scripts/build.mjs`) | Vercel, Production only. | `CONVEX_DEPLOY_KEY`, so the production build can deploy the backend. |
+| **A company's own accounts** | The database, sealed (AES-256-GCM) and tied to the company's connection row. See "Customer credentials" below. | OAuth tokens, API keys and tax ids a company gives Selestial. Never an environment variable. |
+| **Operator scripts** (`scripts/`, `tests/e2e/`, `tutorials/`) | The operator's own shell or a git-ignored `.env.local`. | Run by hand on a laptop. Never in Vercel or Convex for this reason alone. |
+
+Next.js calls no provider directly. File uploads go straight to Convex storage, and Clerk's
+`/v1/environment` read needs no secret. Every SDK in `package.json` that talks to a provider
+(`@anthropic-ai/sdk` included) is imported only under `convex/`. So a provider key in Vercel has no reader.
+
+**A value is copied into a second runtime only when both runtimes read it.** Each such copy is listed in
+"Values held in both places, and why".
+
+## Which backend each environment uses (verified December 4, 2026)
+
+| Environment | Site | Convex backend | How it was checked |
+|---|---|---|---|
+| **Production** | Vercel Production (www, app, link, access, … selestial.io) | `stoic-gazelle-731` (live) | Build log of `dpl_CYxuKC7RVYVWMGC2qu74nJDrryEC`: "Deploying code to [Production] … stoic-gazelle-731" and "The app connects on https://stoic-gazelle-731.convex.cloud". Its browser bundle holds that address and a `pk_live_` Clerk key. ✅ |
+| **Preview** | Vercel Preview (every pull request) | **None that works.** The shared `NEXT_PUBLIC_CONVEX_URL` is the live backend's **`.convex.site`** address. | Browser bundle of preview `dpl_FVhAaC5P9BWt8hoh3Q3rrjGvWztK` holds `https://stoic-gazelle-731.convex.site/`. `scripts/build.mjs` only recognised `.convex.cloud`, so the address was not removed. The Convex client refuses a `.convex.site` address, so no preview reads live data; server actions refuse it as well (`isLiveBackend`). No Clerk key, so no sign-in. ⚠️ |
+| **Development** | `next dev` on a laptop | Whatever the developer's `.env.local` names (`npx convex dev` writes it) | Vercel's Development scope holds only `BLOB_READ_WRITE_TOKEN`, so `vercel env pull` gives no backend. |
+| **Test backend** | — | `terrific-avocet-835` (documented in 06-deployments.md) | **Not verified**: this session holds only the live deploy key, and the test backend could not be reached from here. |
+
+Fixed in code by this audit: `scripts/build.mjs` now treats the live backend's `.convex.cloud`,
+`.convex.site` and custom-domain addresses alike, using the same rule as `isLiveBackend()` in
+`src/lib/app/server-backend.ts` (convex/environment.test.ts covers all three).
+
+## Findings, and what to change in the dashboards
+
+None of these was changed by the audit. Every removal below was checked: the name has no reader in the
+runtime that holds it (repository-wide search, tests and scripts included), and production keeps working
+without it. Vercel's **sensitive** values cannot be read back, so once one is removed it is gone. Save a
+copy in the password manager first if the value might still be wanted somewhere else.
+
+### 1. Provider secrets in Vercel that the site never reads, exposed to every preview (do first)
+
+All of these are scoped **Production and Preview**, so any branch's preview build can read them. Each
+provider's real key is already in Convex, where the code reads it.
+
+| Vercel name | Read by the site? | The Convex setting that is actually used |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | No | `STRIPE_SECRET_KEY` (Convex) |
+| `STRIPE_PUBLISHABLE_KEY` | No | `STRIPE_PUBLISHABLE_KEY` (Convex serves it to the pay page) |
+| `STRIPE_WEBHOOK_SECRET` | No: no code reads this name | `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_BILLING_WEBHOOK_SECRET` (Convex) |
+| `STRIPE_CONNECT_KEY` | No: no code reads this name | `STRIPE_SECRET_KEY` (Convex; Connect uses the platform key) |
+| `TELNYX_API_KEY` | No | `TELNYX_API_KEY` (Convex) |
+| `TELNYX_PUBLIC_KEY` | No | `TELNYX_PUBLIC_KEY` (Convex) |
+| `CLAUDE_API_KEY` | No: no code reads this name | `ANTHROPIC_API_KEY` (Convex) |
+| `GOOGLE_PRIVATE_KEY` | No: no code reads this name | `GOOGLE_SERVICE_ACCOUNT_JSON` (Convex) |
+| `GOOGLE_CLIENT_ID` | No | `GOOGLE_CLIENT_ID` (Convex); the browser's picker uses `NEXT_PUBLIC_GOOGLE_CLIENT_ID` |
+
+**Action:** delete all nine from Vercel.
+
+### 2. Other Vercel settings with no reader
+
+| Vercel name | Why it is unused | Action |
+|---|---|---|
+| `CONVEX_PROD_DEPLOY_KEY` | The build reads `CONVEX_DEPLOY_KEY`. Two copies of the live deploy key. | Delete. |
+| `CLERK_JWT_ISSUER_DOMAIN` | Read only by Convex (`convex/auth.config.ts`), where it is set. | Delete from Vercel. |
+| `CLERK_PUBLISHABLE_KEY` | The site reads `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. | Delete. |
+| `GOOGLE_PLACE_API` | Address search reads `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, which is set. | Delete. |
+| `GOOGLE_PICKER_API` | **Wrong name, and it is a defect.** The Drive picker reads `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` (`src/lib/app/google-picker.ts`). A sensitive, non-`NEXT_PUBLIC_` value never reaches browser code, so **the picker is off in production**. | Create `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` (Production; a browser key restricted to the Picker API and selestial.io referrers), then delete `GOOGLE_PICKER_API`. |
+| `BLOB_READ_WRITE_TOKEN` | Read only by `tutorials/scripts/publish.mjs`, run on a laptop. Vercel flags it "readable-secret". | Scope to **Development only** (for `vercel env pull`), or keep it only in the operator's shell. |
+
+### 3. Preview needs its own backend
+
+`NEXT_PUBLIC_CONVEX_URL` is one value shared by Production and Preview, and that value is the live backend's
+`.convex.site` address. Production works only because the production build replaces it with
+`stoic-gazelle-731.convex.cloud` (`scripts/convex-address.mjs`).
+
+**Action:** split the variable. Production: `https://stoic-gazelle-731.convex.cloud`. Preview: the test
+backend's `https://<name>.convex.cloud`, once that backend exists with test keys and `TEST_RECIPIENTS`
+(06-deployments.md, "One-time setup"). Give Preview a Clerk **development** publishable key as well.
+
+### 4. Convex settings with no reader
+
+On `stoic-gazelle-731`:
+
+| Convex name | Why it is unused | Action |
+|---|---|---|
+| `CLERK_SECRET_KEY` | Convex never calls Clerk's API; it verifies tokens against `CLERK_JWT_ISSUER_DOMAIN`. A server secret copied without a need. | Delete from Convex. |
+| `CLERK_FRONTEND_API_URL` | Not read. | Delete. |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Browser setting; Convex never reads it. | Delete. |
+| `FOUNDING_ORIGIN` | Read only by the site's host routing (`src/lib/hosts.ts`). | Delete from Convex. |
+| `GOOGLE_PICKER_API`, `GOOGLE_PLACES_API` | Not read under these names anywhere. | Delete. |
+| `ELEVENLABS_API_KEY` | Read only by the tutorial narration scripts on a laptop. | Delete from Convex; keep in the operator's shell. |
+| `SQUARE_ACCESS_TOKEN` | Deliberately never read (`convex/lib/finance/square.ts`): each company connects its own Square account by OAuth. A platform token that could reach a merchant account should not exist. | Delete, and revoke it in Square's developer dashboard. |
+
+### 5. Settings the code reads that the live backend does not have
+
+All are optional, and each has a safe default (the feature is off or says "not connected"). The ones worth
+deciding on:
+
+| Name | Without it |
+|---|---|
+| `TAX_ID_KEY` | Cleaners' taxpayer numbers cannot be collected (they are never stored unsealed). Set it before turning on 1099 collection. |
+| `STAFF_BOOTSTRAP_EMAIL` | Only matters before the first staff admin exists. Leave unset. |
+| `TEST_RECIPIENTS` | Ignored on production. **Required on the test backend.** |
+| `SIGNATURE_PROVIDER`, `SIGNATURE_WEBHOOK_SECRET` | E-signature is "not connected". |
+| `PLATFORM_SMS_*` | Platform verification codes and notices by text are off. |
+| `SUPPORT_ACCESS`, `SUPPORT_EMAILS` | Support sessions and support emails are off. |
+
+### 6. Customer credentials (verified in code; one defect fixed)
+
+Every credential a company gives Selestial is stored in the database, never in an environment variable:
+
+- **Sealed:** AES-256-GCM with a random IV (`convex/lib/recruiter/secrets.ts`). The additional data is the
+  owning connection's id, so a ciphertext copied onto another company's row does not decrypt.
+- **Company-scoped:** each row carries `companyId`, or hangs off a connection row that does.
+- **Never exported:** the data export lists these tables as never leaving.
+
+| Table | Holds | Scoped by |
+|---|---|---|
+| `googleCredentials` | Google refresh token | `companyId`, connection |
+| `mailboxCredentials` (recruiter) | Gmail refresh token | `companyId`, connection |
+| `highlevelCredentials` | HighLevel access and refresh tokens | `companyId`, connection |
+| `quickbooksCredentials` | QuickBooks access and refresh tokens | `companyId`, connection |
+| `squareConnections` | Square access and refresh tokens | `companyId`, connection |
+| `connectorCredentials` | Housecall Pro / Jobber credentials | `companyId`, connection |
+| `quoSecrets` | Quo API key, webhook secret | connection (→ `quoConnections.companyId`) |
+| `qualityCredentials` | Review-platform keys and webhook keys | `companyId`, connection |
+| `textingSetups`, `textingRequests` | The company's EIN for carrier registration (bound to `taxid:<companyId>`) | `companyId` |
+| `taxDocuments` | Cleaners' taxpayer numbers (sealed with `TAX_ID_KEY`, bound to the worker) | `companyId` |
+| `careMessages` | Sealed client-care intake text | `companyId` |
+| `googleOAuthStates`, `squareOAuthStates`, `oauthStates` (recruiter) | Tokens between Google/Square/Gmail's return and the connection being saved, bound to the state | hashed one-time state; minutes |
+| `highlevelPendingInstalls` | Tokens of an install no company has claimed yet | hashed one-time claim; expires |
+
+**Fixed:** deleting a company removed `quoConnections` but not `quoSecrets`, which has no `companyId`. A
+company that closed without disconnecting Quo first left its sealed key behind. The deletion plan can now
+name child tables reached through an index (`children` in `convex/lib/trust/companyDeletion.ts`), and
+`convex/companyDeletion.test.ts` checks both the cleanup and that every named index exists.
+
+Sealing keys (`MAILBOX_TOKEN_KEY`, `TAX_ID_KEY`) live only in Convex. Changing one makes every value sealed
+with it unreadable, so connections must be made again. `MAILBOX_TOKEN_KEY` seals more than mailboxes
+(every connection above uses it). The name is historical.
+
+## Values held in both places, and why
+
+| Value | Vercel reads it for | Convex reads it for |
+|---|---|---|
+| `PUBLIC_FORM_SECRET` | Signing public form submissions in server actions (`src/app/**/actions.ts`) | Checking those signatures |
+| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN` | Which host serves which pages (`src/lib/hosts.ts`) | Building links in emails and texts |
+| `NEXT_PUBLIC_SITE_ORIGIN` / `SITE_ORIGIN` | Canonical links, sitemap | Fallback for every link it builds |
+| `NEXT_PUBLIC_META_PIXEL_ID` / `META_PIXEL_ID` | The browser Pixel | Server-side Conversions API events (same public dataset id) |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_ID` | The Drive picker in the browser | Google OAuth (public client id) |
+| `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | Writing the attribution cookie | Reading it on sign-up |
+
+`PUBLIC_FORM_SECRET` is the only secret in this table, and the two copies must match.
+
+`CLERK_SECRET_KEY` and `PUBLIC_FORM_SECRET` are not in the project's own variable list, yet production
+reads them: the live sign-in page renders, which `src/proxy.ts` allows only when both Clerk keys are set.
+They come from a team-level shared variable or an integration. Keep them **Production only** there too.
+
+## The full table
+
+**Sensitivity:** **Secret** (a credential; leaking it is an incident) · **Public** (ships to browsers or is
+safe to publish) · **Config** (not secret, but server-side).
+
+**Environments:** **Prod** = Vercel Production + Convex `stoic-gazelle-731`. **Preview** = Vercel Preview +
+the test backend. **Dev** = a laptop's `.env.local` + a developer's own Convex deployment. "Optional" means
+the code has a safe default.
+
+### Vercel: the Next.js server and browser
+
+| Name | Purpose | Location | Sensitivity | Environments |
+|---|---|---|---|---|
+| `NEXT_PUBLIC_CONVEX_URL` | The Convex client address (`<name>.convex.cloud`, never `.convex.site`) | Vercel | Public | Prod, Preview (each its own backend), Dev |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk sign-in in the browser | Vercel | Public | Prod (`pk_live_`), Preview and Dev (`pk_test_`) |
+| `CLERK_SECRET_KEY` | Clerk session checks in `src/proxy.ts` and server components | Vercel (currently team-shared) | Secret | Prod; Preview and Dev with a development instance key |
+| `PUBLIC_FORM_SECRET` | Signs public form submissions to Convex | Vercel **and** Convex (must match) | Secret | Prod, Preview (test value), Dev |
+| `NEXT_PUBLIC_SITE_ORIGIN` | Canonical address, link previews, sitemap | Vercel | Public | Prod |
+| `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN`, `FOUNDING_ORIGIN`, `DOCS_ORIGIN`, `STATUS_ORIGIN` | Which host serves which pages (docs/foundation/02-hosts.md) | Vercel (`APP_`/`LINK_`/`ADMIN_ORIGIN` also Convex) | Public | Prod only; unset elsewhere so one host serves every page |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Address search (Places API New) | Vercel | Public (referrer-restricted) | Prod; optional elsewhere |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google Drive picker sign-in | Vercel | Public | Prod |
+| `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` | Google Drive picker. **Missing: see finding 2.** | Vercel | Public (restricted) | Prod |
+| `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | Google Drive picker app id | Vercel | Public | Prod |
+| `NEXT_PUBLIC_META_PIXEL_ID` | Meta Pixel on allowed public pages, after consent | Vercel | Public | Prod |
+| `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | `"1"` keeps campaign attribution in a first-party cookie | Vercel | Public | Prod |
+| `NEXT_PUBLIC_VERCEL_ANALYTICS`, `NEXT_PUBLIC_GA4_ID`, `NEXT_PUBLIC_GOOGLE_ADS_ID` | Analytics tools, each only after consent (`src/lib/consent/tools.ts`) | Vercel | Public | Prod, optional (none set today) |
+| `NEXT_PUBLIC_TUTORIAL_DEMO` | Tutorial recording mode | Laptop | Public | Dev only |
+| `CONVEX_DEPLOY_KEY` | Lets the production build deploy the live backend (`scripts/build.mjs`) | Vercel | Secret | **Prod only** |
+| `VERCEL_ENV`, `NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA` | Set by Vercel | Vercel (system) | Config | Automatic |
+
+### Convex: platform and identity
+
+| Name | Purpose | Sensitivity | Environments |
+|---|---|---|---|
+| `CLERK_JWT_ISSUER_DOMAIN` | Which Clerk instance's tokens Convex trusts | Config | Prod, Preview, Dev (each its own instance) |
+| `CLERK_WEBHOOK_SECRET` | Verifies Clerk's user webhooks | Secret | Prod, Preview |
+| `ACTION_LINK_SECRET` | Signs cleaner, invitation and other action links (32+ characters) | Secret | All; must not change on a live backend |
+| `MAILBOX_TOKEN_KEY` | Seals every company credential (32 bytes, base64) | Secret | All; different per backend, never changed on a live one |
+| `TAX_ID_KEY` | Seals cleaners' taxpayer numbers | Secret | Prod, before 1099 collection is turned on |
+| `PLATFORM_SMS_KEY` | Keyed hash of phone numbers for platform texts (falls back to `ACTION_LINK_SECRET`) | Secret | Optional |
+| `SITE_ORIGIN`, `APP_ORIGIN`, `LINK_ORIGIN`, `ADMIN_ORIGIN` | Building links in email and texts | Config | Prod; test backend its own preview hosts |
+| `ALLOWED_APP_ORIGINS` | Extra return addresses OAuth flows may send someone back to | Config | Optional |
+| `PUBLIC_API_ORIGIN` | The public address of HTTP routes, once `api.selestial.io` serves them | Config | Optional (see 06-deployments.md) |
+| `MOVED_TO` | A retired backend forwards its old addresses here | Config | Test backend only |
+| `TEST_RECIPIENTS` | The only addresses a non-production backend may email or text | Config | **Preview/test backend only** (required there) |
+| `STAFF_BOOTSTRAP_EMAIL` | Names the first staff admin | Config | Once, on a new backend |
+| `SUPPORT_ACCESS`, `SUPPORT_ASSISTANT`, `SUPPORT_ASSISTANT_MONTHLY_USD`, `SUPPORT_EMAILS`, `SUPPORT_REPLY_DOMAIN` | Help & Support switches, budget, receiving domain | Config | Optional |
+| `CONVEX_CLOUD_URL`, `CONVEX_SITE_URL` | Set by Convex; production detection and webhook addresses | Config | Automatic |
+
+### Convex: AI
+
+| Name | Purpose | Sensitivity | Environments |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | Claude for every agent | Secret | Prod; test backend with its own key |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Other model providers in the AI registry (`convex/lib/ai/registry.ts`); OpenAI also generates images | Secret | Optional |
+| `CHAT_MODEL`, `SALES_MODEL`, `RECRUITER_MODEL`, `DISPATCH_MODEL`, `QUALITY_MODEL`, `RETENTION_MODEL`, `CARE_MODEL`, `OPENROUTER_CHAT_MODEL` | Which model each agent uses (`claude`, `mock`, …) | Config | Prod; `mock` in tests |
+| `CHAT_MONTHLY_RUNS`, `MEDIA_IMAGES_PER_MONTH`, `MEDIA_VIDEOS_PER_MONTH` | Usage caps | Config | Optional |
+| `CHAT_MOCK_FALLBACK`, `CARE_DEBUG`, `SALES_DEBUG`, `AI_EVAL`, `AI_EVAL_MAX_FALSE_POSITIVES` | Test and debugging switches | Config | Dev/tests only |
+
+### Convex: email and texting
+
+| Name | Purpose | Sensitivity | Environments |
+|---|---|---|---|
+| `EMAIL_PROVIDER` | `resend` or `mock` | Config | All |
+| `RESEND_API_KEY` | Sends email | Secret | Prod; test backend a separate key |
+| `RESEND_WEBHOOK_SECRET` | Verifies Resend delivery webhooks | Secret | Per backend (each endpoint has its own) |
+| `EMAIL_FROM`, `NOTIFY_EMAIL_FROM`, `COMPANY_EMAIL_FROM`, `RECRUITER_EMAIL_FROM` | Sender addresses by kind of mail | Config | Prod |
+| `SALES_REPLY_DOMAIN` | Receiving domain for replies to Sales mail | Config | Prod |
+| `MESSAGING_PROVIDER` | `telnyx` or `mock` | Config | All |
+| `TELNYX_API_KEY` | Sends texts, manages numbers | Secret | Prod; the test backend refuses purchases anyway |
+| `TELNYX_PUBLIC_KEY` | Verifies Telnyx webhooks | Public (a verification key) | Prod |
+| `TELNYX_MESSAGING_PROFILE_ID`, `TELNYX_WEBHOOK_URL`, `TELNYX_BALANCE_ALERT_DOLLARS` | Messaging profile, webhook address override, low-balance alert | Config | Prod |
+| `PLATFORM_SMS_CODES_FROM`, `PLATFORM_SMS_CODES_PROFILE_ID`, `PLATFORM_SMS_NOTICES_FROM`, `PLATFORM_SMS_NOTICES_PROFILE_ID`, `PLATFORM_SMS_CODES_PER_HOUR` | Selestial's own platform texts | Config | Optional |
+| `SMS_COMPANY_PER_MINUTE`, `SMS_NUMBER_PER_MINUTE` | Send-rate limits | Config | Optional |
+| `MESSAGING_BILLING`, `MESSAGING_RATE_CARD`, `MESSAGING_BILLING_SUBSIDY_NOTE` | Metering texts against credits | Config | Optional |
+
+### Convex: money
+
+| Name | Purpose | Sensitivity | Environments |
+|---|---|---|---|
+| `STRIPE_SECRET_KEY` | Selestial's Stripe platform key (Connect) | Secret | Prod `sk_live_`; test backend `sk_test_` (live keys are ignored there) |
+| `STRIPE_PUBLISHABLE_KEY` | Served by Convex to the pay page | Public | Prod; test `pk_test_` |
+| `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_BILLING_WEBHOOK_SECRET` | Verify Stripe webhooks | Secret | Per backend |
+| `AUTUMN_SECRET_KEY`, `AUTUMN_WEBHOOK_SECRET` | Plans and credits | Secret | Prod `am_sk_live_`; test `am_sk_test_` |
+| `BILLING_RATE_CARD`, `BILLING_TOP_UP_PACKS`, `EARLY_OFFER`, `RECRUITER_CHECKOUT`, `SELESTIAL_RECRUITER_CREDITS`, `RETENTION_OFFERS`, `RETENTION_ACROSS_PRICE_CHANGE` | Pricing and offers | Config | Prod |
+| `SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET` | Square OAuth app (each company connects its own account) | ID: Public · Secret: Secret | Prod |
+| `SQUARE_WEBHOOK_SIGNATURE_KEY`, `SQUARE_OAUTH_REDIRECT_URI`, `SQUARE_WEBHOOK_URL` | Square webhook verification and exact registered addresses | Key: Secret · others Config | Prod |
+| `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENVIRONMENT`, `QUICKBOOKS_REDIRECT_URI` | QuickBooks OAuth app (docs/integrations/quickbooks.md) | Secret for the secret, Config otherwise | Prod `production` keys; test `sandbox` |
+
+### Convex: Google, CRM and scheduling
+
+| Name | Purpose | Sensitivity | Environments |
+|---|---|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI` | Google OAuth app (Gmail, Calendar, Business Profile, Ads, Drive) | Secret for the secret | Prod |
+| `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CLOUD_PROJECT` | Selestial's own Google Cloud project (Pub/Sub management) | Secret / Config | Prod |
+| `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_PUBSUB_PUSH_SERVICE_ACCOUNT` | Gmail push notifications | Config | Prod |
+| `GOOGLE_MAPS_SERVER_KEY` | Routes API drive times (server key) | Secret | Prod |
+| `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_API_VERSION` | Google Ads API | Secret / Config | Prod |
+| `HIGHLEVEL_CLIENT_ID`, `HIGHLEVEL_CLIENT_SECRET`, `HIGHLEVEL_INSTALL_URL`, `HIGHLEVEL_API_VERSION` | HighLevel marketplace app (each company installs it) | Secret for the secret | Prod |
+| `GHL_PRIVATE_INTEGRATION_TOKEN`, `GHL_LOCATION_ID` | Selestial's **own** HighLevel sub-account, for its prospects | Secret / Config | Prod only |
+| `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET` | Jobber OAuth app | Secret for the secret | Prod |
+| `ICLOSED_API_KEY`, `ICLOSED_WEBHOOK_SECRET` | Selestial's own call bookings (iClosed) | Secret | Prod only |
+| `CAL_WEBHOOK_SECRET`, `CALENDAR_PROVIDER` | Selestial's own demo bookings (Cal.com); interview calendars | Secret / Config | Optional |
+| `ACQUISITION_MESSAGES_LIVE`, `ACQUISITION_BOOKING_GRACE_MINUTES` | Whether acquisition follow-ups really send | Config | Prod only |
+| `SIGNATURE_PROVIDER`, `SIGNATURE_WEBHOOK_SECRET` | E-signature provider | Config / Secret | Optional |
+| `META_PIXEL_ID`, `META_CONVERSIONS_API_ACCESS_TOKEN`, `META_CONVERSIONS_API_ENABLED`, `META_GRAPH_API_VERSION`, `META_TEST_EVENT_CODE` | Meta Conversions API (docs/marketing/meta-conversions.md) | Token: Secret · others Config | Prod; `META_TEST_EVENT_CODE` required on a test backend |
+
+### Operator scripts (a laptop's shell only)
+
+| Name | Read by | Sensitivity |
+|---|---|---|
+| `CLERK_SECRET_KEY` | `scripts/auth-doctor.mjs`, `scripts/auth-emails.mjs`, tutorials | Secret |
+| `STRIPE_SECRET_KEY`, `AUTUMN_SECRET_KEY`, `MAILBOX_TOKEN_KEY`, `ACTION_LINK_SECRET` | `scripts/retention-sandbox-check.mjs`, migration scripts. Use test keys. | Secret |
+| `BLOB_READ_WRITE_TOKEN` | `tutorials/scripts/publish.mjs` | Secret |
+| `ELEVENLABS_API_KEY` | `tutorials/scripts/narrate.mjs` | Secret |
+| `INSTANT_SHINE_URL`, `INSTANT_SHINE_KEY` | Migration dry runs (`scripts/migration`) | Secret |
+| `SMOKE_BASE`, `E2E_SITE`, `E2E_SHOTS`, `AUTH_E2E_BASE`, `TRUST_E2E_BASE`, `TUTORIAL_BASE`, `TUTORIAL_DEMO_SUBJECT`, `VISUAL_OUT`, `SALES_SNAPSHOT_DIR` | Test and tutorial runners | Config |
+| `SELESTIAL_PRODUCTION_DEPLOYMENT`, `NEXT_PUBLIC_CONVEX_SITE_URL` | Set by `scripts/build.mjs` / `npx convex deploy` during the build | Config (automatic) |
+
+CI (`.github/workflows/ci.yml`) holds **no** settings: it builds with no backend and no keys, and fails
+if `CONVEX_DEPLOY_KEY` or a production `VERCEL_ENV` ever appears.
+
+## Keeping this true
+
+- A new `process.env.X` in `convex/` goes into Convex only. A new one in `src/` is either `NEXT_PUBLIC_`
+  (public) or one of the few server settings above. Add a row here in the same pull request.
+- A provider key is never added to Vercel. If the site seems to need one, the call belongs in a Convex action.
+- A company's credential is never an environment variable: seal it with `seal(value, connectionId)` in a
+  table that has `companyId`, or name it as a child in the deletion plan.
+- Re-check names (never values): `npx convex env list | grep -oE '^[A-Z][A-Z0-9_]*='` and Vercel ›
+  Settings › Environment Variables.
