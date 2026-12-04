@@ -32,7 +32,7 @@ export function ActionCard({ title, creates, pending, children }: { title: strin
   );
 }
 
-export function BookingActions({ n, data, working, setBody, summary, flush, revision, saving, children }: { n: number; data: DraftData; working: Working; setBody: (change: (body: DraftBody) => DraftBody) => void; summary: Summary | undefined; flush: () => Promise<void>; revision: () => number; saving: boolean; children?: React.ReactNode }) {
+export function BookingActions({ n, data, working, setBody, summary, flush, revision, saving, children }: { n?: number; data: DraftData; working: Working; setBody: (change: (body: DraftBody) => DraftBody) => void; summary: Summary | undefined; flush: () => Promise<void>; revision: () => number; saving: boolean; children?: React.ReactNode }) {
   const { companyId } = useCompany();
   const saveQuote = useMutation(api.sales.saveQuoteFromDraft);
   const request = useMutation(api.bookings.request);
@@ -64,7 +64,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
   };
 
   return (
-    <FormSection n={n} id="review" title="Review" lead="Check exactly what the customer gets, then choose what to do.">
+    <FormSection n={n} id="review" title="Confirm" lead="Check exactly what the customer gets, then choose what to do. Price, time, coverage and details are checked again on the server when you act.">
       <details className="rounded-xl border border-border px-3 py-2" open={override?.priceCents !== undefined}>
         <summary className="cursor-pointer text-sm font-medium text-strong">Change the price</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">

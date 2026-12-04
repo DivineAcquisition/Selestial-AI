@@ -121,18 +121,25 @@ describe("booking workspace", () => {
     snapshot("workspace-booking", html);
     expect(html).toContain("Book service");
     expect(html).toContain("Dana Whitfield");
-    expect(html).toContain("Every 2 weeks");
-    expect(html).toContain("Upcoming visits");
-    expect(html).toContain("First visit");
+    // Four steps, the first one open; the summary beside it on every step.
+    for (const step of ["Client &amp; property", "Service &amp; scope", "Schedule &amp; team", "Review &amp; confirm"]) expect(html).toContain(step);
     expect(html).toContain("Each visit after");
     expect(html).toContain("Due now");
-    // A preferred cleaner is a preference, not an assignment.
-    expect(html).toContain("A preference, not an assignment");
-    // Office staff are told the Owner approves changed prices.
-    expect(html).toContain("The Owner approves a changed price");
-    // No card details in notes.
-    expect(html).toContain("Never type card numbers");
     expect(html).not.toContain("Estimated costs (Owner only)");
+    const schedule = render("office", <SalesWorkspace draftId={draftId} initialStep="schedule" />);
+    expect(schedule).toContain("Every 2 weeks");
+    expect(schedule).toContain("Upcoming visits");
+    // Business time, never the viewer's.
+    expect(schedule).toContain("All times are the business&#x27;s: Chicago");
+    // A preferred cleaner is a preference, not an assignment.
+    expect(schedule).toContain("A preference, not an assignment");
+    const service = render("office", <SalesWorkspace draftId={draftId} initialStep="service" />);
+    expect(service).toContain("First visit");
+    const review = render("office", <SalesWorkspace draftId={draftId} initialStep="review" />);
+    // Office staff are told the Owner approves changed prices.
+    expect(review).toContain("The Owner approves a changed price");
+    // No card details in notes (the notes are with the client and property).
+    expect(html).toContain("Never type card numbers");
   });
 });
 

@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Breadcrumbs, useBottomBar, useStickyToolbar } from "@/components/app/layout";
@@ -26,6 +26,7 @@ import { PaymentSection } from "./payment-section";
 import { ProposalWorkspace } from "./proposal-sections";
 import { ScheduleSection } from "./schedule-section";
 import { ServiceSection } from "./service-section";
+import { BOOKING_STEPS, StepNav, StepRail, stepOfSection, type StepId } from "./steps";
 import { BookingSummary } from "./summary";
 import { useDraft, type SaveState, type Segment, type Working } from "./use-draft";
 import { SegmentedControl, Select } from "@/components/ui/selection";
@@ -124,7 +125,7 @@ function CustomerPreview({ working, data, onClose }: { working: Working; data: N
  * Dispatch); the back link returns there. The sidebar and breadcrumbs follow the draft's mode, not the
  * address, which is the same for bookings and proposals: switching the mode moves them, and loses nothing.
  */
-export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; from?: string }) {
+export function SalesWorkspace({ draftId, from, initialStep = "client" }: { draftId: Id<"salesDrafts">; from?: string; initialStep?: StepId }) {
   const { companyId } = useCompany();
   const pathname = usePathname();
   const { data, working, state, update, setBody, flush, reload, revision } = useDraft(companyId, draftId);
@@ -140,6 +141,13 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
   const [question, setQuestion] = useState("");
   const [preview, setPreview] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [step, setStep] = useState<StepId>(initialStep);
+  // Moving between steps keeps the draft as it is; it is saved first so the summary is current.
+  const go = useCallback((next: StepId) => {
+    setStep(next);
+    setSummaryOpen(false);
+    requestAnimationFrame(() => document.getElementById("booking-steps")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }, []);
   const [chatError, setChatError] = useState<string | null>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   useStickyToolbar(toolbar, data !== undefined && data !== null && working !== null);
@@ -149,6 +157,8 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
 
   const booking = summary?.mode === "booking" ? summary : null;
   const sectionDone = (section: string) => Boolean(summary && !summary.needs.some((n) => n.section === section && n.blocking));
+  const stepIndex = BOOKING_STEPS.findIndex((s) => s.id === step);
+  const todo = Object.fromEntries(BOOKING_STEPS.map((s) => [s.id, booking ? booking.needs.filter((n) => n.blocking && stepOfSection(n.section) === s.id).length : null])) as Record<StepId, number | null>;
   const name = data.customer && data.customer._id === working.customerId ? data.customer.name : (data.opportunity?.title ?? "New customer");
   const back = workspaceReturn({ mode: working.mode, from, entry: data.draft.entry ?? null, customerId: working.customerId ?? null });
   const crumbs = [...breadcrumbsFor(pathname, owner), { label: name, href: null }];
@@ -245,8 +255,9 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
       {working.mode === "proposal" ? (
         <ProposalWorkspace data={data} working={working} update={update} setBody={setBody} summary={summary} flush={flush} revision={revision} />
       ) : (
+        <StepNav.Provider value={go}>
         <div className="grid grid-cols-1 gap-6 @4xl/main:grid-cols-12">
-          <div className="grid min-w-0 gap-5 @4xl/main:col-span-8">
+          <div id="booking-steps" className="grid min-w-0 scroll-mt-28 content-start gap-5 @4xl/main:col-span-8">
             <Segmented
               label="Booking type"
               value={working.bookingKind}
@@ -256,11 +267,26 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
               ]}
               onChange={(bookingKind) => update({ bookingKind })}
             />
-            <CustomerSection n={1} data={data} working={working} update={update} setBody={setBody} done={sectionDone("customer")} companyId={companyId} booking={booking} />
-            <ServiceSection n={2} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("service")} />
-            <ScheduleSection n={3} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("schedule")} companyId={companyId} />
-            <PaymentSection n={4} working={working} setBody={setBody} summary={summary} done={sectionDone("payment")} />
-            <BookingActions n={5} data={data} working={working} setBody={setBody} summary={summary} flush={flush} revision={revision} saving={state.kind !== "saved"} />
+            <StepRail current={step} onGo={go} todo={todo} />
+            {step === "client" ? <CustomerSection n={1} data={data} working={working} update={update} setBody={setBody} done={sectionDone("customer")} companyId={companyId} booking={booking} /> : null}
+            {step === "service" ? <ServiceSection n={2} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("service")} /> : null}
+            {step === "schedule" ? <ScheduleSection n={3} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("schedule")} companyId={companyId} /> : null}
+            {step === "review" ? (
+              <>
+                <PaymentSection n={4} working={working} setBody={setBody} summary={summary} done={sectionDone("payment")} />
+                <BookingActions data={data} working={working} setBody={setBody} summary={summary} flush={flush} revision={revision} saving={state.kind !== "saved"} />
+              </>
+            ) : null}
+            <div className="flex items-center justify-between gap-2">
+              {stepIndex > 0 ? (
+                <Button variant="outline" onClick={() => go(BOOKING_STEPS[stepIndex - 1]!.id)}>
+                  <ArrowLeft aria-hidden className="size-4" /> {BOOKING_STEPS[stepIndex - 1]!.title}
+                </Button>
+              ) : (
+                <span />
+              )}
+              {stepIndex < BOOKING_STEPS.length - 1 ? <Button onClick={() => go(BOOKING_STEPS[stepIndex + 1]!.id)}>Next: {BOOKING_STEPS[stepIndex + 1]!.title}</Button> : null}
+            </div>
           </div>
           <aside className="hidden @4xl/main:col-span-4 @4xl/main:block" aria-label="Live summary">
             <div className="sticky top-app-sticky max-h-app-sticky overflow-y-auto">
@@ -268,13 +294,16 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
             </div>
           </aside>
         </div>
+        </StepNav.Provider>
       )}
 
       {/* Without room for the summary beside the form: a collapsible summary and an action bar that stay reachable. */}
       {working.mode === "booking" ? (
-        <MobileBookingBar open={summaryOpen} onToggle={() => setSummaryOpen((v) => !v)} firstCents={booking?.firstCents ?? null} needs={booking ? booking.needs.length : null}>
-          <BookingSummary data={data} working={working} summary={summary} saving={state.kind !== "saved"} />
-        </MobileBookingBar>
+        <StepNav.Provider value={go}>
+          <MobileBookingBar open={summaryOpen} onToggle={() => setSummaryOpen((v) => !v)} firstCents={booking?.firstCents ?? null} needs={booking ? booking.needs.filter((n) => n.blocking).length : null} onReview={() => go("review")}>
+            <BookingSummary data={data} working={working} summary={summary} saving={state.kind !== "saved"} />
+          </MobileBookingBar>
+        </StepNav.Provider>
       ) : null}
       {preview ? <CustomerPreview working={working} data={data} onClose={() => setPreview(false)} /> : null}
     </div>
@@ -286,7 +315,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
  * where the sidebar ends, keeps clear of the phone's home indicator, and tells the page how tall it is so
  * the last field can still be scrolled above it and the team console rises over it.
  */
-function MobileBookingBar({ open, onToggle, firstCents, needs, children }: { open: boolean; onToggle: () => void; firstCents: number | null; needs: number | null; children: React.ReactNode }) {
+function MobileBookingBar({ open, onToggle, firstCents, needs, onReview, children }: { open: boolean; onToggle: () => void; firstCents: number | null; needs: number | null; onReview: () => void; children: React.ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   useBottomBar(bar);
   return (
@@ -306,9 +335,9 @@ function MobileBookingBar({ open, onToggle, firstCents, needs, children }: { ope
         </button>
         {/* Nothing is claimed until the price check has answered. */}
         {needs === null ? null : needs > 0 ? <Chip tone="warning">{needs} still needed</Chip> : <Chip tone="success">Ready</Chip>}
-        <a href="#review" className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+        <button type="button" onClick={onReview} className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-brand-500 px-3 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
           Review
-        </a>
+        </button>
       </div>
     </div>
   );

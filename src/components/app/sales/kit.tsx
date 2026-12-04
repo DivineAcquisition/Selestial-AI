@@ -8,16 +8,16 @@ import { focusWithin, markBase, markOff, markOn, restingSurface, selectedSurface
  * Building blocks of the booking and proposal workspace: numbered sections, selectable cards, summary
  * rows and readiness chips. Every state has words as well as a color.
  */
-export function FormSection({ n, id, title, lead, done, children, aside }: { n: number; id: string; title: string; lead?: string; done?: boolean; children: React.ReactNode; aside?: React.ReactNode }) {
+export function FormSection({ n, id, title, lead, done, children, aside }: { n?: number; id: string; title: string; lead?: string; done?: boolean; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 rounded-2xl border border-border bg-card shadow-xs">
       <header className="flex items-start gap-3 border-b border-border/70 px-4 py-3.5 sm:px-5">
-        <span aria-hidden className={cn("grid size-8 shrink-0 place-content-center rounded-xl text-sm font-semibold tabular-nums", done ? "bg-success/12 text-success-foreground ring-1 ring-success/30" : "bg-brand-500 text-white shadow-[0_6px_16px_-8px_var(--color-brand-500)]")}>
+        {n === undefined ? null : <span aria-hidden className={cn("grid size-8 shrink-0 place-content-center rounded-xl text-sm font-semibold tabular-nums", done ? "bg-success/12 text-success-foreground ring-1 ring-success/30" : "bg-brand-500 text-white shadow-[0_6px_16px_-8px_var(--color-brand-500)]")}>
           {done ? <Check className="size-4" /> : n}
-        </span>
+        </span>}
         <div className="min-w-0 flex-1">
           <h2 id={`${id}-title`} className="font-heading text-base tracking-tight text-strong">
-            <span className="sr-only">Step {n}: </span>
+            {n === undefined ? null : <span className="sr-only">Step {n}: </span>}
             {title}
             {done ? <span className="sr-only"> (complete)</span> : null}
           </h2>
