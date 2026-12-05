@@ -97,7 +97,6 @@ function SetupForm({ view }: { view: SetupView }) {
   };
   const canEdit = view.canEdit && view.access.ok;
   const g = view.suggested;
-  const fromRecords = !view.setup;
   // Where a prefilled value comes from: the record it was read from while it still matches, "changed" once edited.
   const origin = (matches: boolean, record: string) => (matches ? <ValueSource origin="company" label={record} /> : <ValueSource origin="custom" label="Changed from your records" />);
   const zipsMatch = list(form.postalCodes).join(",") === g.postalCodes.join(",");
@@ -188,7 +187,7 @@ function SetupForm({ view }: { view: SetupView }) {
                 <Group label="Goals" hint="Yours to choose. Marketing never picks one for you.">
                   <ChoiceChips aria-label="Goals" density="compact" value={form.goals} onValueChange={(goals) => set({ goals })} options={GOALS.map((value) => ({ value, label: GOAL_WORDS[value] }))} />
                 </Group>
-                <Group label="Kinds of work to market" hint={fromRecords ? "Suggested from your published services." : undefined} aside={g.serviceKinds.length ? origin(JSON.stringify(form.serviceKinds) === JSON.stringify(g.serviceKinds), "From your published services") : null}>
+                <Group label="Kinds of work to market" aside={g.serviceKinds.length ? origin(JSON.stringify(form.serviceKinds) === JSON.stringify(g.serviceKinds), "From your published services") : null}>
                   <ChoiceChips aria-label="Kinds of work" density="compact" value={form.serviceKinds} onValueChange={(serviceKinds) => set({ serviceKinds })} options={SERVICE_KINDS.map((value) => ({ value, label: SERVICE_KIND_WORDS[value] }))} />
                 </Group>
                 {view.services.length ? (
@@ -204,13 +203,13 @@ function SetupForm({ view }: { view: SetupView }) {
 
             <Panel title="Where you work">
               <div className="grid gap-4 p-4 sm:grid-cols-2">
-                <Field label="ZIP codes" hint={fromRecords && g.postalCodes.length ? "From your service area." : "Separate with commas."} className="sm:col-span-2" aside={g.postalCodes.length ? origin(zipsMatch, "From your service area") : null}>
+                <Field label="ZIP codes" hint="Separate with commas." className="sm:col-span-2" aside={g.postalCodes.length ? origin(zipsMatch, "From your service area") : null}>
                   <TextArea rows={2} value={form.postalCodes} onChange={(event) => set({ postalCodes: event.target.value })} />
                 </Field>
                 <Field label="Cities or neighborhoods" hint="Optional.">
                   <TextInput value={form.cities} onChange={(event) => set({ cities: event.target.value })} />
                 </Field>
-                <Field label="Website or booking page" hint={fromRecords && g.website ? "Your booking page." : "A full https:// address."} aside={g.website ? origin(form.website === g.website, "Your booking page") : null}>
+                <Field label="Website or booking page" hint="A full https:// address." aside={g.website ? origin(form.website === g.website, "Your booking page") : null}>
                   <TextInput type="url" placeholder="https://" value={form.website} onChange={(event) => set({ website: event.target.value })} />
                 </Field>
               </div>
@@ -221,7 +220,7 @@ function SetupForm({ view }: { view: SetupView }) {
                 <Field label="Largest dollar discount" hint="Per first clean. Offers above it can't be approved.">
                   <TextInput inputMode="decimal" value={form.maxDollarOff} onChange={(event) => set({ maxDollarOff: event.target.value })} />
                 </Field>
-                <Field label="Largest percent discount" hint={fromRecords && g.maxPercentOff !== null ? "From your Sales discount limit." : "For recurring plans."} aside={g.maxPercentOff !== null && g.maxPercentOff !== undefined ? origin(form.maxPercentOff === String(g.maxPercentOff), "From your Sales discount limit") : null}>
+                <Field label="Largest percent discount" hint="For recurring plans." aside={g.maxPercentOff !== null && g.maxPercentOff !== undefined ? origin(form.maxPercentOff === String(g.maxPercentOff), "From your Sales discount limit") : null}>
                   <TextInput inputMode="numeric" value={form.maxPercentOff} onChange={(event) => set({ maxPercentOff: event.target.value })} />
                 </Field>
                 <Field label="Monthly ad budget you plan" hint="You set it in the ad platform. Selestial never spends.">

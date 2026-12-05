@@ -206,7 +206,7 @@ export function CareSetupScreen() {
         </Panel>
 
         <Panel title="How Care sounds">
-          <div className="grid gap-4 p-4 md:grid-cols-2">
+          <div className="grid items-start gap-4 p-4 md:grid-cols-2">
             <SegmentedControl label="Tone" value={draft.tone} disabled={!edit} onChange={(value) => patch({ tone: value as Draft["tone"] })} options={[{ id: "warm", label: "Warm" }, { id: "direct", label: "Direct" }, { id: "formal", label: "Formal" }]} />
             <Field label="Email signature" hint="Added to emails. Never a person's name presented as the writer.">
               <TextArea rows={2} value={draft.signature} onChange={(event) => patch({ signature: event.target.value })} disabled={!edit} maxLength={300} />

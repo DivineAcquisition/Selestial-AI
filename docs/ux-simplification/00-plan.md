@@ -114,5 +114,5 @@ Status: ✅ done and verified · 🟡 done, partly verified · ⬜ not started �
   playbooks reorganized into workflow, everyday sections and detailed controls. `DetailSection` keeps its content
   mounted while closed. Marketing and Hiring Playbooks gained workflows and value sources, and connections were
   separated from setup on the Hiring Playbook. One "Playbook" tab name for every agent. Commit `e41005b`.
-- **Dec 5, phase 5–6.** "Ask Selestial" on shared pages. Verification run (results in the final report and below).
+- **Dec 5, phase 5–6.** "Ask Selestial" on shared pages. Verification: typecheck clean; full vitest suite 336 files and 3,142 tests passed (25 skipped, as before); eslint on changed files has 0 errors (1 warning that was already there, in compliance.tsx). Static renders of the Care, Quality, Hiring and Marketing Playbooks were screenshotted at 1280 px and 390 px with no horizontal overflow. That led to two fixes: the Tone control stretched on Care, and hints repeated the source chip on Marketing.
 
