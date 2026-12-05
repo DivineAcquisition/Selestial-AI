@@ -109,6 +109,7 @@ import type * as marketingMeta from "../marketingMeta.js";
 import type * as marketingResearch from "../marketingResearch.js";
 import type * as marketingResults from "../marketingResults.js";
 import type * as marketingReviews from "../marketingReviews.js";
+import type * as marketingSetupCheck from "../marketingSetupCheck.js";
 import type * as marketingWork from "../marketingWork.js";
 import type * as salesTimes from "../salesTimes.js";
 import type * as lib_sales_times from "../lib/sales/times.js";
@@ -917,6 +918,7 @@ declare const fullApi: ApiFromModules<{
   marketingResearch: typeof marketingResearch;
   marketingResults: typeof marketingResults;
   marketingReviews: typeof marketingReviews;
+  marketingSetupCheck: typeof marketingSetupCheck;
   marketingWork: typeof marketingWork;
   salesTimes: typeof salesTimes;
   "lib/sales/times": typeof lib_sales_times;

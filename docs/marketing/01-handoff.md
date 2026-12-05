@@ -52,6 +52,7 @@ activation or budget functions, a Meta write permission, or a write endpoint.
 | `marketingReviews.ts` | `reviewNow`, `decideReview`, `handOffFromReview` |
 | `marketingResearch.ts` | `list`, `gatherOwnRecords`, `gatherReviews`, `adoptBrief`, `addObservation`, `uploadUrl`, `addUpload`, `remove`, `startSiteCheck`, `startKeywordIdeas` |
 | `marketingLeads.ts` | `importLeads` |
+| `marketingSetupCheck.ts` | `run` (internal: an operator runs it from the Convex dashboard) |
 
 - **Scheduled:** `marketingReviews.readSweep` every 6 hours. `marketingReviews.weeklySweep` Mondays at 14:23 UTC.
 - **HTTP:** `GET /oauth/meta/callback`.
@@ -134,7 +135,7 @@ A network guard (`tests/networkGuard.ts`) stops any test from reaching the inter
 |---|---|
 | `npx tsc --noEmit -p convex/tsconfig.json` and `-p tsconfig.json` | Clean |
 | `npx eslint` (whole repository) | 0 errors. 17 warnings, all in files outside Marketing. |
-| `npx vitest run` | 318 files passed, 2 skipped; 3,041 tests passed, 25 skipped (the skipped include the screenshot renders, which run only with `MARKETING_SNAPSHOT_DIR`). |
+| `npx vitest run` | 319 files passed, 2 skipped; 3,043 tests passed, 25 skipped (the skipped include the screenshot renders, which run only with `MARKETING_SNAPSHOT_DIR`). |
 | `next build` (without the deploy key, so nothing was deployed) | Built. Every Marketing route is listed. |
 
 Marketing's own tests:
@@ -155,8 +156,29 @@ Marketing's own tests:
 - **The browser check.** Run in a browser, it also fails when a screen is wider than the phone.
 - **Making them again.** The commands are at the top of `tests/visual/marketing.mjs`.
 
-**Not done.** No signed-in browser run against a real backend: there is no development sign-in key here. No live
-provider calls. No campaign was launched, nothing was spent or posted, and no real prospect was contacted.
+**Live checks so far.**
+
+- **Google Ads API version:** from this work's sandbox, without credentials, `v26` answers 401 (it's served and
+  wants a signed-in user) and `v19` answers 404 (sunset). This is the only live provider answer so far.
+- **Meta:** not reachable from that sandbox, because its network doesn't allow `graph.facebook.com`.
+- **The production settings** can't be read from that sandbox either: its deploy key is for the development
+  deployment.
+
+**The setup check.** `marketingSetupCheck:run` is an internal function. Run it on production from the Convex
+dashboard: Functions, `marketingSetupCheck:run`, Run, with no arguments. It reports:
+
+- which settings are set, without returning a secret;
+- whether drafts can run and be charged;
+- whether Meta accepts Selestial's app id and secret on the Graph version in use (read with the app's own token);
+- the redirect URI to register;
+- whether the Google Ads API version answers.
+
+It reads no company's records and no ad account.
+
+**Not done.**
+
+- No signed-in browser run against a real backend: there is no development sign-in key here.
+- No campaign was launched, nothing was spent or posted, and no real prospect was contacted.
 
 ## 7. Limitations
 
@@ -187,24 +209,26 @@ provider calls. No campaign was launched, nothing was spent or posted, and no re
 ## 9. Production activation
 
 1. Review and merge the branch. The backend deploys with the site on a merge to `main`.
-2. **Schema.** The new tables and indexes are additive. Nothing needs migrating.
-3. **Credits.** Set `BILLING_RATE_CARD=2026-12a` on the production deployment. Confirm the rate appears in
+2. **Run the setup check** on production (above) and fix anything it reports. Settings are read under the exact
+   names in section 4: Meta's must be `META_MARKETING_APP_ID` and `META_MARKETING_APP_SECRET`.
+3. **Schema.** The new tables and indexes are additive. Nothing needs migrating.
+4. **Credits.** Set `BILLING_RATE_CARD=2026-12a` on the production deployment. Confirm the rate appears in
    Settings › Billing.
-4. **The writer.** Set `MARKETING_MODEL=claude`. On a test company, draft a campaign: check that the run shows its
+5. **The writer.** Set `MARKETING_MODEL=claude`. On a test company, draft a campaign: check that the run shows its
    steps, the draft fills only empty stages, and 10 credits are charged once.
-5. **Google Ads.**
+6. **Google Ads.**
    - Confirm `GOOGLE_ADS_DEVELOPER_TOKEN` has Basic or Standard access.
    - Connect a test company's Google Ads with a **Read only** user and confirm the ad account.
    - Record a launch with a real campaign id, press "Read results now", and compare the days against Google Ads.
    - Ask for keyword ideas.
    - Check Google Ads' change history: it should show no changes made by Selestial.
-6. **Meta.**
+7. **Meta.**
    - Create the Meta app and set `META_MARKETING_APP_ID` and `META_MARKETING_APP_SECRET`.
    - Register the redirect URI.
    - Complete Business Verification, and App Review for `ads_read` (Advanced Access).
    - Then connect a test business, read one campaign, and compare with Ads Manager.
    - Until then, use the CSV and hand entry paths, which work today.
-7. **Cron jobs.** Check them in the Convex dashboard: the six-hourly read and the Monday review.
-8. **Pricing text.** Update Operate's description and the pricing page to include Marketing, if that is wanted.
-9. **The first real campaign.** The Owner launches it in Meta or Google, records the ids, and checks that a
+8. **Cron jobs.** Check them in the Convex dashboard: the six-hourly read and the Monday review.
+9. **Pricing text.** Update Operate's description and the pricing page to include Marketing, if that is wanted.
+10. **The first real campaign.** The Owner launches it in Meta or Google, records the ids, and checks that a
    booking with its tracking code shows under the campaign's matched results.

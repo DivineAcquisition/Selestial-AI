@@ -88,6 +88,15 @@ async function graphGet<T>(app: MetaApp, path: string, params: Record<string, st
   return body as T;
 }
 
+/**
+ * Selestial's own Meta app, read with the app's own token: whether the app id and secret are right and the Graph
+ * version answers. It reads no person's or business's data.
+ */
+export async function checkApp(app: MetaApp, fetcher?: Fetch): Promise<{ id: string; name: string }> {
+  const body = await graphGet<{ id?: string; name?: string }>(app, `/${app.appId}`, { fields: "id,name" }, `${app.appId}|${app.appSecret}`, fetcher);
+  return { id: String(body.id ?? ""), name: (body.name ?? "").slice(0, 120) };
+}
+
 /** The code from the sign-in page for a long-lived user token (about 60 days). Changes nothing in an ad account. */
 export async function exchangeCode(app: MetaApp, code: string, redirectUri: string, fetcher?: Fetch): Promise<{ token: string; expiresAt: number | null }> {
   const short = await graphGet<{ access_token?: string }>(app, "/oauth/access_token", { client_id: app.appId, client_secret: app.appSecret, redirect_uri: redirectUri, code }, null, fetcher);
