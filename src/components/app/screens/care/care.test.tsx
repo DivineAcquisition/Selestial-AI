@@ -105,7 +105,7 @@ describe("Care screens", () => {
     const owner = html(<CareSetupScreen />);
     keep("06-care-setup", owner);
     const words = text(owner);
-    for (const line of ["Channels", "Request types", "Change policy", "What Care may do", "Act automatically", "Ask me first", "Escalation contacts", "Operating hours", "Save Care Setup"]) expect(words, line).toContain(line);
+    for (const line of ["Channels", "Request types", "Change policy", "What Care may do", "Act automatically", "Ask me first", "Escalation contacts", "Operating hours", "Save Care Playbook"]) expect(words, line).toContain(line);
     expect(words).toContain("Care doesn't change a visit's price yet");
     honest(owner);
   });

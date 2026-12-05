@@ -140,13 +140,13 @@ export function stageProblems(stages: Stages, ctx: RuleContext): Problem[] {
   if (!offer.kind) add("offer", "block", "Choose the offer, or say there is none.");
   if (offer.kind === "dollar_off_first") {
     if (!offer.amountCents) add("offer", "block", "Say how much off the first clean.");
-    else if (ctx.maxDollarOffCents !== undefined && offer.amountCents > ctx.maxDollarOffCents) add("offer", "block", `${money(offer.amountCents)} off is more than your limit of ${money(ctx.maxDollarOffCents)} in Marketing Setup.`);
+    else if (ctx.maxDollarOffCents !== undefined && offer.amountCents > ctx.maxDollarOffCents) add("offer", "block", `${money(offer.amountCents)} off is more than your limit of ${money(ctx.maxDollarOffCents)} in Marketing Playbook.`);
     const prices = goal.serviceKeys.map((key) => ctx.services.get(key)?.fromCents ?? null).filter((n): n is number => n !== null);
     if (offer.amountCents && prices.length && offer.amountCents > Math.min(...prices) / 2) add("offer", "warn", `${money(offer.amountCents)} off is more than half the lowest published price (${money(Math.min(...prices))}). Check it is still profitable.`);
   }
   if (offer.kind === "percent_off_recurring") {
     if (!offer.percent) add("offer", "block", "Say the recurring discount, as a percent.");
-    else if (ctx.maxPercentOff !== undefined && offer.percent > ctx.maxPercentOff) add("offer", "block", `${offer.percent}% off is more than your limit of ${ctx.maxPercentOff}% in Marketing Setup.`);
+    else if (ctx.maxPercentOff !== undefined && offer.percent > ctx.maxPercentOff) add("offer", "block", `${offer.percent}% off is more than your limit of ${ctx.maxPercentOff}% in Marketing Playbook.`);
   }
   if (offer.kind === "free_add_on" && !offer.addOn) add("offer", "block", "Say which add-on is free.");
   if (offer.kind && offer.kind !== "none" && offer.kind !== "fast_quote" && !offer.terms) add("offer", "block", "Write the offer's terms: who it is for, what it excludes and when it ends.");

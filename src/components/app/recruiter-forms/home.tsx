@@ -149,7 +149,7 @@ export function FormsHome() {
               <p className="text-sm text-muted-foreground">
                 No roles yet.{" "}
                 <Link href="/app/agents/recruiter/hiring-setup" className="font-medium underline">
-                  Open a role in Hiring setup
+                  Open a role in Hiring Playbook
                 </Link>
                 .
               </p>

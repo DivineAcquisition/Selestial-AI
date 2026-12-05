@@ -1,5 +1,5 @@
 /**
- * Care Setup: what a company tells Care, with a default in code for each value. Settings that already
+ * Care Playbook: what a company tells Care, with a default in code for each value. Settings that already
  * live somewhere else are read from there and never copied: the sender name and quiet hours (the compliance
  * profile), operating hours (business settings), authority (Agent Controls), pause (the company's agent list),
  * and each person's notifications (their own notice settings).
@@ -45,7 +45,7 @@ export function careSettings(company: Pick<Doc<"companies">, "clientCare" | "ret
     escalationMemberIds: saved.escalationMemberIds ?? [],
     respondWithinMinutes: saved.respondWithinMinutes ?? CARE_DEFAULTS.respondWithinMinutes,
     updateEveryHours: saved.updateEveryHours ?? CARE_DEFAULTS.updateEveryHours,
-    // The switch moved from Retention's Playbook to Care Setup (the Owner's decision of November 25, 2026).
+    // The switch moved from Retention's Playbook to Care Playbook (the Owner's decision of November 25, 2026).
     readInbox: saved.readInbox ?? retentionSettings(company as Doc<"companies">).readCareInbox,
     revision: saved.revision ?? 0,
   };

@@ -23,62 +23,153 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { Requirement } from "../../../../../convex/lib/quality/schema";
 import { Empty, Flag } from "./shared";
+import { ChangeReview, InheritedValue, SaveState } from "@/components/app/guided";
+import { NumberField } from "@/components/ui/fields";
+import { SegmentedControl } from "@/components/ui/selection";
+import { additions, customize, freshId, layered, requirementDiff, requirementWords, restore, updateOwn, waive } from "@/lib/app/quality-standards";
 
 const KIND_WORDS: Record<Requirement["kind"], string> = { checklist_completion: "Checklist completion", required_evidence: "Required evidence", guide_acknowledgment: "Guide acknowledged", inspection: "Inspection", site_confirmation: "Customer or site confirmation", document: "Document or certificate", timing: "Timing" };
 
-function Editor({ standardId, onDone }: { standardId: Id<"qualityStandards">; onDone: () => void }) {
+const PHOTO_WORDS: Record<NonNullable<NonNullable<Requirement["evidence"]>["photoKind"]>, string> = { before: "before", after: "after", item: "item", issue: "issue" };
+
+/** One requirement as a card: what it asks for, required or advisory, and its photo count. Never its internal id. */
+function RequirementCard({ r, editable, onChange, onRemove, tag }: { r: Requirement; editable: boolean; onChange: (patch: Partial<Requirement>) => void; onRemove?: () => void; tag?: React.ReactNode }) {
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-strong">{KIND_WORDS[r.kind]}</span>
+        <Flag>{r.level === "required" ? "Required" : "Advisory"}</Flag>
+        {tag}
+      </div>
+      {editable ? (
+        <>
+          <TextInput aria-label="What is required" value={r.label} onChange={(e) => onChange({ label: e.target.value })} />
+          <div className="flex flex-wrap items-end gap-3">
+            <SegmentedControl label="How strict" density="compact" value={r.level} onChange={(level) => onChange({ level })} options={[{ id: "required", label: "Required", hint: "A gap holds the review for a person." }, { id: "advisory", label: "Advisory", hint: "A gap is noted and never blocks anything." }]} />
+            {r.kind === "required_evidence" ? (
+              <Field label={`Minimum ${r.evidence?.photoKind ? PHOTO_WORDS[r.evidence.photoKind] + " " : ""}photos`}>
+                <NumberField value={String(r.evidence?.minPhotos ?? 1)} min={1} max={60} onChange={(text) => onChange({ evidence: { ...(r.evidence ?? {}), minPhotos: Math.max(1, Math.min(60, Math.round(Number(text) || 1))) } })} className="w-24" />
+              </Field>
+            ) : null}
+            {onRemove ? (
+              <Button size="sm" variant="ghost" onClick={onRemove}>
+                Remove
+              </Button>
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-foreground">{r.label}</p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {requirementWords(r)}
+        {r.evidence?.checklistLabels?.length ? ` · for ${r.evidence.checklistLabels.join(", ")}` : ""}
+      </p>
+    </div>
+  );
+}
+
+function Editor({ standardId, parentId, onDone }: { standardId: Id<"qualityStandards">; parentId: Id<"qualityStandards"> | null; onDone: () => void }) {
   const { companyId, role } = useCompany();
   const standard = useStableQuery(api.quality.standard, { companyId, standardId });
+  const parent = useStableQuery(api.quality.standard, parentId && parentId !== standardId ? { companyId, standardId: parentId } : "skip");
   const save = useMutation(api.quality.saveDraft);
   const publish = useMutation(api.quality.publish);
   const discard = useMutation(api.quality.discardDraft);
   const { busy, error, run } = useRun();
   const [draft, setDraft] = useState<Requirement[] | null>(null);
   const [name, setName] = useState<string | null>(null);
-  if (!standard) return <Skeleton className="h-40 rounded-xl" />;
+  const [waiving, setWaiving] = useState<{ id: string; reason: string } | null>(null);
+  if (!standard || (parentId && parentId !== standardId && parent === undefined)) return <Skeleton className="h-40 rounded-xl" />;
   const reqs = draft ?? standard.requirements;
-  const set = (i: number, patch: Partial<Requirement>) => setDraft(reqs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const editable = standard.status === "draft";
+  const inherits = standard.level !== "company" && parent ? parent : null;
+  const shared = inherits?.requirements ?? [];
+  const rows = layered(shared, reqs);
+  const own = inherits ? additions(shared, reqs) : reqs;
+  const taken = [...shared, ...reqs].map((r) => r.id);
+  const dirty = draft !== null || (name !== null && name !== standard.name);
+  const addRequirement = (r: Omit<Requirement, "id">) => setDraft([...reqs, { ...r, id: freshId(r.label, taken) } as Requirement]);
+  const changes = draft
+    ? [
+        ...rows.filter((row) => row.state !== layered(shared, standard.requirements).find((b) => b.id === row.id)?.state || (row.own && JSON.stringify(row.own) !== JSON.stringify(standard.requirements.find((x) => x.id === row.id)))).map((row) => ({ label: row.shared.label, after: row.state === "inherited" ? "Uses the company default again" : row.state === "waived" ? `Waived: ${row.own?.waived?.reason ?? ""}` : `Customized${row.own ? `: ${requirementDiff(row.shared, row.own).join(", ") || "same as the default for now"}` : ""}` })),
+        ...(own.length !== (inherits ? additions(shared, standard.requirements) : standard.requirements).length || JSON.stringify(own) !== JSON.stringify(inherits ? additions(shared, standard.requirements) : standard.requirements) ? [{ label: inherits ? "Requirements added here" : "Requirements", before: String((inherits ? additions(shared, standard.requirements) : standard.requirements).length), after: String(own.length) }] : []),
+      ]
+    : [];
+
   return (
-    <div className="grid gap-3 rounded-2xl border border-border bg-background p-4">
+    <div className="grid gap-4 rounded-2xl border border-brand-500/30 bg-background p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={editable ? "info" : "outline"} size="sm">{editable ? `Draft v${standard.version}` : `v${standard.version} · ${standard.status}`}</Badge>
         <span className="text-xs text-muted-foreground">{standard.levelWords}</span>
+        {editable ? <SaveState className="ml-auto" state={busy ? "saving" : dirty ? "unsaved" : "saved"} message={!dirty && !busy ? "Draft saved" : undefined} /> : null}
       </div>
       {editable ? <Field label="Name"><TextInput value={name ?? standard.name} onChange={(e) => setName(e.target.value)} /></Field> : <p className="text-sm font-semibold text-strong">{standard.name}</p>}
-      <ul className="grid gap-2">
-        {reqs.map((r, i) => (
-          <li key={r.id} className="grid gap-2 rounded-xl border border-border p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-strong">{KIND_WORDS[r.kind]}</span>
-              <Flag>{r.level === "required" ? "Required" : "Advisory"}</Flag>
-              {r.waived ? <Flag tone="warn">Waived here: {r.waived.reason}</Flag> : null}
-              <code className="text-[11px] text-muted-foreground">{r.id}</code>
-            </div>
-            {editable ? (
-              <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-                <TextInput aria-label="Requirement" value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
-                <select aria-label="Required or advisory" className="h-10 rounded-lg border border-input bg-background px-2.5 text-sm" value={r.level} onChange={(e) => set(i, { level: e.target.value as Requirement["level"] })}>
-                  <option value="required">Required</option>
-                  <option value="advisory">Advisory</option>
-                </select>
-                <Button size="sm" variant="ghost" onClick={() => setDraft(reqs.filter((_, j) => j !== i))}>Remove</Button>
-              </div>
-            ) : (
-              <p className="text-sm text-foreground">{r.label}</p>
-            )}
-            {r.evidence?.minPhotos ? <p className="text-xs text-muted-foreground">Photos: at least {r.evidence.minPhotos}{r.evidence.photoKind ? ` (${r.evidence.photoKind})` : ""}{r.evidence.checklistLabels?.length ? ` for ${r.evidence.checklistLabels.join(", ")}` : ""}</p> : null}
-            {editable && r.kind === "required_evidence" ? (
-              <Field label="Minimum photos"><TextInput inputMode="numeric" value={String(r.evidence?.minPhotos ?? 1)} onChange={(e) => set(i, { evidence: { ...(r.evidence ?? {}), minPhotos: Math.max(1, Number(e.target.value.replace(/\D/g, "") || "1")) } })} /></Field>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+
+      {inherits ? (
+        <section className="grid gap-2" aria-label="From the company default">
+          <div>
+            <h3 className="text-sm font-semibold text-strong">From the company default</h3>
+            <p className="text-xs text-muted-foreground">These apply here and follow later versions of {inherits.name} v{inherits.version}, unless you customize or waive one for this standard.</p>
+          </div>
+          {rows.map((row) => (
+            <InheritedValue
+              key={row.id}
+              label={row.shared.label}
+              shared={`${row.shared.level === "required" ? "Required" : "Advisory"}${row.shared.evidence?.minPhotos ? ` · at least ${row.shared.evidence.minPhotos} photos` : ""} · ${requirementWords(row.shared)}`}
+              sharedFrom={`${inherits.name} v${inherits.version}`}
+              overridden={row.state !== "inherited"}
+              disabled={!editable}
+              onCustomize={() => setDraft(customize(reqs, row.shared))}
+              onRestore={() => setDraft(restore(reqs, row.id))}
+            >
+              {row.own && row.state === "customized" ? <RequirementCard r={row.own} editable={editable} onChange={(patch) => setDraft(updateOwn(reqs, row.id, patch))} /> : null}
+              {row.state === "waived" ? <p className="text-sm text-warning-foreground">Waived here: {row.own?.waived?.reason}</p> : null}
+              {editable && row.state === "customized" ? (
+                waiving?.id === row.id ? (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <Field label="Why it doesn't apply here" className="min-w-[14rem] flex-1">
+                      <TextInput value={waiving.reason} onChange={(e) => setWaiving({ id: row.id, reason: e.target.value })} placeholder="The client declined photos inside the home" />
+                    </Field>
+                    <Button size="sm" variant="outline" disabled={waiving.reason.trim().length < 3} onClick={() => { setDraft(waive(reqs, row.shared, waiving.reason.trim())); setWaiving(null); }}>Waive it here</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setWaiving(null)}>Cancel</Button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setWaiving({ id: row.id, reason: "" })} className="justify-self-start text-xs font-medium text-muted-foreground underline-offset-4 hover:text-strong hover:underline">
+                    Doesn&rsquo;t apply here? Waive it with a reason
+                  </button>
+                )
+              ) : null}
+            </InheritedValue>
+          ))}
+          {rows.length === 0 ? <p className="text-sm text-muted-foreground">The company default has no requirements yet.</p> : null}
+        </section>
+      ) : null}
+
+      <section className="grid gap-2" aria-label={inherits ? "Added for this standard" : "Requirements"}>
+        <h3 className="text-sm font-semibold text-strong">{inherits ? "Added for this standard" : "Requirements"}</h3>
+        {own.length === 0 ? <p className="text-sm text-muted-foreground">{inherits ? "Nothing added. The company default applies as shown above." : "No requirements yet. Add one below."}</p> : null}
+        <ul className="grid gap-2">
+          {own.map((r) => (
+            <li key={r.id} className="rounded-xl border border-border bg-card p-3">
+              <RequirementCard r={r} editable={editable} onChange={(patch) => setDraft(updateOwn(reqs, r.id, patch))} onRemove={() => setDraft(reqs.filter((x) => x.id !== r.id))} />
+            </li>
+          ))}
+        </ul>
+      </section>
+
       {editable ? (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setDraft([...reqs, { id: `after-photos-${reqs.length + 1}`, kind: "required_evidence", label: "At least 2 after photos", level: "required", responsible: "crew", phase: "completion", evidence: { photoKind: "after", minPhotos: 2 } }])}>Add a photo requirement</Button>
-          <Button size="sm" variant="outline" onClick={() => setDraft([...reqs, { id: `inspection-${reqs.length + 1}`, kind: "inspection", label: "A manager looks over the record", level: "advisory", responsible: "office", phase: "after" }])}>Add an inspection</Button>
-          <Button size="sm" loading={busy} onClick={() => run(async () => { await save({ companyId, standardId, name: name ?? standard.name, requirements: reqs }); setDraft(null); })}>Save draft</Button>
+          <Button size="sm" variant="outline" onClick={() => addRequirement({ kind: "required_evidence", label: "At least 2 after photos", level: "required", responsible: "crew", phase: "completion", evidence: { photoKind: "after", minPhotos: 2 } })}>Add a photo requirement</Button>
+          <Button size="sm" variant="outline" onClick={() => addRequirement({ kind: "inspection", label: "A manager looks over the record", level: "advisory", responsible: "office", phase: "after" })}>Add an inspection</Button>
+        </div>
+      ) : null}
+
+      {editable && draft ? <ChangeReview changes={changes} affects={["Saving keeps this a draft. Publishing applies it to visits scheduled after that; visits already held to an earlier version keep it."]} audience="none" approval={role === "owner" ? undefined : "The Owner publishes standards."} /> : null}
+
+      {editable ? (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" loading={busy} disabled={!dirty} onClick={() => run(async () => { await save({ companyId, standardId, name: name ?? standard.name, requirements: reqs }); setDraft(null); })}>Save draft</Button>
           {role === "owner" ? <Button size="sm" variant="secondary" loading={busy} onClick={() => run(async () => { await save({ companyId, standardId, name: name ?? standard.name, requirements: reqs }); await publish({ companyId, standardId }); onDone(); })}>Publish</Button> : <span className="self-center text-xs text-muted-foreground">The Owner publishes.</span>}
           <Button size="sm" variant="ghost" loading={busy} onClick={() => run(async () => { await discard({ companyId, standardId }); onDone(); })}>Discard draft</Button>
         </div>
@@ -105,7 +196,7 @@ export function QualityStandardsScreen() {
       ) : (
         <div className="grid gap-5">
           <Panel title="How standards combine">
-            <p className="p-4 text-sm text-foreground">From least to most specific: {data.precedence.join(" → ")}. A more specific standard adds a requirement, replaces one with the same id, or waives it with a reason. Each review shows which standard and version every requirement came from, held as of the visit&rsquo;s start.</p>
+            <p className="p-4 text-sm text-foreground">From least to most specific: {data.precedence.join(" → ")}. A more specific standard uses the company default as it is, unless you customize a requirement, waive it with a reason, or add one. Each review shows which standard every requirement came from, as of the visit&rsquo;s start.</p>
           </Panel>
           <Panel title="Your standards">
             <div className="grid gap-3 p-4">
@@ -126,7 +217,7 @@ export function QualityStandardsScreen() {
                     <summary className="cursor-pointer">Version history ({g.history.length})</summary>
                     <ul className="mt-1 grid gap-0.5">{g.history.map((h) => <li key={h.id}>v{h.version} · {h.status}{h.publishedAt ? ` · from ${whenLabel(h.publishedAt, now, timezone)}` : ""}{h.endedAt ? ` until ${whenLabel(h.endedAt, now, timezone)}` : ""}{h.changeNote ? ` · ${h.changeNote}` : ""}</li>)}</ul>
                   </details>
-                  {editing && g.history.some((h) => h.id === editing) ? <Editor standardId={editing} onDone={() => setEditing(null)} /> : null}
+                  {editing && g.history.some((h) => h.id === editing) ? <Editor standardId={editing} parentId={data.groups.find((x) => x.key === "company")?.current?.id ?? null} onDone={() => setEditing(null)} /> : null}
                 </div>
               )) : <Empty title="No standard yet" body="Until a company standard is published, visits are reviewed against what is already on record: the checklist, and Dispatch's photo counts. Start from a template below." />}
             </div>

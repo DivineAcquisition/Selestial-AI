@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** The Playbook is Hiring setup now (Recruiter's four tabs, November 23, 2026). Old links land there. */
+/** The Playbook is Hiring Playbook now (Recruiter's four tabs, November 23, 2026). Old links land there. */
 export default function Page() {
   redirect("/app/agents/recruiter/hiring-setup");
 }

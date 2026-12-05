@@ -351,7 +351,7 @@ export const startSiteCheck = managerMutation({
     const setup = await setupOf(ctx, ctx.companyId);
     const booking = await bookingPageUrl(ctx, ctx.companyId);
     const target = args.url?.trim() || setup?.website || booking;
-    if (!target) throw userError("Add your website in Marketing Setup, or give an address to check.");
+    if (!target) throw userError("Add your website in Marketing Playbook, or give an address to check.");
     const url = publicHttpsUrl(target);
     if (!url) throw userError("Only a public https:// address can be checked, like https://yourcompany.com.");
     const started = await startRun(ctx, `site_check:${url.host}${url.pathname}`.slice(0, 200), SITE_STEPS);

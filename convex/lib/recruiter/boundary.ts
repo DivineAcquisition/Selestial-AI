@@ -37,7 +37,7 @@ export type DiscoveryMode = (typeof DISCOVERY_MODES)[number];
 /**
  * The mode of a connection. One made before modes existed keeps its label if it had one. One that read a
  * whole mailbox without a label is searched narrowly: that is the safer reading of an inbox Selestial
- * cannot tell is dedicated, and the Owner can say it is in Hiring setup.
+ * cannot tell is dedicated, and the Owner can say it is in Hiring Playbook.
  */
 export function discoveryOf(connection: { discovery?: DiscoveryMode; folder?: string }): DiscoveryMode {
   if (connection.discovery) return connection.discovery === "label" && !connection.folder ? "search" : connection.discovery;

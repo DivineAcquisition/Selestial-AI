@@ -5,7 +5,7 @@ the customer informed until it is actually resolved. A reply sent is not a resol
 
 Display name **Care** (the Owner's decision of November 25, 2026, the day it launched as "Client Care"), in Operations. The stored identifier stays `customer-care` everywhere it was
 already used (navigation, billing catalog, chat specialists); the backend agent id is the same string. The
-workspace is `/app/agents/customer-care` with four tabs: Overview, Requests, Follow-ups, Care Setup.
+workspace is `/app/agents/customer-care` with four tabs: Overview, Requests, Follow-ups, Care Playbook.
 
 Care is a view over the shared Inbox and the records, not a second inbox. Every customer message stays
 in the client's conversation (`inboundMessages`, `messages`, `smsConversations`); a Care request points at it.
@@ -19,10 +19,10 @@ Code: `convex/clientCare.ts` (screens), `convex/clientCareWork.ts` (the worker),
 | Who speaks to the customer | **Care is the one voice** for requests the customer starts. Care calls Retention's plan-change code for skips, pauses and cancellations, opens or links Quality and Retention cases for complaints, and relays any customer step Retention prepares for a case linked to a Care request. Retention receives the relationship signal. |
 | Retention's own outreach | **Retention keeps it**: feedback asks, renewals, win-back and payment recovery. Once the customer replies or raises something, it is a Care request. |
 | Entitlement | **Operate and Expand.** `AGENT_CATALOG["customer-care"].plans` lists both. Agent work runs only where `agentVerdict` allows it; without an active plan, requests are still recorded for people. |
-| Policy source | **The customer's agreement first** (`rescheduleNoticeHours`, `lateCancelFeeCents` from its terms), **then Care Setup**. With neither, a late change goes to the Owner and no fee is ever applied or quoted. |
+| Policy source | **The customer's agreement first** (`rescheduleNoticeHours`, `lateCancelFeeCents` from its terms), **then Care Playbook**. With neither, a late change goes to the Owner and no fee is ever applied or quoted. |
 | Reading | **Rules now, a Claude reader when priced**, behind the `care_message_reading` task, which has no approved rate on the production card, so the rules read and nothing is charged. Up to 1,000 characters of a known client's message are kept on the Care message record (export and erasure cover it). |
 | Starting authority | **Verified answers, invoice look-ups and acknowledgments start at Act automatically.** Every change (preferences, access, rescheduling, skips, plan changes, extras) starts at Ask me first. |
-| The Care & Retention inbox | **Care reads it.** The reading switch moved to Care Setup; with no Care setting yet, Retention's earlier setting carries over. Retention no longer reads it. |
+| The Care & Retention inbox | **Care reads it.** The reading switch moved to Care Playbook; with no Care setting yet, Retention's earlier setting carries over. Retention no longer reads it. |
 | Pilot | **Novara Cleaning.** |
 
 ## Phase 1: implementation map
@@ -61,7 +61,7 @@ Code: `convex/clientCare.ts` (screens), `convex/clientCareWork.ts` (the worker),
 | `convex/messaging.ts`, `schema.ts` `messages` | `client_care_reply`, `careRequestId`, `careStepId`; claim and settle hooks. |
 | `convex/approvals.ts`, `proposalValidator` | `care_action`. |
 | `convex/crons.ts` | Care's sweep. |
-| Frontend navigation | Care is live with Overview · Requests · Follow-ups · Care Setup. |
+| Frontend navigation | Care is live with Overview · Requests · Follow-ups · Care Playbook. |
 
 ### Added
 

@@ -22,7 +22,7 @@ A conversation beside a live preview of the **real** records. There is no "chat 
 
 The workspace's own controls (`convex/recruiterSetup.ts`) and Company Chat's setup tools
 (`lib/chat/recruiterSetupTools.ts`) call the same functions, so a change made either way is the same change, checked
-the same way. Changes made in Hiring setup or the form builder show up in the workspace (it only reads records).
+the same way. Changes made in Hiring Playbook or the form builder show up in the workspace (it only reads records).
 `recruiterSetups` points at the role and form; `recruiterSetupChanges` records what each change touched.
 
 ## Chat first
@@ -41,9 +41,9 @@ optional fallback behind a link, for anyone who prefers it or when the model is 
 - **Nothing is chosen silently.** Contractor vs employee, openings and pay stay "Needs your input". The stored
   placeholder `engagement` is treated as unset until `provenance` records the Owner's answer. Suggestions
   (responsibilities, skills) sit in `hiringNeeds.suggestions` until accepted. Pay is set only by `setPay`, the
-  same Owner approval as Hiring setup; no chat tool can set it.
+  same Owner approval as Hiring Playbook; no chat tool can set it.
 - **Preferences, never fixed requirements.** Chat can add "preferred" screening criteria (`fixed: false`). A fixed
-  requirement can end an application, so only the Owner makes one, in Hiring setup.
+  requirement can end an application, so only the Owner makes one, in Hiring Playbook.
 - **Permissions are not raised from chat.** Only the Recruiter controls tab changes levels, with a second click for
   anything above Ask me first, and only the modes the action's ceiling allows. Declining on a fixed requirement is
   shown separately with its legal-review caution. Offers stay at Ask me first.

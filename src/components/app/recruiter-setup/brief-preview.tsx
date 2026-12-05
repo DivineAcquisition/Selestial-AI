@@ -27,7 +27,7 @@ function BasedOn({ setup }: { setup: Setup }) {
   const notes = new Map<string, string[]>();
   for (const part of setup.role?.parts ?? []) {
     if (!part.value || part.state === "missing" || part.state === "optional") continue;
-    const note = part.state === "suggested" ? "A Recruiter suggestion you accepted" : part.note === "Saved in Hiring setup" ? "Existing hiring role" : (part.note ?? (part.state === "supplied" ? "Your answer" : part.state));
+    const note = part.state === "suggested" ? "A Recruiter suggestion you accepted" : part.note === "Saved in Hiring Playbook" ? "Existing hiring role" : (part.note ?? (part.state === "supplied" ? "Your answer" : part.state));
     notes.set(note, [...(notes.get(note) ?? []), part.label]);
   }
   if (!notes.size) return null;

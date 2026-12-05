@@ -139,7 +139,7 @@ export function MarketingOverviewScreen() {
             <span className="flex items-start gap-3">
               <Settings2 className="mt-0.5 size-5 shrink-0 text-brand-300" aria-hidden />
               <span>
-                <span className="block text-sm font-semibold text-strong">Confirm Marketing Setup</span>
+                <span className="block text-sm font-semibold text-strong">Confirm Marketing Playbook</span>
                 <span className="block text-sm text-muted-foreground">Your services, areas and offer limits are already filled in from your records. Check them, and confirm the claims ads may make.</span>
               </span>
             </span>

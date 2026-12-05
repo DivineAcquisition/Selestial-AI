@@ -24,7 +24,7 @@ Where the owner still pays the most effort:
 3. **Sales follow-ups** are typed as hour numbers per reminder, with no view of the sequence or its messages.
 4. **Quality standards** show internal ids (`after-photos`), and a service standard doesn't show what it inherits
    from the company default. So the owner can't see what an override replaces, or restore it.
-5. **Entry points for agent rules use four names**: Playbook, Care Setup, Hiring setup and Marketing Setup.
+5. **Entry points for agent rules use four names**: Playbook, Care Playbook, Hiring Playbook and Marketing Playbook.
 6. **Contextual Chat** knows the page but offers the same six general starters everywhere.
 
 ## Interaction model

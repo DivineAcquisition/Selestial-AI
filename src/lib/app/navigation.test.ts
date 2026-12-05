@@ -54,7 +54,7 @@ const hasPage = (concrete: string) => PAGES.some((pattern) => served(concrete, p
 const SPEC: Record<string, Record<string, string[]>> = {
   Growth: {
     // Marketing, live from December 5, 2026: Creative Studio keeps the content-creative address; the old tabs redirect.
-    Marketing: ["Campaigns", "Creative Studio", "Results", "Marketing Setup"],
+    Marketing: ["Campaigns", "Creative Studio", "Results", "Playbook"],
     // Internal Booking got its own tab on November 24, 2026, between Pipeline and Quotes & Proposals.
     Sales: ["Pipeline", "Internal Booking", "Quotes & Proposals", "Follow-ups", "Conversations", "Booking Forms", "Playbook"],
     Retention: ["Needs Attention", "Recovery", "Continuity & Renewals", "Re-engagement", "Playbook"],
@@ -62,11 +62,11 @@ const SPEC: Record<string, Record<string, string[]>> = {
   Operations: {
     Dispatch: ["Dispatch Board", "Schedule", "Offers & Coverage", "Live Jobs", "Action Links", "Playbook"],
     Quality: ["Reviews", "Cases", "Corrections", "Standards", "Insights", "Playbook"],
-    // Care, live from November 25, 2026: its Overview is the agent's page, and Care Setup is its playbook.
-    "Care": ["Requests", "Follow-ups", "Care Setup"],
+    // Care, live from November 25, 2026: its Overview is the agent's page, and its Playbook keeps the care-setup address.
+    "Care": ["Requests", "Follow-ups", "Playbook"],
   },
   Team: {
-    Recruiter: ["Applicants", "Interviews", "Application forms", "Hiring setup"],
+    Recruiter: ["Applicants", "Interviews", "Application forms", "Playbook"],
   },
 };
 
@@ -128,16 +128,16 @@ describe("the navigation definition", () => {
 
   it("keeps the rules every agent's tabs follow", () => {
     for (const agent of AGENTS) {
-      // The agent's setup is last (Recruiter's Playbook is its Hiring setup, Marketing's is Marketing Setup), and conversation with the agent is never a sidebar tab.
-      const setup = { recruiter: { id: "hiring-setup", label: "Hiring setup" }, "customer-care": { id: "care-setup", label: "Care Setup" }, marketing: { id: "setup", label: "Marketing Setup" } } as Record<string, { id: string; label: string }>;
+      // Every agent's rules are its last tab, named "Playbook" for all seven (December 5, 2026). Three keep their
+      // older addresses (hiring-setup, care-setup, setup) so existing links still open them. Conversation with the agent is never a sidebar tab.
+      const setup = { recruiter: { id: "hiring-setup", label: "Playbook" }, "customer-care": { id: "care-setup", label: "Playbook" }, marketing: { id: "setup", label: "Playbook" } } as Record<string, { id: string; label: string }>;
       expect(agent.tabs.at(-1), agent.id).toMatchObject(setup[agent.id] ?? { id: "playbook", label: "Playbook" });
       expect(agent.tabs.filter((tab) => /chat|ask/i.test(tab.label)), agent.id).toEqual([]);
       expect(agent.responsibility.length, agent.id).toBeGreaterThan(10);
     }
     // The two pairs of similar names stay with their owners.
     const owner = (label: string) => AGENTS.filter((agent) => agent.tabs.some((tab) => tab.label === label)).map((agent) => agent.id);
-    expect(owner("Care Setup")).toEqual(["customer-care"]);
-    expect(owner("Marketing Setup")).toEqual(["marketing"]);
+    expect(owner("Playbook").sort()).toEqual([...AGENTS.map((agent) => agent.id)].sort());
     expect(owner("Offers & Coverage")).toEqual(["dispatch"]);
     // Availability is the shared Cleaners record, not any agent's tab.
     expect(owner("Availability")).toEqual([]);

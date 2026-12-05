@@ -31,7 +31,7 @@ async function hireAndOnboard(s: Setup, applicationId: Id<"applications">, addre
   const [interview] = (await s.as.query(api.interviews.board, { companyId: s.companyId })).interviews.filter((row) => row.applicationId === applicationId);
   await s.as.mutation(api.interviews.feedback, { companyId: s.companyId, interviewId: interview.interviewId, attended: true, notes: "On time, knew the checklist.", recommendation: "advance" });
 
-  // Offer: the Owner approves pay on the role (Hiring setup), decides to offer, and approves the exact offer.
+  // Offer: the Owner approves pay on the role (Hiring Playbook), decides to offer, and approves the exact offer.
   await s.as.mutation(api.hiringNeeds.setCompensation, { companyId: s.companyId, needId: s.needId, pay: { kind: "share", shareBps: 4500 } });
   await s.as.mutation(api.applications.decide, { companyId: s.companyId, applicationId, decision: "offer" });
   const offerId = await s.as.mutation(api.hiringOffers.draft, { companyId: s.companyId, applicationId, startConditions: "After onboarding is complete.", expectations: "Two weekdays and busy Saturdays." });
@@ -74,7 +74,7 @@ describe("Recruiter, front to end", () => {
     expect(row.contact.status).toBe("relay_unverified");
     expect(await s.approveAll()).toBe(0);
 
-    // The step Recruiter asks for, from the applicant panel or Hiring setup.
+    // The step Recruiter asks for, from the applicant panel or Hiring Playbook.
     expect(await s.as.mutation(api.recruiter.confirmRelay, { companyId: s.companyId, source: "indeed", confirmed: true })).toEqual({ updated: 1 });
     [row] = await s.applications();
     expect(row.contact).toMatchObject({ status: "relay", address: RELAY });

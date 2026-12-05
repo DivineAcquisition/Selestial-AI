@@ -3,7 +3,7 @@
  * words go to Care (convex/lib/clientCare/intake.ts), which works the request and tells Retention of a
  * stated wish to cancel; the file keeps its name so the cursor and lease on each connection carry on.
  *
- * Off until the Owner turns it on in Care Setup (Retention's earlier switch carries over), and narrow on purpose:
+ * Off until the Owner turns it on in Care Playbook (Retention's earlier switch carries over), and narrow on purpose:
  *  - Nothing received before the moment it was turned on is read.
  *  - Headers are listed; a message is opened only when its sender's address is on exactly one active
  *    customer's record. Everything else in the inbox is never opened and nothing about it is kept.

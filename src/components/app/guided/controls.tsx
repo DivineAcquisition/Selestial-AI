@@ -55,11 +55,10 @@ export function DetailSection({ kind, title, summary, children, id, defaultOpen 
           <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden />
         </button>
       </h3>
-      {open ? (
-        <div id={panel} className="border-t border-border p-3.5">
-          {children}
-        </div>
-      ) : null}
+      {/* Kept mounted while closed, so unsaved edits inside survive closing it. `hidden` removes it from view and from assistive technology. */}
+      <div id={panel} hidden={!open} className="border-t border-border p-3.5">
+        {children}
+      </div>
     </div>
   );
 }

@@ -65,7 +65,7 @@ export function roleParts(need: Doc<"hiringNeeds">, owner: boolean): Part[] {
   const part = (key: string, label: string, value: string, optional = false): Part => {
     const src = sourceOf(need, key);
     const suggestion = need.suggestions?.find((row) => (key === "responsibilities" && row.field === "responsibilities") || (key === "experience" && row.field === "experience"));
-    if (clean(value)) return { key, label, value: clean(value), state: src ? (src.source === "owner" ? "supplied" : (src.source as PartState)) : "supplied", note: src ? (src.note ?? STATE_NOTE[src.source] ?? null) : setup ? null : "Saved in Hiring setup" };
+    if (clean(value)) return { key, label, value: clean(value), state: src ? (src.source === "owner" ? "supplied" : (src.source as PartState)) : "supplied", note: src ? (src.note ?? STATE_NOTE[src.source] ?? null) : setup ? null : "Saved in Hiring Playbook" };
     if (suggestion) return { key, label, value: suggestion.text, state: "suggested", note: suggestion.note ?? "Recruiter's suggestion. Accept it to use it." };
     return { key, label, value: null, state: optional ? "optional" : "missing", note: optional ? "Optional" : "Needs your input" };
   };

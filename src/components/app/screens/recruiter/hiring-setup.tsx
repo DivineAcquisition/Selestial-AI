@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Hiring setup: the roles, where Recruiter finds hiring mail, what it may send by itself, the Owner's
+ * Hiring Playbook: the roles, where Recruiter finds hiring mail, what it may send by itself, the Owner's
  * Hiring FAQ, and the application and messaging rules. The services Recruiter relies on are listed last,
  * collapsed, in plain words; technical names stay out of the everyday screens.
  */
@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { AskAbout, DetailedControls, DetailSection, Workflow, type WorkflowStepSpec } from "@/components/app/guided";
 import { HiringInboxPanel, RecruitingRules } from "@/components/app/settings/recruiting";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
@@ -25,18 +26,20 @@ import type { Id } from "../../../../../convex/_generated/dataModel";
 import { HiringNeedsScreen } from "./hiring-needs";
 
 const SECTIONS = [
+  { id: "how", label: "How hiring works" },
   { id: "roles", label: "Open roles" },
   { id: "inbox", label: "Hiring inbox" },
   { id: "communication", label: "What Recruiter sends" },
   { id: "faq", label: "Hiring FAQ" },
   { id: "rules", label: "Application and messages" },
+  { id: "diagnostics", label: "Connections" },
 ] as const;
 
 export function HiringSetupScreen() {
   return (
     <>
-      <PageHeader title="Hiring setup" lead="Your roles, where Recruiter finds hiring mail, what it may send by itself, and the answers it may give." />
-      <nav aria-label="Hiring setup sections" className="mb-5 flex flex-wrap gap-1.5">
+      <PageHeader title="Hiring Playbook" lead="Your roles, where Recruiter finds hiring mail, what it may send by itself, and the answers it may give." actions={<AskAbout prompt="Help me set up Recruiter for a new cleaner role." />} />
+      <nav aria-label="Hiring Playbook sections" className="mb-5 flex flex-wrap gap-1.5">
         {SECTIONS.map((section) => (
           <a key={section.id} href={`#${section.id}`} className="rounded-full border border-border px-3 py-1 text-sm text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
             {section.label}
@@ -44,6 +47,12 @@ export function HiringSetupScreen() {
         ))}
       </nav>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
+        <section id="how" aria-labelledby="how-title" className="scroll-mt-20">
+          <h2 id="how-title" className="mb-3 font-heading text-lg tracking-tight text-strong">
+            How hiring works
+          </h2>
+          <HiringFlow />
+        </section>
         <section id="roles" aria-labelledby="roles-title" className="scroll-mt-20">
           <h2 id="roles-title" className="mb-3 font-heading text-lg tracking-tight text-strong">
             Open roles
@@ -57,7 +66,6 @@ export function HiringSetupScreen() {
           <Discovery />
           <HiringInboxPanel />
           <JobBoardForwarding />
-          <RecentReads />
         </section>
         <section id="communication" aria-labelledby="communication-title" className="scroll-mt-20">
           <h2 id="communication-title" className="mb-3 font-heading text-lg tracking-tight text-strong">
@@ -71,15 +79,47 @@ export function HiringSetupScreen() {
           </h2>
           <HiringFaq />
         </section>
-        <section id="rules" aria-labelledby="rules-title" className="grid scroll-mt-20 gap-4">
-          <h2 id="rules-title" className="font-heading text-lg tracking-tight text-strong">
-            Application and messages
-          </h2>
-          <RecruitingRules inbox={false} />
-          <Services />
-        </section>
+        <DetailedControls lead="The application form, reminder timing, interviews, new-hire requirements, and what Recruiter connects to.">
+          <DetailSection id="rules" kind="timing" title="Application and messages" summary="Application links, follow-up timing, interviews, new-hire requirements and contact preferences">
+            <div className="grid gap-4">
+              <RecruitingRules inbox={false} />
+            </div>
+          </DetailSection>
+          <DetailSection id="diagnostics" kind="diagnostics" title="Connections" summary="What Recruiter uses, and how the latest inbox reads went">
+            <div className="grid gap-4">
+              <Services />
+              <RecentReads />
+            </div>
+          </DetailSection>
+        </DetailedControls>
       </div>
     </>
+  );
+}
+
+/**
+ * The hiring path as Recruiter runs it. Each message step says, from the saved switches, whether it goes by
+ * itself or waits for one click; the steps no switch changes are shown as fixed.
+ */
+function HiringFlow() {
+  const { companyId } = useCompany();
+  const list = useQuery(api.recruiterAutomation.list, { companyId });
+  if (!list) return <Skeleton className="h-48 rounded-2xl" />;
+  const on = (key: string) => list.items.find((item) => item.key === key)?.on ?? false;
+  const sends = (key: string) => (list.paused ? "Recruiter is paused: you send it." : on(key) ? "Goes by itself." : "Prepared for you to send with one click.");
+  const steps: WorkflowStepSpec[] = [
+    { id: "arrives", kind: "trigger", title: "An application or inquiry arrives", summary: "In the hiring inbox you chose below, or from a job board's notice." },
+    { id: "link", kind: "message", title: "Send the application link", summary: `The applicant's own link to your application form. ${sends("application_links")}`, meta: on("inquiry_replies") ? "People who only ask about work get a reply naming your open roles." : undefined },
+    { id: "remind", kind: "wait", title: "Remind applicants who haven't finished", summary: `At the reminder times in Application and messages. ${sends("reminders")}`, meta: "Stops when they submit, reply, withdraw or ask not to be contacted." },
+    { id: "review", kind: "person", title: "You review the application", summary: "Recruiter shows what the applicant reported and what is still missing. Who moves forward is your decision.", fixed: "Hiring decisions are never sent by themselves." },
+    { id: "interview", kind: "message", title: "Interview and reminder", summary: `You offer times; Recruiter reminds the applicant before a booked interview. ${sends("interview_reminders")}` },
+    { id: "offer", kind: "person", title: "Offer and onboarding", summary: "You make the offer. Onboarding tracks each new-hire item until a person confirms it." },
+  ];
+  return (
+    <Panel>
+      <Workflow label="How hiring works" steps={steps} />
+      <p className="mt-3 text-xs text-muted-foreground">Questions an applicant asks are answered only from the role&apos;s approved details and your Hiring FAQ. {sends("routine_answers")}</p>
+    </Panel>
   );
 }
 
@@ -334,16 +374,17 @@ function Services() {
     { label: "Reading emails", on: true, words: overview.connections.reader === "rules" ? "Job-board notices by Selestial's rules; AI reading isn't switched on" : "Job-board notices by rules first, other emails by AI (1 credit each)" },
   ];
   return (
-    <details className="rounded-2xl border border-border bg-card p-4">
-      <summary className="cursor-pointer text-sm font-medium text-strong">Services Recruiter uses</summary>
-      <ul className="mt-3 grid gap-1.5 text-sm">
+    <div className="grid gap-2">
+      <p className="text-sm font-medium text-strong">Services Recruiter uses</p>
+      <ul className="grid gap-1.5 text-sm">
         {rows.map((row) => (
           <li key={row.label} className="flex flex-wrap items-center gap-2">
             <span aria-hidden className={cn("size-1.5 rounded-full", row.on ? "bg-success" : "bg-warning")} />
             <span className="text-strong">{row.label}:</span> <span className="text-muted-foreground">{row.words}</span>
+            <span className="sr-only">{row.on ? "(ready)" : "(needs setting up)"}</span>
           </li>
         ))}
       </ul>
-    </details>
+    </div>
   );
 }
