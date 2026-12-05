@@ -98,7 +98,7 @@ export const overview = companyQuery({
               ? { state: "not_set_up", detail: "Unavailable" }
               : { state: "ready", detail: null };
     const stripeCard: { state: LiveState; detail: string | null } =
-      stripe.state === "active" ? { state: "connected", detail: stripe.businessName } : stripe.state === "onboarding" || stripe.state === "restricted" ? { state: "in_progress", detail: null } : stripe.state === "not_available" ? { state: "not_set_up", detail: null } : { state: "ready", detail: null };
+      stripe.state === "active" ? { state: "connected", detail: stripe.businessName } : stripe.state === "restricted" ? { state: "in_progress", detail: "Needs attention" } : stripe.state === "onboarding" ? { state: "in_progress", detail: null } : stripe.state === "not_available" ? { state: "not_set_up", detail: null } : { state: "ready", detail: null };
 
     // QuickBooks Online: connected (with the company's name once checked), needing reconnection, or ready.
     const qbo = await ctx.db

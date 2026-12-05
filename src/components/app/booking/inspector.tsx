@@ -187,7 +187,7 @@ function ThemePanel({ def, change, data }: Props) {
             <Field key={key} label={key === "brandColor" ? "Brand color" : "Accent color"}>
               <span className="flex items-center gap-2">
                 <input type="color" aria-label={key === "brandColor" ? "Brand color" : "Accent color"} value={t[key]} onChange={(e) => change((d) => void (d.theme[key] = e.target.value))} className="h-10 w-12 cursor-pointer rounded-lg border border-border bg-card" />
-                <TextInput value={t[key]} maxLength={7} onChange={(e) => change((d) => void (d.theme[key] = e.target.value))} />
+                <TextInput aria-label={`${key === "brandColor" ? "Brand color" : "Accent color"} code`} value={t[key]} maxLength={7} onChange={(e) => change((d) => void (d.theme[key] = e.target.value))} />
               </span>
             </Field>
           ))}

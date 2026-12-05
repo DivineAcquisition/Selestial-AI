@@ -132,7 +132,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               <Field key={k} label={k === "brandColor" ? "Brand color" : "Accent color"}>
                 <span className="flex items-center gap-2">
                   <input type="color" aria-label={k === "brandColor" ? "Brand color" : "Accent color"} value={state.profile[k]} onChange={(e) => set({ profile: { ...state.profile, [k]: e.target.value } })} className="h-10 w-12 cursor-pointer rounded-lg border border-border" />
-                  <TextInput value={state.profile[k]} maxLength={7} onChange={(e) => set({ profile: { ...state.profile, [k]: e.target.value } })} />
+                  <TextInput aria-label={`${k === "brandColor" ? "Brand color" : "Accent color"} code`} value={state.profile[k]} maxLength={7} onChange={(e) => set({ profile: { ...state.profile, [k]: e.target.value } })} />
                 </span>
               </Field>
             ))}
@@ -225,7 +225,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
               ) : null}
             </div>
           ))}
-          <button type="button" onClick={() => set({ policies: [...state.policies, { id: uid("pay"), label: "Deposit", kind: "deposit_percent", percent: 25, balanceTerms: "Invoiced after the visit." }] })} className={buttonVariants({ variant: "outline", size: "xs" })}>
+          <button type="button" onClick={() => set({ policies: [...state.policies, { id: uid("pay"), label: "Deposit", kind: "deposit_percent", balanceTerms: "" }] })} className={buttonVariants({ variant: "outline", size: "xs" })}>
             <Plus aria-hidden /> Add a payment policy
           </button>
 

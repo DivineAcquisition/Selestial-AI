@@ -23,6 +23,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Card, EmptyState } from "./bits";
 import type { Profile } from "./profile";
+import { SUPPORTING_KINDS } from "../../../../convex/lib/agreements/catalog";
 
 type Docs = NonNullable<ReturnType<typeof useQuery<typeof api.clientDocuments.documents>>>;
 type Agreement = Docs["agreements"][number];
@@ -165,7 +166,10 @@ function AgreementRow({ a, today }: { a: Agreement; today: string }) {
         {a.renewalOn ? (
           <div>
             <dt className="inline">Renewal </dt>
-            <dd className={cn("inline", daysBetween(today, a.renewalOn) <= SOON_DAYS && "font-medium text-warning-foreground")}>{a.renewalOn}</dd>
+            <dd className={cn("inline", daysBetween(today, a.renewalOn) <= SOON_DAYS && "font-medium text-warning-foreground")}>
+              {a.renewalOn}
+              {daysBetween(today, a.renewalOn) <= SOON_DAYS ? " · soon" : ""}
+            </dd>
           </div>
         ) : null}
         {a.expiresOn ? (
@@ -192,7 +196,7 @@ function Files({ files, today }: { files: Docs["files"]; today: string }) {
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-strong">{f.name}</p>
               <p className="text-xs text-muted-foreground">
-                {f.kind === "agreement" ? "Agreement file" : (f.supportingKind?.replace(/_/g, " ") ?? "Supporting file")} · {f.about} · {Math.max(1, Math.round(f.size / 1024))} KB
+                {f.kind === "agreement" ? "Agreement file" : (SUPPORTING_KINDS.find((k) => k.key === f.supportingKind)?.label ?? "Supporting file")} · {f.about} · {Math.max(1, Math.round(f.size / 1024))} KB
                 {f.expiresOn ? ` · ${daysBetween(today, f.expiresOn) < 0 ? "expired" : "expires"} ${f.expiresOn}` : ""}
               </p>
             </div>

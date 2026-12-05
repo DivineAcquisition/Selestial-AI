@@ -135,18 +135,17 @@ function Finance() {
   );
 }
 
-/** Built tabs are buttons; tabs still being built say so and do nothing. */
+/** Sections are buttons that say which one is open; sections still being built say "Soon" and do nothing. */
 function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab) => void }) {
   return (
     <nav aria-label="Finance sections" className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
-      <div role="tablist" className="inline-flex min-w-full gap-1 rounded-xl border border-border bg-muted/60 p-1 sm:min-w-0">
+      <div className="inline-flex min-w-full gap-1 rounded-xl border border-border bg-muted/60 p-1 sm:min-w-0">
         {FINANCE_TABS.map((tab) =>
           tab.built ? (
             <button
               key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={active === tab.id}
+              aria-current={active === tab.id ? "page" : undefined}
               onClick={() => onPick(tab.id)}
               className={cn(
                 "inline-flex h-9 shrink-0 items-center rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
@@ -156,7 +155,7 @@ function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab
               {tab.label}
             </button>
           ) : (
-            <span key={tab.id} role="tab" aria-disabled="true" aria-selected={false} title="Not built yet" className="inline-flex h-9 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap text-muted-foreground/60">
+            <span key={tab.id} title="Not built yet" className="inline-flex h-9 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap text-muted-foreground/60">
               {tab.label}
               <span className="rounded border border-border px-1 text-[10px] font-medium tracking-wide uppercase">Soon</span>
             </span>

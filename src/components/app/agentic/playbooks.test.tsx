@@ -101,12 +101,12 @@ describe("the Retention Playbook", () => {
     expect(words).toContain("nothing is sent from here");
   });
 
-  it("shows who saved the Playbook, from the recorded saves, and says old values are not kept", () => {
+  it("shows each save with what it changed, from what to what, and changes nothing from there", () => {
     const words = text(html(<RetentionPlaybookScreen />));
     expect(words).toContain("Change history");
     expect(words).toContain("saved the Playbook");
-    expect(words).toContain("feedback after first service");
-    expect(words).toContain("earlier values are not kept");
+    expect(words).toContain("Ask for feedback after a first service from Not set → to On");
+    expect(words).toContain("nothing changes from here");
     // Only the Owner reads who changed what.
     expect(text(html(<RetentionPlaybookScreen />, "manager"))).toContain("Only the Owner sees who changed the Playbook.");
   });

@@ -40,6 +40,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "approvalRules", index: "by_company_created" },
   // Agent Controls (convex/lib/controls/schema.ts): every settings change with the policy before and after, and the daily allowance ledger.
   { table: "controlChanges", index: "by_company_revision" },
+  // Each Playbook save, with the settings before and after it (convex/lib/playbookHistory.ts).
+  { table: "playbookVersions", index: "by_company_agent_at" },
   { table: "allowanceDays", index: "by_company_action_day" },
   { table: "allowanceReservations", index: "by_company_action_day" },
   { table: "messages", index: "by_company_queued" },

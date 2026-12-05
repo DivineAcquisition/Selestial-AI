@@ -213,6 +213,9 @@ function NewAddressCoverage({ config, address, canOverride }: { config: Coverage
   );
 }
 
+/** A visit's state in words. */
+const VISIT_WORDS: Record<string, string> = { scheduled: "Scheduled", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
+
 export function CustomerSection({ n, data, working, update, setBody, done, companyId, booking }: { n: number; data: DraftData; working: Working; update: (change: Partial<Working>) => void; setBody: (change: (body: DraftBody) => DraftBody) => void; done: boolean; companyId: Id<"companies">; booking?: PlaceBooking | null }) {
   const draftId = data.draft._id;
   const customer = data.customer && data.customer._id === working.customerId ? data.customer : null;
@@ -262,7 +265,7 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
                       {visit.service} · {new Date(visit.startsAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                     </span>
                     <span className="text-muted-foreground tabular-nums">
-                      {visit.priceCents !== null ? money(visit.priceCents) : ""} {visit.status}
+                      {visit.priceCents !== null ? money(visit.priceCents) : ""} {VISIT_WORDS[visit.status] ?? visit.status}
                     </span>
                   </li>
                 ))}
@@ -335,13 +338,13 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <fieldset className="grid gap-2">
                 <legend className="text-xs font-medium text-muted-foreground">Billing contact (if not the customer)</legend>
-                <input className={fieldClass()} placeholder="Name" value={contacts.billing?.name ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, billing: { ...b.contacts?.billing, name: e.target.value } } }))} />
-                <input className={fieldClass()} placeholder="Email" type="email" value={contacts.billing?.email ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, billing: { ...b.contacts?.billing, email: e.target.value } } }))} />
+                <input className={fieldClass()} aria-label="Billing contact name" placeholder="Name" value={contacts.billing?.name ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, billing: { ...b.contacts?.billing, name: e.target.value } } }))} />
+                <input className={fieldClass()} aria-label="Billing contact email" placeholder="Email" type="email" value={contacts.billing?.email ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, billing: { ...b.contacts?.billing, email: e.target.value } } }))} />
               </fieldset>
               <fieldset className="grid gap-2">
                 <legend className="text-xs font-medium text-muted-foreground">Site contact (who lets the crew in)</legend>
-                <input className={fieldClass()} placeholder="Name" value={contacts.site?.name ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, site: { ...b.contacts?.site, name: e.target.value } } }))} />
-                <input className={fieldClass()} placeholder="Phone" type="tel" value={contacts.site?.phone ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, site: { ...b.contacts?.site, phone: e.target.value } } }))} />
+                <input className={fieldClass()} aria-label="Site contact name" placeholder="Name" value={contacts.site?.name ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, site: { ...b.contacts?.site, name: e.target.value } } }))} />
+                <input className={fieldClass()} aria-label="Site contact phone" placeholder="Phone" type="tel" value={contacts.site?.phone ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, site: { ...b.contacts?.site, phone: e.target.value } } }))} />
               </fieldset>
             </div>
           </details>

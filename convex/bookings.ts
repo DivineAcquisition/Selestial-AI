@@ -523,7 +523,8 @@ export const sendAgreement = companyMutation({
  */
 export const resend = companyMutation({
   fullPlan: true,
-  args: { bookingId: v.id("bookings") },
+  /** clientKey: the same for every retry of one click, so a retry after a lost answer finds the reminder already queued. */
+  args: { bookingId: v.id("bookings"), clientKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const booking = await owned(ctx, args.bookingId);
     if (booking.status === "cancelled") throw userError("This booking was cancelled.");
@@ -567,7 +568,7 @@ export const resend = companyMutation({
       "{pay}",
     ];
     if (agreement === "sent") lines.push("", "We also sent you the service agreement to review and sign.");
-    await queueSalesMessage(ctx, { company, customer, purpose: "booking_request", channel: channelFor(customer), subject: `Your booking with ${company.name}`, body: lines.join("\n"), links: [{ placeholder: "{pay}", kind: "pay", id: invoice!._id }], dedupeKey: `booking-resend:${booking._id}:${Date.now()}`, actor: byMember(ctx) });
+    await queueSalesMessage(ctx, { company, customer, purpose: "booking_request", channel: channelFor(customer), subject: `Your booking with ${company.name}`, body: lines.join("\n"), links: [{ placeholder: "{pay}", kind: "pay", id: invoice!._id }], dedupeKey: `booking-resend:${booking._id}:${args.clientKey ? args.clientKey.slice(0, 80) : Date.now()}`, actor: byMember(ctx) });
     return null;
   },
 });

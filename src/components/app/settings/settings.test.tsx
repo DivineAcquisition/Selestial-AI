@@ -524,6 +524,11 @@ describe("the setup status", () => {
       ["integrations", "none"],
     ]);
     expect(setupStatus({ role: "owner", configured: false, operations: [], appIssues: 0 })[0].state).toBe("incomplete");
+    // A check that has not run is never shown as ready.
+    const unchecked = setupStatus({ role: "owner", configured: true, operations: [], appIssues: 0 });
+    expect(unchecked.find((row) => row.section === "messaging")?.state).toBe("none");
+    expect(unchecked.find((row) => row.section === "agents")?.state).toBe("none");
+    expect(setupStatus({ role: "owner", configured: true, operations: [ready("sms")], appIssues: 0 }).find((row) => row.section === "messaging")?.words).toContain("Email hasn't been checked yet");
   });
 });
 

@@ -482,7 +482,7 @@ export function previewView(content: Content, data: Setup, company: string): Gui
     journey: { state: "in_progress", steps: journeySteps, finished: 1, total: journeySteps.length, next: journeySteps[1]?.id ?? null, actionable: [] },
     readiness: { state: "onboarding", summary: "" },
     verified: true,
-    agreement: { title: "Independent Contractor Agreement", workflow: "partially_signed", role: "Independent contractor", pay: "45% of each job's price", markdown: "", version: 1, hash: "", hosted: true, canSign: false, signedAt: Date.now(), typedName: "Maria Lopez", others: [{ name: company, role: "company", signed: false }], expiresAt: null, consent: "" },
+    agreement: { title: "Independent Contractor Agreement", workflow: "partially_signed", role: "Independent contractor", pay: "Your pay terms, from your agreement", markdown: "", version: 1, hash: "", hosted: true, canSign: false, signedAt: Date.now(), typedName: "Maria Lopez", others: [{ name: company, role: "company", signed: false }], expiresAt: null, consent: "" },
     contact: { phone: "+1 512 555 0142", email: "maria@example.com", phoneVerifiedAt: null, textsWording: `${company} work texts`, windows: [], areas: [], asksHours: true, asksAreas: true },
     supplies: { key: "equipment", items: content.supplies.items, answers: {}, submittedAt: null, rule: content.supplies.rule },
     guides: [

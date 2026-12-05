@@ -3237,10 +3237,17 @@
  "settings:playbookHistory": [
   {
    "at": 1803902400001,
-   "changed": [
-    "feedbackAfterFirstService"
+   "changed": [],
+   "changes": [
+    {
+     "after": "On",
+     "before": "Not set",
+     "key": "feedbackAfterFirstService",
+     "label": "Ask for feedback after a first service"
+    }
    ],
-   "id": "00000000000000000000010029events",
+   "id": "0000000000010029playbookVersions",
+   "more": 0,
    "proposal": null,
    "revision": null,
    "who": "owner-a"

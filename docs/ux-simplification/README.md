@@ -27,7 +27,7 @@ All of these live in `src/components/app/agentic`, with their pure logic in `src
 | `InheritedField`, `OriginChip` | Where a value came from (company settings, approved, suggested, customized), with "Customize here", "Use the shared value" and "Change for everything". | The shared value is edited only on its own page. |
 | `RunBadge`, `RunCard` | Background work shown from its stored state, with an icon and words, never colour alone. | "Try again" appears only when the caller passes a retry that is safe to repeat. |
 | `FocusedQuestion` | One question, with "Decide later" only when it is optional, saying what an unanswered question prevents. | |
-| `PlaybookHistory` | A Playbook's "Change history": the latest saves, who made each, and the settings it sent, read from the events every save already records. Owner only. | It is a record, not a set of versions: earlier values are not stored, and the panel says so. |
+| `PlaybookHistory` | A Playbook's "Change history": the latest saves, who made each, and each setting before and after it, in words. Owner only. | It changes nothing: to go back, the owner sets the earlier value and saves through the usual review. |
 | `ChecklistEditor` | A checklist as rooms and tasks, with a "Require photo" switch on each task. Rooms can be reordered, and a list can be pasted in. | Saves the same stored shape (`{label, section?, requiresPhoto}`), within the server's limits. |
 | `useRetryKey` (`src/lib/app/retry-key.ts`) | Reuses the same `clientKey` across retries of the same request. | A send that reached the server before the connection dropped is found again, not repeated. |
 
@@ -89,18 +89,65 @@ would add a library and licence review for no gain.
   built with `convex/lib/clientCare/words.ts`.
 - Each preview is labelled "nothing is sent from here" and names what its link opens.
 
-**Change history** (`convex/settings.ts` `playbookHistory`, `convex/lib/playbookHistory.ts`)
-- A "Change history" section under Detailed controls on the Sales, Recruiter, Dispatch, Retention,
-  Quality and Care Playbooks, linking to Activity history.
-- It reads only that agent's save events, newest first, from a bounded window of the company's events.
-- It shows who saved, when, the settings the save sent (where the save recorded them), the revision
-  (Sales, Care), and Sales proposals approved or discarded.
+**Playbook versions and change history** (`convex/lib/playbookHistory.ts`, `convex/settings.ts` `playbookHistory`)
+- Every Playbook save now keeps the agent's stored settings before and after it, in a new
+  `playbookVersions` table. This covers Sales (including approving or discarding a proposed answer),
+  Retention, Quality, Care, Dispatch (rules and policy) and Recruiter. A save that changed nothing
+  keeps nothing.
+- The table is included in the company data export and in company deletion.
+- A "Change history" section under Detailed controls on those six Playbooks shows each save:
+  - who saved and when
+  - each changed setting, before and after, in the Playbook's own words ("Customer link open for
+    (days): 10 → 12"), compared field by field, with bookkeeping such as revision left out
+  - values in plain words: On/Off, money, clock times and weekdays; ids shown as "2 chosen"; long
+    text shortened; code words such as `skip_visit` turned into words
+- Saves made before versions were kept are still listed from their events: who, when, and the
+  settings the save sent where it recorded them.
 
 **Recruiter guided setup** (`recruiter-setup/guided.tsx`)
 - Now uses the shared `FocusedQuestion`. Its own `Shell` is gone.
 - "Decide later" is not offered on the one required question (the kind of role).
 - Openings, pay and text use the design system's number, money, percent and text fields.
 - The contractor / employee choice is two described cards instead of a dropdown.
+
+**Audit fixes** (from a read-only audit of the areas not yet changed; each one verified in the code first)
+- **Nothing invented**
+  - Booking Forms' "Add a payment policy" no longer fills in a 25% deposit and its terms: the owner
+    enters them, and the server already refuses a policy without them.
+  - Finance's starter pay tiers now give only the names. They no longer suggest 35/40/45%.
+  - The cleaner onboarding preview no longer shows "45% of each job's price" as the company's pay.
+  - The Recruiter intro price is taken from the billing catalog, not typed into the screen.
+  - The website button snippet uses the company's brand colour, not Selestial purple.
+- **Status from stored state only**
+  - Integrations that need attention (Quo degraded, HighLevel needs attention, Stripe restricted) and
+    Google connections waiting for a choice no longer fall through to "Being set up".
+  - The reason for a status is shown as text in the detail sheet, not only on hover.
+  - The Settings overview no longer says messaging or agents are "Ready" when their check hasn't run.
+  - QuickBooks says "connected" only when the stored connection says so, not from the address bar.
+    The confirm step names "the QuickBooks company you just chose" and puts the raw company id in
+    small print.
+- **Safe retries**
+  - "Send payment link / Send reminder" on a booking and "Approve and send" on a pay statement now
+    send a client key. The server reuses it as the message's dedupe key, so a retry after a lost
+    answer sends once. There is a test for the booking reminder.
+  - Duplicating a booking experience is guarded against double clicks and shows its error.
+- **Not by colour alone, and named controls**
+  - Inbox: messages say "Received" or "Sent"; open tasks have a heading; assigning a conversation now
+    takes an explicit "Assign" button, so arrowing through a dropdown no longer reassigns it.
+  - Calendar: each item's accessible name includes its layer.
+  - Booking: the handoff retry reads as a warning, not success green.
+  - Client documents: a renewal that's coming soon also says "soon".
+  - Finance: expense flags are shown as text, not only in an icon's label.
+  - Booking: the colour code fields, Internal Booking's billing and site contact fields, and Finance's
+    Hide/Show buttons now have names.
+- **Tabs that weren't tabs**
+  - The Booking Forms Edit/Preview switch uses the design system's segmented control.
+  - Finance's section bar drops its tab roles: it is buttons with `aria-current`, and "Soon" sections
+    are plain text.
+- **Code words removed**
+  - Visit, walkthrough, agreement and supporting-document states are shown in words.
+  - Integration abilities are no longer drawn as code.
+- **Phones:** the Booking Forms builder shows its save status on small screens.
 
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
@@ -165,6 +212,11 @@ would add a library and licence review for no gain.
     what the save sent.
   - `playbooks.test.tsx`: the Retention preview and change history, and the owner-only rule.
   - The Recruiter guided-setup test checks the described cards and that no dropdown is left.
+- **Third round**
+  - `convex/playbookHistory.test.ts`: before and after per save; nothing kept for a save that changed
+    nothing; values and labels in words.
+  - `convex/bookingResend.test.ts`: a retried reminder is sent once.
+  - The Settings overview test checks that unchecked messaging and agents aren't shown as ready.
 
 ## Not verified, or still open
 
@@ -174,17 +226,23 @@ would add a library and licence review for no gain.
   - Back between sections
   - opening a step
   - saving
-- **Booking Forms builder and Internal Booking:** reviewed, not restructured. Internal Booking already
-  creates drafts idempotently and opens the one shared workspace.
-- **Finance, Calendar, Inbox, Clients/Cleaners, Integrations/Settings:** not changed in this pass.
-- **Version history:** Playbooks now show a change history, but earlier values are still not stored,
-  so nothing can be compared or restored. Specific gaps:
-  - Retention and Quality send every setting on each save, so their "settings in this save" lists
-    everything sent, not only what changed.
-  - Sales and Care record a revision number, not the fields.
-  - Recruiter's automation switches are recorded under other event types, so they don't appear in
-    its history.
-  - Real versions would need the previous values stored at save time.
+- **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**
+  audited and the rule-breaking findings fixed (see "Audit fixes" above). Not restructured. Still open:
+  - Many hand-rolled number, money, email and phone inputs, and native selects and radios, still need
+    to move to the design-system fields.
+  - Calendar event and task creation take no client key, so a retry after a lost answer can create a
+    duplicate. That needs a stored key and an index.
+  - Internal Booking's customer preview is a hand-made dialog with no focus trap, and its cancel
+    reason uses `window.prompt`.
+  - Long single pages (Finance setup, cleaner onboarding setup, the Booking Forms behaviour panel)
+    could fold their advanced parts away.
+- **Version history:** before and after values are kept from now on, but there is no one-click restore.
+  Going back means setting the earlier value and saving, through the usual review and stale-save
+  protection. Also:
+  - Saves from before this change show no before and after.
+  - Recruiter's automation switches are separate settings, so they don't appear in its history.
 - **Marketing** has no change history section: its saves are recorded against the setup record, not
   the company.
 - **Heights not re-measured:** the table above predates the previews and the Change history tab.
+- **Signed-in browser check:** the preview deployment sits behind Vercel's login, and signing in needs
+  a test account in the company's Clerk instance. Neither was set up from here.

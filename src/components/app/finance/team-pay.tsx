@@ -13,6 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, todayKey, usd } from "@/lib/app/finance";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -997,6 +998,7 @@ function SendStatementDialog({ cleanerId, channel, onClose }: { cleanerId: Id<"c
   const { companyId } = useCompany();
   const preview = useQuery(api.teamPay.statementPreview, { companyId, cleanerId, channel });
   const send = useMutation(api.teamPay.sendStatement);
+  const sendKey = useRetryKey("statement");
   const { busy, error, run } = useRun();
   const [result, setResult] = useState<{ status: string; problem: string | null } | null>(null);
   return (
@@ -1025,7 +1027,12 @@ function SendStatementDialog({ cleanerId, channel, onClose }: { cleanerId: Id<"c
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="default" disabled={busy || !preview.canSend.ok} onClick={() => run(async () => setResult(await send({ companyId, cleanerId, channel, bindsTo: preview.bindsTo })))}>
+            <Button variant="default" disabled={busy || !preview.canSend.ok} onClick={() =>
+                run(async () => {
+                  setResult(await send({ companyId, cleanerId, channel, bindsTo: preview.bindsTo, clientKey: sendKey.key(`${cleanerId}:${channel}:${preview.bindsTo}`) }));
+                  sendKey.done();
+                })
+              }>
               Approve and send
             </Button>
           </div>

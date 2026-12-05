@@ -61,10 +61,10 @@ function ConfirmPending({ token, onDone }: { token: string; onDone: (result: str
     <Panel title="Confirm your QuickBooks company">
       <div className="grid gap-3 text-sm">
         <p className="text-strong">
-          Connect QuickBooks company <span className="font-medium">{pending.realmId}</span>
-          {pending.environment === "sandbox" ? " (sandbox)" : ""} to Selestial?
+          Connect the QuickBooks company you just chose{pending.environment === "sandbox" ? " (a sandbox company)" : ""} to Selestial?
         </p>
         {pending.replaces ? <p className="text-muted-foreground">This replaces the connection to {pending.replaces}.</p> : null}
+        <p className="text-xs text-muted-foreground">QuickBooks company ID: {pending.realmId}</p>
         <p className="text-xs text-muted-foreground">Nothing is connected until you confirm. If you didn&apos;t just sign in to Intuit yourself, choose Not this company.</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" size="sm" loading={busy} onClick={() => void run(async () => onDone((await confirm({ companyId, token })).result))}>
@@ -93,7 +93,8 @@ export function QuickBooksSetupScreen() {
   const { busy, error, run } = useRun();
   const [confirming, setConfirming] = useState(false);
   const [checking, setChecking] = useState(false);
-  const shown = result ? RESULT_WORDS[result] : undefined;
+  // "Connected" is said only once the stored connection says so, never from the address alone.
+  const shown = result === "connected" && view?.connection?.status !== "connected" ? undefined : result ? RESULT_WORDS[result] : undefined;
 
   const connect = () =>
     void run(async () => {

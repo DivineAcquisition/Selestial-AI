@@ -11,6 +11,7 @@
  * closes a visit, approves pay or decides anything about a cleaner.
  */
 import { v } from "convex/values";
+import { keepVersion } from "./lib/playbookHistory";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -878,7 +879,9 @@ export const saveSettings = ownerMutation({
   args: { settings: qualitySettingsValidator },
   handler: async (ctx, args) => {
     const checked = checkedQualitySettings(args.settings);
-    await ctx.db.patch(ctx.companyId, { quality: { ...(ctx.company.quality ?? {}), ...checked } });
+    const after = { ...(ctx.company.quality ?? {}), ...checked };
+    await ctx.db.patch(ctx.companyId, { quality: after });
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "quality", memberId: ctx.member._id, before: ctx.company.quality, after });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality.settings_changed", actor: member(ctx), subject: { table: "companies", id: ctx.companyId }, data: { fields: Object.keys(checked).join(", ") } });
     return null;
   },

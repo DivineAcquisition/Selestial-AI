@@ -274,6 +274,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("openingBalances", "Amounts customers already owed when the company moved to Selestial: part of the record of money owed. Notes are removed.", { personal: ["notes"], counsel: true }),
   // Agent Controls (convex/lib/controls): settings and their history.
   del("controlChanges", "Changes the company made to agent settings."),
+  del("playbookVersions", "Earlier and later values of the company's Playbook settings."),
   del("allowanceDays", "Daily counts of agent work against the company's own limits."),
   del("allowanceReservations", "Holds on those daily limits for work in progress."),
   del("mailboxCredentials", "Sealed mailbox authorizations (deleted when the inbox is disconnected; any left are deleted here)."),

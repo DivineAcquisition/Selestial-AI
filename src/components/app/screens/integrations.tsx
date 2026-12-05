@@ -53,7 +53,7 @@ function useSearchHealth(enabled: boolean): SearchHealth | undefined {
 }
 
 /** Where an integration stands, as a dot and words, the same way an agent's state is shown. */
-function Status({ integration, live, requested }: { integration: Integration; live: Live | null; requested: boolean }) {
+function Status({ integration, live, requested, explain = false }: { integration: Integration; live: Live | null; requested: boolean; /** Show the reason as text, not only on hover. */ explain?: boolean }) {
   const { status } = integration;
   const health = useSearchHealth(status.kind === "built_in");
   const look =
@@ -67,9 +67,11 @@ function Status({ integration, live, requested }: { integration: Integration; li
               ? { dot: "bg-warning", word: "Setup incomplete", pulse: false, title: "Choose a location for payments." }
               : live.detail === "Reconnect needed"
             ? { dot: "bg-destructive", word: "Needs attention", pulse: true, title: "Access ended. Reconnect to keep it working." }
-            : live.detail === "Choose what Selestial may use"
+            : live.detail?.toLowerCase().endsWith("choose what selestial may use")
               ? { dot: "bg-warning", word: "Setup needed", pulse: false, title: "Choose what Selestial may use." }
-              : { dot: "bg-warning", word: "Being set up", pulse: true, title: undefined }
+              : live.detail === "Needs attention"
+                ? { dot: "bg-destructive", word: "Needs attention", pulse: false, title: "It stopped working as expected. Open it to see what to fix." }
+                : { dot: "bg-warning", word: "Being set up", pulse: true, title: undefined }
           : live?.state === "not_set_up"
             ? live.detail === "Unavailable"
               ? { dot: "bg-muted-foreground/50", word: "Unavailable", pulse: false, title: "Selestial's team is finishing this setup. You can't connect it yet." }
@@ -87,9 +89,12 @@ function Status({ integration, live, requested }: { integration: Integration; li
           ? { dot: "bg-brand-500/70", word: "Requested", pulse: false, title: "Your company asked for this. Selestial builds the most-requested first." }
           : { dot: "bg-muted-foreground/50", word: "Coming soon", pulse: false, title: undefined };
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground" title={look.title}>
-      <span className={cn("size-2 shrink-0 rounded-full", look.dot, look.pulse && "live-pulse")} aria-hidden />
-      <span className="truncate">{look.word}</span>
+    <span className="grid gap-1">
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground" title={look.title}>
+        <span className={cn("size-2 shrink-0 rounded-full", look.dot, look.pulse && "live-pulse")} aria-hidden />
+        <span className="truncate">{look.word}</span>
+      </span>
+      {explain && look.title ? <span className="text-xs text-muted-foreground">{look.title}</span> : null}
     </span>
   );
 }
@@ -213,10 +218,7 @@ function Abilities({ can }: { can: string[] }) {
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label="What agents can do with it">
       {can.map((ability) => (
-        <li key={ability} className="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] leading-snug text-muted-foreground">
-          <span className="text-brand-500" aria-hidden>
-            ›{" "}
-          </span>
+        <li key={ability} className="rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs leading-snug text-muted-foreground">
           {ability}
         </li>
       ))}
@@ -301,7 +303,7 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
   const requested = overview?.requested.find((row) => row.integrationId === integration.id) ?? null;
   return (
     <div className="grid gap-5">
-      <Status integration={integration} live={live} requested={Boolean(requested)} />
+      <Status integration={integration} live={live} requested={Boolean(requested)} explain />
       <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
       <section className="grid gap-2">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>

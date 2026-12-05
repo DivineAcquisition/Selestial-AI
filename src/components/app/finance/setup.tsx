@@ -26,10 +26,11 @@ type Settings = FunctionReturnType<typeof api.finance.settings>;
 
 /** Finance › Payments setup: the company's own Stripe or Square account, which one takes new payments, and how its invoices are made. */
 /** A starting point the Owner can rename, re-rate, add to or remove before saving. */
+/** Tier names to start from. The shares are left empty: what a cleaner earns is the company's to set. */
 const SUGGESTED_TIERS = [
-  { name: "New", percent: "35" },
-  { name: "Proven", percent: "40" },
-  { name: "Lead", percent: "45" },
+  { name: "New", percent: "" },
+  { name: "Proven", percent: "" },
+  { name: "Lead", percent: "" },
 ];
 
 export function PaymentsSetup() {
@@ -372,7 +373,7 @@ function TeamPaySettings({ data }: { data: Settings }) {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border px-3.5 py-3 text-sm text-muted-foreground">
               No tiers yet.
               <Button size="sm" variant="outline" onClick={() => setRows(SUGGESTED_TIERS.map((t) => ({ id: null, name: t.name, percent: t.percent, cleaners: 0 })))}>
-                Start with New 35%, Proven 40%, Lead 45%
+                Start with New, Proven and Lead tiers
               </Button>
             </div>
           ) : (
@@ -457,7 +458,7 @@ function ExpenseCategories({ data }: { data: Settings }) {
             <li key={row.id || `new-${i}`} className={cn("grid grid-cols-[minmax(0,1fr)_8.5rem_auto] items-center gap-2", row.hidden && "opacity-60")}>
               <TextInput aria-label="Category name" value={row.name} maxLength={40} onChange={(e) => change(i, { name: e.target.value })} />
               <Select value={row.kind} onValueChange={(next) => change(i, { kind: (next ?? "") as "job" | "overhead" })} options={[{ value: "job", label: "Job cost" }, { value: "overhead", label: "Overhead" }]} aria-label={`${row.name || "Category"} kind`} density="compact" />
-              <Button size="xs" variant="ghost" onClick={() => change(i, { hidden: !row.hidden })}>
+              <Button size="xs" variant="ghost" aria-label={`${row.hidden ? "Show" : "Hide"} ${row.name || "this category"}`} onClick={() => change(i, { hidden: !row.hidden })}>
                 {row.hidden ? "Show" : "Hide"}
               </Button>
             </li>

@@ -21,6 +21,7 @@ import { channelValidator } from "./lib/compliance/schema";
 import { AGENT_PROFILES } from "./lib/departments";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { keepVersion } from "./lib/playbookHistory";
 import { emailProvider } from "./lib/messaging/email";
 import { senderGaps } from "./lib/messaging/policy";
 import { isManager, isOwner } from "./lib/roles";
@@ -571,6 +572,7 @@ export const savePlaybook = ownerMutation({
     if (current.revision !== args.expectedRevision) throw userError("The Playbook was changed somewhere else. Reload to see the latest.");
     const next = normalizeSales(args.settings, current);
     await ctx.db.patch(ctx.companyId, { sales: next });
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "sales", memberId: ctx.member._id, before: ctx.company.sales, after: next });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "sales.playbook_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { revision: next.revision ?? 0 } });
     return { revision: next.revision ?? 0 };
   },
@@ -597,6 +599,7 @@ export const decideProposedAnswer = ownerMutation({
     }
     const revision = current.revision + 1;
     await ctx.db.patch(ctx.companyId, { sales: { ...stored, answers, proposedAnswers, revision } });
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "sales", memberId: ctx.member._id, before: stored, after: { ...stored, answers, proposedAnswers, revision } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "sales.playbook_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { revision, proposal: args.decision } });
     return { revision };
   },

@@ -3,6 +3,7 @@
  * does here is recorded with who did it. Nothing here is reachable by a cleaner's link.
  */
 import { v } from "convex/values";
+import { keepVersion } from "./lib/playbookHistory";
 
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
@@ -85,6 +86,7 @@ export const setPolicy = ownerMutation({
   handler: async (ctx, args) => {
     const next = checkedPolicy(ctx.company.dispatchPolicy, args.policy);
     await ctx.db.patch(ctx.companyId, { dispatchPolicy: next });
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "dispatch", memberId: ctx.member._id, before: { policy: ctx.company.dispatchPolicy }, after: { policy: next } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "company.dispatch_policy_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { changed: Object.keys(args.policy).join(",") } });
     return null;
   },
@@ -106,6 +108,13 @@ export const setRules = ownerMutation({
     const policy = args.policy ? checkedPolicy(ctx.company.dispatchPolicy, args.policy) : undefined;
     if (!settings && !policy) return null;
     await ctx.db.patch(ctx.companyId, { ...(settings ? { dispatch: settings } : {}), ...(policy ? { dispatchPolicy: policy } : {}) });
+    await keepVersion(ctx, {
+      companyId: ctx.companyId,
+      agent: "dispatch",
+      memberId: ctx.member._id,
+      before: { settings: ctx.company.dispatch, policy: ctx.company.dispatchPolicy },
+      after: { settings: settings ?? ctx.company.dispatch, policy: policy ?? ctx.company.dispatchPolicy },
+    });
     const subject = { table: "companies" as const, id: ctx.companyId };
     if (settings) await recordEvent(ctx, { companyId: ctx.companyId, type: "company.dispatch_settings_changed", actor: byMember(ctx), subject, data: settings });
     if (policy && args.policy) await recordEvent(ctx, { companyId: ctx.companyId, type: "company.dispatch_policy_changed", actor: byMember(ctx), subject, data: { changed: Object.keys(args.policy).join(",") } });

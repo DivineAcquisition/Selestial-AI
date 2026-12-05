@@ -9,6 +9,8 @@ import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { MoneyInput } from "@/components/app/services/shared";
 import { FileText } from "@/components/icons";
+import { useRetryKey } from "@/lib/app/retry-key";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/app/format";
 
@@ -39,6 +41,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
   const confirmNow = useMutation(api.bookings.confirmNow);
   const sendAgreement = useMutation(api.bookings.sendAgreement);
   const resend = useMutation(api.bookings.resend);
+  const resendKey = useRetryKey("resend");
   const cancel = useMutation(api.bookings.cancel);
   const existing = useQuery(api.bookings.forDraft, { companyId, draftId: data.draft._id });
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +139,9 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium text-strong">Booking {existing.status === "confirmed" ? "confirmed" : "requested"}</p>
             {existing.status === "confirmed" ? (
-              <span className="text-xs text-success-foreground">{existing.handoff.state === "done" ? "Handed to Dispatch" : existing.handoff.state === "failed" ? `Handoff will be retried: ${existing.handoff.problem ?? ""}` : "Handing to Dispatch…"}</span>
+              <span role="status" className={cn("text-xs", existing.handoff.state === "done" ? "text-success-foreground" : existing.handoff.state === "failed" ? "text-warning-foreground" : "text-muted-foreground")}>
+                {existing.handoff.state === "done" ? "Handed to Dispatch" : existing.handoff.state === "failed" ? `Not handed to Dispatch yet; it will be retried. ${existing.handoff.problem ?? ""}`.trim() : "Handing to Dispatch…"}
+              </span>
             ) : null}
           </div>
           <ul className="grid gap-1.5 text-sm">
@@ -185,7 +190,13 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
               )
             ) : null}
             {existing.status !== "confirmed" && (!existing.override || existing.override.state === "approved") && (existing.payment.state === "awaiting" || (existing.payment.state === "link_needed" && manager)) ? (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(async () => (await resend({ companyId, bookingId: existing._id }), "The payment link was sent."))}>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() =>
+                  run(async () => {
+                    await resend({ companyId, bookingId: existing._id, clientKey: resendKey.key(`${existing._id}:${existing.payment.state}`) });
+                    resendKey.done();
+                    return "The payment link was sent.";
+                  })
+                }>
                 {existing.payment.state === "link_needed" ? "Send payment link" : "Send reminder"}
               </Button>
             ) : null}
