@@ -1,6 +1,6 @@
-# Services & Pricing
+# Services
 
-**Company → Services & Pricing** (`/app/services`) is where a cleaning company designs what it sells, prices
+**Company → Services** (`/app/services`) is where a cleaning company designs what it sells, prices
 it, checks what each job leaves it, and changes it safely. It replaced Settings › Services & pricing on
 November 16, 2026; the old page redirects here.
 
@@ -59,7 +59,7 @@ under Settings › Plan & Usage.
 
 ## The workspace (November 24, 2026)
 
-Services & Pricing is a collection of the company's services, with one workspace per service. It stays under
+Services is a collection of the company's services, with one workspace per service. It stays under
 Company and is about the company's prices for its customers, never Selestial's own plans.
 
 **The main page** (`home.tsx`)

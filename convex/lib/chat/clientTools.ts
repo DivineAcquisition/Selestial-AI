@@ -1,5 +1,5 @@
 /**
- * Clients & Properties in Chat. Chat reads a client the way the profile shows it to this person, and can
+ * Clients in Chat. Chat reads a client the way the profile shows it to this person, and can
  * draft a message to a client; it never sends one. A draft opens in the client's Conversations, where a
  * person sees the recipient, the address and what the sending policy says, edits it and sends it.
  */

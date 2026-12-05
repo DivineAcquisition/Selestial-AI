@@ -6,6 +6,8 @@
  * creating a proposal) re-reads the published services, prices on the server and checks permissions.
  * `cleanBody` only keeps the draft well-formed and bounded.
  */
+import type { DetailKey, PropertyDetails } from "../properties/requirements";
+import { missingWords } from "../properties/requirements";
 import type { QuoteInput } from "../services/engine";
 import { cadenceProblem, type Cadence } from "./cadence";
 import type { PaymentPolicy, Segment } from "./schema";
@@ -62,6 +64,10 @@ export type DraftBody = {
   notes?: { customer?: string; cleaner?: string; office?: string };
   contacts?: { billing?: { name?: string; email?: string; phone?: string }; site?: { name?: string; phone?: string } };
   override?: { priceCents?: number; reason?: string };
+  /** Property details changed for this visit only. The property keeps its own (lib/properties/requirements.ts). */
+  visitDetails?: PropertyDetails;
+  /** The property the visit's details were entered for; they are ignored for any other. */
+  visitPropertyId?: string;
   proposal?: ProposalDraft;
 };
 
@@ -83,6 +89,8 @@ export type DraftFacts = {
   hasProperty: boolean;
   customerReachable: boolean;
   inServiceArea: boolean | null;
+  /** The address can't be checked yet (no map location for a coverage circle). */
+  coverageUnknown?: boolean;
   serviceFound: boolean;
   outcome: "firm" | "estimate" | "walkthrough" | "incomplete" | null;
   missing: string[];
@@ -91,6 +99,8 @@ export type DraftFacts = {
   overrideNeedsApproval: boolean;
   segment: Segment;
   bookingKind: "one_time" | "recurring";
+  /** Property details the price or schedule depends on, still unknown. */
+  detailsMissing?: DetailKey[];
 };
 
 /** What is still needed before a booking can be requested. A "proposed" date never satisfies confirmation. */
@@ -101,6 +111,8 @@ export function bookingNeeds(body: DraftBody, facts: DraftFacts): Need[] {
   if (!facts.hasProperty) add("property", "customer", "Choose or add the service address");
   if (facts.hasCustomer && !facts.customerReachable) add("contact", "customer", "Add an email or mobile number to send links to", false);
   if (facts.inServiceArea === false) add("area", "customer", "The address is outside the company's service area");
+  else if (facts.coverageUnknown) add("area", "customer", "Confirm the address is in your service area: it has no map location to check against your radius");
+  if (facts.hasProperty && facts.detailsMissing?.length) add("details", "customer", `Add the property's ${missingWords(facts.detailsMissing)}`);
   if (!body.service?.key || !facts.serviceFound) add("service", "service", "Choose a published service");
   else if (facts.outcome === "incomplete") add("answers", "service", `Answer: ${facts.missing.join(", ")}`);
   else if (facts.outcome === "walkthrough") add("walkthrough", "service", "This service needs a walkthrough before a firm price: prepare a proposal or schedule an assessment");

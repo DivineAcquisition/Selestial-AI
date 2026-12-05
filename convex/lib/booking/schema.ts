@@ -243,7 +243,8 @@ export const bookingTables = {
         holdId: v.optional(v.id("bookingHolds")),
       }),
     ),
-    address: v.optional(v.object({ line1: v.string(), line2: v.optional(v.string()), city: v.string(), region: v.string(), postalCode: v.string() })),
+    /** lat/lng: found by the background lookup (convex/coverage.ts locateSession) when a coverage circle needs them. */
+    address: v.optional(v.object({ line1: v.string(), line2: v.optional(v.string()), city: v.string(), region: v.string(), postalCode: v.string(), lat: v.optional(v.number()), lng: v.optional(v.number()) })),
     /** The experience's own questions, without the access answers. */
     answers: v.record(v.string(), v.union(v.string(), v.number(), v.boolean(), v.array(v.string()))),
     /** Access answers: shown to the assigned crew through the visit's instructions, and to nobody else. */

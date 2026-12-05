@@ -12,6 +12,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { agreementGate } from "./lib/booking/agreementGate";
 import { payMutation, payQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
@@ -44,6 +45,7 @@ export const view = payQuery({
     const rows = await invoiceRows(ctx, invoice);
     const state = invoiceState(invoice, now);
     const requested = amountRequested(invoice);
+    const gate = await agreementGate(ctx, invoice);
     return {
       company: company.name,
       number: invoice.number ?? "Invoice",
@@ -69,8 +71,10 @@ export const view = payQuery({
       refundedCents: invoice.totals.refundedCents,
       voided: invoice.status === "void",
       provider: online.provider,
-      canPayByCard: online.ready && invoice.status === "open" && requested >= online.minCents,
-      cardUnavailableReason: invoice.status !== "open" ? null : !online.ready ? `${company.name} doesn't take online payments yet. Please pay them directly.` : requested < online.minCents && requested > 0 ? "The amount left is too small to pay by card. Please pay the company directly." : null,
+      canPayByCard: gate.open && online.ready && invoice.status === "open" && requested >= online.minCents,
+      /** A booking that needs its service agreement signed first: why it can't be paid yet. */
+      agreementNeeded: gate.open || invoice.status !== "open" ? null : gate.reason,
+      cardUnavailableReason: invoice.status !== "open" ? null : !gate.open ? gate.reason : !online.ready ? `${company.name} doesn't take online payments yet. Please pay them directly.` : requested < online.minCents && requested > 0 ? "The amount left is too small to pay by card. Please pay the company directly." : null,
       allowPartial: settings.allowPartialPayments && !inDepositStage(invoice),
       tips: await tipOffer(ctx, invoice, settings.tipsOn),
       testMode: online.testMode,
@@ -114,6 +118,9 @@ export const start = payMutation({
     }
     if (!(await allow(ctx, `pay-start:${invoice._id}`, 12, 15 * 60_000))) return { paymentId: null, problem: "Too many tries. Please wait a few minutes and try again." };
     if (invoice.status !== "open") throw userError(invoice.status === "paid" ? "This invoice is already paid. Thank you!" : "This invoice is no longer open.");
+    // A booking whose agreement must be signed first is not paid before it is, at the exact version.
+    const gate = await agreementGate(ctx, invoice);
+    if (!gate.open) throw userError(gate.reason);
     const requested = amountRequested(invoice);
     const settings = settingsOf(await settingsRow(ctx, company._id));
     const partial = settings.allowPartialPayments && !inDepositStage(invoice);

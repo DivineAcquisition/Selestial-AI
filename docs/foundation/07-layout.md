@@ -57,7 +57,7 @@ description at the same starting point on every page. Actions go **secondary fir
 the primary action is always at the end of the row. On a narrow page the actions drop below the title
 and wrap in the same order. An eyebrow or breadcrumbs sit above the title.
 
-`PageTabs` is a workspace's tab strip (Services & Pricing, Agreements). When the tabs do not fit, the
+`PageTabs` is a workspace's tab strip (Services, Agreements). When the tabs do not fit, the
 strip scrolls sideways inside itself; the page never grows wider. The open tab is scrolled into view.
 
 ## 4. Forms

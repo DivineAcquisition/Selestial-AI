@@ -58,13 +58,14 @@ What Selestial connects to, why, and the order it is built in. The list itself i
   - Quo (formerly OpenPhone): the app icon Quo publishes on quo.com (its apple-touch-icon,
     `quo-ios-256.png`, black QUO on Quo yellow), added November 22, 2026. Quo's header wordmark is the
     same lettering; the square icon is used because it fits a tile.
+  - HighLevel: the site icon HighLevel publishes on gohighlevel.com (three arrows on navy), added December 4, 2026.
+    HighLevel publishes it only at 32x32, so it is soft at the largest tile size; replace
+    `public/integrations/highlevel.png` with a larger copy of the same icon when one is available.
   - ZipRecruiter (on the public site's home section): the app icon ZipRecruiter publishes at
     ziprecruiter.com/apple-touch-icon.png (added November 21, 2026).
   - The public site uses these same files (`/integrations` and the home page's integrations section);
     there is no second set.
   - The texting number is Selestial's own feature and uses a chat glyph.
-  - HighLevel uses the chat glyph until its mark is added from HighLevel's own brand assets (save it as
-    `public/integrations/highlevel.png` and add it to the table).
   - Logos belong to their owners and are shown only to say which service a card is about.
 
 ## Phases

@@ -23,7 +23,8 @@ export const QUO_AGENTS = ["sales", "recruiter", "dispatch", "retention", "quali
 export const QUO_PROBLEMS = ["key_rejected", "no_credits", "subscription_expired", "registration", "rate_limited", "outage", "webhook", "number_removed"] as const;
 export type QuoProblem = (typeof QUO_PROBLEMS)[number];
 
-export const CONVERSATION_PROVIDERS = ["native", "quo"] as const;
+/** native: Selestial's own number (Telnyx). quo / highlevel: the company's own account, paid for there. */
+export const CONVERSATION_PROVIDERS = ["native", "quo", "highlevel"] as const;
 export type ConversationProvider = (typeof CONVERSATION_PROVIDERS)[number];
 
 const numberValidator = v.object({
@@ -101,12 +102,15 @@ export const quoTables = {
     connectionId: v.optional(v.id("quoConnections")),
     /** Quo's phone number id for the sender. */
     senderId: v.optional(v.string()),
-    /** Quo's conversation id, when known. */
+    /** Quo's or HighLevel's conversation id, when known. */
     providerConversationId: v.optional(v.string()),
+    /** A conversation carried by the company's HighLevel sub-account (convex/highlevel.ts), and its HighLevel contact. */
+    highlevelConnectionId: v.optional(v.id("highlevelConnections")),
+    highlevelContactId: v.optional(v.string()),
     owner: v.union(
       v.object({ kind: v.literal("agents") }),
       v.object({ kind: v.literal("member"), memberId: v.id("members") }),
-      /** Someone answered from the Quo app, outside Selestial. Agents step back until a person returns it. */
+      /** Someone answered from the Quo app or HighLevel, outside Selestial. Agents step back until a person returns it. */
       v.object({ kind: v.literal("external") }),
       v.object({ kind: v.literal("review") }),
     ),
@@ -121,7 +125,9 @@ export const quoTables = {
     createdAt: v.number(),
   })
     .index("by_company_address", ["companyId", "address"])
-    .index("by_company_activity", ["companyId", "lastInboundAt"]),
+    .index("by_company_activity", ["companyId", "lastInboundAt"])
+    /** A reconnected HighLevel sub-account takes its conversations with it (convex/highlevel.ts `moveConversations`). */
+    .index("by_highlevel_connection", ["highlevelConnectionId"]),
 
   /** Each text received, kept with its conversation so the thread is complete. An excerpt only, never media. */
   smsInbound: defineTable({

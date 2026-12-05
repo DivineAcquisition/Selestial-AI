@@ -39,7 +39,7 @@ export function ImportStep() {
           <li>Imported visits and recurring services are held: Dispatch doesn&apos;t offer them and plans don&apos;t book ahead until you release them in the next step.</li>
           <li>Your team is added as onboarding and held: no invitation, onboarding reminder or offer reaches them until you release them.</li>
           <li>Past visits are read-only history and balances are for reference: nothing is paid, invoiced, charged or reminded.</li>
-          <li>Imported prices for recurring services are proposed for your approval in Services & Pricing; nothing is charged at them before.</li>
+          <li>Imported prices for recurring services are proposed for your approval in Services; nothing is charged at them before.</li>
           <li>A phone number or email in your files is not permission to message. Documented opt-outs are kept.</li>
         </ul>
       </div>

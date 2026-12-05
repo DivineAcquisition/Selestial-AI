@@ -1,4 +1,4 @@
-# Services & Pricing: verification and status
+# Services: verification and status
 
 What was checked, how, and what is and is not end to end. Date: November 17, 2026 (property prices added the same day; their scope and extras, and Customers & Properties, on November 18).
 

@@ -24,6 +24,8 @@ import { payWords } from "./lib/recruiter/offers";
 import { OPEN_FINDING } from "./lib/recruiter/schema";
 import { recruiterSettings } from "./lib/recruiter/settings";
 import { partsFor, replyEmail } from "./lib/recruiter/words";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 
 /** A person asks Recruiter to draft the reply. Charged only if a usable draft comes back. */
@@ -76,7 +78,8 @@ export const run = internalAction({
   handler: async (ctx, args) => {
     const loaded = await ctx.runQuery(internal.recruiterDrafts.forRun, { findingId: args.findingId });
     if (!loaded) return null;
-    const drafter = replyDrafter();
+    const meter = usageMeter();
+    const drafter = replyDrafter(meter);
     if (!drafter) {
       await ctx.runMutation(internal.recruiterDrafts.settle, { findingId: args.findingId, outcome: { kind: "unavailable", why: "Drafting replies isn't available. Write the reply yourself." } });
       return null;
@@ -93,6 +96,7 @@ export const run = internalAction({
       return null;
     }
     const draft = await drafter.draft(loaded.input);
+    await recordMeter(ctx, meter, { agent: "recruiter", task: "recruiter.reply_draft", executionId });
     const problem = draft.answerable ? checkDraft(draft.reply, loaded.input) : draft.why;
     await ctx.runMutation(internal.recruiterDrafts.settle, {
       findingId: args.findingId,

@@ -20,7 +20,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { jobberApp, jobberRedirect } from "./lib/connectors/jobber";
 import { quickbooksApp, quickbooksRedirect } from "./lib/quickbooks/oauth";
-import { highLevelApp, highLevelRedirect } from "./lib/quality/comms/highlevel";
+import { highLevelApp, highLevelRedirect } from "./lib/highlevel/client";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
@@ -34,13 +34,7 @@ async function connectorCard(ctx: { db: QueryCtx["db"]; companyId: Id<"companies
     .withIndex("by_company_system", (q) => q.eq("companyId", ctx.companyId).eq("system", system))
     .order("desc")
     .first();
-  if (row?.status === "connected") {
-    // Jobber kept in sync: the card says where the sync stands, in the same words as Settings › Jobber.
-    if (row.sync?.state === "importing") return { state: "in_progress", detail: null };
-    if (row.sync?.state === "attention" || row.sync?.toReview) return { state: "in_progress", detail: "Choose what Selestial may use" };
-    return { state: "connected", detail: row.account ?? null };
-  }
-  if (row?.status === "disconnected" && row.recordChoice === "pending") return { state: "in_progress", detail: "Choose what Selestial may use" };
+  if (row?.status === "connected") return { state: "connected", detail: row.account ?? null };
   if (row?.status === "checking") return { state: "in_progress", detail: null };
   if (row?.status === "expired") return { state: "in_progress", detail: "Reconnect needed" };
   return { state: available ? "ready" : "not_set_up", detail: null };
@@ -116,20 +110,23 @@ export const overview = companyQuery({
     const quickbooksCard: { state: LiveState; detail: string | null } =
       qbo?.status === "connected" ? { state: "connected", detail: qbo.companyName ?? null } : qbo?.status === "needs_reconnect" ? { state: "in_progress", detail: "Reconnect needed" } : { state: qboAvailable ? "ready" : "not_set_up", detail: null };
 
-    // HighLevel: Quality's reading of the company's HighLevel sub-account (Quality › Playbook). Until Selestial's
-    // HighLevel app is registered and configured on this deployment, the card says it's unavailable.
-    const highLevelRow = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", ctx.companyId).eq("provider", "highlevel")).order("desc").take(5)).find((row) => row.status !== "disconnected");
-    const highLevelAvailable = highLevelApp() !== null && highLevelRedirect() !== null && (await secretsConfigured());
-    const highLevelCard: { state: LiveState; detail: string | null } =
-      highLevelRow?.status === "connected"
-        ? { state: "connected", detail: highLevelRow.label ?? null }
-        : highLevelRow?.status === "checking"
-          ? { state: "in_progress", detail: null }
-          : highLevelRow
-            ? { state: "in_progress", detail: "Reconnect needed" }
-            : highLevelAvailable
-              ? { state: "ready", detail: null }
-              : { state: "not_set_up", detail: "Unavailable" };
+    // HighLevel: connected only once the Owner turned it on in setup; installed but not turned on is setup still to do.
+    const highlevel = (
+      await ctx.db
+        .query("highlevelConnections")
+        .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
+        .take(10)
+    ).find((row) => row.status !== "disconnected");
+    const highlevelAvailable = highLevelApp() !== null && highLevelRedirect() !== null && (await secretsConfigured());
+    const highlevelCard: { state: LiveState; detail: string | null } = !highlevel
+      ? { state: highlevelAvailable ? "ready" : "not_set_up", detail: null }
+      : highlevel.status === "reconnect_required"
+        ? { state: "in_progress", detail: "Reconnect needed" }
+        : highlevel.status === "needs_attention"
+          ? { state: "in_progress", detail: "Needs attention" }
+          : highlevel.status === "connected" && highlevel.setup.activatedAt !== undefined
+            ? { state: "connected", detail: highlevel.locationName ?? null }
+            : { state: "in_progress", detail: "Setup incomplete" };
 
     const requests = await ctx.db
       .query("integrationRequests")
@@ -151,8 +148,8 @@ export const overview = companyQuery({
         "housecall-pro": await connectorCard(ctx, "housecall_pro", await secretsConfigured()),
         "texting-number": { state: textingState, detail: texting?.status === "active" ? (texting.phoneNumber ?? null) : null },
         quo: quoCard,
+        highlevel: highlevelCard,
         "quickbooks-online": quickbooksCard,
-        highlevel: highLevelCard,
       },
       requested: requests.map((row) => ({ integrationId: row.integrationId, requestedAt: row.requestedAt })),
     };

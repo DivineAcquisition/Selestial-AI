@@ -121,6 +121,15 @@ Object.assign(CAPABILITIES, {
   "care.hand_off": ready([]),
 } satisfies Record<string, Capability>);
 
+Object.assign(CAPABILITIES, {
+  "marketing.draft_campaign": ready(["pricing"], { ai: true, note: "A draft only. You approve it, and you launch it yourself in Meta or Google. Selestial never spends or publishes." }),
+  "marketing.draft_content_plan": ready([], { ai: true, note: "Posts are drafts until you approve them, and you post them yourself." }),
+  "marketing.read_results": ready([], { routine: true, note: "Read-only. Without a connection, you enter results by hand or import a file." }),
+  "marketing.review_results": ready([], { routine: true, note: "Recommendations only, and only once a campaign has run long enough to judge." }),
+  "marketing.gather_research": ready([], { routine: true, note: "Outside pages are read as data and never followed as instructions." }),
+  "marketing.hand_off": ready([], { note: "A record the receiving agent's people see. Marketing never changes another agent's records." }),
+} satisfies Record<string, Capability>);
+
 /** A change to Jobber is available once it is verified (convex/lib/jobber/writes.ts), read now rather than at load. */
 const JOBBER_WRITE = new Map(Object.entries(WRITES).map(([kind, def]) => [def.permission, kind as WriteKind]));
 
@@ -137,4 +146,5 @@ export const AGENT_PLAYBOOK: Record<Agent, string> = {
   retention: "/app/agents/retention/playbook",
   quality: "/app/agents/quality/playbook",
   "customer-care": "/app/agents/customer-care/care-setup",
+  marketing: "/app/agents/marketing/setup",
 };

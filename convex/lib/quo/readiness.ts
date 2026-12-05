@@ -18,9 +18,10 @@ type AgentLine = {
   workflow: { audience: string; sender: string; trigger: string; approval: string; behavior: string };
 };
 
-const NAMES: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care" };
+const NAMES: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing" };
 
-const WORKFLOWS: Record<Agent, { action: string; audience: string; trigger: string; behavior: string; ready: string }> = {
+/** Marketing never texts anyone, so it has no texting workflow. */
+const WORKFLOWS: Record<Exclude<Agent, "marketing">, { action: string; audience: string; trigger: string; behavior: string; ready: string }> = {
   dispatch: { action: "dispatch.send_reminder", audience: "Cleaners on your team, about their own visits", trigger: "A visit needs a cleaner, is confirmed, or is about to start", behavior: "Texts job offers, confirmations and reminders. Replies are read against the cleaner's own visits; nothing is assigned until the job is checked again, and acceptances wait for a person.", ready: "Dispatch can send job offers, confirmations and reminders through" },
   sales: { action: "sales.follow_up", audience: "People who asked about service, with recorded permission to text", trigger: "A new inquiry, a quote to follow up, or their reply", behavior: "Answers questions from your real services, prices and availability, and follows up. Follow-ups stop on a reply, a booking, an opt-out or when a person takes over.", ready: "Sales can reply and follow up through" },
   recruiter: { action: "recruiter.follow_up", audience: "Applicants who agreed to texts, and cleaners being onboarded", trigger: "An unfinished application, an interview, or a missing onboarding item", behavior: "Sends application, interview and onboarding reminders. Documents are only ever collected through your secure forms, never by text. Hiring decisions stay with people.", ready: "Recruiter can send application, interview and onboarding reminders through" },

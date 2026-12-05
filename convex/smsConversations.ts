@@ -72,7 +72,7 @@ export const list = companyQuery({
         agentsPaused: row.agentsPausedAt !== undefined,
         lastInboundAt: row.lastInboundAt ?? null,
         lastOutboundAt: row.lastOutboundAt ?? null,
-        blocked: row.provider === "quo" && (!connection || connection.status !== "ready") ? (connection?.problem?.words ?? (connection?.status === "disconnected" ? "Quo is disconnected, so nothing is sent in this conversation." : "The Quo connection isn't ready.")) : null,
+        blocked: row.provider === "highlevel" ? highlevelBlocked(row.highlevelConnectionId ? await ctx.db.get(row.highlevelConnectionId) : null) : row.provider === "quo" && (!connection || connection.status !== "ready") ? (connection?.problem?.words ?? (connection?.status === "disconnected" ? "Quo is disconnected, so nothing is sent in this conversation." : "The Quo connection isn't ready.")) : null,
       });
     }
     return out;
@@ -138,12 +138,12 @@ export const thread = companyQuery({
       agentsPaused: row.agentsPausedAt !== undefined,
       people: people.map((p) => ({ kind: p.kind, id: p.id, name: p.name })),
       openTasks: [...tasks, ...unknown].filter((t) => t.status !== "done" && t.status !== "cancelled").map((t) => ({ taskId: t._id, title: t.title, question: t.openQuestion ?? t.nextAction ?? null })),
-      connection: row.provider === "quo" ? { status: connection?.status ?? "missing", problem: connection?.problem?.words ?? null } : null,
+      connection: row.provider === "quo" ? { status: connection?.status ?? "missing", problem: connection?.problem?.words ?? null } : row.provider === "highlevel" ? await highlevelState(ctx, row.highlevelConnectionId) : null,
       items,
       me: ctx.member._id,
       // What a reply costs, per segment, from the company's messaging balance. Null when texts aren't metered on this
-      // backend, or the conversation runs through the company's own Quo account (Quo bills those, not Selestial).
-      pricePerSegment: meteringOn() && row.provider !== "quo" ? rateCardAt(Date.now()).rates.sms_out : null,
+      // backend, or the conversation runs through the company's own Quo or HighLevel account (they bill those, not Selestial).
+      pricePerSegment: meteringOn() && row.provider === "native" ? rateCardAt(Date.now()).rates.sms_out : null,
     };
   },
 });
@@ -253,14 +253,29 @@ export const changeRoute = ownerMutation({
         .first();
       const own = profile?.messaging.smsNumber;
       if (!own) throw userError("Your company doesn't have its own Selestial texting number.");
-      await ctx.db.patch(row._id, { provider: "native", sender: own, connectionId: undefined, senderId: undefined, providerConversationId: undefined });
+      await ctx.db.patch(row._id, { provider: "native", sender: own, connectionId: undefined, senderId: undefined, providerConversationId: undefined, highlevelConnectionId: undefined, highlevelContactId: undefined });
     } else {
       const connection = await quoConnectionOf(ctx, ctx.companyId);
       const number = connection?.selected.find((n) => n.id === (args.to as { senderId: string }).senderId);
       if (!connection || connection.status === "disconnected" || !number) throw userError("Choose one of your selected Quo numbers.");
-      await ctx.db.patch(row._id, { provider: "quo", sender: number.phoneNumber, connectionId: connection._id, senderId: number.id, providerConversationId: undefined });
+      await ctx.db.patch(row._id, { provider: "quo", sender: number.phoneNumber, connectionId: connection._id, senderId: number.id, providerConversationId: undefined, highlevelConnectionId: undefined, highlevelContactId: undefined });
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: "conversation.route_changed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { provider: args.to.provider } });
     return null;
   },
 });
+
+/** Why nothing goes in a HighLevel conversation now, or null when its connection is ready to send. */
+function highlevelBlocked(connection: Doc<"highlevelConnections"> | null): string | null {
+  if (!connection || connection.status === "disconnected") return "HighLevel is disconnected, so nothing is sent in this conversation.";
+  if (connection.status === "reconnect_required") return connection.problem ?? "HighLevel needs reconnecting.";
+  if (connection.status !== "connected") return connection.problem ?? "The HighLevel connection isn't ready.";
+  if (connection.setup.activatedAt === undefined) return "HighLevel isn't turned on yet.";
+  if (!connection.scopes.includes("conversations/message.write")) return "Selestial's HighLevel install doesn't allow sending. The Owner has to install the app again.";
+  return null;
+}
+
+async function highlevelState(ctx: QueryCtx, id: Id<"highlevelConnections"> | undefined) {
+  const connection = id ? await ctx.db.get(id) : null;
+  return { status: connection?.status ?? "missing", problem: highlevelBlocked(connection) };
+}

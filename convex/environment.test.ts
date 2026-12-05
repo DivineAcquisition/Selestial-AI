@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { autumnConfig } from "./lib/billing/autumn";
 import { emailProvider } from "./lib/email/provider";
-import { deploymentName, environment, movedTo, NOT_SENT_ON_TEST, PRODUCTION_DEPLOYMENTS, publicApiOrigin, testRecipientAllowed } from "./lib/environment";
+import { DEPLOYMENT_DOMAINS, deploymentName, environment, movedTo, NOT_SENT_ON_TEST, PRODUCTION_DEPLOYMENTS, publicApiOrigin, testRecipientAllowed } from "./lib/environment";
 import { stripeConfig } from "./lib/finance/stripe";
 import { orderNumber, searchNumbers } from "./lib/messaging/telnyxAccount";
 import { telnyxProvider } from "./lib/messaging/telnyx";
@@ -44,6 +44,8 @@ describe("Which backend this is, and what a backend that is not production may d
     const script = readFileSync(path.join(process.cwd(), "scripts/build.mjs"), "utf8");
     const listed = /const PRODUCTION_DEPLOYMENTS = (\[[^\]]*\])/.exec(script)?.[1];
     expect(JSON.parse(listed!.replace(/'/g, '"'))).toEqual([...PRODUCTION_DEPLOYMENTS]);
+    const domains = /const DEPLOYMENT_DOMAINS = (\{[^}]*\})/.exec(script)?.[1];
+    expect(JSON.parse(domains!.replace(/'/g, '"'))).toEqual({ ...DEPLOYMENT_DOMAINS });
   });
 
   test("a preview built against the live backend is built with no backend; against the test backend it keeps it", () => {
@@ -55,6 +57,8 @@ describe("Which backend this is, and what a backend that is not production may d
     const live = build(LIVE_BACKEND);
     expect(live).toContain("left out");
     expect(live).toContain("BACKEND=[]");
+    // The live backend's HTTP-actions address and its custom domain are the live backend too.
+    for (const url of [`https://${PRODUCTION_DEPLOYMENTS[0]}.convex.site/`, "https://api.selestial.io"]) expect(build(url), url).toContain("BACKEND=[]");
     expect(build(TEST_BACKEND)).toContain(`BACKEND=[${TEST_BACKEND}]`);
   });
 
@@ -205,7 +209,7 @@ describe("Restoring without replaying anything", () => {
     for (const id of [a.companyId, b.companyId]) {
       const row = (await t.run((ctx) => ctx.db.get(id)))!;
       expect(row.suspendedAt).toBeDefined();
-      expect([...row.pausedAgents].sort()).toEqual(["customer-care", "dispatch", "quality", "recruiter", "retention", "sales"]);
+      expect([...row.pausedAgents].sort()).toEqual(["customer-care", "dispatch", "marketing", "quality", "recruiter", "retention", "sales"]);
     }
     const status = await t.query(internal.restoration.status, {});
     expect(status.lockdown).toMatchObject({ lockedCompanies: 2 });
@@ -299,7 +303,7 @@ describe("custom domains", () => {
       const delta = (await t.run((ctx) => ctx.db.get(unpaid.companyId)))!;
       expect(delta.suspendedAt).toBeUndefined();
       expect(delta.billingLockedAt).toBe(lockedAt);
-      expect([...delta.pausedAgents].sort()).toEqual(["customer-care", "dispatch", "quality", "recruiter", "retention", "sales"]);
+      expect([...delta.pausedAgents].sort()).toEqual(["customer-care", "dispatch", "marketing", "quality", "recruiter", "retention", "sales"]);
       expect((await t.run((ctx) => ctx.db.get(dunningId)))!.priorPausedAgents).toEqual(["sales"]);
       expect(why[unpaid.companyId]).toMatch(/unpaid plan/);
       // Echo: its pauses were changed since, so they are left as they are; its suspension was the lock-down's own.

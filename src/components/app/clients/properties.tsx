@@ -309,7 +309,7 @@ function PropertyDetail({ profile, propertyId }: { profile: Profile; propertyId:
       <Modal open={dialog === "address"} onClose={() => setDialog(null)} title="Change the address" description="Booked visits go to the new address. See what is affected before you save.">
         <AddressChange detail={detail} onDone={() => setDialog(null)} />
       </Modal>
-      <Modal open={dialog === "book"} onClose={() => setDialog(null)} title={str ? "Book a turnover" : "Book a visit"} description="Priced from Services & Pricing, with this property's own price if it has one.">
+      <Modal open={dialog === "book"} onClose={() => setDialog(null)} title={str ? "Book a turnover" : "Book a visit"} description="Priced from Services, with this property's own price if it has one.">
         <NewVisitForm initial={{ customerId: profile.id, propertyId: p.id }} onDone={() => setDialog(null)} />
       </Modal>
     </div>
@@ -480,7 +480,7 @@ function AddressChange({ detail, onDone }: { detail: Detail; onDone: () => void 
   const { busy, error, run } = useRun();
   const [address, setAddress] = useState<AddressValue>(emptyAddress());
   const [confirmOutside, setConfirmOutside] = useState(false);
-  const impact = useQuery(api.clientProperties.addressImpact, address.postalCode.trim().length >= 3 ? { companyId, propertyId: detail.property.id, postalCode: address.postalCode } : "skip");
+  const impact = useQuery(api.clientProperties.addressImpact, address.postalCode.trim().length >= 3 ? { companyId, propertyId: detail.property.id, postalCode: address.postalCode, ...(address.place?.lat !== undefined && address.place.lng !== undefined ? { lat: address.place.lat, lng: address.place.lng } : {}) } : "skip");
   return (
     <form
       className="grid gap-4"

@@ -28,6 +28,8 @@ import { checkedReading, readByRule, type Reading } from "./lib/clientCare/read"
 import { isOpen } from "./lib/clientCare/requests";
 import { followThrough } from "./lib/clientCare/workflows";
 import { liveTaskByKey, openTask } from "./lib/taskState";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 const MINUTE = 60_000;
 const LEASE = 3 * MINUTE;
@@ -147,7 +149,8 @@ export const read = internalAction({
       const started = await ctx.runMutation(internal.clientCareWork.begin, { runId: args.runId });
       if (!started) return null;
       const notes: string[] = [];
-      let model = careModel();
+      const meter = usageMeter();
+      let model = careModel(undefined, meter);
       if (model.name !== "rules") {
         const held = started.executionId ? await reserveExecution(ctx, started.executionId) : null;
         if (!held?.ok) {
@@ -165,6 +168,7 @@ export const read = internalAction({
         notes.push("The AI reader did not answer, so the company's rules read the message.");
         reading = null;
       }
+      await recordMeter(ctx, meter, { agent: "customer-care", task: "care.message_read", executionId: started.executionId ?? undefined });
       await ctx.runMutation(internal.clientCareWork.apply, { runId: args.runId, reading, read, notes });
     } catch (error) {
       if (process.env.CARE_DEBUG) console.error("care run failed", error);

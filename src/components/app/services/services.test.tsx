@@ -116,7 +116,7 @@ describe("the workspace frame", () => {
     data["services:catalog"] = catalog();
     const html = render("owner", <ServicesLayout>inside</ServicesLayout>);
     expect(html).toContain("inside");
-    expect(html).not.toContain("Services &amp; Pricing");
+    expect(html).not.toMatch(/<h1[^>]*>Services<\/h1>/);
   });
 });
 
@@ -428,7 +428,7 @@ describe("research starts a real Chat conversation", () => {
     expect(html).toContain('placeholder="Ask a pricing or market question…"');
     expect(html).toContain('aria-label="Send"');
     // Chat is told which page the conversation started on.
-    expect(html).toContain("You are on Services &amp; Pricing");
+    expect(html).toContain("You are on Services");
     expect(html).toContain("What do cleaning businesses near Austin, TX publish for a standard home clean?");
     expect(html).not.toContain("New research");
   });

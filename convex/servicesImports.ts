@@ -1,5 +1,5 @@
 /**
- * Bringing existing pricing into Services & Pricing. Reading is code (no credits). Rows wait for a person:
+ * Bringing existing pricing into Services. Reading is code (no credits). Rows wait for a person:
  * each can become a draft or be skipped. A draft from an import carries the row's source as evidence into
  * its review, and a flagged value is held as illustrative until confirmed.
  */

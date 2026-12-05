@@ -236,7 +236,7 @@ export const setUseForNew = ownerMutation({
           .order("desc")
           .take(5000);
         for (const message of sent) {
-          if ((message.channel ?? "sms") !== "sms" || !message.to || message.provider === "quo") continue;
+          if ((message.channel ?? "sms") !== "sms" || !message.to || message.provider === "quo" || message.provider === "highlevel") continue;
           const before = await ctx.db
             .query("smsConversations")
             .withIndex("by_company_address", (q) => q.eq("companyId", ctx.companyId).eq("address", message.to!))

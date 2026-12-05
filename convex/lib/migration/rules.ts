@@ -29,7 +29,7 @@ export const KIND_LABELS: Record<FileKind, { label: string; contains: string }> 
   recurring: { label: "Recurring services", contains: "Standing schedules: how often, the next visit, and the price." },
   bookings: { label: "Upcoming bookings", contains: "Visits already on the calendar: date, time, service and price." },
   cleaners: { label: "Cleaners", contains: "Your team: contact details, employee or contractor, skills, service areas and weekly availability. Added as onboarding, with no invitation sent." },
-  services: { label: "Services & prices", contains: "Your service list. Used to match bookings to your Services & Pricing; not imported as new services." },
+  services: { label: "Services & prices", contains: "Your service list. Used to match bookings to your Services; not imported as new services." },
   history: { label: "Service history", contains: "Completed visits, kept as read-only history on each client. Never paid, invoiced or followed up." },
   agreements: { label: "Agreements", contains: "A list of agreements. Upload the signed documents themselves in Agreements, where a signature is never assumed." },
   balances: { label: "Balances & invoices", contains: "Outstanding amounts with their old invoice numbers, kept as opening balances for reference. Never charged or reminded." },

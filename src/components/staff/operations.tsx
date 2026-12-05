@@ -593,18 +593,20 @@ function ResolveForm({ id, onDone }: { id: Id<"incidents">; onDone: () => void }
  * Starts an Admin Support Session in View mode and opens it in a new tab. The tab keeps its own company;
  * this tab stays in the staff console.
  */
-export function OpenWorkspaceDialog({ open, onClose, company, incident }: { open: boolean; onClose: () => void; company: { id: Id<"companies">; name: string }; incident?: { id: Id<"incidents">; title: string } }) {
+type SupportRequestLink = { id: Id<"supportRequests">; reference: string; subject: string };
+
+export function OpenWorkspaceDialog({ open, onClose, company, incident, request }: { open: boolean; onClose: () => void; company: { id: Id<"companies">; name: string }; incident?: { id: Id<"incidents">; title: string }; request?: SupportRequestLink }) {
   return (
     <Modal open={open} onClose={onClose} title="Open company workspace" description={`${company.name}. Opens in a new tab, in View mode, for one hour.`}>
-      <OpenWorkspaceForm company={company} incident={incident} onDone={onClose} />
+      <OpenWorkspaceForm company={company} incident={incident} request={request} onDone={onClose} />
     </Modal>
   );
 }
 
-function OpenWorkspaceForm({ company, incident, onDone }: { company: { id: Id<"companies">; name: string }; incident?: { id: Id<"incidents">; title: string }; onDone: () => void }) {
+function OpenWorkspaceForm({ company, incident, request, onDone }: { company: { id: Id<"companies">; name: string }; incident?: { id: Id<"incidents">; title: string }; request?: SupportRequestLink; onDone: () => void }) {
   const access = useQuery(api.support.capabilities, {});
   const startSession = useMutation(api.support.start);
-  const [reason, setReason] = useState(incident ? `Incident: ${incident.title}` : "");
+  const [reason, setReason] = useState(request ? `Support request ${request.reference}: ${request.subject}`.slice(0, 500) : incident ? `Incident: ${incident.title}` : "");
   const [ticket, setTicket] = useState("");
   const [previewRole, setPreviewRole] = useState<"owner" | "manager" | "office">("owner");
   const { busy, error, run } = useRun();
@@ -632,14 +634,22 @@ function OpenWorkspaceForm({ company, incident, onDone }: { company: { id: Id<"c
             <dd className="text-right text-strong">{incident.title}</dd>
           </div>
         ) : null}
+        {request ? (
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">Support request</dt>
+            <dd className="text-right font-mono text-strong">{request.reference}</dd>
+          </div>
+        ) : null}
       </dl>
       <Field label="Reason for access" hint="The company sees this in its Support access history.">
         <TextArea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Support ticket (optional)">
-          <TextInput value={ticket} onChange={(event) => setTicket(event.target.value)} maxLength={100} />
-        </Field>
+        {request ? null : (
+          <Field label="Support ticket (optional)">
+            <TextInput value={ticket} onChange={(event) => setTicket(event.target.value)} maxLength={100} />
+          </Field>
+        )}
         <Field label="See the workspace as">
           <Select value={previewRole} onValueChange={(next) => setPreviewRole((next ?? "") as typeof previewRole)} options={[{ value: "owner", label: "Owner" }, { value: "manager", label: "Manager" }, { value: "office", label: "Office" }]} />
         </Field>
@@ -655,7 +665,7 @@ function OpenWorkspaceForm({ company, incident, onDone }: { company: { id: Id<"c
           busy={busy}
           onVerified={() =>
             void run(async () => {
-              const sessionId = await startSession({ companyId: company.id, reason: reason.trim(), ticket: ticket.trim() || undefined, incidentId: incident?.id, previewRole });
+              const sessionId = await startSession({ companyId: company.id, reason: reason.trim(), ticket: ticket.trim() || undefined, incidentId: incident?.id, requestId: request?.id, previewRole });
               window.open(`/app?support=${sessionId}`, "_blank", "noopener");
               onDone();
             })

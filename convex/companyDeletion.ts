@@ -370,6 +370,11 @@ async function tableBatch(ctx: MutationCtx, plan: TablePlan, companyId: Id<"comp
   const fields = fieldsOf(plan.table);
   const remove = async (row: Row) => {
     for (const file of storageIds(row, validator)) if (await deleteFile(ctx, file)) counts.files += 1;
+    // Children carry no companyId, so the plan's index on their reference is the only way to reach them.
+    for (const child of plan.children ?? []) {
+      const rows = await loose(ctx).query(child.table).withIndex(child.index, (q) => q.eq(child.field, row._id)).take(100);
+      for (const childRow of rows) await loose(ctx).delete(childRow._id);
+    }
     await loose(ctx).delete(row._id);
     counts.deleted += 1;
   };

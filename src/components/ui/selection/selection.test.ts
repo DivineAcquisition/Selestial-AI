@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { sourceWords, suggestionState } from "./assist";
 import { joinIds } from "./field-context";
+import { focusRing, focusWithin } from "./tokens";
 import { addressLine, agreementTypeOptions, cleanerOption, customerOption, propertyOption, serviceOption } from "./records";
 import { groupOptions, matches } from "./types";
 
@@ -98,5 +99,14 @@ describe("record options", () => {
     ]);
     expect(options.map((o) => o.value)).toEqual(["a", "c", "b"]);
     expect(groupOptions(options).map((g) => g.group)).toEqual(["Customers", "Workers"]);
+  });
+});
+
+describe("focus", () => {
+  // Tailwind v4: `outline-none` sets the outline style to none and `outline-2` only adds a width, so a ring is
+  // drawn only when the focused state names a style again. Without it no select, checkbox or radio showed focus.
+  it("draws a visible ring on keyboard focus", () => {
+    expect(focusRing).toContain("focus-visible:outline-solid");
+    expect(focusWithin).toContain("has-[:focus-visible]:outline-solid");
   });
 });

@@ -162,7 +162,8 @@ describe("the AI layer", () => {
       expect((await t.run((ctx) => ctx.db.query("aiUsage").collect())).map((row) => row.feature)).not.toContain("photo_review");
       const tools = await t.run(async (ctx) => (await import("./lib/chat/tools")).toolSpecs("owner", (await ctx.db.get(companyId))!).map((tool) => tool.name));
       expect(tools).not.toContain("review_visit_photos");
-      expect(tools).not.toContain("request_creative");
+      // Marketing (and its creative requests) is on Operate since December 5, 2026.
+      expect(tools).toContain("request_creative");
     });
   });
 

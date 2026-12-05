@@ -23,7 +23,7 @@ type Execution = Doc<"aiExecutions">;
 type AgentKey = Execution["agent"];
 
 export function agentLabel(agent: AgentKey): string {
-  return agent === "chat" ? "Company Chat" : agent === "studio" ? "Marketing · Creative Studio" : agent === "services" ? "Services & Pricing research" : agent === "team-coordinator" ? RETIRED_AGENT_NAMES[agent] : AGENT_CATALOG[agent].name;
+  return agent === "chat" ? "Company Chat" : agent === "studio" ? "Marketing · Creative Studio" : agent === "services" ? "Services research" : agent === "team-coordinator" ? RETIRED_AGENT_NAMES[agent] : AGENT_CATALOG[agent].name;
 }
 
 /** Fixed order, so an agent keeps its colour whatever the filter shows. */
@@ -303,7 +303,7 @@ export const execution = ownerQuery({
  * before a generation; a "starting at" price always resolves here to an exact number or a clear refusal.
  */
 export const estimate = companyQuery({
-  args: { task: v.union(v.literal("image_generation"), v.literal("image_edit"), v.literal("video_generation")), units: v.number(), size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()) },
+  args: { task: v.union(v.literal("image_generation"), v.literal("image_edit"), v.literal("video_generation"), v.literal("campaign_generation")), units: v.number(), size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()) },
   handler: async (_ctx, args) => {
     const units = Math.max(1, Math.min(10, Math.floor(args.units)));
     const price = pricing(args.task, units, { size: args.size, fast: args.fast, durationSeconds: args.durationSeconds });

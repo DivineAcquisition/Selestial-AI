@@ -1,5 +1,5 @@
 /**
- * Clients & Properties: the one directory of the company's clients, shared by Sales, Dispatch, Retention,
+ * Clients: the one directory of the company's clients, shared by Sales, Dispatch, Retention,
  * Agreements and Finance. The client (`customers`) and its properties stay the records every other module
  * already points at; this module adds what a relationship needs around them and never copies them:
  *  - clientContacts: the people at a client, with their roles (primary, billing, signer, site);

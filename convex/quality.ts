@@ -30,7 +30,7 @@ import { assembleEvidence, type Viewer } from "./lib/quality/evidence";
 import { blameIn, findingsOf, reviewFinding } from "./lib/quality/findings";
 import { signedQualityFileUrl } from "./lib/quality/fileLinks";
 import { submitImprovement, visitsDoneSince } from "./lib/quality/improvements";
-import { highLevelApp } from "./lib/quality/comms/highlevel";
+import { highLevelApp } from "./lib/highlevel/client";
 import { quoConnectionOf } from "./lib/quo/route";
 import { PASS_MINIMUM, PASS_WINDOW_DAYS, passRates, passWords } from "./lib/quality/score";
 import { prepareRequest, recipientName, routeRequest, wordingProblem } from "./lib/quality/requests";

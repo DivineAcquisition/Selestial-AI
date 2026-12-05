@@ -133,7 +133,7 @@ export const billingTables = {
     env: envValidator,
     /** One per piece of work, so asking twice opens one execution. */
     key: v.string(),
-    /** The agent whose work it is; "chat" for Company Chat's answers, "studio" for Creative Studio, "services" for Services & Pricing research. */
+    /** The agent whose work it is; "chat" for Company Chat's answers, "studio" for Creative Studio, "services" for Services research. */
     agent: v.union(literals(STORED_AGENT_IDS), v.literal("chat"), v.literal("studio"), v.literal("services")),
     /** A plan feature the work also needs, such as Creative Studio. */
     feature: v.optional(v.string()),
@@ -174,6 +174,8 @@ export const billingTables = {
   })
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_created", ["companyId", "createdAt"])
+    // Read in order by the Impact collector: a finished execution's updatedAt is at or after its completion.
+    .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_settlement_next", ["settlement", "nextSettleAt"])
     .index("by_state_updated", ["state", "updatedAt"]),
 

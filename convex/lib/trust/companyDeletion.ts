@@ -51,9 +51,15 @@ export type TablePlan = {
    * not counted, because counting would read every company's rows.
    */
   uncounted?: boolean;
+  /**
+   * Tables with no companyId that hang off this one's rows, found through an index on their reference to the
+   * row (for example a connection's sealed secrets, keyed by connectionId). Deleted with each row, so a sealed
+   * credential never outlives the company whose connection it opened.
+   */
+  children?: readonly { table: string; index: string; field: string }[];
 };
 
-const del = (table: string, reason: string): TablePlan => ({ table, treatment: "delete", reason });
+const del = (table: string, reason: string, extra: Partial<TablePlan> = {}): TablePlan => ({ table, treatment: "delete", reason, ...extra });
 const keep = (table: string, reason: string, extra: Partial<TablePlan> = {}): TablePlan => ({ table, treatment: "retain", reason, ...extra });
 const anon = (table: string, reason: string, personal: readonly string[], extra: Partial<TablePlan> = {}): TablePlan => ({ table, treatment: "anonymize", reason, personal, ...extra });
 
@@ -148,6 +154,11 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("cancelFlows", "The Owner's answers when considering cancelling (reasons and notes). Feedback for Selestial, not needed once the company is gone."),
   keep("billingWebhooks", "Autumn and Stripe deliveries to Selestial about the company's plan: Selestial's own accounting.", { uncounted: true }),
   keep("aiExecutions", "Each piece of AI work and its credit charge: Selestial's billing ledger.", { personal: ["message", "settleProblem"] }),
+  del("impactWork", "The Impact report's count of the AI team's work, made from records listed here; the billing ledger keeps what was charged."),
+  del("impactDaily", "Per-day totals of the Impact report."),
+  del("impactCoverage", "How far the Impact report had read the company's records."),
+  del("economicsMonthly", "Selestial's monthly economics rollup for the company, rebuilt from the billing ledger, which is kept."),
+  del("impactAssumptions", "The Owner's minutes and hourly rates for the Impact report's estimates."),
   keep("messagingTopUps", "Messaging balance purchases and refunds: Selestial's billing ledger.", { personal: ["invoiceUrl", "problem"] }),
   keep("messagingCharges", "What each message cost and how it was settled: Selestial's billing ledger.", { personal: ["reason", "settleProblem"] }),
   keep("messagingAttention", "Selestial staff's review of the company's messaging balance.", { personal: ["detail", "note"] }),
@@ -170,6 +181,19 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("supportSessions", "When Selestial staff were in the company's workspace and why: Selestial's access audit.", { personal: ["changes"], counsel: true }),
   keep("supportGrants", "The owner's grants of support access: Selestial's access audit."),
   keep("supportEvents", "What staff did in the workspace: Selestial's access audit. Summaries are removed; ids and times stay.", { personal: ["summary"], counsel: true }),
+  // Help & Support requests: the company's words and Selestial's replies go with the company; who handled what stays.
+  del("supportRequests", "The company's requests to Selestial Support: what they asked, in their words."),
+  del("supportMessages", "The conversation on each support request."),
+  del("supportNotes", "Staff notes about the company's support requests."),
+  del("supportAttachments", "Screenshots and files on support requests, with the files themselves."),
+  del("supportDrafts", "Unsent support requests."),
+  del("supportChecks", "When someone last asked Selestial to check a part of the account again."),
+  // The support assistant: conversations are supportRequests above; these are its runs and daily counts.
+  del("supportAssistantRuns", "Each support assistant answer's run: its state, tokens and cost."),
+  del("supportAssistantStats", "Daily counts of questions, answers and escalations to the support assistant."),
+  // Help & Support fixes: the company's own record of each fix. What staff changed stays in supportEvents above.
+  del("supportFixes", "Each fix confirmed from Help & Support: what it was, before and after, and who confirmed it."),
+  keep("supportAudit", "Who at Selestial handled each support request and when: codes, ids and times only."),
 
   // ── The people: anonymized where money points at them, deleted otherwise ─────────────────────
   anon("customers", "Retained invoices and payments point at the customer. The row stays as an anchor with every personal detail removed.", [
@@ -212,6 +236,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("approvalRules", "Standing rules kept from approval decisions."),
   del("actionLinks", "Cleaners' job and offer links."),
   del("coverageRequests", "Requests to cover a visit."),
+  del("valueAssumptions", "The Owner's minutes for the value report's estimate."),
   del("checklistItems", "Visit checklists."),
   del("checklistTemplates", "Checklist templates."),
   del("evidence", "Photos from visits, with their files."),
@@ -223,9 +248,17 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("recruiterSetupChanges", "Changes made through the Recruiter setup workspace."),
   del("mailboxConnections", "Connected inboxes, disconnected and revoked first."),
   // Quo (convex/quo.ts): the company's own phone account. What was sent is kept in messages.
-  del("quoConnections", "The connected Quo account: its sealed API key and webhook secret, and which numbers agents may use."),
+  del("quoConnections", "The connected Quo account: its sealed API key and webhook secret, and which numbers agents may use.", {
+    children: [{ table: "quoSecrets", index: "by_connection", field: "connectionId" }],
+  }),
   del("smsConversations", "Which number each texting conversation runs on. The messages themselves are kept in messages."),
   del("smsInbound", "Texts received through Quo. Opt-outs they carried are kept in contactPermissions and suppressions."),
+  // The company's own HighLevel sub-account (convex/highlevel.ts). Not Selestial's acquisition account.
+  del("highlevelConnections", "The connected HighLevel sub-account, its setup choices and health."),
+  del("highlevelCredentials", "Sealed HighLevel tokens (deleted on disconnect; any left are deleted here)."),
+  del("highlevelMessages", "Texts, emails and call details read from HighLevel, with HighLevel's transcriptions."),
+  del("highlevelMirrors", "What Selestial last wrote into HighLevel (ids and fingerprints). The copies in HighLevel are the company's, in its own account."),
+  del("highlevelContacts", "Which HighLevel contact is which customer, applicant or cleaner."),
   // Bringing a business to Selestial (convex/migration.ts): working import data, with the uploaded files.
   del("migrations", "Imports from a previous system: the working record of what was brought in."),
   del("migrationFiles", "Files uploaded for an import, with the stored files."),
@@ -402,6 +435,19 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("qualityComms", "Calls, texts and transcripts read from a phone platform."),
   del("qualityExtracts", "Readings of those conversations."),
   del("qualityAssociations", "Which visit each conversation was linked to."),
+  // Marketing (convex/lib/marketing/schema.ts).
+  del("marketingSetups", "Marketing setup."),
+  del("marketingCampaigns", "Campaign plans and what was recorded at launch."),
+  del("marketingCampaignVersions", "Campaign versions."),
+  del("marketingRuns", "Marketing runs."),
+  del("marketingResults", "Reported ad results."),
+  del("marketingTouches", "Which bookings and inquiries named a campaign."),
+  del("marketingContentItems", "The organic content plan."),
+  del("marketingResearch", "Marketing research."),
+  del("marketingReviews", "Weekly campaign reviews."),
+  del("marketingHandoffs", "Marketing handoffs."),
+  del("marketingConnections", "The Meta ad account connection, with its sealed token."),
+  del("marketingImports", "Results and lead imports."),
   // Care (convex/lib/clientCare/schema.ts).
   del("careRequests", "Care requests."),
   del("careMessages", "Clients' messages as Care read them."),

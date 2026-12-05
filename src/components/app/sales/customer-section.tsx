@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 
 import { AddressField } from "@/components/app/address-field";
+import { CoverageStatus } from "@/components/app/coverage-status";
 import { FormError, messageOf } from "@/components/app/form";
 import { MapPin, Plus, Search, TriangleAlert, User, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -11,44 +12,54 @@ import { money } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { coverageAnswer, coverageWords, evaluateCoverage, type CoverageConfig } from "../../../../convex/lib/coverage";
 import type { DraftBody } from "../../../../convex/lib/sales/draft";
 import { Chip, fieldClass, FormSection } from "./kit";
+import { bodyForProperty, PlaceDetails } from "./place-details";
 import type { DraftData, Working } from "./use-draft";
 
+type PlaceBooking = Parameters<typeof PlaceDetails>[0]["booking"];
 type Address = { line1: string; line2?: string; city: string; region: string; postalCode: string; placeId?: string; lat?: number; lng?: number };
 const EMPTY_ADDRESS: Address = { line1: "", city: "", region: "", postalCode: "" };
 
 function AddressInputs({ value, onChange }: { value: Address; onChange: (value: Address) => void }) {
+  // Changing the street, city, state or ZIP by hand drops the map location picked earlier: it would describe another place.
+  const typed = (patch: Partial<Address>) => onChange({ ...value, ...patch, placeId: undefined, lat: undefined, lng: undefined });
   return (
     <div className="grid gap-3 sm:grid-cols-6">
       <AddressField
-        className="sm:col-span-6"
+        className="sm:col-span-4"
         label="Street address"
         value={value.line1}
         required
-        onChange={(line1) => onChange({ ...value, line1, placeId: undefined, lat: undefined, lng: undefined })}
+        onChange={(line1) => typed({ line1 })}
         onPick={(picked) => onChange({ line1: picked.line1, line2: picked.line2 || value.line2, city: picked.city, region: picked.region, postalCode: picked.postalCode, placeId: picked.placeId, lat: picked.lat, lng: picked.lng })}
       />
+      <label className="grid gap-1.5 self-start text-sm sm:col-span-2">
+        <span className="font-medium text-strong">Apt, suite or unit</span>
+        <input className={fieldClass()} value={value.line2 ?? ""} onChange={(e) => onChange({ ...value, line2: e.target.value || undefined })} autoComplete="address-line2" placeholder="Optional" />
+      </label>
       <label className="grid gap-1.5 text-sm sm:col-span-3">
         <span className="font-medium text-strong">City</span>
-        <input className={fieldClass()} value={value.city} onChange={(e) => onChange({ ...value, city: e.target.value })} autoComplete="address-level2" />
+        <input className={fieldClass()} value={value.city} onChange={(e) => typed({ city: e.target.value })} autoComplete="address-level2" />
       </label>
       <label className="grid gap-1.5 text-sm sm:col-span-1">
         <span className="font-medium text-strong">State</span>
-        <input className={fieldClass()} value={value.region} onChange={(e) => onChange({ ...value, region: e.target.value })} autoComplete="address-level1" />
+        <input className={fieldClass()} value={value.region} onChange={(e) => typed({ region: e.target.value })} autoComplete="address-level1" maxLength={40} />
       </label>
       <label className="grid gap-1.5 text-sm sm:col-span-2">
-        <span className="font-medium text-strong">ZIP / postal code</span>
-        <input className={fieldClass()} value={value.postalCode} onChange={(e) => onChange({ ...value, postalCode: e.target.value })} autoComplete="postal-code" />
+        <span className="font-medium text-strong">ZIP code</span>
+        <input className={fieldClass()} value={value.postalCode} onChange={(e) => typed({ postalCode: e.target.value })} autoComplete="postal-code" inputMode="numeric" />
       </label>
+      {value.placeId ? <p className="text-xs text-muted-foreground sm:col-span-6">Picked from address search, with its map location. This is not a coverage check.</p> : null}
     </div>
   );
 }
 
-function inArea(areas: string[], postal: string): boolean | null {
-  if (!postal.trim()) return null;
-  if (areas.length === 0) return true;
-  return areas.includes(postal.trim().toUpperCase());
+/** The shared evaluator (convex/lib/coverage.ts) on the company's coverage, for the list and a new address. */
+function inArea(config: CoverageConfig, address: { postalCode: string; lat?: number; lng?: number }): boolean | null {
+  if (!address.postalCode.trim() && address.lat === undefined) return null;
+  return coverageAnswer(evaluateCoverage(config, address));
 }
 
 /** Find an existing customer, or add one without leaving the workspace. Duplicates are shown, never merged. */
@@ -192,7 +203,17 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
   );
 }
 
-export function CustomerSection({ n, data, working, update, setBody, done, companyId }: { n: number; data: DraftData; working: Working; update: (change: Partial<Working>) => void; setBody: (change: (body: DraftBody) => DraftBody) => void; done: boolean; companyId: Id<"companies"> }) {
+function NewAddressCoverage({ config, address, canOverride }: { config: CoverageConfig; address: Address; canOverride: boolean }) {
+  const coverage = evaluateCoverage(config, address);
+  if (coverage.state === "in" || coverage.state === "anywhere") return null;
+  return (
+    <p className={`text-sm ${coverage.state === "out" ? "text-destructive-foreground" : "text-warning-foreground"}`}>
+      {coverageWords(coverage)} You can still save the address{canOverride ? ", then approve it." : "; an Owner or Manager approves it before it is booked."}
+    </p>
+  );
+}
+
+export function CustomerSection({ n, data, working, update, setBody, done, companyId, booking }: { n: number; data: DraftData; working: Working; update: (change: Partial<Working>) => void; setBody: (change: (body: DraftBody) => DraftBody) => void; done: boolean; companyId: Id<"companies">; booking?: PlaceBooking | null }) {
   const draftId = data.draft._id;
   const customer = data.customer && data.customer._id === working.customerId ? data.customer : null;
   const context = useQuery(api.sales.customerContext, working.customerId ? { companyId, customerId: working.customerId } : "skip");
@@ -202,7 +223,6 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
   const notes = working.body.notes ?? {};
   const contacts = working.body.contacts ?? {};
   const chosen = data.properties.find((p) => p._id === working.propertyId) ?? null;
-  const area = chosen ? inArea(data.serviceAreas, chosen.address.postalCode) : null;
   const proposal = working.mode === "proposal";
 
   return (
@@ -255,10 +275,13 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
               {data.properties.length === 0 ? <p className="text-sm text-muted-foreground">No address on file yet.</p> : null}
               <div className="grid gap-2 sm:grid-cols-2">
                 {data.properties.map((p) => {
-                  const ok = inArea(data.serviceAreas, p.address.postalCode);
+                  const ok = inArea(data.coverage, p.address);
                   return (
                     <label key={p._id} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-sm focus-within:outline-2 focus-within:outline-brand-500 ${working.propertyId === p._id ? "border-brand-500 bg-brand-500/6" : "border-border"}`}>
-                      <input type="radio" name="property" className="mt-1 accent-brand-500" checked={working.propertyId === p._id} onChange={() => update({ propertyId: p._id })} />
+                      <input type="radio" name="property" className="mt-1 accent-brand-500" checked={working.propertyId === p._id} onChange={() => {
+                          update({ propertyId: p._id });
+                          setBody((b) => bodyForProperty(b, data.catalog));
+                        }} />
                       <span className="min-w-0">
                         <span className="block font-medium text-strong">{p.label ?? p.address.line1}</span>
                         <span className="block text-xs text-muted-foreground">
@@ -273,7 +296,7 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
               {newAddress ? (
                 <div className="grid gap-3 rounded-xl border border-border p-3">
                   <AddressInputs value={newAddress} onChange={setNewAddress} />
-                  {inArea(data.serviceAreas, newAddress.postalCode) === false ? <p className="text-sm text-destructive-foreground">The company doesn’t serve {newAddress.postalCode}. You can still save the address.</p> : null}
+                  {newAddress.postalCode.trim() ? <NewAddressCoverage config={data.coverage} address={newAddress} canOverride={data.canOverrideCoverage} /> : null}
                   <FormError message={error} />
                   <div className="flex gap-2">
                     <Button
@@ -283,6 +306,7 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
                         addProperty({ companyId, draftId, address: newAddress })
                           .then((propertyId) => {
                             update({ propertyId });
+                            setBody((b) => bodyForProperty(b, data.catalog));
                             setNewAddress(null);
                           })
                           .catch((caught: unknown) => setError(messageOf(caught)));
@@ -302,8 +326,8 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
                   </Button>
                 </div>
               )}
-              {area === true && data.serviceAreas.length ? <p className="text-xs text-success-foreground">In the company’s service area.</p> : null}
-              {area === false ? <p className="text-sm text-destructive-foreground">This address is outside the company’s service area. It can’t be booked until the area is added under Business & hours.</p> : null}
+              {chosen ? <CoverageStatus companyId={companyId} propertyId={chosen._id} /> : null}
+              {chosen ? <PlaceDetails companyId={companyId} draftId={draftId} working={working} setBody={setBody} booking={booking ?? null} /> : null}
             </fieldset>
           ) : null}
           <details className="rounded-xl border border-border px-3 py-2" open={Boolean(contacts.billing?.name || contacts.site?.name)}>

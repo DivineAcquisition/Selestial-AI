@@ -62,6 +62,9 @@ describe("which host is which", () => {
   it("treats the public site's name with and without www as the same site", () => {
     expect(roleOfHost("example.test", FULL)).toBe("public");
     expect(roleOfHost("www.example.test", hostMap({ NEXT_PUBLIC_SITE_ORIGIN: "https://example.test" }))).toBe("public");
+    // The public address saved under its plain name works the same, and the NEXT_PUBLIC_ name wins.
+    expect(hostMap({ SITE_ORIGIN: "https://plain.example.test" }).public).toBe("https://plain.example.test");
+    expect(hostMap({ NEXT_PUBLIC_SITE_ORIGIN: "https://example.test", SITE_ORIGIN: "https://plain.example.test" }).public).toBe("https://example.test");
     // Only the public site gets this: www.app.example.test is not the workspace.
     expect(roleOfHost("www.app.example.test", FULL)).toBeNull();
   });
@@ -88,6 +91,9 @@ describe("which host a path belongs to", () => {
     // A marketing page that only starts with the same letter stays public.
     expect(roleOfPath("/news")).toBe("public");
     for (const path of ["/robots.txt", "/icon.svg", "/favicon.ico", "/.well-known/security.txt", "/__clerk/v1/client"]) expect(roleOfPath(path)).toBe("shared");
+    // Address search from the server is used by the workspace and the link pages alike.
+    expect(roleOfPath("/api/address")).toBe("shared");
+    expect(roleOfPath("/api/address/other")).toBe("public");
   });
 
   it("does not mistake a longer word for a section", () => {

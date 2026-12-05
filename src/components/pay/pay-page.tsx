@@ -150,6 +150,14 @@ function Pay({ token, view, onStarted }: { token: string; view: View; onStarted:
   const [key] = useState(clientKey);
   const [tipChoice, setTipChoice] = useState<"none" | 15 | 20 | 25 | "custom">("none");
   const [customTip, setCustomTip] = useState("");
+  if (view.agreementNeeded) {
+    return (
+      <Panel>
+        <p className="text-sm font-medium text-strong">Sign the agreement first</p>
+        <p className="mt-1 text-sm text-muted-foreground" data-testid="agreement-needed">{view.agreementNeeded}</p>
+      </Panel>
+    );
+  }
   if (!view.canPayByCard) {
     return (
       <Panel>

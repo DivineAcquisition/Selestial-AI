@@ -5,6 +5,7 @@
  *
  * Every step is written to a deletion record with what it did, and what was kept and why.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { assignmentLinks, revokeLink } from "../dispatch/links";
@@ -152,10 +153,63 @@ async function eraseInboxConversation(ctx: Ctx, phone: string, erasing: Id<"cust
   return texts.length;
 }
 
+/**
+ * What Selestial kept from the company's HighLevel sub-account about her: the words, number and email of her texts,
+ * calls and emails, and the HighLevel contact linked to her record. An address someone else here still uses keeps
+ * its messages (as the Inbox does); only her link to them goes. HighLevel's own copy is the company's, in HighLevel.
+ */
+async function eraseHighLevelCopies(ctx: Ctx, erasing: Id<"customers">, phone: string | null, email: string | null): Promise<{ messages: number; contacts: number }> {
+  const shared = async (address: string, channel: "sms" | "email") => {
+    const customers = (await ctx.db.query("customers").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(MAX_ROWS)).some((row) => row._id !== erasing && (channel === "sms" ? row.phone && normalAddress("sms", row.phone) === address : row.email && normalAddress("email", row.email) === address));
+    const cleaners = (await ctx.db.query("cleaners").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId)).take(MAX_ROWS)).some((row) => (channel === "sms" ? row.phone && normalAddress("sms", row.phone) === address : row.email && normalAddress("email", row.email) === address));
+    return customers || cleaners;
+  };
+  let messages = 0;
+  const contactIds = new Set<string>();
+  const keep = new Set<string>();
+  for (const [address, channel] of [[phone, "sms"], [email, "email"]] as const) {
+    if (!address) continue;
+    const others = await shared(address, channel);
+    if (others) keep.add(address);
+    const rows = await ctx.db
+      .query("highlevelMessages")
+      .withIndex("by_company_counterpart", (q) => q.eq("companyId", ctx.companyId).eq("counterpart", address))
+      .take(MAX_ROWS);
+    for (const row of rows) {
+      if (row.contactId) contactIds.add(`${row.connectionId}:${row.contactId}`);
+      if (others) {
+        if (row.customerId === erasing) await ctx.db.patch(row._id, { customerId: undefined });
+        continue;
+      }
+      await ctx.db.patch(row._id, { body: row.body === undefined ? undefined : "(erased)", subject: undefined, transcriptText: undefined, counterpart: undefined, customerId: undefined });
+      messages += 1;
+    }
+  }
+  // The HighLevel contacts linked to her, or holding her number or email.
+  const contacts: Doc<"highlevelContacts">[] = [];
+  for (const state of ["matched", "review", "dismissed"] as const) {
+    const rows = await ctx.db
+      .query("highlevelContacts")
+      .withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", state))
+      .take(MAX_ROWS);
+    contacts.push(...rows.filter((row) => row.customerId === erasing || contactIds.has(`${row.connectionId}:${row.contactId}`) || (phone !== null && row.phones.includes(phone)) || (email !== null && row.emails.includes(email))));
+  }
+  for (const contact of contacts) {
+    const someoneElse = contact.applicantId !== undefined || contact.cleanerId !== undefined || contact.phones.some((p) => keep.has(p)) || contact.emails.some((e) => keep.has(e));
+    if (someoneElse) {
+      await ctx.db.patch(contact._id, { customerId: undefined, ...(contact.customerId === erasing && !contact.applicantId && !contact.cleanerId ? { state: "review" as const, method: undefined } : {}) });
+    } else {
+      await ctx.db.delete(contact._id);
+    }
+  }
+  return { messages, contacts: contacts.length };
+}
+
 export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">): Promise<EraseStep[]> {
   const steps: EraseStep[] = [];
   const name = customer.name;
   const phone = customer.phone ? normalAddress("sms", customer.phone) : null;
+  const email = customer.email ? normalAddress("email", customer.email) : null;
 
   await ctx.db.patch(customer._id, { name: ERASED_CUSTOMER, email: undefined, phone: undefined, phoneKey: "", preferences: undefined, privateNotes: undefined, communication: undefined, relationshipNote: undefined, archivedReason: undefined, status: "archived" });
   steps.push({ step: "Customer details", state: "done", detail: "Name replaced with \"Erased customer\"; email, phone, preferences and notes removed; the customer is archived." });
@@ -349,6 +403,10 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   // someone else at the company still uses it (P4-021).
   const inboxCleared = phone ? await eraseInboxConversation(ctx, phone, customer._id) : 0;
   steps.push({ step: "Inbox", state: "done", detail: `${inboxCleared} text${inboxCleared === 1 ? "" : "s"} in the Inbox blanked, and her number removed from the conversation.` });
+  const highlevel = await eraseHighLevelCopies(ctx, customer._id, phone, email);
+  if (highlevel.messages || highlevel.contacts) {
+    steps.push({ step: "HighLevel", state: "done", detail: `${highlevel.messages} message${highlevel.messages === 1 ? "" : "s"} read from HighLevel blanked and ${highlevel.contacts} HighLevel contact link${highlevel.contacts === 1 ? "" : "s"} removed. HighLevel's own copy stays in the company's sub-account.` });
+  }
   steps.push({ step: "Action links", state: "done", detail: `${quoteLinks} quote link${quoteLinks === 1 ? "" : "s"} closed.` });
 
   const withdrawn = await withdrawExports(ctx);
@@ -360,6 +418,29 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
 }
 
 // ── Cleaners ──────────────────────────────────────────────────────────────────────────────────────
+
+/** Photos deleted in one transaction: each is a row and a file in storage. */
+const PHOTOS_PER_STEP = 500;
+
+/** Deletes up to one step's worth of the photos a cleaner uploaded, files and rows (platform review P2-087). */
+export async function erasePhotoBatch(ctx: MutationCtx, companyId: Id<"companies">, cleanerId: Id<"cleaners">): Promise<{ deleted: number; gone: number; more: boolean }> {
+  const rows = await ctx.db
+    .query("evidence")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", companyId).eq("cleanerId", cleanerId))
+    .take(PHOTOS_PER_STEP + 1);
+  const batch = rows.slice(0, PHOTOS_PER_STEP);
+  let gone = 0;
+  for (const row of batch) {
+    try {
+      await ctx.storage.delete(row.storageId);
+    } catch {
+      // The file is already gone. The row still goes, so nothing points at it.
+      gone += 1;
+    }
+    await ctx.db.delete(row._id);
+  }
+  return { deleted: batch.length, gone, more: rows.length > PHOTOS_PER_STEP };
+}
 
 async function cleanerAssignments(ctx: Ctx, cleaner: Doc<"cleaners">): Promise<Doc<"assignments">[]> {
   return ctx.db
@@ -416,27 +497,15 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
   steps.push({ step: "Availability and time off", state: "done", detail: `${windows.length} availability window${windows.length === 1 ? "" : "s"} and ${timeOff.length} time-off entr${timeOff.length === 1 ? "y" : "ies"} deleted.` });
 
   const assignments = await cleanerAssignments(ctx, cleaner);
-  const jobIds = [...new Set(assignments.map((row) => row.jobId))];
-  let photos = 0;
-  let photoFailures = 0;
-  for (const jobId of jobIds) {
-    const evidence = await ctx.db
-      .query("evidence")
-      .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", jobId))
-      .take(MAX_ROWS);
-    for (const row of evidence) {
-      if (row.cleanerId !== cleaner._id) continue;
-      try {
-        await ctx.storage.delete(row.storageId);
-      } catch {
-        // The file is already gone. The row still goes, so nothing points at it.
-        photoFailures += 1;
-      }
-      await ctx.db.delete(row._id);
-      photos += 1;
-    }
-  }
-  steps.push({ step: "Photos", state: "done", detail: `${photos} photo${photos === 1 ? "" : "s"} the cleaner uploaded deleted from file storage${photoFailures ? ` (${photoFailures} were already gone)` : ""}.` });
+  // Read by the cleaner, not through their first 5,000 assignments' jobs: photos on any later visit stayed in file
+  // storage (platform review P2-087). More than one step deletes go in steps of their own, straight after.
+  const photos = await erasePhotoBatch(ctx, ctx.companyId, cleaner._id);
+  if (photos.more) await ctx.scheduler.runAfter(0, internal.dataRights.erasePhotos, { companyId: ctx.companyId, cleanerId: cleaner._id });
+  steps.push({
+    step: "Photos",
+    state: "done",
+    detail: `${photos.deleted} photo${photos.deleted === 1 ? "" : "s"} the cleaner uploaded deleted from file storage${photos.gone ? ` (${photos.gone} were already gone)` : ""}${photos.more ? ". The rest are being deleted now, a few hundred at a time" : ""}.`,
+  });
 
   const messages = await ctx.db
     .query("messages")

@@ -29,14 +29,17 @@ import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { payToken, payUrl } from "./lib/finance/payLinks";
+import { agreementGate, signedAtCurrentVersion } from "./lib/booking/agreementGate";
 import { isManager, isOwner } from "./lib/roles";
-import { cadenceLabel, cadenceProblem } from "./lib/sales/cadence";
-import { checkCapacity, expireHolds, holdCapacity, liveHold, releaseHolds } from "./lib/sales/capacity";
+import { cadenceLabel, cadenceProblem, localInstant } from "./lib/sales/cadence";
+import { checkCapacity, expireHolds, holdCapacity, liveHold, placeOf, releaseHolds, type CapacityPlace } from "./lib/sales/capacity";
 import type { DraftBody } from "./lib/sales/draft";
 import { issueBookingInvoice, paidUpFront } from "./lib/sales/invoices";
 import { channelFor, queueSalesMessage } from "./lib/sales/outbox";
 import { createPlanFromBooking } from "./lib/sales/plans";
-import { priceBooking, type PricedVisit } from "./lib/sales/pricing";
+import { bookingDetails, detailsCheck, priceBooking, type PricedVisit } from "./lib/sales/pricing";
+import { checkinDeadline, mergedDetails, missingWords, segmentOfKind } from "./lib/properties/requirements";
+import { cleanDetails } from "./lib/properties/details";
 import type { AgreementState, PaymentState, ScheduleState } from "./lib/sales/schema";
 import { createVisit } from "./lib/sales/visits";
 import { saveQuote } from "./lib/services/operations";
@@ -114,7 +117,7 @@ export const request = companyMutation({
     const customer = await owned(ctx, draft.customerId);
     const property = await owned(ctx, draft.propertyId);
     if (property.customerId !== customer._id) throw userError("That address belongs to a different customer.");
-    checkArea(businessSettingsOf(ctx.company), property.address.postalCode);
+    checkArea(businessSettingsOf(ctx.company), property);
     const body = draft.body as DraftBody;
     const recurring = draft.bookingKind === "recurring";
     if (recurring) {
@@ -123,8 +126,12 @@ export const request = companyMutation({
       const problem = cadenceProblem(cadence);
       if (problem) throw userError(problem);
     }
-    const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property.address.postalCode);
+    const details = bookingDetails(property, body);
+    const pricing = await priceBooking(ctx, ctx.company, body, draft.bookingKind, property.address.postalCode, details);
     if (!pricing.visit) throw userError("Choose a published service.");
+    // The details the price and schedule depend on, checked again here: the summary the person saw may be old.
+    const detailState = detailsCheck(segmentOfKind(property.kind), details, pricing);
+    if (detailState.missing.length) throw userError(`Add the property's ${missingWords(detailState.missing)} before booking.`);
     for (const priced of [pricing.visit, pricing.first]) {
       if (!priced) continue;
       if (priced.quote.outcome === "incomplete") throw userError(`The price needs: ${priced.quote.missing.join(", ")}.`);
@@ -175,6 +182,7 @@ export const request = companyMutation({
       },
       ...(pricing.override && overrideState ? { override: { referenceCents: pricing.override.referenceCents, proposedCents: pricing.override.proposedCents, reason: pricing.override.reason, state: overrideState } } : {}),
       instructions: { customer: optionalText(body.notes?.customer, "Customer note", 2000), cleaner: optionalText(body.notes?.cleaner, "Access notes", 2000), office: optionalText(body.notes?.office, "Office note", 2000) },
+      ...(body.visitDetails && body.visitPropertyId === property._id && Object.keys(body.visitDetails).length ? { visitDetails: cleanDetails(body.visitDetails) } : {}),
       ...(body.schedule?.preferredCleanerId ? { preferredCleanerId: (await owned(ctx, body.schedule.preferredCleanerId as Id<"cleaners">))._id } : {}),
       handoff: { state: "not_started", attempts: 0 },
       createdBy: ctx.member._id,
@@ -185,7 +193,9 @@ export const request = companyMutation({
 
     // The time: held now in the same transaction as the check, or carried as a proposal.
     if (!proposed) {
-      const held = await holdCapacity(ctx, ctx.company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew });
+      // Only cleaners who serve this place count, as in the times offered for it (salesTimes.ts).
+      const place = await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit);
+      const held = await holdCapacity(ctx, ctx.company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, place });
       if (!held.ok) throw userError(`${held.answer.why} Choose another time, or send it as a proposed date.`);
       await patchRequirement(ctx, booking, "schedule", { state: "held", holdId: held.holdId });
     }
@@ -300,6 +310,12 @@ async function startAgreement(ctx: MemberCtx, booking: Doc<"bookings">, pricing:
 
 // ── Confirming ───────────────────────────────────────────────────────────────────────────────────
 
+/** The place a booking's crew must serve: its property's ZIP code and the skills its first visit's service needs. */
+async function bookingPlace(ctx: MutationCtx, booking: Doc<"bookings">): Promise<CapacityPlace | undefined> {
+  const property = await ctx.db.get(booking.propertyId);
+  return property ? placeOf(ctx, property.address.postalCode, { versionId: booking.first?.versionId ?? booking.versionId }) : undefined;
+}
+
 /**
  * Re-reads every requirement and moves the booking on: to "awaiting" while something is outstanding,
  * or confirmed when nothing is. A lapsed hold is re-checked against capacity now; if the time is gone,
@@ -319,7 +335,7 @@ async function refreshStatus(ctx: MutationCtx, bookingId: Id<"bookings">, by?: A
   if (others.length === 0 && !booking.slot.proposed && !hold) {
     // Everything else is done but the hold lapsed (for example the payment came late). Check the time again.
     const company = (await ctx.db.get(booking.companyId))!;
-    const held = await holdCapacity(ctx, company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, holdMinutes: 30 });
+    const held = await holdCapacity(ctx, company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, holdMinutes: 30, place: await bookingPlace(ctx, booking) });
     if (!held.ok) {
       const problem = `Everything is done, but the time is no longer available: ${held.answer.why} Agree a new time with the customer. Any payment stays on the invoice.`;
       await ctx.db.patch(bookingId, { status: "awaiting", problem, requirements: { ...booking.requirements, schedule: { state: "conflict", why: held.answer.why } }, updatedAt: Date.now() });
@@ -363,6 +379,15 @@ async function confirm(ctx: MutationCtx, booking: Doc<"bookings">, actor: Actor)
 const HANDOFF_ALERT_AFTER = 3;
 const HANDOFF_TRIES = 10;
 
+/** The property's details for the booked visit, the visit's own changes on top, and an STR's check-in as its deadline. */
+async function placeFor(ctx: MutationCtx, booking: Doc<"bookings">, company: Doc<"companies">) {
+  const property = await ctx.db.get(booking.propertyId);
+  if (!property) return {};
+  const placeDetails = mergedDetails(property.details, booking.visitDetails);
+  const hardDeadlineAt = checkinDeadline(property.kind, placeDetails, booking.slot.startsAt, property.timezone ?? company.timezone, localInstant);
+  return { placeDetails, ...(hardDeadlineAt !== undefined ? { hardDeadlineAt } : {}) };
+}
+
 export const handoff = internalMutation({
   args: { bookingId: v.id("bookings") },
   handler: async (ctx, args) => {
@@ -387,6 +412,7 @@ export const handoff = internalMutation({
           crew: booking.slot.crew,
           arrivalWindowMinutes: booking.slot.arrivalWindowMinutes,
           instructions: booking.instructions?.cleaner,
+          ...(await placeFor(ctx, booking, company)),
           actor: { kind: "system" },
           from: "booking",
         });
@@ -460,7 +486,7 @@ export const setTime = companyMutation({
     const booking = await owned(ctx, args.bookingId);
     if (booking.status === "confirmed" || booking.status === "cancelled") throw userError("Move a confirmed visit from Dispatch.");
     const length = booking.slot.endsAt - booking.slot.startsAt;
-    const held = await holdCapacity(ctx, ctx.company, { bookingId: booking._id, startsAt: args.startsAt, endsAt: args.startsAt + length, crew: booking.slot.crew });
+    const held = await holdCapacity(ctx, ctx.company, { bookingId: booking._id, startsAt: args.startsAt, endsAt: args.startsAt + length, crew: booking.slot.crew, place: await bookingPlace(ctx, booking) });
     if (!held.ok) throw userError(held.answer.why);
     await ctx.db.patch(booking._id, { slot: { ...booking.slot, startsAt: args.startsAt, endsAt: args.startsAt + length, proposed: false }, requirements: { ...booking.requirements, schedule: { state: "held", holdId: held.holdId } }, problem: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "booking.time_set", actor: byMember(ctx), subject: { table: "bookings", id: booking._id } });
@@ -516,6 +542,13 @@ export const resend = companyMutation({
       throw userError("This booking's invoice can no longer be paid, so there is no payment link to send. Issue a new invoice for it in Finance, or cancel the booking. Nothing was sent.");
     }
     const agreement = booking.requirements.agreement.state;
+    // The pay link refuses payment until the agreement is signed (lib/booking/agreementGate.ts), so a reminder that
+    // asks for payment before then points at a page that says no: the agreement comes first, from its own link.
+    if (paymentDue && !(await agreementGate(ctx, invoice!)).open) {
+      if (agreement === "to_send") throw userError("The agreement hasn't been sent yet, and the customer can pay only once it's signed. Send it from this booking first. Nothing was sent.");
+      if (agreement === "declined") throw userError("The customer declined the agreement, so the booking can't be paid. Nothing was sent.");
+      throw userError("The customer needs to sign the agreement before they can pay. Use Remind signers on the agreement: their signing link is personal and comes from there. Nothing was sent.");
+    }
     if (!paymentDue) {
       // The customer signs through their own link from the agreement itself; this message never stands in for it.
       if (agreement === "to_send") throw userError("The agreement hasn't been sent yet. Send it from this booking first. Nothing was sent.");
@@ -594,17 +627,19 @@ export const agreementChanged = internalMutation({
   handler: async (ctx, args) => {
     const agreement = await ctx.db.get(args.agreementId);
     if (!agreement) return null;
-    for (const status of ["requested", "awaiting"] as const) {
-      const rows = await ctx.db
-        .query("bookings")
-        .withIndex("by_company_status", (q) => q.eq("companyId", agreement.companyId).eq("status", status))
-        .take(300);
-      for (const booking of rows) {
-        if (booking.requirements.agreement.agreementId !== agreement._id) continue;
-        const state: AgreementState = agreement.workflow === "signed" ? "signed" : agreement.workflow === "declined" ? "declined" : booking.requirements.agreement.state;
-        if (state !== booking.requirements.agreement.state) await patchRequirement(ctx, booking, "agreement", { ...booking.requirements.agreement, state });
-        await refreshStatus(ctx, booking._id);
-      }
+    // Read by the agreement itself: reading each waiting status's first 300 bookings missed this one in a company
+    // with more waiting, and it was never confirmed. An agreement belongs to one booking (startAgreement).
+    const rows = await ctx.db
+      .query("bookings")
+      .withIndex("by_company_agreement", (q) => q.eq("companyId", agreement.companyId).eq("requirements.agreement.agreementId", agreement._id))
+      .take(50);
+    // Signed means this exact version: an agreement changed after signing goes back to waiting for a signature.
+    const signed = await signedAtCurrentVersion(ctx, agreement);
+    for (const booking of rows) {
+      if (booking.status !== "requested" && booking.status !== "awaiting") continue;
+      const state: AgreementState = signed ? "signed" : agreement.workflow === "declined" ? "declined" : booking.requirements.agreement.state === "signed" ? "sent" : booking.requirements.agreement.state;
+      if (state !== booking.requirements.agreement.state) await patchRequirement(ctx, booking, "agreement", { ...booking.requirements.agreement, state });
+      await refreshStatus(ctx, booking._id);
     }
     return null;
   },
@@ -782,7 +817,7 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
   const property = await ctx.db.get(draft.propertyId);
   if (!customer || !property || property.customerId !== customer._id || property.companyId !== company._id) return { ok: false, problem: "The service address belongs to a different customer." };
   try {
-    checkArea(businessSettingsOf(company), property.address.postalCode);
+    checkArea(businessSettingsOf(company), property);
   } catch (caught) {
     return { ok: false, problem: caught instanceof Error ? caught.message : "The address is outside the service area." };
   }
@@ -793,8 +828,11 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
     const problem = cadence ? cadenceProblem(cadence) : "How often the service repeats is not known.";
     if (problem) return { ok: false, problem };
   }
-  const pricing = await priceBooking(ctx, company, body, draft.bookingKind, property.address.postalCode);
+  const details = bookingDetails(property, body);
+  const pricing = await priceBooking(ctx, company, body, draft.bookingKind, property.address.postalCode, details);
   if (!pricing.visit) return { ok: false, problem: "The service is no longer published." };
+  const detailState = detailsCheck(segmentOfKind(property.kind), details, pricing);
+  if (detailState.missing.length) return { ok: false, problem: `The property's ${missingWords(detailState.missing)} ${detailState.missing.length === 1 ? "is" : "are"} not known yet.` };
   for (const priced of [pricing.visit, pricing.first]) {
     if (!priced) continue;
     if (priced.quote.outcome === "incomplete") return { ok: false, problem: `The price needs: ${priced.quote.missing.join(", ")}.` };
@@ -808,7 +846,8 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
   // customer never accepted).
   const perVisitChanged = recurring && pricing.visit.quote.totalCents !== quote?.visit.totalCents;
   if (quote && quote.status === "accepted" && ((quote.first?.totalCents ?? quote.visit.totalCents) !== pricing.firstCents || perVisitChanged)) return { ok: false, problem: "The price changed since the customer accepted the quote. Review it before booking." };
-  const capacity = await checkCapacity(ctx, company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew);
+  const place = await placeOf(ctx, property.address.postalCode, pricing.first ?? pricing.visit);
+  const capacity = await checkCapacity(ctx, company, { startsAt: pricing.startsAt, endsAt: pricing.endsAt }, pricing.crew, undefined, place);
   if (capacity.state !== "fits" && capacity.state !== "tight") return { ok: false, problem: capacity.why || "The chosen time could not be confirmed as open." };
   const policy = body.payment?.policy ?? "after_service";
   const dueNow = policy === "deposit" || policy === "full" ? (pricing.dueNowCents ?? 0) : 0;
@@ -852,7 +891,7 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
     updatedAt: now,
   });
   let booking = (await ctx.db.get(bookingId))!;
-  const held = await holdCapacity(ctx, company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew });
+  const held = await holdCapacity(ctx, company, { bookingId, startsAt: booking.slot.startsAt, endsAt: booking.slot.endsAt, crew: booking.slot.crew, place });
   if (!held.ok) throw new Error(held.answer.why);
   await patchRequirement(ctx, booking, "schedule", { state: "held", holdId: held.holdId });
   booking = (await ctx.db.get(bookingId))!;
@@ -894,7 +933,7 @@ export const prepareAgreement = companyMutation({
     const draft = await owned(ctx, booking.draftId);
     const property = await owned(ctx, booking.propertyId);
     const body = draft.body as DraftBody;
-    const pricing = await priceBooking(ctx, ctx.company, body, booking.kind, property.address.postalCode);
+    const pricing = await priceBooking(ctx, ctx.company, body, booking.kind, property.address.postalCode, bookingDetails(property, body));
     const agreementId = await startAgreement(ctx, booking, pricing, body);
     await patchRequirement(ctx, booking, "agreement", { ...booking.requirements.agreement, state: "to_send", agreementId });
     return agreementId;

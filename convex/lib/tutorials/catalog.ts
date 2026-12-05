@@ -13,6 +13,8 @@
  * platform's own article and a way to ask for help, never a guess.
  */
 
+import type { Area } from "../support/requestCatalog";
+import { LIBRARY_GUIDES } from "./library";
 import { SETUP_TUTORIALS } from "./setup";
 
 export const PLATFORMS = ["jobber", "housecall_pro", "bookingkoala", "gohighlevel", "spreadsheet", "selestial"] as const;
@@ -28,7 +30,7 @@ export const PLATFORM_WORDS: Record<Platform, string> = {
 };
 
 /** What an owner is trying to bring in, or check. One tutorial does one task. */
-export const TASKS = ["customers", "properties", "appointments", "recurring", "team", "history", "spreadsheet_prep", "import_errors", "review", "company_setup", "setup_clients", "setup_cleaners", "setup_communication", "setup_agents"] as const;
+export const TASKS = ["customers", "properties", "appointments", "recurring", "team", "history", "spreadsheet_prep", "import_errors", "review", "company_setup", "setup_clients", "setup_cleaners", "setup_communication", "setup_agents", "help_guide"] as const;
 export type Task = (typeof TASKS)[number];
 
 export const TASK_WORDS: Record<Task, string> = {
@@ -46,6 +48,7 @@ export const TASK_WORDS: Record<Task, string> = {
   setup_cleaners: "Cleaners",
   setup_communication: "Email and phone",
   setup_agents: "Agents",
+  help_guide: "Help guide",
 };
 
 /** Publication states. Only "published" is ever shown to an owner. */
@@ -147,7 +150,49 @@ export type Tutorial = {
   order?: number;
   /** Setup guides: the shorter name used in the getting-started lists and the help card ("set up your services"). */
   short?: string;
+  /** Help library guides (library.ts): who it's for, the Help & Support area it answers, and where to go next. */
+  library?: LibraryInfo;
 };
+
+/** Who a help guide is written for. Every guide is readable by everyone; this says whose job the steps are. */
+export const AUDIENCES = ["owner", "manager", "office"] as const;
+export type Audience = (typeof AUDIENCES)[number];
+export const AUDIENCE_WORDS: Record<Audience, string> = { owner: "Owner", manager: "Managers", office: "Office" };
+
+/**
+ * A related link on a help guide: a page in the workspace ("/app/…"), or another tutorial by id, which opens
+ * in the same guide window (so a setup video is offered only where one exists and is published).
+ */
+export type RelatedLink = { label: string; href: string };
+
+export type LibraryInfo = {
+  /** The Help & Support area (lib/support/requestCatalog.ts AREAS) this guide answers. */
+  area: Area;
+  audience: Audience[];
+  related: RelatedLink[];
+  /** YYYY-MM-DD: every step was checked against the screens in this release. */
+  reviewedOn: string;
+};
+
+/**
+ * Staff can edit a help guide's words without a release (convex/tutorials.ts, tutorialContent). A guide whose
+ * last review is older than this is flagged for staff and is never given to the support assistant.
+ */
+export const LIBRARY_REVIEW_DAYS = 180;
+
+/** A related link must stay inside the workspace, or name a tutorial in this catalog. */
+export function relatedLinkProblem(link: RelatedLink): string | null {
+  if (!link.label.trim() || link.label.length > 60) return "Each related link needs a label of up to 60 characters.";
+  if (link.href.startsWith("tutorial:")) return tutorialById(link.href.slice("tutorial:".length)) ? null : `There is no tutorial "${link.href.slice(9)}".`;
+  if (!/^\/app(\/[A-Za-z0-9\-_/]*)?(\?[A-Za-z0-9\-_=&]*)?$/.test(link.href)) return "Related links must be a workspace page (starting /app) or tutorial:<id>.";
+  return null;
+}
+
+/** Whether a help guide's last review is too old for the support assistant to rely on. */
+export function reviewDue(reviewedOn: string, now: number): boolean {
+  const at = Date.parse(`${reviewedOn}T00:00:00Z`);
+  return !Number.isFinite(at) || now - at > LIBRARY_REVIEW_DAYS * 86_400_000;
+}
 
 /**
  * Publishing a written guide without a walkthrough in a real account is allowed only after staff confirm
@@ -250,7 +295,7 @@ const BASE_TUTORIALS: Tutorial[] = [
     role: "An Owner or a Manager.",
     plan: null,
     steps: [
-      "Open Services & Pricing.",
+      "Open Services.",
       "Selestial can draft services from setup, you can import a price list, or you can create one yourself.",
       "To create one yourself, enter the name customers will see and the kind of cleaning.",
       "In the editor, set the price and what is included. Nothing is live yet.",
@@ -264,7 +309,7 @@ const BASE_TUTORIALS: Tutorial[] = [
     contentVersion: 1,
     defaultState: "published",
     placements: ["services.home", "help"],
-    action: { kind: "open", label: "Open Services & Pricing", href: "/app/services" },
+    action: { kind: "open", label: "Open Services", href: "/app/services" },
     transcript: "Let's add a service customers can book. You check the price before anything goes live.\n\nServices and Pricing starts here. Selestial can draft services from what you already told it, you can import a price list, or you can create one yourself.\n\nCreate one yourself. Give it the name customers will see, and the kind of cleaning.\n\nYou land in the editor. Nothing is live yet. When the price and scope are right, choose Review and publish. Customers only see a service after you publish it.\n\nNext, add the people who do the work.",
     media: {
       version: 1,
@@ -793,7 +838,10 @@ export const NO_EXPORT: Partial<Record<Platform, Partial<Record<Task, string>>>>
   housecall_pro: { team: "Housecall Pro's help center has no export for employees. Use the cleaner template instead." },
 };
 
-export const TUTORIALS: Tutorial[] = [...BASE_TUTORIALS, ...SETUP_TUTORIALS];
+export const TUTORIALS: Tutorial[] = [...BASE_TUTORIALS, ...SETUP_TUTORIALS, ...LIBRARY_GUIDES];
+
+/** The help library: Selestial's own how-to and troubleshooting guides (library.ts). */
+export const LIBRARY: Tutorial[] = TUTORIALS.filter((tutorial) => tutorial.library !== undefined);
 
 /** The six setup guides in series order: Set up your company and Build your services and pricing (above), then setup.ts. */
 export const SETUP_SERIES: Tutorial[] = TUTORIALS.filter((tutorial) => tutorial.order !== undefined).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));

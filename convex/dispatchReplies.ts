@@ -28,6 +28,8 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { setTaskState } from "./lib/taskState";
 import { clock } from "./lib/time";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -82,7 +84,7 @@ export const context = internalQuery({
     if (!company) return null;
     const options = await optionsFor(ctx, company, reading.cleanerId);
     // Which visit each label stood for, so the answer is applied only to what was shown (never given to the reader).
-    return { text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state }) => ({ ref, kind, when, service, area, state })), shown: options.map((option) => option.assignmentId) };
+    return { companyId: reading.companyId, text: reading.excerpt, options: options.map(({ ref, kind, when, service, area, state }) => ({ ref, kind, when, service, area, state })), shown: options.map((option) => option.assignmentId) };
   },
 });
 
@@ -91,7 +93,9 @@ export const read = internalAction({
   handler: async (ctx, args) => {
     const input = await ctx.runQuery(internal.dispatchReplies.context, args);
     if (!input) return null;
-    const answer = await replyModel().read({ text: input.text, options: input.options });
+    const meter = usageMeter();
+    const answer = await replyModel(meter).read({ text: input.text, options: input.options });
+    await recordMeter(ctx, meter, { companyId: input.companyId, agent: "dispatch", task: "dispatch.reply_read" });
     await ctx.runMutation(internal.dispatchReplies.decide, { readingId: args.readingId, answer, options: input.options.map((option) => option.ref), shown: input.shown });
     return null;
   },

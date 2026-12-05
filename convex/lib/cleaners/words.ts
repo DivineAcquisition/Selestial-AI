@@ -156,6 +156,8 @@ export const PURPOSE_WORDS: Partial<Record<Doc<"messages">["purpose"], string>> 
   assignment_confirmed: "Assignment confirmed",
   reminder: "Job reminder",
   before_photos: "Before-photos link",
+  after_photos: "After-photos link",
+  checklist_link: "Checklist link",
   check_in_nudge: "Check-in nudge",
   offer_withdrawn: "Offer withdrawn",
   assignment_ended: "Assignment ended",

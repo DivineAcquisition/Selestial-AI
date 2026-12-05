@@ -76,7 +76,7 @@ A secondary priority adds one task, not every task its agent could do.
 
 | Task | Uses | Never |
 |---|---|---|
-| Service draft | `createDraft` (Services & Pricing), template prices flagged as examples | Publishes, or sets a price as approved |
+| Service draft | `createDraft` (Services), template prices flagged as examples | Publishes, or sets a price as approved |
 | Booking page | `createExperience`, flagged "takes no bookings until published with a live service" | Publishes |
 | Agreement draft | `createAgreement`, flagged "nobody has reviewed these terms" | Sends for signature |
 | Proposed answers | Confirmed facts only (areas, categories, contact) into `sales.proposedAnswers` | Becomes an approved answer without the Owner (`salesInquiries.decideProposedAnswer`) |

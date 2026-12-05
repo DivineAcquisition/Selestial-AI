@@ -119,7 +119,7 @@ describe("sales workspace drafts and quotes", () => {
     expect(found).toHaveLength(2);
   });
 
-  it("adds a new customer from Sales as a prospect in Clients & Properties, on one record", async () => {
+  it("adds a new customer from Sales as a prospect in Clients, on one record", async () => {
     const { as, companyId } = await setup();
     const draftId = await as.mutation(api.sales.startDraft, { companyId, mode: "booking" });
     const created = await as.mutation(api.sales.quickCreate, { companyId, draftId, customer: { name: "Riya Shah", phone: "512-555-0100" }, property: { address: { line1: "4 Oak Ave", city: "Austin", region: "TX", postalCode: "78702" } }, confirmedNew: false });

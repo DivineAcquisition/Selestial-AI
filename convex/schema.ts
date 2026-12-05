@@ -13,6 +13,7 @@ import { aiTables } from "./lib/ai/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
 import { demoTables } from "./lib/demo/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
+import { impactTables } from "./lib/impact/schema";
 import { bookingTables } from "./lib/booking/schema";
 import { chatTables } from "./lib/chat/schema";
 import { complianceTables } from "./lib/compliance/schema";
@@ -40,12 +41,17 @@ import { configureTables } from "./lib/configure/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
+import { assistantTables } from "./lib/support/assistantSchema";
+import { supportRequestTables } from "./lib/support/requestSchema";
+import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
 import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
+import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
+import { marketingTables } from "./lib/marketing/schema";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
@@ -243,6 +249,23 @@ export default defineSchema({
   ...complianceTables,
   // ── Business texting setup (convex/lib/texting/schema.ts) ────────────────────────────────────────
   ...textingTables,
+  /** Key health runs (convex/keyHealth.ts): whether each provider key works. Verdicts and short words only, never a key. */
+  keyChecks: defineTable({
+    startedAt: v.number(),
+    startedBy: v.id("staff"),
+    status: v.union(v.literal("running"), v.literal("done")),
+    finishedAt: v.optional(v.number()),
+    results: v.array(
+      v.object({
+        key: v.string(),
+        label: v.string(),
+        group: v.string(),
+        names: v.array(v.string()),
+        state: v.union(v.literal("passed"), v.literal("failed"), v.literal("warning"), v.literal("not_set"), v.literal("untestable")),
+        detail: v.string(),
+      }),
+    ),
+  }).index("by_started", ["startedAt"]),
   ...caseTables,
   ...trustTables,
   ...platformTables,
@@ -347,7 +370,7 @@ export default defineSchema({
     /** Counts saves of the business settings, so a stale browser tab cannot overwrite a newer save. Absent means zero. */
     settingsRevision: v.optional(v.number()),
     /**
-     * When the services listed under businessSettings were copied into Services & Pricing (the one catalog
+     * When the services listed under businessSettings were copied into Services (the one catalog
      * since November 16, 2026). After it, businessSettings.services is a record of what was there, not read.
      */
     servicesMigratedAt: v.optional(v.number()),
@@ -462,7 +485,7 @@ export default defineSchema({
     preferences: v.optional(v.string()),
     status: recordStatusValidator,
     createdAt: v.number(),
-    // ── Clients & Properties (convex/lib/clients). Absent on clients made before it: read with clientFields(). ──
+    // ── Clients (convex/lib/clients). Absent on clients made before it: read with clientFields(). ──
     /** A person or a business. A business's contacts are its people. */
     type: v.optional(v.union(v.literal("person"), v.literal("business"))),
     /** Absent: "active" for an active record, "former" for an archived one. */
@@ -504,7 +527,7 @@ export default defineSchema({
     accessInstructions: v.optional(v.string()),
     status: recordStatusValidator,
     createdAt: v.number(),
-    // ── Clients & Properties (convex/lib/clients). ──
+    // ── Clients (convex/lib/clients). ──
     timezone: v.optional(v.string()),
     details: v.optional(propertyDetailsValidator),
     /** For the crew: parking and where to go. Not sensitive. */
@@ -516,6 +539,23 @@ export default defineSchema({
     /** Owner and Manager only. */
     officeNotes: v.optional(v.string()),
     siteContactId: v.optional(v.id("clientContacts")),
+    /**
+     * An Owner's or Manager's decision to serve this address although it is outside coverage, or not yet
+     * known to be inside it (lib/coverage.ts). Holds only while the address is the one overridden.
+     */
+    coverageOverride: v.optional(
+      v.object({
+        by: v.id("members"),
+        role: v.union(v.literal("owner"), v.literal("manager")),
+        at: v.number(),
+        reason: v.string(),
+        postalCode: v.string(),
+        line1: v.string(),
+        /** The coverage answer at the time, in words, so the record says what was overridden. */
+        coverageWas: v.string(),
+        revokedAt: v.optional(v.number()),
+      }),
+    ),
     archivedAt: v.optional(v.number()),
     revision: v.optional(v.number()),
     updatedAt: v.optional(v.number()),
@@ -620,6 +660,11 @@ export default defineSchema({
     hardDeadlineAt: v.optional(v.number()),
     /** What the crew needs to know that is not the scope. Shown to a cleaner only after they accept. */
     instructions: v.optional(v.string()),
+    /**
+     * The property's details as they were for this visit (lib/properties/requirements.ts), the visit's own
+     * changes included. Dispatch, the crew and Quality read these; later edits to the property do not move them.
+     */
+    placeDetails: v.optional(propertyDetailsValidator),
     /** When the crew reported the service complete. It is a report: not a quality approval, not a payment. */
     completionReportedAt: v.optional(v.number()),
     /**
@@ -671,6 +716,11 @@ export default defineSchema({
     offeredAt: v.number(),
     respondBy: v.number(),
     respondedAt: v.optional(v.number()),
+    /**
+     * How the answer came: the cleaner's own link or text reply, or the office recording it for them. The value report
+     * counts only the cleaner's own answers as staffed by Selestial. Unset on answers from before it was kept.
+     */
+    answeredVia: v.optional(v.union(v.literal("link"), v.literal("text"), v.literal("office"))),
     endReason: v.optional(v.string()),
     /** Why a cancelled assignment ended. Only "released" counts against offering the same cleaner again. */
     endCause: v.optional(endCauseValidator),
@@ -705,6 +755,9 @@ export default defineSchema({
     .index("by_company_cleaner_status", ["companyId", "cleanerId", "status"])
     /** A cleaner's offers and visits around a time, however long their history (platform review P2-040). */
     .index("by_company_cleaner_status_start", ["companyId", "cleanerId", "status", "jobStartsAt"])
+    // When a cleaner answered and when the crew reported: read in order by the Impact collector.
+    .index("by_company_responded", ["companyId", "respondedAt"])
+    .index("by_company_reported", ["companyId", "completion.submittedAt"])
     .index("by_status_respondBy", ["status", "respondBy"]),
 
   // ── Tasks carry the work (brief, section 10) ───────────────────────────────────────────────────
@@ -831,12 +884,16 @@ export default defineSchema({
       v.literal("assignment_confirmed"),
       v.literal("reminder"),
       v.literal("before_photos"),
+      v.literal("after_photos"),
+      v.literal("checklist_link"),
       v.literal("check_in_nudge"),
       v.literal("offer_withdrawn"),
       v.literal("assignment_ended"),
       v.literal("operator_alert"),
       /** The answer to a STOP, HELP or START the person texted (convex/inbound.ts). */
       v.literal("compliance_reply"),
+      /** An agent's text to someone whose call to the company's HighLevel number went unanswered (lib/highlevel/ingest.ts). */
+      v.literal("missed_call_reply"),
       // Recruiter, to applicants.
       v.literal("application_invitation"),
       v.literal("application_follow_up"),
@@ -864,7 +921,7 @@ export default defineSchema({
       v.literal("texting_test"),
       /** A person on the team writing in a conversation from the Inbox (convex/smsConversations.ts reply). */
       v.literal("conversation_reply"),
-      // Clients & Properties, to a client: a message a person wrote, now or scheduled (convex/clientConversations.ts).
+      // Clients, to a client: a message a person wrote, now or scheduled (convex/clientConversations.ts).
       v.literal("customer_message"),
       // Booking Experiences, to customers (convex/lib/booking/messages.ts).
       v.literal("booking_confirmation"),
@@ -1008,6 +1065,8 @@ export default defineSchema({
     .index("by_company_assignment", ["companyId", "assignmentId"])
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_queued", ["companyId", "queuedAt"])
+    // When the provider reported it delivered: the Impact collector reads delivered work in order (convex/impact.ts).
+    .index("by_company_delivered", ["companyId", "deliveredAt"])
     .index("by_company_application", ["companyId", "applicationId"])
     .index("by_company_invoice", ["companyId", "invoiceId"])
     .index("by_company_cleaner", ["companyId", "cleanerId", "queuedAt"])
@@ -1051,7 +1110,13 @@ export default defineSchema({
   actionLinks: defineTable({
     companyId: v.id("companies"),
     publicId: v.string(),
-    purpose: v.union(v.literal("offer"), v.literal("job")),
+    /**
+     * "job": the whole job. "checklist" and "photos": one focus each, texted on their own (the checklist when the
+     * cleaner accepts, before and after photos shortly before each is due), so each text opens only what it is for.
+     */
+    purpose: v.union(v.literal("offer"), v.literal("job"), v.literal("checklist"), v.literal("photos")),
+    /** A photos link: the only kind of photo it adds. */
+    photoKind: v.optional(v.union(v.literal("before"), v.literal("after"))),
     cleanerId: v.id("cleaners"),
     jobId: v.id("jobs"),
     assignmentId: v.id("assignments"),
@@ -1069,6 +1134,14 @@ export default defineSchema({
     .index("by_company_assignment", ["companyId", "assignmentId"])
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_issued", ["companyId", "issuedAt"]),
+
+  /** The Owner's minutes per item for the value report's hours estimate (convex/valueReport.ts). Absent: the defaults. */
+  valueAssumptions: defineTable({
+    companyId: v.id("companies"),
+    minutes: v.record(v.string(), v.number()),
+    updatedAt: v.number(),
+    updatedBy: v.id("members"),
+  }).index("by_company", ["companyId"]),
 
   coverageRequests: defineTable({
     companyId: v.id("companies"),
@@ -1136,7 +1209,9 @@ export default defineSchema({
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_assignment_key", ["companyId", "assignmentId", "clientKey"])
     // So an upload already kept as evidence is never deleted through another link (lib/uploads.ts).
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    // Every photo one cleaner uploaded, for erasing them (platform review P2-087).
+    .index("by_company_cleaner", ["companyId", "cleanerId"]),
 
   /**
    * Something a cleaner reported from the job: an unexpected condition, work left incomplete, or a
@@ -1209,6 +1284,7 @@ export default defineSchema({
 
   // ── Recruiter: hiring needs, applicants, applications and everything that hangs off them ───────
   ...recruiterTables,
+  ...marketingTables,
   ...calendarTables,
 
   // ── Company Chat: conversations, runs, action receipts, drafts and confirmed knowledge ─────────
@@ -1220,6 +1296,7 @@ export default defineSchema({
   ...quickbooksTables,
   ...configureTables,
   ...quoTables,
+  ...highlevelTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────
   ...cleanersTables,
@@ -1231,7 +1308,8 @@ export default defineSchema({
   ...cancellationTables,
   ...demoTables,
   ...messagingTables,
-  // Services & Pricing (convex/lib/services/schema.ts).
+  ...impactTables,
+  // Services (convex/lib/services/schema.ts).
   ...servicesTables,
 
   // ── Finance: the cleaning company's own money, never Selestial's subscription (convex/lib/finance) ─
@@ -1257,6 +1335,9 @@ export default defineSchema({
   ...operationsTables,
   // ── Admin Support Sessions: staff inside a company, for a reason and a time (convex/lib/support) ─────
   ...supportTables,
+  ...supportRequestTables,
+  ...assistantTables,
+  ...fixTables,
 
   // ── Agent Controls: policy history and money allowances (convex/lib/controls/schema.ts) ─────────
   ...controlsTables,

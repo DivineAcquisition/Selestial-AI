@@ -1,5 +1,5 @@
 /**
- * Services & Pricing: the company's one service catalog, its drafts, versions, reviews and history.
+ * Services: the company's one service catalog, its drafts, versions, reviews and history.
  *
  * Who may do what (checked here, whatever a screen shows):
  *  - everyone in the company reads the catalog and its history;

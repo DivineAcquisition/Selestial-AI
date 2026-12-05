@@ -209,7 +209,7 @@ export function Dialogs({ profile, dialog, onClose }: { profile: Profile; dialog
       <Modal open={dialog === "archive"} onClose={onClose} title={`Archive ${profile.name}`} description="The client leaves the directory's views and keeps every record.">
         <ArchiveForm profile={profile} onDone={onClose} />
       </Modal>
-      <Modal open={dialog === "book"} onClose={onClose} title="Book a visit" description="Priced from Services & Pricing. Dispatch starts staffing it once it is booked.">
+      <Modal open={dialog === "book"} onClose={onClose} title="Book a visit" description="Priced from Services. Dispatch starts staffing it once it is booked.">
         <NewVisitForm initial={{ customerId: profile.id, propertyId: profile.properties.find((p) => p.status === "active")?.id }} onDone={onClose} />
       </Modal>
     </>

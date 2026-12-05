@@ -88,7 +88,7 @@ Screenshots are in `docs/screenshots/migration/`: desktop at 1440 wide, phone at
 | Day-of-service watcher | Skips held visits |
 | Plan booking (`bookAhead`, daily cron) | Imported plans are `setup` and held, so nothing is booked |
 | Google Ads conversions | Ignores migrated visits |
-| Pricing | Imported plan prices are proposals in Services & Pricing; plans carry no typed price |
+| Pricing | Imported plan prices are proposals in Services; plans carry no typed price |
 | Messaging | No consent created. Opt-outs kept. Nothing sent (asserted in tests) |
 | Events | No per-record `job.created`/`customer.created` is emitted, so activation's event wake isn't triggered |
 
@@ -212,7 +212,7 @@ Three workflows, each with its records, what it does, its Agent controls level, 
 | Workflow | Records | Missing / approvals it checks |
 |---|---|---|
 | Dispatch offers imported visits | Held visits, how many in the next two weeks, the first date | Dispatch paused, first offers Off, no active cleaner, texting not set up; Ask me first |
-| Recurring services start booking | Held plans; visits they'd book in four weeks minus days imported visits cover | Imported prices waiting in Services & Pricing |
+| Recurring services start booking | Held plans; visits they'd book in four weeks minus days imported visits cover | Imported prices waiting in Services |
 | Team onboarding follow-ups | Held team members | No phone or email, reminders Off, texting not set up; Ask me first |
 
 It also lists what isn't affected: customers aren't messaged, balances aren't reminded, no consent was created. `release` now takes `visits`, `plans` and `team` separately, and records when each was turned on.

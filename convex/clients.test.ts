@@ -32,7 +32,7 @@ type View = "all" | "residential" | "residential_recurring" | "residential_one_t
 const names = async (as: As, companyId: Id<"companies">, view: View, extra: Record<string, unknown> = {}) =>
   (await as.query(api.clients.directory, { companyId, view, paginationOpts: page, ...extra })).page.map((row) => row.name);
 
-describe("Clients & Properties", () => {
+describe("Clients", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

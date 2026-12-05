@@ -81,7 +81,10 @@ async function seeded(t: T, subject: string, name: string) {
     for (let i = 0; i < 6; i += 1) await ctx.db.insert("events", { companyId: c.companyId, type: "message.sent", actor: { kind: "system" }, subject: { table: "companies", id: c.companyId }, subjectId: c.companyId, data: { note: "Texted Dana Whitfield", attempt: i, code: "sms" }, at: i });
     const connectionId = await ctx.db.insert("googleConnections", { companyId: c.companyId, googleSub: `sub-${subject}`, email: "office@example.com", status: "connected", grantedScopes: [], connectedBy: owner._id, connectedAt: 1 });
     await ctx.db.insert("googleCredentials", { companyId: c.companyId, connectionId, sealedRefreshToken: "sealed", createdAt: 1 });
-    return { files, invoiceId, ownerId: owner._id };
+    // A Quo account left connected: its sealed key lives in quoSecrets, which has no companyId of its own.
+    const quoConnectionId = await ctx.db.insert("quoConnections", { companyId: c.companyId, status: "ready", keyHint: "abcd", keySetAt: 1, keySetBy: owner._id, available: [], selected: [], useForNew: false, registration: { status: "unknown" }, agents: [], errors: [], updatedAt: 1 });
+    await ctx.db.insert("quoSecrets", { connectionId: quoConnectionId, sealedKey: "sealed", sealedWebhookSecret: "sealed", updatedAt: 1 });
+    return { files, invoiceId, ownerId: owner._id, quoConnectionId };
   });
   return { ...c, visit, customers, jobs, ...seededIds };
 }
@@ -111,6 +114,11 @@ describe("the retention classification", () => {
       const fields = tables[plan.table]?.validator.fields;
       if (!fields) continue;
       for (const path of [...(plan.personal ?? []), ...(plan.hashed ?? [])]) expect(fields[path.split(".")[0]], `${plan.table}.${path}`).toBeDefined();
+      // A child table is reached only through the index the plan names, on a field that exists.
+      for (const child of plan.children ?? []) {
+        const indexes = (tables[child.table] as unknown as { " indexes"(): { indexDescriptor: string; fields: string[] }[] })[" indexes"]();
+        expect(indexes.find((index) => index.indexDescriptor === child.index)?.fields[0], `${plan.table} → ${child.table}`).toBe(child.field);
+      }
       // A table without a companyId index is only ever a small one, or left uncounted.
       if (!companyIndex(plan.table)) expect(plan.treatment === "delete" || plan.uncounted, plan.table).toBe(true);
       // Rows that stay are paged through an index holding none of the fields rewritten, so none is visited twice.
@@ -197,6 +205,12 @@ describe("the deletion run", () => {
     expect(row("messages")).toMatchObject({ retained: messageCount });
     expect(row("suppressions")).toMatchObject({ retained: 6 });
     expect(done!.disconnected).toEqual({ google: 1, inboxes: 0, connectors: 0 });
+    // A connection's sealed secrets go with it, though they carry no companyId: none of Alpha's is left, Beta's stays.
+    await t.run(async (ctx) => {
+      expect(await ctx.db.get(a.quoConnectionId)).toBeNull();
+      const secrets = await ctx.db.query("quoSecrets").collect();
+      expect(secrets.map((row) => row.connectionId)).toEqual([b.quoConnectionId]);
+    });
 
     await t.run(async (ctx) => {
       // Files are gone from storage.
@@ -339,7 +353,7 @@ describe("while a company is closing", () => {
     const company = (await t.run((ctx) => ctx.db.get(a.companyId)))!;
     expect(company.closingAt).toBeDefined();
     expect(company.suspendedAt).toBeDefined();
-    expect(company.pausedAgents.sort()).toEqual(["customer-care", "dispatch", "quality", "recruiter", "retention", "sales"]);
+    expect(company.pausedAgents.sort()).toEqual(["customer-care", "dispatch", "marketing", "quality", "recruiter", "retention", "sales"]);
     // Members: nothing reads or writes, not even what a locked account still allows.
     expect(await refusal(a.as.query(api.companies.get, { companyId: a.companyId }))).toMatch(/being deleted/);
     expect(await refusal(a.as.mutation(api.customers.create, { companyId: a.companyId, name: "New", kind: "home" }))).toMatch(/being deleted/);

@@ -692,6 +692,8 @@ export const qualityTables = {
     provider: commProviderValidator,
     /** Quo: the shared connection Quality reads through. */
     quoConnectionId: v.optional(v.id("quoConnections")),
+    /** HighLevel: the company's shared connection Quality reads through (convex/highlevel.ts). */
+    highlevelConnectionId: v.optional(v.id("highlevelConnections")),
     /** HighLevel: the location (sub-account) id the app was installed on; webhooks are matched by it. */
     externalId: v.optional(v.string()),
     /** Kept for rows made before reading moved onto the shared connection. */
@@ -708,6 +710,11 @@ export const qualityTables = {
     /** Calls are read from here on: the poll window's start, never further back than the Owner chose. */
     readFrom: v.number(),
     syncCursor: v.optional(v.number()),
+    /**
+     * HighLevel: while a backlog is read a few conversations a sync, where it began. Messages from here on are read
+     * in every conversation the backlog lists, so a conversation listed late does not lose its earlier texts.
+     */
+    syncFloor: v.optional(v.number()),
     failures: v.number(),
     leaseUntil: v.optional(v.number()),
     connectedBy: v.id("members"),
@@ -717,6 +724,7 @@ export const qualityTables = {
     .index("by_company_provider", ["companyId", "provider"])
     .index("by_publicId", ["publicId"])
     .index("by_quo_connection", ["quoConnectionId"])
+    .index("by_highlevel_connection", ["highlevelConnectionId"])
     .index("by_provider_external", ["provider", "externalId"])
     .index("by_status", ["status"]),
 

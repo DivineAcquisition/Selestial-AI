@@ -14,7 +14,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { localParts } from "./lib/availability";
 import { bookingMutation, bookingQuery } from "./lib/builders";
-import { acquireHold, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply } from "./lib/booking/capacity";
+import { acquireHold, CALENDAR_VISIT_READ, candidateStarts, dayStartOf, loadSupply, occupied, releaseHolds, slotOf, spareCrew, hasSupply } from "./lib/booking/capacity";
 import { calendarBusy, isBusy } from "./lib/google/busy";
 import { checkAnswer, plain } from "./lib/booking/definition";
 import { cancelStartedPayments } from "./finance";
@@ -72,7 +72,8 @@ export const days = bookingQuery({
     const n = need(L, session);
     const { earliest, until } = window(L);
     const tz = company.timezone;
-    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until) : null;
+    // The whole horizon at once, nearest visits first: a day past what was read isn't shown as open (platform review P3-066).
+    const supply = n && L.settings.scheduling.mode === "capacity" ? await loadSupply(ctx, company, earliest, until, { visits: CALENDAR_VISIT_READ }) : null;
     const capacity = Boolean(supply && hasSupply(supply)) && requestReason(session, L, session.quote ?? null) === null;
     // Busy times on the Owner's Google calendars are not offered (convex/lib/google/busy.ts).
     const busy = await calendarBusy(ctx, company._id, earliest, until);
@@ -400,7 +401,15 @@ export const setDetails = bookingMutation({
         accessAnswered.push(q.id);
       } else answers[q.id] = value;
     }
-    await ctx.db.patch(ctx.session._id, { address, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered });
+    // The same address keeps the map location it was already given; a changed one is located again.
+    const before = ctx.session.address;
+    const same = before && before.line1 === address.line1 && before.line2 === address.line2 && before.city === address.city && before.region === address.region && before.postalCode === address.postalCode;
+    const located = before && same && typeof before.lat === "number" && typeof before.lng === "number" ? { ...address, lat: before.lat, lng: before.lng } : address;
+    // Coverage again with the full address: a ZIP can be decided at the first step, a circle needs the location.
+    // An answer that can't be given yet replaces the old address's answer, so the team checks the area first.
+    const area = inArea(L.business, located);
+    await ctx.db.patch(ctx.session._id, { address: located, answers, accessNotes: access.length ? access.join("\n").slice(0, 3000) : undefined, accessAnswered, inArea: area });
+    if (area === undefined && L.business.radii.length > 0) await ctx.scheduler.runAfter(0, internal.coverage.locateSession, { sessionId: ctx.session._id });
     const after = await recalc(ctx, ctx.session._id);
     if (after.answersState === "complete") await reached(ctx, after, "checkout", "details");
     // Paid before the details were given: finishing the details finishes the booking.

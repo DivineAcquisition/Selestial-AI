@@ -365,6 +365,70 @@ function Finish({ token, detail }: { token: string; detail: Detail }) {
   );
 }
 
+type JobData = NonNullable<FunctionReturnType<typeof api.links.job>>;
+
+/** Check-in from a focused link: the same check-in as the job page, with the phone's position if allowed. */
+function CheckIn({ token, detail }: { token: string; detail: Detail }) {
+  const checkIn = useMutation(api.links.checkInJob);
+  const { busy, problem, act } = useAct();
+  if (detail.checkedInAt !== null) return <Notice tone="good" title="Checked in" testId="checked-in" />;
+  return (
+    <Card title="When you arrive">
+      <Action busy={busy === "check-in"} testId="check-in" onPress={() => void act("check-in", async () => {
+        await checkIn({ token, ...(await position()) });
+      })}>
+        Check in
+      </Action>
+      <p className="text-xs text-muted-foreground">Your phone may ask to share your location. Check-in works either way.</p>
+      <Problem message={problem} />
+    </Card>
+  );
+}
+
+const FOCUS_TITLE = { checklist: "Your checklist", before: "Before photos", after: "After photos" } as const;
+
+/**
+ * A page for one task, opened from its own text: the checklist, before photos or after photos. It shows when
+ * and where the job is, the check-in, and that task. The way in and the pay stay on the job link.
+ */
+function Focused({ token, data, detail }: { token: string; data: JobData; detail: Detail }) {
+  const which = data.focus.purpose === "checklist" ? "checklist" : data.focus.photoKind === "after" ? "after" : "before";
+  const submitted = data.state === "submitted";
+  const checkedIn = detail.checkedInAt !== null;
+  const canFinish = data.focus.allowed.includes("complete");
+  const address = detail.address;
+  return (
+    <Page company={data.company} title={FOCUS_TITLE[which]}>
+      {submitted ? (
+        <Notice tone="good" title="Submitted for review" testId="state-submitted">
+          Thanks, {data.cleanerFirstName}. The office will review the visit.
+        </Notice>
+      ) : null}
+      <Card>
+        <Row label="When">{detail.when}</Row>
+        {address ? <Row label="Where">{`${address.line1}${address.line2 ? `, ${address.line2}` : ""}, ${address.city}`}</Row> : null}
+        {detail.place?.length ? <Row label="The place">{detail.place.join(" · ")}</Row> : null}
+      </Card>
+      {submitted ? null : <CheckIn token={token} detail={detail} />}
+      {checkedIn ? (
+        which === "checklist" ? (
+          <Checklist token={token} detail={detail} locked={submitted} />
+        ) : (
+          <Photos token={token} kind={which} photos={detail.photos[which]} required={detail.required[which]} locked={submitted} title={FOCUS_TITLE[which]} />
+        )
+      ) : (
+        <Notice tone="neutral" title={which === "checklist" ? "The checklist opens when you check in" : "Photos open when you check in"} testId="focus-locked" />
+      )}
+      {checkedIn && canFinish && !submitted ? <Finish token={token} detail={detail} /> : null}
+    </Page>
+  );
+}
+
+/** A focused link's page: the checklist, or one kind of photo. */
+export function FocusPage({ token }: { token: string }) {
+  return <JobPage token={token} view="job" />;
+}
+
 /** The assigned job. `view` picks the part a text linked to; the full page has all of it. */
 export function JobPage({ token, view }: { token: string; view: "job" | "delay" | "photos" }) {
   const now = useNow();
@@ -384,6 +448,8 @@ export function JobPage({ token, view }: { token: string; view: "job" | "delay" 
       </Page>
     );
   }
+  // A checklist or photos link opens only its own task, whichever address it was opened at.
+  if (data.focus.purpose !== "job") return <Focused token={token} data={data} detail={detail} />;
   const submitted = data.state === "submitted";
   const checkedIn = detail.checkedInAt !== null;
   const back = (
@@ -437,6 +503,7 @@ export function JobPage({ token, view }: { token: string; view: "job" | "delay" 
         <Row label="When">{detail.when}</Row>
         <Row label="How long">{detail.duration}</Row>
         {detail.mustFinishBy ? <Row label="Must finish by">{detail.mustFinishBy}</Row> : null}
+        {detail.place?.length ? <Row label="The place">{detail.place.join(" · ")}</Row> : null}
         <Row label="Your role">{detail.role}</Row>
         <Row label="Estimated pay">{detail.estimatedPay}</Row>
         {detail.crew.length > 1 ? <Row label="Crew">{detail.crew.map((member) => `${member.name}${member.you ? " (you)" : ""}`).join(", ")}</Row> : null}

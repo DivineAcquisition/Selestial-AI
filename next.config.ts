@@ -1,5 +1,15 @@
 import type { NextConfig } from "next";
 
+import { fillPublicSettings } from "./scripts/public-env.mjs";
+
+/**
+ * Public settings saved under a plain name (GOOGLE_CLIENT_ID for NEXT_PUBLIC_GOOGLE_CLIENT_ID, and the others in
+ * scripts/public-env.mjs) are used when the NEXT_PUBLIC_ name is missing. Only public values qualify, and only
+ * when they look right: anything else is refused here, by name, and never reaches a browser.
+ */
+const publicSettings = fillPublicSettings(process.env);
+for (const name of publicSettings.refused) console.warn(`${name} doesn't look like a public value, so the website doesn't use it.`);
+
 const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -18,6 +28,8 @@ function convexSite(): string | null {
 }
 
 const nextConfig: NextConfig = {
+  // The settings filled from plain names above, built into the code like any NEXT_PUBLIC_ setting.
+  env: publicSettings.filled,
   // Google's return after an Owner allows access lands on Selestial's own domain, which Google can verify, and
   // is passed straight through to the backend that handles it (convex/lib/google/oauth.ts, redirectUri). The
   // backend's answer, a redirect into the app, comes back to the browser unchanged. Nothing is read or kept here.

@@ -31,6 +31,8 @@ import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { inboxBroke } from "./lib/inbox/events";
 import { purposesOf } from "./lib/inbox/mailboxes";
 import { resumeWaiting } from "./lib/inbox/events";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 const LEASE = 3 * 60 * 1000;
 
@@ -73,6 +75,7 @@ export const begin = internalQuery({
       .withIndex("by_company", (q) => q.eq("companyId", connection.companyId))
       .take(200);
     return {
+      companyId: connection.companyId,
       provider: connection.provider,
       scope: { address: connection.address, folder: connection.folder, after: connection.processFrom, mode: discoveryOf(connection) },
       cursor: connection.cursor ?? null,
@@ -255,6 +258,7 @@ export const sync = internalAction({
     if (!(await ctx.runMutation(internal.recruiterInbox.lease, { connectionId: args.connectionId }))) return null;
     // What this run did, recorded whatever happens: the screens show real runs, never a guess.
     const runId = await ctx.runMutation(internal.recruiterInbox.startRun, { connectionId: args.connectionId });
+    const meter = usageMeter();
     const report = { outcome: "failed" as "read" | "partial" | "failed", filed: 0, opened: 0, possible: 0, problem: undefined as string | undefined };
     try {
       const opened = await openConnector(ctx, args.connectionId, start.provider);
@@ -264,7 +268,7 @@ export const sync = internalAction({
         return null;
       }
       const connector = opened.connector;
-      const aiModel = hiringModel();
+      const aiModel = hiringModel(meter);
       let cursor = start.cursor;
       let filed = 0;
       let bodies = 0;
@@ -313,6 +317,7 @@ export const sync = internalAction({
         return readMessage(ctx, args.connectionId, aiModel, header, message, decided, start!.ours);
       }
     } finally {
+      await recordMeter(ctx, meter, { companyId: start.companyId, agent: "recruiter", task: "recruiter.hiring_email_read", feature: "recruiter_mail" });
       if (runId) await ctx.runMutation(internal.recruiterInbox.finishRun, { runId, ...report, filed: report.filed, opened: report.opened });
       await ctx.runMutation(internal.recruiterInbox.release, { connectionId: args.connectionId });
     }

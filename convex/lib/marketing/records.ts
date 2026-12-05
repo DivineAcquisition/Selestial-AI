@@ -1,0 +1,128 @@
+/**
+ * What Marketing reads from the company's own records: its published services, service area, setup, assets and
+ * booking page. Read here once, so every function sees the same facts and nothing is copied into Marketing's tables.
+ */
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { isRealWork } from "../ai/media";
+import { linkOrigin } from "../dispatch/links";
+import { salesSettings } from "../sales/settings";
+import { startingCents } from "../services/engine";
+import { publishedCatalog } from "../services/store";
+import { businessSettingsOf } from "../settings/business";
+import type { RuleContext } from "./stages";
+import type { ServiceKind } from "./spec";
+
+type Ctx = QueryCtx | MutationCtx;
+
+export type ServiceFact = { key: string; name: string; category: string; fromCents: number | null; summary: string };
+
+export async function servicesOf(ctx: Ctx, companyId: Id<"companies">): Promise<ServiceFact[]> {
+  const rows = await publishedCatalog(ctx, companyId);
+  return rows.map(({ service, version }) => ({ key: service.key, name: version.spec.name, category: service.category, fromCents: startingCents(version.spec), summary: version.spec.summary }));
+}
+
+export async function setupOf(ctx: Ctx, companyId: Id<"companies">): Promise<Doc<"marketingSetups"> | null> {
+  return ctx.db
+    .query("marketingSetups")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+}
+
+/** The company's published booking page, with the tracking parameters still to add. Null when there is none. */
+export async function bookingPageUrl(ctx: Ctx, companyId: Id<"companies">): Promise<string | null> {
+  const origin = linkOrigin();
+  const settings = await ctx.db
+    .query("bookingSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+  if (!origin || !origin.startsWith("https://") || !settings?.handle) return null;
+  const page = await ctx.db
+    .query("bookingExperiences")
+    .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "published"))
+    .order("desc")
+    .first();
+  return page ? `${origin}/b/${settings.handle}/${page.slug}` : null;
+}
+
+/** The kinds of campaign a company's published services can support. */
+export function kindsFromServices(services: readonly ServiceFact[]): ServiceKind[] {
+  const out = new Set<ServiceKind>();
+  for (const service of services) {
+    if (service.category === "residential") {
+      out.add("residential_recurring");
+      out.add("residential_one_time");
+      if (/move/i.test(service.name)) out.add("move_in_out");
+    }
+    if (service.category === "commercial") {
+      out.add("commercial");
+      out.add("office");
+    }
+    if (service.category === "short_term_rental") out.add("short_term_rental");
+  }
+  return [...out];
+}
+
+/** Assets named by a campaign, described for the rules. An id from another company is simply not found. */
+export async function assetFacts(ctx: Ctx, companyId: Id<"companies">, ids: readonly string[]): Promise<RuleContext["assets"]> {
+  const out = new Map<string, { generated: boolean; real: boolean; permission: boolean; archived: boolean; notForAds: boolean; label: string }>();
+  for (const raw of ids) {
+    const id = ctx.db.normalizeId("mediaAssets", raw);
+    const asset = id ? await ctx.db.get(id) : null;
+    if (!asset || asset.companyId !== companyId) continue;
+    const real = await isRealWork(ctx, asset);
+    // A composition carries the permission of the real photos it was made from: composing already required it.
+    const permission = asset.marketingPermission !== undefined || (asset.origin === "composed" && real);
+    out.set(raw, { generated: asset.origin === "generated" || asset.generation !== undefined, real, permission, archived: asset.archivedAt !== undefined, notForAds: asset.adApproval?.state === "not_for_ads", label: asset.label });
+  }
+  return out;
+}
+
+/** Everything the stage rules need for one company and one set of assets. */
+export async function ruleContext(ctx: Ctx, company: Doc<"companies">, assetIds: readonly string[]): Promise<RuleContext> {
+  const [services, setup] = await Promise.all([servicesOf(ctx, company._id), setupOf(ctx, company._id)]);
+  return {
+    serviceAreas: businessSettingsOf(company).serviceAreas,
+    services: new Map(services.map((s) => [s.key, { name: s.name, fromCents: s.fromCents }])),
+    claims: setup?.claims ?? [],
+    maxDollarOffCents: setup?.maxDollarOffCents,
+    maxPercentOff: setup?.maxPercentOff ?? salesSettings(company).discounts.maxPercent,
+    assets: await assetFacts(ctx, company._id, assetIds),
+  };
+}
+
+/** A tracking code: "sel-" and six letters or digits, unique in the company. */
+export async function newTrackingCode(ctx: MutationCtx, companyId: Id<"companies">): Promise<string> {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    let code = "sel-";
+    for (let i = 0; i < 6; i += 1) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    const taken = await ctx.db
+      .query("marketingCampaigns")
+      .withIndex("by_company_code", (q) => q.eq("companyId", companyId).eq("trackingCode", code))
+      .first();
+    if (!taken) return code;
+  }
+  throw new Error("Could not make a tracking code.");
+}
+
+/**
+ * Records that a booking session or an inquiry named one of the company's campaign codes in its own attribution.
+ * Exact match on the code (ignoring case), never a guess from words. One touch per record.
+ */
+export async function noteTouch(ctx: MutationCtx, input: { companyId: Id<"companies">; campaignWord: string | undefined; kind: "booking_session" | "inquiry"; recordId: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid"; content?: string; at: number }): Promise<Id<"marketingCampaigns"> | null> {
+  const code = input.campaignWord?.trim().toLowerCase();
+  if (!code || !/^sel-[a-z0-9]{6}$/.test(code)) return null;
+  const campaign = await ctx.db
+    .query("marketingCampaigns")
+    .withIndex("by_company_code", (q) => q.eq("companyId", input.companyId).eq("trackingCode", code))
+    .first();
+  if (!campaign) return null;
+  const existing = await ctx.db
+    .query("marketingTouches")
+    .withIndex("by_record", (q) => q.eq("companyId", input.companyId).eq("recordId", input.recordId))
+    .first();
+  if (existing) return existing.campaignId;
+  await ctx.db.insert("marketingTouches", { companyId: input.companyId, campaignId: campaign._id, kind: input.kind, recordId: input.recordId, ...(input.clickKind ? { clickKind: input.clickKind } : {}), ...(input.content ? { content: input.content.slice(0, 80) } : {}), at: input.at });
+  return campaign._id;
+}

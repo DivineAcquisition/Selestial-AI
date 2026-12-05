@@ -23,7 +23,9 @@ type Ctx = QueryCtx | MutationCtx;
 
 export type SmsRoute =
   | { kind: "native" }
-  | { kind: "quo"; connection: Doc<"quoConnections"> | null; senderId: string; sender: string; sticky: boolean };
+  | { kind: "quo"; connection: Doc<"quoConnections"> | null; senderId: string; sender: string; sticky: boolean }
+  /** A conversation that began in the company's HighLevel sub-account stays there (convex/highlevelSend.ts). */
+  | { kind: "highlevel"; connection: Doc<"highlevelConnections"> | null; contactId: string | null; sender: string };
 
 export async function quoConnectionOf(ctx: Ctx, companyId: Id<"companies">): Promise<Doc<"quoConnections"> | null> {
   return ctx.db
@@ -45,6 +47,10 @@ export async function smsRouteFor(ctx: Ctx, companyId: Id<"companies">, address:
   const conversation = await conversationAt(ctx, companyId, address);
   if (conversation) {
     if (conversation.provider === "native") return { kind: "native" };
+    if (conversation.provider === "highlevel") {
+      const hl = conversation.highlevelConnectionId ? await ctx.db.get(conversation.highlevelConnectionId) : null;
+      return { kind: "highlevel", connection: hl && hl.companyId === companyId ? hl : null, contactId: conversation.highlevelContactId ?? null, sender: conversation.sender };
+    }
     const connection = conversation.connectionId ? await ctx.db.get(conversation.connectionId) : null;
     // A connection that is gone (or not this company's) leaves the conversation where it is, reported blocked.
     return { kind: "quo", connection: connection && connection.companyId === companyId ? connection : null, senderId: conversation.senderId ?? "", sender: conversation.sender, sticky: true };
@@ -54,6 +60,55 @@ export async function smsRouteFor(ctx: Ctx, companyId: Id<"companies">, address:
     return { kind: "quo", connection, senderId: connection.selected[0].id, sender: connection.selected[0].phoneNumber, sticky: false };
   }
   return { kind: "native" };
+}
+
+const DAY = 86_400_000;
+/** How long after a person's last email through HighLevel Selestial's emails to them still go back through HighLevel. */
+export const HIGHLEVEL_EMAIL_DAYS = 30;
+/** A HighLevel record of an email of Selestial's still settling is taken as that email, not as a person stepping in. */
+const RACE_MS = 2 * 60_000;
+
+/**
+ * An email address whose latest email to the company came through its HighLevel sub-account, in the last 30 days:
+ * every email Selestial sends them goes back through HighLevel, in that thread, whichever agent writes it. HighLevel
+ * stays the inbox. Otherwise (no such email, or the Owner disconnected HighLevel) email goes the company's usual way.
+ *
+ * `personAnswered`: someone emailed them from HighLevel in that time (a HighLevel user, or a sender HighLevel doesn't
+ * name), so agents leave the email conversation to people. Workflow, bulk-action and campaign emails don't count.
+ */
+export type HighLevelEmailRoute = Extract<SmsRoute, { kind: "highlevel" }> & { conversationId: string | null; replyMessageId: string; subject: string | null; personAnswered: boolean };
+
+export async function highlevelEmailRoute(ctx: Ctx, companyId: Id<"companies">, address: string, now = Date.now()): Promise<HighLevelEmailRoute | null> {
+  const to = normalAddress("email", address);
+  if (!to) return null;
+  const rows = (
+    await ctx.db
+      .query("highlevelMessages")
+      .withIndex("by_company_counterpart", (q) => q.eq("companyId", companyId).eq("counterpart", to).gt("occurredAt", now - HIGHLEVEL_EMAIL_DAYS * DAY))
+      .order("desc")
+      .take(50)
+  ).filter((row) => row.channel === "email");
+  const latest = rows.find((row) => row.direction === "incoming" && !row.historical);
+  if (!latest) return null;
+  const connection = await ctx.db.get(latest.connectionId);
+  if (!connection || connection.companyId !== companyId || connection.status === "disconnected") return null;
+  let personAnswered = false;
+  const people = rows.filter((row) => row.direction === "outgoing" && (row.origin === "highlevel_user" || row.origin === "unknown"));
+  if (people.length) {
+    const ours = await ctx.db
+      .query("messages")
+      .withIndex("by_company_to", (q) => q.eq("companyId", companyId).eq("to", to))
+      .order("desc")
+      .take(20);
+    personAnswered = people.some((row) => !ours.some((m) => m.provider === "highlevel" && (m.providerMessageId === row.messageId || ((m.status === "sending" || m.status === "unconfirmed") && Math.abs((m.attemptedAt ?? 0) - row.occurredAt) < RACE_MS))));
+  }
+  return { kind: "highlevel", connection, contactId: latest.contactId ?? null, sender: connection.locationName ?? `highlevel:${connection.locationId}`, conversationId: latest.conversationId ?? null, replyMessageId: latest.messageId, subject: latest.subject ?? null, personAnswered };
+}
+
+/** Whether an agent's email may go given that a person answered from HighLevel. Operational emails and replies still go. */
+export function emailOwnerBlocks(route: HighLevelEmailRoute | null, input: { origin: Origin; agent?: Agent; category: Category }): string | null {
+  if (!route?.personAnswered || !input.agent || !AGENT_ORIGIN.includes(input.origin) || input.category === "operational") return null;
+  return `Someone at the company emailed this person from HighLevel in the last ${HIGHLEVEL_EMAIL_DAYS} days, so agents leave the email conversation to people.`;
 }
 
 const STATUS_WORDS: Record<Doc<"quoConnections">["status"], string> = {
@@ -76,8 +131,38 @@ export function quoGaps(route: Extract<SmsRoute, { kind: "quo" }>, input: { orig
   return gaps;
 }
 
+/**
+ * Why a text cannot go through this HighLevel route now. Empty means it can. Sending needs the connection healthy and
+ * turned on, the agent allowed, and the install to have granted sending (an install moved from Quality's read-only
+ * one did not).
+ */
+export function highlevelGaps(route: Extract<SmsRoute, { kind: "highlevel" }>, input: { origin: Origin; agent?: Agent }): string[] {
+  const { connection } = route;
+  if (!connection || connection.status === "disconnected") return ["This conversation is in a HighLevel sub-account that is no longer connected. A person has to choose how to continue it."];
+  const gaps: string[] = [];
+  if (connection.status === "reconnect_required") gaps.push("HighLevel needs reconnecting, so nothing is sent through it until the Owner reconnects.");
+  else if (connection.status !== "connected") gaps.push(connection.problem ?? "The HighLevel connection isn't ready, so texts through it wait.");
+  if (connection.setup.activatedAt === undefined) gaps.push("HighLevel isn't turned on yet. The Owner turns it on in Settings › Integrations › HighLevel.");
+  if (!connection.scopes.includes("conversations/message.write")) gaps.push("Selestial's HighLevel install doesn't allow sending. The Owner has to install the app again to allow it.");
+  if (!route.contactId) gaps.push("Selestial doesn't know this person's HighLevel contact, so it can't send through HighLevel.");
+  if (input.agent && AGENT_ORIGIN.includes(input.origin) && !(connection.setup.agents as readonly string[]).includes(input.agent)) {
+    gaps.push(`${AGENT_WORDS[input.agent]} isn't allowed to use HighLevel. The Owner can allow it in Settings › Integrations › HighLevel.`);
+  }
+  return gaps;
+}
+
+/**
+ * Whether the only thing stopping a HighLevel send is a passing state: the connection is being checked, or the last
+ * few syncs couldn't reach HighLevel. Those texts wait and go once it answers again (lib/messaging/policy.ts).
+ */
+export function highlevelWaits(route: Extract<SmsRoute, { kind: "highlevel" }>, input: { origin: Origin; agent?: Agent }): boolean {
+  const { connection } = route;
+  if (!connection || (connection.status !== "checking" && connection.status !== "needs_attention")) return false;
+  return highlevelGaps({ ...route, connection: { ...connection, status: "connected" } }, input).length === 0;
+}
+
 const AGENT_ORIGIN: readonly Origin[] = ["agent", "dispatch", "follow_up", "win_back", "recruiting"];
-const AGENT_WORDS: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care" };
+const AGENT_WORDS: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing" };
 
 /**
  * Whether an automated send may go to this conversation given who owns it. Operational texts (a job offer, a
@@ -91,7 +176,7 @@ export function ownerBlocks(conversation: Doc<"smsConversations"> | null, input:
     case "member":
       return "A person took over this conversation, so agents don't answer in it until it's returned.";
     case "external":
-      return "Someone answered this conversation from Quo, so agents stepped back until a person returns it to them.";
+      return `Someone answered this conversation from ${conversation.provider === "highlevel" ? "HighLevel" : "Quo"}, so agents stepped back until a person returns it to them.`;
     case "review":
       return "This conversation is waiting in the review queue for a person.";
     default:
@@ -107,12 +192,14 @@ export async function ensureConversation(
   ctx: MutationCtx,
   companyId: Id<"companies">,
   address: string,
-  route: { provider: ConversationProvider; sender: string; connectionId?: Id<"quoConnections">; senderId?: string; providerConversationId?: string },
+  route: { provider: ConversationProvider; sender: string; connectionId?: Id<"quoConnections">; senderId?: string; providerConversationId?: string; highlevelConnectionId?: Id<"highlevelConnections">; highlevelContactId?: string },
 ): Promise<Doc<"smsConversations">> {
   const to = normalAddress("sms", address) ?? address;
   const existing = await conversationAt(ctx, companyId, to);
   if (existing) {
     if (route.providerConversationId && !existing.providerConversationId && existing.provider === route.provider) await ctx.db.patch(existing._id, { providerConversationId: route.providerConversationId });
+    // A HighLevel conversation learns its contact once HighLevel names it.
+    if (existing.provider === "highlevel" && route.highlevelContactId && !existing.highlevelContactId) await ctx.db.patch(existing._id, { highlevelContactId: route.highlevelContactId });
     return (await ctx.db.get(existing._id))!;
   }
   const now = Date.now();
@@ -124,6 +211,8 @@ export async function ensureConversation(
     connectionId: route.connectionId,
     senderId: route.senderId,
     providerConversationId: route.providerConversationId,
+    highlevelConnectionId: route.highlevelConnectionId,
+    highlevelContactId: route.highlevelContactId,
     owner: { kind: "agents" },
     ownerReason: "New conversation: agents answer in their own workflows.",
     ownerChangedAt: now,
@@ -136,10 +225,18 @@ export async function ensureConversation(
  * The provider a text from this company would use: its Quo connection where the route says so, otherwise the
  * deployment's own provider. With no address, whether the company can text at all through either one.
  */
+/** An email to this address goes through the company's HighLevel (`highlevelEmailRoute`), whatever else is connected. */
+export async function highlevelEmailProvider(ctx: Ctx, companyId: Id<"companies">, to?: string | null): Promise<{ name: string } | null> {
+  if (!to) return null;
+  const route = await highlevelEmailRoute(ctx, companyId, to);
+  return route?.connection ? { name: "highlevel" } : null;
+}
+
 export async function textingProvider(ctx: Ctx, companyId: Id<"companies">, to?: string | null): Promise<{ name: string } | null> {
   if (to) {
     const route = await smsRouteFor(ctx, companyId, to);
     if (route.kind === "quo") return route.connection ? { name: "quo" } : null;
+    if (route.kind === "highlevel") return route.connection ? { name: "highlevel" } : null;
     return messagingProvider();
   }
   const own = messagingProvider();

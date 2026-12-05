@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 
-import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
-import { COMING_SOON } from "@/lib/app/coming-soon";
+import { MarketingOverviewScreen } from "@/components/app/marketing/overview";
 
-export const metadata: Metadata = { title: "Marketing · Coming soon" };
+export const metadata: Metadata = { title: "Marketing" };
 
 export default function Page() {
-  return <ComingSoonAgentPage agent={COMING_SOON["marketing"]} />;
+  return <MarketingOverviewScreen />;
 }

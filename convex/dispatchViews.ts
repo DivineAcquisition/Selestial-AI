@@ -4,6 +4,7 @@
  * status, its crew's assignments, its offers and its review are separate facts, shown side by side.
  * Anything not known is returned as null, never as a guess.
  */
+import { placeLines } from "./lib/properties/requirements";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
@@ -87,6 +88,8 @@ async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
     /** The cleaner may arrive any time from startsAt to here. */
     arrivalEndsAt: arrivalEndsAt(job),
     hardDeadlineAt: job.hardDeadlineAt ?? null,
+    /** The property as it was for this visit: size and timing. Never access information. */
+    place: placeLines(job.placeDetails),
     /** Required and accepted are separate numbers. */
     requiredCrew: staff.required,
     acceptedCrew: staff.accepted,
@@ -370,6 +373,7 @@ async function linkRows(ctx: Ctx, links: Doc<"actionLinks">[]) {
     out.push({
       linkId: link._id,
       purpose: link.purpose,
+      photoKind: link.photoKind ?? null,
       recipient: { cleanerId: link.cleanerId, name: cleaner?.name ?? null, hasPhone: Boolean(cleaner?.phone) },
       jobId: link.jobId,
       assignmentId: link.assignmentId,

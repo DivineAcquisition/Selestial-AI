@@ -22,6 +22,7 @@ import { setPermission } from "../compliance/permissions";
 import { customersAtEmail, customersAtPhone, normalAddress, phoneKeyOf } from "../compliance/recipients";
 import type { Channel, PermissionSource } from "../compliance/schema";
 import { recordEvent, type Actor } from "../events";
+import { noteTouch } from "../marketing/records";
 import type { WorkKind } from "../statuses";
 import { quiet } from "./actions";
 import { agentStage, load, SALES, SEGMENT_OF_KIND, setNext, type Opp } from "./agentOpportunity";
@@ -144,6 +145,8 @@ export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, i
   });
   await ctx.db.insert("salesMessages", { companyId: company._id, opportunityId, customerId: customer._id, direction: "in", channel: input.source.kind === "form" ? "form" : input.source.kind === "sms" ? "sms" : input.source.kind === "email" ? "email" : "internal", author: input.actor.kind === "member" ? { kind: "member", memberId: input.actor.memberId } : { kind: "customer" }, body: input.inquiry.trim().slice(0, 4000) || "(no message)", providerId: input.providerId, at: input.receivedAt });
   await recordEvent(ctx, { companyId: company._id, type: "opportunity.created", actor: input.actor, subject: { table: "salesOpportunities", id: opportunityId }, data: { source: input.source.kind, kind: input.kind, match: match.state } });
+  // A Marketing campaign's tracking code in the inquiry's own campaign field: an exact match, counted once.
+  await noteTouch(ctx, { companyId: company._id, campaignWord: input.source.campaign, kind: "inquiry", recordId: opportunityId, at: input.receivedAt });
   let opportunity = await load(ctx, opportunityId);
   opportunity = await setNext(ctx, opportunity, match.state === "needs_review" ? { what: `${name} may already be a customer. Say whether they are the same person before the agent replies.`, by: "owner", dueAt: now + 60 * MINUTE } : { what: `Read ${name}'s inquiry and reply`, by: "sales", dueAt: now + 15 * MINUTE }, SALES);
   return { opportunity, created: true };

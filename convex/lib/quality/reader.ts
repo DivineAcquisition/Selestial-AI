@@ -16,6 +16,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY } from "../ai/registry";
 import type { QualitySource } from "./schema";
+import type { UsageMeter } from "../ai/meter";
 
 export type ReaderInput = {
   /** One line per piece of evidence, each with the id the reader must cite. */
@@ -76,9 +77,9 @@ const SCHEMA = {
 export const readerText = (text: string) => text.replace(/<\/?(evidence|report|line)[^>]*>/gi, "").slice(0, 1500);
 const strip = readerText;
 
-function claude(apiKey: string): QualityReader {
+function claude(apiKey: string, meter?: UsageMeter): QualityReader {
   const entry = REGISTRY.reasoning.primary;
-  const client = new Anthropic({ apiKey, timeout: entry.timeoutMs, maxRetries: 2 });
+  const client = new Anthropic({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch });
   return {
     name: entry.model,
     async read(input) {
@@ -105,11 +106,12 @@ function claude(apiKey: string): QualityReader {
   };
 }
 
-export function qualityReader(): QualityReader | null {
+/** `meter` counts the reader's model calls for Selestial's cost records (lib/ai/meter.ts). */
+export function qualityReader(meter?: UsageMeter): QualityReader | null {
   const choice = process.env.QUALITY_MODEL?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
-  return choice === "claude" && key ? claude(key) : null;
+  return choice === "claude" && key ? claude(key, meter) : null;
 }
 
 /** The evidence a reader may cite, keyed by the id it is given. Only these can ever be cited. */

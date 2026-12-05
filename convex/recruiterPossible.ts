@@ -20,6 +20,8 @@ import { ingestMessage, type IngestInput } from "./lib/recruiter/intake";
 import { hiringModel } from "./lib/recruiter/model";
 import { discoveryOf } from "./lib/recruiter/boundary";
 import { openConnector, readMessage } from "./recruiterInbox";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 /** Gmail's own page for a message, opened in the mailbox's account. Null for anything but Gmail. */
 function gmailUrl(connection: Doc<"mailboxConnections">, messageId: string): string | null {
@@ -89,6 +91,7 @@ export const forRead = internalQuery({
       .withIndex("by_company", (q) => q.eq("companyId", connection.companyId))
       .take(200);
     return {
+      companyId: connection.companyId,
       connectionId: connection._id,
       provider: connection.provider,
       messageId: row.providerMessageId,
@@ -115,9 +118,11 @@ export const read = internalAction({
       await ctx.runMutation(internal.recruiterPossible.couldNotRead, { sourceMessageId: args.sourceMessageId });
       return null;
     }
-    const input = await readMessage(ctx, start.connectionId, hiringModel(), message, message, { classification: "new_application", source: start.source, reason: "Included by a person from the possibly hiring-related list." }, start.ours);
+    const meter = usageMeter();
+    const input = await readMessage(ctx, start.connectionId, hiringModel(meter), message, message, { classification: "new_application", source: start.source, reason: "Included by a person from the possibly hiring-related list." }, start.ours);
     // A person chose to include it: a reading that finds nothing still files it, as an inquiry for a person to look at.
     const filed: IngestInput = input.read ? input : { ...input, verdict: { ...input.verdict, classification: "employment_inquiry" }, read: { classification: "employment_inquiry", source: start.source ?? "direct", reason: "Included by a person.", addresses: [], forwarded: false, readBy: "rule" } };
+    await recordMeter(ctx, meter, { companyId: start.companyId, agent: "recruiter", task: "recruiter.hiring_email_read", feature: "recruiter_mail" });
     await ctx.runMutation(internal.recruiterPossible.file, { sourceMessageId: args.sourceMessageId, input: JSON.stringify(filed) });
     return null;
   },

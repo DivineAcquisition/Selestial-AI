@@ -7,7 +7,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
-import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, securityEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
+import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
@@ -24,6 +24,9 @@ import { unsubscribable } from "./route";
 import { unsubscribeFor } from "./unsubscribe";
 import { waitingMessages } from "../inbox/events";
 import { OUTCOME_WORDS } from "../retention/cases";
+import { SUPPORT_NAME } from "../support/catalog";
+import { CUSTOMER_STATUS_WORDS, customerStatusOf } from "../support/requestCatalog";
+import { replyAddressFor, supportDomain } from "../support/requests";
 
 export type Composed =
   | { ok: true; email: Email; from: string; replyTo?: string; headers: Record<string, string> }
@@ -419,6 +422,60 @@ async function quoAttention(ctx: MutationCtx, company: Doc<"companies">, ref: st
   return alertEmail({ ...base, tone: "warning", subject: "Quo needs your attention", heading: "Texts through Quo are waiting", body: `${connection.problem.words} Texts through your Quo numbers wait until it's fixed; nothing is sent through another number instead.`, button });
 }
 
+/** The HighLevel connection stopped working. Read when it goes: a connection already fixed sends nothing. */
+async function highlevelAttention(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("highlevelConnections", ref) : null;
+  const connection = id ? await ctx.db.get(id) : null;
+  if (!connection || connection.companyId !== company._id) return { problem: "The HighLevel connection no longer exists." };
+  if (connection.status !== "reconnect_required") return { problem: "HighLevel was connected again, or disconnected on purpose." };
+  const removed = str(facts, "kind") === "uninstalled";
+  return alertEmail({
+    ...c,
+    eyebrow: "HighLevel",
+    essential: true,
+    because: "you're the Owner, and the HighLevel connection is part of your account",
+    tone: "warning",
+    subject: removed ? "The Selestial app was removed in HighLevel" : "HighLevel needs reconnecting",
+    heading: removed ? "Selestial was removed from HighLevel" : "HighLevel stopped working with Selestial",
+    body: `${connection.problem ?? "HighLevel ended Selestial's access."} Until then your agents don't see new HighLevel texts, emails or calls, and nothing is sent through HighLevel. Your HighLevel inbox and its workflows keep working as before.`,
+    note: "What Selestial already read stays on your records. Nothing is sent another way instead.",
+    button: { label: removed ? "Install again" : "Reconnect HighLevel", path: "/app/settings/integrations/highlevel" },
+  });
+}
+
+const HIGHLEVEL_ASKS: Record<string, { subject: string; heading: string; words: string }> = {
+  reschedule: { subject: "A client asked through HighLevel to move a visit", heading: "A schedule change came in through HighLevel", words: "asked to move a visit" },
+  cancellation: { subject: "A client asked through HighLevel to cancel", heading: "A cancellation came in through HighLevel", words: "asked to cancel" },
+  complaint: { subject: "A client complained through HighLevel", heading: "A complaint came in through HighLevel", words: "raised a complaint" },
+};
+
+/**
+ * A client's schedule change, cancellation or complaint that reached Care through HighLevel. Read when it goes: a request a
+ * person took or Care already closed sends nothing. What the client wrote stays on the request, never in the email.
+ */
+async function highlevelRequest(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("careRequests", ref) : null;
+  const row = id ? await ctx.db.get(id) : null;
+  if (!row || row.companyId !== company._id) return { problem: "The request no longer exists." };
+  if (row.status === "resolved" || row.status === "closed_no_action") return { problem: "Care closed the request before this notice went." };
+  if (row.owner.kind === "member") return { problem: "A person took the request before this notice went." };
+  const ask = HIGHLEVEL_ASKS[str(facts, "category") ?? row.category];
+  if (!ask) return { problem: "The request isn't a schedule change, a cancellation or a complaint." };
+  const customer = await ctx.db.get(row.customerId);
+  return alertEmail({
+    ...c,
+    eyebrow: "HighLevel",
+    tone: "warning",
+    subject: ask.subject,
+    heading: ask.heading,
+    body: `${customer?.name ?? "A client"} ${ask.words}. Care is working it within your rules and answers in the same HighLevel conversation; anything that needs your approval asks you separately.`,
+    note: "Open the request to read what they wrote and what Care did.",
+    facts: [{ label: "Client", value: customer?.name ?? "A client" }],
+    button: { label: "Open the request", path: `/app/agents/customer-care/requests?request=${encodeURIComponent(row._id)}` },
+    because: "urgent operations alerts are on",
+  });
+}
+
 /** Written only while it is still true: the worker is active and their onboarding was approved. */
 async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("cleaners", ref) : null;
@@ -439,6 +496,57 @@ async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: str
     tone: "info",
     note: "Being ready doesn't guarantee work: Dispatch still checks each visit.",
     button: { label: "Open their record", path: `/app/cleaners/${encodeURIComponent(cleaner._id)}` },
+    because: "notices about what your agents and team did are on",
+  });
+}
+
+/**
+ * A crew reported the visit done. Written from the record when the email goes: a report sent back, a visit
+ * cancelled or a cleaner taken off it sends nothing. It says what is recorded, and that nothing is approved.
+ * One email per report: a report sent back and made again while this one waited has its own notice, so this
+ * one doesn't go with the newer report's words.
+ */
+async function visitReported(ctx: MutationCtx, company: Doc<"companies">, message: Doc<"messages">, c: Context): Promise<Built> {
+  const ref = message.notice?.ref;
+  const id = ref ? ctx.db.normalizeId("assignments", ref) : null;
+  const assignment = id ? await ctx.db.get(id) : null;
+  if (!assignment || assignment.companyId !== company._id) return { problem: "The assignment no longer exists." };
+  if (!assignment.completion) return { problem: "The report was sent back before this notice went." };
+  // The report this notice is about: kept on it, or (planned before that) the time in its key,
+  // notice:visit_reported:<assignment>:<assignment>:<submittedAt>:<member> (lib/notify/route.ts noticeKey).
+  const reported = num(message.notice?.facts, "submittedAt") ?? Number(message.dedupeKey.split(":")[4]);
+  if (Number.isFinite(reported) && reported !== assignment.completion.submittedAt) return { problem: "The report was sent back and made again before this notice went; the newer report has its own notice." };
+  const job = await ctx.db.get(assignment.jobId);
+  if (!job || job.status === "cancelled") return { problem: "The visit was cancelled before this notice went." };
+  const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(assignment.cleanerId)]);
+  const items = await ctx.db
+    .query("checklistItems")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+    .take(300);
+  const evidence = await ctx.db
+    .query("evidence")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+    .take(500);
+  const done = items.filter((item) => item.state === "done").length;
+  const skipped = items.filter((item) => item.state === "skipped").length;
+  const who = cleaner?.name ?? "A cleaner";
+  const incomplete = assignment.completion.incomplete;
+  const facts = [
+    { label: "Visit", value: `${customer?.name ?? "A customer"}, ${when(job.startsAt, c.timezone)}` },
+    { label: "Reported", value: when(assignment.completion.submittedAt, c.timezone) },
+    { label: "Checklist", value: items.length ? `${done} done, ${skipped} skipped, of ${items.length}` : "No checklist" },
+    { label: "Photos", value: `${evidence.filter((row) => row.kind === "before").length} before, ${evidence.filter((row) => row.kind === "after").length} after` },
+  ];
+  if (incomplete && assignment.completion.note) facts.push({ label: "Left undone", value: assignment.completion.note });
+  return alertEmail({
+    ...c,
+    eyebrow: "Dispatch",
+    subject: incomplete ? `${who} reported a visit with something left undone` : `${who} reported a visit done`,
+    heading: incomplete ? "A visit was reported with something left undone" : "A visit was reported done",
+    body: `${who} reported it from their job link. Quality reviews the visit next. This is the crew's report: nothing is approved or paid until a person closes the visit.`,
+    tone: incomplete ? "warning" : "info",
+    facts,
+    button: { label: "Open the visit", path: `/app/schedule?open=job:${encodeURIComponent(job._id)}` },
     because: "notices about what your agents and team did are on",
   });
 }
@@ -597,8 +705,14 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return customerPaymentFailed(ctx, notice.ref, c);
     case "worker_ready":
       return workerReady(ctx, company, notice.ref, c);
+    case "visit_reported":
+      return visitReported(ctx, company, message, c);
     case "quo_attention":
       return quoAttention(ctx, company, notice.ref, facts, c);
+    case "highlevel_attention":
+      return highlevelAttention(ctx, company, notice.ref, facts, c);
+    case "highlevel_request":
+      return highlevelRequest(ctx, company, notice.ref, facts, c);
     case "inbox_reconnect":
       return inboxReconnect(ctx, notice.ref, facts, c);
     case "dispatch_escalation":
@@ -690,12 +804,55 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
         essential: true,
         because: "Selestial tells the Owner whenever its support team changes something in the workspace.",
       });
+    case "support_received":
+    case "support_reply":
+    case "support_needs_info":
+    case "support_resolved":
+      return supportNotice(ctx, company, member, notice.event, notice.ref, facts, c);
     case "weekly_digest": {
       const weekStart = num(facts, "weekStart");
       if (weekStart === null) return { problem: "The notice didn't say which week it was for." };
       return weeklyDigestEmail({ ...c, memberName: member.name, ...(await weeklyDigestData(ctx, company, member, weekStart)) });
     }
   }
+}
+
+/** The request a support notice is about, if it is still this person's own request in this company. */
+async function supportRequestFor(ctx: MutationCtx, company: Doc<"companies">, member: Doc<"members">, ref: string | undefined): Promise<Doc<"supportRequests"> | null> {
+  const id = ref ? ctx.db.normalizeId("supportRequests", ref) : null;
+  const request = id ? await ctx.db.get(id) : null;
+  return request && request.companyId === company._id && request.requesterId === member._id && request.stage === "team" ? request : null;
+}
+
+/**
+ * Help & Support updates, to the person who asked and nobody else, written from the request as it is now. A
+ * staff reply is quoted; staff-only notes, diagnostics and other requests are never read here.
+ */
+async function supportNotice(ctx: MutationCtx, company: Doc<"companies">, member: Doc<"members">, event: "support_received" | "support_reply" | "support_needs_info" | "support_resolved", ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const request = await supportRequestFor(ctx, company, member, ref);
+  if (!request) return { problem: "The request isn't this person's any more, so nothing was sent." };
+  const base = { ...c, replyByEmail: supportDomain() !== null, button: { label: "Open your request", path: `/app/help/requests/${request._id}` } };
+  const rows = [
+    { label: "Reference", value: request.reference },
+    { label: "About", value: request.subject },
+    { label: "Status", value: CUSTOMER_STATUS_WORDS[customerStatusOf(request.state)] },
+  ];
+  if (event === "support_received") {
+    return supportEmail({ ...base, subject: `We have your request (${request.reference})`, heading: "We have your request", body: "A person on Selestial's support team will read it. We'll reply in Help & Support in the app and by email.", facts: rows });
+  }
+  if (event === "support_resolved") {
+    if (request.state !== "resolved" || !request.resolution) return { problem: "The request was reopened before this went." };
+    return supportEmail({ ...base, subject: `Resolved: ${request.subject} (${request.reference})`, heading: "Your request is resolved", body: request.resolution.summary, facts: rows, note: "Not fixed after all? Reply within 30 days and the same request reopens with its history." });
+  }
+  const messageId = str(facts, "messageId");
+  const id = messageId ? ctx.db.normalizeId("supportMessages", messageId) : null;
+  const message = id ? await ctx.db.get(id) : null;
+  if (!message || message.requestId !== request._id || message.author !== "staff") return { problem: "The reply isn't on this request any more." };
+  const by = message.staffName ? `${message.staffName} at ${SUPPORT_NAME}` : SUPPORT_NAME;
+  if (event === "support_needs_info") {
+    return supportEmail({ ...base, subject: `We need something from you (${request.reference})`, heading: "We need something from you", body: "To carry on with your request, Selestial Support needs the details below.", quote: { by, text: message.body }, facts: rows, tone: "warning", note: "Your request waits on you until you answer." });
+  }
+  return supportEmail({ ...base, subject: `Re: ${request.subject} (${request.reference})`, heading: "Selestial Support replied", body: "Here's the reply to your request.", quote: { by, text: message.body }, facts: rows });
 }
 
 /**
@@ -979,6 +1136,12 @@ function dateOnly(at: number, timezone: string): string {
   }
 }
 
+async function supportReplyTo(ctx: MutationCtx, ref: string | undefined): Promise<string | null> {
+  const id = ref ? ctx.db.normalizeId("supportRequests", ref) : null;
+  const request = id ? await ctx.db.get(id) : null;
+  return request ? replyAddressFor(request) : null;
+}
+
 /** The notice as it should go now, or why it shouldn't. */
 export async function composeNotice(ctx: MutationCtx, message: Doc<"messages">, now: number): Promise<Composed> {
   if (!message.notice || !message.memberId || !message.to) return { ok: false, problem: "The notice is missing who it's for." };
@@ -1003,6 +1166,9 @@ export async function composeNotice(ctx: MutationCtx, message: Doc<"messages">, 
   const context: Context = { companyName: company.name, timezone: company.timezone, role, origin: appOrigin(), unsubscribeUrl: unsubscribe?.pageUrl ?? null };
   const built = await build(ctx, message, company, member, context);
   if ("problem" in built) return { ok: false, problem: built.problem };
-  return { ok: true, email: built, from: sender.from, ...(sender.replyTo ? { replyTo: sender.replyTo } : {}), headers: unsubscribe?.headers ?? {} };
+  // A support update's replies go to its request's own address, so a reply finds the request (never by subject).
+  const supportReply = message.notice.event.startsWith("support_") && message.notice.event !== "support_summary" ? await supportReplyTo(ctx, message.notice.ref) : null;
+  const replyTo = supportReply ?? sender.replyTo;
+  return { ok: true, email: built, from: sender.from, ...(replyTo ? { replyTo } : {}), headers: unsubscribe?.headers ?? {} };
 }
 

@@ -21,6 +21,7 @@ import { lifecycleStatus } from "../agreements/store";
 import { localParts } from "../availability";
 import { seriesDays, upcomingPlanVisits } from "../clients/plans";
 import { localDay } from "../chat/localDay";
+import { atLocalMinute } from "../time";
 import { money } from "../dispatch/pay";
 import { futureVisits } from "../sales/plans";
 import { actionsOf, whenWords } from "./actions";
@@ -182,7 +183,7 @@ export async function reconcile(ctx: MutationCtx, company: Doc<"companies">): Pr
     const deadline = noticeBy && noticeBy >= today ? noticeBy : target;
     const key = `renewal:${agreement._id}:${target}`;
     seen.add(key);
-    await raiseSignal(ctx, { companyId, kind: "renewal_approaching", key, basis: "fact", customerId: customer._id, agreementId: agreement._id, segment: await segmentFor(ctx, companyId, customer, null), what: `"${agreement.title}" ${autoRenew ? "renews automatically" : "ends"} on ${target}.${noticeBy ? ` Notice is due by ${noticeBy}${noticeBy < today ? ", which has passed" : ""}.` : " The agreement names no notice period."}`, source: { table: "agreements", id: agreement._id, label: agreement.title }, occurredAt: now, missing: [noticeBy ? "" : "The notice period is not recorded on the agreement.", "Whether the customer intends to renew."].filter(Boolean), suggestedAction: "Assemble the service review and decide: renew, adjust the scope, or let it end. Selestial never renews an agreement itself.", priority: deadline <= addDays(today, 14) ? "high" : "normal", deadlineAt: localDay(deadline, tz) + 17 * 60 * 60_000 });
+    await raiseSignal(ctx, { companyId, kind: "renewal_approaching", key, basis: "fact", customerId: customer._id, agreementId: agreement._id, segment: await segmentFor(ctx, companyId, customer, null), what: `"${agreement.title}" ${autoRenew ? "renews automatically" : "ends"} on ${target}.${noticeBy ? ` Notice is due by ${noticeBy}${noticeBy < today ? ", which has passed" : ""}.` : " The agreement names no notice period."}`, source: { table: "agreements", id: agreement._id, label: agreement.title }, occurredAt: now, missing: [noticeBy ? "" : "The notice period is not recorded on the agreement.", "Whether the customer intends to renew."].filter(Boolean), suggestedAction: "Assemble the service review and decide: renew, adjust the scope, or let it end. Selestial never renews an agreement itself.", priority: deadline <= addDays(today, 14) ? "high" : "normal", deadlineAt: atLocalMinute(localDay(deadline, tz), 17 * 60, tz) });
   }
 
   // ── Visits lost or moved on the company's side, and changes of decision-maker ──

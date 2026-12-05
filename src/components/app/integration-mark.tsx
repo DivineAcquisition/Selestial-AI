@@ -40,6 +40,7 @@ const MARKS: Record<string, Mark> = {
   "facebook-reviews": mark("facebook.svg"),
   "texting-number": { kind: "glyph" },
   quo: mark("quo.png", "tile"),
+  highlevel: mark("highlevel.png", "tile"),
   "quickbooks-online": mark("quickbooks.svg"),
   xero: mark("xero.svg"),
   indeed: mark("indeed.svg"),

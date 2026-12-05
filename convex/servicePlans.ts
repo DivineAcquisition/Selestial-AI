@@ -5,7 +5,7 @@
  *
  * A plan's price is worked out by the pricing engine from the service's live version, the property's own
  * approved price if it has one, and the plan's schedule. It is not typed here: changing what a client pays
- * is Services & Pricing's job (a property price the Owner approves), not a plan's.
+ * is Services' job (a property price the Owner approves), not a plan's.
  */
 import { v } from "convex/values";
 
@@ -39,14 +39,14 @@ async function pricePlan(ctx: Ctx, input: { propertyId: Id<"properties">; servic
   const property = await owned(ctx, input.propertyId);
   const service = await owned(ctx, input.serviceId);
   const live = await publishedSpec(ctx, service);
-  if (!live || service.status !== "active") throw userError("Choose a live service from Services & Pricing.");
+  if (!live || service.status !== "active") throw userError("Choose a live service from Services.");
   const own = await priceInForce(ctx, ctx.companyId, property._id, service._id, input.startsOn);
   const base: QuoteInput = { ...input.quoteInput, ...(input.cadence ? { schedule: input.cadence } : {}), ...(own ? { propertyPrice: engineInput(own) } : {}) };
   delete base.dayFullnessPercent;
   const regular = quote(live.spec, { ...base, firstVisit: false });
   const first = quote(live.spec, { ...base, firstVisit: true });
   if (regular.outcome === "incomplete") throw userError(`The price needs: ${regular.missing.join(", ")}.`);
-  if (regular.outcome === "walkthrough" || regular.totalCents === null) throw userError("This job needs a walkthrough before it has a price. Book the walkthrough first, or give the property its own price in Services & Pricing.");
+  if (regular.outcome === "walkthrough" || regular.totalCents === null) throw userError("This job needs a walkthrough before it has a price. Book the walkthrough first, or give the property its own price in Services.");
   const firstDiffers = first.totalCents !== regular.totalCents || first.time.elapsedMinutes !== regular.time.elapsedMinutes;
   return {
     property,

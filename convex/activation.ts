@@ -54,7 +54,7 @@ const SYSTEM: Actor = { kind: "system" };
  * by the plan). A plan change never starts it by itself: what the Owner wanted then may not be what they want
  * after an upgrade, so the task only says it is now included and waits for the Owner to start it (retry).
  */
-function blockedByPlan(task: Pick<Doc<"activationTasks">, "state" | "blocker">): boolean {
+export function blockedByPlan(task: Pick<Doc<"activationTasks">, "state" | "blocker">): boolean {
   return task.state === "unavailable" && task.blocker?.kind === "plan";
 }
 
@@ -783,6 +783,7 @@ export const routines = companyQuery({
       retention: { trigger: "A completed visit or a customer concern → Retention follows through.", schedule: "Reconciles plans, visits, billing and agreements every 10 minutes.", action: "retention.request_feedback" },
       quality: { trigger: "A crew reports a visit complete, evidence arrives, or a concern is reported → Quality reviews it against the standard that applied.", schedule: "Checks reviews, requests and corrections waiting on someone every 10 minutes.", action: "quality.review_completion" },
       "customer-care": { trigger: "A client texts or emails the company → Care reads it against their visits, plans and invoices and works the request.", schedule: "Checks promised updates, unanswered questions and stuck work every 5 minutes.", action: "care.answer_question" },
+      marketing: { trigger: "A person asks for a campaign or a content plan → Marketing drafts it from your records for you to review. Nothing is published.", schedule: "Reads ad results for launched campaigns every 6 hours and reviews them every Monday.", action: "marketing.draft_campaign" },
     };
     const out = [];
     for (const agent of AGENTS) {

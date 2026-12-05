@@ -118,7 +118,7 @@ export function cadenceRate(cadence: Cadence): string {
 }
 
 /**
- * The recurring-price tier a cadence uses in Services & Pricing. Several visits a week price each visit
+ * The recurring-price tier a cadence uses in Services. Several visits a week price each visit
  * as a weekly visit (each weekday recurs weekly). Every 4 weeks has its own tier and is never priced as
  * monthly.
  */

@@ -123,7 +123,7 @@ export const reschedule = companyMutation({
     // The company's own rules for where and when it works apply to the new time too. Empty rules restrict nothing.
     const settings = businessSettingsOf(ctx.company);
     const property = await ctx.db.get(job.propertyId);
-    if (property) checkArea(settings, property.address.postalCode);
+    if (property) checkArea(settings, property);
     checkHours(settings, move, ctx.company.timezone);
     const { plan } = await planMove(ctx, ctx.company, job, move);
     // A move that touches a cleaner's agreement must have been previewed: the version says which state was shown.

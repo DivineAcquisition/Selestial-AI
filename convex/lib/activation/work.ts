@@ -101,7 +101,7 @@ async function serviceDraft(env: Env): Promise<Result> {
     kind: "done",
     state: "ready_for_review",
     statusLine: "Your service draft is ready for review.",
-    steps: [step(now, `Chose the “${template.spec.name}” starting point because you clean for ${label}.`), step(now, `Created the draft “${template.spec.name}” in Services & Pricing. It is not published.`)],
+    steps: [step(now, `Chose the “${template.spec.name}” starting point because you clean for ${label}.`), step(now, `Created the draft “${template.spec.name}” in Services. It is not published.`)],
     outputs: [{ kind: "service_draft", ref: { table: "services", id: serviceId, label: template.spec.name, href: `/app/services/${serviceId}` }, state: "draft", created: true, flags: ["Example prices from a template: review them before publishing."] }],
   };
 }

@@ -122,6 +122,8 @@ import {
   Storefront as PhStorefront,
   Sun as PhSun,
   Target as PhTarget,
+  ThumbsDown as PhThumbsDown,
+  ThumbsUp as PhThumbsUp,
   Trash as PhTrash,
   TrendUp as PhTrendUp,
   UploadSimple as PhUploadSimple,
@@ -337,6 +339,8 @@ export const Mic = wrap(PhMicrophone, "Mic", false);
 export const Store = wrap(PhStorefront, "Store", true);
 export const SunIcon = wrap(PhSun, "SunIcon", true);
 export const Target = wrap(PhTarget, "Target", true);
+export const ThumbsDown = wrap(PhThumbsDown, "ThumbsDown", true);
+export const ThumbsUp = wrap(PhThumbsUp, "ThumbsUp", true);
 export const Trash = wrap(PhTrash, "Trash", true);
 export const Trash2 = wrap(PhTrash, "Trash2", true);
 export const TrendingUp = wrap(PhTrendUp, "TrendingUp", true);
@@ -391,7 +395,7 @@ export const SignOutIcon = wrap(PhNSignOut, "SignOutIcon", true);
 export const BroomIcon = wrap(PhNBroom, "BroomIcon", true);
 export const BuildingsIcon = wrap(PhNBuildings, "BuildingsIcon", true);
 export const PaperPlaneIcon = wrap(PhNPaperPlaneTilt, "PaperPlaneIcon", true);
-/** Services & Pricing. */
+/** Services. */
 export const PriceTagIcon = wrap(PhNTag, "PriceTagIcon", true);
 export const StudioIcon = wrap(PhNFlask, "StudioIcon", true);
 export const TemplateIcon = wrap(PhNStack, "TemplateIcon", true);

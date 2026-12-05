@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Clients & Properties: one directory of the company's clients, with focused views over the same records.
+ * Clients: one directory of the company's clients, with focused views over the same records.
  * Search, filters, sort and paging happen on the server; the view, filters and an open quick view live in
  * the address, and coming back from a profile returns to the same place on the page.
  */
@@ -73,7 +73,7 @@ export function ClientsScreen() {
   return (
     <div className="grid gap-5">
       <PageHeader
-        title="Clients & Properties"
+        title="Clients"
         lead="Every client, their properties and the services they have. Sales, Dispatch, Retention, Agreements and Finance all read these same records."
         actions={
           <>
@@ -147,7 +147,7 @@ export function ClientsScreen() {
       <Modal open={adding} onClose={() => setAdding(false)} title="Add a client" description="Who they are, how to reach them and, if you know it, the first property.">
         <AddClientForm onDone={() => setAdding(false)} onCreated={(id) => router.push(clientPath(id))} />
       </Modal>
-      <Modal open={booking !== null} onClose={() => setBooking(null)} title="Book a visit" description="Priced from Services & Pricing. Dispatch starts staffing it once it is booked.">
+      <Modal open={booking !== null} onClose={() => setBooking(null)} title="Book a visit" description="Priced from Services. Dispatch starts staffing it once it is booked.">
         <NewVisitForm initial={booking ?? undefined} onDone={() => setBooking(null)} />
       </Modal>
     </div>

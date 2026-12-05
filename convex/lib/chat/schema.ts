@@ -120,10 +120,12 @@ export const chatTables = {
       v.union(
         v.object({ kind: v.literal("research"), question: v.string() }),
         v.object({ kind: v.literal("sales_draft"), draftId: v.id("salesDrafts") }),
-        /** Selestial beside one service in Services & Pricing: it edits that service's draft only. */
+        /** Selestial beside one service in Services: it edits that service's draft only. */
         v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }),
         /** Recruiter beside the hiring setup workspace: it works on that setup's role and form only. */
         v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }),
+        /** Marketing's own chat, on its Overview or beside one campaign: it uses Marketing's tools only. */
+        v.object({ kind: v.literal("marketing"), campaignId: v.optional(v.id("marketingCampaigns")) }),
       ),
     ),
     modelKey: v.optional(v.string()),

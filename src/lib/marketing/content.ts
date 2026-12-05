@@ -44,7 +44,7 @@ export const HERO = {
 
 export type AgentId = "sales" | "recruiter" | "dispatch" | "retention";
 /** An agent a plan lists: the homepage's four, and Care (released November 25, 2026), which has no homepage story yet. */
-export type PlanAgentId = AgentId | "customer-care";
+export type PlanAgentId = AgentId | "customer-care" | "marketing";
 
 /** Whether an agent is working in the product today. Matches `AGENT_PROFILES[agent].built` in convex/lib/departments.ts. */
 export const AGENT_STATUS: Record<AgentId, { live: boolean; label: string }> = {
@@ -208,7 +208,7 @@ export const PRICING = {
   id: "pricing",
   eyebrow: "Pricing",
   headline: "The right AI workforce for your cleaning company.",
-  lead: "One plan for early companies: five agents that work today, plus Quality free for early users.",
+  lead: "One plan for early companies: six agents that work today, plus Quality free for early users.",
   plans: [
     {
       id: "operate",
@@ -224,29 +224,31 @@ export const PRICING = {
       tagline: "Early-user plan",
       /** The early-user bonus agent: included at no extra cost for companies on the early-user price. */
       bonus: { id: "quality", name: "Quality", title: "Quality Control AI agent", does: "Reviews every finished visit's photos and checklist, flags what was missed, and asks the cleaner first." },
-      /** The five agents that work today, each with what it does in one line. */
+      /** The six agents that work today, each with what it does in one line. */
       agents: [
         { id: "sales", does: "Inquiries by text and email, quotes customers accept online, follow-ups and bookings" },
         { id: "dispatch", does: "Offers, coverage, live jobs and cleaner text-message links" },
         { id: "retention", does: "Concerns followed through to an outcome, plan changes, renewals and re-engagement" },
         { id: "recruiter", does: "Your hiring inbox, invitations, applications, interviews and offers" },
         { id: "customer-care", does: "Client texts and emails answered from the record, changes done by the agent that owns them, the client kept informed until it is done" },
+        { id: "marketing", does: "Campaigns, launch packages for Meta and Google, and content plans, built from your records. You launch and post them yourself" },
       ] as const,
       /** Everything else in the plan. */
       platform: [
         "Booking pages for your website, priced from your own services",
-        "Clients & Properties, Cleaners, Services & Pricing and Finance",
+        "Clients, Cleaners, Services and Finance",
         "Company Chat, approvals, and agreements with AI-guided drafting",
+        "Creative Studio for images and video from your real work",
         "A monthly allowance of Selestial Credits for AI work",
       ],
-      summary: "Keep sales, hiring, dispatch, retention and client care moving from one workspace.",
-      later: ["Marketing. It is not part of this plan today, and no plan or purchase makes it available sooner.", "Customer portal, your own domain for booking pages, and Creative Studio for images and video."],
+      summary: "Keep marketing, sales, hiring, dispatch, retention and client care moving from one workspace.",
+      later: ["Customer portal and your own domain for booking pages."],
     },
   ],
   allowanceNote: "The plan includes a monthly allowance of Selestial Credits. Your Usage page shows your allowance, what each piece of AI work costs, and what used it.",
   services: "Bespoke implementation, migration and custom development are scoped separately.",
   faqs: [
-    { q: "Which agents are included?", a: "Sales, Retention, Recruiter, Dispatch and Care, all working today. Early users on the $199 price also get Quality, the Quality Control AI agent, at no extra cost. Onboarding new cleaners through to readiness is part of Recruiter, and coordinating their visits is part of Dispatch. Marketing is not released, and no plan or purchase makes it available sooner." },
+    { q: "Which agents are included?", a: "Marketing, Sales, Retention, Recruiter, Dispatch and Care, all working today. Early users on the $199 price also get Quality, the Quality Control AI agent, at no extra cost. Onboarding new cleaners through to readiness is part of Recruiter, and coordinating their visits is part of Dispatch. Marketing prepares campaigns and posts; you launch and publish them yourself, and Selestial never spends on ads." },
     { q: "What uses credits?", a: "Selestial Credits pay for defined AI work, such as one Company Chat answer, one hiring email read by AI, or one generated image. Each is charged once when it is completed. Viewing records, opening or answering a cleaner’s link, accepting a job, status changes and scheduled reminders use no credits." },
     { q: "What happens when credits run out?", a: "New AI work pauses and the Owner is told. Schedules, records, cleaner links, active jobs and everything that does not use AI keep working. Nothing is bought automatically; you can buy a top-up or wait for the monthly reset." },
     { q: "Do top-ups unlock agents?", a: "No. A top-up adds credits only. Agents and features come with the plan, and only once they are released." },
@@ -516,7 +518,7 @@ export const DEMO = {
       steps: [
         { kind: "in", text: "Hi! Do you clean houses in 78701? 3 bed, 2 bath. How much?" },
         { kind: "work", text: "Read the message: 3 bedrooms, 2 bathrooms, ZIP 78701 — inside your service area." },
-        { kind: "work", text: "Matched the request to Standard clean in Services & Pricing." },
+        { kind: "work", text: "Matched the request to Standard clean in Services." },
         { kind: "work", text: "Priced from your rules: $185.00 per visit. Within the limits you set, so no approval needed." },
         { kind: "out", text: "Hi Maria, this is Alpha Cleaning’s assistant. Your quote for Standard clean is ready: $185.00 per visit. Review what’s included and accept it here: alpha.selestial.io/q/7Kd2" },
         { kind: "result", result: "quote" },
@@ -570,7 +572,7 @@ export const PLATFORM = {
   lead: "The agents work from the same records your team does: your services and prices, your clients and properties, your cleaners and your money. Nothing is guessed, and every change is visible.",
   cards: {
     pricing: {
-      title: "Services & Pricing",
+      title: "Services",
       body: "Every quote is built from your published services. Change a price once and every agent uses it.",
       service: "Standard clean",
       lines: [
@@ -593,7 +595,7 @@ export const PLATFORM = {
       cta: "Book Friday 9:00",
     },
     clients: {
-      title: "Clients & Properties",
+      title: "Clients",
       body: "Every client, property, access note and plan in one place.",
       name: "Maria Lopez",
       property: "214 Oak Street, Austin",

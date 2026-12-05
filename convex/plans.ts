@@ -244,7 +244,7 @@ export const changeFuture = companyMutation({
     if (problem) throw userError(problem);
     if (args.arrivalMinute !== undefined && (!Number.isInteger(args.arrivalMinute) || args.arrivalMinute < 0 || args.arrivalMinute >= 24 * 60)) throw userError("Choose an arrival time in the day.");
     const priced = await priceChoice(ctx, ctx.company, { key: args.serviceKey ?? current.serviceKey, input: args.quoteInput ?? current.quoteInput }, { schedule: pricingSchedule(cadence) }, null);
-    if (!priced || priced.quote.totalCents === null || priced.quote.outcome === "incomplete" || priced.quote.outcome === "walkthrough") throw userError("The new service can't be priced from its answers. Check them in Services & Pricing.");
+    if (!priced || priced.quote.totalCents === null || priced.quote.outcome === "incomplete" || priced.quote.outcome === "walkthrough") throw userError("The new service can't be priced from its answers. Check them in Services.");
     const priceChanges = priced.quote.totalCents !== current.visitPriceCents;
     const all = await ctx.db
       .query("recurringPlanVersions")

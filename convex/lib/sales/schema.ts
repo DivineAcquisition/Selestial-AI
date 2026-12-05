@@ -20,6 +20,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { quoteInputValidator } from "../services/schema";
+import { propertyDetailsValidator } from "../clients/schema";
 import { literals } from "../statuses";
 import { agentOpportunityFields, agentTables } from "./agentSchema";
 
@@ -244,6 +245,8 @@ export const salesTables = {
     /** What is blocking confirmation, in words, when the booking is waiting on staff (for example a lost time). */
     problem: v.optional(v.string()),
     instructions: v.optional(v.object({ customer: v.optional(v.string()), cleaner: v.optional(v.string()), office: v.optional(v.string()) })),
+    /** Property details changed for this visit only (an earlier check-in, a room closed off). The property keeps its own. */
+    visitDetails: v.optional(propertyDetailsValidator),
     preferredCleanerId: v.optional(v.id("cleaners")),
     invoiceId: v.optional(v.id("invoices")),
     jobId: v.optional(v.id("jobs")),
@@ -262,7 +265,9 @@ export const salesTables = {
     .index("by_company_key", ["companyId", "idempotencyKey"])
     .index("by_company_invoice", ["companyId", "invoiceId"])
     .index("by_company_customer", ["companyId", "customerId"])
-    .index("by_handoff", ["handoff.state", "updatedAt"]),
+    .index("by_handoff", ["handoff.state", "updatedAt"])
+    // The bookings waiting on one agreement, read when it is signed or declined (convex/bookings.ts agreementChanged).
+    .index("by_company_agreement", ["companyId", "requirements.agreement.agreementId"]),
 
   capacityHolds: defineTable({
     companyId: v.id("companies"),

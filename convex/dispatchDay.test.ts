@@ -56,7 +56,10 @@ describe("Dispatch: the day of service", () => {
     expect(await s.t.mutation(api.links.checkInJob, { token: a.jobToken })).toMatchObject({ status: "already_checked_in", at: JOB_START + 2 * MINUTE });
     await flush(s.t);
     expect(mockOutbox.filter((row) => row.body.includes("before photos"))).toHaveLength(1);
-    expect(linkFor(PHONES.Lena, "job", "/photos")).toBe(a.jobToken);
+    // The before photos come on their own link, which adds before photos and nothing else.
+    const beforeToken = linkFor(PHONES.Lena, "photos");
+    expect(beforeToken).not.toBe(a.jobToken);
+    expect((await s.t.query(api.links.job, { token: beforeToken })).focus).toMatchObject({ purpose: "photos", photoKind: "before" });
     let row = await s.board(a.jobId);
     expect(row).toMatchObject({ status: "in_progress", group: "in_progress" });
     expect(row.crew[0]).toMatchObject({ checkedInAt: JOB_START + 2 * MINUTE, checkInHasPosition: true });
@@ -113,7 +116,7 @@ describe("Dispatch: the day of service", () => {
 
     // The job record shows each text and each link with what is actually known about it.
     const record = await s.record(a.jobId);
-    expect(record.messages.map((message) => [message.purpose, message.status])).toEqual([["offer", "delivered"], ["assignment_confirmed", "delivered"], ["reminder", "delivered"], ["before_photos", "delivered"]]);
+    expect(record.messages.map((message) => [message.purpose, message.status])).toEqual([["offer", "delivered"], ["assignment_confirmed", "delivered"], ["reminder", "delivered"], ["checklist_link", "delivered"], ["before_photos", "delivered"]]);
     expect(record.messages.every((message) => !message.body.includes(a.jobToken) && !message.body.includes(a.offerToken))).toBe(true);
     const jobLink = record.links.find((link) => link.purpose === "job")!;
     expect(jobLink).toMatchObject({ status: "active", recipient: { name: "Lena" }, lastAction: "complete", opened: null, nextAction: "Submitted for review. Quality reviews the visit." });

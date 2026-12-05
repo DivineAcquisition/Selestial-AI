@@ -9,7 +9,7 @@ import { useCompany } from "@/components/app/company";
 import { Breadcrumbs, useBottomBar, useStickyToolbar } from "@/components/app/layout";
 import { useDeclareNavOwner } from "@/components/app/nav-owner";
 import { FormError, messageOf } from "@/components/app/form";
-import { ArrowLeft, ChatIcon, ChevronDown, Eye, Save } from "@/components/icons";
+import { ArrowLeft, ChatIcon, Check, ChevronDown, Eye, RefreshCw, Save, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
@@ -60,6 +60,63 @@ function SaveStatus({ state, onReload }: { state: SaveState; onReload: () => voi
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { id: T; label: string }[]; onChange: (value: T) => void }) {
   return <SegmentedControl label={label} hideLabel value={value} options={options} onChange={onChange} density="compact" />;
+}
+
+const BOOKING_KINDS = [
+  { id: "one_time", label: "One-time clean", detail: "A single visit, priced and paid on its own", Icon: Sparkles },
+  { id: "recurring", label: "Recurring", detail: "Visits that repeat, with an optional different first visit", Icon: RefreshCw },
+] as const;
+
+/** One-time or recurring, as two cards with an icon. A real radio group underneath for arrow keys and screen readers. */
+function BookingKindCards({ value, onChange }: { value: Working["bookingKind"]; onChange: (kind: Working["bookingKind"]) => void }) {
+  return (
+    <fieldset className="grid min-w-0 gap-1.5 rounded-2xl border border-border bg-muted/40 p-1 sm:w-fit sm:grid-flow-col">
+      <legend className="sr-only">Booking type</legend>
+      {BOOKING_KINDS.map(({ id, label, detail, Icon }) => {
+        const on = value === id;
+        return (
+          <label key={id} className={cn("flex cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500 motion-reduce:transition-none", on ? "bg-card shadow-[0_2px_8px_-2px_rgb(15_23_42/0.15)] ring-1 ring-border" : "hover:bg-card/60")}>
+            <input type="radio" name="booking-kind" value={id} checked={on} onChange={() => onChange(id)} className="sr-only" />
+            <span aria-hidden className={cn("inline-flex size-8 shrink-0 items-center justify-center rounded-lg", on ? "bg-brand-500 text-white" : "bg-muted text-muted-foreground")}>
+              <Icon className="size-4" />
+            </span>
+            <span className="min-w-0">
+              <span className={cn("block text-sm leading-tight font-semibold", on ? "text-strong" : "text-muted-foreground")}>{label}</span>
+              <span className="block text-[0.6875rem] leading-tight text-muted-foreground">{detail}</span>
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+const SECTIONS = [
+  { id: "customer", label: "Customer" },
+  { id: "service", label: "Service" },
+  { id: "schedule", label: "Schedule" },
+  { id: "payment", label: "Payment" },
+  { id: "review", label: "Review" },
+] as const;
+
+/** Jump links to the five sections on the one page, each marked done once nothing required is left in it. */
+function SectionNav({ done }: { done: (section: string) => boolean }) {
+  return (
+    <nav aria-label="Booking sections" className="sticky top-[calc(var(--app-chrome-height)+var(--app-toolbar-height)+0.5rem)] z-raised flex gap-1 overflow-x-auto rounded-xl border border-border bg-card/95 p-1 shadow-xs backdrop-blur">
+      {SECTIONS.map((section, i) => {
+        const complete = section.id !== "review" && done(section.id);
+        return (
+          <a key={section.id} href={`#${section.id}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[0.8125rem] font-medium text-muted-foreground hover:bg-muted/60 hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            <span aria-hidden className={cn("inline-flex size-5 items-center justify-center rounded-full text-[0.6875rem] leading-none tabular-nums", complete ? "bg-success/12 text-success-foreground" : "bg-muted text-muted-foreground")}>
+              {complete ? <Check className="size-3" /> : i + 1}
+            </span>
+            {section.label}
+            {complete ? <span className="sr-only"> (complete)</span> : null}
+          </a>
+        );
+      })}
+    </nav>
+  );
 }
 
 /** The customer's view of what they will receive, without anything internal. */
@@ -247,16 +304,9 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
       ) : (
         <div className="grid grid-cols-1 gap-6 @4xl/main:grid-cols-12">
           <div className="grid min-w-0 gap-5 @4xl/main:col-span-8">
-            <Segmented
-              label="Booking type"
-              value={working.bookingKind}
-              options={[
-                { id: "one_time", label: "One-time" },
-                { id: "recurring", label: "Recurring" },
-              ]}
-              onChange={(bookingKind) => update({ bookingKind })}
-            />
-            <CustomerSection n={1} data={data} working={working} update={update} setBody={setBody} done={sectionDone("customer")} companyId={companyId} />
+            <BookingKindCards value={working.bookingKind} onChange={(bookingKind) => update({ bookingKind })} />
+            <SectionNav done={sectionDone} />
+            <CustomerSection n={1} data={data} working={working} update={update} setBody={setBody} done={sectionDone("customer")} companyId={companyId} booking={booking} />
             <ServiceSection n={2} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("service")} />
             <ScheduleSection n={3} data={data} working={working} setBody={setBody} summary={summary} done={sectionDone("schedule")} companyId={companyId} />
             <PaymentSection n={4} working={working} setBody={setBody} summary={summary} done={sectionDone("payment")} />

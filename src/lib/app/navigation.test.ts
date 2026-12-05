@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { AGENT_PROFILES, DEPARTMENTS as BACKEND_DEPARTMENTS } from "../../../convex/lib/departments";
 import { AGENTS as BACKEND_AGENTS } from "../../../convex/lib/statuses";
-import { AGENT_IDS, AGREEMENT_PAGES, BOOKING_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, LANDING_PATH, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
+import { AGENT_IDS, AGREEMENT_PAGES, BOOKING_PAGES, MARKETING_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, LANDING_PATH, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
 import {
   activeFor,
   agentsIn,
@@ -53,7 +53,8 @@ const hasPage = (concrete: string) => PAGES.some((pattern) => served(concrete, p
 
 const SPEC: Record<string, Record<string, string[]>> = {
   Growth: {
-    Marketing: ["Campaigns", "Content & Creative", "Promotions", "Lead Sources", "Performance", "Playbook"],
+    // Marketing, live from December 5, 2026: Creative Studio keeps the content-creative address; the old tabs redirect.
+    Marketing: ["Campaigns", "Creative Studio", "Results", "Marketing Setup"],
     // Internal Booking got its own tab on November 24, 2026, between Pipeline and Quotes & Proposals.
     Sales: ["Pipeline", "Internal Booking", "Quotes & Proposals", "Follow-ups", "Conversations", "Booking Forms", "Playbook"],
     Retention: ["Needs Attention", "Recovery", "Continuity & Renewals", "Re-engagement", "Playbook"],
@@ -88,9 +89,10 @@ describe("the navigation definition", () => {
     // Calendar sits directly under Approvals (November 23, 2026).
     expect(PERSISTENT_ITEMS.map((item) => item.label)).toEqual(["Home", "Approvals", "Calendar", "Inbox", "Search"]);
     // Chat leads Company (November 16, 2026). Integrations moved into Settings the same day, on the owner's request.
-    // Services & Pricing joined Company on November 16, 2026, moved out of Settings at the owner's request.
-    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Chat", "Services & Pricing", "Clients & Properties", "Cleaners", "Agreements", "Finance", "Reports"]);
-    expect(FOOTER_ITEMS.map((item) => item.label)).toEqual(["Settings"]);
+    // Services joined Company on November 16, 2026, moved out of Settings at the owner's request.
+    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Chat", "Services", "Clients", "Cleaners", "Agreements", "Finance", "Reports"]);
+    // Help & Support sits just above Settings (December 2, 2026).
+    expect(FOOTER_ITEMS.map((item) => item.label)).toEqual(["Help & Support", "Settings"]);
   });
 
   it("uses stable ids that are unique and separate from the labels", () => {
@@ -126,14 +128,16 @@ describe("the navigation definition", () => {
 
   it("keeps the rules every agent's tabs follow", () => {
     for (const agent of AGENTS) {
-      // The agent's setup is last (Recruiter's Playbook is its Hiring setup), and conversation with the agent is never a sidebar tab.
-      expect(agent.tabs.at(-1), agent.id).toMatchObject(agent.id === "recruiter" ? { id: "hiring-setup", label: "Hiring setup" } : agent.id === "customer-care" ? { id: "care-setup", label: "Care Setup" } : { id: "playbook", label: "Playbook" });
+      // The agent's setup is last (Recruiter's Playbook is its Hiring setup, Marketing's is Marketing Setup), and conversation with the agent is never a sidebar tab.
+      const setup = { recruiter: { id: "hiring-setup", label: "Hiring setup" }, "customer-care": { id: "care-setup", label: "Care Setup" }, marketing: { id: "setup", label: "Marketing Setup" } } as Record<string, { id: string; label: string }>;
+      expect(agent.tabs.at(-1), agent.id).toMatchObject(setup[agent.id] ?? { id: "playbook", label: "Playbook" });
       expect(agent.tabs.filter((tab) => /chat|ask/i.test(tab.label)), agent.id).toEqual([]);
       expect(agent.responsibility.length, agent.id).toBeGreaterThan(10);
     }
     // The two pairs of similar names stay with their owners.
     const owner = (label: string) => AGENTS.filter((agent) => agent.tabs.some((tab) => tab.label === label)).map((agent) => agent.id);
     expect(owner("Care Setup")).toEqual(["customer-care"]);
+    expect(owner("Marketing Setup")).toEqual(["marketing"]);
     expect(owner("Offers & Coverage")).toEqual(["dispatch"]);
     // Availability is the shared Cleaners record, not any agent's tab.
     expect(owner("Availability")).toEqual([]);
@@ -188,7 +192,7 @@ describe("what is available today", () => {
       .filter((row) => row.destination.availability.status === "live" || (row.destination.availability.status === "planned" && row.destination.availability.notice))
       .map((row) => row.destination.path);
     for (const pattern of APP_PAGES) {
-      const known = live.includes(pattern) || EXISTING_ROUTES.some((route) => route.pattern === pattern) || SETTINGS_PAGES.some((page) => page.path === pattern) || CHAT_PAGES.some((page) => page.path === pattern) || AGREEMENT_PAGES.some((page) => page.path === pattern) || SERVICES_PAGES.some((page) => page.path === pattern) || FINANCE_PAGES.some((page) => page.path === pattern) || CLEANER_PAGES.some((page) => page.path === pattern) || BOOKING_PAGES.some((page) => page.path === pattern) || RECRUITER_PAGES.some((page) => page.path === pattern) || CLIENT_PAGES.some((page) => page.path === pattern) || SALES_PAGES.some((page) => page.path === pattern) || SETUP_PAGES.some((page) => page.path === pattern) || INTEGRATION_PAGES.some((page) => page.path === pattern);
+      const known = live.includes(pattern) || EXISTING_ROUTES.some((route) => route.pattern === pattern) || SETTINGS_PAGES.some((page) => page.path === pattern) || CHAT_PAGES.some((page) => page.path === pattern) || AGREEMENT_PAGES.some((page) => page.path === pattern) || SERVICES_PAGES.some((page) => page.path === pattern) || FINANCE_PAGES.some((page) => page.path === pattern) || CLEANER_PAGES.some((page) => page.path === pattern) || BOOKING_PAGES.some((page) => page.path === pattern) || RECRUITER_PAGES.some((page) => page.path === pattern) || MARKETING_PAGES.some((page) => page.path === pattern) || CLIENT_PAGES.some((page) => page.path === pattern) || SALES_PAGES.some((page) => page.path === pattern) || SETUP_PAGES.some((page) => page.path === pattern) || HELP_PAGES.some((page) => page.path === pattern) || INTEGRATION_PAGES.some((page) => page.path === pattern);
       expect(known, `${pattern} is a page that the navigation does not account for`).toBe(true);
     }
     for (const route of EXISTING_ROUTES) expect(APP_PAGES, route.pattern).toContain(route.pattern);
@@ -218,7 +222,7 @@ describe("what is available today", () => {
       for (const backendAgent of department.agents) expect(AGENTS.find((agent) => agent.backendAgent === backendAgent)?.department, backendAgent).toBe(department.id);
     }
     expect(BACKEND_DEPARTMENTS.flatMap((row) => row.agents).sort()).toEqual([...BACKEND_AGENTS].sort());
-    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
+    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
     // Beneath an agent that is not released, the sidebar lists only tabs that open a real page, never a row
     // of links to the same coming-soon page. A released agent lists every tab.
     for (const agent of AGENTS) {
@@ -226,7 +230,7 @@ describe("what is available today", () => {
       if (agent.workflow === "built") expect(listed, agent.id).toEqual([...agent.tabs]);
       else for (const tab of listed) expect(hrefFor(tab), `${agent.id}.${tab.id}`).not.toBeNull();
     }
-    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "marketing")!).map((tab) => tab.id)).toEqual(["content-creative"]);
+    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "marketing")!).map((tab) => tab.id)).toEqual(["campaigns", "content-creative", "results", "setup"]);
     // The plan carries no numbers or states of its own: badges get their values from the record.
     expect(JSON.stringify({ AGENTS, NAV_ITEMS })).not.toMatch(/"count"|"badge"|"status":"(working|active)"/);
   });
@@ -308,16 +312,17 @@ describe("navigation behavior", () => {
     for (const page of SERVICES_PAGES) expect(APP_PAGES, page.path).toContain(page.path);
     for (const page of SALES_PAGES) expect(APP_PAGES, page.path).toContain(page.path);
     for (const page of SETUP_PAGES) expect(APP_PAGES, page.path).toContain(page.path);
+    for (const page of HELP_PAGES) expect(APP_PAGES, page.path).toContain(page.path);
     for (const page of CLEANER_PAGES) expect(APP_PAGES, page.path).toContain(page.path);
     for (const page of CLIENT_PAGES) expect(APP_PAGES, page.path).toContain(page.path);
     for (const page of BOOKING_PAGES) expect(APP_PAGES, page.path).toContain(page.path);
   });
 
-  it("keeps every Services & Pricing page under its one Company entry", () => {
+  it("keeps every Services page under its one Company entry", () => {
     for (const path of ["/app/services", "/app/services/studio", "/app/services/research/abc", "/app/services/changes/abc", "/app/services/abc123", "/app/services/new?mode=template"]) expect(activeFor(path), path).toMatchObject({ item: "services", agent: null });
-    expect(breadcrumbsFor("/app/services/changes/abc")).toEqual([{ label: "Services & Pricing", href: "/app/services" }]);
+    expect(breadcrumbsFor("/app/services/changes/abc")).toEqual([{ label: "Services", href: "/app/services" }]);
     // The old Settings page is a redirect, written down with what replaced it.
-    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/settings/services")?.today).toContain("Services & Pricing");
+    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/settings/services")?.today).toContain("Services");
     for (const role of ["owner", "manager", "office"] as const) expect(mayShow(SHARED_ITEMS.find((item) => item.id === "services")!, role)).toBe(true);
   });
 
@@ -344,8 +349,8 @@ describe("navigation behavior", () => {
     ]);
     expect(breadcrumbsFor("/app/agents/marketing/campaigns")).toEqual([
       { label: "Growth", href: null },
-      { label: "Marketing", href: null },
-      { label: "Campaigns", href: null },
+      { label: "Marketing", href: "/app/agents/marketing" },
+      { label: "Campaigns", href: "/app/agents/marketing/campaigns" },
     ]);
     expect(breadcrumbsFor("/app/approvals")).toEqual([{ label: "Approvals", href: "/app/approvals" }]);
     expect(breadcrumbsFor("/app/calendar")).toEqual([{ label: "Calendar", href: "/app/calendar" }]);

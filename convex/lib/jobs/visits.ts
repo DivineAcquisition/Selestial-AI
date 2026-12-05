@@ -31,7 +31,7 @@ export const createVisitArgs = {
     customerId: v.id("customers"),
     propertyId: v.id("properties"),
     /**
-     * A service from Services & Pricing, by its key. Its published version's name, scope, skills and crew
+     * A service from Services, by its key. Its published version's name, scope, skills and crew
      * fill whatever is not given, and its price comes from the pricing engine with `quoteInput`. Archived
      * services are refused.
      */
@@ -93,7 +93,7 @@ function deadlineFor(at: number, endsAt: number): number {
 export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs, origin?: VisitOrigin, recovery?: VisitRecovery): Promise<Id<"jobs">> {
     const customer = await owned(ctx, args.customerId);
     const settings = businessSettingsOf(ctx.company);
-    // The one catalog is Services & Pricing. Until a company's Settings services are copied there, the old list still serves.
+    // The one catalog is Services. Until a company's Settings services are copied there, the old list still serves.
     const catalog = args.serviceId === undefined ? null : await publishedByKey(ctx, ctx.companyId, args.serviceId);
     const legacy = args.serviceId === undefined || catalog || ctx.company.servicesMigratedAt !== undefined ? null : findService(settings, args.serviceId);
     if (args.serviceId !== undefined) {
@@ -106,7 +106,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
     const serviceType = args.serviceType ?? service?.name;
     const scope = args.scope ?? service?.scope;
     if (serviceType === undefined || scope === undefined) throw userError("Choose a service, or enter the service type and scope.");
-    if (args.quoteInput && !spec) throw userError("Only a service from Services & Pricing can be priced from answers.");
+    if (args.quoteInput && !spec) throw userError("Only a service from Services can be priced from answers.");
     const crew = checkedCrew(args.requiredCrew ?? args.quoteInput?.crewSize ?? service?.defaultCrew ?? 1);
     const arrival = checkedArrival(args.arrivalWindowMinutes ?? spec?.team.arrivalWindowMinutes ?? 0);
     const property = await owned(ctx, args.propertyId);
@@ -115,7 +115,7 @@ export async function createVisit(ctx: Ctx, actor: Actor, args: CreateVisitArgs,
     // The property's own price for this service, when the Owner approved one and it is in force on the visit's day.
     const own = catalog ? await priceInForce(ctx, ctx.companyId, property._id, catalog.service._id, dayOf(times.startsAt, ctx.company.timezone)) : null;
     // The company's own rules for where and when it works. Empty rules restrict nothing.
-    checkArea(settings, property.address.postalCode);
+    checkArea(settings, property);
     checkHours(settings, times, ctx.company.timezone);
     // The price: a person's typed price wins and is recorded as theirs; otherwise the engine prices the published version.
     let priced: { input: QuoteInput; result: Quote } | null = null;

@@ -78,7 +78,9 @@ export const stopReading = ownerMutation({
     if (connection.status === "disconnected") return null;
     await ctx.db.patch(connection._id, { status: "disconnected", disconnectedAt: Date.now(), problem: undefined, leaseUntil: undefined });
     if (connection.quoConnectionId) await ctx.scheduler.runAfter(0, internal.quo.syncWebhook, { connectionId: connection.quoConnectionId });
-    if (connection.provider === "highlevel") await ctx.scheduler.runAfter(0, internal.qualityHighLevel.forget, { connectionId: connection._id });
+    // HighLevel stays connected for the other agents; Quality is only taken off the agents allowed to read it.
+    const shared = connection.highlevelConnectionId ? await ctx.db.get(connection.highlevelConnectionId) : null;
+    if (shared) await ctx.db.patch(shared._id, { setup: { ...shared.setup, agents: shared.setup.agents.filter((a) => a !== "quality") } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "quality_connection.removed", actor: byMember(ctx), subject: { table: "qualityConnections", id: connection._id }, data: { provider: connection.provider } });
     return null;
   },
@@ -89,8 +91,15 @@ export const recheck = ownerMutation({
   handler: async (ctx, args) => {
     const connection = await owned(ctx, args.connectionId);
     if (connection.status === "disconnected") throw userError("Turn reading on again first.");
+    if (connection.provider === "highlevel") {
+      // Checked on the shared connection; Quality's row follows it (convex/highlevel.ts mirrorToQuality).
+      if (!connection.highlevelConnectionId) throw userError("Reconnect HighLevel first.");
+      await ctx.db.patch(connection._id, { status: "checking" });
+      await ctx.scheduler.runAfter(0, internal.highlevel.check, { connectionId: connection.highlevelConnectionId });
+      return null;
+    }
     await ctx.db.patch(connection._id, { status: "checking" });
-    await ctx.scheduler.runAfter(0, connection.provider === "highlevel" ? internal.qualityHighLevel.check : internal.qualityComms.check, { connectionId: connection._id });
+    await ctx.scheduler.runAfter(0, internal.qualityComms.check, { connectionId: connection._id });
     return null;
   },
 });
@@ -206,7 +215,11 @@ export const syncApply = internalMutation({
   args: { connectionId: v.id("qualityConnections"), calls: v.array(callValidator), transcripts: v.array(v.object({ providerId: v.string(), items: v.array(transcriptValidator), gone: v.optional(v.boolean()) })) },
   handler: async (ctx, args) => {
     const connection = await ctx.db.get(args.connectionId);
-    if (!connection || connection.status === "disconnected") return 0;
+    // A sync already reading when the Owner stopped reading or switched it off keeps nothing it read after that
+    // (platform review P3-064).
+    if (!connection || connection.status === "disconnected" || connection.status === "expired") return 0;
+    const company = await ctx.db.get(connection.companyId);
+    if (!company || !qualitySettings(company).readPhonePlatform) return 0;
     let n = 0;
     for (const call of args.calls) if (await ingestCall(ctx, connection, call)) n += 1;
     for (const t of args.transcripts) {
@@ -300,7 +313,9 @@ export const sweep = internalMutation({
         }
         const company = await ctx.db.get(c.companyId);
         if (!company || company.suspendedAt || !qualitySettings(company).readPhonePlatform) continue;
-        await ctx.scheduler.runAfter(0, c.provider === "highlevel" ? internal.qualityHighLevel.sync : internal.qualityComms.sync, { connectionId: c._id });
+        // HighLevel is read once for every agent by the shared sync (convex/highlevelSync.ts).
+        if (c.provider === "highlevel") continue;
+        await ctx.scheduler.runAfter(0, internal.qualityComms.sync, { connectionId: c._id });
         n += 1;
       }
       // The later status is reached by the step that finishes this one.

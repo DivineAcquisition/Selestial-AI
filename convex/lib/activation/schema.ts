@@ -135,6 +135,8 @@ export const activationTables = {
   })
     .index("by_activation", ["activationId"])
     .index("by_company_state", ["companyId", "state", "nextRunAt"])
+    /** Account health reads the company's recent failures by when they happened (lib/support/health.ts). */
+    .index("by_company_state_updated", ["companyId", "state", "updatedAt"])
     .index("by_state_lease", ["state", "leaseUntil"])
     .index("by_state_updated", ["state", "updatedAt"]),
 

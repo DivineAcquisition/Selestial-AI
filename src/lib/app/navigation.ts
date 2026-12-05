@@ -22,8 +22,8 @@ export type DepartmentId = (typeof DEPARTMENT_IDS)[number];
 export const AGENT_IDS = ["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
-/** The agents the Convex backend knows today (convex/lib/statuses.ts). Marketing has no record yet. */
-export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care";
+/** The agents the Convex backend knows today (convex/lib/statuses.ts). */
+export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care" | "marketing";
 
 export type Role = "owner" | "manager" | "office";
 
@@ -93,7 +93,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "finance" | "reports" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "finance" | "reports" | "help" | "settings";
 
 export type NavItem = Destination & {
   id: NavItemId;
@@ -160,7 +160,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
   },
   {
     id: "services",
-    label: "Services & Pricing",
+    label: "Services",
     section: "shared",
     purpose: "The services the company sells, how each is priced, what it earns, and every change to them, reviewed before it goes live.",
     path: `${APP_ROOT}/services`,
@@ -170,7 +170,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
   },
   {
     id: "customers",
-    label: "Clients & Properties",
+    label: "Clients",
     section: "shared",
     purpose: "The company's clients, their properties, the services they have, and everything about each relationship.",
     path: `${APP_ROOT}/clients`,
@@ -220,8 +220,22 @@ export const SHARED_ITEMS: readonly NavItem[] = [
   },
 ];
 
-/** One footer item. Business rules, agent permissions, integrations, notifications and platform billing live inside it. */
+/**
+ * The footer: Help & Support, then Settings. Help opens a panel beside the page (docs/support/00-architecture.md);
+ * its path is the full-size workspace. Business rules, agent permissions, integrations, notifications and
+ * platform billing live inside Settings.
+ */
 export const FOOTER_ITEMS: readonly NavItem[] = [
+  {
+    id: "help",
+    label: "Help & Support",
+    section: "footer",
+    purpose: "Get answers, report a problem to Selestial's team, follow setup guides and see every support request and its replies.",
+    path: `${APP_ROOT}/help`,
+    availability: LIVE,
+    minimumRole: "office",
+    accessNote: "Everyone sees their own requests. The Owner sees the company's; a Manager sees them except billing and access requests others opened.",
+  },
   {
     id: "settings",
     label: "Settings",
@@ -242,6 +256,7 @@ export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: st
 /** Pages inside Settings › Integrations, reached from their card there. They have no navigation entry of their own. */
 export const INTEGRATION_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/settings/integrations/quickbooks`, label: "QuickBooks Online", purpose: "Connect the company's QuickBooks Online company, check the connection, reconnect or disconnect it." },
+  { path: `${APP_ROOT}/settings/integrations/highlevel`, label: "HighLevel", purpose: "Connect the company's HighLevel account: install, check what it allows, choose the agents and history, turn it on, and review contacts that matched no one." },
   { path: `${APP_ROOT}/settings/integrations/quo`, label: "Quo", purpose: "Connect the company's own Quo (formerly OpenPhone) account: numbers, agents, the test text and recovery." },
 ];
 
@@ -260,7 +275,7 @@ export const AGREEMENT_PAGES: readonly { path: string; label: string; purpose: s
 /** Which Sales tab the shared workspace belongs to, by what the draft is for. */
 export const SALES_WORKSPACE_TAB = { booking: "internal-booking", proposal: "quotes-proposals" } as const;
 
-/** Pages inside Services & Pricing. The first four are its tabs; the rest are reached from them. They have no sidebar entry of their own. */
+/** Pages inside Services. The first four are its tabs; the rest are reached from them. They have no sidebar entry of their own. */
 /** Company setup: a full-screen guided start for the Owner, outside the sidebar. Reached at company creation and from Home. */
 export const SETUP_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/setup`, label: "Set up your company", purpose: "The Owner chooses one outcome, confirms a few essentials, adds only the context that outcome needs, builds the workspace with one action, and reviews the first useful result before opening the workspace." },
@@ -270,7 +285,11 @@ export const SETUP_PAGES: readonly { path: string; label: string; purpose: strin
   { path: `${APP_ROOT}/first-work`, label: "Your first work", purpose: "Where setup lands: what is prepared, what waits for a decision, what agents sent, and one next step." },
   { path: `${APP_ROOT}/migration`, label: "Bring your business to Selestial", purpose: "Owners and Managers move customers, properties and upcoming work in from another system or a spreadsheet, review every record, and release the schedule when ready. Opened from setup, Settings, Clients and Home." },
   { path: `${APP_ROOT}/texting`, label: "Set up business texting", purpose: "The Owner gets the company its own number and texting registration, step by step, and follows it to ready. Opened from settings, agent pages and setup." },
-  { path: `${APP_ROOT}/help`, label: "Moving your records", purpose: "A searchable directory of the published migration tutorials: exporting from Jobber, Housecall Pro or BookingKoala, preparing spreadsheets and checking imports. Opened from setup and import screens." },
+];
+
+/** Inside Help & Support. The setup guides (migration tutorials among them) are a tab of /app/help. */
+export const HELP_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/help/requests/[id]`, label: "Support request", purpose: "One request to Selestial Support: what was reported, every reply, its files and its status. Opened from My requests, from an email and from an issue." },
 ];
 
 /**
@@ -315,6 +334,11 @@ export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];
 
+/** Pages inside Marketing › Campaigns. The list links to each campaign. */
+export const MARKETING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },
+];
+
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
 export const CLEANER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/cleaners/[id]/[[...section]]`, label: "Cleaner", purpose: "One person's profile, each section at its own address: overview, availability and jobs, onboarding and documents, skills and equipment, performance and coaching, pay, and activity." },
@@ -325,7 +349,7 @@ export const CLEANER_PAGES: readonly { path: string; label: string; purpose: str
   { path: `${APP_ROOT}/cleaners/subcontractors`, label: "Subcontractor companies", purpose: "Companies that supply their own cleaners: their contact, their workers, and the contact's access to their own workers." },
 ];
 
-/** Pages inside Clients & Properties. The directory links to them. */
+/** Pages inside Clients. The directory links to them. */
 export const CLIENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/clients/[id]/[[...section]]`, label: "Client", purpose: "One client: Overview, Properties (and each property at its own address), Services, Conversations, Documents and Billing." },
 ];
@@ -397,15 +421,18 @@ export const AGENTS: readonly AgentNav[] = [
     id: "marketing",
     label: "Marketing",
     department: "growth",
-    responsibility: "Generates customer interest.",
-    backendAgent: null,
+    responsibility: "Prepares campaigns and content that create demand the company can profitably serve. The Owner launches them.",
+    backendAgent: "marketing",
+    workflow: "built",
+    overview: LIVE,
+    // Released December 5, 2026 (docs/marketing/00-architecture.md): Overview, Campaigns, Creative Studio, Results and
+    // Marketing Setup. Promotions are a campaign's offer, Lead Sources and Performance are Results, and the Playbook is
+    // in Marketing Setup. Old addresses redirect. Creative Studio keeps the content-creative address.
     tabs: [
-      ["campaigns", "Campaigns"],
-      ["content-creative", "Content & Creative", LIVE],
-      ["promotions", "Promotions"],
-      ["lead-sources", "Lead Sources"],
-      ["performance", "Performance"],
-      ["playbook", "Playbook"],
+      ["campaigns", "Campaigns", LIVE],
+      ["content-creative", "Creative Studio", LIVE],
+      ["results", "Results", LIVE],
+      ["setup", "Marketing Setup", LIVE],
     ],
   }),
   agent({
@@ -530,11 +557,11 @@ export const AGENTS: readonly AgentNav[] = [
  */
 export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes: string }[] = [
   { pattern: `${APP_ROOT}/decisions`, today: "Redirects to Approvals.", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/records`, today: "Redirects to Clients & Properties.", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/customers`, today: "Redirects to Clients & Properties (renamed November 18, 2026), keeping its search.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/records`, today: "Redirects to Clients.", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/customers`, today: "Redirects to Clients (renamed November 18, 2026), keeping its search.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/team`, today: "Redirects to Settings, where agent permissions and pause now live.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/schedule`, today: "Redirects to Dispatch › Schedule.", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/settings/services`, today: "Redirects to Services & Pricing (moved out of Settings on November 16, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/settings/services`, today: "Redirects to Services (moved out of Settings on November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/integrations`, today: "Redirects to Settings › Integrations (moved November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/hiring-needs`, today: "Redirects to Recruiter › Hiring setup, roles (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/playbook`, today: "Redirects to Recruiter › Hiring setup (November 23, 2026).", becomes: "Removed once old links have had time to move." },
@@ -544,6 +571,10 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/settings/dispatch`, today: "Redirects to Dispatch › Playbook, the one editor of Dispatch's rules (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/recruiting`, today: "Redirects to Recruiter › Hiring setup, keeping its query so a Gmail connection begun before the move finishes (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/connections`, today: "Redirects to Settings › Integrations (Connections was folded in on November 16, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/promotions`, today: "Redirects to Marketing › Campaigns, the offers view: a promotion is a campaign's offer (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Marketing Setup, where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/insights`, today: "The week's measures.", becomes: "Reports, at /app/reports, with a redirect from here." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,

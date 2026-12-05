@@ -42,7 +42,7 @@ The setup guides reuse all of it. There is no second registry, player or storage
 | Part | Where |
 |---|---|
 | Six guides in the catalog (platform `selestial`, tasks `setup_*`, order, short name, placements, next action, written steps, transcript) | `convex/lib/tutorials/setup.ts`, joined into `TUTORIALS` in `catalog.ts` |
-| Placements beside each task (guides 3 to 6; guides 1 and 2 keep main's: the welcome dialog and Services & Pricing) | Clients & Properties, Bring your business to Selestial, Cleaners, Settings › Email & texting, Connected apps, Set up business texting, Settings › Agent permissions |
+| Placements beside each task (guides 3 to 6; guides 1 and 2 keep main's: the welcome dialog and Services) | Clients, Bring your business to Selestial, Cleaners, Settings › Email & texting, Connected apps, Set up business texting, Settings › Agent permissions |
 | "Need a hand? Watch how to … · 1 min 18 sec" card (real length from the media; nothing when not published; "Read how to …" when published without video) | `src/components/app/tutorials/setup-help.tsx` (`SetupHelpCard`) |
 | Getting started: the six in order, each with its real length and "Done"/"To do" read from records (`tutorials.setupStatus`). On Home for Owners and Managers (closable, gone once every published guide's task is done) and at the top of Help & tutorials | `GettingStarted`, `screens/overview.tsx`, `/app/help` |
 | Help & tutorials in the account menu (the help page had no link) | `src/components/auth/user-menu.tsx` |
@@ -59,8 +59,8 @@ connected inboxes or an active texting number, and whether agents were started.
 | # | Guide | Owner's goal | Offered at | Shows (real screens) | Next action |
 |---|---|---|---|---|---|
 | 1 | Set up your company | Name, clock, service area, booking hours, how the team works, first priority | Setup's first step ("Continue setup"), Settings › Company profile | Create company; setup: start, basics, team, priority, Save and exit; Company profile: ZIP codes, booking hours | Open Company profile |
-| 2 | Build your services and pricing | One service priced, reviewed and live | Services & Pricing | Set up with Selestial (drafts from setup answers, on example prices); Standard clean: replace the prices, "A usual job"; Booking & team; Review & publish (example homes, what publishing does); "These prices are right for my market", why, Publish and confirm; Live | Set up services |
-| 3 | Bring in your clients and upcoming work | Import and review, or add by hand | Clients & Properties, Bring your business to Selestial | Migration: source, files, organize (columns, dates, time zone, service matching), review & fix, import, verify & activate. Manual: Add client, Book a visit (price answers, day, time, cleaners), the booked visit | Review your import |
+| 2 | Build your services and pricing | One service priced, reviewed and live | Services | Set up with Selestial (drafts from setup answers, on example prices); Standard clean: replace the prices, "A usual job"; Booking & team; Review & publish (example homes, what publishing does); "These prices are right for my market", why, Publish and confirm; Live | Set up services |
+| 3 | Bring in your clients and upcoming work | Import and review, or add by hand | Clients, Bring your business to Selestial | Migration: source, files, organize (columns, dates, time zone, service matching), review & fix, import, verify & activate. Manual: Add client, Book a visit (price answers, day, time, cleaners), the booked visit | Review your import |
 | 4 | Get your cleaners ready | Add a cleaner, see what's missing, set hours and pay | Cleaners | Add cleaner; readiness; Onboarding & Documents; Availability; Finance › Team pay; Make active ("active, but … no work can be offered") | Add your cleaners |
 | 5 | Connect your email and phone | See whether the company can send messages; request a texting number | Email & texting, Connected apps, Set up business texting | Email & texting: "Can your company send messages?" (what's missing, with Fix); Connected apps: Gmail's real status; texting: business, what you'll send, permission wording, number, review & costs | Open Email & texting |
 | 6 | Put your agents to work | Set autonomy, start real work, find results and decisions | Agent permissions | Agent permissions (levels, what an action is blocked on); Home: Review and start, focus "Hire cleaners", Start my agents; tasks moving to Ready for review / Waiting for connection; the draft role it made; Approvals; notifications | Open agent activity |
@@ -82,7 +82,7 @@ fictional, emails are example.com, phones 555-01xx, the EIN is the IRS's own exa
 | 6 Put your agents to work | 986 | 75.3 s | 90–150 s | |
 
 Version 2 of every guide was re-recorded on November 24 and 25 after main reorganized Settings (#151), redesigned
-Services & Pricing (#161), added business configuration to setup (#160) and texting infrastructure (#155), and the Finish draft pop-up in Services (#163), which guide 2 now shows.
+Services (#161), added business configuration to setup (#160) and texting infrastructure (#155), and the Finish draft pop-up in Services (#163), which guide 2 now shows.
 
 Guides 2, 4, 5 and 6 run under the 90-second target: the scripts say only what the screens show, without padding. A
 scene is never cut shorter than its recording, because a recording usually ends on its result.
@@ -137,7 +137,7 @@ from the cache.
   player's buttons; transcript readable and downloadable; no horizontal overflow; Escape closes; focus returns to
   the card; typed but unsaved Business details survive opening and closing; the next action returns to the task.
 - Every placement (52/52), with version 2 of all six published in the local backend: setup's first step (next action
-  "Continue setup"), Company profile, Services & Pricing, Clients & Properties, the migration workspace, Cleaners,
+  "Continue setup"), Company profile, Services, Clients, the migration workspace, Cleaners,
   Email & texting, Connected apps, business texting and Agent permissions each show their card with the real length, open the right guide,
   play it and close without errors; Home and Help & tutorials list all six.
 - Failure paths (14/14): a missing video says it didn't load and offers a retry, with steps, transcript and

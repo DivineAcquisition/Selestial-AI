@@ -30,7 +30,7 @@ const RETURNS: Record<string, { href: string | ((id?: string) => string); label:
   pipeline: { href: tabPath("sales", "pipeline"), label: "Pipeline" },
   "sales-agent": { href: "/app/agents/sales", label: "Sales" },
   customer: { href: (id) => (id && /^[a-z0-9]+$/i.test(id) ? `/app/clients/${id}` : "/app/clients"), label: "the customer" },
-  clients: { href: "/app/clients", label: "Clients & Properties" },
+  clients: { href: "/app/clients", label: "Clients" },
   calendar: { href: "/app/calendar", label: "Calendar" },
   dispatch: { href: tabPath("dispatch", "schedule"), label: "Dispatch" },
 };

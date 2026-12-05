@@ -551,7 +551,7 @@ export const enter = ownerMutation({
  * "Yes, use my existing prices": the owner's own first service and its price, as a draft. It starts from
  * Selestial's starting point for what they clean, so the booking form can offer it, and it is saved as
  * the owner's edit, so business configuration keeps it exactly as they wrote it. It is not published:
- * customers see it only after the owner publishes it in Services & Pricing.
+ * customers see it only after the owner publishes it in Services.
  */
 export const saveFirstService = ownerMutation({
   args: { name: v.string(), priceCents: v.number() },
@@ -568,7 +568,7 @@ export const saveFirstService = ownerMutation({
     const spec = (base: typeof template.spec) => normalizeSpec({ ...base, name, illustrative: false, pricing: { method: "fixed", amountCents: args.priceCents, laborMinutes: base.pricing.method === "fixed" ? base.pricing.laborMinutes : 180 } });
     if (existing && existing.companyId === ctx.companyId && existing.status === "draft") {
       const draft = await draftOf(ctx, ctx.companyId, existing._id);
-      if (!draft) throw userError("That draft could not be found. Open it in Services & Pricing.");
+      if (!draft) throw userError("That draft could not be found. Open it in Services.");
       await writeDraft(ctx, existing, draft, spec(draft.spec), draft.step, actor, "workspace");
       return { serviceId: existing._id, created: false };
     }

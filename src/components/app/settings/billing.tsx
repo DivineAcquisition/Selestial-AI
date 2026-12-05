@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { AiFeatures } from "@/components/app/billing/ai-features";
 import { CancelFlowDialog, usd } from "@/components/app/billing/cancel-flow";
 import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/components/app/billing/early-offer";
+import { ImpactTab } from "@/components/app/billing/impact";
 import { MessagingTab, ThreeBalances } from "@/components/app/billing/messaging";
 import { UsageDashboard } from "@/components/app/billing/usage";
 import { AvatarStack, CreditRing, HeroCard, HeroStat, Motion, SegmentedTabs } from "@/components/app/billing/visuals";
@@ -15,7 +16,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Guard } from "@/components/app/settings/guard";
 import { Panel } from "@/components/app/shell";
-import { Check, Coins, Gauge, MessageSquareText, Wallet } from "@/components/icons";
+import { Check, Coins, Gauge, MessageSquareText, TrendingUp, Wallet } from "@/components/icons";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,10 +35,10 @@ const day = (at: number | null | undefined) => (at ? new Date(at).toLocaleDateSt
 const n = (value: number) => value.toLocaleString("en-US");
 
 /** Settings → Plan & Usage. Only the Owner reaches the query: for anyone else it is skipped, never sent. */
-type Tab = "plan" | "usage" | "messaging" | "billing";
+type Tab = "plan" | "usage" | "messaging" | "billing" | "impact";
 const tabOf = (params: URLSearchParams | null): Tab => {
   const value = params?.get("tab");
-  return value === "usage" || value === "messaging" || value === "billing" ? value : "plan";
+  return value === "usage" || value === "messaging" || value === "billing" || value === "impact" ? value : "plan";
 };
 function useTab(): Tab {
   return tabOf(useSearchParams());
@@ -48,6 +49,7 @@ const TABS = [
   { id: "usage", label: "AI credits", href: "/app/settings/billing?tab=usage", icon: Gauge },
   { id: "messaging", label: "Messaging", href: "/app/settings/billing?tab=messaging", icon: MessageSquareText },
   { id: "billing", label: "Billing", href: "/app/settings/billing?tab=billing", icon: Coins },
+  { id: "impact", label: "Impact", href: "/app/settings/billing?tab=impact", icon: TrendingUp },
 ] as const;
 
 function Tabs() {
@@ -63,16 +65,27 @@ function PlanUsageInner() {
   return (
     <Motion>
     <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
-      {!data.connected ? (
+      {!data.connected && tabOf(params) === "impact" ? (
+        <>
+          <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">Billing isn&apos;t available for your account right now, so what you paid can&apos;t be shown. Your agents&apos; completed work is still counted below.</p>
+          <Tabs />
+          <ImpactTab />
+        </>
+      ) : !data.connected ? (
         <div role="status" className="rounded-2xl border border-border bg-card px-4 py-4 sm:px-5">
           <p className="text-sm font-semibold text-strong">Billing isn&apos;t available for your account yet</p>
           <p className="mt-1 text-sm text-muted-foreground">Selestial&apos;s team is finishing setup. Until then AI work is paused; schedules, records, cleaner links and everything else keep working. The plans are shown below for reference.</p>
+          <p className="mt-2 text-sm">
+            <Link href="/app/settings/billing?tab=impact" className="font-medium text-brand-600 underline-offset-4 hover:underline">
+              See your AI team&apos;s impact
+            </Link>
+          </p>
         </div>
       ) : (
         <ConnectedView data={data} />
       )}
-      {!data.connected || tabOf(params) === "plan" ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected && !!data.account} /> : null}
-      {!data.connected ? (
+      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected && !!data.account} /> : null}
+      {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
           <AiFeatures />
         </Guard>
@@ -124,12 +137,14 @@ function ConnectedView({ data }: { data: Connected }) {
           }
         />
       ) : null}
+      {tab === "impact" ? <ImpactTab /> : null}
       {tab === "billing" ? (
         <>
           <TopUps data={data} onIntent={setIntentId} />
           <Billing data={data} onIntent={setIntentId} />
         </>
       ) : null}
+      {tab === "impact" ? null : (
       <div className="flex items-center gap-3">
         <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => refresh({ companyId }))}>
           Refresh billing details
@@ -139,6 +154,7 @@ function ConnectedView({ data }: { data: Connected }) {
           {account?.syncProblem ? " The last update didn't finish. Try again in a few minutes." : ""}
         </span>
       </div>
+      )}
       <FormError message={error} />
     </>
   );
@@ -364,7 +380,7 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
   const offer = useQuery(api.earlyOffer.mine, canBuy && (!current || upgrading) ? { companyId } : "skip");
   return (
     <Panel title="Plans">
-      <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : "One plan, with five agents that work today."}</p>
+      <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : "One plan, with six agents that work today."}</p>
       {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
       <div className={catalog.plans.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid max-w-2xl gap-4"}>
         {catalog.plans.map((plan) => {

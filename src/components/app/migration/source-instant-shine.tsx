@@ -284,7 +284,7 @@ export function InstantShinePanel() {
                 action={owner && pay ? { label: "Use this crew pay", run: () => void run(async () => { await setPolicy({ companyId, policy: { crewPayMode: "split_by_crew" } }); const result = await applyPay({ companyId, shareBps: pay.shareBps }); setApplied((a) => ({ ...a, pay: `Crew pay set. ${result.set} cleaner${result.set === 1 ? "" : "s"} updated, ${result.kept} kept as they were.` })); }) } : null}
               />
               {report.config.promotions.map((p) => (
-                <SettingRow key={p.code} title={`Promotion ${p.code}`} detail={`${p.words}. Selestial applies a promotion only after you approve it in Services & Pricing.`} done={undefined} action={null} />
+                <SettingRow key={p.code} title={`Promotion ${p.code}`} detail={`${p.words}. Selestial applies a promotion only after you approve it in Services.`} done={undefined} action={null} />
               ))}
               {!owner ? <p className="text-xs text-muted-foreground">Only the Owner applies these.</p> : null}
             </article>
@@ -331,7 +331,7 @@ export function InstantShinePanel() {
               Cleaners <ArrowUpRight aria-hidden className="size-3.5" />
             </Button>
             <Button variant="outline" size="sm" render={<Link href="/app/services" />}>
-              Services & Pricing <ArrowUpRight aria-hidden className="size-3.5" />
+              Services <ArrowUpRight aria-hidden className="size-3.5" />
             </Button>
           </div>
         </>

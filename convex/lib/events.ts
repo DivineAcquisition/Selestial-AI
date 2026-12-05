@@ -113,10 +113,14 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("qualityConnections"), id: v.id("qualityConnections") }),
   v.object({ table: v.literal("qualityComms"), id: v.id("qualityComms") }),
   v.object({ table: v.literal("qualityAssociations"), id: v.id("qualityAssociations") }),
+  // A company's own HighLevel sub-account (convex/highlevel.ts).
+  v.object({ table: v.literal("highlevelConnections"), id: v.id("highlevelConnections") }),
+  v.object({ table: v.literal("highlevelMessages"), id: v.id("highlevelMessages") }),
+  v.object({ table: v.literal("highlevelContacts"), id: v.id("highlevelContacts") }),
   // Admin Support Sessions (convex/lib/support/schema.ts).
   v.object({ table: v.literal("supportGrants"), id: v.id("supportGrants") }),
   v.object({ table: v.literal("supportSessions"), id: v.id("supportSessions") }),
-  // Services & Pricing (convex/lib/services/schema.ts).
+  // Services (convex/lib/services/schema.ts).
   v.object({ table: v.literal("services"), id: v.id("services") }),
   v.object({ table: v.literal("serviceChanges"), id: v.id("serviceChanges") }),
   v.object({ table: v.literal("propertyPrices"), id: v.id("propertyPrices") }),
@@ -168,6 +172,16 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("onboardingConfigs"), id: v.id("onboardingConfigs") }),
   v.object({ table: v.literal("cancelFlows"), id: v.id("cancelFlows") }),
   v.object({ table: v.literal("retentionOffers"), id: v.id("retentionOffers") }),
+  // Marketing (convex/lib/marketing/schema.ts).
+  v.object({ table: v.literal("marketingSetups"), id: v.id("marketingSetups") }),
+  v.object({ table: v.literal("marketingCampaigns"), id: v.id("marketingCampaigns") }),
+  v.object({ table: v.literal("marketingContentItems"), id: v.id("marketingContentItems") }),
+  v.object({ table: v.literal("marketingResearch"), id: v.id("marketingResearch") }),
+  v.object({ table: v.literal("marketingReviews"), id: v.id("marketingReviews") }),
+  v.object({ table: v.literal("marketingHandoffs"), id: v.id("marketingHandoffs") }),
+  v.object({ table: v.literal("marketingConnections"), id: v.id("marketingConnections") }),
+  v.object({ table: v.literal("marketingImports"), id: v.id("marketingImports") }),
+  v.object({ table: v.literal("marketingRuns"), id: v.id("marketingRuns") }),
 );
 export type Subject = typeof subjectValidator.type;
 

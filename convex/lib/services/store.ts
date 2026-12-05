@@ -1,5 +1,5 @@
 /**
- * Checks, hashes and reads for Services & Pricing. Everything a public function in convex/services.ts
+ * Checks, hashes and reads for Services. Everything a public function in convex/services.ts
  * needs that is not itself a public function.
  */
 import type { Doc, Id } from "../../_generated/dataModel";

@@ -20,7 +20,7 @@ describe("Integrations", () => {
     // Every built integration on the page is one the server treats as built, and the reverse.
     const built = INTEGRATIONS.filter((row) => row.status.kind !== "planned").map((row) => row.id).sort();
     expect([...BUILT].sort()).toEqual(built);
-    for (const row of INTEGRATIONS) if (row.status.kind === "available") expect(row.status.href).toMatch(/^(\/app\/settings\/|\/app\/finance\/setup$|#google$|\/app\/setup\?step=records$|\/app\/texting$|\/app\/agents\/quality\/playbook$)/);
+    for (const row of INTEGRATIONS) if (row.status.kind === "available") expect(row.status.href).toMatch(/^(\/app\/settings\/|\/app\/finance\/setup$|#google$|\/app\/setup\?step=records$|\/app\/texting$)/);
   });
 
   it("lets the Owner request a planned integration once, and nobody else", async () => {
@@ -47,8 +47,6 @@ describe("Integrations", () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
     const before = await as.query(api.integrations.overview, { companyId });
-    // HighLevel isn't connectable until Selestial's HighLevel app is configured on the deployment, and says so.
-    expect(before.live.highlevel).toEqual({ state: "not_set_up", detail: "Unavailable" });
     // No Google app on this test deployment: Gmail is built but not switched on. Texting is ready to request.
     expect(before.live).toMatchObject({ gmail: { state: "not_set_up", detail: null }, "texting-number": { state: "ready", detail: null } });
     // Google cards are never "connected" because a key exists: nothing was granted here.

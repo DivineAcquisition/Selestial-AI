@@ -12,8 +12,7 @@ import { integrationsByCategory } from "./integrations-page";
 
 // Selestial's own number has no logo of its own. Quo's official mark isn't in the repository yet (its developer terms
 // require "Powered by OpenPhone" attribution, and the asset should come from Quo): its card shows a plain glyph until then.
-// HighLevel's mark likewise should come from HighLevel's own brand assets; until it is added, its card shows the glyph.
-const SELESTIAL_OWN = new Set(["texting-number", "quo", "highlevel"]);
+const SELESTIAL_OWN = new Set(["texting-number", "quo"]);
 const logoExists = (id: string) => {
   const file = logoFile(id);
   return file !== null && existsSync(join(process.cwd(), "public", "integrations", file));

@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { getFunctionName } from "convex/server";
@@ -50,6 +50,17 @@ const business = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const coverage = (over: Record<string, unknown> = {}) => ({
+  revision: 3,
+  serviceAreas: ["78701"],
+  excludedAreas: [],
+  radii: [],
+  limits: { areas: 2500, excluded: 500, radii: 10, miles: { min: 0.5, max: 150 } },
+  canEdit: true,
+  canOverride: true,
+  ...over,
+});
+
 function page(role: Role, node: React.ReactNode) {
   return renderToStaticMarkup(
     <CompanyProvider company={{ companyId, name: "Elm Cleaning", timezone: "America/Chicago", role }}>
@@ -66,9 +77,13 @@ beforeEach(() => {
 describe("business settings forms", () => {
   it("shows the Owner editable fields and a save control", () => {
     data["settings:business"] = business();
+    data["coverage:view"] = coverage({ serviceAreas: ["78701", "78702", "78703", "78704", "78705"], excludedAreas: ["78719"], radii: [{ id: "r1", label: "Downtown office", lat: 30.2672, lng: -97.7431, miles: 12 }] });
     const html = page("owner", <BusinessSection />);
+    // With VISUAL_OUT set, written out to be looked at with the built styles.
+    if (process.env.VISUAL_OUT) writeFileSync(`${process.env.VISUAL_OUT}/settings-coverage.html`, `<div class="@container/main p-6">${html}</div>`);
     expect(html).toContain("Elm Cleaning");
     expect(html).toContain("78701");
+    expect(html).toContain("Add ZIP codes you serve");
     expect(html).toContain("Save changes");
     expect(html).toContain("All changes saved.");
     expect(html).not.toMatch(/<input[^>]*disabled=""[^>]*value="Elm Cleaning"/);
@@ -79,18 +94,22 @@ describe("business settings forms", () => {
 
   it("shows everyone else the same values, read only", () => {
     data["settings:business"] = business({ canEdit: false });
+    data["coverage:view"] = coverage({ canEdit: false });
     const html = page("office", <BusinessSection />);
     expect(html).toContain("Elm Cleaning");
     expect(html).not.toContain("Save changes");
     expect(html).toMatch(/<input[^>]*disabled=""[^>]*value="Elm Cleaning"/);
     expect(html).toContain("Monday: 8:00 AM to 5:00 PM");
+    expect(html).toContain("78701");
+    expect(html).not.toContain("Add ZIP codes you serve");
   });
 
   it("says empty hours and areas mean no limit, not closed", () => {
     data["settings:business"] = business({ hours: [], serviceAreas: [], configured: false });
+    data["coverage:view"] = coverage({ serviceAreas: [] });
     const html = page("owner", <BusinessSection />);
     expect(html).toMatch(/<input[^>]*type="radio"[^>]*checked=""[^>]*>[\s\S]*?Customers can book at any time/);
-    expect(html).toContain("You serve every ZIP code.");
+    expect(html).toContain("You accept every address.");
     data["settings:business"] = business({ hours: [], serviceAreas: [], configured: false, canEdit: false });
     const readOnly = page("office", <BusinessSection />);
     expect(readOnly).toContain("Customers can book at any time. There is no company-wide limit.");

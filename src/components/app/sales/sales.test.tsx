@@ -83,6 +83,8 @@ function bookingData() {
       timezone: "America/Chicago",
       role: "office",
       serviceAreas: ["78701"],
+      coverage: { serviceAreas: ["78701"], excludedAreas: [], radii: [] },
+      canOverrideCoverage: true,
       hours: [],
     },
     "sales:price": {
@@ -117,6 +119,13 @@ describe("booking workspace", () => {
     data = bookingData();
     const html = render("office", <SalesWorkspace draftId={draftId} />);
     snapshot("workspace-booking", html);
+    // One page: the five sections in order, jump links to each, and the booking type as two cards.
+    const order = ["id=\"customer\"", "id=\"service\"", "id=\"schedule\"", "id=\"payment\"", "id=\"review\""].map((id) => html.indexOf(id));
+    expect(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!))).toBe(true);
+    expect(html).toContain('aria-label="Booking sections"');
+    for (const id of ["customer", "service", "schedule", "payment", "review"]) expect(html).toContain(`href="#${id}"`);
+    expect(html).toContain("One-time clean");
+    expect(html).toContain("Selestial prices this and checks crew and coverage as you edit.");
     expect(html).toContain("Book service");
     expect(html).toContain("Dana Whitfield");
     expect(html).toContain("Every 2 weeks");

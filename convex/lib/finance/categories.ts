@@ -1,6 +1,6 @@
 /**
  * The categories a cleaning company files expenses under. The starting set is named for cleaning work and
- * lines up with the costs Services & Pricing estimates per visit (supplies, travel, equipment, laundry), so
+ * lines up with the costs Services estimates per visit (supplies, travel, equipment, laundry), so
  * Profitability can compare what was estimated with what was spent. Each also names the QuickBooks account
  * it would go to. The Owner renames, adds and hides categories; an id never changes once used.
  */

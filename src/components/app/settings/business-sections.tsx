@@ -3,15 +3,16 @@
 import { MigrationEntry } from "@/components/app/migration/entry";
 import { useId, useMemo, useState } from "react";
 
+import { CoverageSection } from "@/components/app/settings/coverage";
 import { Unavailable } from "@/components/app/settings/guard";
 import { useBusinessDraft } from "@/components/app/settings/business-draft";
 import { SaveBar as SaveArea } from "@/components/app/settings/save-bar";
 import { Field, TextInput } from "@/components/app/form";
-import { Plus, Trash2, X } from "@/components/icons";
+import { Plus, Trash2 } from "@/components/icons";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { addPostalCodes, clockLabel, hoursSummary, minuteToTime, type HoursWindow, timeToMinute, WEEKDAYS } from "@/lib/app/settings-draft";
+import { clockLabel, hoursSummary, minuteToTime, type HoursWindow, timeToMinute, WEEKDAYS } from "@/lib/app/settings-draft";
 import { filterTimeZones, timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
 import { cn } from "@/lib/utils";
 import { Checkbox, SearchableSelect } from "@/components/ui/selection";
@@ -63,95 +64,6 @@ function TimeZonePicker({ value, disabled, onChange }: { value: string; disabled
         emptyText="No time zone matches. Try a nearby large city."
       />
     </Field>
-  );
-}
-
-// ── Service area ────────────────────────────────────────────────────────────────────────────────────
-
-function ServiceArea() {
-  const { draft, edit, canEdit } = useBusinessDraft();
-  const id = useId();
-  const [typed, setTyped] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
-  if (!draft) return null;
-  const add = () => {
-    const result = addPostalCodes(draft.areas, typed);
-    if (result.added > 0) edit((current) => ({ ...current, areas: addPostalCodes(current.areas, typed).areas }));
-    setProblem(result.problems[0] ?? (result.added === 0 && typed.trim() ? "That ZIP code is already in your list." : null));
-    if (result.problems.length === 0) setTyped("");
-  };
-  return (
-    <Panel title="Service area">
-      <p className="text-sm text-muted-foreground">
-        {draft.areas.length === 0 ? (
-          <>
-            <span className="font-medium text-strong">You serve every ZIP code.</span> Add ZIP codes to only accept new bookings inside them.
-          </>
-        ) : (
-          <>New bookings are only accepted in these ZIP codes. Bookings already made are not changed.</>
-        )}
-      </p>
-      {draft.areas.length > 0 ? (
-        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="ZIP codes you serve">
-          {draft.areas.map((code) => (
-            <li key={code} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted py-0.5 pr-1 pl-2.5 text-sm text-strong tabular-nums">
-              {code}
-              {canEdit ? (
-                <button
-                  type="button"
-                  onClick={() => edit((current) => ({ ...current, areas: current.areas.filter((row) => row !== code) }))}
-                  className="rounded-full p-0.5 text-muted-foreground hover:bg-card hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500"
-                >
-                  <X aria-hidden className="size-3.5" />
-                  <span className="sr-only">Remove {code}</span>
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {canEdit ? (
-        <div className="mt-3 grid gap-1.5 text-sm">
-          <label htmlFor={`${id}-zip`} className="font-medium text-strong">
-            Add ZIP codes
-          </label>
-          <div className="flex gap-2">
-            <TextInput
-              id={`${id}-zip`}
-              value={typed}
-              inputMode="text"
-              autoComplete="off"
-              placeholder="78701, 78702"
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={`${id}-zip-hint${problem ? ` ${id}-zip-error` : ""}`}
-              onChange={(event) => {
-                setTyped(event.target.value);
-                setProblem(null);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  add();
-                }
-              }}
-              className="max-w-xs"
-            />
-            <Button type="button" variant="secondary" size="sm" className="min-h-10" disabled={!typed.trim()} onClick={add}>
-              <Plus aria-hidden className="size-4" />
-              Add
-            </Button>
-          </div>
-          {problem ? (
-            <span id={`${id}-zip-error`} className="text-xs font-medium text-destructive-foreground">
-              {problem}
-            </span>
-          ) : null}
-          <span id={`${id}-zip-hint`} className="text-xs text-muted-foreground">
-            Add one, or paste several separated by commas. Canadian postal codes work too.
-          </span>
-        </div>
-      ) : null}
-    </Panel>
   );
 }
 
@@ -326,7 +238,7 @@ export function BusinessSection() {
         ) : null}
       </Panel>
 
-      <ServiceArea />
+      <CoverageSection />
       <BookingHours />
       <SaveBar />
     </div>

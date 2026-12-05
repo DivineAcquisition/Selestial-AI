@@ -6,6 +6,7 @@ import { defaultInput, JobInputs } from "@/components/app/services/preview";
 import { money } from "@/lib/app/format";
 
 import type { api } from "../../../../convex/_generated/api";
+import { withoutSampleSize } from "../../../../convex/lib/properties/requirements";
 import { startingCents } from "../../../../convex/lib/services/engine";
 import type { Spec } from "../../../../convex/lib/services/spec";
 import type { DraftBody, ServiceChoice } from "../../../../convex/lib/sales/draft";
@@ -28,8 +29,8 @@ export function servicesFor(catalog: Catalog, segment: Segment) {
   return matching.length ? matching : catalog;
 }
 
-function ServicePicker({ name, catalog, choice, onChoose }: { name: string; catalog: Catalog; choice: ServiceChoice | undefined; onChoose: (choice: ServiceChoice) => void }) {
-  if (catalog.length === 0) return <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No published services yet. Publish one in Services & Pricing to book it.</p>;
+function ServicePicker({ name, catalog, choice, onChoose, fromProperty }: { name: string; catalog: Catalog; choice: ServiceChoice | undefined; onChoose: (choice: ServiceChoice) => void; fromProperty?: boolean }) {
+  if (catalog.length === 0) return <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">No published services yet. Publish one in Services to book it.</p>;
   return (
     <div role="radiogroup" aria-label="Service" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {catalog.map((service) => {
@@ -40,7 +41,7 @@ function ServicePicker({ name, catalog, choice, onChoose }: { name: string; cata
             name={name}
             value={service.key}
             checked={choice?.key === service.key}
-            onChange={() => onChoose({ key: service.key, input: choice?.key === service.key ? choice.input : defaultInput(service.spec) })}
+            onChange={() => onChoose({ key: service.key, input: choice?.key === service.key ? choice.input : fromProperty ? withoutSampleSize(defaultInput(service.spec), service.spec) : defaultInput(service.spec) })}
             title={service.name}
             detail={service.spec.summary}
             meta={from !== null ? `From ${money(from)} / ${service.spec.visitWord}` : service.spec.pricing.method === "custom_quote" ? "Custom quote" : null}
@@ -83,12 +84,15 @@ export function ServiceSection({ n, data, working, setBody, summary, done }: { n
   const firstMode = body.firstVisit?.mode ?? "same";
   const firstSpec = data.catalog.find((s) => s.key === body.firstVisit?.service?.key)?.spec ?? null;
   const visit = summary?.mode === "booking" ? summary.visit : null;
+  // With an address chosen, the property's details give the size, bedrooms and bathrooms (shown with the address).
+  const fromProperty = Boolean(working.propertyId);
+  const own = (input: ServiceChoice["input"], of: Spec) => (fromProperty ? withoutSampleSize(input, of) : input);
   return (
-    <FormSection n={n} id="service" title="Service & scope" lead={recurring ? "The visit that repeats, and what the first visit includes." : "What the customer is booking. Prices come from Services & Pricing."} done={done}>
-      <ServicePicker name="service" catalog={catalog} choice={body.service} onChoose={(service) => setBody((b) => ({ ...b, service }))} />
+    <FormSection n={n} id="service" title="Service & scope" lead={recurring ? "The visit that repeats, and what the first visit includes." : "What the customer is booking. Prices come from Services."} done={done}>
+      <ServicePicker name="service" catalog={catalog} choice={body.service} fromProperty={fromProperty} onChoose={(service) => setBody((b) => ({ ...b, service }))} />
       {spec && body.service ? (
         <>
-          <JobInputs spec={spec} input={body.service.input} onInput={(input) => setBody((b) => ({ ...b, service: { key: b.service!.key, input } }))} fromBooking />
+          <JobInputs spec={spec} input={body.service.input} onInput={(input) => setBody((b) => ({ ...b, service: { key: b.service!.key, input: own(input, spec) } }))} fromBooking fromProperty={fromProperty} />
           {visit ? (
             <div className="flex flex-wrap gap-2">
               <Chip tone="brand">{hoursWords(visit.time.elapsedMinutes)} on site</Chip>
@@ -120,8 +124,8 @@ export function ServiceSection({ n, data, working, setBody, summary, done }: { n
               </div>
               {firstMode === "different" ? (
                 <div className="grid gap-3 rounded-xl border border-border p-3">
-                  <ServicePicker name="first-service" catalog={catalog} choice={body.firstVisit?.service} onChoose={(service) => setBody((b) => ({ ...b, firstVisit: { mode: "different", service } }))} />
-                  {firstSpec && body.firstVisit?.service ? <JobInputs spec={firstSpec} input={body.firstVisit.service.input} onInput={(input) => setBody((b) => ({ ...b, firstVisit: { mode: "different", service: { key: b.firstVisit!.service!.key, input } } }))} fromBooking compact /> : null}
+                  <ServicePicker name="first-service" catalog={catalog} choice={body.firstVisit?.service} fromProperty={fromProperty} onChoose={(service) => setBody((b) => ({ ...b, firstVisit: { mode: "different", service } }))} />
+                  {firstSpec && body.firstVisit?.service ? <JobInputs spec={firstSpec} input={body.firstVisit.service.input} onInput={(input) => setBody((b) => ({ ...b, firstVisit: { mode: "different", service: { key: b.firstVisit!.service!.key, input: own(input, firstSpec) } } }))} fromBooking fromProperty={fromProperty} compact /> : null}
                 </div>
               ) : null}
               {summary?.mode === "booking" && summary.firstNote ? <p className="text-xs text-muted-foreground">{summary.firstNote}</p> : null}

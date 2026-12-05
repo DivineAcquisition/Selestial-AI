@@ -79,13 +79,13 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
     available: false,
   },
   campaign_generation: {
-    label: "Campaign generation",
-    unit: "One campaign's content generated.",
-    available: false,
+    label: "Marketing draft",
+    unit: "One campaign's content drafted by Marketing (audience, offer, message, ad copy and launch details for one campaign version), or one month's organic content plan. Editing by hand is free, and a draft that fails or is not saved is not charged.",
+    available: true,
   },
   research_brief: {
     label: "Pricing research brief",
-    unit: "One research brief for Services & Pricing: up to 5 web searches and one written brief with its sources. A brief that finds nothing usable is still one unit; one that fails to finish is not charged.",
+    unit: "One research brief for Services: up to 5 web searches and one written brief with its sources. A brief that finds nothing usable is still one unit; one that fails to finish is not charged.",
     available: true,
   },
   sales_message_reading: {
@@ -272,6 +272,38 @@ export const RATE_CARDS: readonly RateCard[] = [
       /** One reply to an applicant's question, drafted from approved information. A draft it declines to write is not charged. */
       hiring_reply_draft: 1,
       /** Care did not exist when this card was approved: its AI reading has no rate, so the company's rules read instead. */
+      care_message_reading: null,
+    },
+    specs: {
+      image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
+      image_edit: { sizes: ["1024x1024"], describe: "Standard quality, 1024 × 1024, one edited image per charge." },
+      video_generation: { durations: [6], describe: "One 6-second clip at the standard resolution with the model's default audio. Other lengths have no published price yet." },
+    },
+    startingAt: { video_generation: true },
+  },
+  {
+    version: "2026-12a",
+    fixture: false,
+    note: "The 2026-11d rates unchanged, plus a Marketing draft (campaign_generation) at 10 credits, set by the owner on December 5, 2026 (docs/marketing/00-architecture.md). Put in force by setting BILLING_RATE_CARD to 2026-12a.",
+    rates: {
+      chat_response_standard: 1,
+      chat_response_advanced: 5,
+      hiring_message_reading: 1,
+      image_generation: 20,
+      image_edit: 15,
+      video_generation: 200,
+      applicant_evaluation: null,
+      follow_up_draft: null,
+      dispatch_exception_analysis: null,
+      retention_assessment: null,
+      quality_review: null,
+      agreement_draft: null,
+      /** One campaign's content, or one month's content plan, drafted by Marketing and saved. */
+      campaign_generation: 10,
+      research_brief: 10,
+      sales_message_reading: 1,
+      hiring_reply_draft: 1,
+      /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
       care_message_reading: null,
     },
     specs: {

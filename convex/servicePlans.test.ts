@@ -288,7 +288,7 @@ describe("Properties", () => {
   });
 });
 
-describe("Clients & Properties scenarios", () => {
+describe("Clients scenarios", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

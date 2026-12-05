@@ -117,8 +117,14 @@ export type ReceiveSms = {
   billing?: { providerMessageId: string; parts?: number; mms: boolean };
   /** Known from a trusted connection (a Quo webhook to this company's own URL). Otherwise found from the number. */
   companyId?: Id<"companies">;
-  provider?: "telnyx" | "quo";
+  provider?: "telnyx" | "quo" | "highlevel";
   quo?: { connectionId: Id<"quoConnections">; senderId: string; providerConversationId?: string; providerMessageId?: string };
+  /**
+   * A text through the company's HighLevel phone system (lib/highlevel/ingest.ts). Only the agents the Owner allowed
+   * take it; the others' share becomes a task for a person. HighLevel's own phone system answers STOP, HELP and START,
+   * so Selestial records them but sends no keyword reply of its own.
+   */
+  highlevel?: { connectionId: Id<"highlevelConnections">; contactId?: string; providerConversationId?: string; providerMessageId: string; agents: readonly string[] };
   /** The provider already answered this STOP, START or HELP itself (Telnyx `autoresponse_type`). Its state is still recorded here. */
   answeredBy?: "stop" | "help" | "start";
 };
@@ -149,11 +155,14 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     // messaging profile lists, not only Selestial's) has stopped texts at the carrier, so it is recorded as a STOP here
     // too. Otherwise the company would go on sending to someone the carrier refuses (platform review P2-062).
     const kind = args.answeredBy ?? classify(args.body);
+    const answeredBy = args.highlevel && (kind === "stop" || kind === "help" || kind === "start") ? kind : args.answeredBy;
+    // Which agents take it: every one, except for a HighLevel text, where only those the Owner allowed.
+    const allowed = (agent: string) => !args.highlevel || args.highlevel.agents.includes(agent);
     // The conversation, whichever provider carries it: its route is fixed on its first text (lib/quo/route.ts), and
     // every text received is kept with it, so the thread is complete. Received and handled even while agents are paused.
-    const conversation = await ensureConversation(ctx, companyId, from, args.provider === "quo" && args.quo ? { provider: "quo", sender: to, connectionId: args.quo.connectionId, senderId: args.quo.senderId, providerConversationId: args.quo.providerConversationId } : { provider: "native", sender: to });
+    const conversation = await ensureConversation(ctx, companyId, from, args.highlevel ? { provider: "highlevel", sender: to, highlevelConnectionId: args.highlevel.connectionId, highlevelContactId: args.highlevel.contactId, providerConversationId: args.highlevel.providerConversationId } : args.provider === "quo" && args.quo ? { provider: "quo", sender: to, connectionId: args.quo.connectionId, senderId: args.quo.senderId, providerConversationId: args.quo.providerConversationId } : { provider: "native", sender: to });
     await ctx.db.patch(conversation._id, { lastInboundAt: args.receivedAt });
-    await ctx.db.insert("smsInbound", { companyId, conversationId: conversation._id, provider: args.provider === "quo" ? "quo" : "native", providerMessageId: args.quo?.providerMessageId, body: excerpt(args.body) ?? "", receivedAt: args.receivedAt, routedTo: kind === "ignored" ? undefined : kind === "plain_stop" ? "opt_out_review" : kind });
+    await ctx.db.insert("smsInbound", { companyId, conversationId: conversation._id, provider: args.highlevel ? "highlevel" : args.provider === "quo" ? "quo" : "native", providerMessageId: args.highlevel?.providerMessageId ?? args.quo?.providerMessageId, body: excerpt(args.body) ?? "", receivedAt: args.receivedAt, routedTo: kind === "ignored" ? undefined : kind === "plain_stop" ? "opt_out_review" : kind });
     // Not a keyword. Someone on record who texts the company's number is answered by a person, and a
     // cleaner's text is also read against their own visits (dispatchReplies.ts).
     // Kept in the client's conversation when the number is a client's or one of its contacts'.
@@ -166,14 +175,14 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       // always went: a task for a person.
       // A number that is only a client's contact (on no record of its own) is the client's conversation, never a new inquiry.
       const contactOnly = known.length === 0 && clients.length > 0;
-      if (!contactOnly && (await salesInboundSms(ctx, { companyId, from, body: args.body, receivedAt: args.receivedAt, known, providerId: args.providerId }))) {
+      if (!contactOnly && allowed("sales") && (await salesInboundSms(ctx, { companyId, from, body: args.body, receivedAt: args.receivedAt, known, providerId: args.providerId }))) {
         if (clients.length > 0) await fileClientText(ctx, { companyId, from, excerpt: excerpt(args.body) ?? "", kind: "message", at: args.receivedAt }, clients);
         return { kind: "ignored", replied: false };
       }
       // A known client's text, or one of its contacts', is Care's: it reads it against their visits, plans and
       // invoices and works the request (convex/lib/clientCare/intake.ts). It is kept in the client's conversation too.
       // Care also tells Retention of a stated wish to cancel, so Retention's own reading of the text is not queued.
-      if (clients.length > 0) {
+      if (clients.length > 0 && allowed("customer-care")) {
         const care = await careReceive(ctx, { companyId, channel: "sms", from, text: args.body, receivedAt: args.receivedAt, providerKey: args.providerId ?? `sms:${from}:${args.receivedAt}`, conversationId: conversation._id });
         if (care.taken) {
           if (!care.repeated) await fileClientText(ctx, { companyId, from, excerpt: excerpt(args.body) ?? "", kind: "message", at: args.receivedAt }, clients);
@@ -182,7 +191,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       }
       // A client's contact is on no record the sending policy reads, so their text is filed under the client.
       const people: RecipientRecord[] = known.length > 0 ? known : await contactSenders(ctx, clients, from);
-      if (people.length > 0) await replyTask(ctx, companyId, from, people, args.body, args.receivedAt);
+      if (people.length > 0) await replyTask(ctx, companyId, from, people, args.body, args.receivedAt, allowed("dispatch"));
       // A text from someone on no record, that Sales didn't take: the review queue, with a person and a next step.
       else await unknownSender(ctx, companyId, from, args.body, args.receivedAt, conversation);
       const task = await liveTaskByKey(ctx, companyId, `inbound.reply:${from}`);
@@ -190,7 +199,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       // A text from exactly one known client is also read by Retention for a stated wish to cancel or a described problem.
       // It reads the same excerpt the conversation keeps, once per message, and a few an hour per number at most.
       const read = excerpt(args.body);
-      if (clients.length === 1 && read && (await allow(ctx, `retention-text:${companyId}:${from}`, 6, HOUR))) {
+      if (clients.length === 1 && read && allowed("retention") && (await allow(ctx, `retention-text:${companyId}:${from}`, 6, HOUR))) {
         await enqueueRun(ctx, { companyId, kind: "customer_text", key: `text:${clients[0].customerId}:${args.providerId ?? args.receivedAt}`, customerId: clients[0].customerId, payload: read });
       }
       return { kind: "ignored", replied: false };
@@ -220,8 +229,8 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       // One confirmation per STOP that started a suppression. A second STOP while it stands gets no new answer.
       let replied = false;
       if (created) {
-        const message = await reply(ctx, companyId, from, registered?.stop_reply ?? `You will no longer receive texts from ${sender}. Reply START to resubscribe.`, "stop", `reply:stop:${suppression._id}`, args.answeredBy);
-        replied = args.answeredBy === "stop" || (message !== null && message.status !== "not_sent");
+        const message = await reply(ctx, companyId, from, registered?.stop_reply ?? `You will no longer receive texts from ${sender}. Reply START to resubscribe.`, "stop", `reply:stop:${suppression._id}`, answeredBy);
+        replied = answeredBy === "stop" || (message !== null && message.status !== "not_sent");
       }
       return { kind, replied };
     }
@@ -230,8 +239,8 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
       const reach = [profile.identity.supportPhone ? `call ${profile.identity.supportPhone}` : null, profile.identity.supportEmail ? `email ${profile.identity.supportEmail}` : null].filter(Boolean).join(" or ");
       const body = registered?.help_reply ?? `${sender}: ${reach ? `for help, ${reach}.` : "for help, contact the business directly."} Reply STOP to stop texts.`;
       await file("help");
-      const message = await reply(ctx, companyId, from, body, "help", `reply:help:${from}:${at}`, args.answeredBy);
-      return { kind, replied: args.answeredBy === "help" || (message !== null && message.status !== "not_sent") };
+      const message = await reply(ctx, companyId, from, body, "help", `reply:help:${from}:${at}`, answeredBy);
+      return { kind, replied: answeredBy === "help" || (message !== null && message.status !== "not_sent") };
     }
 
     if (kind === "start") {
@@ -249,8 +258,8 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
         }
       }
       await file("opt_in");
-      const message = await reply(ctx, companyId, from, registered?.start_reply ?? `You will receive texts from ${sender} again. Reply STOP to stop.`, "start", `reply:start:${stops[0]._id}`, args.answeredBy);
-      return { kind, replied: args.answeredBy === "start" || (message !== null && message.status !== "not_sent") };
+      const message = await reply(ctx, companyId, from, registered?.start_reply ?? `You will receive texts from ${sender} again. Reply STOP to stop.`, "start", `reply:start:${stops[0]._id}`, answeredBy);
+      return { kind, replied: answeredBy === "start" || (message !== null && message.status !== "not_sent") };
     }
 
     // A plain-words request to stop. Texts stop now; a person reads it and confirms what the person wants.
@@ -281,7 +290,7 @@ async function contactSenders(ctx: MutationCtx, clients: Awaited<ReturnType<type
  * One open task per number for texts a person needs to read. A later text from the same number updates
  * the task with the newest words. Only an excerpt is kept, with any link taken out.
  */
-async function replyTask(ctx: MutationCtx, companyId: Id<"companies">, address: string, people: RecipientRecord[], body: string, at: number) {
+async function replyTask(ctx: MutationCtx, companyId: Id<"companies">, address: string, people: RecipientRecord[], body: string, at: number, dispatchReads = true) {
   const key = `inbound.reply:${address}`;
   const person = people.length === 1 ? people[0] : null;
   const who = person ? person.name : `${people.length} people who share ${address}`;
@@ -290,7 +299,7 @@ async function replyTask(ctx: MutationCtx, companyId: Id<"companies">, address: 
   // A text from exactly one cleaner is also read against that cleaner's own visits (dispatchReplies.ts).
   const read = async (taskId: Id<"tasks">) => {
     // Each reading may call a model, so one number gets at most ten an hour; the task still shows every text.
-    if (person?.kind === "cleaner" && (await allow(ctx, `reply-read:${companyId}:${address}`, 10, HOUR))) await startReading(ctx, { companyId, cleanerId: person.id as Id<"cleaners">, excerpt: excerpt(body) ?? "", receivedAt: at, taskId });
+    if (person?.kind === "cleaner" && dispatchReads && (await allow(ctx, `reply-read:${companyId}:${address}`, 10, HOUR))) await startReading(ctx, { companyId, cleanerId: person.id as Id<"cleaners">, excerpt: excerpt(body) ?? "", receivedAt: at, taskId });
   };
   if (existing) {
     await setTaskState(ctx, existing, "needs_decision", { openQuestion: question, dueAt: at + HOUR, withPersonSince: existing.withPersonSince ?? Date.now() }, SYSTEM, { sameStatus: true });

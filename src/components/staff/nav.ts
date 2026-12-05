@@ -1,5 +1,6 @@
 import {
   Activity,
+  BarChart3,
   BookOpen,
   Brain,
   Building2,
@@ -7,8 +8,10 @@ import {
   FunnelIcon,
   Gauge,
   ClipboardList,
+  LifeBuoy,
   LayoutList,
   ListChecks,
+  Lock,
   MessageSquareText,
   MessagesSquare,
   Rocket,
@@ -23,7 +26,7 @@ import {
 /** Any icon from the app's icon set. */
 export type StaffIcon = typeof Gauge;
 
-export type CountKey = "incidents" | "requests" | "texting" | "messaging" | "unpaid" | "agentRequests";
+export type CountKey = "incidents" | "support" | "requests" | "texting" | "messaging" | "unpaid" | "agentRequests";
 
 export type StaffNavItem = {
   href: string;
@@ -54,6 +57,8 @@ export const STAFF_NAV: StaffNavGroup[] = [
     label: "Operate",
     items: [
       { href: "/staff/operations", label: "Operations", hint: "Open incidents, recovery and who acts next", icon: Gauge, count: "incidents", keywords: "incidents monitoring health alerts" },
+      { href: "/staff/support", label: "Support", hint: "Help & Support requests from companies", icon: LifeBuoy, count: "support", keywords: "help support tickets customers questions problems help@" },
+      { href: "/staff/support/metrics", label: "Support metrics", hint: "Reply and resolution times, the assistant, top problems", icon: BarChart3, keywords: "support metrics response times resolution reopen assistant cost" },
       { href: "/staff/requests", label: "Requests", hint: "Privacy, vulnerability and security requests", icon: ClipboardList, count: "requests", keywords: "privacy gdpr ccpa deletion vulnerability security" },
       { href: "/staff/companies", label: "Companies", hint: "Registration, suspension and support sessions", icon: Building2, keywords: "workspace support session suspend" },
     ],
@@ -76,6 +81,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { href: "/staff/acquisition", label: "Acquisition", hint: "Selestial’s own prospects, calls and pipeline", icon: Target, keywords: "prospects pipeline iclosed ghl gohighlevel calls leads sales crm" },
       { href: "/staff/setup", label: "Setup funnel", hint: "Demo bookings and setup progress", icon: FunnelIcon, keywords: "demo onboarding activation ghl" },
       { href: "/staff/agent-requests", label: "Agent requests", hint: "Early access asks for unreleased agents", icon: Rocket, count: "agentRequests", keywords: "early access beta" },
+      { href: "/staff/economics", label: "Account economics", hint: "Revenue, provider costs and margin per company", icon: BarChart3, keywords: "margin cost of service unit economics profitability provider costs allocations" },
       { href: "/staff/tracking", label: "Tracking", hint: "Pixels, attribution and event health", icon: Activity, keywords: "meta pixel attribution events" },
     ],
   },
@@ -91,6 +97,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     id: "platform",
     label: "Platform",
     items: [
+      { href: "/staff/keys", label: "Key health", hint: "Whether each provider key on this backend works", icon: Lock, keywords: "keys credentials api secrets env environment variables health stripe resend telnyx" },
       { href: "/staff/ai", label: "AI models", hint: "Which model each task runs on", icon: Brain, keywords: "llm claude model routing" },
       { href: "/staff/people", label: "Staff", hint: "Who is staff, roles and capabilities", icon: Users, keywords: "people team roles permissions capabilities" },
     ],

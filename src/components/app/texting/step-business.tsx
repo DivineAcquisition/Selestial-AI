@@ -8,6 +8,7 @@
 import { useMutation } from "convex/react";
 import { useState } from "react";
 
+import { AddressField } from "@/components/app/address-field";
 import { Field, TextInput } from "@/components/app/form";
 import { Lock } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -133,9 +134,22 @@ export function BusinessStep() {
       <Section title="Business address" lead={sole ? "Where you run the business." : "The address the IRS has for the business."}>
         <div className="grid gap-4 sm:grid-cols-6">
           <div className="grid gap-1 sm:col-span-6">
-            <Field {...copy("street", "Street address")} error={problem("street")}>
-              <TextInput {...field("street")} autoComplete="street-address" />
-            </Field>
+            <AddressField
+              {...copy("street", "Street address")}
+              error={problem("street")}
+              disabled={locked}
+              value={values.street ?? ""}
+              onChange={(street) => setValues((current) => ({ ...current, street }))}
+              onBlur={() => {
+                if ((values.street ?? "") !== (b.street ?? "")) void commit({ business: { street: values.street ?? "" } });
+              }}
+              onPick={(picked) => {
+                // Carriers want the street with any unit, the two-letter state and the five-digit ZIP.
+                const next = { street: [picked.line1, picked.line2].filter(Boolean).join(" "), city: picked.city, state: picked.region, postalCode: picked.postalCode.slice(0, 5) };
+                setValues((current) => ({ ...current, ...next }));
+                void commit({ business: next });
+              }}
+            />
             <SourceChip field="street" />
           </div>
           <Field {...copy("city", "City")} error={problem("city")} className="sm:col-span-3">

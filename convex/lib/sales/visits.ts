@@ -26,6 +26,10 @@ export type VisitInput = {
   crew: number;
   arrivalWindowMinutes: number;
   instructions?: string;
+  /** The property's details for this visit (lib/properties/requirements.ts). */
+  placeDetails?: Doc<"jobs">["placeDetails"];
+  /** Must be finished by: a short-term rental's next check-in. */
+  hardDeadlineAt?: number;
   actor: Actor;
   /** Words for the event: where the visit came from. */
   from: "booking" | "plan";
@@ -62,6 +66,8 @@ export async function createVisit(ctx: MutationCtx, input: VisitInput): Promise<
     ...(input.crew > 1 ? { requiredCrew: input.crew } : {}),
     ...(input.arrivalWindowMinutes > 0 ? { arrivalWindowMinutes: input.arrivalWindowMinutes } : {}),
     ...(input.instructions?.trim() ? { instructions: optionalText(input.instructions, "Instructions", 4000) } : {}),
+    ...(input.placeDetails && Object.keys(input.placeDetails).length ? { placeDetails: input.placeDetails } : {}),
+    ...(input.hardDeadlineAt !== undefined && input.hardDeadlineAt > input.endsAt - 1 ? { hardDeadlineAt: input.hardDeadlineAt } : {}),
     createdAt: Date.now(),
   });
   const template = await applyTemplate(ctx, (await ctx.db.get(jobId))!);

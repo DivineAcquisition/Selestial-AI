@@ -11,6 +11,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { addDays, lifecycleStatus } from "../agreements/store";
 import { localParts } from "../availability";
+import { atLocalMinute, startOfDate } from "../time";
 import { contactsOf, relationshipOf, RELATIONSHIP_WORDS } from "../clients/directory";
 import type { Actor } from "../events";
 import { cadenceLabel } from "../sales/cadence";
@@ -205,7 +206,9 @@ export async function prepareRenewal(ctx: MutationCtx, company: Doc<"companies">
   const today = localParts(Date.now(), tz).day;
   const row = renewalRow(agreement, today, retentionSettings(company).renewalLeadDays);
   if (!row.target) return null;
-  const due = new Date(`${row.noticeBy && !row.noticePassed ? row.noticeBy : row.target}T17:00:00Z`).getTime();
+  // 5 pm on the company's clock on the day notice is due (or the term ends), as the renewal signal has it. 17:00 UTC
+  // was late morning in the Americas and the next day east of UTC+7 (platform review P3-063).
+  const due = atLocalMinute(startOfDate(row.noticeBy && !row.noticePassed ? row.noticeBy : row.target, tz), 17 * 60, tz);
   const opened = await openCase(ctx, {
     companyId: company._id,
     kind: "renewal",
@@ -222,7 +225,8 @@ export async function prepareRenewal(ctx: MutationCtx, company: Doc<"companies">
     actor,
   });
   if (!opened.created) return opened.row;
-  const since = agreement.lifecycle.effectiveOn ? new Date(`${agreement.lifecycle.effectiveOn}T00:00:00Z`).getTime() : Date.now() - 365 * DAY;
+  // The term began at midnight on the company's clock, not UTC's (platform review P3-063).
+  const since = agreement.lifecycle.effectiveOn ? startOfDate(agreement.lifecycle.effectiveOn, tz) : Date.now() - 365 * DAY;
   const review = await serviceReview(ctx, company, customer, since);
   const source = { table: "agreements", id: agreement._id, label: agreement.title };
   await addEntry(ctx, opened.row, { kind: "evidence", basis: "fact", text: opened.row.happened, source, actor: SYSTEM });
@@ -340,7 +344,7 @@ export async function prepareReturn(ctx: MutationCtx, company: Doc<"companies">,
   if (!candidate.eligible) return { ok: false, words: candidate.why };
   const body = input.body.trim();
   if (body.length < 20) return { ok: false, words: "Write the message: a specific reason for this customer to come back." };
-  if (/\b\d{1,3}\s?%|\$\s?\d|\bdiscount|\bfree\b|\boff\b/i.test(body)) return { ok: false, words: "The message names a price, a discount or something free. Offers follow the company's approved pricing: take it out, or have the Owner set the offer in Services & Pricing first." };
+  if (/\b\d{1,3}\s?%|\$\s?\d|\bdiscount|\bfree\b|\boff\b/i.test(body)) return { ok: false, words: "The message names a price, a discount or something free. Offers follow the company's approved pricing: take it out, or have the Owner set the offer in Services first." };
   const channel = candidate.contact.channel!;
   const opened = await openCase(ctx, {
     companyId: company._id,

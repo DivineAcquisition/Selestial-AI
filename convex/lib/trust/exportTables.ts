@@ -44,6 +44,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "allowanceReservations", index: "by_company_action_day" },
   { table: "messages", index: "by_company_queued" },
   { table: "coverageRequests", index: "by_company_job" },
+  { table: "valueAssumptions", index: "by_company" },
   { table: "checklistItems", index: "by_company_job" },
   { table: "checklistTemplates", index: "by_company_service_version" },
   { table: "textingRequests", index: "by_company_requested", omit: ["taxIdSealed", "leaseToken", "leaseUntil"], why: "The EIN is kept sealed and is not in the file (its last four digits are); the other two are internal locks." },
@@ -82,6 +83,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "billingAccounts", index: "by_company_env" },
   { table: "billingDunning", index: "by_company_resolved" },
   { table: "aiExecutions", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a credit hold." },
+  // The Impact report (convex/lib/impact/schema.ts): the work counted, and every version of the Owner's assumptions.
+  { table: "impactWork", index: "by_company_completed" },
+  { table: "impactAssumptions", index: "by_company_version" },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
   // Selestial's own acquisition records (convex/lib/acquisition/schema.ts).
@@ -137,6 +141,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "supportSessions", index: "by_company_started" },
   { table: "supportGrants", index: "by_company_granted" },
   { table: "supportEvents", index: "by_company_at" },
+  // Help & Support requests (convex/lib/support/requestSchema.ts): what the company asked and what Selestial answered.
+  { table: "supportRequests", index: "by_company_created", omit: ["replyKey", "clientKey"], why: "The reply key is the secret part of the request's reply address; the client key is a one-time send marker." },
+  { table: "supportMessages", index: "by_company_at", omit: ["staffId"], why: "Selestial's internal staff id; each reply keeps the staff member's first name." },
+  { table: "supportAttachments", index: "by_company_at", omit: ["storageId"], why: "An internal file reference; open each file from Help & Support while it is kept." },
+  { table: "supportDrafts", index: "by_company_member" },
+  { table: "supportChecks", index: "by_company_key" },
+  { table: "supportFixes", index: "by_company_at", omit: ["clientKey"], why: "A one-time marker that stops a double press running a fix twice." },
   { table: "chatRuns", index: "by_company_started", omit: ["error"], why: "Run errors are words for the person who was chatting." },
   { table: "chatActionSteps", index: "by_company_key" },
   { table: "chatArtifacts", index: "by_company_creator_updated" },
@@ -175,14 +186,14 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "googleAdsSnapshots", index: "by_company_account" },
   { table: "googleDriveTexts", index: "by_company_resource" },
   { table: "googleSettings", index: "by_company" },
-  // Services & Pricing (convex/lib/services/schema.ts): the catalog, every version, drafts, reviews, property prices, costs, quotes, imports and research.
+  // Services (convex/lib/services/schema.ts): the catalog, every version, drafts, reviews, property prices, costs, quotes, imports and research.
   { table: "services", index: "by_company_status" },
   { table: "serviceVersions", index: "by_company_service_version" },
   { table: "serviceDrafts", index: "by_company_service" },
   { table: "serviceDraftEdits", index: "by_company_service" },
   { table: "serviceChanges", index: "by_company_updated", omit: ["scheduledFunctionId"], why: "An internal reference to the scheduler." },
   { table: "propertyPrices", index: "by_company_state" },
-  // Clients & Properties (convex/lib/clients/schema.ts): contacts, plans, internal notes and texts clients sent.
+  // Clients (convex/lib/clients/schema.ts): contacts, plans, internal notes and texts clients sent.
   { table: "clientContacts", index: "by_company_customer" },
   { table: "servicePlans", index: "by_company_customer" },
   { table: "clientNotes", index: "by_company_customer" },
@@ -191,6 +202,10 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "smsConversations", index: "by_company_address" },
   { table: "smsInbound", index: "by_company_received" },
   { table: "quoConnections", index: "by_company" },
+  // The company's own HighLevel sub-account (convex/lib/highlevel/schema.ts). The sealed tokens are not on the connection.
+  { table: "highlevelConnections", index: "by_company" },
+  { table: "highlevelMessages", index: "by_company_occurred" },
+  { table: "highlevelContacts", index: "by_company_state" },
   // Retention (convex/lib/retention/schema.ts): signals, cases and their history, actions, feedback, and background runs.
   { table: "retentionSignals", index: "by_company_status" },
   { table: "retentionCases", index: "by_company_status" },
@@ -222,6 +237,19 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "qualityComms", index: "by_company_occurred" },
   { table: "qualityExtracts", index: "by_company_comm" },
   { table: "qualityAssociations", index: "by_company_status" },
+  // Marketing (convex/lib/marketing/schema.ts).
+  { table: "marketingSetups", index: "by_company" },
+  { table: "marketingCampaigns", index: "by_company_updated" },
+  { table: "marketingCampaignVersions", index: "by_campaign_number" },
+  { table: "marketingRuns", index: "by_company_queued" },
+  { table: "marketingResults", index: "by_campaign_day" },
+  { table: "marketingTouches", index: "by_campaign" },
+  { table: "marketingContentItems", index: "by_company_month" },
+  { table: "marketingResearch", index: "by_company_created", omit: ["storageId"], why: "The stored file itself is not part of the export." },
+  { table: "marketingReviews", index: "by_company_state" },
+  { table: "marketingHandoffs", index: "by_company_created" },
+  { table: "marketingConnections", index: "by_company", omit: ["sealedToken", "stateHash"], why: "A sealed Meta authorization and half of a connection link: credentials, never exported." },
+  { table: "marketingImports", index: "by_company_created" },
   { table: "pricingProfiles", index: "by_company" },
   { table: "serviceQuotes", index: "by_company_created" },
   { table: "serviceImports", index: "by_company_created" },
@@ -304,6 +332,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  impactDaily: "Per-day totals of the Impact work, rebuilt from impactWork, which is exported.",
+  economicsMonthly: "Selestial's internal account economics (its own provider costs and margins), derived from records listed here; not the company's data.",
+  impactCoverage: "How far Selestial's Impact collector has read each record; nothing of the company's own.",
   jobberInvites: "Selestial's own record of which companies it invited to keep Jobber in sync; the company's Jobber connection and records are exported.",
   clientViews: "The client directory's search rows, rebuilt from clients, contacts and properties, which are exported.",
   numberSearches: "Lists of numbers that were for sale at the moment of a search; the number the company asked for is in its texting request.",
@@ -326,6 +357,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   googleBusy: "A short-lived copy of busy times read from Google Calendar; the calendar itself is the record.",
   connectorCredentials: "A sealed authorization to the company's Jobber or Housecall Pro account; it opens that account, so a copy must never leave. The connection itself is exported.",
   qualityCredentials: "A sealed key to the company's phone platform; it opens that account, so a copy must never leave. The connection itself is exported.",
+  highlevelMirrors: "Selestial's bookkeeping of what it last wrote into the company's HighLevel (ids and fingerprints); the records themselves are exported, and HighLevel holds the copies.",
+  highlevelCredentials: "Sealed tokens for the company's HighLevel sub-account; they open that account, so a copy must never leave. The connection itself is exported.",
   quoSecrets: "The company's sealed Quo API key and webhook secret; they open the Quo account, so a copy must never leave. The connection itself is exported.",
   connectorStates: "Ten-minute, single-use records of a Jobber sign-in in progress; nothing in them is about the business.",
   quickbooksCredentials: "Sealed tokens for the company's QuickBooks Online company; they open its books, so a copy must never leave. The connection itself is exported.",
@@ -343,6 +376,10 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   incidents: "Selestial's own operational records about the service (what broke, what recovery ran). What happened to the company's records is exported in those records and the event log.",
   trustRequests: "Requests to Selestial are Selestial's records about a person, answered through the privacy request process.",
   companyDeletions: "Selestial's record of a staff-run deletion of the company; it exists only once the company is being deleted.",
+  supportNotes: "Selestial staff's internal notes on support requests. They are never shown to the company, in the app, an email or an export.",
+  supportAudit: "Selestial's internal record of who handled each support request and when; the requests, messages and their status are exported.",
+  supportAssistantRuns: "Selestial's own cost and run records for the support assistant, which Selestial pays for; the questions and answers are exported as support requests and messages.",
+  supportAssistantStats: "Selestial's daily counts of how the support assistant was used; the questions and answers themselves are exported as support requests and messages.",
 };
 
 /** Fields of the company row itself that never leave. */

@@ -53,9 +53,11 @@ export const stageFile = managerMutation({
     if (!/^[0-9a-f]{64}$/.test(args.sha256)) throw userError("The file's checksum is missing.");
     if (args.rowCount < 1 || args.rowCount > LIMITS.rowsPerFile) throw userError(`A staged file holds 1 to ${LIMITS.rowsPerFile} rows.`);
     const files = (await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(LIMITS.files + 20)).filter((f) => f.status !== "removed");
-    // The same export staged again is the same file: nothing is added twice.
+    // The same export staged again is the same file: nothing is added twice. One whose staging stopped part way is not
+    // "already" staged: the panel sends its rows again, stageRows skips the chunks it has, and finishFile completes it
+    // (platform review P3-068: it answered already, no rows came, and finishFile refused every time).
     const same = files.find((f) => f.sha256 === args.sha256);
-    if (same) return { fileId: same._id, already: true };
+    if (same) return { fileId: same._id, already: same.status !== "reading" };
     if (files.length >= LIMITS.files) throw userError(`A migration can have up to ${LIMITS.files} files. Remove one first.`);
     const total = files.filter((f) => f.status === "ready").reduce((n, f) => n + f.rowCount, 0);
     if (total + args.rowCount > LIMITS.rows) throw userError(`Together the files would have more than ${LIMITS.rows} rows.`);

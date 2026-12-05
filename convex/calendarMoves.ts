@@ -42,7 +42,7 @@ function span(startsAt: number, endsAt: number) {
 function businessProblems(ctx: Ctx, property: Doc<"properties"> | null, move: { startsAt: number; endsAt: number }): string[] {
   const out: string[] = [];
   const settings = businessSettingsOf(ctx.company);
-  for (const check of [() => property && checkArea(settings, property.address.postalCode), () => checkHours(settings, move, ctx.company.timezone)]) {
+  for (const check of [() => property && checkArea(settings, property), () => checkHours(settings, move, ctx.company.timezone)]) {
     try {
       check();
     } catch (error) {
@@ -136,7 +136,7 @@ export const moveVisit = companyMutation({
     const move = span(args.startsAt, args.endsAt);
     const settings = businessSettingsOf(ctx.company);
     const property = await ctx.db.get(job.propertyId);
-    if (property) checkArea(settings, property.address.postalCode);
+    if (property) checkArea(settings, property);
     checkHours(settings, move, ctx.company.timezone);
     const reason = optionalText(args.reason, "The reason", 500) || undefined;
     const quiet = new Set<string>(args.quiet);

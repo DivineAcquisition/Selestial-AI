@@ -2,7 +2,7 @@
 
 import { MotionConfig, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import { AgentAvatar, STATE } from "@/components/app/agent";
 import type { LucideIcon } from "@/components/icons";
@@ -75,8 +75,15 @@ export function CreditRing({ left, total, low, empty, size = "lg" }: { left: num
 
 /** Tabs drawn as a segmented control, each a real link so the browser's back button and bookmarks work. */
 export function SegmentedTabs<T extends string>({ label, tabs, active }: { label: string; tabs: readonly { id: T; label: string; href: string; icon: LucideIcon }[]; active: T }) {
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // On a narrow screen the strip scrolls sideways: keep the open tab in view, without moving the page.
+    const strip = nav.current;
+    const on = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (strip && on && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = Math.max(0, on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2);
+  }, [active]);
   return (
-    <nav aria-label={label} className="w-full overflow-x-auto">
+    <nav ref={nav} aria-label={label} className="w-full overflow-x-auto">
       <div className="inline-flex min-w-full gap-1 rounded-xl border border-border bg-muted/60 p-1 sm:min-w-0">
         {tabs.map((tab) => {
           const on = tab.id === active;
@@ -87,12 +94,12 @@ export function SegmentedTabs<T extends string>({ label, tabs, active }: { label
               href={tab.href}
               aria-current={on ? "page" : undefined}
               className={cn(
-                "relative inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 sm:flex-none",
+                "relative inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm sm:px-4 whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 sm:flex-none",
                 on ? "text-strong" : "text-muted-foreground hover:text-strong",
               )}
             >
               {on ? <motion.span layoutId={`${label}-pill`} className="absolute inset-0 rounded-lg bg-card shadow-sm ring-1 ring-border" transition={{ type: "spring", bounce: 0.2, duration: 0.45 }} /> : null}
-              <Icon aria-hidden className={cn("relative size-4", on ? "text-brand-600" : "")} />
+              <Icon aria-hidden className={cn("relative hidden size-4 sm:block", on ? "text-brand-600" : "")} />
               <span className="relative font-medium">{tab.label}</span>
             </Link>
           );

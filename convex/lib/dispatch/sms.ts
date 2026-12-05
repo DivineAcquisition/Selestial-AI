@@ -68,6 +68,23 @@ export function beforePhotosSms(input: { company: Company; count: number }): str
   return `${input.company.name}: you're checked in. Please add your before photos${need} before you start: {link}`;
 }
 
+/** The checklist on its own, texted when the cleaner accepts: each item is ticked off on this page as the work is done. */
+export function checklistSms(input: { company: Company; job: Job; items: number }): string {
+  return `${input.company.name}: your checklist for ${arrivalWords(input.job, input.company.timezone)} (${input.items} ${input.items === 1 ? "item" : "items"}). Tick each one off as you go: {link}`;
+}
+
+/** Before photos, texted shortly before arrival (or at check-in, whichever is first). */
+export function beforePhotoLinkSms(input: { company: Company; count: number }): string {
+  const need = input.count > 0 ? ` (${input.count} needed)` : "";
+  return `${input.company.name}: when you arrive, add your before photos${need} here before you start: {link}`;
+}
+
+/** After photos, texted shortly before the visit is expected to finish. */
+export function afterPhotosSms(input: { company: Company; count: number }): string {
+  const need = input.count > 0 ? ` (${input.count} needed)` : "";
+  return `${input.company.name}: almost done? Add your after photos${need} here, then report the job done: {link}`;
+}
+
 export function checkInNudgeSms(input: { company: Company; job: Job }): string {
   return `${input.company.name}: we don't have a check-in for your ${clock(input.job.startsAt, input.company.timezone)} job yet. Check in, send an ETA, or tell us you can't make it: {link}`;
 }

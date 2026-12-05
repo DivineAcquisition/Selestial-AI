@@ -239,7 +239,7 @@ async function doChange(ctx: MutationCtx, company: Doc<"companies">, request: Re
       const move = { startsAt: p.startsAt, endsAt: p.endsAt };
       const settings = businessSettingsOf(company);
       const property = await ctx.db.get(job.propertyId);
-      if (property) checkArea(settings, property.address.postalCode);
+      if (property) checkArea(settings, property);
       checkHours(settings, move, tz);
       // A time that was offered is not a reservation: it is checked again now, in the same transaction as the move.
       const capacity = await checkCapacity(ctx, company, move, Math.max(1, job.requiredCrew ?? 1));

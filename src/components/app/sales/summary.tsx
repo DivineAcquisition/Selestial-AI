@@ -72,17 +72,25 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
   return (
     <div className="grid gap-4">
       <section aria-labelledby="summary-title" className="overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_30px_-16px_color-mix(in_oklab,var(--color-brand-500)_40%,transparent)]">
-        <div className="relative bg-gradient-to-br from-brand-600 via-brand-500 to-[#8b6cff] px-5 py-4 text-white">
+        <div className="relative overflow-hidden bg-gradient-to-br from-brand-500 via-[#6a45ec] to-[#0f766e] px-5 pt-4 pb-5 text-white">
           <div aria-hidden className="pointer-events-none absolute -top-10 -right-8 size-32 rounded-full bg-white/15 blur-2xl" />
-          <p id="summary-title" className="flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase opacity-90">
-            <Sparkles aria-hidden className="size-3.5" /> Live quote {saving ? <span className="font-normal normal-case opacity-80">· updating</span> : null}
-          </p>
-          <p className="mt-1 truncate text-sm opacity-95">{summary.first && summary.visit ? `${summary.first.name}, then ${summary.visit.name}` : summary.visit ? summary.visit.name : "No service chosen"}</p>
-          <p className="truncate text-xs opacity-80">{property ? `${property.address.line1}, ${property.address.city}` : "No address yet"}</p>
-          <p className="mt-3 font-heading text-3xl tracking-tight tabular-nums" aria-live="polite">
+          <div className="relative flex items-center justify-between gap-2">
+            <p id="summary-title" className="flex items-center gap-1.5 text-sm font-semibold tracking-tight">
+              <Sparkles aria-hidden className="size-4" /> Live quote
+            </p>
+            {/* What the agent is doing with the draft right now, in words as well as a dot. */}
+            <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2 py-0.5 text-[0.6875rem] font-medium ring-1 ring-white/25">
+              <span aria-hidden className={cn("size-1.5 rounded-full", saving ? "animate-pulse bg-amber-200 motion-reduce:animate-none" : "bg-emerald-300")} />
+              {saving ? "Re-checking" : "Checked"}
+            </span>
+          </div>
+          <p className="relative mt-0.5 text-[0.6875rem] text-white/85">Selestial prices this and checks crew and coverage as you edit.</p>
+          <p className="relative mt-3 truncate text-sm font-medium">{summary.first && summary.visit ? `${summary.first.name}, then ${summary.visit.name}` : summary.visit ? summary.visit.name : "No service chosen"}</p>
+          <p className="relative truncate text-xs text-white/80">{property ? `${property.address.line1}, ${property.address.city}` : "No address yet"}</p>
+          <p className="relative mt-2 font-heading text-3xl tracking-tight tabular-nums" aria-live="polite">
             {summary.firstCents !== null ? money(summary.firstCents) : summary.visit?.outcome === "walkthrough" ? "Walkthrough" : "—"}
           </p>
-          <p className="text-xs opacity-85">{recurring ? (summary.first ? "First visit" : "First visit, then each visit") : summary.visit?.outcome === "estimate" ? "Estimate" : "This visit"}</p>
+          <p className="relative text-xs text-white/85">{recurring ? (summary.first ? "First visit" : "First visit, then each visit") : summary.visit?.outcome === "estimate" ? "Estimate" : "This visit"}</p>
         </div>
         <div className="grid gap-4 px-5 py-4">
           {summary.override ? (
@@ -102,7 +110,7 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
             </dl>
           ) : null}
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
+            <div className="rounded-lg border border-brand-500/25 bg-brand-500/6 px-3 py-2">
               <p className="text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">Due now</p>
               <p className="text-base font-semibold text-strong tabular-nums">{summary.dueNowCents !== null ? money(summary.dueNowCents) : "—"}</p>
             </div>

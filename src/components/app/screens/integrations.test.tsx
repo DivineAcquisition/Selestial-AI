@@ -39,18 +39,18 @@ describe("Integrations page", () => {
     expect(html).not.toContain("Request early access");
   });
 
-  it("opens to the full detail and the way to connect, here HighLevel through Quality's playbook", () => {
+  it("opens to the full detail and the way to connect, here HighLevel", () => {
     const html = render("owner", <IntegrationDetail integration={highLevel} overview={overview as never} onManage={() => undefined} />);
-    expect(html).toContain("never sends through HighLevel");
-    expect(html).toContain("read call transcriptions");
-    expect(html).toContain('href="/app/agents/quality/playbook"');
+    expect(html).toContain("HighLevel stays your inbox");
+    expect(html).toContain("reply in HighLevel");
+    expect(html).toContain('href="/app/settings/integrations/highlevel"');
     expect(html).toContain("Connect HighLevel");
-    expect(html).toContain("Quality");
+    expect(html).toContain("Used by");
   });
 
-  it("says HighLevel isn't connectable yet while Selestial's app isn't configured", () => {
-    const html = render("owner", <IntegrationDetail integration={highLevel} overview={{ ...overview, live: { highlevel: { state: "not_set_up", detail: "Unavailable" } } } as never} onManage={() => undefined} />);
-    expect(html).toContain("Unavailable");
+  it("offers no connect button while Selestial hasn't switched the integration on", () => {
+    const html = render("owner", <IntegrationDetail integration={highLevel} overview={{ ...overview, live: { highlevel: { state: "not_set_up", detail: null } } } as never} onManage={() => undefined} />);
+    expect(html).toContain("Selestial still has to switch this on");
     expect(html).not.toContain("Connect HighLevel");
   });
 });

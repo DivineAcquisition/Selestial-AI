@@ -15,7 +15,7 @@ audit and mapping, and records each phase as it is built.
 |---|---|---|
 | Setup flow | Resumable, revision-checked steps (`lib/setup/path.ts`, `setup.save`), adaptive questions, "I'm not sure" on every question, website reader, client import, Jobber/Housecall Pro connectors | The initial onboarding. New questions are added to the same catalog. |
 | Shared facts | `companyFacts`: value, source (owner, website, import, sign_in), `found`/`confirmed`, conflicts kept apart (`lib/setup/facts.ts`) | The business profile's provenance. Only confirmed facts drive generation. |
-| Services | `Spec` with scope, exclusions, intake questions, duration, crew, nine pricing methods, modifiers, add-ons, recurring options (`lib/services/spec.ts`); 22 templates, all marked illustrative; deterministic `quote()`; `profitability()` with `targetCents`; drafts, versions, owner-only review and publish | Service drafts. Services & Pricing stays the editor. |
+| Services | `Spec` with scope, exclusions, intake questions, duration, crew, nine pricing methods, modifiers, add-ons, recurring options (`lib/services/spec.ts`); 22 templates, all marked illustrative; deterministic `quote()`; `profitability()` with `targetCents`; drafts, versions, owner-only review and publish | Service drafts. Services stays the editor. |
 | Pricing setup | `pricingProfiles` (context, costs, strategy), costs: pay model, supplies, travel, fees, overhead, target and floor margin, minimum job | The one place costs live. Onboarding writes here instead of a copy. |
 | Booking | Definition (steps, offered services, questions, theme, three modes: `instant`, `estimate_request`, `walkthrough_request`), readiness blockers, desktop and mobile preview, explicit owner publish | The booking-form draft. |
 | Business settings | `companies.businessSettings`: postal codes and weekly booking hours, revisioned | Areas and hours the owner states. |
@@ -56,7 +56,7 @@ Onboarding answer → authoritative record → generated configuration → consu
 | ZIP codes served (optional) | `businessSettings.serviceAreas` | Booking area check | Booking, Sales | Owner-entered: applied |
 | Booking days and hours (optional) | `businessSettings.hours` | Booking times | Booking capacity | Owner-entered: applied |
 | Who you clean for | `companyFacts services.categories` | Which services, booking page kind, agreements, standards | Generators | Confirmed fact |
-| Services offered | `companyFacts services.offered` (template ids) | One service draft per chosen service | Services & Pricing, Booking, Sales | Owner approves and publishes each |
+| Services offered | `companyFacts services.offered` (template ids) | One service draft per chosen service | Services, Booking, Sales | Owner approves and publishes each |
 | How you price today | `companySetups.answers pricing.state` | Price import step, or suggested prices, or quote-request booking | Services, Booking mode | Visible in the review card |
 | Pay, typical margin, minimum job | `pricingProfiles.costs` | Suggested prices with stated assumptions | Quote engine, Profitability | Labelled suggestions; owner approves |
 | Service agreement today | `companySetups.answers agreements.have` | Agreement drafts, or "upload your own" | Agreements | Unresolved decisions listed; owner reviews |
@@ -65,7 +65,7 @@ Onboarding answer → authoritative record → generated configuration → consu
 
 ## Design
 
-- **Outputs live in their own records.** A service draft is a Services & Pricing draft, a booking form is a
+- **Outputs live in their own records.** A service draft is a Services draft, a booking form is a
   booking experience draft, an agreement is an agreement draft. Configuration keeps only a small ledger,
   `configOutputs`, saying what it prepared, from which inputs, with which hash, and where it stands.
 - **Provenance.** Generation reads confirmed facts and owner-entered records only. Found (website) values

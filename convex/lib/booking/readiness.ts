@@ -1,7 +1,7 @@
 /**
  * Whether an experience can be published, in words an owner acts on. Blockers stop publishing; warnings
  * are shown and do not. Each item names where the fix lives, because most fixes belong to another part
- * of Selestial: a price is fixed in Services & Pricing, a deposit rule in the booking rules, an agreement
+ * of Selestial: a price is fixed in Services, a deposit rule in the booking rules, an agreement
  * in Company Agreements, card payments in Finance. Editing an experience never changes any of them.
  */
 import type { Doc } from "../../_generated/dataModel";
@@ -23,7 +23,7 @@ export type Fix = "services" | "booking_rules" | "agreements" | "finance" | "bus
 export type Item = { severity: "blocker" | "warning"; message: string; fix: Fix; field?: string };
 
 export const FIX_LINKS: Record<Fix, { href: string; label: string }> = {
-  services: { href: "/app/services", label: "Open Services & Pricing" },
+  services: { href: "/app/services", label: "Open Services" },
   booking_rules: { href: "/app/agents/sales/booking-forms?panel=rules", label: "Open booking rules" },
   agreements: { href: "/app/agreements/templates", label: "Open agreement templates" },
   finance: { href: "/app/finance/setup", label: "Set up payments" },
@@ -55,8 +55,8 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   const specs: Spec[] = [];
   for (const offered of def.services.offered) {
     const found = catalog.get(offered.serviceKey);
-    if (!found) block(`"${offered.displayName || offered.serviceKey}" has no published version in Services & Pricing.`, "services", `service:${offered.serviceKey}`);
-    else if (found.status !== "active") block(`"${found.name}" is archived in Services & Pricing.`, "services", `service:${offered.serviceKey}`);
+    if (!found) block(`"${offered.displayName || offered.serviceKey}" has no published version in Services.`, "services", `service:${offered.serviceKey}`);
+    else if (found.status !== "active") block(`"${found.name}" is archived in Services.`, "services", `service:${offered.serviceKey}`);
     else if (!offered.hidden) specs.push(found.spec);
   }
   if (def.services.featuredKey && shown.every((s) => s.serviceKey !== def.services.featuredKey)) warn("The featured service is hidden, so nothing is featured.", "experience", "services");
@@ -78,7 +78,7 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
   if (def.behavior.promotionId) {
     const carriers = specs.filter((spec) => spec.modifiers.promotions.some((p) => p.id === def.behavior.promotionId));
     if (!carriers.length) block("The chosen offer isn't a promotion on any offered service.", "services", "behavior.promotionId");
-    else if (carriers.some((spec) => !spec.modifiers.promotions.find((p) => p.id === def.behavior.promotionId)!.approved)) block("The chosen offer isn't approved in Services & Pricing.", "services", "behavior.promotionId");
+    else if (carriers.some((spec) => !spec.modifiers.promotions.find((p) => p.id === def.behavior.promotionId)!.approved)) block("The chosen offer isn't approved in Services.", "services", "behavior.promotionId");
   }
 
   // Payment: a rule from the booking rules, and a way to take cards.

@@ -45,7 +45,7 @@ starts their workflows; it never keeps a second copy.
 | Offers, assignments, coverage | Dispatch | Reads assignments for jobs, history and conflicts. Crew assembly offers through Dispatch's own `offer` path. |
 | Earnings, payments | Finance › Team Pay | Shows the pay arrangement and its history, the pay stated on each job, and reads Team Pay for each job's state, adjustments waiting for approval, approved earnings and payments. Keeps no ledger of its own. |
 | Documents to sign | Agreements | A requirement can point at a workforce agreement; it is accepted only when the agreement is signed. |
-| Services, durations, skills | Services & Pricing | Reads the skills a job requires from the job. Equipment needs can name a service. |
+| Services, durations, skills | Services | Reads the skills a job requires from the job. Equipment needs can name a service. |
 
 Quality is not built. Team Coordinator was retired on November 22, 2026: Recruiter owns onboarding through the
 readiness approval, Dispatch owns visit coordination, and this workspace holds the record

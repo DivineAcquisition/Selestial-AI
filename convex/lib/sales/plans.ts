@@ -25,6 +25,7 @@ import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { openTask } from "../taskState";
 import { addDays, cadenceDates, dayNumber, localInstant, weekdayOf, type Cadence } from "./cadence";
 import { createVisit } from "./visits";
+import { checkinDeadline, mergedDetails } from "../properties/requirements";
 import { quote as runQuote, type QuoteInput } from "../services/engine";
 
 export const HORIZON_DAYS = 56;
@@ -213,6 +214,7 @@ export async function generateVisits(ctx: MutationCtx, plan: Doc<"recurringPlans
         endsAt,
         crew: first && version.first ? version.first.crew : version.crew,
         arrivalWindowMinutes: version.arrivalWindowMinutes,
+        ...(await planPlace(ctx, plan.propertyId, startsAt, plan.timezone)),
         actor,
         from: "plan",
       });
@@ -375,4 +377,13 @@ async function legacyMonthlyLine(ctx: MutationCtx, plan: Doc<"recurringPlans">, 
 
 export function isDate(value: string): boolean {
   return dayNumber(value) !== null;
+}
+
+/** Each plan visit carries the property's details as they are when the visit is made, and an STR's check-in as its deadline. */
+async function planPlace(ctx: MutationCtx, propertyId: Id<"properties">, startsAt: number, timezone: string) {
+  const property = await ctx.db.get(propertyId);
+  if (!property?.details) return {};
+  const placeDetails = mergedDetails(property.details, undefined);
+  const hardDeadlineAt = checkinDeadline(property.kind, placeDetails, startsAt, timezone, localInstant);
+  return { placeDetails, ...(hardDeadlineAt !== undefined ? { hardDeadlineAt } : {}) };
 }

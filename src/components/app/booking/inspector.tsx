@@ -231,7 +231,7 @@ function ServicesPanel({ def, change, data }: Props) {
   const addable = data.services.filter((s) => !offeredKeys.has(s.key));
   return (
     <Panel title="Services" description="Which published services this page offers, in what order, and which is featured.">
-      <Inherited title="Prices, scope and questions come from Services & Pricing" href="/app/services" label="Open Services & Pricing">
+      <Inherited title="Prices, scope and questions come from Services" href="/app/services" label="Open Services">
         Editing a card&apos;s words never changes what is sold or what it costs.
       </Inherited>
       <ul className="space-y-1.5">
@@ -264,7 +264,7 @@ function ServicesPanel({ def, change, data }: Props) {
           <Select value={String("")} onValueChange={(next) => (next ?? "") && change((d) => void d.services.offered.push({ serviceKey: next ?? "", displayName: "", blurb: "", benefits: [], badge: "", hidden: false }))} options={addable.map((s) => ({ value: s.key, label: `${s.name} (${s.category})` }))} emptyLabel="Choose…" placeholder="Choose…" searchable="auto" />
         </Field>
       ) : data.services.length === 0 ? (
-        <Notice tone="warning" title="No published services yet">Publish a service in Services & Pricing first.</Notice>
+        <Notice tone="warning" title="No published services yet">Publish a service in Services first.</Notice>
       ) : null}
       <Field label="Featured service">
         <Select value={def.services.featuredKey ?? ""} onValueChange={(next) => change((d) => void (d.services.featuredKey = (next ?? "") || null))} options={def.services.offered.map((o) => ({ value: o.serviceKey, label: o.displayName || data.services.find((s) => s.key === o.serviceKey)?.name || o.serviceKey }))} emptyLabel="None" placeholder="None" searchable="auto" />
@@ -282,7 +282,7 @@ function ServiceCardPanel({ def, change, data, serviceKey }: Props & { serviceKe
   const o = def.services.offered[index];
   return (
     <Panel title={svc?.name ?? "Service card"} description="How this service is presented. Its price and scope stay as published.">
-      <Inherited title="Price comes from Services & Pricing" href={svc ? `/app/services/${svc.id}` : "/app/services"} label={`Open ${svc?.name ?? "the service"}`}>
+      <Inherited title="Price comes from Services" href={svc ? `/app/services/${svc.id}` : "/app/services"} label={`Open ${svc?.name ?? "the service"}`}>
         {svc?.startingCents ? `From $${(svc.startingCents / 100).toFixed(0)} · ` : ""}Version {svc?.version ?? "—"}. Customers see the engine&apos;s price for their property.
       </Inherited>
       <Text label="Display name" value={o.displayName} max={LIMITS.name} onChange={(v) => change((d) => void (d.services.offered[index].displayName = v))} />
@@ -426,7 +426,7 @@ function ListPanel({ def, change, kind }: Props & { kind: "trust" | "faqs" | "ne
 function SimpleTextPanel({ def, change, which }: Props & { which: "promo" | "outOfArea" | "request" }) {
   if (which === "promo") {
     return (
-      <Panel title="Offer banner" description="A short line above the first steps. It is words only: an offer's discount must be an approved promotion in Services & Pricing.">
+      <Panel title="Offer banner" description="A short line above the first steps. It is words only: an offer's discount must be an approved promotion in Services.">
         <Text label="Banner text" value={def.content.promo.text} max={LIMITS.subtitle} area onChange={(v) => change((d) => void (d.content.promo.text = v))} />
       </Panel>
     );
@@ -454,7 +454,7 @@ function SimpleTextPanel({ def, change, which }: Props & { which: "promo" | "out
 function SizesPanel({ def, change, data }: Props) {
   return (
     <Panel title="Size step" description="The size cards come from the services' size bands, so each card always means a price. You can relabel them.">
-      <Inherited title="Size ranges come from Services & Pricing" href="/app/services" label="Open Services & Pricing">
+      <Inherited title="Size ranges come from Services" href="/app/services" label="Open Services">
         A card&apos;s range changes only when a service&apos;s bands change.
       </Inherited>
       {(data.sizeCards ?? []).length === 0 ? <p className="text-sm text-muted-foreground">The offered services don&apos;t use size cards (they ask for rooms or an exact size, or nothing).</p> : null}
@@ -638,7 +638,7 @@ export function Inspector(props: Props) {
   if (selected === "section:faq") return <ListPanel {...props} kind="faqs" />;
   if (selected === "section:next_steps") return <ListPanel {...props} kind="nextSteps" />;
   if (selected === "section:promo_banner") return <SimpleTextPanel {...props} which="promo" />;
-  if (selected === "section:included") return <Notice tone="info" title="What's included">This block lists the chosen service&apos;s included scope from Services & Pricing.</Notice>;
+  if (selected === "section:included") return <Notice tone="info" title="What's included">This block lists the chosen service&apos;s included scope from Services.</Notice>;
   if (selected === "content:outOfArea") return <SimpleTextPanel {...props} which="outOfArea" />;
   if (selected === "content:request") return <SimpleTextPanel {...props} which="request" />;
   if (selected === "sizes") return <SizesPanel {...props} />;

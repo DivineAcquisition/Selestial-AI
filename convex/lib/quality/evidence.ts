@@ -267,11 +267,11 @@ export async function assembleEvidence(ctx: Ctx, company: Doc<"companies">, job:
   if (!inbound.length && !readings.length && !salesCount) communications.gaps.push({ state: "not_found", what: "No texts from the customer or crew near this visit are on record in Selestial." });
   // Calls: only from a connected phone platform the Owner allowed Quality to read.
   const settings = qualitySettings(company);
-  const connection = await ctx.db
-    .query("qualityConnections")
-    .withIndex("by_company_provider", (q) => q.eq("companyId", job.companyId).eq("provider", "quo"))
-    .first();
-  if (!connection || connection.status === "disconnected") communications.gaps.push({ state: "not_connected", what: "No phone platform is connected, so calls and their transcripts cannot be read. This is not the same as there being no calls." });
+  // Any live phone platform Quality reads: Quo or HighLevel. Checking Quo alone told a HighLevel company that no
+  // platform was connected while showing its HighLevel calls.
+  const platforms = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", job.companyId)).take(10)).filter((c) => c.status !== "disconnected" && (c.provider === "quo" || c.provider === "highlevel"));
+  const connection = platforms.find((c) => c.status === "connected") ?? platforms[0] ?? null;
+  if (!connection) communications.gaps.push({ state: "not_connected", what: "No phone platform is connected, so calls and their transcripts cannot be read. This is not the same as there being no calls." });
   else if (!settings.readPhonePlatform) communications.gaps.push({ state: "no_access", what: "A phone platform is connected, but reading it for quality evidence is switched off in Quality's Playbook." });
   else {
     if (connection.status !== "connected") communications.gaps.push({ state: "no_access", what: `The phone platform connection needs attention (${connection.problem ?? connection.status}). Calls after its last good read may be missing.` });

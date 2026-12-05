@@ -4,16 +4,21 @@ import { owned } from "./lib/access";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { byMember, recordEvent } from "./lib/events";
 import { refreshClient } from "./lib/clients/directory";
+import { locateIfNeeded } from "./lib/locate";
 import { propertyKindValidator } from "./lib/clients/schema";
 import { userError } from "./lib/errors";
 import { isManager } from "./lib/roles";
 import { recordStatusValidator } from "./lib/statuses";
 import { optionalText, text } from "./lib/text";
+import { stateCode, zipSpelling } from "./lib/usStates";
 import { addressValidator } from "./schema";
 
 type Address = typeof addressValidator.type;
 
-/** An address as it is stored: trimmed, the postal code uppercased, and a map location only as a real pair. */
+/**
+ * An address as it is stored: trimmed, the state as its USPS code when it is a US state, the ZIP spelled
+ * one way, and a map location only as a real pair. The unit stays on line 2.
+ */
 export function cleanAddress(value: Address): Address {
   // A map location is kept only as a pair, and only when it is a real place on Earth.
   const located = typeof value.lat === "number" && typeof value.lng === "number" && Math.abs(value.lat) <= 90 && Math.abs(value.lng) <= 180;
@@ -22,8 +27,8 @@ export function cleanAddress(value: Address): Address {
     line1: text(value.line1, "Street address", 200),
     line2: optionalText(value.line2, "Address line 2", 200),
     city: text(value.city, "City", 120),
-    region: text(value.region, "State or region", 80),
-    postalCode: text(value.postalCode, "Postal code", 20).toUpperCase(),
+    region: stateCode(text(value.region, "State or region", 80)),
+    postalCode: zipSpelling(text(value.postalCode, "Postal code", 20)),
     ...(placeId ? { placeId } : {}),
     ...(located ? { lat: value.lat, lng: value.lng } : {}),
   };
@@ -63,6 +68,7 @@ export const create = companyMutation({
       updatedAt: Date.now(),
     });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "property.created", actor: byMember(ctx), subject: { table: "properties", id: propertyId } });
+    await locateIfNeeded(ctx, propertyId);
     await refreshClient(ctx, customer._id);
     return propertyId;
   },
@@ -81,10 +87,10 @@ export const update = companyMutation({
   handler: async (ctx, args) => {
     const property = await owned(ctx, args.propertyId);
     if (args.accessInstructions !== undefined && !isManager(ctx.role)) throw userError("Only an Owner or Manager can change access instructions.", "not_allowed");
-    if (args.address !== undefined) throw userError("Change an address from the property's page in Clients & Properties, which shows the visits it affects first.");
+    if (args.address !== undefined) throw userError("Change an address from the property's page in Clients, which shows the visits it affects first.");
     // Archiving goes through the property's page, which checks its visits and plans and who may (platform review
     // P4-042: this path archived a property with a visit still to come, for any role).
-    if (args.status !== undefined && args.status !== property.status) throw userError("Archive or restore a property from its page in Clients & Properties, which checks its visits first.");
+    if (args.status !== undefined && args.status !== property.status) throw userError("Archive or restore a property from its page in Clients, which checks its visits first.");
     await ctx.db.patch(property._id, {
       revision: (property.revision ?? 0) + 1,
       updatedAt: Date.now(),

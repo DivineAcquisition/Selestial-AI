@@ -40,8 +40,10 @@ import {
   Wallet,
   type LucideIcon,
 } from "@/components/icons";
+import { AddressSearchInput } from "@/components/address-search";
 import { PlainDoc } from "@/components/public/plain-doc";
 import { Checkbox } from "@/components/ui/selection";
+import type { PickedAddress } from "@/lib/app/address";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
@@ -81,6 +83,9 @@ const STEP_ICON: Record<Step["type"], LucideIcon> = {
 };
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** A picked address on one line, the way it is written on an envelope. */
+const oneLine = (picked: PickedAddress) => `${[picked.line1, picked.line2].filter(Boolean).join(" ")}, ${picked.city}, ${picked.region} ${picked.postalCode}`;
 
 /** Runs one action at a time; a refusal is shown in the server's own words. In the preview nothing runs. */
 function useAct(live: boolean) {
@@ -832,7 +837,7 @@ function PaymentStep({ step, view, token }: { step: Step; view: GuidedView; toke
       </fieldset>
       {method === "zelle" ? <Field label="Email or mobile number registered with Zelle">{(id) => <input id={id} value={handle} onChange={(event) => setHandle(event.target.value)} autoComplete="off" className={inputClass} />}</Field> : null}
       {method === "venmo" ? <Field label="Venmo username">{(id) => <input id={id} value={handle} onChange={(event) => setHandle(event.target.value)} placeholder="@your-name" autoComplete="off" className={inputClass} />}</Field> : null}
-      {method === "check" ? <Field label="Mailing address for checks">{(id) => <input id={id} value={mailing} onChange={(event) => setMailing(event.target.value)} autoComplete="street-address" className={inputClass} />}</Field> : null}
+      {method === "check" ? <Field label="Mailing address for checks">{(id) => <AddressSearchInput id={id} label="Mailing address for checks" value={mailing} onChange={setMailing} onPick={(picked) => setMailing(oneLine(picked))} className={inputClass} />}</Field> : null}
       <Aside icon={ShieldCheck}>This records how you would like to be paid. The office confirms it before your first payment, and pays on the pay run. Bank account and tax numbers are never typed into a note.</Aside>
       {p.current ? <Saved>{p.current.status === "confirmed" ? `${p.current.label} is confirmed by the office.` : `${p.current.label} is recorded. The office will confirm it.`}</Saved> : null}
       <Problem message={problem} />
@@ -925,7 +930,19 @@ function TaxForm({ form, set, setForm, busy, onSave, compact }: { form: TaxFormS
       <Field label="Number" hint="9 digits. Sealed when saved; only the last four are shown again.">
         {(id) => <input id={id} value={form.tin} onChange={(event) => set("tin")(event.target.value.replace(/[^\d-]/g, "").slice(0, 11))} inputMode="numeric" autoComplete="off" type="password" className={inputClass} />}
       </Field>
-      <Field label="Street address">{(id) => <input id={id} value={form.line1} onChange={(event) => set("line1")(event.target.value)} autoComplete="address-line1" className={inputClass} />}</Field>
+      <Field label="Street address">
+        {(id) => (
+          <AddressSearchInput
+            id={id}
+            label="Street address"
+            value={form.line1}
+            onChange={set("line1")}
+            // The tax form keeps the unit on the street line, the two-letter state and the five-digit ZIP.
+            onPick={(picked) => setForm({ ...form, line1: [picked.line1, picked.line2].filter(Boolean).join(" "), city: picked.city, state: picked.region.slice(0, 2).toUpperCase(), postalCode: picked.postalCode.slice(0, 5) })}
+            className={inputClass}
+          />
+        )}
+      </Field>
       <div className="grid grid-cols-[1fr_5rem_7rem] gap-2">
         <Field label="City">{(id) => <input id={id} value={form.city} onChange={(event) => set("city")(event.target.value)} autoComplete="address-level2" className={inputClass} />}</Field>
         <Field label="State">{(id) => <input id={id} value={form.state} onChange={(event) => set("state")(event.target.value.slice(0, 2))} autoComplete="address-level1" className={cn(inputClass, "uppercase")} />}</Field>

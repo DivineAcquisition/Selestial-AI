@@ -120,7 +120,8 @@ async function startRun(ctx: MutationCtx & MemberAccess, conversation: Doc<"conv
     company: ctx.company,
     key: `chat:${userMessageId}:${retryOf ?? "first"}`,
     // The setup workspace is Recruiter's own work, so it is priced and allowed as Recruiter's: it works on the Recruiter plan and never needs Company Chat.
-    agent: conversation.origin?.kind === "recruiter_setup" ? "recruiter" : "chat",
+    // Marketing's chat is Marketing's work in the same way.
+    agent: conversation.origin?.kind === "recruiter_setup" ? "recruiter" : conversation.origin?.kind === "marketing" ? "marketing" : "chat",
     task: option.cost === "Higher cost" ? "chat_response_advanced" : "chat_response_standard",
     units: 1,
     autonomous: false,
@@ -193,7 +194,15 @@ export const send = companyMutation({
     model: v.optional(v.string()),
     /** Where a new conversation started (Research & Insights). Kept for every reply; ignored for an existing one. */
     /** Where the chat was opened: Research & Insights, or a booking or proposal draft in the Sales workspace. */
-    origin: v.optional(v.union(v.object({ kind: v.literal("research") }), v.object({ kind: v.literal("sales_draft"), draftId: v.id("salesDrafts") }), v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }), v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }))),
+    origin: v.optional(
+      v.union(
+        v.object({ kind: v.literal("research") }),
+        v.object({ kind: v.literal("sales_draft"), draftId: v.id("salesDrafts") }),
+        v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }),
+        v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }),
+        v.object({ kind: v.literal("marketing"), campaignId: v.optional(v.id("marketingCampaigns")) }),
+      ),
+    ),
     /** From a service workspace: the draft revision on screen when the person asked (see chatMessages.draftRevision). */
     draftRevision: v.optional(v.number()),
   },
@@ -237,6 +246,7 @@ export const send = companyMutation({
         if (setup.createdBy !== ctx.member._id) throw userError("Not found.");
         origin = { kind: "recruiter_setup", setupId: setup._id };
       }
+      if (args.origin?.kind === "marketing") origin = { kind: "marketing", ...(args.origin.campaignId ? { campaignId: (await owned(ctx, args.origin.campaignId))._id } : {}) };
       const id = await ctx.db.insert("conversations", { companyId: ctx.companyId, createdBy: ctx.member._id, title, titleSource: "generated", visibility: "private", state: "idle", searchText: searchTextFor(title, [words]), shelf: "active", messageCount: 0, modelKey, ...(origin ? { origin } : {}), createdAt: now, updatedAt: now });
       conversation = (await ctx.db.get(id))!;
       if (origin?.kind === "recruiter_setup") await ctx.db.patch(origin.setupId, { conversationId: id, updatedAt: now });
@@ -317,7 +327,7 @@ function sessionRow(conversation: Doc<"conversations">) {
 
 const RESEARCH_SCAN = 2000;
 
-/** The member's own conversations that started in Services & Pricing › Research & Insights, newest first. */
+/** The member's own conversations that started in Services › Research & Insights, newest first. */
 export const researchChats = companyQuery({
   args: {},
   handler: async (ctx) => {

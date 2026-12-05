@@ -12,8 +12,8 @@ import { dispatchTestEnv, PHONES } from "../tests/dispatchHarness";
 import { addMember, company, runSteps, start } from "../tests/harness";
 import { qualityLink, qualitySetup, CUSTOMER_PHONE as QUALITY_CUSTOMER_PHONE, DAY, flush, JOB_START } from "../tests/qualityHarness";
 import { careLink, retentionSetup } from "../tests/retentionHarness";
+import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, signed } from "../tests/highlevelHarness";
 import { api, internal } from "./_generated/api";
-import { HighLevelError, highLevelKeyOverride, mockHighLevel, type HighLevelApi, type HighLevelMessage, type HighLevelSentence, type HighLevelTokens } from "./lib/quality/comms/highlevel";
 
 const MINUTE = 60_000;
 const HOUR_MS = 60 * MINUTE;
@@ -25,157 +25,90 @@ beforeEach(() => {
 afterEach(() => undo());
 
 // ── Quality: HighLevel transcripts ──────────────────────────────────────────────────────────────────
+// HighLevel is now one connection shared by every agent (convex/highlevel.ts); these keep the platform review's three
+// lessons against the shared sync (convex/highlevelSync.ts).
 
 describe("Quality reading HighLevel", () => {
-  let pair: CryptoKeyPair;
-  const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-
+  let env: Awaited<ReturnType<typeof highLevelEnv>>;
   beforeEach(async () => {
-    process.env.MAILBOX_TOKEN_KEY = btoa("k".repeat(32));
-    process.env.CONVEX_SITE_URL = "https://example.convex.site";
-    process.env.HIGHLEVEL_CLIENT_ID = "client-fake";
-    process.env.HIGHLEVEL_CLIENT_SECRET = "secret-fake";
-    process.env.HIGHLEVEL_INSTALL_URL = "https://marketplace.gohighlevel.com/oauth/chooselocation?response_type=code&client_id=client-fake&scope=conversations.readonly";
-    pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
-    highLevelKeyOverride.spkiBase64 = toBase64(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey)));
+    env = await highLevelEnv();
   });
-  afterEach(() => {
-    mockHighLevel.api = null;
-    mockHighLevel.tokens = null;
-    highLevelKeyOverride.spkiBase64 = null;
-    for (const key of ["HIGHLEVEL_CLIENT_ID", "HIGHLEVEL_CLIENT_SECRET", "HIGHLEVEL_INSTALL_URL", "MAILBOX_TOKEN_KEY", "CONVEX_SITE_URL"]) delete process.env[key];
-  });
+  afterEach(() => env.undo());
 
-  function fakeHighLevel() {
-    const state = { conversations: [] as { id: string; lastMessageAt: number }[], down: false, messages: new Map<string, HighLevelMessage[]>(), transcriptions: new Map<string, HighLevelSentence[]>(), asked: [] as string[] };
-    const api: HighLevelApi = {
-      // As HighLevel's search does: activity since `since`, newest first, at most `limit`.
-      async conversations(_location, since, limit) {
-        if (state.down) throw new HighLevelError("unavailable", "HighLevel could not be reached.");
-        return state.conversations
-          .filter((c) => c.lastMessageAt >= since)
-          .sort((a, b) => b.lastMessageAt - a.lastMessageAt)
-          .slice(0, limit);
-      },
-      async messages(conversationId) {
-        return { messages: state.messages.get(conversationId) ?? [], next: null };
-      },
-      async transcription(_location, messageId) {
-        state.asked.push(messageId);
-        return state.transcriptions.get(messageId) ?? [];
-      },
-      async contact() {
-        return null;
-      },
-    };
-    const tokens = (): HighLevelTokens => ({ accessToken: "access-fake", refreshToken: "refresh-fake", expiresAt: Date.now() + DAY, locationId: "LOC1", companyId: "AGENCY1", userType: "Location", scope: ["conversations.readonly"] });
-    mockHighLevel.api = api;
-    mockHighLevel.tokens = tokens;
-    return state;
-  }
+  const call = (messageId: string) => hlEvent({ type: "InboundMessage", messageType: "CALL", messageTypeString: "TYPE_CALL", webhookId: `wh-${messageId}`, messageId, from: QUALITY_CUSTOMER_PHONE, callDuration: 120, callStatus: "completed", body: "" });
+  const post = async (s: Awaited<ReturnType<typeof qualitySetup>>, body: string) => (await s.t.fetch("/webhooks/highlevel", await signed(env.pair, body))).status;
 
-  async function signed(body: string): Promise<RequestInit> {
-    const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, new TextEncoder().encode(body)));
-    return { method: "POST", headers: { "content-type": "application/json", "x-ghl-signature": toBase64(sig) }, body };
-  }
-
-  async function install(s: Awaited<ReturnType<typeof qualitySetup>>, code: string) {
-    const { url } = await s.as.mutation(api.qualityHighLevel.start, { companyId: s.companyId });
-    const state = new URL(url).searchParams.get("state")!;
-    await s.t.fetch(`/oauth/highlevel/callback?code=${code}&state=${encodeURIComponent(state)}`, { method: "GET" });
-    await flush(s.t);
-  }
-
-  const call = (messageId: string) =>
-    JSON.stringify({ type: "InboundMessage", locationId: "LOC1", messageType: "CALL", messageTypeString: "TYPE_CALL", direction: "inbound", contactId: "CT1", conversationId: "CV1", dateAdded: new Date().toISOString(), webhookId: `wh-${messageId}`, messageId, from: QUALITY_CUSTOMER_PHONE, callDuration: 120, callStatus: "completed", body: "" });
-
-  // P2-074. Before the repair: syncBegin reads the 40 oldest due rechecks across every connection and then keeps this connection's;
-  // the calls left due on the stopped connection fill all 40, so the new connection's call is never re-checked.
-  it("still fetches a new call's transcript after the Owner stopped and restarted reading with 40 calls left unchecked", async () => {
+  // P2-074. Before the repair: the transcript re-check read a fixed handful of the oldest due calls, so a day of calls left
+  // waiting kept a new call's transcript from being fetched, and Quality never saw it.
+  it("still fetches a new call's transcript after Quality's reading was stopped and allowed again with 40 calls waiting", async () => {
     const s = await qualitySetup();
     const fake = fakeHighLevel();
-    await install(s, "code-first");
+    await connectAndActivate(s);
     await s.as.mutation(api.quality.saveSettings, { companyId: s.companyId, settings: { readPhonePlatform: true } });
     vi.setSystemTime(JOB_START + DAY);
-    // A busy day of calls whose transcripts have not been fetched yet (each is re-checked over the next hours).
-    for (let i = 0; i < 40; i += 1) expect((await s.t.fetch("/webhooks/highlevel", await signed(call(`HL-OLD-${i}`)))).status).toBe(200);
+    for (let i = 0; i < 40; i += 1) expect(await post(s, call(`HL-OLD-${i}`))).toBe(200);
     await flush(s.t);
     const first = (await s.t.run(async (ctx) => ctx.db.query("qualityConnections").collect()))[0];
-    expect((await s.t.run(async (ctx) => ctx.db.query("qualityComms").collect())).filter((c) => c.recheckAt !== undefined)).toHaveLength(40);
-
-    // The Owner stops reading, then connects HighLevel again.
     await s.as.mutation(api.qualityComms.stopReading, { companyId: s.companyId, connectionId: first._id });
+    await s.as.mutation(api.highlevel.saveSetup, { companyId: s.companyId, opportunities: false, appointments: false, history: "none", agents: ["quality", "sales"] });
     await flush(s.t);
     vi.setSystemTime(Date.now() + MINUTE);
-    await install(s, "code-second");
-    const second = (await s.t.run(async (ctx) => ctx.db.query("qualityConnections").collect())).find((c) => c._id !== first._id)!;
-    expect(second).toMatchObject({ status: "connected" });
-
-    // A customer calls about the visit; HighLevel has its transcription a few minutes later.
-    expect((await s.t.fetch("/webhooks/highlevel", await signed(call("HL-NEW")))).status).toBe(200);
+    expect(await post(s, call("HL-NEW"))).toBe(200);
     await flush(s.t);
     fake.transcriptions.set("HL-NEW", [{ channel: 1, start: 0, end: 4, text: "The shower was not cleaned and it is still dirty." }]);
     vi.setSystemTime(Date.now() + 10 * MINUTE);
-    await s.t.mutation(internal.qualityComms.sweep, {});
+    await s.t.mutation(internal.highlevelSync.sweep, {});
     await flush(s.t);
-
     const comm = (await s.t.run(async (ctx) => ctx.db.query("qualityComms").collect())).find((c) => c.providerId === "HL-NEW")!;
     expect({ asked: fake.asked.includes("HL-NEW"), transcript: comm.transcript?.status ?? null }).toEqual({ asked: true, transcript: "completed" });
   });
 
-  // P2-075. Before the repair: the 10-minute sweep reads the first 200 connections per status across all companies and skips those
-  // whose company switched reading off; they stay "connected", so a later company's connection is never synced.
-  it("syncs a company's connection even when 200 earlier connections belong to companies that switched reading off", async () => {
+  // P2-075. Before the repair: the ten-minute sweep read the first 200 connections and skipped idle ones, so a later company was
+  // never synced.
+  it("syncs a company's connection even when 200 earlier connections were never turned on", async () => {
     const s = await qualitySetup();
     const fake = fakeHighLevel();
-    // Other companies on the platform connected a phone platform and later switched Quality's reading off.
     await s.t.run(async (ctx) => {
       const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!;
       for (let i = 0; i < 200; i += 1) {
         const companyId = await ctx.db.insert("companies", { name: `Company ${i}`, timezone: "America/Chicago", pausedAgents: [], createdBy: `user-${i}`, createdAt: 0 } as never);
-        await ctx.db.insert("qualityConnections", { companyId, provider: "highlevel", externalId: `LOC-OTHER-${i}`, label: "HighLevel", status: "connected", numbers: [], capabilities: { readMessages: "available", readThreads: "not_used", readCallMetadata: "available", readTranscripts: "available", readSummaries: "not_used", recordings: "not_used", webhooks: "available", send: "not_used" }, readFrom: 0, failures: 0, connectedBy: member._id, connectedAt: 0 });
+        await ctx.db.insert("highlevelConnections", { companyId, locationId: `LOC-OTHER-${i}`, status: "connected", capabilities: { messages: "available", calls: "available", transcripts: "available", contacts: "available", opportunities: "not_used", appointments: "not_used", webhooks: "available", send: "not_used" }, scopes: [], setup: { opportunities: false, appointments: false, history: "none", agents: ["quality"] }, connectedAt: 0, connectedBy: member._id, readFrom: 0, failures: 0 });
       }
     });
-    await install(s, "code-first");
+    await connectAndActivate(s);
     await s.as.mutation(api.quality.saveSettings, { companyId: s.companyId, settings: { readPhonePlatform: true } });
     vi.setSystemTime(JOB_START + DAY);
-    expect((await s.t.fetch("/webhooks/highlevel", await signed(call("HL-C1")))).status).toBe(200);
+    expect(await post(s, call("HL-C1"))).toBe(200);
     await flush(s.t);
     fake.transcriptions.set("HL-C1", [{ channel: 1, start: 0, end: 4, text: "The shower was not cleaned and it is still dirty." }]);
     vi.setSystemTime(Date.now() + 10 * MINUTE);
-    await s.t.mutation(internal.qualityComms.sweep, {});
+    await s.t.mutation(internal.highlevelSync.sweep, {});
     await flush(s.t);
-
     const comm = (await s.t.run(async (ctx) => ctx.db.query("qualityComms").collect())).find((c) => c.providerId === "HL-C1")!;
     expect({ asked: fake.asked.includes("HL-C1"), transcript: comm.transcript?.status ?? null }).toEqual({ asked: true, transcript: "completed" });
   });
 
-  // P3-059. Before the repair: after an outage the poll reads only the 20 newest conversations and moves its cursor past the newest
-  // message, so texts in the older conversations are never read (convex/qualityHighLevel.ts sync).
-  it("reads every customer's text from an outage once HighLevel is reachable again, not only the 20 newest conversations", async () => {
+  // P3-059. Before the repair: after an outage the poll read only the 20 newest conversations and moved past them, so texts in
+  // the older ones were never read.
+  it("reads every customer's text from an outage once HighLevel is reachable again", async () => {
     const s = await qualitySetup();
     const fake = fakeHighLevel();
-    await install(s, "code-first");
+    await connectAndActivate(s);
     await s.as.mutation(api.quality.saveSettings, { companyId: s.companyId, settings: { readPhonePlatform: true } });
+    fake.pageSize = 10;
     const from = Date.now();
-    // HighLevel is unreachable for an afternoon (no notices arrive and every poll fails) while 25 customers text.
     fake.down = true;
-    for (let i = 0; i < 25; i += 1) {
-      const at = from + (i + 1) * 10 * MINUTE;
-      fake.conversations.push({ id: `CV-${i}`, lastMessageAt: at });
-      fake.messages.set(`CV-${i}`, [{ id: `HL-SMS-${i}`, kind: "sms", direction: "incoming", body: `Text ${i} about my clean.`, conversationId: `CV-${i}`, occurredAt: at, from: `+1512555${String(1000 + i)}`, to: "+15125550199" }]);
-    }
+    for (let i = 0; i < 25; i += 1) fake.messages.push({ id: `HL-SMS-${i}`, kind: "sms", direction: "incoming", body: `Text ${i} about my clean.`, conversationId: `CV-${i}`, occurredAt: from + (i + 1) * 10 * MINUTE, from: `+1512555${String(1000 + i)}`, to: "+15125550199" });
     for (let round = 0; round < 3; round += 1) {
       vi.setSystemTime(Date.now() + 90 * MINUTE);
-      await s.t.mutation(internal.qualityComms.sweep, {});
+      await s.t.mutation(internal.highlevelSync.sweep, {});
       await flush(s.t);
     }
     expect((await s.t.run(async (ctx) => ctx.db.query("qualityConnections").collect()))[0]).toMatchObject({ status: "error" });
-    // HighLevel is back: the next polls catch up.
     fake.down = false;
     for (let round = 0; round < 4; round += 1) {
       vi.setSystemTime(Date.now() + 10 * MINUTE);
-      await s.t.mutation(internal.qualityComms.sweep, {});
+      await s.t.mutation(internal.highlevelSync.sweep, {});
       await flush(s.t);
     }
     const read = (await s.t.run(async (ctx) => ctx.db.query("qualityComms").collect())).filter((c) => c.providerId.startsWith("HL-SMS-"));

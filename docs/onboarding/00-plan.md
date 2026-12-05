@@ -10,7 +10,7 @@ Inspected on `main` at `2cbf867`.
 
 - Onboarding was one form (company name, time zone, terms) in `src/components/app/gate.tsx`. It collected
   nothing else, so no collected data went unused and there was no partial progress to preserve.
-- Reusable: Services & Pricing drafts, templates and the quote engine; agreement templates and drafts;
+- Reusable: Services drafts, templates and the quote engine; agreement templates and drafts;
   booking experience drafts with a test preview; the cleaners CSV import; approvals that re-check at the
   moment of approval; per-action permissions with ceilings; `companyKnowledge`; Autumn executions with
   idempotent keys.
@@ -26,7 +26,7 @@ Inspected on `main` at `2cbf867`.
   can choose to. Managers and Office staff are never sent through setup.
 - **Leaving early.** "Save and exit" opens the workspace at any step. Setup is never a wall.
 - **Where context lives.** Setup keeps only where the owner is and what they chose (`companySetups`). A fact
-  with an owner goes there: the name and clock on the company, services in Services & Pricing, and so on.
+  with an owner goes there: the name and clock on the company, services in Services, and so on.
   Everything else is a `companyFacts` row with its source and whether a person confirmed it. Chat's business
   context reads confirmed facts; a fact only found somewhere is never used as confirmed.
 - **Areas served** are kept in the owner's words. Postal codes in business settings restrict booking, so

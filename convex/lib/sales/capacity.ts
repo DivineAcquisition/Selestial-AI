@@ -16,7 +16,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { localParts } from "../availability";
 import { whoIsFree } from "../cleaners/free";
 import { BUSY_WARNING, calendarBusy, isBusy } from "../google/busy";
-import { businessSettingsOf } from "../settings/business";
+import { businessSettingsOf, normalizePostalCode } from "../settings/business";
 import { ACTIVE_ASSIGNMENT } from "../statuses";
 import { addLocalDays, startOfLocalDay } from "../time";
 
@@ -40,14 +40,27 @@ export type CapacityAnswer = {
 
 const HOLD_MINUTES_DEFAULT = 60 * 24;
 
+/**
+ * The place a visit is for, when known: only cleaners Dispatch would ask for it count as free, the ones who work in
+ * its ZIP code and have the skills its service needs (the same rules as lib/dispatch/eligibility.ts `assess`).
+ */
+export type CapacityPlace = { postalCode: string; skills: string[] };
+
+/** The property's ZIP code and the skills its priced service needs (what a booked visit carries, lib/sales/visits.ts). */
+export async function placeOf(ctx: QueryCtx | MutationCtx, postalCode: string, priced: { versionId: Id<"serviceVersions"> } | null): Promise<CapacityPlace> {
+  const version = priced ? await ctx.db.get(priced.versionId) : null;
+  return { postalCode, skills: version?.spec.team.skills ?? [] };
+}
+
 export async function checkCapacity(
   ctx: QueryCtx | MutationCtx,
   company: Doc<"companies">,
   span: { startsAt: number; endsAt: number },
   crew: number,
   ignoreBooking?: Id<"bookings">,
+  place?: CapacityPlace,
 ): Promise<CapacityAnswer> {
-  const answer = await checkCrew(ctx, company, span, crew, ignoreBooking);
+  const answer = await checkCrew(ctx, company, span, crew, ignoreBooking, place);
   const busy = isBusy(await calendarBusy(ctx, company._id, span.startsAt, span.endsAt), span);
   return { ...answer, calendarBusy: busy, calendarNote: busy ? BUSY_WARNING : null };
 }
@@ -58,6 +71,7 @@ async function checkCrew(
   span: { startsAt: number; endsAt: number },
   crew: number,
   ignoreBooking?: Id<"bookings">,
+  place?: CapacityPlace,
 ): Promise<Omit<CapacityAnswer, "calendarBusy" | "calendarNote">> {
   const tz = company.timezone;
   const settings = businessSettingsOf(company);
@@ -72,7 +86,20 @@ async function checkCrew(
   if (blockers.length) return { state: "closed", freeCleaners: 0, promised: 0, crew, why: blockers[0]!, blockers };
 
   const free = await whoIsFree(ctx, company, span);
-  const freeCleaners = free.filter((row) => row.available && row.ready).length;
+  let open = free.filter((row) => row.available && row.ready);
+  let elsewhere = false;
+  if (place) {
+    // The online booking counts crew the same way (lib/booking/capacity.ts): a cleaner with no area set works nowhere.
+    const postal = normalizePostalCode(place.postalCode);
+    const serving = [];
+    for (const row of open) {
+      const cleaner = await ctx.db.get(row.cleanerId);
+      if (cleaner && cleaner.serviceAreas.map(normalizePostalCode).includes(postal) && place.skills.every((skill) => cleaner.skills.includes(skill))) serving.push(row);
+    }
+    elsewhere = serving.length < open.length;
+    open = serving;
+  }
+  const freeCleaners = open.length;
 
   // Crew still owed to visits in overlapping hours that are not fully staffed.
   const dayStart = startOfLocalDay(span.startsAt, tz);
@@ -96,7 +123,12 @@ async function checkCrew(
   const left = freeCleaners - promised;
   if (left >= crew + 1) return { state: "fits", freeCleaners, promised, crew, why: `${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`, blockers: [] };
   if (left >= crew) return { state: "tight", freeCleaners, promised, crew, why: `Exactly ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`, blockers: [] };
-  const why = left <= 0 ? "No cleaners are free for this time after other commitments." : `Only ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`;
+  const why =
+    freeCleaners === 0 && elsewhere
+      ? `No cleaner free then works in ${normalizePostalCode(place!.postalCode)}${place!.skills.length ? " with the skills this service needs" : ""}.`
+      : left <= 0
+        ? "No cleaners are free for this time after other commitments."
+        : `Only ${left} cleaner${left === 1 ? "" : "s"} free after other commitments; this visit needs ${crew}.`;
   return { state: "full", freeCleaners, promised, crew, why, blockers: [why] };
 }
 
@@ -110,13 +142,16 @@ async function heldCrew(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, 
   return holds.filter((h) => h.bookingId !== ignoreBooking && h.expiresAt > now && h.startsAt < span.endsAt && span.startsAt < h.endsAt).reduce((sum, h) => sum + h.crew, 0);
 }
 
-/** Holds crew for a booking, after checking in the same transaction that it still fits. */
+/**
+ * Holds crew for a booking, after checking in the same transaction that it still fits. With the booking's place, only
+ * cleaners who serve it count, as in the times offered for it: a time no one who works there can take is not held.
+ */
 export async function holdCapacity(
   ctx: MutationCtx,
   company: Doc<"companies">,
-  input: { bookingId: Id<"bookings">; startsAt: number; endsAt: number; crew: number; holdMinutes?: number },
+  input: { bookingId: Id<"bookings">; startsAt: number; endsAt: number; crew: number; holdMinutes?: number; place?: CapacityPlace },
 ): Promise<{ ok: true; holdId: Id<"capacityHolds">; expiresAt: number } | { ok: false; answer: CapacityAnswer }> {
-  const answer = await checkCapacity(ctx, company, input, input.crew, input.bookingId);
+  const answer = await checkCapacity(ctx, company, { startsAt: input.startsAt, endsAt: input.endsAt }, input.crew, input.bookingId, input.place);
   if (answer.state !== "fits" && answer.state !== "tight") return { ok: false, answer };
   await releaseHolds(ctx, company._id, input.bookingId, "released");
   const now = Date.now();

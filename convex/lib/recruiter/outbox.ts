@@ -10,7 +10,7 @@
  *    setup, suppressions, recorded permission, quiet hours and the weekly limit. Its "not yet" holds the
  *    message until quiet hours end; its "no" is final.
  */
-import { textingProvider } from "../quo/route";
+import { highlevelEmailProvider, textingProvider } from "../quo/route";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -125,7 +125,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
       ).some((row) => row.provider === "gmail" && row.canSend && row.status === "connected")
     : false;
   const to = email ? application.contact.address : applicant.smsConsent ? `+${applicant.smsConsent.phone}` : undefined;
-  const provider = email ? (ownMailbox ? { name: "gmail" } : emailProvider()) : await textingProvider(ctx, company._id, to);
+  const provider = email ? ((await highlevelEmailProvider(ctx, company._id, to)) ?? (ownMailbox ? { name: "gmail" } : emailProvider())) : await textingProvider(ctx, company._id, to);
 
   let problem = await sendProblem(ctx, application, applicant, planned.purpose, settings);
   if (!problem && email) problem = emailProblem(application, settings);

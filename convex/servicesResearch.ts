@@ -1,5 +1,5 @@
 /**
- * Research & Insights for Services & Pricing. Research proposes; it never changes a price. A finding can
+ * Research & Insights for Services. Research proposes; it never changes a price. A finding can
  * be attached to a service's draft as evidence, which travels with the draft into its review.
  *
  * Owners and Managers start research and add sources. Web research costs one research brief (10 credits
@@ -23,6 +23,8 @@ import { insertOwnerSource, refreshSourcesSummary, startBrief, type OwnerSource 
 import { categoryValidator } from "./lib/services/spec";
 import { draftOf, ownedService, publishedSpec } from "./lib/services/store";
 import { ResearchError, searchAndWrite } from "./lib/services/webResearch";
+import { recordMeter } from "./agentUsage";
+import { usageMeter } from "./lib/ai/meter";
 
 const ownerSourceValidator = v.object({
   url: v.optional(v.string()),
@@ -257,10 +259,13 @@ export const run = internalAction({
       await ctx.runMutation(internal.servicesResearch.endWithout, { briefId: args.briefId, reason: `Web research did not run: ${reserved.message}`, failed: false });
       return;
     }
+    const meter = usageMeter();
     try {
-      const result = await searchAndWrite({ question: work.question, geography: work.geography, service: work.service });
+      const result = await searchAndWrite({ question: work.question, geography: work.geography, service: work.service }, meter);
+      await recordMeter(ctx, meter, { agent: "services", task: "services.research", executionId: work.executionId });
       await ctx.runMutation(internal.servicesResearch.complete, { briefId: args.briefId, text: result.text.slice(0, 200_000), pages: result.pages.slice(0, 100).map((p) => ({ url: p.url.slice(0, 1000), title: p.title?.slice(0, 300) ?? null, pageAge: p.pageAge?.slice(0, 60) ?? null })) });
     } catch (error) {
+      await recordMeter(ctx, meter, { agent: "services", task: "services.research", executionId: work.executionId });
       await ctx.runMutation(internal.servicesResearch.endWithout, { briefId: args.briefId, reason: error instanceof ResearchError ? error.message : "The research could not be finished. Nothing was charged.", failed: true });
     }
   },

@@ -188,6 +188,27 @@ export async function queueReply(ctx: MutationCtx, input: { companyId: Id<"compa
 }
 
 /**
+ * An agent's short text to someone whose call to the company's HighLevel number went unanswered: the team will call
+ * them back (lib/highlevel/ingest.ts). It goes by the person's conversation (HighLevel), through the same policy as
+ * every agent's text: their permission, STOP, quiet hours, pauses. One per key.
+ */
+export async function queueMissedCallReply(ctx: MutationCtx, input: { companyId: Id<"companies">; to: string; body: string; agent: Agent; recipient: Recipient; dedupeKey: string }): Promise<Doc<"messages">> {
+  const existing = await messageByKey(ctx, input.companyId, input.dedupeKey);
+  if (existing) return existing;
+  const to = sendablePhone(input.to);
+  return plan(ctx, {
+    companyId: input.companyId,
+    purpose: "missed_call_reply",
+    to,
+    body: input.body,
+    dedupeKey: input.dedupeKey,
+    actor: { kind: "agent", agent: input.agent },
+    problem: to ? null : "The number is not valid.",
+    intent: { category: "operational", origin: "agent", agent: input.agent, recipient: input.recipient },
+  });
+}
+
+/**
  * The Owner's own test text from Business texting (convex/businessTexting.ts), to their own confirmed phone.
  * It takes the same path as every business text: the company's number and profile, the policy, the provider.
  */

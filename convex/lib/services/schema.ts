@@ -1,5 +1,5 @@
 /**
- * Services & Pricing: the company's one service catalog and everything that changes it.
+ * Services: the company's one service catalog and everything that changes it.
  *
  * Kept apart on purpose:
  *  - the service's identity (services), which never changes its key, so visits can name it;

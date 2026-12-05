@@ -10,7 +10,8 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { DOC_TYPES } from "./lib/agreements/catalog";
 import { companyMutation, companyQuery, managerQuery, ownerMutation } from "./lib/builders";
@@ -212,14 +213,21 @@ export const taxDocument = ownerMutation({
 export const retryTaxDocument = ownerMutation({
   args: { cleanerId: v.id("cleaners") },
   handler: async (ctx, args) => {
-    const cleaner = await owned(ctx, args.cleanerId);
-    const doc = (await ctx.db.query("taxDocuments").withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id)).take(1))[0];
-    if (!doc || doc.status !== "failed" || !doc.certification) throw userError("There is nothing to try again.");
-    await ctx.db.patch(doc._id, { status: "preparing", problem: undefined, updatedAt: Date.now() });
-    await ctx.scheduler.runAfter(0, internal.cleanerOnboarding.prepareTaxDocument, { docId: doc._id });
+    await retryTaxDocumentFor(ctx, (await owned(ctx, args.cleanerId))._id);
     return null;
   },
 });
+
+/**
+ * Tries the failed tax document again: shared with Help & Support's fixes (convex/lib/support/fixes.ts). The
+ * worker's answers and certification are reused, never remade.
+ */
+export async function retryTaxDocumentFor(ctx: MutationCtx & { companyId: Id<"companies"> }, cleanerId: Id<"cleaners">): Promise<void> {
+  const doc = (await ctx.db.query("taxDocuments").withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleanerId)).take(1))[0];
+  if (!doc || doc.status !== "failed" || !doc.certification) throw userError("There is nothing to try again.");
+  await ctx.db.patch(doc._id, { status: "preparing", problem: undefined, updatedAt: Date.now() });
+  await ctx.scheduler.runAfter(0, internal.cleanerOnboarding.prepareTaxDocument, { docId: doc._id });
+}
 
 /** Your own signing link for the worker's agreement, when you are a signer who has not signed. You sign as yourself. */
 export const countersignLink = companyMutation({

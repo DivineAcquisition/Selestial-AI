@@ -690,7 +690,7 @@ export const mapService = managerMutation({
     if (!name) throw userError("Name the service.");
     if (args.serviceId) {
       const service = await ctx.db.get(args.serviceId);
-      if (!service || service.companyId !== ctx.companyId || service.status !== "active" || !service.publishedVersionId) throw userError("Choose a live service from Services & Pricing.");
+      if (!service || service.companyId !== ctx.companyId || service.status !== "active" || !service.publishedVersionId) throw userError("Choose a live service from Services.");
     }
     const serviceMap = [...migration.serviceMap.filter((s) => s.name.trim().toLowerCase() !== name.toLowerCase()), { name, serviceId: args.serviceId }];
     await ctx.db.patch(migration._id, { serviceMap });
@@ -1302,7 +1302,7 @@ export const activationReview = managerQuery({
         records: held.plans.length ? `${held.plans.length} imported recurring ${held.plans.length === 1 ? "service" : "services"}${held.plans.some((p) => p.pausedFrom) ? " (paused ones stay paused)" : ""}.` : "No imported recurring services are waiting.",
         does: [`Books about ${planVisits} more ${planVisits === 1 ? "visit" : "visits"} over the next four weeks, skipping days an imported visit already covers, then keeps booking ahead.`, dispatchPaused ? "Dispatch is paused, so those visits wait for cover until it resumes." : "Dispatch offers those new visits to your team like any other booking."],
         missing: held.plans.length && pendingPrices.length ? [] : [],
-        approvals: pendingPrices.length ? [`${pendingPrices.length} imported ${pendingPrices.length === 1 ? "price is" : "prices are"} waiting for your approval in Services & Pricing. Until approved, visits are priced by your services.`] : [],
+        approvals: pendingPrices.length ? [`${pendingPrices.length} imported ${pendingPrices.length === 1 ? "price is" : "prices are"} waiting for your approval in Services. Until approved, visits are priced by your services.`] : [],
         level: "Books on schedule",
         messages: dispatchPaused ? 0 : planVisits,
         messagesWords: planVisits && !dispatchPaused ? `About ${planVisits} offer ${planVisits === 1 ? "text" : "texts"} to cleaners for the new visits over four weeks.` : "None right away.",

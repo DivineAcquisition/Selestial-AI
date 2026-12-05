@@ -11,7 +11,7 @@ import { CAPABILITIES, PROVIDERS } from "./registry";
 export const capabilityValidator = literals(CAPABILITIES);
 export const providerValidator = literals(PROVIDERS);
 
-export const FEATURES = ["chat", "recruiter_mail", "photo_review", "video_review", "image_generate", "image_edit", "video_generate", "embed", "document_search", "receipt_read"] as const;
+export const FEATURES = ["chat", "recruiter_mail", "photo_review", "video_review", "image_generate", "image_edit", "video_generate", "embed", "document_search", "receipt_read", "agent_work", "setup_read"] as const;
 export type Feature = (typeof FEATURES)[number];
 export const featureValidator = literals(FEATURES);
 
@@ -52,6 +52,16 @@ export const aiTables = {
     raw: v.optional(v.string()),
     outcome: v.union(v.literal("ok"), v.literal("error"), v.literal("uncertain")),
     errorKind: v.optional(v.string()),
+    /** For an agent's own model calls (lib/ai/meter.ts): which agent, which piece of work, and the credit charge it belongs to. */
+    agent: v.optional(v.string()),
+    task: v.optional(v.string()),
+    executionId: v.optional(v.id("aiExecutions")),
+    /** Live or sandbox billing, when the work was billed: costs are never compared across the two. */
+    env: v.optional(v.union(v.literal("sandbox"), v.literal("production"))),
+    /** The provider's request id, so a cost can be matched to the provider's own records. */
+    requestId: v.optional(v.string()),
+    /** Which published rates estimatedMicros used (lib/ai/registry.ts), so a later rate change never rewrites it. */
+    rateVersion: v.optional(v.string()),
     at: v.number(),
   })
     .index("by_company_at", ["companyId", "at"])
@@ -102,6 +112,8 @@ export const aiTables = {
     selectedFor: v.optional(v.array(v.object({ artifactId: v.id("chatArtifacts"), by: v.id("members"), at: v.number() }))),
     createdBy: v.optional(v.id("members")),
     archivedAt: v.optional(v.number()),
+    /** An Owner's or Manager's decision that it may be used in ads and posts (Marketing). Generated media stays labelled generated. */
+    adApproval: v.optional(v.object({ state: v.union(v.literal("approved"), v.literal("not_for_ads")), by: v.id("members"), at: v.number(), note: v.optional(v.string()) })),
     createdAt: v.number(),
   })
     .index("by_company_created", ["companyId", "createdAt"])

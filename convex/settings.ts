@@ -49,7 +49,8 @@ export const saveBusiness = ownerMutation({
     expectedRevision: v.number(),
     name: v.string(),
     timezone: v.string(),
-    serviceAreas: v.array(v.string()),
+    /** Left out by the Settings page, whose coverage panel saves through convex/coverage.ts. Absent keeps the list. */
+    serviceAreas: v.optional(v.array(v.string())),
     hours: v.array(hoursWindowValidator),
     services: v.array(serviceValidator),
   },
