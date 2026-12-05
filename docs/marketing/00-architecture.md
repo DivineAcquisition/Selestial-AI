@@ -146,7 +146,13 @@ qualified inquiries. When the spend or the bookings are missing, the screen says
 
 ## Where to look
 
-- Schema: `convex/lib/marketing/schema.ts`
-- Rules: `convex/lib/marketing/` (`stages.ts`, `claims.ts`, `launch.ts`, `funnel.ts`, `opportunities.ts`, `review.ts`)
+- Schema: `convex/lib/marketing/schema.ts`; words and stage shapes: `convex/lib/marketing/spec.ts`
+- Setup, Overview, campaigns, versions, approval, launch records, handoffs: `convex/marketing.ts`
+- Drafting (campaign drafts and content plans, billed as `campaign_generation`): `convex/marketingWork.ts`, started by `convex/lib/marketing/runs.ts`, written by `convex/lib/marketing/drafter.ts` (`MARKETING_MODEL=claude` or `mock`)
+- Content plan and ad use of Creative Studio assets: `convex/marketingContent.ts`
+- Rules: `convex/lib/marketing/` (`stages.ts`, `claims.ts`, `launch.ts`, `funnel.ts`, `opportunities.ts`, `review.ts`, `campaigns.ts`, `records.ts`, `access.ts`)
+- Chat: `convex/lib/chat/marketingTools.ts`. `launch_campaign` and the older `draft_google_ads_campaign` answer "unavailable".
+- Campaign touches: `noteTouch` (`convex/lib/marketing/records.ts`), called from `bookingPublic.start` and `fileInquiry`
 - Read-only reporting: `convex/marketingResults.ts`, `convex/lib/marketing/googleReports.ts`, `convex/lib/marketing/meta.ts`
 - The wall around Google's write code: `convex/marketingReadOnly.test.ts`
+- Tests: `convex/marketing.test.ts` (workspace, mocked writer), `convex/lib/marketing/marketing.test.ts` (pure rules)

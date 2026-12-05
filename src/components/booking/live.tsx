@@ -108,7 +108,15 @@ function attributionNow(): Attribution {
     campaign: params.get("utm_campaign") ?? params.get("campaign") ?? "",
     referrer: document.referrer,
     landing: window.location.pathname,
+    ...(params.get("utm_content") ? { content: params.get("utm_content")!.slice(0, 80) } : {}),
+    // Which ad click brought the visitor, never the click id itself.
+    ...(clickKind(params) ? { clickKind: clickKind(params)! } : {}),
   };
+}
+
+function clickKind(params: URLSearchParams): Attribution["clickKind"] | null {
+  for (const kind of ["gclid", "gbraid", "wbraid", "fbclid"] as const) if (params.get(kind)) return kind;
+  return null;
 }
 
 export function LiveBooking({ handle, slug }: { handle: string; slug: string }) {

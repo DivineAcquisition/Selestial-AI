@@ -1,0 +1,99 @@
+/**
+ * The wall around Marketing (docs/marketing/00-architecture.md): Marketing prepares the work; the Owner launches
+ * it. This reads Marketing's own code and fails if any of it reaches a function or endpoint that creates,
+ * activates, pauses or budgets a campaign, or publishes a post: the older Google Ads draft-and-create path stays
+ * in convex/googleAds.ts and lib/google/ads.ts for drafts made before, and Marketing never calls it.
+ *
+ * It is a static check of the code as written. It does not prove what a provider would do; the provider tests
+ * that use mocked responses are separate, and none of this was verified against a live ad account.
+ */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import { ALL_TOOLS } from "./lib/chat/tools";
+import { ACTIONS } from "./lib/permissionCatalog";
+
+function files(dir: string, keep: (path: string) => boolean): string[] {
+  const out: string[] = [];
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out.push(...files(path, keep));
+    else if (keep(path)) out.push(path);
+  }
+  return out;
+}
+
+const source = (path: string) => !/\.test\.tsx?$/.test(path) && /\.tsx?$/.test(path);
+const MARKETING = [
+  ...files("convex", (p) => /^convex\/marketing[A-Z]?\w*\.ts$/.test(p) && source(p)),
+  ...files("convex/lib/marketing", source),
+  "convex/lib/chat/marketingTools.ts",
+  ...files("src/components/app/marketing", source),
+  ...files("src/app/(product)/app/agents/marketing", source),
+];
+
+/** Names of the Google Ads write path, and of Meta write permissions and endpoints. */
+const FORBIDDEN = [
+  /\bcreateDraft\b/,
+  /\bcreatePausedCampaign\b/,
+  /\bsetCampaignStatus\b/,
+  /\bcampaignOperations\b/,
+  /\bcampaignGaps\b/,
+  /\bcampaignByName\b/,
+  /\bsuggestGeoTargets\b/,
+  /\bapproveCampaign\b/,
+  /\bactivateCampaign\b/,
+  /googleAds\.(draftCampaign|approve|activate|campaignCreated|campaignActivated)/,
+  /:mutate\b/,
+  /campaignBudgets/,
+  /\bads_management\b/,
+  /\bpages_manage_posts\b/,
+  /\bpublish_video\b/,
+  /\bdaily_budget\b/,
+  /\blifetime_budget\b/,
+  /status["']?\s*[:=]\s*["'](ACTIVE|ENABLED)["']/,
+];
+
+/** The only parts of the Google Ads module Marketing may name: reads. */
+const GOOGLE_ADS_READS = new Set(["adsAccountsFor", "adsConnectionFor"]);
+
+describe("Marketing never launches, publishes or changes a budget", () => {
+  it("finds Marketing's code to check", () => {
+    expect(MARKETING).toContain("convex/marketing.ts");
+    expect(MARKETING).toContain("convex/marketingWork.ts");
+    expect(MARKETING.some((p) => p.startsWith("convex/lib/marketing/"))).toBe(true);
+  });
+
+  it("names no campaign-creation, activation, budget or publishing function or endpoint", () => {
+    const found: string[] = [];
+    for (const path of MARKETING) {
+      const text = readFileSync(path, "utf8");
+      for (const pattern of FORBIDDEN) if (pattern.test(text)) found.push(`${path}: ${pattern}`);
+      if (/from\s+["'][./]*googleAds["']/.test(text)) found.push(`${path}: imports convex/googleAds.ts`);
+      for (const match of text.matchAll(/(?:api|internal)\.googleAds\.(\w+)/g)) if (!GOOGLE_ADS_READS.has(match[1])) found.push(`${path}: ${match[0]}`);
+    }
+    expect(found).toEqual([]);
+  });
+
+  it("offers Chat no tool that launches, and walls off the older Google Ads drafting tool", () => {
+    const byName = new Map(ALL_TOOLS.map((tool) => [tool.name, tool]));
+    expect(byName.get("launch_campaign")?.kind).toBe("unavailable");
+    expect(byName.get("draft_google_ads_campaign")?.kind).toBe("unavailable");
+    const marketing = ALL_TOOLS.filter((tool) => tool.specialist === "marketing" && tool.kind !== "unavailable").map((tool) => tool.name).sort();
+    expect(marketing).toEqual(["draft_marketing_campaign", "google_ads_results", "marketing_campaign", "marketing_hand_off", "marketing_overview", "marketing_results", "plan_marketing_content", "request_creative", "start_marketing_campaign"]);
+    for (const name of marketing) expect(name).not.toMatch(/launch|publish|activate|budget|post_to/);
+  });
+
+  it("gives Marketing no permission an Owner could switch on to launch, post or spend", () => {
+    const actions = ACTIONS.filter((row) => row.key.startsWith("marketing.")).map((row) => row.key);
+    expect(actions).toEqual(["marketing.draft_campaign", "marketing.draft_content_plan", "marketing.read_results", "marketing.review_results", "marketing.gather_research", "marketing.hand_off"]);
+    for (const key of actions) expect(key).not.toMatch(/launch|publish|activate|budget|post|spend|approve/);
+  });
+});

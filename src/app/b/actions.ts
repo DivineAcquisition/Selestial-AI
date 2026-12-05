@@ -37,7 +37,7 @@ function why(error: unknown): string {
   return "That didn't go through. Please try again.";
 }
 
-export type Attribution = { source: string; medium: string; campaign: string; referrer: string; landing: string };
+export type Attribution = { source: string; medium: string; campaign: string; referrer: string; landing: string; content?: string; clickKind?: "gclid" | "gbraid" | "wbraid" | "fbclid" };
 
 export async function startBooking(input: { handle: string; slug: string; postalCode: string; attribution: Attribution }): Promise<{ ok: true; token: string } | { ok: false; why: string }> {
   const c = client();

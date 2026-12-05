@@ -105,6 +105,16 @@ export const ACTIONS: readonly ActionDef[] = [
   action("care.apply_fee", "customer-care", "Apply a late-change fee the client's agreement or Care Setup sets", "propose", { ceiling: "propose", money: true }),
   action("care.hand_off", "customer-care", "Hand a request to Sales, Dispatch, Quality, Retention or Finance", "execute", { outsider: false }),
 
+  // Marketing (convex/lib/marketing). None of these reaches anyone outside the company. Approving a campaign,
+  // launching it, setting or changing an ad budget and posting to a social account are never actions: a person
+  // does each of them, and Selestial has no code that does them for Marketing (convex/marketingReadOnly.test.ts).
+  action("marketing.draft_campaign", "marketing", "Draft a campaign: audience, offer, message, ad copy and its launch package (nothing is published or spent)", "execute", { outsider: false }),
+  action("marketing.draft_content_plan", "marketing", "Draft a month of organic posts for you to approve and post yourself", "execute", { outsider: false }),
+  action("marketing.read_results", "marketing", "Read results from connected Meta and Google ad accounts (read-only: nothing in either account changes)", "execute", { outsider: false }),
+  action("marketing.review_results", "marketing", "Review launched campaigns each week and recommend what to keep, change or stop (you decide)", "execute", { outsider: false }),
+  action("marketing.gather_research", "marketing", "Gather research from your records, reviews, keyword ideas, your website and what you upload", "execute", { outsider: false }),
+  action("marketing.hand_off", "marketing", "Hand a capacity, lead or customer question to Sales, Dispatch, Retention, Quality, Care or Recruiter", "execute", { outsider: false }),
+
   action("recruiter.acknowledge_and_collect", "recruiter", "Acknowledge, answer questions, request missing details", "execute"),
   // An owner opt-in (decided November 15 and confirmed November 22, 2026): only a published fixed requirement, decided in code from the answers.
   action("recruiter.decline_fixed_requirement", "recruiter", "Decline an applicant who doesn't meet a published fixed requirement (decided from their answers, never on judgment)", "execute_and_report"),

@@ -12,7 +12,7 @@ import { flush, indeedApplication, mail, recruiterTestEnv, setup as recruiterSet
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { agentVerdict } from "./lib/billing/access";
+import { agentVerdict, featureVerdict } from "./lib/billing/access";
 import { mockChat } from "./lib/chat/model";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
 import { mockModel } from "./lib/recruiter/model";
@@ -270,7 +270,10 @@ describe("billing", () => {
       billing.seed(s.companyId, { plan: "expand", grant: 2000, purchased: 5000 });
       await sync(s.t, s.companyId);
       const company = await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
-      expect(agentVerdict(company, "marketing")).toMatchObject({ ok: false, block: "not_released" });
+      // Marketing is released, on Operate and Expand (the Owner's decision of December 5, 2026).
+      expect(agentVerdict(company, "marketing")).toEqual({ ok: true });
+      expect(agentVerdict({ plan: "operate" }, "marketing")).toEqual({ ok: true });
+      expect(agentVerdict({ plan: "recruiter" }, "marketing")).toMatchObject({ ok: false, block: "plan" });
       // Care is released with its workflows, on every plan (the Owner's decision of November 25, 2026).
       expect(agentVerdict(company, "customer-care")).toEqual({ ok: true });
       // Quality is released with its workflows, and is part of Expand only: its plan access did not change.
@@ -280,15 +283,18 @@ describe("billing", () => {
       for (const agent of ["dispatch", "recruiter", "sales", "retention", "customer-care"] as const) expect(agentVerdict(company, agent)).toEqual({ ok: true });
       expect(agentVerdict({ plan: "operate" }, "customer-care")).toEqual({ ok: true });
       const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
-      expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "quality", "customer-care"]);
+      expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care"]);
       expect(view.catalog.agents.map((row) => row.agent)).not.toContain("team-coordinator");
     });
 
-    it("keeps Creative Studio to Expand, decided on Autumn's record", async () => {
+    it("opens Creative Studio with Marketing on Operate and Expand, and keeps it from Recruiter, decided on Autumn's record", async () => {
       const s = await setup();
       billing.seed(s.companyId, { plan: "operate", grant: 1000 });
       await sync(s.t, s.companyId);
-      expect(await refusal(s.as.mutation(api.creative.generate, { companyId: s.companyId, kind: "image_generate", prompt: "A tidy kitchen", params: {} }))).toMatch(/isn't part of the Operate plan/);
+      const operate = await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
+      expect(featureVerdict(operate, "creative_studio")).toEqual({ ok: true });
+      expect(featureVerdict({ plan: "expand" }, "creative_studio")).toEqual({ ok: true });
+      expect(featureVerdict({ plan: "recruiter" }, "creative_studio")).toMatchObject({ ok: false, block: "plan" });
     });
 
     it("sells $299 to everyone while the early-user offer is switched off, so no purchase names a plan Autumn may not have", async () => {
@@ -350,8 +356,9 @@ describe("billing", () => {
       const preview = (await s.as.query(api.billing.intent, { companyId: s.companyId, intentId }))!.preview!;
       // Nothing Recruiter or Dispatch does is lost on Operate: onboarding and visit coordination are theirs.
       // Care is on Operate too, so moving down loses nothing of it.
-      expect(preview.lostAgents).toEqual(["Marketing", "Quality"]);
-      expect(preview.lostFeatures).toContain("Creative Studio");
+      expect(preview.lostAgents).toEqual(["Quality"]);
+      // Marketing and Creative Studio are on Operate too (December 5, 2026), so moving down loses neither.
+      expect(preview.lostFeatures).not.toContain("Creative Studio");
       expect(preview.effectiveAt).toBe(billing.customerFor(`company_${s.companyId}`).periodEnd);
       await s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId });
       await settle(s.t);
@@ -851,7 +858,8 @@ describe("billing", () => {
       expect(agentVerdict({ plan: "operate" }, "quality")).toMatchObject({ ok: false, block: "plan" });
       // A bonus still needs an active plan.
       expect(agentVerdict({ plan: undefined, agentBonuses: company.agentBonuses }, "quality")).toMatchObject({ ok: false, block: "plan" });
-      expect(await refusal(a.as.mutation(api.creative.generate, { companyId: a.companyId, kind: "image_generate", prompt: "A tidy kitchen", params: {} }))).toMatch(/isn't part of the Operate plan/);
+      // Creative Studio comes with Marketing on Operate (December 5, 2026): no plan refusal.
+      expect(featureVerdict(company, "creative_studio")).toEqual({ ok: true });
       const view = await a.as.query(api.billing.planAndUsage, { companyId: a.companyId });
       expect(view.connected && view.account).toMatchObject({ plan: "operate" });
       expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "active", endsAt: row.offerEndsAt, monthlyCents: 199_00, fullCents: 299_00 });

@@ -1,11 +1,11 @@
-import { AgentAvatar, STATE } from "@/components/app/agent";
+import { AgentAvatar, STATE, type AgentId } from "@/components/app/agent";
 import { whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import type { AgentState, RecordRef, WorkLine } from "../../../../convex/overview";
 
 export type TeamAgent = {
-  agent: "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care";
+  agent: AgentId;
   name: string;
   responsibility: string;
   state: AgentState;

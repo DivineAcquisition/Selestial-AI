@@ -50,6 +50,7 @@ import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
+import { marketingTables } from "./lib/marketing/schema";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
@@ -1274,6 +1275,7 @@ export default defineSchema({
 
   // ── Recruiter: hiring needs, applicants, applications and everything that hangs off them ───────
   ...recruiterTables,
+  ...marketingTables,
   ...calendarTables,
 
   // ── Company Chat: conversations, runs, action receipts, drafts and confirmed knowledge ─────────

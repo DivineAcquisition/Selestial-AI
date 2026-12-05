@@ -81,7 +81,8 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
   retention: { name: "Retention", department: "growth", plans: ["operate", "expand"] },
   recruiter: { name: "Recruiter", department: "team", plans: ["operate", "expand", "recruiter"] },
   dispatch: { name: "Dispatch", department: "operations", plans: ["operate", "expand"] },
-  marketing: { name: "Marketing", department: "growth", plans: ["expand"] },
+  // Operate and Expand, by the Owner's decision of December 5, 2026 (docs/marketing/00-architecture.md).
+  marketing: { name: "Marketing", department: "growth", plans: ["operate", "expand"] },
   quality: { name: "Quality", department: "operations", plans: ["expand"] },
   // Every plan, by the Owner's decision of November 25, 2026 (docs/care/00-architecture.md): it is the front door for clients' requests.
   "customer-care": { name: "Care", department: "operations", plans: ["operate", "expand"] },
@@ -95,17 +96,15 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
  *               and onboarding through readiness approval run end to end, with its own screens under Team › Recruiter.
  *   sales, retention   released: each follows its own built flag in lib/departments.
  *   quality, customer-care   released: each follows its own built flag in lib/departments.
- *   marketing   not released: no workflow.
- *
- * Quality's photo and video review and Marketing's creative requests run in Chat today, but those agents
- * are not released, so (the owner's decision of November 16, 2026) nobody gets them until they are.
+ *   marketing   released December 5, 2026: campaign drafts, launch packages, content plans and read-only results
+ *               (docs/marketing/00-architecture.md). It follows its built flag in lib/departments.
  */
 const RELEASED: Record<AgentId, boolean> = {
   dispatch: AGENT_PROFILES.dispatch.built,
   recruiter: AGENT_PROFILES.recruiter.built,
   sales: AGENT_PROFILES.sales.built,
   retention: AGENT_PROFILES.retention.built,
-  marketing: false,
+  marketing: AGENT_PROFILES.marketing.built,
   // Released with its workflows. Plan access is unchanged: the catalog above still puts Quality on Expand only.
   quality: AGENT_PROFILES.quality.built,
   // Released with its workflows on November 25, 2026 (docs/care/00-architecture.md).
@@ -125,8 +124,8 @@ export const PLAN_FEATURES = {
   advanced_approvals: { name: "Advanced approval routing", plans: ["expand"], built: true },
   template_governance: { name: "Agreement template governance", plans: ["expand"], built: true },
   team_governance: { name: "Advanced team and location governance", plans: ["expand"], built: false },
-  /** Image and video generation: Marketing's work, Expand only (the owner's decision of November 16, 2026). */
-  creative_studio: { name: "Creative Studio", plans: ["expand"], built: true },
+  /** Image and video generation: Marketing's work, so on Operate and Expand with Marketing (the Owner's decision of December 5, 2026). */
+  creative_studio: { name: "Creative Studio", plans: ["operate", "expand"], built: true },
 } as const satisfies Record<string, { name: string; plans: readonly PlanId[]; built: boolean }>;
 export type PlanFeature = keyof typeof PLAN_FEATURES;
 
@@ -146,8 +145,8 @@ export const PLANS: Record<PlanId, { name: string; monthlyCents: number; positio
   expand: {
     name: "Expand",
     monthlyCents: 499_00,
-    positioning: "Everything in Operate, with advanced approval routing, template governance and Creative Studio.",
-    summary: "Not open to new companies. Marketing, Quality and Care join it when each is released.",
+    positioning: "Everything in Operate, with advanced approval routing and template governance.",
+    summary: "Not open to new companies.",
   },
 };
 
