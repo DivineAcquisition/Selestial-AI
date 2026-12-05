@@ -197,6 +197,7 @@ describe("Marketing screens", () => {
       meta: { available: true, status: "needs_attention", person: "Pat Owner", accounts: [{ id: "5550001", name: "Cedar Ads" }], accountId: "5550001", problem: "Meta no longer accepts Selestial's access. The Owner reconnects Meta.", lastReadAt: null, expiresAt: null },
       canConnect: true,
       canRead: true,
+      canImport: true,
     } satisfies FunctionReturnType<typeof api.marketingResults.connections>;
     data["marketingResults:connections"] = view;
     const html = render("owner", <ResultsScreen />);
@@ -209,18 +210,22 @@ describe("Marketing screens", () => {
     expect(words).toContain("Needs attention");
     expect(words).toContain("The Owner reconnects Meta.");
     expect(words).toContain("Read only access");
+    expect(words).toContain("Import leads from a Meta instant form");
+    expect(words).toContain("none is assumed");
     expect(words).not.toMatch(/Launch|Publish|Turn on|Activate/);
-    data["marketingResults:connections"] = { ...view, meta: { ...view.meta, status: null, accounts: [], accountId: null, problem: null, person: null }, canConnect: false, canRead: false };
+    data["marketingResults:connections"] = { ...view, meta: { ...view.meta, status: null, accounts: [], accountId: null, problem: null, person: null }, canConnect: false, canRead: false, canImport: false };
     const office = text(render("office", <ResultsScreen />));
     expect(office).toContain("Asks Meta only for permission to read ads (ads_read).");
     expect(office).not.toContain("Connect Meta");
     expect(office).not.toContain("Connect in Connected apps");
+    expect(office).not.toContain("Import leads");
     expect(mutate).not.toHaveBeenCalled();
   });
 
   it("shows a campaign's reported days with where each came from, and lets only hand-entered or imported days be removed", () => {
     data["marketingResults:reported"] = {
       platform: "meta",
+      channel: "meta_lead_form",
       rows: [
         { id: "r1" as Id<"marketingResults">, day: "2026-12-03", source: "meta", spendCents: 999, impressions: 500, clicks: 12, platformLeads: 2, updatedAt: 1 },
         { id: "r2" as Id<"marketingResults">, day: "2026-12-02", source: "import", spendCents: 1500, impressions: 1500, clicks: 25, platformLeads: 3, updatedAt: 1 },
@@ -228,7 +233,7 @@ describe("Marketing screens", () => {
       imports: [{ id: "i1" as Id<"marketingImports">, fileName: "ads-manager.csv", rows: 3, accepted: 1, replaced: 0, rejected: 1, problems: ["Row 4: a number couldn't be read. Skipped."], createdAt: Date.UTC(2026, 11, 3) }],
       canEdit: true,
     } satisfies FunctionReturnType<typeof api.marketingResults.reported>;
-    data["marketingResults:connections"] = { google: { available: false, connected: false, accounts: [] }, meta: { available: true, status: "connected", person: "Pat", accounts: [], accountId: null, problem: null, lastReadAt: null, expiresAt: null }, canConnect: true, canRead: true } satisfies FunctionReturnType<typeof api.marketingResults.connections>;
+    data["marketingResults:connections"] = { google: { available: false, connected: false, accounts: [] }, meta: { available: true, status: "connected", person: "Pat", accounts: [], accountId: null, problem: null, lastReadAt: null, expiresAt: null }, canConnect: true, canRead: true, canImport: true } satisfies FunctionReturnType<typeof api.marketingResults.connections>;
     const html = render("owner", <ReportedResults campaignId={campaignId} canRead />);
     snapshot("results-reported", html);
     const words = text(html);
@@ -238,6 +243,7 @@ describe("Marketing screens", () => {
     expect(words).toContain("Enter a day by hand");
     expect(words).toContain("Import a results file");
     expect(words).toContain("ads-manager.csv");
+    expect(words).toContain("Import leads from a Meta instant form");
     expect(html).toContain('aria-label="Remove 2026-12-02 (Imported file)"');
     expect(html).not.toContain('aria-label="Remove 2026-12-03');
     expect(mutate).not.toHaveBeenCalled();

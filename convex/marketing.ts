@@ -22,7 +22,7 @@ import { measure, readFunnel } from "./lib/marketing/funnel";
 import { launchPackage, type LaunchPackage } from "./lib/marketing/launch";
 import { capacityAhead, opportunities, ratingOf, recentJobs } from "./lib/marketing/opportunities";
 import { bookingPageUrl, kindsFromServices, newTrackingCode, servicesOf, setupOf } from "./lib/marketing/records";
-import { createCampaignFor, handoffView, handOffFor } from "./lib/marketing/workspace";
+import { createCampaignFor, HANDOFF_NAMES, handoffView, handOffFor } from "./lib/marketing/workspace";
 import { cleanStage, completeness, markAfterSave } from "./lib/marketing/stages";
 import {
   audienceStageValidator,
@@ -432,7 +432,7 @@ export const campaign = companyQuery({
       package: pkg,
       funnel,
       runs: runs.map((r) => ({ id: r._id, kind: r.kind, state: r.state, steps: r.steps, error: r.error ?? null, result: r.result ?? null, queuedAt: r.queuedAt, finishedAt: r.finishedAt ?? null })),
-      reviews: reviews.map((r) => ({ id: r._id, week: r.week, verdict: r.verdict, findings: r.findings, recommendation: r.recommendation, metrics: r.metrics, state: r.state, createdAt: r.createdAt })),
+      reviews: reviews.map((r) => ({ id: r._id, week: r.week, verdict: r.verdict, findings: r.findings, recommendation: r.recommendation, metrics: r.metrics, state: r.state, suggestedHandoff: r.suggestedHandoff ? { ...r.suggestedHandoff, toName: HANDOFF_NAMES[r.suggestedHandoff.to] } : null, handoffSent: r.handoffId !== undefined, createdAt: r.createdAt })),
       handoffs: await Promise.all(handoffs.map((h) => handoffView(ctx, h))),
       services: services.map((s) => ({ key: s.key, name: s.name, category: s.category, fromCents: s.fromCents })),
       assets: assetRows,

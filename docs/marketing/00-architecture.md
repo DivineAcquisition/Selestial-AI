@@ -155,14 +155,75 @@ example), the connection is marked as needing the Owner and each campaign's plat
 queued on request ("Read now", at most once per 15 minutes), after a Meta connection is confirmed, and when a
 launch is recorded while that platform is connected.
 
+## Learning and coordination (Phase 5)
+
+**Weekly review.** Every Monday (a cron at 14:23 UTC, `marketingReviews.weeklySweep`), each company with launched
+campaigns gets one `weekly_review` run, shown with its steps like any other run. Each launched campaign is measured
+(`funnel.measure`) and given a verdict by rules (`review.ts weeklyVerdict`): keep, improve, stop, or too early. No model
+is used and nothing is charged. A too-early campaign is not stored. One review per campaign per week; a review a
+person already decided is never rewritten. The company gets one in-app notice for the week, only when at least one
+campaign was judged, and it says nothing was changed in the ad accounts. "Review now" on a campaign's Results tab
+runs the same rules on request. Managers and Owners mark a review read or set it aside; Office reads.
+
+**Suggested handoffs.** A review can carry a question for another agent (`lib/marketing/learning.ts suggestHandoff`):
+
+- Sales, when at least 5 inquiries came in and fewer than 3 in 10 reached a quote;
+- Dispatch, when at least 3 jobs were booked and 2 or fewer of the next 10 days have room for another 3-hour visit.
+
+A person sends it with "Ask Sales" or "Ask Dispatch". It goes through the existing handoff record and task, once.
+Nothing is sent automatically.
+
+**Lessons for the next draft.** Decided and open reviews with a verdict of keep, improve or stop become one line per
+campaign (`lessons`): its channel, its offer, its cost per booked job or what it spent with nothing qualified, and
+the verdict. The writer receives them as "Your past campaigns", basis `record`, ahead of other research.
+
+**Results read on a schedule.** Every 6 hours (`marketingReviews.readSweep`), each company with launched campaigns
+has its reads queued, the same way "Read now" queues them. With nothing connected, nothing is called.
+
+**Research Marketing can use** (Marketing Setup › Research). Every finding carries a basis label. Outside material is
+stored with `untrusted: true`: the writer receives it as quoted data, never as instructions or as a claim the
+company can make.
+
+| Source | What it records | Basis | Outside material |
+|---|---|---|---|
+| Your records | Completed visits, recurring plans and revenue in the last 90 days, by service and postal code; inquiries and booking-page visits by source | record | No |
+| Google reviews | The count and average of reviews already read for the company, and a few customers' words | record, customer_words | Yes |
+| Research briefs | A ready brief is adopted once. Web findings stay web; an AI inference becomes an estimate, labelled "Inferred, not found" | web, estimate | Yes |
+| Meta Ad Library | What a person saw: advertiser, what the ad showed, its offer, and how long it had run | observed | Yes |
+| Website check | The company's own page: title, headline, description, phone setup, tap to call, booking-page link, whether a redirect drops tracking codes, and whether a Meta Pixel or Google tag is present | observed | Yes |
+| Keyword ideas | Google Keyword Planner: monthly searches, competition and top-of-page bids | estimate | Yes |
+| A file | An Owner's PNG, JPEG, WebP, PDF, text or CSV file (10 MB at most). Marketing reads only the person's note, not the file | owner | Yes |
+
+- **Ad Library is observations only.** Meta's Ad Library API does not return ordinary commercial ads shown in the
+  US: it covers political and issue ads, and ads shown in the EU. So a person records what they saw. The finding
+  states how long the ad had run when they saw it and says that longevity only shows someone kept paying for it, not
+  that it works. Only `facebook.com/ads/library` links are kept.
+- **Keyword ideas** are a `marketing_keywords` Google job, a read in the job runner, through the company's connected
+  Google Ads account. They cover the whole United States, not the company's area, and the screen says so. Keyword
+  Planner needs a developer token with Basic or Standard access. When Google refuses, the run fails and says that.
+- **The website check** is one GET per hop on a public `https` address: no IP addresses, no credentials in the URL,
+  port 443 only, no internal names. Redirects are followed by hand, at most 4, and each is checked the same way.
+  At most 512 KB of the page is read, as text. It runs as a `research` run with visible steps.
+- **Uploads** are taken only when they were uploaded in the last two hours and no record keeps them
+  (`lib/uploads.ts freshUpload`), so one company can't claim another's file by its id. A file of the wrong type is
+  thrown away.
+- 20 research actions per company per day.
+
+**Meta lead files for Sales.** Meta instant-form leads are imported from the CSV a person downloads from Meta. Selestial
+does not read leads from Meta: that needs `leads_retrieval`, which Marketing doesn't request. Each lead becomes one
+inquiry through `fileInquiry` (dedupe key `meta-lead:<id>`), with the form's answers in the inquiry text. It is
+matched to a campaign by the Meta campaign id recorded at launch, and counted for that campaign by its tracking code.
+The file records no permission to text or email anyone, and none is created. Sales handles each lead under its own
+settings. 512 KB and 500 rows at most.
+
 ## Background work and its bounds
 
 | Work | Trigger | Bound |
 |---|---|---|
 | Campaign draft / content plan (`marketingRuns`) | A person asks, or Chat with the person's approval | One open run per campaign. 20 runs per company per day. 10 credits each, charged only when the draft is saved. |
 | Results read (Google, Meta) | Every 6 hours for launched campaigns with ids, and on request | 50 campaigns per company. The last 30 days. Read-only calls only. |
-| Weekly review (`marketingReviews`) | A Monday cron | Launched campaigns only. Free (rules, no model). One review per campaign per week. |
-| Research | A person asks | Free: own records, reviews, site check and keyword ideas use no model. |
+| Weekly review (`marketingReviews`) | A Monday cron, and "Review now" | Launched campaigns only, 50 per company. Free (rules, no model). One review per campaign per week; one notice per company per week. |
+| Research | A person asks | 20 per company per day. Free: own records, reviews, site check and keyword ideas use no model. A site check waits 10 seconds per hop at most. |
 
 ## Where to look
 
@@ -175,5 +236,9 @@ launch is recorded while that platform is connected.
 - Campaign touches: `noteTouch` (`convex/lib/marketing/records.ts`), called from `bookingPublic.start` and `fileInquiry`
 - Read-only reporting: `convex/marketingResults.ts` (manual entry, CSV import, read queueing, storing), `convex/marketingMeta.ts` (Meta connect, confirm, read), `convex/lib/marketing/googleReports.ts`, `convex/lib/marketing/meta.ts`, `convex/lib/marketing/csv.ts`, and the `marketing_results` executor in `convex/googleExecutors.ts`
 - Screens: Results › Connections (`src/components/app/marketing/connections.tsx`) and a campaign's Results tab (`reported.tsx`)
+- Reviews, the weekly sweeps and handoffs from a review: `convex/marketingReviews.ts`, rules in `convex/lib/marketing/learning.ts`
+- Research: `convex/marketingResearch.ts`, `convex/lib/marketing/siteCheck.ts`, and the `marketing_keywords` executor in `convex/googleExecutors.ts`
+- Meta lead files: `convex/marketingLeads.ts`, `convex/lib/marketing/leads.ts`
+- Screens: a campaign's reviews (`reviews.tsx`), research in Marketing Setup (`research.tsx`), lead import (`leads.tsx`)
 - The wall around Google's write code: `convex/marketingReadOnly.test.ts`
-- Tests: `convex/marketing.test.ts` (workspace, mocked writer), `convex/lib/marketing/marketing.test.ts` (pure rules), `convex/marketingResults.test.ts` and `convex/lib/marketing/reporting.test.ts` (reporting against fake Google and Meta; mocked, not live)
+- Tests: `convex/marketing.test.ts` (workspace, mocked writer), `convex/lib/marketing/marketing.test.ts` (pure rules), `convex/marketingResults.test.ts` and `convex/lib/marketing/reporting.test.ts` (reporting against fake Google and Meta; mocked, not live), `convex/marketingLearning.test.ts` and `convex/lib/marketing/learningRules.test.ts` (reviews, research, lead files; fake sites and fake Google; mocked, not live)

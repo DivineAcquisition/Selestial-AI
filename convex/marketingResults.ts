@@ -48,7 +48,7 @@ async function campaignResult(ctx: QueryCtx, campaign: Doc<"marketingCampaigns">
 }
 
 /** Where visitors and inquiries came from over the last 90 days, from the company's own booking pages and Sales. */
-async function sources(ctx: QueryCtx, companyId: Doc<"companies">["_id"], now: number) {
+export async function sources(ctx: QueryCtx, companyId: Doc<"companies">["_id"], now: number) {
   const since = now - 90 * DAY;
   const sessions = await ctx.db
     .query("bookingSessions")
@@ -243,6 +243,7 @@ export const reported = companyQuery({
       .take(50)).filter((row) => row.campaignId === campaign._id && row.kind === "results");
     return {
       platform: platformOf(campaign.channel),
+      channel: campaign.channel ?? null,
       rows: rows.map((r) => ({ id: r._id, day: r.day, source: r.source, spendCents: r.spendCents, impressions: r.impressions, clicks: r.clicks, platformLeads: r.platformLeads, updatedAt: r.updatedAt })),
       imports: imports.slice(0, 10).map((r) => ({ id: r._id, fileName: r.fileName, rows: r.rows, accepted: r.accepted, replaced: r.duplicates, rejected: r.rejected, problems: r.problems, createdAt: r.createdAt })),
       canEdit: isManager(ctx.role) && workspaceState(ctx.company).ok,
@@ -276,6 +277,7 @@ export const connections = companyQuery({
       },
       canConnect: isOwner(ctx.role) && !ctx.support && workspaceState(ctx.company).ok,
       canRead: isManager(ctx.role) && agentState(ctx.company).ok,
+      canImport: isManager(ctx.role) && workspaceState(ctx.company).ok,
     };
   },
 });

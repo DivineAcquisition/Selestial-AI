@@ -11,6 +11,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { recordMeter } from "./agentUsage";
 import { noticeInApp } from "./lib/activation/notices";
+import { pastLessons } from "./marketingReviews";
 import { usageMeter } from "./lib/ai/meter";
 import { finishExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
@@ -129,10 +130,13 @@ async function researchFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies
     .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
     .order("desc")
     .take(30);
-  return rows
+  const found = rows
     .filter((r) => r.state === "ready" && (!r.campaignId || r.campaignId === campaignId))
     .slice(0, 10)
     .flatMap((r) => r.findings.slice(0, 5).map((f) => ({ label: r.title, basis: f.basis, text: f.statement, untrusted: r.untrusted })));
+  // What the company's own past campaigns did, from their weekly reviews: its evidence, not a guess.
+  const learned = (await pastLessons(ctx, companyId)).map((text) => ({ label: "Your past campaigns", basis: "record" as const, text, untrusted: false }));
+  return [...learned, ...found];
 }
 
 export const draftContext = internalQuery({

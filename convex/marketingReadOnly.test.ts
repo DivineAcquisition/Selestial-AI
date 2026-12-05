@@ -96,11 +96,29 @@ describe("Marketing never launches, publishes or changes a budget", () => {
     // The Google job that reads results is a read in the job runner, and uses only Marketing's read functions.
     expect(readFileSync("convex/googleWork.ts", "utf8")).toMatch(/const READS[^\n]*"marketing_results"/);
     const executors = readFileSync("convex/googleExecutors.ts", "utf8");
-    const reader = executors.slice(executors.indexOf("const marketingResultsRead"), executors.indexOf("const lsaPoll"));
+    const reader = executors.slice(executors.indexOf("const marketingResultsRead"), executors.indexOf("const marketingKeywords"));
     expect(reader.length).toBeGreaterThan(100);
     for (const pattern of FORBIDDEN) expect(reader).not.toMatch(pattern);
     expect([...reader.matchAll(/await ([\w.]+)\(/g)].map((m) => m[1])).toEqual(["ctx.runQuery", "Promise.all", "ctx.runMutation"]);
     expect(reader).toMatch(/Promise\.all\(\[campaignDaily\(.*campaignStatuses\(/);
+    // Keyword ideas: one Keyword Planner read, then the research row. A read in the job runner too.
+    expect(readFileSync("convex/googleWork.ts", "utf8")).toMatch(/const READS[^\n]*"marketing_keywords"/);
+    const keywords = executors.slice(executors.indexOf("const marketingKeywords"), executors.indexOf("const lsaPoll"));
+    expect(keywords.length).toBeGreaterThan(100);
+    for (const pattern of FORBIDDEN) expect(keywords).not.toMatch(pattern);
+    expect([...keywords.matchAll(/await ([\w.]+)\(/g)].map((m) => m[1])).toEqual(["keywordIdeas", "ctx.runMutation", "ctx.runMutation"]);
+  });
+
+  it("checks a website with GET only, and imports leads from a file a person downloaded rather than from Meta", () => {
+    const site = readFileSync("convex/lib/marketing/siteCheck.ts", "utf8");
+    expect(site.match(/\bfetcher\(/g)).toHaveLength(1);
+    expect([...site.matchAll(/method:\s*["'](\w+)["']/g)].map((m) => m[1])).toEqual(["GET"]);
+    expect(site.split("\n").find((line) => /\bfetcher\(/.test(line))).not.toMatch(/\bbody\b/);
+    expect(site).toMatch(/redirect: "manual"/);
+    for (const file of ["convex/lib/marketing/leads.ts", "convex/marketingLeads.ts", "convex/marketingReviews.ts"]) {
+      const code = readFileSync(file, "utf8");
+      expect(code).not.toMatch(/\bfetch\(|graph\.facebook\.com|googleCall/);
+    }
   });
 
   it("offers Chat no tool that launches, and walls off the older Google Ads drafting tool", () => {

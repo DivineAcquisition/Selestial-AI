@@ -18,6 +18,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ReadNow } from "./connections";
+import { ImportLeads } from "./leads";
 import { dollars } from "./shared";
 
 const SOURCE: Record<string, string> = { google: "Google Ads", meta: "Meta", import: "Imported file", manual: "Entered by hand" };
@@ -43,6 +44,7 @@ export function ReportedResults({ campaignId, canRead }: { campaignId: Id<"marke
         <div className="grid gap-4 lg:grid-cols-2">
           <EnterDay campaignId={campaignId} />
           <ImportFile campaignId={campaignId} />
+          {data.channel === "meta_lead_form" ? <ImportLeads campaignId={campaignId} /> : null}
         </div>
       ) : null}
       {data.rows.length ? (

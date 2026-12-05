@@ -50,7 +50,7 @@ export async function createCampaignFor(
   return id;
 }
 
-const HANDOFF_NAMES: Record<HandoffAgent, string> = { sales: "Sales", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Customer Care", recruiter: "Recruiter" };
+export const HANDOFF_NAMES: Record<HandoffAgent, string> = { sales: "Sales", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Customer Care", recruiter: "Recruiter" };
 
 export async function handoffView(ctx: Ctx, row: Doc<"marketingHandoffs">) {
   const task = row.taskId ? await ctx.db.get(row.taskId) : null;

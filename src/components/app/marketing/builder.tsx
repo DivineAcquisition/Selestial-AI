@@ -28,6 +28,7 @@ import { CHANNEL_WORDS, CHANNELS, STAGES, type Channel, type Stage } from "../..
 import { MarketingChat } from "./chat";
 import { LaunchPackageView, RecordLaunch } from "./launch";
 import { ReportedResults } from "./reported";
+import { CampaignReviews } from "./reviews";
 import { CampaignStatePill, campaignPath, dollars, Figure, MARKETING_PATH, ManualLaunchNote, PlatformPill, plural, reasonOf, RunTrace, type CampaignDetail, type RunStep } from "./shared";
 import { AudienceStage, ChannelStage, CreativeStage, GoalStage, OfferStage, TrackingStage } from "./stage-forms";
 
@@ -490,21 +491,7 @@ function ResultsTab({ detail, campaignId, timezone, now }: { detail: CampaignDet
           <ReportedResults campaignId={campaignId} canRead={detail.canEdit && detail.access.agent.ok} />
         </>
       )}
-      {detail.reviews.length ? (
-        <section aria-labelledby="reviews" className="grid gap-2">
-          <h3 id="reviews" className="text-sm font-semibold text-strong">
-            Weekly reviews
-          </h3>
-          <ul className="grid gap-2">
-            {detail.reviews.map((r) => (
-              <li key={r.id} className="rounded-xl border border-border px-3.5 py-2.5 text-sm">
-                <span className="font-medium text-strong">Week of {r.week}: </span>
-                {r.recommendation}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {f ? <CampaignReviews reviews={detail.reviews} campaignId={campaignId} canEdit={detail.canEdit} canReview={detail.canEdit && detail.access.agent.ok && detail.campaign.state === "launched"} /> : null}
       {detail.handoffs.length ? (
         <section aria-labelledby="handoffs" className="grid gap-2">
           <h3 id="handoffs" className="text-sm font-semibold text-strong">

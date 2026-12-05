@@ -21,6 +21,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../convex/_generated/api";
 import { CHANNEL_WORDS, CHANNELS, CLAIM_KINDS, CLAIM_WORDS, GOAL_WORDS, GOALS, SERVICE_KIND_WORDS, SERVICE_KINDS, type Channel, type ClaimKind, type Goal, type ServiceKind } from "../../../../convex/lib/marketing/spec";
+import { MarketingResearch } from "./research";
 import { dollars, type SetupView } from "./shared";
 
 type Form = {
@@ -246,6 +247,8 @@ function SetupForm({ view }: { view: SetupView }) {
         </form>
 
         <Claims view={view} canEdit={canEdit} />
+
+        <MarketingResearch />
 
         <Panel title="What has worked for companies like yours">
           <div className="grid gap-2 p-4">

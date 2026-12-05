@@ -23,6 +23,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { ImportLeads } from "./leads";
 
 type Connections = FunctionReturnType<typeof api.marketingResults.connections>;
 
@@ -62,6 +63,11 @@ export function ConnectionsView() {
           Google Local Services Ads, organic posts, and anything not connected
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">Enter a day&apos;s spend, clicks and leads by hand, or import the results file you download from Ads Manager or Google Ads, on the campaign&apos;s Results tab. Those rows are labelled as entered by hand or imported, and a platform&apos;s own read replaces neither.</p>
+        {data.canImport ? (
+          <div className="mt-3 max-w-xl">
+            <ImportLeads />
+          </div>
+        ) : null}
       </section>
       <ReadNow canRead={data.canRead} />
     </div>

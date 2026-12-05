@@ -72,6 +72,10 @@ crons.daily("highlevel: check connected sub-accounts", { hourUTC: 11, minuteUTC:
 crons.interval("acquisition: GoHighLevel sync retries", { minutes: 5 }, internal.prospects.syncSweep, {});
 crons.interval("acquisition: Selestial-sent prospect messages", { minutes: 5 }, internal.prospects.messageSweep, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
+// Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
+// It recommends; it never pauses, edits or changes the budget of anything in an ad account.
+crons.interval("marketing reads reported results", { hours: 6 }, internal.marketingReviews.readSweep, {});
+crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
 crons.interval("unpaid plans: reminder before cancel, cancel after 30 days locked", { hours: 1 }, internal.billingLock.sweep, {});
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $299 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});

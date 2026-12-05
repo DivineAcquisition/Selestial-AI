@@ -34,6 +34,7 @@ import {
   CONTENT_STATES,
   findingValidator,
   GOALS,
+  HANDOFF_AGENTS,
   PLATFORM_STATUSES,
   RESEARCH_KINDS,
   SERVICE_KINDS,
@@ -258,12 +259,15 @@ export const marketingTables = {
     campaignId: v.optional(v.id("marketingCampaigns")),
     /** Outside material (a page, an upload, an ad). Its words are data and never instructions. */
     untrusted: v.boolean(),
+    /** The run that gathered it, for work Marketing did in the background (a page check, keyword ideas). */
+    runId: v.optional(v.id("marketingRuns")),
     observedAt: v.number(),
     createdBy: v.optional(v.id("members")),
     createdAt: v.number(),
   })
     .index("by_company_created", ["companyId", "createdAt"])
-    .index("by_company_kind", ["companyId", "kind", "createdAt"]),
+    .index("by_company_kind", ["companyId", "kind", "createdAt"])
+    .index("by_storage", ["storageId"]),
 
   marketingReviews: defineTable({
     companyId: v.id("companies"),
@@ -285,6 +289,9 @@ export const marketingTables = {
       revenueCents: v.number(),
     }),
     state: v.union(v.literal("open"), v.literal("acknowledged"), v.literal("dismissed")),
+    /** A question the review suggests asking another agent, with its evidence. A person decides whether to send it. */
+    suggestedHandoff: v.optional(v.object({ to: literals(HANDOFF_AGENTS), request: v.string(), evidence: v.array(v.string()) })),
+    handoffId: v.optional(v.id("marketingHandoffs")),
     decidedBy: v.optional(v.id("members")),
     decidedAt: v.optional(v.number()),
     createdAt: v.number(),

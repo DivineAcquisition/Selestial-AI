@@ -14,7 +14,7 @@ import { ingest } from "./lib/google/datamanager";
 import { findByKey, FOLDER, getFile, GOOGLE_DOC, GOOGLE_SHEET, listChildren, markdownToHtml, readText, toCsv, upload } from "./lib/google/drive";
 import { GoogleError } from "./lib/google/http";
 import { adsDeveloperToken } from "./lib/google/platform";
-import { campaignDaily, campaignStatuses } from "./lib/marketing/googleReports";
+import { campaignDaily, campaignStatuses, keywordIdeas } from "./lib/marketing/googleReports";
 
 const need = (token: string | null): string => {
   if (!token) throw new GoogleError("auth", "No Google access for this job.");
@@ -258,6 +258,31 @@ const marketingResultsRead: Executor = async (ctx, { job, token, payload }) => {
   return { result: { campaigns: campaigns.length, days: out.stored } };
 };
 
+/** Keyword ideas for Marketing's research: Keyword Planner, a read. A failure is saved on the research, not retried. */
+const marketingKeywords: Executor = async (ctx, { token, payload }) => {
+  const runId = str(payload.runId, "a research run") as Id<"marketingRuns">;
+  const seeds = (Array.isArray(payload.seeds) ? payload.seeds : []).filter((s): s is string => typeof s === "string");
+  const title = `Google keyword ideas: ${seeds.slice(0, 3).join(", ")}`;
+  try {
+    // The whole United States: Keyword Planner's estimate for a smaller area needs its location id.
+    const ideas = await keywordIdeas(need(token), developer(), str(payload.accountId, "an ad account"), seeds, ["2840"], typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined);
+    const usd = (cents: number | null) => (cents === null ? null : `$${(cents / 100).toFixed(2)}`);
+    const findings = ideas.slice(0, 25).map((idea) => {
+      const range = [usd(idea.lowBidCents), usd(idea.highBidCents)].filter((x): x is string => x !== null).join(" to ");
+      const volume = idea.monthlySearches !== null ? `about ${idea.monthlySearches.toLocaleString("en-US")} searches a month` : "no search volume given";
+      const competition = idea.competition ? `, ${idea.competition.toLowerCase()} competition` : "";
+      return { statement: `"${idea.text}": ${volume}${competition}${range ? `, top-of-page bids ${range}` : ""}.`, basis: "estimate" as const, detail: "Google's estimate for the whole United States, not your area. Bids are what advertisers paid, not what you would." };
+    });
+    await ctx.runMutation(internal.marketingResearch.finishResearch, { runId, kind: "keyword_ideas", title, findings, sourceUrl: null, note: findings.length ? null : "Google returned no keyword ideas for these words." });
+    return { result: { ideas: findings.length } };
+  } catch (error) {
+    const refused = error instanceof GoogleError && (error.kind === "forbidden" || error.kind === "auth");
+    const why = refused ? "Google refused the keyword ideas. Keyword Planner needs a developer token with Basic or Standard access, and a connected account that can use it." : error instanceof Error ? error.message.slice(0, 200) : "Google couldn't be asked just now.";
+    await ctx.runMutation(internal.marketingResearch.finishResearch, { runId, kind: "keyword_ideas", title, findings: [], sourceUrl: null, note: why });
+    return { outcome: "failed", error: why };
+  }
+};
+
 const lsaPoll: Executor = async (ctx, { job, token, payload }) => {
   const t = need(token);
   const account = str(payload.accountId, "an ad account");
@@ -346,6 +371,7 @@ export const EXECUTORS: Record<Doc<"googleJobs">["kind"], Executor> = {
   ads_activate: adsActivate,
   ads_snapshot: adsSnapshot,
   marketing_results: marketingResultsRead,
+  marketing_keywords: marketingKeywords,
   lsa_poll: lsaPoll,
   conversion,
   gmail_watch: gmailWatch,

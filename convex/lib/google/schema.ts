@@ -15,7 +15,7 @@ export const RESOURCE_KINDS = ["drive_source", "drive_output", "calendar_sync", 
 export const resourceKindValidator = literals(RESOURCE_KINDS);
 export const JOB_STATUS = ["queued", "running", "done", "failed", "uncertain", "cancelled"] as const;
 export const jobStatusValidator = literals(JOB_STATUS);
-export const JOB_KINDS = ["drive_upload", "doc_export", "sheet_export", "calendar_sync", "calendar_event", "review_reply", "ads_campaign", "ads_activate", "conversion", "lsa_poll", "gmail_watch", "calendar_watch", "business_watch", "knowledge_import", "route_proposal", "busy_refresh", "reviews_sync", "ads_snapshot", "travel_refresh", "marketing_results"] as const;
+export const JOB_KINDS = ["drive_upload", "doc_export", "sheet_export", "calendar_sync", "calendar_event", "review_reply", "ads_campaign", "ads_activate", "conversion", "lsa_poll", "gmail_watch", "calendar_watch", "business_watch", "knowledge_import", "route_proposal", "busy_refresh", "reviews_sync", "ads_snapshot", "travel_refresh", "marketing_results", "marketing_keywords"] as const;
 export const jobKindValidator = literals(JOB_KINDS);
 
 export const googleTables = {
