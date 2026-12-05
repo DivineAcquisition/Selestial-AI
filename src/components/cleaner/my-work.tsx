@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import { useNow } from "@/components/app/use-now";
 
 import { api } from "../../../convex/_generated/api";
@@ -37,6 +38,12 @@ function SignedOut() {
 }
 
 /** /work: the companies this sign-in works for. One company opens straight away. */
+/** Like the office app's gate: without the sign-in and the backend configured, nothing below reads anything. */
+export function WorkGate({ children }: { children: React.ReactNode }) {
+  if (missingSetup().length > 0) return <NotSetUp title="We’ll be right back" body="My Work isn’t available right now. Please try again in a few minutes." />;
+  return <>{children}</>;
+}
+
 export function MyWorkIndex() {
   const { loading, signedIn } = useReady();
   const rows = useQuery(api.myWork.companies, signedIn ? {} : "skip");
