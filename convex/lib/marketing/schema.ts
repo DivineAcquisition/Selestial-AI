@@ -313,8 +313,16 @@ export const marketingTables = {
     companyId: v.id("companies"),
     provider: v.literal("meta"),
     status: v.union(v.literal("connecting"), v.literal("connected"), v.literal("needs_attention"), v.literal("disconnected")),
-    /** The OAuth state while connecting, hashed. */
+    /** The OAuth state while connecting, hashed, and when it stops being accepted. */
     stateHash: v.optional(v.string()),
+    stateExpiresAt: v.optional(v.number()),
+    /** After Meta's sign-in: the one-time value the signed-in Owner who started uses to confirm, hashed, and until when. */
+    confirmHash: v.optional(v.string()),
+    pendingUntil: v.optional(v.number()),
+    returnOrigin: v.optional(v.string()),
+    /** The Meta person who signed in, shown so the Owner confirms the right one. */
+    metaUser: v.optional(v.object({ id: v.string(), name: v.string() })),
+    /** The long-lived user token, sealed to this connection. */
     sealedToken: v.optional(v.string()),
     tokenExpiresAt: v.optional(v.number()),
     scopes: v.array(v.string()),
@@ -322,12 +330,15 @@ export const marketingTables = {
     accountId: v.optional(v.string()),
     problem: v.optional(v.string()),
     lastReadAt: v.optional(v.number()),
+    /** When a read was last queued, so asking twice in a few minutes reads once. */
+    readQueuedAt: v.optional(v.number()),
     connectedBy: v.optional(v.id("members")),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_company", ["companyId"])
     .index("by_state", ["stateHash"])
+    .index("by_confirm", ["confirmHash"])
     .index("by_status", ["status"]),
 
   marketingImports: defineTable({

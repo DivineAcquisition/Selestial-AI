@@ -82,6 +82,27 @@ describe("Marketing never launches, publishes or changes a budget", () => {
     expect(found).toEqual([]);
   });
 
+  it("reads Meta with GET requests for ads_read only, and Google with queries and keyword ideas only", () => {
+    const meta = readFileSync("convex/lib/marketing/meta.ts", "utf8");
+    // Every Meta call goes through one GET; nothing in the file sends a body or another method.
+    expect(meta.match(/\bfetcher\(/g)).toHaveLength(1);
+    expect([...meta.matchAll(/method:\s*["'](\w+)["']/g)].map((m) => m[1])).toEqual(["GET"]);
+    expect(meta.split("\n").find((line) => /\bfetcher\(/.test(line))).not.toMatch(/\bbody\b/);
+    expect(meta).toMatch(/META_SCOPES = \["ads_read"\] as const/);
+    const google = readFileSync("convex/lib/marketing/googleReports.ts", "utf8");
+    expect(google.match(/\bgoogleCall</g)).toHaveLength(1);
+    expect(google).toMatch(/:generateKeywordIdeas`/);
+    for (const query of google.matchAll(/`(SELECT [^`]*)`/g)) expect(query[1]).toMatch(/^SELECT [\w., ]+ FROM campaign WHERE /);
+    // The Google job that reads results is a read in the job runner, and uses only Marketing's read functions.
+    expect(readFileSync("convex/googleWork.ts", "utf8")).toMatch(/const READS[^\n]*"marketing_results"/);
+    const executors = readFileSync("convex/googleExecutors.ts", "utf8");
+    const reader = executors.slice(executors.indexOf("const marketingResultsRead"), executors.indexOf("const lsaPoll"));
+    expect(reader.length).toBeGreaterThan(100);
+    for (const pattern of FORBIDDEN) expect(reader).not.toMatch(pattern);
+    expect([...reader.matchAll(/await ([\w.]+)\(/g)].map((m) => m[1])).toEqual(["ctx.runQuery", "Promise.all", "ctx.runMutation"]);
+    expect(reader).toMatch(/Promise\.all\(\[campaignDaily\(.*campaignStatuses\(/);
+  });
+
   it("offers Chat no tool that launches, and walls off the older Google Ads drafting tool", () => {
     const byName = new Map(ALL_TOOLS.map((tool) => [tool.name, tool]));
     expect(byName.get("launch_campaign")?.kind).toBe("unavailable");

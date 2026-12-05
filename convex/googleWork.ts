@@ -27,7 +27,7 @@ import { allow } from "./lib/rateLimit";
 import { EXECUTORS } from "./googleExecutors";
 
 const STUCK_MS = 15 * 60 * 1000;
-const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowledge_import"];
+const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowledge_import", "marketing_results"];
 /** Writes other people see: a public review reply, an ad going live, a conversion reported. Held while Selestial has suspended the company's outbound activity. */
 const PUBLIC_WRITES: Doc<"googleJobs">["kind"][] = ["review_reply", "ads_campaign", "ads_activate", "conversion"];
 const HELD = "Held: Selestial suspended this company's outbound activity.";

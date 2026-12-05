@@ -27,6 +27,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { CHANNEL_WORDS, CHANNELS, STAGES, type Channel, type Stage } from "../../../../convex/lib/marketing/spec";
 import { MarketingChat } from "./chat";
 import { LaunchPackageView, RecordLaunch } from "./launch";
+import { ReportedResults } from "./reported";
 import { CampaignStatePill, campaignPath, dollars, Figure, MARKETING_PATH, ManualLaunchNote, PlatformPill, plural, reasonOf, RunTrace, type CampaignDetail, type RunStep } from "./shared";
 import { AudienceStage, ChannelStage, CreativeStage, GoalStage, OfferStage, TrackingStage } from "./stage-forms";
 
@@ -174,7 +175,7 @@ function Workspace({ detail, campaignId, tab, setTab, chat, setChat }: { detail:
               </>
             ) : null}
             {tab === "launch" ? <LaunchTab detail={detail} campaignId={campaignId} timezone={timezone} /> : null}
-            {tab === "results" ? <ResultsTab detail={detail} timezone={timezone} now={now} /> : null}
+            {tab === "results" ? <ResultsTab detail={detail} campaignId={campaignId} timezone={timezone} now={now} /> : null}
             {tab === "versions" ? <VersionsTab detail={detail} campaignId={campaignId} canEdit={canEdit} now={now} /> : null}
           </section>
         </div>
@@ -435,7 +436,7 @@ function LaunchTab({ detail, campaignId, timezone }: { detail: CampaignDetail; c
   );
 }
 
-function ResultsTab({ detail, timezone, now }: { detail: CampaignDetail; timezone: string; now: number | null }) {
+function ResultsTab({ detail, campaignId, timezone, now }: { detail: CampaignDetail; campaignId: Id<"marketingCampaigns">; timezone: string; now: number | null }) {
   const f = detail.funnel;
   return (
     <div className="grid gap-5">
@@ -486,6 +487,7 @@ function ResultsTab({ detail, timezone, now }: { detail: CampaignDetail; timezon
               ))}
             </ul>
           ) : null}
+          <ReportedResults campaignId={campaignId} canRead={detail.canEdit && detail.access.agent.ok} />
         </>
       )}
       {detail.reviews.length ? (

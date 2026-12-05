@@ -580,6 +580,16 @@ http.route({
   }),
 });
 
+/**
+ * Meta, for Marketing's read-only Results: the Owner's browser back from Meta's sign-in. Nothing is connected here;
+ * the signed-in Owner who started confirms the Meta person and ad account in the app (convex/marketingMeta.ts).
+ */
+http.route({
+  path: "/oauth/meta/callback",
+  method: "GET",
+  handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingMeta.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
+});
+
 /** Calendar push: the channel id and token are checked against the stored channel; anything else is ignored. */
 http.route({
   path: "/webhooks/google/calendar",

@@ -14,6 +14,7 @@ import { ingest } from "./lib/google/datamanager";
 import { findByKey, FOLDER, getFile, GOOGLE_DOC, GOOGLE_SHEET, listChildren, markdownToHtml, readText, toCsv, upload } from "./lib/google/drive";
 import { GoogleError } from "./lib/google/http";
 import { adsDeveloperToken } from "./lib/google/platform";
+import { campaignDaily, campaignStatuses } from "./lib/marketing/googleReports";
 
 const need = (token: string | null): string => {
   if (!token) throw new GoogleError("auth", "No Google access for this job.");
@@ -228,6 +229,35 @@ const adsSnapshot: Executor = async (ctx, { job, token, payload }) => {
   return { result: { campaigns: rows.length } };
 };
 
+/**
+ * Marketing's read of Google Ads (docs/marketing/00-architecture.md): daily results and status for the campaigns an
+ * Owner said they launched. Two Google Ads queries; nothing in the account changes.
+ */
+const marketingResultsRead: Executor = async (ctx, { job, token, payload }) => {
+  const t = need(token);
+  const account = str(payload.accountId, "an ad account");
+  const login = typeof payload.loginCustomerId === "string" ? payload.loginCustomerId : undefined;
+  const asked = (Array.isArray(payload.campaigns) ? payload.campaigns : []) as { campaignId: Id<"marketingCampaigns">; externalId: string }[];
+  // A campaign changed since this was queued (ended, archived, its id corrected) is read as it is now.
+  const campaigns = await ctx.runQuery(internal.marketingResults.stillReadable, { companyId: job.companyId, campaignIds: asked.map((c) => c.campaignId) });
+  if (!campaigns.length) return { result: { campaigns: 0 } };
+  const externals = campaigns.map((c) => c.externalId);
+  const from = str(payload.from, "a first day");
+  const to = str(payload.to, "a last day");
+  const [daily, statuses] = await Promise.all([campaignDaily(t, developer(), account, externals, from, to, login), campaignStatuses(t, developer(), account, externals, login)]);
+  const byExternal = new Map(campaigns.map((c) => [c.externalId.replace(/\D/g, ""), c.campaignId]));
+  const rows = daily.flatMap((row) => {
+    const campaignId = byExternal.get(row.externalCampaignId);
+    return campaignId ? [{ campaignId, ...row }] : [];
+  });
+  const shaped = [...statuses.entries()].flatMap(([external, status]) => {
+    const campaignId = byExternal.get(external);
+    return campaignId ? [{ campaignId, status: status.status, detail: status.detail }] : [];
+  });
+  const out = await ctx.runMutation(internal.marketingResults.storeReported, { companyId: job.companyId, source: "google", rows, statuses: shaped });
+  return { result: { campaigns: campaigns.length, days: out.stored } };
+};
+
 const lsaPoll: Executor = async (ctx, { job, token, payload }) => {
   const t = need(token);
   const account = str(payload.accountId, "an ad account");
@@ -315,6 +345,7 @@ export const EXECUTORS: Record<Doc<"googleJobs">["kind"], Executor> = {
   ads_campaign: adsCampaign,
   ads_activate: adsActivate,
   ads_snapshot: adsSnapshot,
+  marketing_results: marketingResultsRead,
   lsa_poll: lsaPoll,
   conversion,
   gmail_watch: gmailWatch,

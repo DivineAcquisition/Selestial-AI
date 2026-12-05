@@ -15,6 +15,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { activeConnection } from "./lib/google/connection";
 import { agentState, requireWorkspace, workspaceState } from "./lib/marketing/access";
+import { currentMeta } from "./lib/marketing/connections";
 import { editableVersion, ownedCampaign, problemsFor, startVersion, versionOf, versionsOf } from "./lib/marketing/campaigns";
 import { drafterConfigured, STARTING_PLAYBOOK } from "./lib/marketing/drafter";
 import { measure, readFunnel } from "./lib/marketing/funnel";
@@ -50,6 +51,7 @@ import { isManager } from "./lib/roles";
 import { salesSettings } from "./lib/sales/settings";
 import { businessSettingsOf } from "./lib/settings/business";
 import { literals } from "./lib/statuses";
+import { queueReads } from "./marketingResults";
 
 const DAY = 24 * 60 * 60 * 1000;
 type Ctx = QueryCtx | MutationCtx;
@@ -648,7 +650,7 @@ export const markLaunched = managerMutation({
     }
     let connected = false;
     if (platform === "google") connected = (await activeConnection(ctx, ctx.companyId, "ads")) !== null;
-    if (platform === "meta") connected = (await ctx.db.query("marketingConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first())?.status === "connected";
+    if (platform === "meta") connected = (await currentMeta(ctx, ctx.companyId))?.status === "connected";
     const now = Date.now();
     await ctx.db.patch(row._id, {
       state: "launched",
@@ -666,6 +668,8 @@ export const markLaunched = managerMutation({
       updatedAt: now,
     });
     await recordEvent(ctx, { companyId: ctx.companyId, type: row.launch ? "marketing.launch_updated" : "marketing.launch_recorded", actor: byMember(ctx), subject: { table: "marketingCampaigns", id: row._id }, data: { version: approved.number, channel, externalCampaignId: campaignId ?? null } });
+    // With the ad account connected, its first read is queued now: read-only, and only for this campaign's id.
+    if (connected && campaignId && agentState(ctx.company).ok) await queueReads(ctx, ctx.company, { campaignId: row._id, requestedBy: ctx.member._id });
     return null;
   },
 });

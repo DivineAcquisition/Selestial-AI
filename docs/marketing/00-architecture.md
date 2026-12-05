@@ -135,6 +135,26 @@ qualified inquiries. When the spend or the bookings are missing, the screen says
 **Too early to tell.** A campaign is not judged until it has run 7 days and has either $100 of reported spend or
 100 clicks. Cost per booked job waits another 14 days, because bookings lag clicks.
 
+## Reported results: how they get in (Phase 4)
+
+Every path below is read-only. None of them creates, edits, pauses, starts or budgets anything in an ad account.
+
+| Path | Channels | How |
+|---|---|---|
+| Google Ads read job | Google Search | The company's existing Google Ads connection (Settings › Integrations) and a confirmed ad account. A `marketing_results` job (a read in `convex/googleWork.ts`) runs two GAQL queries per ad account: daily `cost_micros`, impressions, clicks and conversions, and each campaign's status. Only the campaign ids recorded at launch are put in the query, digits only. |
+| Meta read | Meta instant lead forms, Meta to a booking page | The Owner connects Meta in Results › Connections. Selestial asks for `ads_read` and nothing else. Meta's answer waits, sealed, until the signed-in Owner who started confirms the Meta person and picks the ad account (15 minutes). Reads are `GET` Insights calls (`time_increment=1`) and a status lookup, each signed with `appsecret_proof`. |
+| A results file | Any, including Local Services Ads | A CSV exported from Ads Manager or Google Ads, for one campaign. Only dates and numbers are kept. Rows that can't be read, `%` columns and future days are listed as problems, not guessed. 512 KB and 1,000 rows at most. |
+| By hand | Any, including Local Services Ads and organic posts | A day's spend, impressions, clicks and the platform's lead count, from what the person saw. |
+
+One row is kept per campaign, source and day. For the same day, the platform's own report counts first, then an
+import, then a hand entry (`lib/marketing/funnel.ts` `dailyRows`). What Google or Meta reported can't be removed by
+hand; it is read again. A platform row is credited only to the campaign whose recorded id it carries.
+
+When a read fails because the platform no longer accepts the access or refuses it (Meta without App Review, for
+example), the connection is marked as needing the Owner and each campaign's platform status says why. Reading is
+queued on request ("Read now", at most once per 15 minutes), after a Meta connection is confirmed, and when a
+launch is recorded while that platform is connected.
+
 ## Background work and its bounds
 
 | Work | Trigger | Bound |
@@ -153,6 +173,7 @@ qualified inquiries. When the spend or the bookings are missing, the screen says
 - Rules: `convex/lib/marketing/` (`stages.ts`, `claims.ts`, `launch.ts`, `funnel.ts`, `opportunities.ts`, `review.ts`, `campaigns.ts`, `records.ts`, `access.ts`)
 - Chat: `convex/lib/chat/marketingTools.ts`. `launch_campaign` and the older `draft_google_ads_campaign` answer "unavailable".
 - Campaign touches: `noteTouch` (`convex/lib/marketing/records.ts`), called from `bookingPublic.start` and `fileInquiry`
-- Read-only reporting: `convex/marketingResults.ts`, `convex/lib/marketing/googleReports.ts`, `convex/lib/marketing/meta.ts`
+- Read-only reporting: `convex/marketingResults.ts` (manual entry, CSV import, read queueing, storing), `convex/marketingMeta.ts` (Meta connect, confirm, read), `convex/lib/marketing/googleReports.ts`, `convex/lib/marketing/meta.ts`, `convex/lib/marketing/csv.ts`, and the `marketing_results` executor in `convex/googleExecutors.ts`
+- Screens: Results › Connections (`src/components/app/marketing/connections.tsx`) and a campaign's Results tab (`reported.tsx`)
 - The wall around Google's write code: `convex/marketingReadOnly.test.ts`
-- Tests: `convex/marketing.test.ts` (workspace, mocked writer), `convex/lib/marketing/marketing.test.ts` (pure rules)
+- Tests: `convex/marketing.test.ts` (workspace, mocked writer), `convex/lib/marketing/marketing.test.ts` (pure rules), `convex/marketingResults.test.ts` and `convex/lib/marketing/reporting.test.ts` (reporting against fake Google and Meta; mocked, not live)

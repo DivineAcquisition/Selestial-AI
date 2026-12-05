@@ -17,11 +17,13 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { ConnectionsView } from "./connections";
 import { BasisTag, CampaignStatePill, campaignPath, dollars, Empty, MARKETING_PATH, OpenLink, PlatformPill, type ResultsView } from "./shared";
 
 const VIEWS = [
   { id: "campaigns", label: "Campaign results" },
   { id: "sources", label: "Where customers come from" },
+  { id: "connections", label: "Connections" },
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
 
@@ -32,14 +34,15 @@ function useView(): [View, (view: View) => void] {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const view: View = params.get("view") === "sources" ? "sources" : "campaigns";
+  const raw = params.get("view");
+  const view: View = raw === "sources" || raw === "connections" ? raw : "campaigns";
   return [view, (next) => router.replace(next === "campaigns" ? pathname : `${pathname}?view=${next}`, { scroll: false })];
 }
 
 export function ResultsScreen() {
   const { companyId } = useCompany();
   const [view, setView] = useView();
-  const data = useStableQuery(api.marketingResults.results, { companyId, view });
+  const data = useStableQuery(api.marketingResults.results, view === "connections" ? "skip" : { companyId, view });
   return (
     <>
       <PageHeader title="Results" lead="What your launched campaigns led to, from ad to booked job, and where your customers come from. What an ad platform reports and what your own records show are kept in separate columns." />
@@ -51,7 +54,9 @@ export function ResultsScreen() {
             </button>
           ))}
         </div>
-        {!data || data.view !== view ? (
+        {view === "connections" ? (
+          <ConnectionsView />
+        ) : !data || data.view !== view ? (
           <div className="grid gap-3" aria-busy="true" aria-label="Loading results">
             <Skeleton className="h-28 rounded-2xl" />
             <Skeleton className="h-28 rounded-2xl" />

@@ -1,11 +1,12 @@
 import { writeFileSync } from "node:fs";
 
-import { getFunctionName } from "convex/server";
+import { type FunctionReturnType, getFunctionName } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CompanyProvider, type Role } from "@/components/app/company";
 
+import type { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { STARTING_PLAYBOOK } from "../../../../convex/lib/marketing/drafter";
 import type { CampaignList, ContentPlan, MarketingOverview, ResultsView, SetupView } from "./shared";
@@ -31,6 +32,7 @@ const { MarketingOverviewScreen } = await import("./overview");
 const { CampaignsScreen } = await import("./campaigns");
 const { ResultsScreen } = await import("./results");
 const { MarketingSetupScreen } = await import("./setup");
+const { ReportedResults } = await import("./reported");
 const { ContentPlanView } = await import("../creative/content-plan");
 
 const companyId = "company1" as Id<"companies">;
@@ -186,6 +188,59 @@ describe("Marketing screens", () => {
     expect(words).toContain("Nothing here comes from an ad platform.");
     expect(words).toContain("google · cpc");
     expect(words).toContain("Website form");
+  });
+
+  it("connects ad platforms read only, says what needs the Owner, and offers Office no connect button", () => {
+    search = new URLSearchParams("view=connections&meta=no_permission");
+    const view = {
+      google: { available: true, connected: true, accounts: [{ id: "1112223333", label: "Cedar Ads", verified: true }] },
+      meta: { available: true, status: "needs_attention", person: "Pat Owner", accounts: [{ id: "5550001", name: "Cedar Ads" }], accountId: "5550001", problem: "Meta no longer accepts Selestial's access. The Owner reconnects Meta.", lastReadAt: null, expiresAt: null },
+      canConnect: true,
+      canRead: true,
+    } satisfies FunctionReturnType<typeof api.marketingResults.connections>;
+    data["marketingResults:connections"] = view;
+    const html = render("owner", <ResultsScreen />);
+    snapshot("results-connections", html);
+    const words = text(html);
+    expect(words).toContain("Read only. Selestial reads spend");
+    expect(words).toContain("It never creates, turns on, pauses or changes the budget");
+    expect(words).toContain("Meta didn't grant permission to read ads (ads_read), so nothing was kept.");
+    expect(words).toContain("Connected, read only");
+    expect(words).toContain("Needs attention");
+    expect(words).toContain("The Owner reconnects Meta.");
+    expect(words).toContain("Read only access");
+    expect(words).not.toMatch(/Launch|Publish|Turn on|Activate/);
+    data["marketingResults:connections"] = { ...view, meta: { ...view.meta, status: null, accounts: [], accountId: null, problem: null, person: null }, canConnect: false, canRead: false };
+    const office = text(render("office", <ResultsScreen />));
+    expect(office).toContain("Asks Meta only for permission to read ads (ads_read).");
+    expect(office).not.toContain("Connect Meta");
+    expect(office).not.toContain("Connect in Connected apps");
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("shows a campaign's reported days with where each came from, and lets only hand-entered or imported days be removed", () => {
+    data["marketingResults:reported"] = {
+      platform: "meta",
+      rows: [
+        { id: "r1" as Id<"marketingResults">, day: "2026-12-03", source: "meta", spendCents: 999, impressions: 500, clicks: 12, platformLeads: 2, updatedAt: 1 },
+        { id: "r2" as Id<"marketingResults">, day: "2026-12-02", source: "import", spendCents: 1500, impressions: 1500, clicks: 25, platformLeads: 3, updatedAt: 1 },
+      ],
+      imports: [{ id: "i1" as Id<"marketingImports">, fileName: "ads-manager.csv", rows: 3, accepted: 1, replaced: 0, rejected: 1, problems: ["Row 4: a number couldn't be read. Skipped."], createdAt: Date.UTC(2026, 11, 3) }],
+      canEdit: true,
+    } satisfies FunctionReturnType<typeof api.marketingResults.reported>;
+    data["marketingResults:connections"] = { google: { available: false, connected: false, accounts: [] }, meta: { available: true, status: "connected", person: "Pat", accounts: [], accountId: null, problem: null, lastReadAt: null, expiresAt: null }, canConnect: true, canRead: true } satisfies FunctionReturnType<typeof api.marketingResults.connections>;
+    const html = render("owner", <ReportedResults campaignId={campaignId} canRead />);
+    snapshot("results-reported", html);
+    const words = text(html);
+    expect(words).toContain("Read from Meta when it is connected, or entered here.");
+    expect(words).toContain("Imported file");
+    expect(words).toContain("$9.99");
+    expect(words).toContain("Enter a day by hand");
+    expect(words).toContain("Import a results file");
+    expect(words).toContain("ads-manager.csv");
+    expect(html).toContain('aria-label="Remove 2026-12-02 (Imported file)"');
+    expect(html).not.toContain('aria-label="Remove 2026-12-03');
+    expect(mutate).not.toHaveBeenCalled();
   });
 });
 
