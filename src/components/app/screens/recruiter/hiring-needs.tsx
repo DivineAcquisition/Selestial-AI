@@ -28,7 +28,7 @@ const payWords = (need: Need) => {
 };
 
 /** Hiring Needs: each open role, how far it is filled, and the pipeline behind it. */
-/** `embedded`: shown inside another tab (Applicants, Hiring setup), without its own page heading. */
+/** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
 export function HiringNeedsScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { companyId, role } = useCompany();
   const needs = useQuery(api.hiringNeeds.list, { companyId });

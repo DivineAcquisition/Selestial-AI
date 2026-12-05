@@ -289,11 +289,11 @@ describe("Recruiter's screens", () => {
     for (const text of ["House Cleaner", "1/3", "$22 an hour", "Deep-Clean Specialist", "Paused", "Required: "]) expect(needs, text).toContain(text);
   });
 
-  it("hiring setup holds the roles, the inbox boundary, the five switches with their rules, the FAQ and the services in plain words", () => {
+  it("the Playbook holds the roles, the inbox boundary, the five messages in order with hiring decisions kept for a person, the FAQ and the services in plain words", () => {
     fill();
     const page = html(<HiringSetupScreen />);
     keep("hiring-setup", page);
-    for (const text of ["Open roles", "Where Recruiter looks for hiring mail", "A hiring inbox", "A Gmail label", "Find hiring emails in my business inbox", "It may miss an inquiry", "Recruiter doesn&#x27;t create labels", "Recent reads", "4 looked at · 2 opened · 1 possibly hiring-related", "Send application links to new applicants", "When: ", "Sends: ", "Stops: ", "Hiring FAQ", "Supplies: we provide all supplies.", "Services Recruiter uses"]) expect(page, text).toContain(text);
+    for (const text of ["Open roles", "Where Recruiter looks for hiring mail", "A hiring inbox", "A Gmail label", "Find hiring emails in my business inbox", "It may miss an inquiry", "Recruiter doesn&#x27;t create labels", "Recent reads", "4 looked at · 2 opened · 1 possibly hiring-related", "Send the application link", "Ask me first", "You decide who moves forward", "You make the offer or decline", "never sends a hiring decision by itself", "Hiring answers", "Detailed controls", "Supplies: we provide all supplies.", "Services Recruiter uses"]) expect(page, text).toContain(text);
     expect(page).toContain("Gmail&#x27;s read permission covers your whole mailbox");
   });
 });

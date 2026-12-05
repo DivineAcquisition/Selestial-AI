@@ -33,7 +33,7 @@ const OFFER_STEPS: { id: Offer["status"]; label: string }[] = [
 const ENDED: Partial<Record<Offer["status"], string>> = { declined: "Declined", expired: "Expired", withdrawn: "Withdrawn" };
 
 /** Offers & Agreements: each offer's path to acceptance and its agreement. Onboarding is its own tab. */
-/** `embedded`: shown inside another tab (Applicants, Hiring setup), without its own page heading. */
+/** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
 export function OffersScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { companyId } = useCompany();
   const board = useQuery(api.hiringOffers.board, { companyId });

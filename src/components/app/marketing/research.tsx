@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Research Marketing can use, in Marketing Setup: the company's own records and Google reviews, a website check,
+ * Research Marketing can use, in Marketing's Playbook: the company's own records and Google reviews, a website check,
  * Google keyword ideas, what the Owner saw in the Meta Ad Library (how long an ad has run, nothing more), research
  * briefs already run, and files the Owner adds. Each finding says what it rests on. Anything from outside (a page,
  * an ad, a review, a file) is shown and read as data, never followed as an instruction.

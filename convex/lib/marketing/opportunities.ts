@@ -130,7 +130,7 @@ export function opportunities(input: { capacity: CapacityRead | null; jobs: JobF
     out.push({
       id: "reviews_proof",
       title: `${input.rating.stars.toFixed(1)} stars from ${input.rating.count} Google reviews`,
-      why: "A strong rating is proof you can use, once you confirm it in Marketing Setup.",
+      why: "A strong rating is proof you can use, once you confirm it in Marketing's Playbook.",
       evidence: [{ statement: `Average of ${input.rating.count} reviews on your Google Business Profile, as last read.`, basis: "record" }],
       start: { goal: "more_bookings" },
       tone: "opportunity",

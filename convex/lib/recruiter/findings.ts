@@ -145,7 +145,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
     if (intent === "pay") {
       const pay = need?.compensation;
       if (!need || !pay) {
-        return { ...base, kind: "pay_question", headline: `${name} asked about pay for ${role}`, explanation: `${said} There is no approved pay for this role, so Recruiter will not answer it.`, next: "Add the approved pay to the role in Hiring setup, or reply yourself.", status: "needs_attention" };
+        return { ...base, kind: "pay_question", headline: `${name} asked about pay for ${role}`, explanation: `${said} There is no approved pay for this role, so Recruiter will not answer it.`, next: "Add the approved pay to the role in Recruiter's Playbook, or reply yourself.", status: "needs_attention" };
       }
       const link = AWAITING_FORM.includes(application.stage) ? await liveApplicantLink(ctx, application, "apply") : null;
       const email = payReplyEmail({ ...parts, pay: payWords(pay.pay), note: pay.note, applyLink: Boolean(link && applicantLinkState(link, now) === "active") });
@@ -208,7 +208,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
   if (application.intake === "inquiry" && !invited && (application.stage === "received" || application.stage === "invitation_awaiting_approval")) {
     const roles = await openNeeds(ctx, company._id);
     if (roles.length === 0) {
-      return { ...base, kind: "employment_inquiry", headline: `${name} asked about work`, explanation: `${source}. There are no open roles to tell them about.`, next: "Open a role in Hiring setup, or reply yourself.", status: "needs_attention" };
+      return { ...base, kind: "employment_inquiry", headline: `${name} asked about work`, explanation: `${source}. There are no open roles to tell them about.`, next: "Open a role in Recruiter's Playbook, or reply yourself.", status: "needs_attention" };
     }
     const one = roles.length === 1 ? roles[0] : null;
     const email = inquiryReplyEmail({ company: company.name, fromName: settings.fromName, name: applicant.name, roles: roles.map((row) => ({ title: row.title, location: row.location })), withLink: Boolean(one) });

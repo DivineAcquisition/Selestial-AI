@@ -123,20 +123,20 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     role: "The Owner.",
     plan: "Recruiter is on Operate and Recruiter.",
     steps: [
-      "Open Recruiter, then Hiring setup. Under Open roles, choose New role.",
+      "Open Recruiter, then Playbook. Under Open roles, choose New role.",
       "Fill in Role title, Where, What the work is, Availability needed, Worker type (Contractor or Employee) and Openings, then Create role.",
       "Approve pay for the role with an hourly rate or a share of each job. No offer can be made for a role until its pay is approved.",
       "In Set up with Recruiter, on Hiring role, add or edit Requirements: years of cleaning experience and the days you need. These are preferences Recruiter weighs, not rules that turn people away.",
       "To make an answer a firm rule, open the application form, select the question and turn on An answer that ends the application. Choose when it applies, what happens (Tell the applicant now, or Say nothing; flag it in screening) and what the applicant is told.",
-      "For what new hires complete before their first job, such as a signed contractor agreement, use New-hire requirements in Hiring setup, then Save recruiting rules.",
+      "For what new hires complete before their first job, such as a signed contractor agreement, use New-hire requirements in Recruiter's Playbook, then Save recruiting rules.",
     ],
     format: "Open roles with requirements, screening rules on the application, and a new-hire checklist.",
     limitations: [
       "No requirement may concern a protected characteristic.",
       "Years of experience must be between 0 and 50.",
     ],
-    sources: IN_PRODUCT("Hiring setup", "/app/agents/recruiter/hiring-setup"),
-    action: { kind: "open", label: "Open Hiring setup", href: "/app/agents/recruiter/hiring-setup" },
+    sources: IN_PRODUCT("Recruiter's Playbook", "/app/agents/recruiter/hiring-setup"),
+    action: { kind: "open", label: "Open Recruiter's Playbook", href: "/app/agents/recruiter/hiring-setup" },
     errors: [
       { problem: "“No pay approved yet.”", fix: "Approve pay for the role. Until then no offer can be made." },
       { problem: "“This changed while you were editing.”", fix: "Choose Keep mine to save your version, or Use the current one to start from what's saved." },
@@ -146,7 +146,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
       audience: ["owner"],
       related: [
         { label: "Share your recruiting application link", href: "tutorial:help-share-application-link" },
-        { label: "Hiring setup", href: "/app/agents/recruiter/hiring-setup" },
+        { label: "Recruiter's Playbook", href: "/app/agents/recruiter/hiring-setup" },
       ],
       reviewedOn: REVIEWED,
     },
@@ -171,7 +171,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     format: "A connected inbox, shown as Connected in Connected apps and in Account health.",
     limitations: [
       "Microsoft Outlook and 365 are coming soon; they can't be connected yet.",
-      "For a hiring inbox, you can also use a Gmail label, or have Recruiter find hiring emails in your business inbox, from Hiring setup.",
+      "For a hiring inbox, you can also use a Gmail label, or have Recruiter find hiring emails in your business inbox, from Recruiter's Playbook.",
     ],
     sources: IN_PRODUCT("Connected apps", "/app/settings/integrations"),
     action: { kind: "open", label: "Open Connected apps", href: "/app/settings/integrations?tool=gmail" },

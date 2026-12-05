@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Marketing Setup: a short form, filled in from the company's records where it can be, that every campaign and
+ * Marketing's Playbook: a short form, filled in from the company's records where it can be, that every campaign and
  * draft reads. The claims ads may make are confirmed here, one by one, by an Owner or Manager; nothing else may be
  * claimed. The playbook (what has worked for this company's kind of business) sits at the end, as guidance, not
  * evidence.
@@ -9,10 +9,12 @@
 import { useMutation } from "convex/react";
 import { useState } from "react";
 
+import { HowItWorks, PlaybookSections } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { SaveBar, useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { PageHeader, Panel } from "@/components/app/shell";
-import { CheckCircle2, Plus, Save, ShieldCheck, Trash2 } from "@/components/icons";
+import { CheckCircle2, Plus, ShieldCheck, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ChoiceChips, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -73,8 +75,8 @@ export function MarketingSetupScreen() {
   if (!view) {
     return (
       <>
-        <PageHeader title="Marketing Setup" />
-        <div className="grid gap-4" aria-busy="true" aria-label="Loading Marketing Setup">
+        <PageHeader title="Marketing's Playbook" />
+        <div className="grid gap-4" aria-busy="true" aria-label="Loading Marketing's Playbook">
           <Skeleton className="h-72 rounded-2xl" />
           <Skeleton className="h-48 rounded-2xl" />
         </div>
@@ -97,6 +99,7 @@ function SetupForm({ view }: { view: SetupView }) {
   const canEdit = view.canEdit && view.access.ok;
   const g = view.suggested;
   const fromRecords = !view.setup;
+  const unsaved = useUnsavedWarning(canEdit && JSON.stringify(form) !== JSON.stringify(formFrom(view)), undefined, "Marketing's Playbook");
 
   const submit = () =>
     run(async () => {
@@ -138,10 +141,100 @@ function SetupForm({ view }: { view: SetupView }) {
       setSaved(true);
     });
 
+  const changed = JSON.stringify(form) !== JSON.stringify(formFrom(view));
+  // A first setup is confirmed even when every suggestion is kept as it is.
+  const dirty = changed || !view.setup;
+  const problems = form.goals.length ? [] : ["Choose at least one goal."];
+
+  const panels = {
+    want: (
+      <Panel title="What you want">
+        <div className="grid gap-4 p-4">
+          <Group label="Goals" hint="Yours to choose. Marketing never picks one for you.">
+            <ChoiceChips aria-label="Goals" density="compact" value={form.goals} onValueChange={(goals) => set({ goals })} options={GOALS.map((value) => ({ value, label: GOAL_WORDS[value] }))} />
+          </Group>
+          <Group label="Kinds of work to market" hint={fromRecords ? "Suggested from your published services." : undefined}>
+            <ChoiceChips aria-label="Kinds of work" density="compact" value={form.serviceKinds} onValueChange={(serviceKinds) => set({ serviceKinds })} options={SERVICE_KINDS.map((value) => ({ value, label: SERVICE_KIND_WORDS[value] }))} />
+          </Group>
+          {view.services.length ? (
+            <Group label="Services to lead with">
+              <ChoiceChips aria-label="Services to lead with" density="compact" value={form.focusServiceKeys} onValueChange={(focusServiceKeys) => set({ focusServiceKeys })} options={view.services.map((s) => ({ value: s.key, label: s.fromCents ? `${s.name} · from ${dollars(s.fromCents)}` : s.name }))} />
+            </Group>
+          ) : null}
+          <Group label="Channels you use or want to try">
+            <ChoiceChips aria-label="Channels" density="compact" value={form.channels} onValueChange={(channels) => set({ channels })} options={CHANNELS.map((value) => ({ value, label: CHANNEL_WORDS[value] }))} />
+          </Group>
+        </div>
+      </Panel>
+    ),
+    where: (
+      <Panel title="Where you work">
+        <div className="grid gap-4 p-4 sm:grid-cols-2">
+          <Field label="ZIP codes" hint={fromRecords && g.postalCodes.length ? "From your service area." : "Separate with commas."} className="sm:col-span-2">
+            <TextArea rows={2} value={form.postalCodes} onChange={(event) => set({ postalCodes: event.target.value })} />
+          </Field>
+          <Field label="Cities or neighborhoods" hint="Optional.">
+            <TextInput value={form.cities} onChange={(event) => set({ cities: event.target.value })} />
+          </Field>
+          <Field label="Website or booking page" hint={fromRecords && g.website ? "Your booking page." : "A full https:// address."}>
+            <TextInput type="url" placeholder="https://" value={form.website} onChange={(event) => set({ website: event.target.value })} />
+          </Field>
+        </div>
+      </Panel>
+    ),
+    voice: (
+      <Panel title="How you sound">
+        <div className="grid gap-4 p-4">
+          <Field label="Voice" hint="A few words or sentences: friendly and direct, local, no hype.">
+            <TextArea value={form.voice} onChange={(event) => set({ voice: event.target.value })} maxLength={600} />
+          </Field>
+          <Field label="Never say" hint="Words, promises or topics to keep out of every ad. Separate with commas.">
+            <TextInput value={form.avoid} onChange={(event) => set({ avoid: event.target.value })} />
+          </Field>
+        </div>
+      </Panel>
+    ),
+    limits: (
+      <div className="grid gap-4">
+        <Panel title="Discount limits">
+          <div className="grid gap-4 p-4 sm:grid-cols-2">
+            <Field label="Largest dollar discount" hint="Per first clean. Offers above it can't be approved.">
+              <TextInput inputMode="decimal" value={form.maxDollarOff} onChange={(event) => set({ maxDollarOff: event.target.value })} />
+            </Field>
+            <Field label="Largest percent discount" hint={fromRecords && g.maxPercentOff !== null ? "From your Sales discount limit." : "For recurring plans."}>
+              <TextInput inputMode="numeric" value={form.maxPercentOff} onChange={(event) => set({ maxPercentOff: event.target.value })} />
+            </Field>
+          </div>
+        </Panel>
+        <Panel title="Budget and targets">
+          <div className="grid gap-4 p-4 sm:grid-cols-2">
+            <p className="text-xs text-muted-foreground sm:col-span-2">All optional. Leave any blank to decide later: weekly reviews then report what each campaign cost without judging it against a target.</p>
+            <Field label="Monthly ad budget you plan" hint="You set spend in the ad platform. Selestial never spends or changes a budget.">
+              <TextInput inputMode="decimal" value={form.monthlyBudget} onChange={(event) => set({ monthlyBudget: event.target.value })} />
+            </Field>
+            <Field label="Target cost per qualified lead" hint="Optional. Weekly reviews compare to it.">
+              <TextInput inputMode="decimal" value={form.targetQualified} onChange={(event) => set({ targetQualified: event.target.value })} />
+            </Field>
+            <Field label="Target cost per booked job" hint="Optional, shown beside it.">
+              <TextInput inputMode="decimal" value={form.targetBooked} onChange={(event) => set({ targetBooked: event.target.value })} />
+            </Field>
+            <Field label="First reply within (minutes)" hint="Optional. What Sales aims for with campaign leads.">
+              <TextInput inputMode="numeric" value={form.speedToLead} onChange={(event) => set({ speedToLead: event.target.value })} />
+            </Field>
+          </div>
+        </Panel>
+      </div>
+    ),
+  };
+
   return (
     <>
-      <PageHeader title="Marketing Setup" lead="What every campaign and draft starts from. Filled in from your records where it could be; nothing here is used until you save it." />
+      <PageHeader title="Playbook" lead="What every campaign and draft starts from. Filled in from your records where it could be; nothing here is used until you save it." />
       <div className="grid gap-5">
+        <HowItWorks
+          does={["Prepares campaigns, offers and content from what you set here", "Checks every draft against your discount limits and confirmed claims", "Reviews launched campaigns each week against your records"]}
+          comesToYou={["Every launch: Marketing never turns a campaign on or posts by itself", "Every dollar: Selestial never spends or changes an ad budget", "Any claim an ad makes, confirmed by you in your own words"]}
+        />
         {!view.access.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{view.access.reason}</p> : null}
         {view.setup?.confirmedAt ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -152,114 +245,55 @@ function SetupForm({ view }: { view: SetupView }) {
           <p className="rounded-xl border border-brand-500/30 bg-brand-500/[0.05] px-3.5 py-3 text-sm text-strong">
             From your records: {g.from.services} published service{g.from.services === 1 ? "" : "s"}, {g.from.areas} service-area ZIP{g.from.areas === 1 ? "" : "s"}
             {g.from.bookingPage ? ", your booking page" : ""}
-            {g.from.reviews ? `, ${g.from.reviews} Google reviews` : ""}. Check each, choose your goals, and save.
+            {g.from.reviews ? `, ${g.from.reviews} Google reviews` : ""}. Check each, choose your goals, and confirm.
           </p>
         )}
 
-        <form
-          className="grid gap-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <fieldset disabled={!canEdit} className="grid gap-5">
-            <Panel title="What you want">
-              <div className="grid gap-4 p-4">
-                <Group label="Goals" hint="Yours to choose. Marketing never picks one for you.">
-                  <ChoiceChips aria-label="Goals" density="compact" value={form.goals} onValueChange={(goals) => set({ goals })} options={GOALS.map((value) => ({ value, label: GOAL_WORDS[value] }))} />
-                </Group>
-                <Group label="Kinds of work to market" hint={fromRecords ? "Suggested from your published services." : undefined}>
-                  <ChoiceChips aria-label="Kinds of work" density="compact" value={form.serviceKinds} onValueChange={(serviceKinds) => set({ serviceKinds })} options={SERVICE_KINDS.map((value) => ({ value, label: SERVICE_KIND_WORDS[value] }))} />
-                </Group>
-                {view.services.length ? (
-                  <Group label="Services to lead with">
-                    <ChoiceChips aria-label="Services to lead with" density="compact" value={form.focusServiceKeys} onValueChange={(focusServiceKeys) => set({ focusServiceKeys })} options={view.services.map((s) => ({ value: s.key, label: s.fromCents ? `${s.name} · from ${dollars(s.fromCents)}` : s.name }))} />
-                  </Group>
-                ) : null}
-                <Group label="Channels you use or want to try">
-                  <ChoiceChips aria-label="Channels" density="compact" value={form.channels} onValueChange={(channels) => set({ channels })} options={CHANNELS.map((value) => ({ value, label: CHANNEL_WORDS[value] }))} />
-                </Group>
-              </div>
-            </Panel>
-
-            <Panel title="Where you work">
-              <div className="grid gap-4 p-4 sm:grid-cols-2">
-                <Field label="ZIP codes" hint={fromRecords && g.postalCodes.length ? "From your service area." : "Separate with commas."} className="sm:col-span-2">
-                  <TextArea rows={2} value={form.postalCodes} onChange={(event) => set({ postalCodes: event.target.value })} />
-                </Field>
-                <Field label="Cities or neighborhoods" hint="Optional.">
-                  <TextInput value={form.cities} onChange={(event) => set({ cities: event.target.value })} />
-                </Field>
-                <Field label="Website or booking page" hint={fromRecords && g.website ? "Your booking page." : "A full https:// address."}>
-                  <TextInput type="url" placeholder="https://" value={form.website} onChange={(event) => set({ website: event.target.value })} />
-                </Field>
-              </div>
-            </Panel>
-
-            <Panel title="Limits and targets">
-              <div className="grid gap-4 p-4 sm:grid-cols-3">
-                <Field label="Largest dollar discount" hint="Per first clean. Offers above it can't be approved.">
-                  <TextInput inputMode="decimal" value={form.maxDollarOff} onChange={(event) => set({ maxDollarOff: event.target.value })} />
-                </Field>
-                <Field label="Largest percent discount" hint={fromRecords && g.maxPercentOff !== null ? "From your Sales discount limit." : "For recurring plans."}>
-                  <TextInput inputMode="numeric" value={form.maxPercentOff} onChange={(event) => set({ maxPercentOff: event.target.value })} />
-                </Field>
-                <Field label="Monthly ad budget you plan" hint="You set it in the ad platform. Selestial never spends.">
-                  <TextInput inputMode="decimal" value={form.monthlyBudget} onChange={(event) => set({ monthlyBudget: event.target.value })} />
-                </Field>
-                <Field label="Target cost per qualified lead" hint="The measure you said wins. Weekly reviews compare to it.">
-                  <TextInput inputMode="decimal" value={form.targetQualified} onChange={(event) => set({ targetQualified: event.target.value })} />
-                </Field>
-                <Field label="Target cost per booked job" hint="Optional, shown beside it.">
-                  <TextInput inputMode="decimal" value={form.targetBooked} onChange={(event) => set({ targetBooked: event.target.value })} />
-                </Field>
-                <Field label="First reply within (minutes)" hint="What Sales aims for with campaign leads.">
-                  <TextInput inputMode="numeric" value={form.speedToLead} onChange={(event) => set({ speedToLead: event.target.value })} />
-                </Field>
-              </div>
-            </Panel>
-
-            <Panel title="How you sound">
-              <div className="grid gap-4 p-4">
-                <Field label="Voice" hint="A few words or sentences: friendly and direct, local, no hype.">
-                  <TextArea value={form.voice} onChange={(event) => set({ voice: event.target.value })} maxLength={600} />
-                </Field>
-                <Field label="Never say" hint="Words, promises or topics to keep out of every ad. Separate with commas.">
-                  <TextInput value={form.avoid} onChange={(event) => set({ avoid: event.target.value })} />
-                </Field>
-              </div>
-            </Panel>
-          </fieldset>
-          <FormError message={error} />
-          {canEdit ? (
-            <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 py-3 backdrop-blur">
-              <Button type="submit" loading={busy} disabled={!form.goals.length}>
-                <Save className="size-4" aria-hidden /> {view.setup ? "Save changes" : "Confirm Marketing Setup"}
-              </Button>
-              <span className="text-xs text-muted-foreground" aria-live="polite">
-                {saved ? "Saved." : !form.goals.length ? "Choose at least one goal." : ""}
-              </span>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">Only Owners and Managers can change Marketing Setup.</p>
-          )}
-        </form>
-
-        <Claims view={view} canEdit={canEdit} />
-
-        <MarketingResearch />
-
-        <Panel title="What has worked for companies like yours">
-          <div className="grid gap-2 p-4">
-            <p className="text-xs text-muted-foreground">From your answers when Marketing was set up. Drafts lean on it; it is not evidence from your records, and it never becomes a claim in an ad.</p>
-            <ul className="grid list-disc gap-1 pl-5 text-sm text-foreground">
-              {view.playbook.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        </Panel>
+        <fieldset disabled={!canEdit} className="min-w-0">
+          <PlaybookSections
+            label="Marketing's Playbook"
+            sections={[
+              { id: "goals", label: "Goals & focus", badge: form.goals.length ? undefined : "Needs a goal", content: <div className="grid gap-4">{panels.want}{panels.where}</div> },
+              { id: "voice", label: "Voice & claims", content: <div className="grid gap-4">{panels.voice}<Claims view={view} canEdit={canEdit} /></div> },
+              {
+                id: "research",
+                label: "Research",
+                content: (
+                  <div className="grid gap-4">
+                    <MarketingResearch />
+                    <Panel title="What has worked for companies like yours">
+                      <div className="grid gap-2 p-4">
+                        <p className="text-xs text-muted-foreground">From your answers when Marketing was set up. Drafts lean on it; it is not evidence from your records, and it never becomes a claim in an ad.</p>
+                        <ul className="grid list-disc gap-1 pl-5 text-sm text-foreground">
+                          {view.playbook.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </Panel>
+                  </div>
+                ),
+              },
+              { id: "limits", label: "Limits & targets", group: "detailed", content: panels.limits },
+            ]}
+          />
+        </fieldset>
+        {canEdit ? (
+          <SaveBar
+            canEdit
+            dirty={dirty}
+            saving={busy}
+            error={error}
+            notice={saved ? "Saved." : null}
+            problems={problems}
+            saveLabel={view.setup ? "Save changes" : "Confirm Playbook"}
+            onSave={() => void submit()}
+            onDiscard={() => setForm(formFrom(view))}
+          />
+        ) : (
+          <p className="text-xs text-muted-foreground">Only Owners and Managers can change Marketing&apos;s Playbook.</p>
+        )}
+        {unsaved}
       </div>
     </>
   );

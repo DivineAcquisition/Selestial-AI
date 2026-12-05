@@ -1,13 +1,15 @@
 "use client";
 
 /**
- * Hiring setup: the roles, where Recruiter finds hiring mail, what it may send by itself, the Owner's
- * Hiring FAQ, and the application and messaging rules. The services Recruiter relies on are listed last,
- * collapsed, in plain words; technical names stay out of the everyday screens.
+ * Recruiter's Playbook. Everyday first: the roles, what Recruiter sends at each step of an application, and
+ * the answers it may give. Detailed controls after: application and message rules (timing, limits,
+ * channels) and the hiring inbox with its diagnostics. Hiring decisions are always the Owner's.
  */
 import { useMutation, useQuery } from "convex/react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { HowItWorks, PlaybookSections, SectionIntro, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { HiringInboxPanel, RecruitingRules } from "@/components/app/settings/recruiting";
@@ -24,60 +26,75 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { HiringNeedsScreen } from "./hiring-needs";
 
-const SECTIONS = [
-  { id: "roles", label: "Open roles" },
-  { id: "inbox", label: "Hiring inbox" },
-  { id: "communication", label: "What Recruiter sends" },
-  { id: "faq", label: "Hiring FAQ" },
-  { id: "rules", label: "Application and messages" },
-] as const;
-
 export function HiringSetupScreen() {
+  // Google sends the Owner back with ?mailbox=<outcome>; open the inbox section so they see the result.
+  const params = useSearchParams();
+  const initial = params.get("mailbox") ? "inbox" : undefined;
   return (
     <>
-      <PageHeader title="Hiring setup" lead="Your roles, where Recruiter finds hiring mail, what it may send by itself, and the answers it may give." />
-      <nav aria-label="Hiring setup sections" className="mb-5 flex flex-wrap gap-1.5">
-        {SECTIONS.map((section) => (
-          <a key={section.id} href={`#${section.id}`} className="rounded-full border border-border px-3 py-1 text-sm text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-            {section.label}
-          </a>
-        ))}
-      </nav>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-        <section id="roles" aria-labelledby="roles-title" className="scroll-mt-20">
-          <h2 id="roles-title" className="mb-3 font-heading text-lg tracking-tight text-strong">
-            Open roles
-          </h2>
-          <HiringNeedsScreen embedded />
-        </section>
-        <section id="inbox" aria-labelledby="inbox-title" className="grid scroll-mt-20 gap-4">
-          <h2 id="inbox-title" className="font-heading text-lg tracking-tight text-strong">
-            Hiring inbox
-          </h2>
-          <Discovery />
-          <HiringInboxPanel />
-          <JobBoardForwarding />
-          <RecentReads />
-        </section>
-        <section id="communication" aria-labelledby="communication-title" className="scroll-mt-20">
-          <h2 id="communication-title" className="mb-3 font-heading text-lg tracking-tight text-strong">
-            What Recruiter sends by itself
-          </h2>
-          <Automation />
-        </section>
-        <section id="faq" aria-labelledby="faq-title" className="scroll-mt-20">
-          <h2 id="faq-title" className="mb-3 font-heading text-lg tracking-tight text-strong">
-            Hiring FAQ
-          </h2>
-          <HiringFaq />
-        </section>
-        <section id="rules" aria-labelledby="rules-title" className="grid scroll-mt-20 gap-4">
-          <h2 id="rules-title" className="font-heading text-lg tracking-tight text-strong">
-            Application and messages
-          </h2>
-          <RecruitingRules inbox={false} />
-          <Services />
-        </section>
+      <PageHeader title="Playbook" lead="How Recruiter handles hiring for you, and what always comes back to you." />
+      <div className="grid gap-5">
+        <HowItWorks
+          does={["Reads hiring mail only inside the boundary you set for each inbox", "Files applications and sends application links, when you allow it", "Reminds applicants and answers routine questions from your approved answers"]}
+          comesToYou={["Who to interview, offer or decline: always your decision", "Pay, and anything your approved answers don't cover", "Anything unclear: a missing address, a possible duplicate, a flagged message"]}
+        />
+        <PlaybookSections
+          label="Recruiter's Playbook"
+          initial={initial}
+          sections={[
+            {
+              id: "roles",
+              label: "Roles",
+              content: (
+                <div className="grid gap-3">
+                  <SectionIntro title="Open roles">The roles Recruiter hires for. Each has its own application form and approved details.</SectionIntro>
+                  <HiringNeedsScreen embedded />
+                </div>
+              ),
+            },
+            {
+              id: "communication",
+              label: "What Recruiter sends",
+              content: <Automation />,
+            },
+            {
+              id: "faq",
+              label: "Hiring answers",
+              content: (
+                <div className="grid gap-3">
+                  <SectionIntro title="Hiring answers">With a role&apos;s approved details, these are all a reply to an applicant may say.</SectionIntro>
+                  <HiringFaq />
+                </div>
+              ),
+            },
+            {
+              id: "rules",
+              label: "Application & messages",
+              group: "detailed",
+              content: (
+                <div className="grid gap-4">
+                  <SectionIntro title="Application & messages">The application, reminder times and limits, channels and sending hours.</SectionIntro>
+                  <RecruitingRules inbox={false} />
+                  <Services />
+                </div>
+              ),
+            },
+            {
+              id: "inbox",
+              label: "Hiring inbox",
+              group: "detailed",
+              content: (
+                <div className="grid gap-4">
+                  <SectionIntro title="Hiring inbox">Where Recruiter reads hiring mail, job-board forwarding, and its recent reads. Recruiter never opens mail outside the boundary you choose.</SectionIntro>
+                  <Discovery />
+                  <HiringInboxPanel />
+                  <JobBoardForwarding />
+                  <RecentReads />
+                </div>
+              ),
+            },
+          ]}
+        />
       </div>
     </>
   );
@@ -247,48 +264,90 @@ function RecentReads() {
   );
 }
 
-/** The five switches: each with its trigger, its message, and when it stops. */
+/**
+ * What Recruiter sends, in the order an application moves. Each message step is one of the five switches
+ * (a permission level underneath, so Agent Controls shows the same thing). The decisions between them are
+ * fixed: they are always a person's.
+ */
 function Automation() {
   const { companyId, role } = useCompany();
   const list = useQuery(api.recruiterAutomation.list, { companyId });
   const set = useMutation(api.recruiterAutomation.set);
   const { busy, error, run } = useRun();
   if (!list) return <Skeleton className="h-64 rounded-2xl" />;
-  return (
-    <Panel>
-      <p className="mb-4 text-sm text-muted-foreground">Off means Recruiter prepares the message and you send it with one click. On means it goes by itself when its trigger happens, and stops when the conditions below say so. Hiring decisions are never sent by themselves.</p>
-      {list.paused ? <p className="mb-3 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">Recruiter is paused, so nothing goes by itself whatever these say.</p> : null}
-      <FormError message={error} />
-      <ul className="grid gap-3">
-        {list.items.map((item) => (
-          <li key={item.key} className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_auto] sm:items-start">
-            <div className="grid gap-1 text-sm">
-              <p className="font-medium text-strong" id={`auto-${item.key}`}>
-                {item.title}
-              </p>
-              <p className="text-muted-foreground">
-                <span className="font-medium text-strong">When: </span>
-                {item.trigger}
-              </p>
-              <p className="text-muted-foreground">
-                <span className="font-medium text-strong">Sends: </span>
-                {item.message}
-              </p>
-              <p className="text-muted-foreground">
-                <span className="font-medium text-strong">Stops: </span>
-                {item.stops}
-              </p>
-              {item.limitation ? <p className="text-xs text-warning-foreground">{item.limitation}</p> : null}
-            </div>
+  const items = new Map(list.items.map((item) => [item.key as string, item]));
+  const owner = role === "owner";
+
+  const message = (key: string, title: string): WorkflowStep | null => {
+    const item = items.get(key);
+    if (!item) return null;
+    const labelId = `auto-${item.key}`;
+    return {
+      id: item.key,
+      kind: "agent",
+      title,
+      summary: item.on ? "Sends by itself" : "Recruiter prepares it; you send it with one click",
+      flag: item.on ? { label: "On", tone: "changed" } : { label: "Ask me first", tone: "info" },
+      details: (
+        <>
+          <StepFact label="Runs when">{item.trigger}</StepFact>
+          <StepFact label="Sends">{item.message}</StepFact>
+          <StepFact label="Stops early when">{item.stops}</StepFact>
+          {item.limitation ? <p className="text-xs text-warning-foreground">{item.limitation}</p> : null}
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+            <span id={labelId} className="sr-only">
+              {item.title}
+            </span>
             <label className="flex items-center gap-2 text-sm text-strong">
-              <Switch labelledBy={`auto-${item.key}`} checked={item.on} disabled={role !== "owner" || busy} onChange={(on) => void run(() => set({ companyId, key: item.key, on }))} />
-              {item.on ? "On" : "Off"}
+              <Switch labelledBy={labelId} checked={item.on} disabled={!owner || busy} onChange={(on) => void run(() => set({ companyId, key: item.key, on }))} />
+              {item.on ? "Sends by itself" : "Ask me first"}
             </label>
-          </li>
-        ))}
-      </ul>
-      {role !== "owner" ? <p className="mt-3 text-xs text-muted-foreground">Only the Owner changes these.</p> : null}
-    </Panel>
+            {!owner ? <span className="text-xs text-muted-foreground">Only the Owner changes this.</span> : null}
+          </div>
+        </>
+      ),
+    };
+  };
+
+  const steps = [
+    {
+      id: "arrives",
+      kind: "trigger",
+      title: "An application or a question about work arrives",
+      summary: "In the hiring inbox, or through your application form",
+      fixed: "Recruiter reads only hiring mail inside the boundary you set under Hiring inbox, and writes to applicants only about recruiting.",
+    },
+    message("application_links", "Send the application link"),
+    message("inquiry_replies", "Reply to people asking about work"),
+    message("reminders", "Remind applicants who haven't finished"),
+    {
+      id: "review",
+      kind: "person",
+      title: "You decide who moves forward",
+      summary: "Screening and interviews are your decision",
+      fixed: "Recruiter prepares the application, flags anything unclear and suggests next steps. Who is interviewed is always a person's decision; nothing about it is sent by itself.",
+    },
+    message("interview_reminders", "Remind applicants of booked interviews"),
+    message("routine_answers", "Answer routine questions, at any step"),
+    {
+      id: "decision",
+      kind: "person",
+      title: "You make the offer or decline",
+      summary: "Always yours: Recruiter never sends a hiring decision by itself",
+      fixed: "Offers, pay and declines are approved and sent by a person. Recruiter can prepare the words; it never sends a hiring decision by itself.",
+    },
+  ].filter(Boolean) as WorkflowStep[];
+
+  return (
+    <div className="grid gap-3">
+      <SectionIntro title="What Recruiter sends">Each message is either sent by itself or prepared for you to send. Open a step to see when it runs and what stops it.</SectionIntro>
+      {list.paused ? <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">Recruiter is paused, so nothing goes by itself whatever these say.</p> : null}
+      <FormError message={error} />
+      <Panel>
+        <WorkflowSteps steps={steps} label="What Recruiter sends, in order" />
+      </Panel>
+      <p className="text-xs text-muted-foreground">Reminder times, limits and sending hours are under Application &amp; messages.</p>
+    </div>
   );
 }
 

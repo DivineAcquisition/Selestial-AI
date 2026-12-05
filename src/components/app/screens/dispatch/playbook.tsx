@@ -5,6 +5,8 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useState } from "react";
 
+import { ChecklistEditor, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
+import { checklistProblems, checklistSummary, flattenChecklist, groupChecklist, minutesWords, type ChecklistSection } from "@/lib/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow, type Action } from "@/components/app/screens/agent-permissions";
@@ -174,6 +176,8 @@ function NumbersForm({ section, policy, settings, canEdit }: { section: Exclude<
           </span>
         </label>
       ) : null}
+      {section === "day-of" ? <NoCheckInLadder contact={form.contactAfterMinutes} alert={form.alertAfterMinutes} noShow={form.noShowAfterMinutes} /> : null}
+      {section === "assignment" ? <CoverageWords offerMinutes={form.offerWindowMinutes} /> : null}
       <div className="grid gap-4 @lg:grid-cols-2">
         {rows.map((row) => {
           const limit = SETTINGS_KEYS.includes(row.key) ? settings.limits[row.key as "offerWindowMinutes"] : policy.limits[row.key as keyof Policy["limits"]];
@@ -202,6 +206,42 @@ function NumbersForm({ section, policy, settings, canEdit }: { section: Exclude<
   );
 }
 
+/** What Dispatch does when a cleaner hasn't checked in, as the sequence it runs. Reads the values being edited. */
+function NoCheckInLadder({ contact, alert, noShow }: { contact: string; alert: string; noShow: string }) {
+  const after = (text: string) => (Number(text) > 0 ? `${minutesWords(Number(text))} after the arrival window opens` : "Enter a time below");
+  const steps: WorkflowStep[] = [
+    { id: "window", kind: "trigger", title: "Arrival window opens, no check-in", summary: "Dispatch watches every visit that has started its window.", fixed: "Starts on its own for every scheduled visit." },
+    { id: "ask", kind: "message", title: "Text the cleaner", summary: after(contact), details: <StepFact label="What it says">Asks them to check in, send an ETA, or say they can’t come. See Communication for the exact words.</StepFact> },
+    { id: "alert", kind: "person", title: "A person is alerted", summary: after(alert), details: <StepFact label="What happens">A task to call the cleaner. It is not a no-show yet.</StepFact> },
+    { id: "no-show", kind: "end", title: "A no-show can be declared", summary: after(noShow), details: <StepFact label="Who decides">Dispatch declares it only if its permission below allows it and the cleaner was reached. Otherwise a person confirms.</StepFact> },
+  ];
+  return (
+    <div className="rounded-xl border border-border bg-background p-3">
+      <p className="mb-2 text-sm font-medium text-strong">When a cleaner hasn’t checked in</p>
+      <WorkflowSteps steps={steps} label="No check-in sequence" />
+    </div>
+  );
+}
+
+/** Preferred, offered and confirmed are different things; the screen says which is which. */
+function CoverageWords({ offerMinutes }: { offerMinutes: string }) {
+  const rows = [
+    { term: "Preferred", words: "A cleaner the client or you would like. A wish, not an assignment." },
+    { term: "Offered", words: `Asked to take the visit. Expires after ${Number(offerMinutes) > 0 ? minutesWords(Number(offerMinutes)) : "the time below"} without an answer; then the next cleaner is asked.` },
+    { term: "Confirmed", words: "Accepted. Only this counts as covered." },
+  ];
+  return (
+    <dl className="grid gap-2 rounded-xl border border-border bg-background p-3 text-sm sm:grid-cols-3">
+      {rows.map((row) => (
+        <div key={row.term} className="min-w-0">
+          <dt className="font-medium text-strong">{row.term}</dt>
+          <dd className="text-xs text-muted-foreground">{row.words}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function Permissions({ keys, canEdit, all }: { keys: string[] | "all"; canEdit: boolean; all: { actions: Action[] & { agent?: string }[]; personOnly: readonly { key: string; label: string }[] } }) {
   const actions = (all.actions as (Action & { agent: string })[]).filter((action) => (keys === "all" ? action.agent === "dispatch" : keys.includes(action.key)));
   if (actions.length === 0) return null;
@@ -224,24 +264,14 @@ function Templates({ canEdit }: { canEdit: boolean }) {
   const save = useMutation(api.dispatchOps.setChecklistTemplate);
   const retire = useMutation(api.dispatchOps.retireChecklistTemplate);
   const { busy, error, run } = useRun();
-  const [editing, setEditing] = useState<{ serviceType: string; lines: string } | null>(null);
-  const toLines = (items: { label: string; section?: string; requiresPhoto: boolean }[]) => items.map((item) => `${item.section ? `${item.section}: ` : ""}${item.label}${item.requiresPhoto ? " [photo]" : ""}`).join("\n");
-  const fromLines = (lines: string) =>
-    lines
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const requiresPhoto = /\[photo\]\s*$/i.test(line);
-        const bare = line.replace(/\[photo\]\s*$/i, "").trim();
-        const at = bare.indexOf(": ");
-        return at > 0 ? { section: bare.slice(0, at), label: bare.slice(at + 2), requiresPhoto } : { label: bare, requiresPhoto };
-      });
+  // Rooms and tasks, edited as rows; stored as the same `{ label, section?, requiresPhoto }[]` as before.
+  const [editing, setEditing] = useState<{ serviceType: string; sections: ChecklistSection[]; isNew: boolean } | null>(null);
+  const problems = editing ? [...(editing.serviceType.trim() ? [] : ["Name the service this checklist is for."]), ...checklistProblems(editing.sections)] : [];
   return (
     <div className="grid gap-3">
       <div>
         <p className="text-sm font-medium text-strong">Checklists by service</p>
-        <p className="text-xs leading-relaxed text-muted-foreground">A new visit for a service starts with that service’s checklist. Saving a change makes a new version for visits scheduled after it; visits already scheduled keep the checklist they were given.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">New visits start with their service’s checklist. A saved change applies to visits scheduled after it; visits already scheduled keep theirs.</p>
       </div>
       {templates === undefined ? (
         <Skeleton className="h-16" />
@@ -249,74 +279,83 @@ function Templates({ canEdit }: { canEdit: boolean }) {
         <p className="text-sm text-muted-foreground">No service has a checklist yet, so new visits start with none.</p>
       ) : (
         <ul className="grid gap-2">
-          {templates.map((template) => (
-            <li key={template.templateId} className={cn("rounded-xl border border-border bg-background px-3 py-2.5 text-sm", template.retired && "opacity-60")}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p>
-                  <span className="font-medium text-strong">{template.serviceType}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {" "}
-                    · version {template.version} · {template.items.length} {template.items.length === 1 ? "item" : "items"}
-                    {template.by ? ` · by ${template.by}` : ""}
-                    {template.retired ? " · not used for new visits" : ""}
-                  </span>
-                </p>
-                {canEdit ? (
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="xs" onClick={() => setEditing({ serviceType: template.serviceType, lines: toLines(template.items) })}>
-                      {template.retired ? "Use again, edited" : "Change"}
-                    </Button>
-                    {!template.retired ? (
-                      <Button variant="ghost" size="xs" disabled={busy} onClick={() => void run(() => retire({ companyId, templateId: template.templateId }))}>
-                        Stop using
+          {templates.map((template) => {
+            const summary = checklistSummary(template.items);
+            return (
+              <li key={template.templateId} className={cn("rounded-xl border border-border bg-background px-3 py-2.5 text-sm", template.retired && "opacity-60")}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p>
+                    <span className="font-medium text-strong">{template.serviceType}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {" "}
+                      · {summary.rooms} {summary.rooms === 1 ? "room" : "rooms"} · {summary.tasks} {summary.tasks === 1 ? "task" : "tasks"}
+                      {summary.photos ? ` · ${summary.photos} with a photo` : ""} · version {template.version}
+                      {template.by ? ` · by ${template.by}` : ""}
+                      {template.retired ? " · not used for new visits" : ""}
+                    </span>
+                  </p>
+                  {canEdit ? (
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="xs" onClick={() => setEditing({ serviceType: template.serviceType, sections: groupChecklist(template.items), isNew: false })}>
+                        {template.retired ? "Use again, edited" : "Edit checklist"}
                       </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-              <ul className="mt-1.5 grid gap-0.5 text-xs text-muted-foreground">
-                {template.items.map((item, index) => (
-                  <li key={index}>
-                    {item.section ? <span className="text-strong">{item.section}: </span> : null}
-                    {item.label}
-                    {item.requiresPhoto ? " · needs a photo" : ""}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
+                      {!template.retired ? (
+                        <Button variant="ghost" size="xs" disabled={busy} onClick={() => void run(() => retire({ companyId, templateId: template.templateId }))}>
+                          Stop using
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="mt-1.5 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                  {groupChecklist(template.items).map((room, index) => (
+                    <p key={index}>
+                      <span className="font-medium text-strong">{room.name || "General"}</span>: {room.items.map((item) => `${item.label}${item.requiresPhoto ? " (photo)" : ""}`).join(", ")}
+                    </p>
+                  ))}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {editing ? (
         <form
-          className="grid gap-3 rounded-xl border border-border bg-muted p-3"
+          className="grid gap-3 rounded-xl border border-brand-500/30 bg-card p-3"
           onSubmit={(event) => {
             event.preventDefault();
+            if (problems.length) return;
             void run(async () => {
-              await save({ companyId, serviceType: editing.serviceType, items: fromLines(editing.lines) });
+              await save({ companyId, serviceType: editing.serviceType.trim(), items: flattenChecklist(editing.sections) });
               setEditing(null);
             });
           }}
         >
-          <Field label="Service" hint="Matched to a visit’s service, ignoring capitals and spacing.">
-            <TextInput value={editing.serviceType} onChange={(event) => setEditing({ ...editing, serviceType: event.target.value })} required maxLength={80} />
+          <Field label="Service" hint={editing.isNew ? "Matched to a visit’s service, ignoring capitals and spacing." : undefined}>
+            <TextInput value={editing.serviceType} onChange={(event) => setEditing({ ...editing, serviceType: event.target.value })} required maxLength={80} readOnly={!editing.isNew} />
           </Field>
-          <Field label="Items, one per line" hint="Start a line with a section and a colon to group it (Kitchen: Wipe counters). End it with [photo] when the item needs a photo.">
-            <TextArea value={editing.lines} onChange={(event) => setEditing({ ...editing, lines: event.target.value })} rows={8} required />
-          </Field>
+          <ChecklistEditor sections={editing.sections} onChange={(sections) => setEditing({ ...editing, sections })} />
+          {problems.length ? (
+            <ul className="grid gap-0.5 text-xs text-warning-foreground">
+              {problems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+          ) : null}
           <FormError message={error} />
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" size="sm" loading={busy}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" variant="primary" size="sm" loading={busy} disabled={problems.length > 0}>
               Save as a new version
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(null)}>
               Cancel
             </Button>
+            <span className="text-xs text-muted-foreground">Visits already scheduled keep their checklist.</span>
           </div>
         </form>
       ) : canEdit ? (
         <div>
-          <Button variant="outline" size="sm" onClick={() => setEditing({ serviceType: "", lines: "" })}>
+          <Button variant="outline" size="sm" onClick={() => setEditing({ serviceType: "", sections: [{ name: "Kitchen", items: [{ label: "", requiresPhoto: false }] }], isNew: true })}>
             Add a checklist for a service
           </Button>
         </div>

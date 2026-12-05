@@ -103,7 +103,7 @@ export type RoleInput = {
   experience?: string;
   equipment?: string;
   requiredSkills?: string[];
-  /** A preferred minimum, in years. Never a fixed requirement: only the Owner makes one in Hiring setup. Null removes it. */
+  /** A preferred minimum, in years. Never a fixed requirement: only the Owner makes one in Recruiter's Playbook. Null removes it. */
   preferredExperienceYears?: number | null;
   /** Days the person should be able to work. A preference for screening, not a fixed requirement. Null removes it. */
   availableDays?: string[] | null;

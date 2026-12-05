@@ -10,6 +10,7 @@ import {
   ArrowLeft as PhArrowLeft,
   ArrowRight as PhArrowRight,
   ArrowSquareOut as PhArrowSquareOut,
+  ArrowDown as PhArrowDown,
   ArrowUp as PhArrowUp,
   ArrowUpRight as PhArrowUpRight,
   ArrowsClockwise as PhArrowsClockwise,
@@ -198,6 +199,7 @@ export const AlertTriangle = wrap(PhWarning, "AlertTriangle", true);
 export const ArrowDownRight = wrap(PhArrowDownRight, "ArrowDownRight", false);
 export const ArrowLeft = wrap(PhArrowLeft, "ArrowLeft", false);
 export const ArrowRight = wrap(PhArrowRight, "ArrowRight", false);
+export const ArrowDown = wrap(PhArrowDown, "ArrowDown", false);
 export const ArrowUp = wrap(PhArrowUp, "ArrowUp", false);
 export const ArrowUpRight = wrap(PhArrowUpRight, "ArrowUpRight", false);
 export const BarChart3 = wrap(PhChartBar, "BarChart3", true);

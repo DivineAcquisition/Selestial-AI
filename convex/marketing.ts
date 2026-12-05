@@ -173,7 +173,7 @@ export const saveSetup = managerMutation({
   handler: async (ctx, args) => {
     requireWorkspace(ctx.company);
     const existing = await setupOf(ctx, ctx.companyId);
-    if (existing && args.revision !== undefined && args.revision !== existing.revision) throw userError("Marketing Setup changed since you opened it. Reload to see the latest, then save again.");
+    if (existing && args.revision !== undefined && args.revision !== existing.revision) throw userError("Marketing's Playbook changed since you opened it. Reload to see the latest, then save again.");
     const published = new Set((await servicesOf(ctx, ctx.companyId)).map((s) => s.key));
     const bounded = (value: number | undefined, min: number, max: number, label: string) => {
       if (value === undefined) return undefined;
