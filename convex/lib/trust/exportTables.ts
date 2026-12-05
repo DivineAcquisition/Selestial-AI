@@ -61,6 +61,10 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "replyReadings", index: "by_company_received" },
   { table: "evidence", index: "by_company_job", omit: ["storageId", "clientKey"], why: "Internal file references. The photos themselves are not in the file." },
   { table: "jobReports", index: "by_company_job" },
+  // Field operations (convex/lib/field/schema.ts).
+  { table: "timeEntries", index: "by_company_job" },
+  { table: "timeCorrections", index: "by_company_status" },
+  { table: "cleanerAccounts", index: "by_company_cleaner", omit: ["userId", "issuer"], why: "The sign-in provider's internal identifiers." },
   { table: "toolRuns", index: "by_company_key" },
   { table: "events", index: "by_company_at" },
   { table: "dataExports", index: "by_company_created", omit: ["storageId"], why: "Internal file references." },

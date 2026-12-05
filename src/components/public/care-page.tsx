@@ -379,7 +379,97 @@ function Manage({ token, view }: { token: string; view: Active }) {
   );
 }
 
-const TITLES: Record<View["purpose"], string> = { feedback: "How was your service?", issue: "Tell us what happened", remedy: "How we would like to put it right", confirm: "Did we put it right?", manage: "Your recurring service" };
+/**
+ * One visit, before and after: when the crew arrives, where it stands, how to prepare, a way to tell the crew
+ * how to get in, a request to move it, and feedback once it is done. A request to move it is not a change.
+ */
+function Visit({ token, view }: { token: string; view: Active }) {
+  const share = useMutation(api.retentionCare.shareAccess);
+  const reschedule = useMutation(api.retentionCare.requestReschedule);
+  const access = useAct();
+  const move = useAct();
+  const [text, setText] = useState("");
+  const [preferred, setPreferred] = useState("");
+  const [moving, setMoving] = useState(false);
+  const visit = view.visit;
+  if (!visit) return <Notice tone="neutral" title="This visit is not available">Contact the company.</Notice>;
+  return (
+    <>
+      <Card title="Your visit">
+        <Row label="Arrival">{visit.arrival}</Row>
+        <Row label="Crew">{visit.crewSize === 1 ? "One cleaner" : `${visit.crewSize} cleaners`}</Row>
+        <p className="text-sm" data-testid="visit-status">
+          {visit.statusWords}
+        </p>
+      </Card>
+      {visit.status === "scheduled" ? (
+        <Card title="Before we arrive">
+          <p className="text-sm whitespace-pre-line text-muted-foreground">{visit.prep}</p>
+        </Card>
+      ) : null}
+      {visit.canShareAccess ? (
+        <Card title="How does the crew get in?">
+          {visit.accessSentAt && !access.done ? <p className="text-sm text-muted-foreground">We have what you sent. For your privacy it is not shown here. Send it again to replace it.</p> : null}
+          {access.done ? (
+            <Notice tone="good" title={access.done} testId="access-sent" />
+          ) : (
+            <>
+              <TextBox label="Door code, lockbox, where a key is (only the crew and the office see it)" value={text} onChange={setText} />
+              <Problem message={access.problem} />
+              <Action kind="secondary" busy={access.busy} disabled={text.trim().length < 2} onPress={() => void access.act(async () => share({ token, text }))} testId="share-access">
+                Send to the crew
+              </Action>
+            </>
+          )}
+        </Card>
+      ) : null}
+      {visit.reschedule || move.done ? (
+        <Notice tone="neutral" title="Request received" testId="reschedule-sent">
+          {visit.reschedule?.words ?? move.done}
+        </Notice>
+      ) : visit.canReschedule ? (
+        <Card title="Need a different time?">
+          {moving ? (
+            <>
+              <TextBox label="Which days or times would work?" value={preferred} onChange={setPreferred} />
+              <p className="text-xs text-muted-foreground">This asks the company. Your visit stays where it is until they confirm a new time with you.</p>
+              <Problem message={move.problem} />
+              <div className="flex gap-2">
+                <Action kind="secondary" onPress={() => setMoving(false)}>
+                  Cancel
+                </Action>
+                <Action busy={move.busy} disabled={preferred.trim().length < 3} onPress={() => void move.act(async () => reschedule({ token, preferred }))} testId="send-reschedule">
+                  Ask to move it
+                </Action>
+              </div>
+            </>
+          ) : (
+            <Action kind="secondary" onPress={() => setMoving(true)} testId="reschedule">
+              Ask for a different time
+            </Action>
+          )}
+        </Card>
+      ) : null}
+      {visit.pay ? (
+        <Card title="Payment">
+          {visit.pay.status === "paid" ? (
+            <p className="text-sm">Paid. Thank you.</p>
+          ) : (
+            <>
+              <Row label="Balance">{visit.pay.balance}</Row>
+              <a href={visit.pay.url} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-500 px-4 text-base font-semibold text-white">
+                View and pay
+              </a>
+            </>
+          )}
+        </Card>
+      ) : null}
+      {visit.canGiveFeedback ? <Feedback token={token} view={{ ...view, purpose: "feedback", feedback: { submitted: visit.feedbackGiven, describedIssue: false, crewKnown: true } }} /> : null}
+    </>
+  );
+}
+
+const TITLES: Record<View["purpose"], string> = { feedback: "How was your service?", issue: "Tell us what happened", remedy: "How we would like to put it right", confirm: "Did we put it right?", manage: "Your recurring service", visit: "Your visit" };
 
 export function CarePage({ token }: { token: string }) {
   const view = useQuery(api.retentionCare.view, { token });
@@ -406,7 +496,7 @@ export function CarePage({ token }: { token: string }) {
     <Page company={view.company.name} title={TITLES[view.purpose]}>
       <p className="text-sm text-muted-foreground">Hi {view.customerName}. This page is private to you.</p>
       <About view={view} />
-      {view.purpose === "feedback" || view.purpose === "issue" ? <Feedback token={token} view={view} /> : view.purpose === "remedy" ? <Remedy token={token} view={view} /> : view.purpose === "confirm" ? <Confirm token={token} view={view} /> : <Manage token={token} view={view} />}
+      {view.purpose === "visit" ? <Visit token={token} view={view} /> : view.purpose === "feedback" || view.purpose === "issue" ? <Feedback token={token} view={view} /> : view.purpose === "remedy" ? <Remedy token={token} view={view} /> : view.purpose === "confirm" ? <Confirm token={token} view={view} /> : <Manage token={token} view={view} />}
       <p className="text-center text-xs text-muted-foreground">
         Questions? {view.company.phone ? `Call ${view.company.name} on ${view.company.phone}.` : view.company.email ? `Email ${view.company.email}.` : `Contact ${view.company.name}.`}
       </p>

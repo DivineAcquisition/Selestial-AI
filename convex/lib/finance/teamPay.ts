@@ -12,6 +12,7 @@
  * Owner approves, a change that would alter the total sends it back to review; once a payment is
  * started, the earning is frozen and only a later tip is shown as owed on its own.
  */
+import { assignmentEntries, summarize as summarizeTime } from "../field/time";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { jobAssignments } from "../dispatch/facts";
@@ -122,7 +123,11 @@ export async function syncJobEarnings(ctx: MutationCtx, job: Doc<"jobs">, actor:
       if (current.tipCents !== tipCents) await ctx.db.patch(current._id, { tipCents, updatedAt: now });
       continue;
     }
-    const worked = workedMinutes(assignment);
+    // The cleaner's own time record (check-in to check-out) when it is complete; otherwise check-in to submitting.
+    // Breaks are never taken off on their own: they are flagged for the Owner, who corrects the hours if they
+    // should be. A time record is never approved pay: the earning still goes to the Owner (lib/field/time.ts).
+    const timeRecord = summarizeTime(await assignmentEntries(ctx, assignment));
+    const worked = timeRecord.complete && timeRecord.workMinutes >= 1 && timeRecord.workMinutes <= 16 * 60 ? timeRecord.workMinutes : workedMinutes(assignment);
     const correction = current?.hoursCorrection;
     const paidMinutes = correction?.minutes ?? worked ?? scheduled;
     const source = correction ? "corrected" : worked !== null ? "worked" : "scheduled";
@@ -151,6 +156,8 @@ export async function syncJobEarnings(ctx: MutationCtx, job: Doc<"jobs">, actor:
             : `${cleaner.name} ${answer.reason}.`,
       );
     if (method === "hourly" && source === "scheduled") flags.push("No check-in or completion time, so the scheduled hours were used.");
+    if (timeRecord.openWork) flags.push(`${cleaner.name}'s check-out is missing, so the time record is not finished.`);
+    if (timeRecord.complete && timeRecord.breakMinutes > 0 && method === "hourly") flags.push(`${cleaner.name} recorded ${hoursWords(timeRecord.breakMinutes)} of breaks. They are not taken off; correct the hours if they should be.`);
     if (method === "hourly" && source === "worked" && Math.abs(paidMinutes - scheduled) > Math.max(30, scheduled * 0.25)) flags.push(`Worked ${hoursWords(paidMinutes)}; ${hoursWords(scheduled)} was scheduled.`);
     // An offer of $0 means no amount was recorded with the offer, not that the cleaner agreed to nothing.
     if (answer.ok && method !== "hourly" && assignment.payCents > 0 && Math.abs(answer.payCents - assignment.payCents) >= 100) flags.push(`Offered ${money(assignment.payCents)} when they took the job; it works out to ${money(answer.payCents)} now.`);

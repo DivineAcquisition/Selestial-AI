@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+
+import { boundsOf, byUrgency, cluster, CLUSTER_MAX_ZOOM, markerLabel, matches, NO_FILTERS, readParams, shapeOf, stacks, visible, worldPixel, worstShape, writeParams, type VisitLike } from "./logic";
+
+let n = 0;
+function visit(over: Omit<Partial<VisitLike>, "field"> & { field?: Partial<VisitLike["field"]> } = {}): VisitLike {
+  n += 1;
+  const { field, ...rest } = over;
+  return {
+    jobId: `job${n}`,
+    startsAt: 1_000 * n,
+    serviceType: "Standard clean",
+    cancelled: false,
+    customer: `Customer ${n}`,
+    crew: [],
+    ...rest,
+    field: {
+      propertyId: `prop${n}`,
+      point: { lat: 40 + n * 0.1, lng: -75 },
+      area: { id: "zip:19103", label: "ZIP 19103" },
+      stage: "confirmed",
+      attention: [],
+      dims: { execution: "scheduled", quality: { state: "not_submitted" } },
+      ...field,
+    },
+  };
+}
+
+describe("filters", () => {
+  it("narrows by needs attention, area, service, status, Quality group and team", () => {
+    const attention = visit({ field: { attention: [{ code: "arrival", words: "Late" }] } });
+    const quiet = visit();
+    expect(matches(attention, { ...NO_FILTERS, attention: true }, [])).toBe(true);
+    expect(matches(quiet, { ...NO_FILTERS, attention: true }, [])).toBe(false);
+    expect(matches(quiet, { ...NO_FILTERS, area: "zip:00000" }, [])).toBe(false);
+    expect(matches(quiet, { ...NO_FILTERS, service: "Deep clean" }, [])).toBe(false);
+    expect(matches(quiet, { ...NO_FILTERS, status: "confirmed" }, [])).toBe(true);
+    expect(matches(quiet, { ...NO_FILTERS, status: "in_progress" }, [])).toBe(false);
+    const failed = visit({ field: { dims: { execution: "submitted", quality: { state: "failed" } } } });
+    const blocked = visit({ field: { dims: { execution: "submitted", quality: { state: "blocked" } } } });
+    expect(matches(failed, { ...NO_FILTERS, quality: "not_reviewed" }, [])).toBe(true);
+    expect(matches(blocked, { ...NO_FILTERS, quality: "not_reviewed" }, [])).toBe(true);
+    // Blocked or failed never count as reviewed.
+    expect(matches(failed, { ...NO_FILTERS, quality: "complete" }, [])).toBe(false);
+    const crewed = visit({ crew: [{ cleanerId: "c1" }] });
+    expect(matches(crewed, { ...NO_FILTERS, team: "t1" }, [{ id: "t1", cleanerIds: ["c1"] }])).toBe(true);
+    expect(matches(quiet, { ...NO_FILTERS, team: "t1" }, [{ id: "t1", cleanerIds: ["c1"] }])).toBe(false);
+  });
+
+  it("hides cancelled visits unless they are asked for, and puts attention first", () => {
+    const cancelled = visit({ cancelled: true, field: { stage: null, dims: { execution: "canceled", quality: { state: "not_submitted" } } } });
+    const late = visit({ startsAt: 99_999, field: { attention: [{ code: "x", words: "x" }] } });
+    const early = visit({ startsAt: 1 });
+    expect(visible([early, cancelled, late], NO_FILTERS, []).map((v) => v.jobId)).toEqual([late.jobId, early.jobId]);
+    expect(visible([early, cancelled, late], { ...NO_FILTERS, status: "cancelled" }, []).map((v) => v.jobId)).toEqual([cancelled.jobId]);
+    expect(byUrgency(late, early)).toBeLessThan(0);
+  });
+});
+
+describe("the address", () => {
+  it("round-trips the view, the selected visit, the day and the filters", () => {
+    const written = writeParams(new URLSearchParams("open=job:1"), { view: "board", selected: "j9", day: "2026-12-05", filters: { ...NO_FILTERS, quality: "decision", attention: true } });
+    expect(written.get("open")).toBe("job:1");
+    const read = readParams(written);
+    expect(read).toEqual({ view: "board", selected: "j9", day: "2026-12-05", filters: { ...NO_FILTERS, quality: "decision", attention: true } });
+    // Defaults leave the address clean, and unknown values fall back.
+    expect(writeParams(written, { view: "map", selected: null, filters: NO_FILTERS, day: null }).toString()).toBe("open=job%3A1");
+    expect(readParams(new URLSearchParams("view=globe&status=nope&day=yesterday")).view).toBe("map");
+    expect(readParams(new URLSearchParams("status=nope")).filters.status).toBe("all");
+  });
+});
+
+describe("markers", () => {
+  it("gives each state its own shape, attention first", () => {
+    expect(shapeOf(visit({ field: { attention: [{ code: "a", words: "a" }], stage: "in_progress" } }))).toBe("diamond");
+    expect(shapeOf(visit({ field: { stage: "unconfirmed" } }))).toBe("dashed");
+    expect(shapeOf(visit({ field: { stage: "in_progress" } }))).toBe("dot");
+    expect(shapeOf(visit({ field: { stage: "completed" } }))).toBe("filled_square");
+    expect(shapeOf(visit({ cancelled: true }))).toBe("cross");
+    expect(worstShape([visit({ field: { stage: "completed" } }), visit({ field: { stage: "unconfirmed" } })])).toBe("dashed");
+  });
+
+  it("labels markers without private details", () => {
+    const one = visit({ customer: "Dana", field: { dims: { execution: "submitted", quality: { state: "blocked" } }, stage: "submitted" } });
+    const label = markerLabel([one], () => "10:00 AM");
+    expect(label).toContain("Dana");
+    expect(label).toContain("Not reviewed: blocked");
+    expect(markerLabel([one, visit({ field: { attention: [{ code: "a", words: "a" }] } })], () => "")).toBe("2 visits at one property, 1 need attention.");
+  });
+});
+
+describe("stacking and clustering", () => {
+  it("puts every visit at one property on one marker and leaves unmapped visits out", () => {
+    const a = visit({ field: { propertyId: "same", point: { lat: 40, lng: -75 } } });
+    const b = visit({ field: { propertyId: "same", point: { lat: 40, lng: -75 } } });
+    const none = visit({ field: { point: null } });
+    const out = stacks([a, b, none]);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.visits.map((v) => v.jobId)).toEqual([a.jobId, b.jobId]);
+  });
+
+  it("clusters nearby properties when zoomed out and separates them when zoomed in", () => {
+    const near = [visit({ field: { point: { lat: 40.0, lng: -75.0 } } }), visit({ field: { point: { lat: 40.001, lng: -75.001 } } })];
+    const far = visit({ field: { point: { lat: 41, lng: -74 } } });
+    const zoomedOut = cluster(stacks([...near, far]), 10);
+    expect(zoomedOut).toHaveLength(2);
+    expect(zoomedOut.find((c) => c.stacks.length === 2)!.count).toBe(2);
+    expect(cluster(stacks([...near, far]), CLUSTER_MAX_ZOOM + 1)).toHaveLength(3);
+    // Stable: the same input gives the same keys, so an update does not reshuffle markers.
+    expect(cluster(stacks([...near, far]), 10).map((c) => c.key)).toEqual(zoomedOut.map((c) => c.key));
+  });
+
+  it("projects with Web Mercator and fits a box around points", () => {
+    const origin = worldPixel({ lat: 0, lng: 0 }, 0);
+    expect(origin.x).toBeCloseTo(128);
+    expect(origin.y).toBeCloseTo(128);
+    expect(worldPixel({ lat: 0, lng: 180 }, 1).x).toBeCloseTo(512);
+    expect(boundsOf([])).toBeNull();
+    const one = boundsOf([{ lat: 40, lng: -75 }])!;
+    expect(one.north).toBeGreaterThan(one.south);
+    expect(boundsOf([{ lat: 40, lng: -75 }, { lat: 41, lng: -74 }])).toEqual({ north: 41, south: 40, east: -74, west: -75 });
+  });
+});

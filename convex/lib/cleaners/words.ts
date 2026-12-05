@@ -133,7 +133,7 @@ export function eventText(event: Doc<"events">, labels: Map<string, string>): { 
 export function actorWords(actor: Doc<"events">["actor"], members: Map<string, string>, cleanerName: string): { who: string; whoKind: TimelineEntry["whoKind"] } {
   if (actor.kind === "member") return { who: members.get(actor.memberId) ?? "A team member", whoKind: "member" };
   if (actor.kind === "agent") return { who: AGENT_PROFILES[actor.agent].name, whoKind: "agent" };
-  if (actor.kind === "cleaner" || actor.kind === "cleaner_portal") return { who: cleanerName, whoKind: "cleaner" };
+  if (actor.kind === "cleaner" || actor.kind === "cleaner_portal" || actor.kind === "cleaner_account") return { who: cleanerName, whoKind: "cleaner" };
   if (actor.kind === "subcontractor_contact") return { who: "Their subcontractor company", whoKind: "cleaner" };
   return { who: "Selestial", whoKind: "system" };
 }

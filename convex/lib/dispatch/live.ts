@@ -8,6 +8,7 @@
  * pays nobody.
  */
 import { qualityOnCompletionReported } from "../quality/hooks";
+import { endByCompletion, startWork, viaOf } from "../field/time";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
@@ -153,6 +154,9 @@ export async function checkIn(ctx: MutationCtx, assignmentId: Id<"assignments">,
   if (now < job.startsAt - EARLY_CHECK_IN_MINUTES * MINUTE) throw userError(`It is too early to check in. This job is ${arrivalWords(job, company.timezone)}.`);
   const at = { at: now, ...checkedPosition(position) };
   await ctx.db.patch(assignment._id, { checkIn: at, contact: undefined });
+  // Check-in also opens the cleaner's own work session (lib/field/time.ts). A session still running at another
+  // visit refuses the check-in, and the transaction leaves nothing behind.
+  await startWork(ctx, loaded, { via: viaOf(actor), position, actor });
   await recordEvent(ctx, {
     companyId: company._id,
     type: "assignment.checked_in",
@@ -474,6 +478,7 @@ export async function submitCompletion(ctx: MutationCtx, assignmentId: Id<"assig
   }
   const now = Date.now();
   await ctx.db.patch(assignment._id, { completion: { submittedAt: now, incomplete: input.incomplete, note } });
+  await endByCompletion(ctx, loaded, actor);
   await recordEvent(ctx, { companyId: company._id, type: "assignment.completion_submitted", actor, subject: { table: "assignments", id: assignment._id }, data: { jobId: job._id, cleanerId: cleaner._id, incomplete: input.incomplete } });
   if (input.incomplete && note) {
     await ctx.db.insert("jobReports", { companyId: company._id, jobId: job._id, assignmentId: assignment._id, cleanerId: cleaner._id, kind: "incomplete", text: note, status: "awaiting_decision", createdAt: now });

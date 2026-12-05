@@ -12,6 +12,7 @@ import { cleanerLinks, issuePortalLink, portalLinksConfigured, portalLinkState, 
 import { cleanersSettings, DAY } from "./lib/cleaners/settings";
 import { MESSAGE_STATE_WORDS, PURPOSE_WORDS } from "./lib/cleaners/words";
 import { userError } from "./lib/errors";
+import { revokeAccount } from "./lib/field/accounts";
 import { byMember, recordEvent } from "./lib/events";
 
 const PURPOSE_LABEL = { portal: "Portal", task: "Onboarding link", availability: "Availability link", check_in: "Check-in link" } as const;
@@ -25,8 +26,14 @@ export const access = managerQuery({
     const now = Date.now();
     const links = await cleanerLinks(ctx, ctx.companyId, cleaner._id);
     const messages = await cleanerMessages(ctx, ctx.companyId, cleaner._id, 40);
+    const signIns = await ctx.db
+      .query("cleanerAccounts")
+      .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+      .take(20);
     return {
       configured: portalLinksConfigured(),
+      /** My Work sign-ins bound to this cleaner: the email, when and how it was connected, and whether it was ended. */
+      myWork: signIns.map((row) => ({ accountId: row._id, email: row.email, linkedAt: row.linkedAt, linkedVia: row.linkedVia, revokedAt: row.revokedAt ?? null, revokeReason: row.revokeReason ?? null })),
       channels: channelsFor(cleaner, cleanersSettings(ctx.company).followUpChannels),
       links: links.slice(0, 15).map((link) => ({
         linkId: link._id,
@@ -121,6 +128,16 @@ export const revoke = managerMutation({
   handler: async (ctx, args) => {
     const link = await owned(ctx, args.linkId);
     await revokePortalLink(ctx, link, args.reason?.trim().slice(0, 200) || "Ended by the office.", byMember(ctx));
+    return null;
+  },
+});
+
+/** Disconnects a cleaner's My Work sign-in. Their records stay; the sign-in reaches nothing more. */
+export const revokeMyWork = managerMutation({
+  args: { accountId: v.id("cleanerAccounts"), reason: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const account = await owned(ctx, args.accountId);
+    await revokeAccount(ctx, account, ctx.member._id, args.reason);
     return null;
   },
 });

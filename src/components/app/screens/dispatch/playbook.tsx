@@ -326,6 +326,61 @@ function Templates({ canEdit }: { canEdit: boolean }) {
   );
 }
 
+/** The field settings: who cleaners call in an emergency, what the customer's visit page asks them to prepare, and when a check-out counts as missing. */
+function FieldSettings({ canEdit }: { canEdit: boolean }) {
+  const { companyId } = useCompany();
+  const current = useQuery(api.fieldOps.settings, { companyId });
+  const save = useMutation(api.fieldOps.saveSettings);
+  const { busy, error, run } = useRun();
+  const [draft, setDraft] = useState<{ safetyPhone: string; emergencyGuidance: string; customerPrep: string; checkoutGraceHours: string } | null>(null);
+  const [saved, setSaved] = useState(false);
+  if (!current) return <Skeleton className="h-40 rounded-xl" />;
+  const form = draft ?? { safetyPhone: current.safetyPhone ?? "", emergencyGuidance: current.emergencyGuidance ?? "", customerPrep: current.customerPrep ?? "", checkoutGraceHours: String(current.checkoutGraceHours) };
+  const set = (key: keyof typeof form, value: string) => {
+    setSaved(false);
+    setDraft({ ...form, [key]: value });
+  };
+  return (
+    <form
+      className="grid gap-4 border-t border-border pt-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void run(async () => {
+          await save({ companyId, settings: { safetyPhone: form.safetyPhone || undefined, emergencyGuidance: form.emergencyGuidance || undefined, customerPrep: form.customerPrep || undefined, checkoutGraceHours: Number(form.checkoutGraceHours) || undefined } });
+          setDraft(null);
+          setSaved(true);
+        });
+      }}
+    >
+      <div>
+        <p className="text-sm font-medium text-strong">In the field</p>
+        <p className="text-xs text-muted-foreground">Shown to cleaners on their visit and to customers on their visit link.</p>
+      </div>
+      <Field label="Phone cleaners call in an emergency" hint="Shown with “Report an issue”. Leave empty to show only the guidance.">
+        <TextInput type="tel" value={form.safetyPhone} onChange={(event) => set("safetyPhone", event.target.value)} disabled={!canEdit} maxLength={40} />
+      </Field>
+      <Field label="Emergency guidance" hint={`Empty uses: “${current.defaultEmergency}”`}>
+        <TextArea value={form.emergencyGuidance} onChange={(event) => set("emergencyGuidance", event.target.value)} disabled={!canEdit} maxLength={1000} rows={3} />
+      </Field>
+      <Field label="How customers prepare for a visit" hint="On the customer’s visit link. Empty shows a short default.">
+        <TextArea value={form.customerPrep} onChange={(event) => set("customerPrep", event.target.value)} disabled={!canEdit} maxLength={1000} rows={3} />
+      </Field>
+      <Field label="When a check-out counts as missing" hint="Hours after the visit should have ended. The session is flagged for a person; nothing is closed or deducted on its own.">
+        <NumberField value={form.checkoutGraceHours} onChange={(text) => set("checkoutGraceHours", text)} aria-label="Hours" disabled={!canEdit} min={0.5} max={24} step={0.5} precision={1} suffix="hours" />
+      </Field>
+      <FormError message={error} />
+      {canEdit ? (
+        <div className="flex items-center gap-3">
+          <Button type="submit" size="sm" loading={busy} disabled={!draft}>
+            Save
+          </Button>
+          {saved ? <span className="text-xs text-muted-foreground">Saved.</span> : null}
+        </div>
+      ) : null}
+    </form>
+  );
+}
+
 function Messages() {
   const { companyId } = useCompany();
   const samples = useQuery(api.dispatchOps.messageSamples, { companyId });
@@ -393,6 +448,7 @@ export function PlaybookScreen() {
                 <NumbersForm key={section} section={section} policy={policy} settings={settings} canEdit={owner} />
               ) : null}
               {section === "day-of" ? <Templates canEdit={role !== "office"} /> : null}
+              {section === "day-of" ? <FieldSettings canEdit={owner} /> : null}
               {section === "communication" ? <Messages /> : null}
               {section !== "permissions" ? (
                 <div className="border-t border-border pt-4">

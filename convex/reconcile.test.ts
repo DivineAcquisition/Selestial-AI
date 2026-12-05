@@ -218,6 +218,8 @@ describe("Every company function is bound to the support session", () => {
     }
     // Staff console functions that name a company, and joining before any membership exists. None runs inside a workspace.
     const outsideWorkspace = new Set(["./members.ts:join", "./compliance.ts:setRegistration", "./compliance.ts:setSuspended", "./requests.ts:route", "./messagingFunds.ts:supportCredit", "./support.ts:start", "./operations.ts:list", "./founding.ts:setExcludedFromCounts", "./economics.ts:company", "./economics.ts:recompute"]);
-    expect(missing.filter((name) => !outsideWorkspace.has(name))).toEqual([]);
+    // My Work: a cleaner's own sign-in (cleanerQuery/cleanerMutation), never a workspace member, so no support session can act through it.
+    const cleanerSignIn = (name: string) => name.startsWith("./myWork.ts:");
+    expect(missing.filter((name) => !outsideWorkspace.has(name) && !cleanerSignIn(name))).toEqual([]);
   });
 });

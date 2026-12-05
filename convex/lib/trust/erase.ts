@@ -587,7 +587,23 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
     await ctx.db.patch(assignment._id, { checkIn, late, completion, endReason });
     located += 1;
   }
-  steps.push({ step: "Check-in locations and notes", state: "done", detail: `Location, delay reasons and completion notes cleared on ${located} assignment${located === 1 ? "" : "s"}; the times are kept.` });
+  // Time records keep their times for pay; the positions taken at check-in and check-out go, and so do correction reasons in her words.
+  const entries = await ctx.db
+    .query("timeEntries")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+    .take(MAX_ROWS);
+  for (const row of entries) if (row.startPosition || row.endPosition) await ctx.db.patch(row._id, { startPosition: undefined, endPosition: undefined });
+  const corrections = await ctx.db
+    .query("timeCorrections")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+    .take(MAX_ROWS);
+  for (const row of corrections) if (row.byMember === undefined) await ctx.db.patch(row._id, { reason: "Removed when the cleaner's details were erased." });
+  const signIns = await ctx.db
+    .query("cleanerAccounts")
+    .withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id))
+    .take(MAX_ROWS);
+  for (const row of signIns) await ctx.db.delete(row._id);
+  steps.push({ step: "Check-in locations and notes", state: "done", detail: `Location, delay reasons and completion notes cleared on ${located} assignment${located === 1 ? "" : "s"}; positions cleared on ${entries.length} time record${entries.length === 1 ? "" : "s"}; ${signIns.length} My Work sign-in${signIns.length === 1 ? "" : "s"} removed. The times are kept.` });
 
   const scrubbed = await scrubName(ctx, name, ERASED_CLEANER);
   steps.push({ step: "Name in tasks and approvals", state: "done", detail: `The name was replaced in ${scrubbed} task${scrubbed === 1 ? "" : "s"}, approval${scrubbed === 1 ? "" : "s"} or coverage note${scrubbed === 1 ? "" : "s"}.` });

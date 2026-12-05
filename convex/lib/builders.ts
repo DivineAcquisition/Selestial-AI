@@ -830,6 +830,66 @@ export function portalMutation<V extends AnyValidators, R>(def: {
   } as any);
 }
 
+// ── My Work: a cleaner signed in, acting on their own work in one company ─────────────────────────
+
+export type CleanerAccess = SignedIn & {
+  account: Doc<"cleanerAccounts">;
+  cleaner: Doc<"cleaners">;
+  company: Doc<"companies">;
+  companyId: Id<"companies">;
+};
+
+/**
+ * The signed-in person's binding to a cleaner in this company (convex/lib/field/accounts.ts). A binding grants
+ * that cleaner's own work and nothing else: it is not a membership, carries no role, and no company query or
+ * mutation accepts it. A person without a live binding gets the same "Not found." as a company that does not exist.
+ */
+async function cleanerAccess(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<CleanerAccess> {
+  const who = signedIn(await requireIdentity(ctx));
+  const accounts = await ctx.db
+    .query("cleanerAccounts")
+    .withIndex("by_user", (q) => q.eq("userId", who.userId))
+    .take(50);
+  const account = accounts.find((row) => row.companyId === companyId && row.issuer === who.issuer && row.revokedAt === undefined);
+  if (!account) notFound();
+  const company = await ctx.db.get(companyId);
+  const cleaner = await ctx.db.get(account.cleanerId);
+  if (!company || !cleaner || cleaner.companyId !== companyId) notFound();
+  refuseGone(company);
+  return { ...who, account, cleaner, company, companyId };
+}
+
+/** A read in My Work. Reading changes nothing. */
+export function cleanerQuery<V extends AnyValidators, R>(def: {
+  args: V;
+  handler: (ctx: QueryCtx & CleanerAccess, args: ObjectType<V>) => R;
+}): RegisteredQuery<"public", ObjectType<V> & { companyId: Id<"companies"> }, R> {
+  return query({
+    args: { companyId: v.id("companies"), ...def.args },
+    handler: async (ctx: QueryCtx, args: { companyId: Id<"companies"> }) => {
+      const { companyId, ...rest } = args;
+      return def.handler({ ...ctx, ...(await cleanerAccess(ctx, companyId)) }, rest as ObjectType<V>);
+    },
+  } as any);
+}
+
+/** A write in My Work. An ended engagement keeps its history and changes nothing more. */
+export function cleanerMutation<V extends AnyValidators, R>(def: {
+  args: V;
+  handler: (ctx: MutationCtx & CleanerAccess, args: ObjectType<V>) => R;
+}): RegisteredMutation<"public", ObjectType<V> & { companyId: Id<"companies"> }, R> {
+  return mutation({
+    args: { companyId: v.id("companies"), ...def.args },
+    handler: async (ctx: MutationCtx, args: { companyId: Id<"companies"> }) => {
+      const { companyId, ...rest } = args;
+      const access = await cleanerAccess(ctx, companyId);
+      if (access.cleaner.status === "ended") throw userError("This engagement has ended, so nothing here can be changed.", "not_allowed");
+      if (access.company.suspendedAt) throw userError("This company's account is not available right now.", "not_allowed");
+      return def.handler({ ...ctx, ...access }, rest as ObjectType<V>);
+    },
+  } as any);
+}
+
 // ── Booking links: a customer working on their own booking without an account ────────────────────
 
 export type BookingAccess = {

@@ -41,7 +41,7 @@ export function boardGroup(input: { status: Doc<"jobs">["status"]; completionRep
 }
 
 /** What is known about a text: its last reported state. "none" means no text was ever planned. */
-async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
+export async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
   const rows = await ctx.db
     .query("messages")
     .withIndex("by_company_assignment", (q) => q.eq("companyId", ctx.companyId).eq("assignmentId", assignmentId))
@@ -49,7 +49,7 @@ async function delivery(ctx: Ctx, assignmentId: Id<"assignments">) {
   return rows.map((row) => ({ messageId: row._id, purpose: row.purpose, status: row.status, problem: row.problem ?? null, attempts: row.attempts, queuedAt: row.queuedAt, sentAt: row.sentAt ?? null, deliveredAt: row.deliveredAt ?? null, failedAt: row.failedAt ?? null }));
 }
 
-async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
+export async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
   const assignments = await jobAssignments(ctx, job);
   const staff = staffing(job, assignments);
   const approvals = (await jobApprovals(ctx, job)).filter((row) => row.status === "pending");
@@ -121,9 +121,9 @@ async function jobRow(ctx: Ctx, job: Doc<"jobs">) {
   };
 }
 
-type JobRow = Awaited<ReturnType<typeof jobRow>>;
+export type JobRow = Awaited<ReturnType<typeof jobRow>>;
 
-async function jobsBetween(ctx: Ctx, from: number, to: number) {
+export async function jobsBetween(ctx: Ctx, from: number, to: number) {
   return ctx.db
     .query("jobs")
     .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", from).lt("startsAt", to))
@@ -139,7 +139,7 @@ export const COUNT_LIMIT = 4000;
  * How many visits fall in the range, read from the index alone so it stays cheap. Screens that show a
  * page of visits say "N of total", never a count of the page as if it were the whole.
  */
-async function countBetween(ctx: Ctx, from: number, to: number): Promise<{ total: number; atLeast: boolean }> {
+export async function countBetween(ctx: Ctx, from: number, to: number): Promise<{ total: number; atLeast: boolean }> {
   let total = 0;
   let cursor: string | null = null;
   for (;;) {
@@ -283,58 +283,65 @@ export const offersAndCoverage = companyQuery({
   },
 });
 
+/** One visit as Live Jobs shows it: the board row, each accepted cleaner's arrival as recorded facts, progress and reports. */
+export async function liveRow(ctx: Ctx, job: Doc<"jobs">, now: number) {
+  const policy = dispatchPolicy(ctx.company);
+  const row = await jobRow(ctx, job);
+  const items = await jobChecklist(ctx, job);
+  const evidence = await jobEvidence(ctx, job);
+  const crew = [];
+  for (const member of row.crew) {
+    const assignment = (await ctx.db.get(member.assignmentId))!;
+    let arrival: "not_due" | "due" | "checked_in" | "late_with_eta" | "not_checked_in" | "cleaner_asked" | "operator_alerted" | "no_show_suspected";
+    if (member.checkedInAt !== null) arrival = "checked_in";
+    else if (member.contactStage === "contacted") arrival = "cleaner_asked";
+    else if (member.contactStage) arrival = member.contactStage;
+    else if (member.late && now < member.late.etaAt) arrival = "late_with_eta";
+    else if (now < job.startsAt) arrival = "not_due";
+    else arrival = now <= row.arrivalEndsAt ? "due" : "not_checked_in";
+    const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: ctx.company }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
+    const cleaner = await ctx.db.get(member.cleanerId);
+    // What still stands between this cleaner and a no-show, so a person confirms one knowing it.
+    const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, null).missing.filter((row) => !row.startsWith("the cleaner checked in"));
+    crew.push({
+      ...member,
+      arrival,
+      affectedLaterJobs: affected,
+      messages: await delivery(ctx, member.assignmentId),
+      /** A phone number is shown to Owners and Managers, who are the ones who call. */
+      phone: isManager(ctx.role) ? (cleaner?.phone ?? null) : null,
+      hasPhone: Boolean(cleaner?.phone),
+      noShowNotYet: notYet,
+    });
+  }
+  return {
+    ...row,
+    crew,
+    noShows: row.ended.filter((entry) => entry.cause === "no_show"),
+    drops: row.ended.filter((entry) => entry.cause === "dropped"),
+    checklist: { total: items.length, done: items.filter((item) => item.state === "done").length, skipped: items.filter((item) => item.state === "skipped").length },
+    photos: { before: evidence.filter((entry) => entry.kind === "before").length, after: evidence.filter((entry) => entry.kind === "after").length, requiredBefore: policy.beforePhotosRequired, requiredAfter: policy.afterPhotosRequired },
+    openReports: (
+      await ctx.db
+        .query("jobReports")
+        .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
+        .take(100)
+    ).map((report) => ({ reportId: report._id, kind: report.kind, text: report.text, status: report.status, assignmentId: report.assignmentId, category: report.category ?? null, urgency: report.urgency ?? null, canContinue: report.canContinue ?? null, owner: report.owner ?? null, afterSubmission: report.afterSubmission ?? false, createdAt: report.createdAt })),
+  };
+}
+
+export type LiveRow = Awaited<ReturnType<typeof liveRow>>;
+
 /** Live Jobs: each accepted cleaner's day, as recorded facts. "Not checked in" and "no-show" are different rows of the record. */
 export const liveJobs = companyQuery({
   args: range,
   handler: async (ctx, args) => {
     const now = Date.now();
-    const policy = dispatchPolicy(ctx.company);
     const out = [];
     const all = await jobsBetween(ctx, args.from, args.to);
     for (const job of all) {
       if (job.status === "cancelled") continue;
-      const row = await jobRow(ctx, job);
-      const items = await jobChecklist(ctx, job);
-      const evidence = await jobEvidence(ctx, job);
-      const crew = [];
-      for (const member of row.crew) {
-        const assignment = (await ctx.db.get(member.assignmentId))!;
-        let arrival: "not_due" | "due" | "checked_in" | "late_with_eta" | "not_checked_in" | "cleaner_asked" | "operator_alerted" | "no_show_suspected";
-        if (member.checkedInAt !== null) arrival = "checked_in";
-        else if (member.contactStage === "contacted") arrival = "cleaner_asked";
-        else if (member.contactStage) arrival = member.contactStage;
-        else if (member.late && now < member.late.etaAt) arrival = "late_with_eta";
-        else if (now < job.startsAt) arrival = "not_due";
-        else arrival = now <= row.arrivalEndsAt ? "due" : "not_checked_in";
-        const affected = member.late && member.checkedInAt === null ? await affectedLaterJobs(ctx, { assignment, job, company: ctx.company }, member.late.etaAt + (job.endsAt - job.startsAt)) : [];
-        const cleaner = await ctx.db.get(member.cleanerId);
-        // What still stands between this cleaner and a no-show, so a person confirms one knowing it.
-        const notYet = arrival === "checked_in" || now < job.startsAt ? null : noShowConditions(assignment, job, policy, now, null).missing.filter((row) => !row.startsWith("the cleaner checked in"));
-        crew.push({
-          ...member,
-          arrival,
-          affectedLaterJobs: affected,
-          messages: await delivery(ctx, member.assignmentId),
-          /** A phone number is shown to Owners and Managers, who are the ones who call. */
-          phone: isManager(ctx.role) ? (cleaner?.phone ?? null) : null,
-          hasPhone: Boolean(cleaner?.phone),
-          noShowNotYet: notYet,
-        });
-      }
-      out.push({
-        ...row,
-        crew,
-        noShows: row.ended.filter((entry) => entry.cause === "no_show"),
-        drops: row.ended.filter((entry) => entry.cause === "dropped"),
-        checklist: { total: items.length, done: items.filter((item) => item.state === "done").length, skipped: items.filter((item) => item.state === "skipped").length },
-        photos: { before: evidence.filter((entry) => entry.kind === "before").length, after: evidence.filter((entry) => entry.kind === "after").length, requiredBefore: policy.beforePhotosRequired, requiredAfter: policy.afterPhotosRequired },
-        openReports: (
-          await ctx.db
-            .query("jobReports")
-            .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
-            .take(100)
-        ).map((report) => ({ reportId: report._id, kind: report.kind, text: report.text, status: report.status, assignmentId: report.assignmentId })),
-      });
+      out.push(await liveRow(ctx, job, now));
     }
     return { asOf: now, jobs: out, truncated: all.length === 200, total: all.length === 200 ? await countBetween(ctx, args.from, args.to) : { total: all.length, atLeast: false } };
   },

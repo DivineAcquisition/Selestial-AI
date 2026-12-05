@@ -24,6 +24,10 @@ import { allow } from "./lib/rateLimit";
 import { ACTION_WORDS, actionsOf, PAY_NOT_SET, submitAction, whenWords } from "./lib/retention/actions";
 import { addEntry, areasIn, cleanAreas, moveCase, openCase, propertyName, RETENTION, SYSTEM } from "./lib/retention/cases";
 import { manageable, requestPlanChange } from "./lib/retention/continuity";
+import { handOff } from "./lib/dispatch/handoffs";
+import { arrivalWords } from "./lib/dispatch/sms";
+import { recordEvent } from "./lib/events";
+import { payToken, payUrl } from "./lib/finance/payLinks";
 import { careLinkByPublicId, careLinkState, customerActor, noteCareAction } from "./lib/retention/links";
 import { CHANGE_WORDS, loadPlan, previewPlanChange, upcomingVisits } from "./lib/retention/planChanges";
 import { assess, customerAnswered, openRecovery, planRecovery, recordFeedback } from "./lib/retention/recovery";
@@ -60,6 +64,60 @@ async function contact(ctx: QueryCtx | MutationCtx, company: Doc<"companies">) {
   return { name: profile.messaging.senderName ?? company.name, phone: profile.identity.supportPhone ?? null, email: profile.identity.supportEmail ?? null, timezone: company.timezone };
 }
 
+const STATUS_WORDS = {
+  scheduled: "Scheduled. Your crew arrives in the window above.",
+  underway: "Your crew has arrived and is working.",
+  finished: "Your crew has finished. The company is reviewing the visit.",
+  completed: "Completed.",
+  cancelled: "This visit was cancelled.",
+} as const;
+
+const DEFAULT_PREP = "Please make sure the crew can get in at the start of the window, and put away anything fragile or valuable you would rather they not move.";
+
+/**
+ * The customer's visit page. What the customer needs and nothing internal: no cleaner's name, pay, time
+ * records, notes, Quality's findings, or what anyone said about the visit inside the company. What they sent
+ * about getting in is never shown back, only that it arrived.
+ */
+async function visitPage(ctx: QueryCtx, company: Doc<"companies">, link: Doc<"retentionLinks">, job: Doc<"jobs">) {
+  const tz = company.timezone;
+  const crew = (
+    await ctx.db
+      .query("assignments")
+      .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+      .take(50)
+  ).filter((row) => row.status === "accepted");
+  const status: "scheduled" | "underway" | "finished" | "completed" | "cancelled" =
+    job.status === "cancelled" ? "cancelled" : job.status === "completed" ? "completed" : job.completionReportedAt !== undefined ? "finished" : job.status === "in_progress" || crew.some((row) => row.checkIn) ? "underway" : "scheduled";
+  const given = await ctx.db
+    .query("retentionFeedback")
+    .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+    .first();
+  const invoice = (
+    await ctx.db
+      .query("invoices")
+      .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
+      .take(5)
+  ).find((row) => row.status === "open" || row.status === "paid");
+  const token = invoice ? await payToken(invoice) : null;
+  const rescheduled = link.lastAction === "request_reschedule" ? (link.lastActionAt ?? null) : null;
+  return {
+    arrival: arrivalWords(job, tz),
+    status,
+    statusWords: STATUS_WORDS[status],
+    crewSize: Math.max(crew.length, job.requiredCrew ?? 1),
+    prep: company.fieldOps?.customerPrep?.trim() || DEFAULT_PREP,
+    accessSentAt: job.customerAccess?.at ?? null,
+    // A request is not a change: the visit stays where it is until the company confirms a new time.
+    reschedule: rescheduled ? { requestedAt: rescheduled, words: "Requested. Your visit has not moved: the company confirms a new time with you first." } : null,
+    canShareAccess: link.allowed.includes("share_access") && (status === "scheduled" || status === "underway"),
+    canReschedule: link.allowed.includes("request_reschedule") && status === "scheduled",
+    canGiveFeedback: link.allowed.includes("submit_feedback") && (status === "finished" || status === "completed"),
+    feedbackGiven: given !== null,
+    pay: invoice && token ? { url: payUrl(token), balance: `$${(Math.max(0, invoice.totals.balanceCents) / 100).toFixed(2)}`, status: invoice.status as "open" | "paid" } : null,
+  };
+}
+
 export const view = salesLinkQuery({
   kind: "care",
   resolve,
@@ -94,9 +152,28 @@ export const view = salesLinkQuery({
     type Feedback = { submitted: boolean; describedIssue: boolean; crewKnown: boolean };
     type Remedy = { what: string; about: string; when: string | null; minutes: number | null; charge: string | null; open: boolean; answered: "accepted" | "declined" | "asked" | null; booked: boolean };
     type Confirm = { about: string; answered: "resolved" | "not_resolved" | null; closed: boolean };
+    type Visit = {
+      arrival: string;
+      status: "scheduled" | "underway" | "finished" | "completed" | "cancelled";
+      statusWords: string;
+      crewSize: number;
+      prep: string;
+      accessSentAt: number | null;
+      reschedule: { requestedAt: number; words: string } | null;
+      canShareAccess: boolean;
+      canReschedule: boolean;
+      canGiveFeedback: boolean;
+      feedbackGiven: boolean;
+      pay: { url: string; balance: string; status: "open" | "paid" } | null;
+    };
     type Manage = { cadence: string; service: string; ended: boolean; visits: { jobId: Id<"jobs">; when: string; day: string }[]; changes: { id: (typeof PLAN_CHANGES)[number]; words: string; needsZip: boolean }[]; canAskForCleaner: boolean; requests: { title: string; status: string; at: number }[] };
     // One shape for every kind of link: the part that does not apply is null.
-    const page = { ...base, feedback: null as Feedback | null, remedy: null as Remedy | null, confirm: null as Confirm | null, manage: null as Manage | null };
+    const page = { ...base, feedback: null as Feedback | null, remedy: null as Remedy | null, confirm: null as Confirm | null, manage: null as Manage | null, visit: null as Visit | null };
+    if (link.purpose === "visit") {
+      if (!job || job.companyId !== company._id) return page;
+      const visit: Visit = await visitPage(ctx, company, link, job);
+      return { ...page, visit };
+    }
     if (link.purpose === "feedback" || link.purpose === "issue") {
       const given = await ctx.db
         .query("retentionFeedback")
@@ -229,6 +306,67 @@ export const describeIssue = salesLinkMutation({
     }
     await noteCareAction(ctx, link, "describe_issue");
     return { ok: true, words: "Thank you. We have your description and someone will follow up about it." };
+  },
+});
+
+/**
+ * How the crew gets in, from the customer: a door code, a lockbox, where a key is. Write-only: it is kept on the
+ * visit for the crew and the office, and never shown on this page again, so a forwarded link does not leak it.
+ */
+export const shareAccess = salesLinkMutation({
+  kind: "care",
+  resolve,
+  args: { text: v.string() },
+  handler: async (ctx, args): Promise<Result> => {
+    const refusal = await gate(ctx, ctx.link, "share_access");
+    if (refusal) return no(refusal);
+    const { link, company } = ctx.link;
+    const job = link.jobId ? await ctx.db.get(link.jobId) : null;
+    if (!job || job.companyId !== company._id || link.purpose !== "visit") return no("This link cannot be used for that.");
+    if (job.status === "cancelled" || job.status === "completed") return no("This visit is no longer upcoming.");
+    const words = args.text.trim();
+    if (words.length < 2) return no("Write how the crew gets in.");
+    if (words.length > 1000) return no("That is too long. Please shorten it.");
+    await ctx.db.patch(job._id, { customerAccess: { text: words, at: Date.now(), linkId: link._id } });
+    await recordEvent(ctx, { companyId: company._id, type: "job.customer_access_shared", actor: customerActor(link), subject: { table: "jobs", id: job._id }, data: {} });
+    await noteCareAction(ctx, link, "share_access");
+    return { ok: true, words: "Thank you. Your crew will see this when they open the visit. It is not shown here again." };
+  },
+});
+
+/** A request to move the visit. It goes to Care for a person; the visit does not move until they confirm. */
+export const requestReschedule = salesLinkMutation({
+  kind: "care",
+  resolve,
+  args: { preferred: v.string() },
+  handler: async (ctx, args): Promise<Result> => {
+    const refusal = await gate(ctx, ctx.link, "request_reschedule");
+    if (refusal) return no(refusal);
+    const { link, company } = ctx.link;
+    const job = link.jobId ? await ctx.db.get(link.jobId) : null;
+    if (!job || job.companyId !== company._id || link.purpose !== "visit") return no("This link cannot be used for that.");
+    if (job.status !== "scheduled") return no("This visit has started or ended, so it can't be moved here. Contact the company.");
+    if (link.lastAction === "request_reschedule") return { ok: true, words: "We already have your request. The company will confirm a new time with you." };
+    const preferred = args.preferred.trim();
+    if (preferred.length < 3) return no("Say which days or times would work.");
+    if (preferred.length > 600) return no("That is too long. Please shorten it.");
+    const customer = await ctx.db.get(link.customerId);
+    const now = Date.now();
+    await handOff(ctx, {
+      companyId: company._id,
+      to: "customer_care",
+      key: `visit.reschedule:${job._id}:${link._id}`,
+      title: `${customer?.name ?? "A customer"} asks to move a visit (${whenWords(job.startsAt, company.timezone)})`,
+      question: `${customer?.name ?? "The customer"} asks to move this visit. They wrote: "${preferred}". Find a time that works and reschedule it, then confirm with them. Nothing has moved yet.`,
+      trigger: "A customer asked to move a visit from their visit link.",
+      completionCondition: "The visit is rescheduled and the customer told, or the customer told why it can't move",
+      escalation: "Until someone answers, the visit stays at its booked time.",
+      dueAt: Math.max(now + 30 * 60_000, Math.min(job.startsAt - 60 * 60_000, now + 4 * 60 * 60_000)),
+      about: { table: "jobs", id: job._id },
+      actor: customerActor(link),
+    });
+    await noteCareAction(ctx, link, "request_reschedule");
+    return { ok: true, words: "Received. Your visit has not moved yet: the company will confirm a new time with you." };
   },
 });
 

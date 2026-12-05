@@ -23,6 +23,8 @@ export const LINK_ACTIONS: Record<LinkPurpose, readonly string[]> = {
   remedy: ["accept_remedy", "decline_remedy", "ask_about_remedy"],
   confirm: ["confirm_correction"],
   manage: ["skip_visit", "reschedule_visit", "change_cadence", "pause_service", "resume", "end_service", "request_different_cleaner"],
+  /** One visit, before and after it (convex/visitLink.ts): how to get in, a request to move it, and feedback once it is done. */
+  visit: ["share_access", "request_reschedule", "submit_feedback", "describe_issue"],
 };
 
 export type CareLinkState = "active" | "expired" | "revoked";

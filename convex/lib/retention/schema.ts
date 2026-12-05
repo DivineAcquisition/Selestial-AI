@@ -121,7 +121,7 @@ export type ActionStatus = (typeof ACTION_STATUSES)[number];
 export const PLAN_CHANGES = ["skip_visit", "reschedule_visit", "change_cadence", "pause_service", "pause_billing", "resume", "end_service"] as const;
 export type PlanChange = (typeof PLAN_CHANGES)[number];
 
-export const LINK_PURPOSES = ["feedback", "issue", "remedy", "confirm", "manage"] as const;
+export const LINK_PURPOSES = ["feedback", "issue", "remedy", "confirm", "manage", "visit"] as const;
 export type LinkPurpose = (typeof LINK_PURPOSES)[number];
 
 /** Who receives handed-off work. Retention keeps the case open until the result comes back. */

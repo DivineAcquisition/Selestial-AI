@@ -54,6 +54,7 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
     else if (event.actor.kind === "agent") actor = { kind: "agent", label: AGENT_PROFILES[event.actor.agent].name, agent: event.actor.agent };
     else if (event.actor.kind === "customer") actor = { kind: "system", label: `${(await doc(event.actor.customerId))?.name ?? "A customer"} (by link)`, agent: null };
     else if (event.actor.kind === "cleaner") actor = { kind: "system", label: `${await cleanerName(event.actor.cleanerId)} (by link)`, agent: null };
+    else if (event.actor.kind === "cleaner_account") actor = { kind: "system", label: `${await cleanerName(event.actor.cleanerId)} (My Work)`, agent: null };
     else actor = { kind: "system", label: "Selestial", agent: null };
 
     let text: string | null = null;
@@ -65,7 +66,7 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
       ref = { kind: "job", id: subject.id };
       const label = await visit(subject.id);
       text =
-        { created: `scheduled ${label}`, rescheduled: `moved ${label}`, in_progress: `started ${label}`, completed: data.review === "none" ? `closed ${label} without a review of the crew's evidence` : data.review === "reviewed" ? `reviewed the crew's report and closed ${label}` : `marked ${label} complete`, completion_reported: `received the whole crew's report that ${label} is done, for review`, completion_returned: `sent the crew's report for ${label} back for correction`, edited: `changed the details of ${label}`, cancelled: `cancelled ${label}`, taken_over: `took ${label} over from Dispatch`, handed_back: `handed ${label} back to Dispatch` }[what] ?? null;
+        { created: `scheduled ${label}`, rescheduled: `moved ${label}`, in_progress: `started ${label}`, completed: data.review === "none" ? `closed ${label} without a review of the crew's evidence` : data.review === "reviewed" ? `reviewed the crew's report and closed ${label}` : `marked ${label} complete`, completion_reported: `received the whole crew's report that ${label} is done, for review`, completion_returned: `sent the crew's report for ${label} back for correction`, edited: `changed the details of ${label}`, cancelled: `cancelled ${label}`, taken_over: `took ${label} over from Dispatch`, handed_back: `handed ${label} back to Dispatch`, customer_access_shared: `received access details from the customer for ${label}`, retry_requested: `asked Quality to review ${label} again`, report_added: `reported an issue from ${label}`, report_decided: `answered the crew's report on ${label}`, checklist_set: `set the checklist for ${label}`, checklist_item_set: `updated the checklist on ${label}`, photo_added: `added a photo to ${label}`, photo_removed: `removed a photo from ${label}`, closed_without_review: `closed ${label} without a review of the crew's evidence` }[what] ?? null;
     } else if (subject.table === "assignments") {
       const assignment = await doc(subject.id);
       if (assignment) {
@@ -133,6 +134,27 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
           availability_set: `updated the hours ${name} can work`,
           time_off_added: `added time off for ${name}`,
           time_off_removed: `removed time off for ${name}`,
+          my_work_connected: `connected ${name}'s My Work sign-in`,
+          my_work_disconnected: `disconnected ${name}'s My Work sign-in`,
+        }[what] ?? null;
+    } else if (subject.table === "timeEntries" || subject.table === "timeCorrections") {
+      // Time records: never pay. The data names the visit and the cleaner.
+      const jobId = typeof data.jobId === "string" ? (data.jobId as Id<"jobs">) : null;
+      if (jobId) ref = { kind: "job", id: jobId };
+      const label = jobId ? await visit(jobId) : "a visit";
+      const name = typeof data.cleanerId === "string" ? await cleanerName(data.cleanerId as Id<"cleaners">) : "a cleaner";
+      text =
+        {
+          work_started: `recorded ${name} on site for ${label}`,
+          work_ended: `recorded ${name}'s check-out from ${label}`,
+          break_started: `recorded a break for ${name} at ${label}`,
+          break_ended: `recorded the end of ${name}'s break at ${label}`,
+          checkout_missing: `flagged a missing check-out for ${name} at ${label}`,
+          correction_requested: `received a time correction request for ${label}`,
+          correction_approved: `approved a time correction for ${label}`,
+          correction_declined: `declined a time correction for ${label}`,
+          correction_withdrawn: `withdrew a time correction request for ${label}`,
+          corrected_by_office: `corrected the time record for ${label}`,
         }[what] ?? null;
     } else if (subject.table === "customers") {
       const name = (await doc(subject.id))?.name ?? "a customer";
@@ -217,7 +239,7 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
       const def = typeof data.action === "string" ? actionDef(data.action) : undefined;
       text = def ? `set "${def.label}" to ${LEVEL_WORDS[String(data.to)] ?? String(data.to)}` : "changed a permission";
     } else if (subject.table === "companies") {
-      text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
+      text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", field_saved: "changed the field settings", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
     }
 
     out.push({ id: event._id, at: event.at, type: event.type, actor, text: text ?? "made a change", described: text !== null, ref });

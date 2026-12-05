@@ -8,7 +8,7 @@ const under = (pathname: string, base: string) => pathname === base || pathname.
 
 /**
  * The session check, on the server, before any page is sent.
- * - Everything under /app needs a signed-in person. Without one, the request goes to sign-in and
+ * - Everything under /app and /work (My Work) needs a signed-in person. Without one, the request goes to sign-in and
  *   remembers where it was headed. Convex checks every read and write again, whatever this allows.
  * - A signed-in person has no use for the sign-in, sign-up or forgot-password pages and is sent on.
  * The cleaner pages under /c are not touched here: a link authorizes one task, never a session.
@@ -17,7 +17,7 @@ const withSession = clerkMiddleware(
   async (auth, request) => {
     const { pathname, search, searchParams } = request.nextUrl;
     const { userId } = await auth();
-    if ((under(pathname, "/app") || under(pathname, "/staff")) && !userId) {
+    if ((under(pathname, "/app") || under(pathname, "/work") || under(pathname, "/staff")) && !userId) {
       return NextResponse.redirect(new URL(withNext(AUTH.login, `${pathname}${search}`), request.url));
     }
     if (userId && SIGNED_OUT_ONLY.includes(pathname)) {
@@ -49,7 +49,7 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
   // Only the public site is for search engines.
   if (decision.noindex) response.headers.set("x-robots-tag", NOINDEX);
   // Signed-in pages and sign-in pages are never kept by a shared cache or shown from history after sign-out.
-  if (under(pathname, "/app") || under(pathname, "/staff") || isAuthPath(pathname)) {
+  if (under(pathname, "/app") || under(pathname, "/work") || under(pathname, "/staff") || isAuthPath(pathname)) {
     response.headers.set("cache-control", "private, no-store");
     response.headers.set("referrer-policy", "same-origin");
   }

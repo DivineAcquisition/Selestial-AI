@@ -82,8 +82,9 @@ describe("Dispatch: the day of service", () => {
     const asked = await s.t.mutation(api.links.report, { token: a.jobToken, kind: "addon_request", text: "Customer asked for inside the fridge too" });
     expect(asked.status).toBe("awaiting_decision");
     expect((await s.as.query(api.jobs.get, { companyId: s.companyId, jobId: a.jobId })).job.priceCents).toBe(16000);
-    const care = (await s.tasks("needs_decision")).find((task) => task.handoffTo === "customer_care")!;
-    expect(care.openQuestion).toContain("Approving this request does not charge anyone");
+    // One owner: extra work goes to Sales, for a price the customer accepts. Nothing is added or charged before.
+    const sales = await s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).find((task) => task.handoffTo === "sales"));
+    expect(sales?.openQuestion).toContain("Nothing is added or charged until the customer accepts");
     await s.as.mutation(api.dispatchOps.decideReport, { companyId: s.companyId, reportId: asked.reportId, decision: "declined", note: "Not today" });
     expect((await s.t.query(api.links.job, { token: a.jobToken })).detail!.reports).toMatchObject([{ kind: "addon_request", status: "declined", decisionNote: "Not today" }]);
 

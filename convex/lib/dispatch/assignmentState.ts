@@ -30,7 +30,7 @@ export async function endAssignment(
 ) {
   assertChange(ASSIGNMENT_CHANGES, assignment.status, to, "assignment");
   const answered = to === "accepted" || to === "declined";
-  const via = extra.data?.via === "link" ? "link" : extra.data?.via === "text" ? "text" : actor.kind === "member" ? "office" : undefined;
+  const via = extra.data?.via === "link" ? "link" : extra.data?.via === "text" ? "text" : extra.data?.via === "my_work" ? "my_work" : actor.kind === "member" ? "office" : undefined;
   await ctx.db.patch(assignment._id, {
     status: to,
     ...(answered ? { respondedAt: Date.now(), ...(via ? { answeredVia: via } : {}) } : {}),

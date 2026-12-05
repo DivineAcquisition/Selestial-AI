@@ -22,6 +22,7 @@ export const QUEUE_NAMES: Record<StoredHandoffQueue, string> = {
   customer_care: "Care",
   quality: "Quality",
   finance: "Finance",
+  sales: "Sales",
 };
 
 export type Handoff = {
@@ -49,7 +50,7 @@ export async function handOff(ctx: MutationCtx, input: Handoff): Promise<Doc<"ta
     // Recruiter is a known agent. The other queues have no agent yet, so the task is filed under Dispatch,
     // which raised it, and held for a person.
     // Quality is built: its queue is its own. Its review tasks are still decided by a person.
-    agent: input.to === "recruiter" ? "recruiter" : input.to === "quality" ? "quality" : "dispatch",
+    agent: input.to === "recruiter" ? "recruiter" : input.to === "quality" ? "quality" : input.to === "sales" ? "sales" : "dispatch",
     title: input.title.slice(0, 200),
     nextAction: input.question.slice(0, 500),
     dueAt: input.dueAt,

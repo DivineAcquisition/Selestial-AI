@@ -1,0 +1,969 @@
+{
+ "now": 1804005600000,
+ "day": {
+  "asOf": 1804005600000,
+  "coverage": {
+   "excludedCount": 0,
+   "method": "anywhere",
+   "radii": [],
+   "words": "No service area is set, so every address counts as covered.",
+   "zipCount": 0,
+   "zips": []
+  },
+  "dispatchPaused": false,
+  "filters": {
+   "areas": [
+    {
+     "count": 4,
+     "id": "zip:78701",
+     "label": "ZIP 78701"
+    }
+   ],
+   "serviceTypes": [
+    "standard"
+   ],
+   "teams": []
+  },
+  "qualityPaused": false,
+  "summary": {
+   "awaitingConfirmation": 2,
+   "completed": 0,
+   "inProgress": 1,
+   "needsAttention": 3,
+   "qualityPending": 0,
+   "scheduled": 4
+  },
+  "timezone": "America/Chicago",
+  "total": {
+   "atLeast": false,
+   "total": 4
+  },
+  "truncated": false,
+  "visits": [
+   {
+    "acceptedCrew": 1,
+    "arrivalEndsAt": 1804003200000,
+    "cancelled": false,
+    "checklist": {
+     "done": 1,
+     "skipped": 0,
+     "total": 3
+    },
+    "city": "Austin",
+    "completionReportedAt": null,
+    "coverage": [],
+    "crew": [
+     {
+      "affectedLaterJobs": [],
+      "arrival": "checked_in",
+      "assignmentId": "000000000000000010062assignments",
+      "checkInHasPosition": false,
+      "checkedInAt": 1804003500000,
+      "cleanerId": "000000000000000000010016cleaners",
+      "completion": null,
+      "contactStage": null,
+      "hasPhone": true,
+      "late": null,
+      "messages": [
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400002,
+        "failedAt": null,
+        "messageId": "000000000000000000010066messages",
+        "problem": null,
+        "purpose": "offer",
+        "queuedAt": 1803902400001,
+        "sentAt": 1803902400002,
+        "status": "delivered"
+       },
+       {
+        "attempts": 1,
+        "deliveredAt": 1803902400008,
+        "failedAt": null,
+        "messageId": "000000000000000000010080messages",
+        "problem": null,
+        "purpose": "assignment_confirmed",
+        "queuedAt": 1803902400006,
+        "sentAt": 1803902400008,
+        "status": "delivered"
+       }
+      ],
+      "name": "Lena",
+      "noShowNotYet": null,
+      "payCents": 8000,
+      "phone": "+15550101010",
+      "role": "lead"
+     }
+    ],
+    "customer": "Dana Whitfield",
+    "drops": [],
+    "ended": [],
+    "endsAt": 1804010400000,
+    "field": {
+     "area": {
+      "id": "zip:78701",
+      "label": "ZIP 78701"
+     },
+     "attention": [
+      {
+       "code": "issue",
+       "words": "An issue from the crew is waiting for a response."
+      }
+     ],
+     "coverageState": "anywhere",
+     "dims": {
+      "assignment": "accepted",
+      "cleanerPay": "not_calculated",
+      "customer": "no_feedback",
+      "execution": "in_progress",
+      "payment": "not_invoiced",
+      "quality": {
+       "retryable": false,
+       "reviewId": null,
+       "round": 1,
+       "state": "not_submitted",
+       "why": null
+      }
+     },
+     "next": {
+      "owner": "dispatch",
+      "words": "Respond to the crew's issue."
+     },
+     "point": {
+      "lat": 30.2672,
+      "lng": -97.7431,
+      "source": "census"
+     },
+     "propertyId": "0000000000000000010014properties",
+     "propertyLabel": null,
+     "stage": "in_progress",
+     "street": "12 Elm St",
+     "time": {
+      "checkoutMissing": false,
+      "correctionsPending": 0,
+      "sessionsOpen": 1
+     },
+     "unmapped": null
+    },
+    "group": "in_progress",
+    "hardDeadlineAt": null,
+    "hasLead": true,
+    "jobId": "0000000000000000000000010058jobs",
+    "noShows": [],
+    "offers": [],
+    "offersOut": 0,
+    "openPlaces": 0,
+    "openReports": [
+     {
+      "afterSubmission": false,
+      "assignmentId": "000000000000000010062assignments",
+      "canContinue": true,
+      "category": "no_access",
+      "createdAt": 1804004400000,
+      "kind": "condition",
+      "owner": "dispatch",
+      "reportId": "0000000000000000010172jobReports",
+      "status": "awaiting_decision",
+      "text": "The back bedroom is locked and the customer is not answering",
+      "urgency": "soon"
+     }
+    ],
+    "pendingApprovalIds": [],
+    "photos": {
+     "after": 0,
+     "before": 0,
+     "requiredAfter": 0,
+     "requiredBefore": 0
+    },
+    "place": [],
+    "postalCode": "78701",
+    "requiredCrew": 1,
+    "serviceType": "standard",
+    "startsAt": 1804003200000,
+    "status": "in_progress",
+    "task": null
+   },
+   {
+    "acceptedCrew": 0,
+    "arrivalEndsAt": 1804010400000,
+    "cancelled": false,
+    "checklist": {
+     "done": 0,
+     "skipped": 0,
+     "total": 0
+    },
+    "city": "Austin",
+    "completionReportedAt": null,
+    "coverage": [],
+    "crew": [],
+    "customer": "Sam Ortiz",
+    "drops": [],
+    "ended": [],
+    "endsAt": 1804017600000,
+    "field": {
+     "area": {
+      "id": "zip:78701",
+      "label": "ZIP 78701"
+     },
+     "attention": [
+      {
+       "code": "staffing",
+       "words": "1 place is not accepted yet, within a day of the visit."
+      }
+     ],
+     "coverageState": "anywhere",
+     "dims": {
+      "assignment": "offered",
+      "cleanerPay": "not_calculated",
+      "customer": "no_feedback",
+      "execution": "scheduled",
+      "payment": "not_invoiced",
+      "quality": {
+       "retryable": false,
+       "reviewId": null,
+       "round": 1,
+       "state": "not_submitted",
+       "why": null
+      }
+     },
+     "next": {
+      "owner": "dispatch",
+      "words": "Waiting for the offered cleaner to answer."
+     },
+     "point": null,
+     "propertyId": "0000000000000000010138properties",
+     "propertyLabel": null,
+     "stage": "unconfirmed",
+     "street": "77 Oak Hollow Dr",
+     "time": {
+      "checkoutMissing": false,
+      "correctionsPending": 0,
+      "sessionsOpen": 0
+     },
+     "unmapped": {
+      "why": "not_located_yet",
+      "words": "Not looked up yet. Locating runs in the background, or choose Locate."
+     }
+    },
+    "group": "offers_out",
+    "hardDeadlineAt": null,
+    "hasLead": false,
+    "jobId": "0000000000000000000000010140jobs",
+    "noShows": [],
+    "offers": [
+     {
+      "assignmentId": "000000000000000010144assignments",
+      "cleanerId": "000000000000000000010036cleaners",
+      "kind": "initial",
+      "name": "Mia",
+      "offeredAt": 1803902400013,
+      "payCents": 8000,
+      "respondBy": 1803909600013,
+      "role": "lead",
+      "text": {
+       "problem": null,
+       "status": "delivered"
+      }
+     }
+    ],
+    "offersOut": 1,
+    "openPlaces": 1,
+    "openReports": [],
+    "pendingApprovalIds": [],
+    "photos": {
+     "after": 0,
+     "before": 0,
+     "requiredAfter": 0,
+     "requiredBefore": 0
+    },
+    "place": [],
+    "postalCode": "78701",
+    "requiredCrew": 1,
+    "serviceType": "standard",
+    "startsAt": 1804010400000,
+    "status": "scheduled",
+    "task": {
+     "dueAt": 1804010400000,
+     "nextAction": null,
+     "openQuestion": null,
+     "status": "waiting",
+     "taskId": "000000000000000000000010142tasks",
+     "withPerson": false
+    }
+   },
+   {
+    "acceptedCrew": 1,
+    "arrivalEndsAt": 1804014000000,
+    "cancelled": false,
+    "checklist": {
+     "done": 0,
+     "skipped": 0,
+     "total": 0
+    },
+    "city": "Austin",
+    "completionReportedAt": null,
+    "coverage": [],
+    "crew": [
+     {
+      "affectedLaterJobs": [],
+      "arrival": "not_due",
+      "assignmentId": "000000000000000010112assignments",
+      "checkInHasPosition": null,
+      "checkedInAt": null,
+      "cleanerId": "000000000000000000010026cleaners",
+      "completion": null,
+      "contactStage": null,
+      "hasPhone": true,
+      "late": null,
+      "messages": [],
+      "name": "Rosa",
+      "noShowNotYet": null,
+      "payCents": 8000,
+      "phone": "+15550102020",
+      "role": null
+     }
+    ],
+    "customer": "Marcus Lee",
+    "drops": [],
+    "ended": [
+     {
+      "assignmentId": "000000000000000010103assignments",
+      "cause": "job_covered",
+      "cleanerId": "000000000000000000010036cleaners",
+      "name": "Mia",
+      "offeredAt": 1803902400013,
+      "reason": null,
+      "respondedAt": null,
+      "status": "cancelled",
+      "wasAccepted": false
+     }
+    ],
+    "endsAt": 1804021200000,
+    "field": {
+     "area": {
+      "id": "zip:78701",
+      "label": "ZIP 78701"
+     },
+     "attention": [],
+     "coverageState": "anywhere",
+     "dims": {
+      "assignment": "accepted",
+      "cleanerPay": "not_calculated",
+      "customer": "no_feedback",
+      "execution": "scheduled",
+      "payment": "not_invoiced",
+      "quality": {
+       "retryable": false,
+       "reviewId": null,
+       "round": 1,
+       "state": "not_submitted",
+       "why": null
+      }
+     },
+     "next": {
+      "owner": "cleaner",
+      "words": "Crew arrives in the window."
+     },
+     "point": {
+      "lat": 30.2669,
+      "lng": -97.7428,
+      "source": "census"
+     },
+     "propertyId": "0000000000000000010097properties",
+     "propertyLabel": null,
+     "stage": "confirmed",
+     "street": "400 Congress Ave",
+     "time": {
+      "checkoutMissing": false,
+      "correctionsPending": 0,
+      "sessionsOpen": 0
+     },
+     "unmapped": null
+    },
+    "group": "fully_staffed",
+    "hardDeadlineAt": null,
+    "hasLead": false,
+    "jobId": "0000000000000000000000010099jobs",
+    "noShows": [],
+    "offers": [],
+    "offersOut": 0,
+    "openPlaces": 0,
+    "openReports": [],
+    "pendingApprovalIds": [],
+    "photos": {
+     "after": 0,
+     "before": 0,
+     "requiredAfter": 0,
+     "requiredBefore": 0
+    },
+    "place": [],
+    "postalCode": "78701",
+    "requiredCrew": 1,
+    "serviceType": "standard",
+    "startsAt": 1804014000000,
+    "status": "scheduled",
+    "task": {
+     "dueAt": 1804014000000,
+     "nextAction": null,
+     "openQuestion": null,
+     "status": "waiting",
+     "taskId": "000000000000000000000010101tasks",
+     "withPerson": false
+    }
+   },
+   {
+    "acceptedCrew": 0,
+    "arrivalEndsAt": 1804021200000,
+    "cancelled": false,
+    "checklist": {
+     "done": 0,
+     "skipped": 0,
+     "total": 0
+    },
+    "city": "Austin",
+    "completionReportedAt": null,
+    "coverage": [],
+    "crew": [],
+    "customer": "Priya Shah",
+    "drops": [],
+    "ended": [],
+    "endsAt": 1804028400000,
+    "field": {
+     "area": {
+      "id": "zip:78701",
+      "label": "ZIP 78701"
+     },
+     "attention": [
+      {
+       "code": "staffing",
+       "words": "1 place is not accepted yet, within a day of the visit."
+      }
+     ],
+     "coverageState": "anywhere",
+     "dims": {
+      "assignment": "offered",
+      "cleanerPay": "not_calculated",
+      "customer": "no_feedback",
+      "execution": "scheduled",
+      "payment": "not_invoiced",
+      "quality": {
+       "retryable": false,
+       "reviewId": null,
+       "round": 1,
+       "state": "not_submitted",
+       "why": null
+      }
+     },
+     "next": {
+      "owner": "dispatch",
+      "words": "Waiting for the offered cleaner to answer."
+     },
+     "point": {
+      "lat": 30.2531,
+      "lng": -97.7654,
+      "source": "census"
+     },
+     "propertyId": "0000000000000000010118properties",
+     "propertyLabel": null,
+     "stage": "unconfirmed",
+     "street": "1100 S Lamar Blvd",
+     "time": {
+      "checkoutMissing": false,
+      "correctionsPending": 0,
+      "sessionsOpen": 0
+     },
+     "unmapped": null
+    },
+    "group": "offers_out",
+    "hardDeadlineAt": null,
+    "hasLead": false,
+    "jobId": "0000000000000000000000010120jobs",
+    "noShows": [],
+    "offers": [
+     {
+      "assignmentId": "000000000000000010124assignments",
+      "cleanerId": "000000000000000000010036cleaners",
+      "kind": "initial",
+      "name": "Mia",
+      "offeredAt": 1803902400013,
+      "payCents": 8000,
+      "respondBy": 1803909600013,
+      "role": "lead",
+      "text": {
+       "problem": null,
+       "status": "delivered"
+      }
+     }
+    ],
+    "offersOut": 1,
+    "openPlaces": 1,
+    "openReports": [],
+    "pendingApprovalIds": [],
+    "photos": {
+     "after": 0,
+     "before": 0,
+     "requiredAfter": 0,
+     "requiredBefore": 0
+    },
+    "place": [],
+    "postalCode": "78701",
+    "requiredCrew": 1,
+    "serviceType": "standard",
+    "startsAt": 1804021200000,
+    "status": "scheduled",
+    "task": {
+     "dueAt": 1804021200000,
+     "nextAction": null,
+     "openQuestion": null,
+     "status": "waiting",
+     "taskId": "000000000000000000000010122tasks",
+     "withPerson": false
+    }
+   }
+  ]
+ },
+ "visit": {
+  "activity": [
+   {
+    "actor": {
+     "agent": null,
+     "kind": "system",
+     "label": "Lena (by link)"
+    },
+    "at": 1804004400000,
+    "described": true,
+    "id": "00000000000000000000010176events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "reported an issue from the visit today at 10:00 AM for Dana Whitfield",
+    "type": "job.report_added"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "system",
+     "label": "Lena (by link)"
+    },
+    "at": 1804004400000,
+    "described": true,
+    "id": "00000000000000000000010170events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "recorded the end of Lena's break at the visit today at 10:00 AM for Dana Whitfield",
+    "type": "time.break_ended"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "system",
+     "label": "Lena (by link)"
+    },
+    "at": 1804003500001,
+    "described": true,
+    "id": "00000000000000000000010168events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "recorded a break for Lena at the visit today at 10:00 AM for Dana Whitfield",
+    "type": "time.break_started"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "system",
+     "label": "Lena (by link)"
+    },
+    "at": 1804003500000,
+    "described": true,
+    "id": "00000000000000000000010165events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "updated the checklist on the visit today at 10:00 AM for Dana Whitfield",
+    "type": "job.checklist_item_set"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "system",
+     "label": "Lena (by link)"
+    },
+    "at": 1804003500000,
+    "described": true,
+    "id": "00000000000000000000010163events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "started the visit today at 10:00 AM for Dana Whitfield",
+    "type": "job.in_progress"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "system",
+     "label": "Lena (by link)"
+    },
+    "at": 1804003500000,
+    "described": true,
+    "id": "00000000000000000000010162events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "recorded Lena's check-in for the visit today at 10:00 AM for Dana Whitfield",
+    "type": "assignment.checked_in"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "system",
+     "label": "Lena (by link)"
+    },
+    "at": 1804003500000,
+    "described": true,
+    "id": "00000000000000000000010161events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "recorded Lena on site for the visit today at 10:00 AM for Dana Whitfield",
+    "type": "time.work_started"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "member",
+     "label": "owner-a"
+    },
+    "at": 1803902400012,
+    "described": true,
+    "id": "00000000000000000000010091events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "set the checklist for the visit today at 10:00 AM for Dana Whitfield",
+    "type": "job.checklist_set"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "system",
+     "label": "Lena (by link)"
+    },
+    "at": 1803902400006,
+    "described": true,
+    "id": "00000000000000000000010076events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "recorded that Lena accepted the visit today at 10:00 AM for Dana Whitfield",
+    "type": "assignment.accepted"
+   },
+   {
+    "actor": {
+     "agent": null,
+     "kind": "member",
+     "label": "owner-a"
+    },
+    "at": 1803902400001,
+    "described": true,
+    "id": "00000000000000000000010059events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "scheduled the visit today at 10:00 AM for Dana Whitfield",
+    "type": "job.created"
+   },
+   {
+    "actor": {
+     "agent": "dispatch",
+     "kind": "agent",
+     "label": "Dispatch"
+    },
+    "at": 1803902400001,
+    "described": true,
+    "id": "00000000000000000000010063events",
+    "ref": {
+     "id": "0000000000000000000000010058jobs",
+     "kind": "job"
+    },
+    "text": "offered the visit today at 10:00 AM for Dana Whitfield to Lena",
+    "type": "assignment.offered"
+   }
+  ],
+  "asOf": 1804005600000,
+  "progress": {
+   "checklist": [
+    {
+     "at": 1804003500000,
+     "by": "Lena",
+     "id": "000000000000010088checklistItems",
+     "label": "Kitchen counters",
+     "requiresPhoto": false,
+     "section": null,
+     "skipReason": null,
+     "state": "done"
+    },
+    {
+     "at": null,
+     "by": null,
+     "id": "000000000000010089checklistItems",
+     "label": "Bathroom mirror",
+     "requiresPhoto": false,
+     "section": null,
+     "skipReason": null,
+     "state": "pending"
+    },
+    {
+     "at": null,
+     "by": null,
+     "id": "000000000000010090checklistItems",
+     "label": "Vacuum bedrooms",
+     "requiresPhoto": false,
+     "section": null,
+     "skipReason": null,
+     "state": "pending"
+    }
+   ],
+   "checklistVersion": null,
+   "photos": [],
+   "reports": [
+    {
+     "afterSubmission": false,
+     "at": 1804004400000,
+     "by": "Lena",
+     "canContinue": true,
+     "category": "no_access",
+     "decisionNote": null,
+     "id": "0000000000000000010172jobReports",
+     "kind": "condition",
+     "label": "Can't get into the property",
+     "owner": "Dispatch",
+     "status": "awaiting_decision",
+     "statusWords": "Received. Dispatch owns the response; nobody has answered yet.",
+     "taskId": "000000000000000000000010173tasks",
+     "text": "The back bedroom is locked and the customer is not answering",
+     "urgency": "soon"
+    }
+   ],
+   "time": [
+    {
+     "assignmentId": "000000000000000010062assignments",
+     "breakMinutes": 15,
+     "complete": false,
+     "corrections": [],
+     "entries": [
+      {
+       "endVia": null,
+       "endedAt": null,
+       "flag": null,
+       "hasEndPosition": false,
+       "hasStartPosition": false,
+       "id": "000000000000000010160timeEntries",
+       "kind": "work",
+       "startVia": "link",
+       "startedAt": 1804003500000
+      },
+      {
+       "endVia": "link",
+       "endedAt": 1804004400000,
+       "flag": null,
+       "hasEndPosition": false,
+       "hasStartPosition": false,
+       "id": "000000000000000010167timeEntries",
+       "kind": "break",
+       "startVia": "link",
+       "startedAt": 1804003500001
+      }
+     ],
+     "name": "Lena",
+     "netMinutes": 0,
+     "openBreak": false,
+     "openWork": true,
+     "sessions": 1,
+     "workMinutes": 0
+    }
+   ]
+  },
+  "quality": {
+   "cases": [],
+   "paused": false,
+   "requests": [],
+   "review": null,
+   "state": {
+    "retryable": false,
+    "reviewId": null,
+    "round": 1,
+    "state": "not_submitted",
+    "why": null
+   }
+  },
+  "row": {
+   "acceptedCrew": 1,
+   "arrivalEndsAt": 1804003200000,
+   "checklist": {
+    "done": 1,
+    "skipped": 0,
+    "total": 3
+   },
+   "city": "Austin",
+   "completionReportedAt": null,
+   "coverage": [],
+   "crew": [
+    {
+     "affectedLaterJobs": [],
+     "arrival": "checked_in",
+     "assignmentId": "000000000000000010062assignments",
+     "checkInHasPosition": false,
+     "checkedInAt": 1804003500000,
+     "cleanerId": "000000000000000000010016cleaners",
+     "completion": null,
+     "contactStage": null,
+     "hasPhone": true,
+     "late": null,
+     "messages": [
+      {
+       "attempts": 1,
+       "deliveredAt": 1803902400002,
+       "failedAt": null,
+       "messageId": "000000000000000000010066messages",
+       "problem": null,
+       "purpose": "offer",
+       "queuedAt": 1803902400001,
+       "sentAt": 1803902400002,
+       "status": "delivered"
+      },
+      {
+       "attempts": 1,
+       "deliveredAt": 1803902400008,
+       "failedAt": null,
+       "messageId": "000000000000000000010080messages",
+       "problem": null,
+       "purpose": "assignment_confirmed",
+       "queuedAt": 1803902400006,
+       "sentAt": 1803902400008,
+       "status": "delivered"
+      }
+     ],
+     "name": "Lena",
+     "noShowNotYet": null,
+     "payCents": 8000,
+     "phone": "+15550101010",
+     "role": "lead"
+    }
+   ],
+   "customer": "Dana Whitfield",
+   "drops": [],
+   "ended": [],
+   "endsAt": 1804010400000,
+   "field": {
+    "area": {
+     "id": "zip:78701",
+     "label": "ZIP 78701"
+    },
+    "attention": [
+     {
+      "code": "issue",
+      "words": "An issue from the crew is waiting for a response."
+     }
+    ],
+    "coverageState": "anywhere",
+    "dims": {
+     "assignment": "accepted",
+     "cleanerPay": "not_calculated",
+     "customer": "no_feedback",
+     "execution": "in_progress",
+     "payment": "not_invoiced",
+     "quality": {
+      "retryable": false,
+      "reviewId": null,
+      "round": 1,
+      "state": "not_submitted",
+      "why": null
+     }
+    },
+    "next": {
+     "owner": "dispatch",
+     "words": "Respond to the crew's issue."
+    },
+    "point": {
+     "lat": 30.2672,
+     "lng": -97.7431,
+     "source": "census"
+    },
+    "propertyId": "0000000000000000010014properties",
+    "propertyLabel": null,
+    "stage": "in_progress",
+    "street": "12 Elm St",
+    "time": {
+     "checkoutMissing": false,
+     "correctionsPending": 0,
+     "sessionsOpen": 1
+    },
+    "unmapped": null
+   },
+   "group": "in_progress",
+   "hardDeadlineAt": null,
+   "hasLead": true,
+   "jobId": "0000000000000000000000010058jobs",
+   "noShows": [],
+   "offers": [],
+   "offersOut": 0,
+   "openPlaces": 0,
+   "openReports": [
+    {
+     "afterSubmission": false,
+     "assignmentId": "000000000000000010062assignments",
+     "canContinue": true,
+     "category": "no_access",
+     "createdAt": 1804004400000,
+     "kind": "condition",
+     "owner": "dispatch",
+     "reportId": "0000000000000000010172jobReports",
+     "status": "awaiting_decision",
+     "text": "The back bedroom is locked and the customer is not answering",
+     "urgency": "soon"
+    }
+   ],
+   "pendingApprovalIds": [],
+   "photos": {
+    "after": 0,
+    "before": 0,
+    "requiredAfter": 0,
+    "requiredBefore": 0
+   },
+   "place": [],
+   "postalCode": "78701",
+   "requiredCrew": 1,
+   "serviceType": "standard",
+   "startsAt": 1804003200000,
+   "status": "in_progress",
+   "task": null
+  },
+  "visit": {
+   "accessInstructions": null,
+   "address": {
+    "city": "Austin",
+    "label": null,
+    "line1": "12 Elm St",
+    "postalCode": "78701",
+    "region": "TX"
+   },
+   "customer": "Dana Whitfield",
+   "customerAccess": null,
+   "instructions": null,
+   "mapSource": "census",
+   "parking": null
+  }
+ }
+}

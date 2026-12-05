@@ -91,7 +91,7 @@ describe("focused cleaner pages", () => {
     const before = page("photos", "before", true);
     keep("cleaner-before-photos", before);
     expect(before).toContain("Before photos");
-    expect(before).toContain("0 added, 2 more needed");
+    expect(before).toContain("0 received, 2 more needed");
     expect(before).not.toContain("After photos");
     expect(before).not.toContain("Finish the job");
     const after = page("photos", "after", true);

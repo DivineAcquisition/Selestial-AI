@@ -126,6 +126,19 @@ function Home({ view, token, onTab }: { view: View; token: string; onTab: (tab: 
   return (
     <>
       {view.purpose === "check_in" && view.allowed.includes("respond_check_in") ? <CheckInCard view={view} token={token} onTab={onTab} /> : null}
+      {view.myWork?.origin && view.engagement !== "paused" ? (
+        <Card title="My Work">
+          {view.myWork.connected ? (
+            <p className="text-sm text-muted-foreground">Your work is connected to a sign-in. Open My Work to see your offers, visits and time.</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Sign in once and see your offers, today&apos;s visits and your time in one place, without waiting for a text. You confirm it&apos;s you with a code first.</p>
+          )}
+          {/* The link travels after the "#", so it never reaches a server log on the way. */}
+          <a className="text-sm font-semibold text-brand-600" href={view.myWork.connected ? `${view.myWork.origin}/work` : `${view.myWork.origin}/work/connect#t=${encodeURIComponent(token)}`} data-testid="use-my-work">
+            {view.myWork.connected ? "Open My Work →" : "Use My Work →"}
+          </a>
+        </Card>
+      ) : null}
       {view.engagement === "onboarding" || steps.length > 0 ? (
         <Card title={steps.length > 0 ? "To finish your onboarding" : "Onboarding"}>
           <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={view.readiness.progress.total} aria-valuenow={view.readiness.progress.met} aria-label={`${view.readiness.progress.met} of ${view.readiness.progress.total} done`}>

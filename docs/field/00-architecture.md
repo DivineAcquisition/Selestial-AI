@@ -1,0 +1,147 @@
+# Field Operations: architecture
+
+Field Operations is how a visit's day runs: the cleaner's visit page (task link or My Work), check-in and time,
+the checklist and photos, issues from the crew, Quality's review of the submission, the office's Live Jobs map,
+board and list, and the customer's visit link. It extends the records Dispatch, Quality and Care already keep.
+It adds no second scheduler, customer database or Quality engine, and no second map provider.
+
+The visit (one `jobs` row and its `assignments`) is the unit of execution and review.
+
+## Six dimensions, kept apart
+
+Every visit carries six states. Each is read from its own records (`convex/lib/field/states.ts`) and never
+inferred from another:
+
+| Dimension | From | Values |
+|---|---|---|
+| Assignment | `assignments`, approvals | unassigned, awaiting approval, offered, partly accepted, accepted |
+| Execution | `jobs.status`, `completionReportedAt` | scheduled, in progress, submitted, completed, cancelled |
+| Quality | `qualityReviews`, `qualityRuns` for the current round | not submitted, pending, reviewing, needs evidence, concern, needs a decision, complete, **blocked**, **failed** |
+| Payment (Owner, Manager) | `invoices` | not invoiced, unpaid, paid, refunded |
+| Cleaner pay (Owner, Manager) | `earnings` | not calculated, unreviewed, approved, paid |
+| Customer response | `retentionFeedback` | no feedback, satisfied, concern |
+
+A blocked or failed review is shown as "Not reviewed" and never as passed. Completing a visit approves no pay.
+Location is never proof of work.
+
+"Needs attention" (`attentionOf`) lists each reason a person is needed. The next action (`nextActionOf`) is
+one step with one owner (Dispatch, Quality, Care, Sales, the crew, or you), so agents never send competing
+messages about one visit.
+
+## Records added
+
+`convex/lib/field/schema.ts`. All new fields are optional, so no existing row needs a migration.
+
+- `timeEntries`: work sessions (check-in to check-out) and breaks. Each records the server's receipt time and,
+  separately, the time the phone reported. `startPosition` and `endPosition` are taken once per action, only
+  when the phone gives them. Nothing tracks continuously. A cleaner cannot have two open work sessions
+  (`refuseOverlap`). The sweep flags `checkout_missing`. Nothing is closed or deducted automatically.
+- `timeCorrections`: the cleaner's request, or the office's own correction, plus the decision and the
+  before/after values. The `revision` field stops a stale correction from overwriting a newer change.
+- `cleanerAccounts`: a My Work sign-in bound to one cleaner in one company.
+- `properties.geo` and `geoMiss`: the Census geocoder's point for the exact address string.
+- `jobs.customerAccess`: access details the customer sent from their visit link.
+- `jobReports.category`, `urgency`, `canContinue`, `owner`, `afterSubmission`.
+- `companies.fieldOps`: emergency phone and guidance, customer prep, and the check-out grace period.
+
+All three new tables are in `companyDeletion.ts`, `exportTables.ts` and `erase.ts`.
+
+## The cleaner
+
+The shared visit layer is `convex/lib/field/visit.ts`. Task links (`convex/links.ts`) and My Work
+(`convex/myWork.ts`) both call it, so both enforce the same checks.
+
+- **Flow:** accept, read the instructions, check in, work through the checklist, add photos, report issues, submit.
+- **Checklist:** snapshotted per visit (`jobs.checklistTemplate` records the template version). "Not
+  applicable" needs a reason. Each change sends the state the client last saw (`expected`). A conflicting
+  edit is refused and names who changed the item, so nothing is silently overwritten.
+- **Photos:** each upload shows its own progress and offers retry. A photo counts only once the server has it
+  ("Received"). The page says plainly that a connection is needed; offline use is not supported.
+- **Issues:** there are 8 categories (`convex/lib/field/issues.ts`). Each has one owner and a "meanwhile"
+  step. A damage or safety report is always urgent and opens a Quality concern. Running late uses the delay
+  path. An acknowledgment is shown as "seen, not a resolution". The company's emergency guidance and phone
+  number appear above the form.
+
+### Task links
+
+Task links are scoped, signed, expiring and revocable. GET requests never change anything, so previews and
+link scanners cannot mutate. Reassigning a visit revokes the former cleaner's links. A focused link
+(checklist or one photo kind) cannot record time or report issues; `fullJobLinkOnly` refuses with "Not
+allowed". A leaked link exposes only its own visit, and access details only on a full job link.
+
+### My Work
+
+- **Routes:** `/work`, `/work/connect`, `/work/[companyId]`, `/work/[companyId]/visit/[assignmentId]`.
+- **Sign-in:** required, with no-store headers.
+- **Binding:** made from the cleaner's portal link (the token travels in the URL hash) when the sign-in's
+  verified email matches the cleaner's email on file, or after a one-time code confirmed on the portal in
+  the last half hour.
+- **Limits:** one live binding per cleaner. The office can disconnect it from the cleaner's profile. An
+  ended engagement makes it read-only.
+- **Access:** the cleaner's own assignments and time only, never office permissions (`cleanerQuery` and
+  `cleanerMutation` in `convex/lib/builders.ts`).
+
+## Office: Dispatch › Live Jobs
+
+- **Reads:** `api.fieldOps.day({from, to})` returns the visits (Dispatch's live row plus field facts), a
+  summary, filters, the coverage layer, and pause states.
+- **Drawer:** `api.fieldOps.visit` supplies the Visit, Progress, Quality and Activity tabs. Permissions are
+  applied there: access instructions, customer access and time records are Owner/Manager only, and pay
+  amounts are Owner only.
+- **Actions:**
+  - Dispatch's existing crew actions
+  - `dispatchOps.decideReport`
+  - `fieldTime.decide` and `fieldTime.correct`
+  - `quality.reviewNow`, `fieldOps.retryReview`
+  - `fieldOps.locate`
+  - `fieldOps.shareVisitLink`: issues the link and shows it; nothing is sent.
+- **Address state:** the day, filters, view and selected visit live in the URL, so the selection survives
+  a change of view.
+
+### Map
+
+- **Rendering:** Google Maps JavaScript API (`src/lib/app/maps.ts`), using the browser key address search
+  already uses. HTML markers in an OverlayView, with shapes that read without colour, a Quality badge, and
+  screen-reader labels. Pure grid clustering; one marker per property, with several visits listed
+  (`src/components/app/screens/dispatch/live/logic.ts`).
+- **View:** fitted only when the day changes or on "Fit visits", so background updates keep the zoom and the
+  selection.
+- **Layers:** Visits, Needs attention, Service coverage, Team assignments, Quality. Coverage circles are drawn
+  as configured and labelled as straight-line distance. ZIP lists are described, not drawn.
+- **Points:** come only from the Census geocoder (US government data, which may be stored) or from Google
+  address search when the address was entered. Nothing is placed at a ZIP or city centroid. Unmapped visits
+  appear under "Address needs attention" with the reason.
+- **Failure:** with no key, a refused key (`gm_authFailure`) or a load failure, the page says so and shows the
+  list. Nothing is blocked.
+
+## Quality
+
+- Every valid submission enqueues a durable, deduplicated review run (`enqueueQualityRun`, keyed by job and
+  round).
+- New evidence or a complaint after submission enqueues `evidence_added`; a concluded review is marked
+  reopened and goes back to a person.
+- The review records the standard's version (`standard.asOf`).
+- Blocked runs (Quality paused, plan or credits) and failed runs stay visible as "Not reviewed". The Owner
+  sees how to resume Quality. "Retry" is keyed to the minute, so a double click creates one run.
+
+## Customer visit link
+
+`purpose: "visit"` care links (`convex/retentionCare.ts` `visitPage`) show:
+
+- the arrival window, status and how to prepare
+- a way to send access details: stored on the job and never shown back
+- a reschedule request: a Care handoff that says "has not moved yet"
+- payment, when an invoice is open
+- feedback
+
+Excluded: crew names, internal notes, access instructions and pay. Agreements are not per-visit, so they
+are not shown.
+
+## Background jobs
+
+- `fieldGeo.sweep` runs every 30 minutes and locates the properties of the coming week's visits, a few at a
+  time. Misses are not retried for 1 hour (unavailable) or 7 days (no match).
+- `fieldTime.sweep` runs every 30 minutes and flags open sessions past the end of the visit plus the grace
+  period.
+- `fieldTime.backfillOpenSessions` is a one-time job that creates the open session for cleaners who were
+  checked in when this shipped.

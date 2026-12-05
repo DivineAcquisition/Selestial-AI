@@ -241,6 +241,10 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("checklistTemplates", "Checklist templates."),
   del("evidence", "Photos from visits, with their files."),
   del("jobReports", "Reports cleaners wrote about visits."),
+  // Field operations (convex/lib/field/schema.ts).
+  del("timeEntries", "Cleaners' check-in, check-out and break times."),
+  del("timeCorrections", "Requests to correct those times, and the decisions."),
+  del("cleanerAccounts", "Cleaners' My Work sign-ins."),
   del("replyReadings", "How cleaners' replies were read."),
   del("toolRuns", "Agent tool calls."),
   del("hiringNeeds", "Open roles."),

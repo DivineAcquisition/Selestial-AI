@@ -29,6 +29,8 @@ export const actorValidator = v.union(
   v.object({ kind: v.literal("customer"), customerId: v.id("customers"), linkId: v.id("retentionLinks") }),
   /** A cleaner or customer answering a Quality request through its private link. The request names who it was issued to. */
   v.object({ kind: v.literal("quality_link"), requestId: v.id("qualityRequests") }),
+  /** A cleaner signed in to My Work. The binding is the authorization; it names one cleaner in one company. */
+  v.object({ kind: v.literal("cleaner_account"), cleanerId: v.id("cleaners"), accountId: v.id("cleanerAccounts") }),
 );
 export type Actor = typeof actorValidator.type;
 
@@ -104,6 +106,9 @@ export const subjectValidator = v.union(
   // Quality (convex/lib/quality/schema.ts).
   v.object({ table: v.literal("qualityStandards"), id: v.id("qualityStandards") }),
   v.object({ table: v.literal("qualityReviews"), id: v.id("qualityReviews") }),
+  v.object({ table: v.literal("timeEntries"), id: v.id("timeEntries") }),
+  v.object({ table: v.literal("timeCorrections"), id: v.id("timeCorrections") }),
+  v.object({ table: v.literal("cleanerAccounts"), id: v.id("cleanerAccounts") }),
   v.object({ table: v.literal("qualityCases"), id: v.id("qualityCases") }),
   v.object({ table: v.literal("qualityFindings"), id: v.id("qualityFindings") }),
   v.object({ table: v.literal("qualityRequests"), id: v.id("qualityRequests") }),

@@ -50,6 +50,7 @@ import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
+import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
@@ -70,6 +71,7 @@ import {
   messageStatusValidator,
   cleanerStatusValidator,
   jobStatusValidator,
+  literals,
   memberStatusValidator,
   recordStatusValidator,
   taskStatusValidator,
@@ -356,6 +358,8 @@ export default defineSchema({
     retention: v.optional(retentionSettingsValidator),
     /** How Quality works for this company: request timing and limits, link length, what it may read (convex/lib/quality/settings.ts). */
     quality: v.optional(qualitySettingsValidator),
+    /** Field operations: safety guidance for cleaners, what customers are told before a visit (convex/lib/field/schema.ts). */
+    fieldOps: v.optional(fieldSettingsValidator),
     /** How Care works for this company: request types, policy, tone, escalation and response times (convex/lib/clientCare/settings.ts). */
     clientCare: v.optional(careSettingsValidator),
     /** The Sales Playbook: voice, what the agent handles, approved answers, follow-up timing, deposits and quote terms (convex/lib/sales/settings.ts). */
@@ -554,6 +558,14 @@ export default defineSchema({
     archivedAt: v.optional(v.number()),
     revision: v.optional(v.number()),
     updatedAt: v.optional(v.number()),
+    /**
+     * Where the address is on a map, from the US Census Bureau's public geocoder (lib/field/geo.ts), for the
+     * Live Jobs map. Holds only for the address it was found for (`forAddress`): an edited address makes it
+     * stale and it is looked up again. A location is not a verification of the address.
+     */
+    geo: v.optional(v.object({ lat: v.number(), lng: v.number(), source: v.literal("census"), forAddress: v.string(), matched: v.optional(v.string()), at: v.number() })),
+    /** The last lookup that found nothing, for this address, so it is not asked again on every sweep. */
+    geoMiss: v.optional(v.object({ forAddress: v.string(), at: v.number(), why: v.union(v.literal("no_match"), v.literal("unavailable")) })),
   })
     .index("by_company_customer", ["companyId", "customerId"])
     .index("by_company_postal", ["companyId", "address.postalCode"]),
@@ -690,6 +702,11 @@ export default defineSchema({
     preferredCleanerIds: v.optional(v.array(v.id("cleaners"))),
     /** Written by a migration. While held, Dispatch doesn't offer it and no confirmation is sent (convex/migration.ts). */
     migration: v.optional(migrationMarkValidator),
+    /**
+     * How to get in, as the customer sent it from their visit link. Shown to Owners, Managers and the accepted
+     * crew only, like the property's access instructions; never echoed back on the customer's page.
+     */
+    customerAccess: v.optional(v.object({ text: v.string(), at: v.number(), linkId: v.optional(v.id("retentionLinks")) })),
     createdAt: v.number(),
   })
     .index("by_company_start", ["companyId", "startsAt"])
@@ -715,7 +732,7 @@ export default defineSchema({
      * How the answer came: the cleaner's own link or text reply, or the office recording it for them. The value report
      * counts only the cleaner's own answers as staffed by Selestial. Unset on answers from before it was kept.
      */
-    answeredVia: v.optional(v.union(v.literal("link"), v.literal("text"), v.literal("office"))),
+    answeredVia: v.optional(v.union(v.literal("link"), v.literal("text"), v.literal("office"), v.literal("my_work"))),
     endReason: v.optional(v.string()),
     /** Why a cancelled assignment ended. Only "released" counts against offering the same cleaner again. */
     endCause: v.optional(endCauseValidator),
@@ -1215,6 +1232,15 @@ export default defineSchema({
     kind: v.union(v.literal("condition"), v.literal("addon_request"), v.literal("incomplete")),
     text: v.string(),
     status: v.union(v.literal("awaiting_decision"), v.literal("acknowledged"), v.literal("approved"), v.literal("declined")),
+    /** What the cleaner chose in "Report an issue" (lib/field/issues.ts). Absent on reports made before it. */
+    category: v.optional(literals(ISSUE_CATEGORIES)),
+    urgency: v.optional(literals(ISSUE_URGENCIES)),
+    /** Whether the cleaner said work can go on. */
+    canContinue: v.optional(v.boolean()),
+    /** Who owns the response, named when the report was made. */
+    owner: v.optional(v.union(v.literal("dispatch"), v.literal("customer-care"), v.literal("sales"), v.literal("quality"), v.literal("owner"))),
+    /** Set after the crew submitted: a report that may reopen Quality's review. */
+    afterSubmission: v.optional(v.boolean()),
     decidedBy: v.optional(v.id("members")),
     decidedAt: v.optional(v.number()),
     decisionNote: v.optional(v.string()),
@@ -1315,6 +1341,7 @@ export default defineSchema({
   ...retentionTables,
   // ── Quality: standards, reviews, cases, findings, requests, corrections, improvements, runs, communications (convex/lib/quality/schema.ts) ─
   ...qualityTables,
+  ...fieldTables,
   // ── Care: requests, the messages it read, their history, its steps and its runs (convex/lib/clientCare/schema.ts) ─
   ...clientCareTables,
   // ── Migration: tutorials for moving in, and records brought from another system (convex/lib/tutorials, lib/migration) ─

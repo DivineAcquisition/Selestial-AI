@@ -26,6 +26,7 @@ import { requiredCrew, staffing } from "./lib/dispatch/crew";
 import { jobAssignments } from "./lib/dispatch/facts";
 import { linkPath, liveLink, siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
+import { appOrigin } from "./lib/invitations";
 import { recordEvent, type Actor } from "./lib/events";
 import { payMethodWords } from "./lib/finance/teamPay";
 import { recordSubmission } from "./requirements";
@@ -199,6 +200,8 @@ export const view = portalQuery({
       agreements,
       feedback: shared.filter((row) => row.visibility === "shared" && row.sharedAt && row.status !== "withdrawn" && row.status !== "draft").map((row) => ({ id: row._id, title: row.title, body: row.body, at: row.sharedAt!, response: row.response?.text ?? null, actions: row.actions.map((item) => item.text) })),
       verified: isVerifiedAsOf(ctx.link, now),
+      /** Where My Work lives (the workspace host), only for the cleaner's own portal link. Connecting is a separate step there. */
+      myWork: ctx.link.purpose === "portal" ? { origin: appOrigin(), connected: (await ctx.db.query("cleanerAccounts").withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id)).take(5)).some((row) => row.revokedAt === undefined) } : null,
       codeTo: contact[0] ? maskAddress(contact[0], contact[0] === "sms" ? cleaner.phone! : cleaner.email!) : null,
     };
   },

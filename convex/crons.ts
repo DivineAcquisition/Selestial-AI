@@ -148,4 +148,9 @@ crons.interval("impact collector reads completed work", { minutes: 30 }, interna
 // Staff Account Economics (convex/economics.ts): this month's and last month's rollups, replaced whole each run.
 crons.interval("account economics rollups refresh", { hours: 6 }, internal.economics.kick, { both: true });
 
+// Field operations (docs/field/00-architecture.md): properties of the coming week's visits are located for the Live Jobs
+// map, a few at a time, from the Census geocoder; work sessions left open well after a visit are flagged for a person.
+crons.interval("field properties are located for the map", { minutes: 30 }, internal.fieldGeo.sweep, {});
+crons.interval("field flags missing check-outs", { minutes: 30 }, internal.fieldTime.sweep, {});
+
 export default crons;

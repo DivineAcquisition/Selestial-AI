@@ -205,10 +205,12 @@ export function PortalAccessCard({ profile }: { profile: Pick<Profile, "cleanerI
   const invite = useMutation(api.portalAccess.invite);
   const reveal = useMutation(api.portalAccess.reveal);
   const revoke = useMutation(api.portalAccess.revoke);
+  const revokeMyWork = useMutation(api.portalAccess.revokeMyWork);
   const { busy, error, run } = useRun();
   const [result, setResult] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   if (!canManage(role) || !data) return null;
+  const signIns = (data.myWork ?? []).filter((row) => row.revokedAt === null);
   const live = data.links.find((link) => link.purpose === "portal" && link.state === "active") ?? null;
   return (
     <section className="rounded-2xl border border-border bg-card" aria-label="Portal access">
@@ -261,6 +263,20 @@ export function PortalAccessCard({ profile }: { profile: Pick<Profile, "cleanerI
             </span>
           </div>
         ) : null}
+        {signIns.map((row) => (
+          <div key={row.accountId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5">
+            <span className="text-sm">
+              <span className="font-medium text-strong">My Work sign-in</span>
+              <span className="block text-xs text-muted-foreground">
+                {row.email} · connected {ago(row.linkedAt, now, timezone)} {row.linkedVia === "verified_email" ? "with their email on file" : "with a confirmed code"}. Their own visits and time only, never office access.
+              </span>
+            </span>
+            <Button variant="ghost" size="xs" onClick={() => void run(() => revokeMyWork({ companyId, accountId: row.accountId }))}>
+              <X aria-hidden />
+              Disconnect
+            </Button>
+          </div>
+        ))}
         {data.messages.length > 0 ? (
           <ul className="grid gap-1.5">
             {data.messages.slice(0, 6).map((message) => (

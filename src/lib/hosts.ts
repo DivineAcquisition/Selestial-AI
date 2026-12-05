@@ -140,7 +140,8 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
   // The Selestial staff console. Sign-in stays on the workspace host, which staff share with everyone.
   if (under(path, "/staff")) return "admin";
-  if (under(path, "/app") || isAuthPath(path)) return "app";
+  // My Work (/work): a cleaner signed in to their own assignments. Signed-in pages live on the workspace host.
+  if (under(path, "/app") || under(path, "/work") || isAuthPath(path)) return "app";
   // Link pages need no sign-in: cleaner links (/c), booking (/b) and notice unsubscribe pages (/n).
   if (under(path, "/c") || under(path, "/b") || under(path, "/n")) return "link";
   return "public";

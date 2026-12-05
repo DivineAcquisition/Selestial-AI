@@ -135,7 +135,7 @@ export type CoverageCause = (typeof COVERAGE_CAUSES)[number];
 export const coverageCauseValidator = literals(COVERAGE_CAUSES);
 
 /** Where Dispatch hands work it does not own. Until those agents exist, each is a queue a person works. */
-export const HANDOFF_QUEUES = ["recruiter", "customer_care", "quality", "finance"] as const;
+export const HANDOFF_QUEUES = ["recruiter", "customer_care", "quality", "finance", "sales"] as const;
 export type HandoffQueue = (typeof HANDOFF_QUEUES)[number];
 /**
  * Team Coordinator was retired on November 22, 2026: Recruiter owns onboarding through readiness, Dispatch
