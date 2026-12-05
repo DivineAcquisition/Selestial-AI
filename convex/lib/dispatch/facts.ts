@@ -11,6 +11,7 @@ import { localParts } from "../availability";
 import { cleanerReadiness, companyFacts, readinessOf, type CompanyFacts } from "../cleaners/records";
 import { supplyGap } from "../cleaners/onboarding";
 import { exceptionSpan } from "../cleaners/schedule";
+import { cleanerJobberSpans, jobberVisitsAround, type JobberVisit } from "../jobber/busy";
 
 type Db = QueryCtx | MutationCtx;
 
@@ -183,7 +184,12 @@ export async function exceptionsAround(ctx: Db, job: Doc<"jobs">, cleanerId: Id<
   return { off: rows.filter((row) => row.kind === "unavailable").map((row) => exceptionSpan(row, timezone)), extra: rows.filter((row) => row.kind === "available").map((row) => exceptionSpan(row, timezone)) };
 }
 
-export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"cleaners">, history: JobHistory, known?: { company: Doc<"companies">; facts: CompanyFacts; events?: Doc<"calendarEvents">[] }): Promise<CleanerFacts> {
+/** Jobber visits around a job, read once for every cleaner: a cleaner Jobber has there can't be offered it. */
+export async function jobberAround(ctx: Db, job: Pick<Doc<"jobs">, "companyId" | "startsAt" | "endsAt">): Promise<JobberVisit[]> {
+  return (await jobberVisitsAround(ctx, job.companyId, job.startsAt, job.endsAt)).visits;
+}
+
+export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"cleaners">, history: JobHistory, known?: { company: Doc<"companies">; facts: CompanyFacts; events?: Doc<"calendarEvents">[]; jobber?: JobberVisit[] }): Promise<CleanerFacts> {
   const windows = await ctx.db
     .query("availabilityWindows")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", job.companyId).eq("cleanerId", cleaner._id))
@@ -201,7 +207,7 @@ export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
     windows: windows.map((row) => ({ weekday: row.weekday, startMinute: row.startMinute, endMinute: row.endMinute })),
     timeOff: timeOff.map((row) => ({ startsAt: row.startsAt, endsAt: row.endsAt })),
     held: await heldSpans(ctx, job.companyId, cleaner._id, job._id, { startsAt: job.startsAt, endsAt: job.endsAt }),
-    events: cleanerEvents(known?.events ?? (await calendarEventsAround(ctx, job)), cleaner._id),
+    events: [...cleanerEvents(known?.events ?? (await calendarEventsAround(ctx, job)), cleaner._id), ...cleanerJobberSpans(known?.jobber ?? (await jobberAround(ctx, job)), cleaner._id)],
     ...(await jobReadiness(ctx, job, cleaner, known)),
     ...(await (async () => {
       const timezone = known?.company.timezone ?? (await ctx.db.get(job.companyId))?.timezone ?? "UTC";
@@ -223,7 +229,7 @@ export async function readyCleanerFacts(ctx: Db, job: Doc<"jobs">, history: JobH
     .take(200);
   // The company's requirement records are read once for every cleaner, not once each.
   const company = (await ctx.db.get(job.companyId))!;
-  const known = { company, facts: await companyFacts(ctx, company), events: await calendarEventsAround(ctx, job) };
+  const known = { company, facts: await companyFacts(ctx, company), events: await calendarEventsAround(ctx, job), jobber: await jobberAround(ctx, job) };
   const facts: CleanerFacts[] = [];
   for (const cleaner of cleaners) facts.push(await cleanerFacts(ctx, job, cleaner, history, known));
   return { cleaners, facts };

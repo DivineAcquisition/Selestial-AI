@@ -56,6 +56,10 @@ export const ACTIONS: readonly ActionDef[] = [
   action("dispatch.close_visit", "dispatch", "Close a visit on clean evidence", "execute_and_report", { outsider: false }),
   action("dispatch.reassign_confirmed_visit", "dispatch", "Reassign a confirmed visit", "propose"),
   action("dispatch.availability_check_in", "dispatch", "Ask cleaners to confirm their availability, and check in with cleaners who have had no work", "execute"),
+  // Jobber (docs/integrations/jobber/phase-4.md). Off until the Owner turns each one on; a change to Jobber is
+  // offered only once its mutation is verified (convex/lib/jobber/writes.ts), and never runs without reporting.
+  action("dispatch.jobber_assign_visit", "dispatch", "Assign team members to a visit in Jobber", "propose", { ceiling: "execute_and_report", initial: "off" }),
+  action("dispatch.jobber_reschedule_visit", "dispatch", "Move a visit to a new time in Jobber", "propose", { ceiling: "execute_and_report", initial: "off" }),
   action("dispatch.override_time_between_jobs", "dispatch", "Override the time-between-jobs rule", "propose", { ceiling: "propose", outsider: false }),
 
   action("sales.reply_and_quote", "sales", "Reply, collect details and send a quote from the rules", "execute"),
@@ -63,6 +67,7 @@ export const ACTIONS: readonly ActionDef[] = [
   action("sales.discount_in_band", "sales", "Discount inside the allowed band", "execute_and_report", { money: true }),
   action("sales.draft_ad_campaign", "sales", "Draft a Google Ads campaign (costs nothing; the Owner approves and turns it on)", "execute", { outsider: false }),
   action("sales.confirm_booking", "sales", "Book an accepted quote: hold the time and send the customer the booking steps", "execute_and_report"),
+  action("sales.jobber_quote_follow_up", "sales", "Follow up on an open Jobber quote, by Selestial text or email (never through Jobber)", "propose", { initial: "off" }),
   action("sales.discount_out_of_band", "sales", "Discount outside the band, custom or commercial price", "propose", { ceiling: "propose", money: true }),
 
   action("retention.request_feedback", "retention", "Request feedback, invite a review, send reminders", "execute"),
@@ -104,6 +109,16 @@ export const ACTIONS: readonly ActionDef[] = [
   action("care.add_extra", "customer-care", "Add a published extra to an upcoming visit at its current price, once the client accepts it", "execute_and_report", { ceiling: "execute_and_report" }),
   action("care.apply_fee", "customer-care", "Apply a late-change fee the client's agreement or Care Setup sets", "propose", { ceiling: "propose", money: true }),
   action("care.hand_off", "customer-care", "Hand a request to Sales, Dispatch, Quality, Retention or Finance", "execute", { outsider: false }),
+
+  // Marketing (convex/lib/marketing). None of these reaches anyone outside the company. Approving a campaign,
+  // launching it, setting or changing an ad budget and posting to a social account are never actions: a person
+  // does each of them, and Selestial has no code that does them for Marketing (convex/marketingReadOnly.test.ts).
+  action("marketing.draft_campaign", "marketing", "Draft a campaign: audience, offer, message, ad copy and its launch package (nothing is published or spent)", "execute", { outsider: false }),
+  action("marketing.draft_content_plan", "marketing", "Draft a month of organic posts for you to approve and post yourself", "execute", { outsider: false }),
+  action("marketing.read_results", "marketing", "Read results from connected Meta and Google ad accounts (read-only: nothing in either account changes)", "execute", { outsider: false }),
+  action("marketing.review_results", "marketing", "Review launched campaigns each week and recommend what to keep, change or stop (you decide)", "execute", { outsider: false }),
+  action("marketing.gather_research", "marketing", "Gather research from your records, reviews, keyword ideas, your website and what you upload", "execute", { outsider: false }),
+  action("marketing.hand_off", "marketing", "Hand a capacity, lead or customer question to Sales, Dispatch, Retention, Quality, Care or Recruiter", "execute", { outsider: false }),
 
   action("recruiter.acknowledge_and_collect", "recruiter", "Acknowledge, answer questions, request missing details", "execute"),
   // An owner opt-in (decided November 15 and confirmed November 22, 2026): only a published fixed requirement, decided in code from the answers.

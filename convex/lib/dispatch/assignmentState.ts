@@ -13,7 +13,8 @@ import { assertChange, ASSIGNMENT_CHANGES, type AssignmentStatus, type EndCause 
 import { jobCoverageRequests, settleCoverage } from "./coverage";
 import { requiredCrew, staffing } from "./crew";
 import { sendChecklistLink } from "./focusLinks";
-import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAssignments, standingProblem } from "./facts";
+import { calendarEventsAround, cleanerEvents, exceptionsAround, heldSpans, jobAssignments, jobberAround, standingProblem } from "./facts";
+import { cleanerJobberSpans } from "../jobber/busy";
 import { issueLink, revokeAssignmentLinks } from "./links";
 import { dispatchPolicy } from "./policy";
 import { confirmedSms, endedSms, withdrawnSms } from "./sms";
@@ -137,6 +138,10 @@ export async function answerOffer(ctx: MutationCtx, assignment: Doc<"assignments
   }
   if (cleanerEvents(await calendarEventsAround(ctx, job), cleaner._id).some((row) => overlaps(row, span))) {
     return { status: "refused", code: "conflict", message: "This cleaner is booked into something else on the Calendar then." };
+  }
+  // A visit Jobber has them on, read again too: a cleaner is never booked in both systems.
+  if (cleanerJobberSpans(await jobberAround(ctx, job), cleaner._id).some((row) => overlaps(row, span))) {
+    return { status: "refused", code: "conflict", message: "This cleaner is on a visit in Jobber then." };
   }
 
   // A lead who was offered support, or the other way round, keeps what they were offered unless a lead is already on the job.

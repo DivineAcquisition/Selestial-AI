@@ -6,7 +6,6 @@
  */
 import type { Id } from "../../_generated/dataModel";
 import { approveAndQueue } from "../../googleBusiness";
-import { createDraft } from "../../googleAds";
 import { queueAgreementExport } from "../../googleDrive";
 import { authorityFor } from "../authority";
 import { activeConnections, requireFeature } from "../google/connection";
@@ -225,55 +224,14 @@ export const GOOGLE_TOOLS: ChatTool[] = [
   {
     name: "draft_google_ads_campaign",
     label: "Drafting a Google Ads campaign",
-    description:
-      "Save a Google Ads search campaign draft for an authorized ad account. It costs nothing and is not created in Google Ads: the Owner approves the draft and budget, it is created paused (budget, ad group, keywords, one responsive search ad and the service area), and turning it on is a separate Owner decision. The ad needs at least 3 different headlines (30 characters each) and 2 descriptions (90 each), keywords, and ZIP codes or cities. Leave finalUrl out to use the company's booking page. Uses Sales's permission to draft campaigns.",
-    kind: "draft",
+    description: "Create a campaign in Google Ads. NOT AVAILABLE: call it only to learn where Google Search campaigns are prepared now.",
+    kind: "unavailable",
     minimumRole: "manager",
     specialist: "marketing",
-    input: {
-      type: "object",
-      properties: {
-        accountId: ID("The ad account id, like 123-456-7890."),
-        name: { type: "string", max: 80 },
-        dailyBudgetDollars: { type: "number", description: "Daily budget in dollars, 1 to 500." },
-        keywords: { type: "array", items: { type: "string", max: 80 }, maxItems: 50 },
-        keywordMatch: { type: "string", enum: ["phrase", "exact"], optional: true, description: "How keywords match searches. Phrase unless asked otherwise." },
-        postalCodes: { type: "array", items: { type: "string", max: 5 }, maxItems: 100, description: "The service area's ZIP codes." },
-        cities: { type: "array", items: { type: "string", max: 80 }, maxItems: 50, optional: true, description: "Cities in the service area, like \"Austin, TX\"." },
-        headlines: { type: "array", items: { type: "string", max: 30 }, maxItems: 15, description: "3 to 15 different headlines, 30 characters or fewer each." },
-        descriptions: { type: "array", items: { type: "string", max: 90 }, maxItems: 4, description: "2 to 4 different descriptions, 90 characters or fewer each." },
-        finalUrl: { type: "string", max: 500, optional: true, description: "The https landing page. Leave out to use the company's booking page." },
-      },
-    },
-    run: async (ctx, args) => {
-      const blocked = await agentMay(ctx, "sales.draft_ad_campaign", "Sales");
-      if (blocked) return blocked;
-      if (!(await paced(ctx, "ads_draft"))) return refused("Too many campaign drafts from Chat in the last hour.");
-      try {
-        await requireFeature(ctx, ctx.company._id, "ads");
-        const list = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
-        // Older callers send one headline and one description; they count with the lists.
-        const headlines = [...list(args.headlines), ...(typeof args.headline === "string" ? [args.headline] : [])];
-        const descriptions = [...list(args.descriptions), ...(typeof args.description === "string" ? [args.description] : [])];
-        const draftId = await createDraft(ctx, ctx.company._id, ctx.member._id, {
-          accountId: String(args.accountId),
-          name: String(args.name),
-          dailyBudgetCents: Math.round(Number(args.dailyBudgetDollars) * 100),
-          keywords: list(args.keywords),
-          keywordMatch: args.keywordMatch === "exact" ? "exact" : "phrase",
-          postalCodes: list(args.postalCodes),
-          cities: list(args.cities),
-          headline: headlines[0] ?? "",
-          description: descriptions[0] ?? "",
-          headlines: headlines.slice(1),
-          descriptions: descriptions.slice(1),
-          finalUrl: typeof args.finalUrl === "string" && args.finalUrl.trim() ? args.finalUrl : undefined,
-        });
-        return { status: "proposed", summary: "Campaign draft saved in Selestial. Nothing was created in Google Ads and nothing will spend until the Owner approves it and later turns it on.", data: { draftId, state: "draft", spends: false }, link: SETTINGS };
-      } catch (error) {
-        return refused(say(error, "The draft could not be saved."));
-      }
-    },
+    input: { type: "object", properties: { name: { type: "string", max: 80, optional: true } } },
+    // Walled off (docs/marketing/00-architecture.md): Marketing never creates, activates or budgets a campaign in
+    // Google Ads. The older draft-and-create path stays in convex/googleAds.ts for drafts made before, unused here.
+    run: async () => ({ status: "unavailable", why: "Google Search campaigns are prepared in Marketing › Campaigns now: start one with start_marketing_campaign, and once it is approved its launch package has the headlines, descriptions, keywords and settings to copy into Google Ads. Selestial does not create campaigns in Google Ads. Nothing was created or spent." }),
   },
   {
     name: "calendar_busy_times",

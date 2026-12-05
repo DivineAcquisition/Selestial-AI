@@ -177,6 +177,16 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("onboardingConfigs"), id: v.id("onboardingConfigs") }),
   v.object({ table: v.literal("cancelFlows"), id: v.id("cancelFlows") }),
   v.object({ table: v.literal("retentionOffers"), id: v.id("retentionOffers") }),
+  // Marketing (convex/lib/marketing/schema.ts).
+  v.object({ table: v.literal("marketingSetups"), id: v.id("marketingSetups") }),
+  v.object({ table: v.literal("marketingCampaigns"), id: v.id("marketingCampaigns") }),
+  v.object({ table: v.literal("marketingContentItems"), id: v.id("marketingContentItems") }),
+  v.object({ table: v.literal("marketingResearch"), id: v.id("marketingResearch") }),
+  v.object({ table: v.literal("marketingReviews"), id: v.id("marketingReviews") }),
+  v.object({ table: v.literal("marketingHandoffs"), id: v.id("marketingHandoffs") }),
+  v.object({ table: v.literal("marketingConnections"), id: v.id("marketingConnections") }),
+  v.object({ table: v.literal("marketingImports"), id: v.id("marketingImports") }),
+  v.object({ table: v.literal("marketingRuns"), id: v.id("marketingRuns") }),
 );
 export type Subject = typeof subjectValidator.type;
 

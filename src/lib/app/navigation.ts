@@ -22,8 +22,8 @@ export type DepartmentId = (typeof DEPARTMENT_IDS)[number];
 export const AGENT_IDS = ["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
-/** The agents the Convex backend knows today (convex/lib/statuses.ts). Marketing has no record yet. */
-export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care";
+/** The agents the Convex backend knows today (convex/lib/statuses.ts). */
+export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care" | "marketing";
 
 export type Role = "owner" | "manager" | "office";
 
@@ -334,6 +334,11 @@ export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];
 
+/** Pages inside Marketing › Campaigns. The list links to each campaign. */
+export const MARKETING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },
+];
+
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
 export const CLEANER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/cleaners/[id]/[[...section]]`, label: "Cleaner", purpose: "One person's profile, each section at its own address: overview, availability and jobs, onboarding and documents, skills and equipment, performance and coaching, pay, and activity." },
@@ -416,15 +421,18 @@ export const AGENTS: readonly AgentNav[] = [
     id: "marketing",
     label: "Marketing",
     department: "growth",
-    responsibility: "Generates customer interest.",
-    backendAgent: null,
+    responsibility: "Prepares campaigns and content that create demand the company can profitably serve. The Owner launches them.",
+    backendAgent: "marketing",
+    workflow: "built",
+    overview: LIVE,
+    // Released December 5, 2026 (docs/marketing/00-architecture.md): Overview, Campaigns, Creative Studio, Results and
+    // Marketing Setup. Promotions are a campaign's offer, Lead Sources and Performance are Results, and the Playbook is
+    // in Marketing Setup. Old addresses redirect. Creative Studio keeps the content-creative address.
     tabs: [
-      ["campaigns", "Campaigns"],
-      ["content-creative", "Content & Creative", LIVE],
-      ["promotions", "Promotions"],
-      ["lead-sources", "Lead Sources"],
-      ["performance", "Performance"],
-      ["playbook", "Playbook"],
+      ["campaigns", "Campaigns", LIVE],
+      ["content-creative", "Creative Studio", LIVE],
+      ["results", "Results", LIVE],
+      ["setup", "Marketing Setup", LIVE],
     ],
   }),
   agent({
@@ -563,6 +571,10 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/settings/dispatch`, today: "Redirects to Dispatch › Playbook, the one editor of Dispatch's rules (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/recruiting`, today: "Redirects to Recruiter › Hiring setup, keeping its query so a Gmail connection begun before the move finishes (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/connections`, today: "Redirects to Settings › Integrations (Connections was folded in on November 16, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/promotions`, today: "Redirects to Marketing › Campaigns, the offers view: a promotion is a campaign's offer (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Marketing Setup, where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/insights`, today: "The week's measures.", becomes: "Reports, at /app/reports, with a redirect from here." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,

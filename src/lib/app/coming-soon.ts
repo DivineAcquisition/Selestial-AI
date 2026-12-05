@@ -21,7 +21,7 @@ export type Capability = {
 };
 
 export type ComingSoonAgent = {
-  id: Extract<AgentId, "marketing">;
+  id: AgentId;
   name: string;
   department: string;
   pitch: string;
@@ -33,32 +33,12 @@ export type ComingSoonAgent = {
   plan: string;
 };
 
-export const COMING_SOON: Record<ComingSoonAgent["id"], ComingSoonAgent> = {
-  marketing: {
-    id: "marketing",
-    name: "Marketing",
-    department: "Growth",
-    pitch: "Fills the quiet days on your calendar: plans campaigns and promotions from your own customers and services, writes them, sends them only to people who agreed to hear from you, and shows what each one booked.",
-    scene: {
-      trigger: { title: "A slow week ahead", detail: "6 open slots Tuesday to Thursday" },
-      work: ["Looks at past customers, service areas and what usually books mid-week", "Picks the customers who agreed to marketing", "Drafts an offer in your voice"],
-      outcomes: [
-        { title: "Mid-week deep clean offer drafted", detail: "Ready for your approval" },
-        { title: "Sent to 140 past customers", detail: "Only those who opted in" },
-        { title: "9 bookings traced to it", detail: "Measured from the Sales pipeline" },
-      ],
-    },
-    capabilities: [
-      { tab: "Campaigns", title: "Campaigns that fill gaps", detail: "Plans sends around your open capacity, seasons and service areas, and keeps them to people who agreed to marketing.", mock: "calendar" },
-      { tab: "Promotions", title: "Offers you control", detail: "Drafts promotions with the limits you set: which services, how much, until when. Nothing goes out without your approval.", mock: "offer" },
-      { tab: "Lead Sources", title: "Where customers come from", detail: "Brings Google, referrals, your booking pages and campaigns into one view, so you know what's worth paying for.", mock: "bars" },
-      { tab: "Performance", title: "What each campaign booked", detail: "Ties sends to inquiries and bookings Sales handled, instead of opens and clicks.", mock: "progress" },
-    ],
-    availableNow: [{ label: "Content & Creative", detail: "Create images and short videos for your business with Creative Studio today.", path: "/app/agents/marketing/content-creative" }],
-    plan: "Not released yet. We'll say what it comes with when it is.",
-  },
-};
+/**
+ * Every agent is released: Marketing was the last, on December 5, 2026 (docs/marketing/00-architecture.md). The page
+ * and this list stay for the next agent that is not released yet.
+ */
+export const COMING_SOON: Partial<Record<AgentId, ComingSoonAgent>> = {};
 
 export function comingSoonAgent(id: string): ComingSoonAgent | null {
-  return id in COMING_SOON ? COMING_SOON[id as ComingSoonAgent["id"]] : null;
+  return COMING_SOON[id as AgentId] ?? null;
 }

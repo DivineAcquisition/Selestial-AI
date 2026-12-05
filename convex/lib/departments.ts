@@ -11,14 +11,13 @@ export const departmentValidator = literals(DEPARTMENT_IDS);
 export type Department = { id: DepartmentId; name: string; purpose: string; agents: readonly Agent[] };
 
 /**
- * The three departments. They are departments, not lifecycle stages. Only the agents the backend
- * knows are listed here; Marketing joins its department when it is designed
- * (docs/foundation/01-navigation.md). Team Coordinator was retired: Team is Recruiter alone, with the shared
+ * The three departments. They are departments, not lifecycle stages. Marketing joined Growth on December 5,
+ * 2026 (docs/marketing/00-architecture.md). Team Coordinator was retired: Team is Recruiter alone, with the shared
  * Cleaners workspace. The sidebar's own list of all seven is
  * src/lib/app/navigation.ts, and a test keeps the two in agreement.
  */
 export const DEPARTMENTS: readonly Department[] = [
-  { id: "growth", name: "Growth", purpose: "Customer interest, bookings and lasting customer relationships.", agents: ["sales", "retention"] },
+  { id: "growth", name: "Growth", purpose: "Customer interest, bookings and lasting customer relationships.", agents: ["marketing", "sales", "retention"] },
   { id: "operations", name: "Operations", purpose: "Staffing, service delivery, quality and customer care.", agents: ["dispatch", "quality", "customer-care"] },
   { id: "team", name: "Team", purpose: "Hiring, onboarding, readiness and availability.", agents: ["recruiter"] },
 ];
@@ -53,6 +52,12 @@ export const AGENT_PROFILES: Record<Agent, { name: string; responsibility: strin
     name: "Care",
     responsibility: "Customer requests by text and email: understanding them, coordinating the action with the agent or system that owns it, and keeping the customer informed until it is resolved.",
     completion: "A customer request resolved with its outcome verified on the record and the customer told, or closed without action for a stated reason.",
+    built: true,
+  },
+  marketing: {
+    name: "Marketing",
+    responsibility: "Campaign plans, launch packages, creative, organic content plans, research and read-only results. It prepares the work; the Owner launches it.",
+    completion: "An approved campaign or content plan the Owner launched themselves, measured from the company's own bookings, with platform-reported figures kept apart.",
     built: true,
   },
   quality: {

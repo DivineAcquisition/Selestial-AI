@@ -116,7 +116,7 @@ export const commit = managerMutation({
   },
 });
 
-async function createClient(ctx: Parameters<typeof refreshClient>[0] & { companyId: Id<"companies"> }, row: ImportRow, source: string, now: number): Promise<Id<"customers">> {
+export async function createClient(ctx: Parameters<typeof refreshClient>[0] & { companyId: Id<"companies"> }, row: ImportRow, source: string, now: number): Promise<Id<"customers">> {
   const name = text(row.name, "Name", 160);
   const email = row.email?.trim() ? optionalEmail(row.email.trim()) : undefined;
   const phone = optionalText(row.phone?.trim() || undefined, "Phone", 40);

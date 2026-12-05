@@ -12,7 +12,7 @@ export function literals<const T extends readonly [string, string, ...string[]]>
 }
 
 /** "customer-care" is Care (docs/care/00-architecture.md). The id is the one the navigation and billing already used. */
-export const AGENTS = ["sales", "recruiter", "dispatch", "retention", "quality", "customer-care"] as const;
+export const AGENTS = ["sales", "recruiter", "dispatch", "retention", "quality", "customer-care", "marketing"] as const;
 export type Agent = (typeof AGENTS)[number];
 export const agentValidator = literals(AGENTS);
 

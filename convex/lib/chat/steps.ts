@@ -77,6 +77,7 @@ export async function stepFromModel(
   // Recruiter's setup chat works on Recruiter's own tools only, so it can't be used to reach anything the plan doesn't include.
   const conversation = await ctx.db.get(input.run.conversationId);
   if (conversation?.origin?.kind === "recruiter_setup" && tool.specialist !== "recruiter") return { content: JSON.stringify({ status: "refused", why: "This conversation is for setting up Recruiter. That is outside it; the Owner can ask in Company Chat if the plan includes it." }), isError: true, waiting: false };
+  if (conversation?.origin?.kind === "marketing" && tool.specialist !== "marketing" && tool.kind !== "unavailable") return { content: JSON.stringify({ status: "refused", why: "This conversation is Marketing's. That is outside it; ask in Company Chat if the plan includes it." }), isError: true, waiting: false };
   if (closed) return { content: JSON.stringify({ status: "refused", why: closed }), isError: true, waiting: false };
   let args: Record<string, unknown>;
   try {

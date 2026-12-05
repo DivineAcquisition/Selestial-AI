@@ -41,6 +41,7 @@ import { CLEANER_TOOLS } from "./cleanerTools";
 import { SERVICE_TOOLS } from "./serviceTools";
 import { CALENDAR_TOOLS } from "./calendarTools";
 import { GOOGLE_TOOLS } from "./googleTools";
+import { MARKETING_TOOLS } from "./marketingTools";
 import { SALES_TOOLS } from "./salesTools";
 import { describeOpportunity, opportunityLink, PIPELINE_TOOLS } from "./pipelineTools";
 import { view } from "../sales/agentOpportunity";
@@ -301,7 +302,7 @@ const TOOLS: ChatTool[] = [
           name: ctx.company.name,
           timezone: ctx.company.timezone,
           specialists: AGENTS.map((agent) => ({ agent, built: AGENT_PROFILES[agent].built, paused: ctx.company.pausedAgents.includes(agent) })),
-          notBuilt: ["marketing"],
+          notBuilt: AGENTS.filter((agent) => !AGENT_PROFILES[agent].built),
           people: members.filter((row) => row.status === "active").map((row) => ({ name: row.name, role: row.role })),
           activeCustomers: customers.length,
           readyCleaners: cleaners.length,
@@ -926,14 +927,14 @@ const TOOLS: ChatTool[] = [
   {
     name: "launch_campaign",
     label: "Launching a campaign",
-    description: "Send or schedule a marketing campaign. NOT AVAILABLE: call it only to learn the blocker.",
+    description: "Launch, publish, activate or change the budget of an ad campaign or post. NEVER AVAILABLE: call it only to learn how launching works.",
     kind: "unavailable",
     minimumRole: "owner",
     specialist: "marketing",
     input: { type: "object", properties: { name: { type: "string", optional: true, max: 200 } } },
     run: async () =>
       unavailable(
-        "No ad platform is connected. Running ads needs this company's own Meta ad account and Facebook Page authorized in Selestial, and Selestial's Meta app approved for ads management; neither is in place. Nothing was created in Meta and nothing was spent. The campaign can be drafted and saved, with creatives chosen in Creative Studio.",
+        "Selestial never launches campaigns, publishes posts or spends ad money. Marketing prepares the work: once an Owner or Manager approves a campaign in Marketing › Campaigns, its launch package has every field to copy into Meta or Google, a guide and a checklist. The Owner launches it there and records the launch in Selestial. Nothing was created and nothing was spent.",
       ),
   },
   {
@@ -1087,7 +1088,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...RECRUITER_SETUP_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 
@@ -1103,12 +1104,12 @@ export function specialistBlock(company: Pick<Doc<"companies">, "plan">, tool: P
 }
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */
-export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter"): ChatTool[] {
+export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing"): ChatTool[] {
   return ALL.filter((tool) => (!only || tool.specialist === only) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null);
 }
 
 /** The tool definitions a model is given. */
-export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter") {
+export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing") {
   return [
     ...toolsFor(role, company, only).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
     { name: ASK_FOLLOWUP.name, description: ASK_FOLLOWUP.description, input_schema: jsonSchema(ASK_FOLLOWUP.input) },

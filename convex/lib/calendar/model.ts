@@ -70,6 +70,7 @@ export const KINDS = [
   "training",
   "inspection",
   "external_busy",
+  "jobber_visit",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -90,6 +91,7 @@ export const KIND_LAYER: Record<Kind, Layer> = {
   inspection: "quality",
   renewal_due: "deadlines",
   external_busy: "external",
+  jobber_visit: "jobs",
 };
 
 /** The record an item was read from. Calendar never edits an item; it edits this. */
@@ -105,7 +107,8 @@ export type SourceRef =
   | { table: "tasks"; id: string }
   | { table: "agreements"; id: string }
   | { table: "googleBusy"; id: string }
-  | { table: "calendarEvents"; id: string };
+  | { table: "calendarEvents"; id: string }
+  | { table: "jobberRecords"; id: string };
 
 export type Resource = { kind: "cleaner" | "member"; id: string; name: string; state: "accepted" | "offered" | "assigned" | "away" };
 

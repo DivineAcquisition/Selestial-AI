@@ -112,6 +112,8 @@ export const aiTables = {
     selectedFor: v.optional(v.array(v.object({ artifactId: v.id("chatArtifacts"), by: v.id("members"), at: v.number() }))),
     createdBy: v.optional(v.id("members")),
     archivedAt: v.optional(v.number()),
+    /** An Owner's or Manager's decision that it may be used in ads and posts (Marketing). Generated media stays labelled generated. */
+    adApproval: v.optional(v.object({ state: v.union(v.literal("approved"), v.literal("not_for_ads")), by: v.id("members"), at: v.number(), note: v.optional(v.string()) })),
     createdAt: v.number(),
   })
     .index("by_company_created", ["companyId", "createdAt"])

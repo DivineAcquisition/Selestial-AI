@@ -47,11 +47,33 @@ export function authorizeUrl(
   app: JobberApp,
   redirect: string,
   state: string,
+  codeChallenge?: string,
 ): string {
-  return `${AUTHORIZE}?${new URLSearchParams({ response_type: "code", client_id: app.clientId, redirect_uri: redirect, state }).toString()}`;
+  const params: Record<string, string> = { response_type: "code", client_id: app.clientId, redirect_uri: redirect, state };
+  if (codeChallenge) Object.assign(params, { code_challenge: codeChallenge, code_challenge_method: "S256" });
+  return `${AUTHORIZE}?${new URLSearchParams(params).toString()}`;
 }
 
-export type JobberTokens = { accessToken: string; refreshToken: string };
+/**
+ * PKCE (RFC 7636) on the sign-in, when JOBBER_PKCE is "on". Off by default until a sign-in with it has been
+ * checked against Jobber: a token endpoint that refused the verifier would stop every Owner connecting.
+ */
+export function pkceEnabled(): boolean {
+  return process.env.JOBBER_PKCE?.trim().toLowerCase() === "on";
+}
+
+export async function codeChallengeOf(verifier: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  let text = "";
+  for (const byte of digest) text += String.fromCharCode(byte);
+  return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** Jobber's access tokens last 60 minutes; one is reused until five minutes before it would stop working. */
+const ACCESS_LIFE = 60 * 60 * 1000;
+export const ACCESS_MARGIN = 5 * 60 * 1000;
+
+export type JobberTokens = { accessToken: string; refreshToken: string; accessExpiresAt: number };
 
 async function tokenCall(
   fetcher: Fetcher,
@@ -79,6 +101,7 @@ async function tokenCall(
   const json = (await answer(response, SYSTEM)) as {
     access_token?: unknown;
     refresh_token?: unknown;
+    expires_in?: unknown;
   };
   if (
     typeof json.access_token !== "string" ||
@@ -88,7 +111,8 @@ async function tokenCall(
       "failed",
       "Jobber did not return a usable sign-in.",
     );
-  return { accessToken: json.access_token, refreshToken: json.refresh_token };
+  const life = typeof json.expires_in === "number" && json.expires_in > 0 ? json.expires_in * 1000 : ACCESS_LIFE;
+  return { accessToken: json.access_token, refreshToken: json.refresh_token, accessExpiresAt: Date.now() + life };
 }
 
 export function exchange(
@@ -96,6 +120,7 @@ export function exchange(
   code: string,
   redirect: string,
   fetcher: Fetcher,
+  codeVerifier?: string,
 ): Promise<JobberTokens> {
   return tokenCall(fetcher, {
     client_id: app.clientId,
@@ -103,6 +128,7 @@ export function exchange(
     grant_type: "authorization_code",
     code,
     redirect_uri: redirect,
+    ...(codeVerifier ? { code_verifier: codeVerifier } : {}),
   });
 }
 

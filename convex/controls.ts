@@ -43,6 +43,7 @@ const RESPONSIBILITY: Record<Agent, string> = {
   retention: "Handles concerns after a visit, offers remedies inside your limits and asks for feedback.",
   quality: "Reviews completed visits against your standard, investigates concerns and verifies corrections.",
   "customer-care": "Answers clients' requests from the record, coordinates changes with the agent that owns them and keeps the client informed until done.",
+  marketing: "Drafts campaigns, launch packages and content plans for you to launch yourself, and reads ad results without changing anything.",
 };
 
 const snapshot = (policy: PolicySnapshot, key: string): PermissionSnapshot => policy.permissions.find((row) => row.action === key)!;

@@ -45,12 +45,14 @@ import { assistantTables } from "./lib/support/assistantSchema";
 import { supportRequestTables } from "./lib/support/requestSchema";
 import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
+import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
 import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
+import { marketingTables } from "./lib/marketing/schema";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
@@ -176,6 +178,9 @@ export const proposalValidator = v.union(
   // Care (convex/lib/clientCare/approvals.ts carries it out).
   /** Carry out one step Care prepared on a request, exactly as prepared, if the request and its records have not moved on since. */
   v.object({ kind: v.literal("care_action"), stepId: v.id("careSteps"), stamp: v.string() }),
+  // Jobber (convex/jobberActions.ts carries it out).
+  /** Carry out one action prepared from Jobber's records, exactly as prepared, if the record hasn't changed since. */
+  v.object({ kind: v.literal("jobber_action"), actionId: v.id("jobberActions"), stamp: v.string() }),
 );
 
 /** How Dispatch works for this company. Every value is the owner's, with a default in code. */
@@ -984,6 +989,11 @@ export default defineSchema({
     salesLinks: v.optional(v.array(v.object({ placeholder: v.string(), kind: v.union(v.literal("pay"), v.literal("proposal"), v.literal("sign"), v.literal("assess"), v.literal("quote")), id: v.string() }))),
     /** Retention messages: the action the message carries out. Its link, if any, is made at the moment of sending. */
     retentionActionId: v.optional(v.id("retentionActions")),
+    /**
+     * A follow-up on a Jobber quote (convex/jobberActions.ts): the quote is read again at the moment of sending,
+     * and an accepted, converted, declined or archived quote, a reply or a person's own message stops it.
+     */
+    jobberActionId: v.optional(v.id("jobberActions")),
     /** Quality messages: the request the message carries. Its link is made at the moment of sending. */
     qualityRequestId: v.optional(v.id("qualityRequests")),
     /** Care messages: the request and the step the message carries out, checked again at the moment of sending. */
@@ -1300,6 +1310,7 @@ export default defineSchema({
 
   // ── Recruiter: hiring needs, applicants, applications and everything that hangs off them ───────
   ...recruiterTables,
+  ...marketingTables,
   ...calendarTables,
 
   // ── Company Chat: conversations, runs, action receipts, drafts and confirmed knowledge ─────────
@@ -1307,6 +1318,7 @@ export default defineSchema({
   ...agreementTables,
   ...googleTables,
   ...connectorTables,
+  ...jobberTables,
   ...quickbooksTables,
   ...configureTables,
   ...quoTables,

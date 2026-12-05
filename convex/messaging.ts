@@ -17,6 +17,7 @@ import { sendThroughQuo } from "./lib/quo/send";
 import { readProfile } from "./lib/compliance/profile";
 import { afterMessageFailed } from "./lib/dispatch/delivery";
 import { afterSalesMessage, salesClaim } from "./lib/sales/outbox";
+import { jobberClaim } from "./jobberActions";
 import { customerClaim } from "./lib/finance/outbox";
 import { afterCareMessage } from "./lib/retention/actions";
 import { careClaim } from "./lib/retention/outbox";
@@ -264,6 +265,16 @@ export const claim = internalMutation({
       body = customer.body;
       fromName = customer.fromName;
       via = customer.via;
+    }
+    if (message.jobberActionId) {
+      // A follow-up on a Jobber quote: the quote still open, Jobber still connected, no reply or team message since.
+      const jobber = await jobberClaim(ctx, message);
+      if ("problem" in jobber) {
+        if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${jobber.problem}`);
+        await ctx.db.patch(message._id, { status: "not_sent", problem: jobber.problem });
+        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
+        return null;
+      }
     }
     if (message.bookingSessionId) {
       // A message to a customer about their booking: still true now, with a fresh private link made only now.

@@ -49,7 +49,8 @@ export function timingClass(item: Pick<Item, "timing" | "status">): string {
 
 export function blockClass(item: Item): string {
   const look = LAYER_LOOK[item.layer as LayerId];
-  return cn(look.block, look.edge, timingClass(item));
+  // Jobber's visits share the visits' hue but sit lighter, outlined: they're kept in Jobber, not here.
+  return cn(look.block, look.edge, timingClass(item), item.kind === "jobber_visit" && "border border-brand-500/30 border-l-2 bg-brand-500/6");
 }
 
 /** A small icon that says what kind of time it is, read aloud with the status. */

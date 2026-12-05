@@ -72,6 +72,10 @@ crons.daily("highlevel: check connected sub-accounts", { hourUTC: 11, minuteUTC:
 crons.interval("acquisition: GoHighLevel sync retries", { minutes: 5 }, internal.prospects.syncSweep, {});
 crons.interval("acquisition: Selestial-sent prospect messages", { minutes: 5 }, internal.prospects.messageSweep, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
+// Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
+// It recommends; it never pauses, edits or changes the budget of anything in an ad account.
+crons.interval("marketing reads reported results", { hours: 6 }, internal.marketingReviews.readSweep, {});
+crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
 crons.interval("unpaid plans: reminder before cancel, cancel after 30 days locked", { hours: 1 }, internal.billingLock.sweep, {});
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $299 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
@@ -152,5 +156,8 @@ crons.interval("account economics rollups refresh", { hours: 6 }, internal.econo
 // map, a few at a time, from the Census geocoder; work sessions left open well after a visit are flagged for a person.
 crons.interval("field properties are located for the map", { minutes: 30 }, internal.fieldGeo.sweep, {});
 crons.interval("field flags missing check-outs", { minutes: 30 }, internal.fieldTime.sweep, {});
+// Jobber: interrupted imports resume, deliveries stuck waiting are read again, and each connected account is
+// reconciled every six hours to catch what webhooks missed (convex/jobberSync.ts). Nothing is written to Jobber.
+crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.jobberSync.sweep, {});
 
 export default crons;
