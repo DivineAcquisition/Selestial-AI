@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AGREEMENTS_ROOT, isoDay, PROVENANCE } from "@/lib/app/agreements";
 import { cn } from "@/lib/utils";
+import { useRetryKey } from "@/lib/app/retry-key";
 
 import { api } from "../../../../convex/_generated/api";
 import { markdownToPdf } from "../../../../convex/lib/agreements/pdf";
@@ -55,6 +56,7 @@ export function AgreementDetail({ agreementId }: { agreementId: string }) {
   const detail = useQuery(api.companyAgreements.get, { companyId, agreementId, version: viewing });
   const exporter = useMutation(api.companyAgreements.exportVersion);
   const send = useMutation(api.chat.send);
+  const chatKey = useRetryKey("agreement");
   const adopt = useMutation(api.companyAgreements.adoptConversation);
   const { busy, error, run } = useRun();
 
@@ -71,8 +73,9 @@ export function AgreementDetail({ agreementId }: { agreementId: string }) {
   const askSelestial = () =>
     run(async () => {
       const text = `Help me finish my agreement "${detail.title}" (agreement id ${detail.id}). Read it, tell me what is still open, and ask me the next questions.`;
-      const sent = await send({ companyId, text, clientKey: `agreement-${detail.id}-${Date.now()}`, page: `/app/agreements/${detail.id}` });
+      const sent = await send({ companyId, text, clientKey: chatKey.key(text), page: `/app/agreements/${detail.id}` });
       await adopt({ companyId, agreementId, conversationId: sent.conversationId });
+      chatKey.done();
       router.push(`/app/chat/${sent.conversationId}`);
     });
 

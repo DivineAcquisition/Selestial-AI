@@ -201,8 +201,8 @@ export function Stat({ label, value, hint, href, tone }: { label: string; value:
   );
 }
 
-/** "What I checked", "What I found", "What happens next", from a real run. Empty columns say so. */
-export function RunTrace({ checked, found, next, at, now, timezone, blockedReason }: { checked: string[]; found: string[]; next: string[]; at?: number | null; now: number; timezone: string; blockedReason?: string | null }) {
+/** "What I checked", "What I found", "What happens next", from a real run. Empty columns say so. (Not the step trace in run-trace.tsx: this summarizes one review.) */
+export function RunSummary({ checked, found, next, at, now, timezone, blockedReason }: { checked: string[]; found: string[]; next: string[]; at?: number | null; now: number; timezone: string; blockedReason?: string | null }) {
   const columns = [
     { title: "What I checked", rows: checked, empty: "Nothing checked yet." },
     { title: "What I found", rows: found, empty: "Nothing to report." },

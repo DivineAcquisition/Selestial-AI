@@ -1,0 +1,3237 @@
+{
+ "salesInquiries:playbook": {
+  "actionWords": {
+   "booking_request": "Book",
+   "booking_steps": "Explain booking steps",
+   "escalation": "Needs a person",
+   "follow_up": "Follow up",
+   "question": "Ask for details",
+   "reply": "Reply",
+   "send_quote": "Send quote"
+  },
+  "canEdit": true,
+  "services": [
+   {
+    "category": "residential",
+    "key": "standard-clean",
+    "name": "Standard clean"
+   }
+  ],
+  "settings": {
+   "answers": [],
+   "booking": {
+    "agreementRequired": false,
+    "deposit": {
+     "kind": "none"
+    },
+    "holdMinutes": 120,
+    "minimumNoticeHours": 24
+   },
+   "discounts": {
+    "maxPercent": 0,
+    "reasons": []
+   },
+   "eligibility": {
+    "commercialNeedsWalkthrough": true,
+    "kinds": [
+     "residential",
+     "short_term_rental",
+     "commercial"
+    ],
+    "textInquiries": true
+   },
+   "escalation": {
+    "keywords": []
+   },
+   "firstBatchDecidedAt": null,
+   "followUp": {
+    "bookingHours": [
+     24,
+     72
+    ],
+    "missingInfoHours": [
+     24,
+     72
+    ],
+    "quoteHours": [
+     48,
+     120
+    ]
+   },
+   "proposedAnswers": [],
+   "quotes": {
+    "cancellationTerms": "Tell us at least 24 hours before your appointment if you need to cancel or move it.",
+    "paymentTerms": "Payment is due when the service is complete, unless your quote names a deposit.",
+    "reviewAboveCents": null,
+    "validDays": 14
+   },
+   "revision": 0,
+   "voice": {
+    "signature": null,
+    "tone": "warm"
+   }
+  }
+ },
+ "salesInquiries:readiness": [
+  {
+   "action": "Open Services",
+   "detail": "1 published. The agent quotes only from these.",
+   "href": "/app/services",
+   "key": "services",
+   "label": "Published services",
+   "ok": true
+  },
+  {
+   "action": "Open texting setup",
+   "detail": "Sends from +15125551000.",
+   "href": "/app/texting",
+   "key": "texting",
+   "label": "Text messages",
+   "ok": true
+  },
+  {
+   "action": "Open email setup",
+   "detail": "Sends as Alpha Cleaning.",
+   "href": "/app/settings/messaging#messaging",
+   "key": "email",
+   "label": "Email",
+   "ok": true
+  },
+  {
+   "action": null,
+   "detail": "Replies to the agent's emails are not routed back to Selestial on this deployment, so they go to your own address and the agent does not see them.",
+   "href": null,
+   "key": "replies",
+   "label": "Email replies",
+   "ok": false
+  },
+  {
+   "action": null,
+   "detail": "Customers open their quote from a private link.",
+   "href": null,
+   "key": "links",
+   "label": "Secure quote pages",
+   "ok": true
+  },
+  {
+   "action": "Open Booking Forms",
+   "detail": "No booking page yet. Inquiries can still be added by hand or arrive by text.",
+   "href": "/app/agents/sales/booking-forms",
+   "key": "forms",
+   "label": "Booking pages",
+   "ok": false
+  },
+  {
+   "action": "Open Cleaners",
+   "detail": "Ready cleaners are on record, so the agent can check whether a time is open.",
+   "href": "/app/cleaners",
+   "key": "capacity",
+   "label": "Bookable capacity",
+   "ok": true
+  },
+  {
+   "action": null,
+   "detail": "Messages are read by your company's rules. This uses no credits.",
+   "href": "/app/settings/billing",
+   "key": "reader",
+   "label": "Message reading",
+   "ok": true
+  }
+ ],
+ "permissions:list": {
+  "actions": [
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.request_acceptance",
+    "label": "Send the first offers for a visit",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.send_replacement_offer",
+    "label": "Offer a visit to the next cleaner after a no or no answer",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.run_backup_coverage",
+    "label": "Find cover when a cleaner drops out or does not arrive",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.broadcast_offer",
+    "label": "Ask several cleaners at once for one opening",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Runs only when asking several cleaners at once is switched on in the Dispatch playbook.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.declare_no_show",
+    "label": "Declare a no-show once the contact steps have run",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.request_urgent_hire",
+    "label": "Ask Recruiter for an urgent hire",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.send_reminder",
+    "label": "Send reminders and confirmations",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute_and_report",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.act_on_cleaner_reply",
+    "label": "Act on a cleaner's text: running late, can't come, or declining an offer",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.notify_running_late",
+    "label": "Tell a customer a visit is running late",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Today this hands the delay to a person to tell the customer; the agent does not text the customer itself.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": false,
+    "key": "dispatch.close_visit",
+    "label": "Close a visit on clean evidence",
+    "level": "execute_and_report",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Dispatch doesn't close visits on its own yet. A person closes each visit.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Dispatch doesn't close visits on its own yet. A person closes each visit.",
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.reassign_confirmed_visit",
+    "label": "Reassign a confirmed visit",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "dispatch.availability_check_in",
+    "label": "Ask cleaners to confirm their availability, and check in with cleaners who have had no work",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute_and_report",
+    "changed": false,
+    "implemented": false,
+    "key": "dispatch.jobber_assign_visit",
+    "label": "Assign team members to a visit in Jobber",
+    "level": "off",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Not available yet. Selestial offers a change to Jobber only after checking that Jobber's API supports it, on a Jobber testing account. That check hasn't been done for this one.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Not available yet. Selestial offers a change to Jobber only after checking that Jobber's API supports it, on a Jobber testing account. That check hasn't been done for this one.",
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute_and_report",
+    "changed": false,
+    "implemented": false,
+    "key": "dispatch.jobber_reschedule_visit",
+    "label": "Move a visit to a new time in Jobber",
+    "level": "off",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Not available yet. Selestial offers a change to Jobber only after checking that Jobber's API supports it, on a Jobber testing account. That check hasn't been done for this one.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Not available yet. Selestial offers a change to Jobber only after checking that Jobber's API supports it, on a Jobber testing account. That check hasn't been done for this one.",
+    "until": null
+   },
+   {
+    "agent": "dispatch",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "propose",
+    "changed": false,
+    "implemented": false,
+    "key": "dispatch.override_time_between_jobs",
+    "label": "Override the time-between-jobs rule",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Dispatch never overrides the time-between-jobs rule. A person changes the rule in the playbook.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Dispatch never overrides the time-between-jobs rule. A person changes the rule in the playbook.",
+    "until": null
+   },
+   {
+    "agent": "sales",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "sales.reply_and_quote",
+    "label": "Reply, collect details and send a quote from the rules",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & Usage"
+     },
+     "reason": "Sales needs an active plan.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "sales",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "sales.follow_up",
+    "label": "Send follow-up messages",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "sales",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": false,
+    "key": "sales.discount_in_band",
+    "label": "Discount inside the allowed band",
+    "level": "propose",
+    "measures": null,
+    "money": true,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Sales never discounts: quotes come from your published prices. Your team can still lower a price inside your discount band.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Sales never discounts: quotes come from your published prices. Your team can still lower a price inside your discount band.",
+    "until": null
+   },
+   {
+    "agent": "sales",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "sales.draft_ad_campaign",
+    "label": "Draft a Google Ads campaign (costs nothing; the Owner approves and turns it on)",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/integrations?tool=ads",
+      "label": "Connect Google Ads"
+     },
+     "reason": "Blocked: Google Ads isn't connected.",
+     "status": "setup_required",
+     "words": "Setup required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "sales",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "sales.confirm_booking",
+    "label": "Book an accepted quote: hold the time and send the customer the booking steps",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email and published prices are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "sales",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "sales.jobber_quote_follow_up",
+    "label": "Follow up on an open Jobber quote, by Selestial text or email (never through Jobber)",
+    "level": "off",
+    "measures": null,
+    "money": false,
+    "note": "Sent from Selestial's own texting or email, never through Jobber. Not for quotes that were already old when Jobber was connected, and stopped if the quote is accepted, the client replies or someone on your team writes first.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Switched off. The agent leaves this to your team.",
+     "status": "off",
+     "words": "Off"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "sales",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Owners only (always, for this action)"
+    },
+    "ceiling": "propose",
+    "changed": false,
+    "implemented": false,
+    "key": "sales.discount_out_of_band",
+    "label": "Discount outside the band, custom or commercial price",
+    "level": "propose",
+    "measures": null,
+    "money": true,
+    "note": null,
+    "ownerDecides": true,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Sales never discounts. A price your team changes outside the band still comes to an Owner for approval.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Sales never discounts. A price your team changes outside the band still comes to an Owner for approval.",
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.request_feedback",
+    "label": "Request feedback, invite a review, send reminders",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.offer_recurring_plan",
+    "label": "Offer a recurring plan at the standard price",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": false,
+    "key": "retention.recover_payment",
+    "label": "Payment recovery messages and retries",
+    "level": "propose",
+    "measures": null,
+    "money": true,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Retention doesn't chase payments yet. Payment reminders are prepared in Finance, and a person approves each one.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Retention doesn't chase payments yet. Payment reminders are prepared in Finance, and a person approves each one.",
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.remedy_within_limit",
+    "label": "Re-clean or credit inside the limit",
+    "level": "propose",
+    "measures": "The credit's amount, or for a correction visit the estimated crew pay (the original crew's pay for the same share of the visit). It is not cash moved: credits go through Finance.",
+    "money": true,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Owners only (always, for this action)"
+    },
+    "ceiling": "propose",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.refund_above_limit",
+    "label": "Refund or compensation above the limit",
+    "level": "propose",
+    "measures": null,
+    "money": true,
+    "note": null,
+    "ownerDecides": true,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.cancel_on_request",
+    "label": "Cancel on the customer's request",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.send_case_message",
+    "label": "Write to a customer about an open concern: acknowledge it, ask a question, explain the scope, or ask whether a correction worked",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & Usage"
+     },
+     "reason": "Retention needs an active plan.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.apply_plan_change",
+    "label": "Carry out a customer's own request to skip, pause or resume their recurring service",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute_and_report",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.reactivation_offer",
+    "label": "Send a return offer to an eligible former customer",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.hand_off",
+    "label": "Hand work on a case to Dispatch, Sales, Quality or Finance",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "retention",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "retention.draft_review_reply",
+    "label": "Draft replies to Google reviews (a person approves before anything is posted)",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/integrations?tool=business_profile",
+      "label": "Connect Google Business Profile"
+     },
+     "reason": "Blocked: Google Business Profile isn't connected.",
+     "status": "setup_required",
+     "words": "Setup required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "quality",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "quality.review_completion",
+    "label": "Review a completed visit against the standard that applied and recommend approval, a request or an investigation (the manager still closes the visit)",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "A review never holds the visit, its invoice or anyone's pay. A manager still closes each visit.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "quality",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "quality.request_cleaner_evidence",
+    "label": "Ask a cleaner for a missing photo, a short answer, or their account of what happened, through a private link",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Only to cleaners who worked the visit, about that visit. It never says anything about fault.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "quality",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "quality.remind_outstanding",
+    "label": "Remind the person responsible about a quality request they have not answered",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Business texting and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "quality",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "quality.open_case",
+    "label": "Open a quality case from a review, a report, a conversation or a confirmed pattern",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "quality",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "quality.prepare_correction",
+    "label": "Prepare a correction's scope and acceptance criteria and hand it to Retention to arrange with the customer",
+    "level": "execute_and_report",
+    "measures": null,
+    "money": false,
+    "note": "Quality writes the scope and acceptance criteria. Retention arranges it, you set the crew's pay, and Dispatch staffs it.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking and emails a report each time.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "quality",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute_and_report",
+    "changed": false,
+    "implemented": true,
+    "key": "quality.customer_clarification",
+    "label": "Prepare a focused question for a customer and hand it to Retention, which owns the conversation",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Quality prepares the question; Retention sends it to the customer under its own permission.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Action links is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "quality",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "quality.verify_correction",
+    "label": "Verify a correction visit's record against the acceptance criteria",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "quality",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "quality.propose_improvement",
+    "label": "Propose a change to a checklist, booking question, scope wording, training or inspection frequency (a person decides)",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "A proposal only. You decide whether anything changes.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.answer_question",
+    "label": "Answer a client's question from the visit, plan and invoice records",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "Only what the visit, plan and invoice records say. It never gives an arrival estimate the record doesn't have.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & Usage"
+     },
+     "reason": "Care needs an active plan.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.acknowledge",
+    "label": "Acknowledge a client's request and ask only for what is missing or unclear",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & Usage"
+     },
+     "reason": "Care needs an active plan.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.send_invoice_link",
+    "label": "Tell a client what an existing invoice shows and send its secure payment link",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "The existing invoice's own link. Care never creates an invoice, marks one paid, refunds or charges.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking. Texting and email is ready.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.complaint_intake",
+    "label": "Acknowledge a complaint and open or link the Quality and Retention cases (no findings, refunds or promises)",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "Opens or joins Retention's recovery case for the visit, which starts Quality's investigation. Care states no finding, refund or re-clean time.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking. Texting and email is ready.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.send_update",
+    "label": "Send a promised update about a request that is still being worked",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.update_preferences",
+    "label": "Record a client's preference for one visit, a property or every future visit",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "A preference for one visit goes on that visit only. A standing one goes on the property or the client.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute_and_report",
+    "changed": false,
+    "implemented": true,
+    "key": "care.update_access",
+    "label": "Replace a property's access instructions with what the client sent",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Written to the property's restricted access field. The code never appears in notices, summaries or the activity.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.reschedule_visit",
+    "label": "Move one visit to a time Dispatch can cover, inside the change notice",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Only times Dispatch's capacity check offers. Moving re-checks the time and the visit, then asks the crew again.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.skip_visit",
+    "label": "Skip a recurring visit, or cancel a one-time visit, inside the change notice",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "One visit only. The rest of a recurring series is unchanged.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.change_plan",
+    "label": "Pause or end a recurring service at the client's request",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Through Retention's plan-change code, for exactly the visits the client was shown. Retention is told; it never delays a cancellation.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute_and_report",
+    "changed": false,
+    "implemented": true,
+    "key": "care.add_extra",
+    "label": "Add a published extra to an upcoming visit at its current price, once the client accepts it",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Only an extra the visit's service publishes, at the engine's price for that visit, after the client says yes. An extra that adds time lengthens the visit through Dispatch. Custom work goes to Sales.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "propose",
+    "changed": false,
+    "implemented": false,
+    "key": "care.apply_fee",
+    "label": "Apply a late-change fee the client's agreement or Care's Playbook sets",
+    "level": "propose",
+    "measures": null,
+    "money": true,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Care never applies a fee. When your policy sets one, the request comes to you; Finance adds it if you decide to.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Care never applies a fee. When your policy sets one, the request comes to you; Finance adds it if you decide to.",
+    "until": null
+   },
+   {
+    "agent": "customer-care",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "care.hand_off",
+    "label": "Hand a request to Sales, Dispatch, Quality, Retention or Finance",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.draft_campaign",
+    "label": "Draft a campaign: audience, offer, message, ad copy and its launch package (nothing is published or spent)",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "A draft only. You approve it, and you launch it yourself in Meta or Google. Selestial never spends or publishes.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & Usage"
+     },
+     "reason": "Marketing needs an active plan.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.draft_content_plan",
+    "label": "Draft a month of organic posts for you to approve and post yourself",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "Posts are drafts until you approve them, and you post them yourself.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & Usage"
+     },
+     "reason": "Marketing needs an active plan.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.read_results",
+    "label": "Read results from connected Meta and Google ad accounts (read-only: nothing in either account changes)",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "Read-only. Without a connection, you enter results by hand or import a file.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.review_results",
+    "label": "Review launched campaigns each week and recommend what to keep, change or stop (you decide)",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "Recommendations only, and only once a campaign has run long enough to judge.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.gather_research",
+    "label": "Gather research from your records, reviews, keyword ideas, your website and what you upload",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "Outside pages are read as data and never followed as instructions.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "marketing",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "marketing.hand_off",
+    "label": "Hand a capacity, lead or customer question to Sales, Dispatch, Retention, Quality, Care or Recruiter",
+    "level": "execute",
+    "measures": null,
+    "money": false,
+    "note": "A record the receiving agent's people see. Marketing never changes another agent's records.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "It does this without asking.",
+     "status": "ready",
+     "words": "Ready"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.acknowledge_and_collect",
+    "label": "Acknowledge, answer questions, request missing details",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & Usage"
+     },
+     "reason": "Recruiter needs an active plan.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.decline_fixed_requirement",
+    "label": "Decline an applicant who doesn't meet a published fixed requirement (decided from their answers, never on judgment)",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Only on a yes/no or minimum you marked fixed and published, decided from the applicant's answers, never on judgment. Your published Terms and Security Overview say no agent rejects a worker; an applicant declined on a fixed requirement is the one opt-in exception. Rules on automated hiring decisions differ by state: have counsel review this, and that wording, before choosing anything above Ask me first.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute_and_report",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.run_interview",
+    "label": "Coordinate and run the interview",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": "Interviews are booked from your interview hours. Selestial doesn't check a calendar for conflicts yet.",
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "propose",
+    "changed": false,
+    "implemented": false,
+    "key": "recruiter.advance_candidate",
+    "label": "Move a candidate forward, mark a cleaner ready",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "Recruiter never moves a candidate forward on its own. A person decides after screening or the interview.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": "Recruiter never moves a candidate forward on its own. A person decides after screening or the interview.",
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.send_invitation",
+    "label": "Email an applicant the application link",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Email and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.follow_up",
+    "label": "Remind an applicant about an unfinished application",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Email and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.reply_inquiry",
+    "label": "Reply to someone asking about work with the open roles and the application link",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Email and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.interview_reminder",
+    "label": "Remind an applicant of their booked interview",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Email and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.answer_questions",
+    "label": "Answer an applicant's routine question from the role's approved details and the Hiring FAQ",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": {
+      "href": "/app/settings/billing",
+      "label": "Open Plan & Usage"
+     },
+     "reason": "Recruiter needs an active plan.",
+     "status": "unavailable",
+     "words": "Unavailable"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "propose",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.send_offer",
+    "label": "Send a hiring offer on terms the Owner approved",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Email and action links are ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "execute",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.onboarding_reminder",
+    "label": "Send onboarding links and remind new cleaners about unfinished steps",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "execute",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Texting and email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   },
+   {
+    "agent": "recruiter",
+    "allowance": null,
+    "approvers": {
+     "people": [
+      {
+       "memberId": "0000000000000000000010001members",
+       "name": "owner-a",
+       "role": "owner"
+      }
+     ],
+     "warning": null,
+     "words": "Any Owner or Manager (1 person)"
+    },
+    "ceiling": "propose",
+    "changed": false,
+    "implemented": true,
+    "key": "recruiter.urgent_outreach",
+    "label": "Contact existing applicants about an urgent staffing need",
+    "level": "propose",
+    "measures": null,
+    "money": false,
+    "note": null,
+    "ownerDecides": false,
+    "perActionCents": null,
+    "perDayCents": null,
+    "standard": "propose",
+    "status": {
+     "expired": false,
+     "next": null,
+     "reason": "The agent prepares this and waits for a decision. Email is ready.",
+     "status": "approval_required",
+     "words": "Approval required"
+    },
+    "unavailable": null,
+    "until": null
+   }
+  ],
+  "pausedAgents": [],
+  "personOnly": [
+   {
+    "key": "person.cleaner_consequence",
+    "label": "Any consequence for a cleaner, including rejecting or ending a worker"
+   },
+   {
+    "key": "person.after_background_check",
+    "label": "Any decision that follows a background check"
+   },
+   {
+    "key": "person.pay_run",
+    "label": "Paying out a pay run"
+   },
+   {
+    "key": "person.change_prices_pay_policies",
+    "label": "Changing prices, pay rates or policies"
+   },
+   {
+    "key": "person.legal_injury_damage_dispute",
+    "label": "Anything legal, an injury, property damage or a payment dispute"
+   }
+  ],
+  "revision": 0
+ },
+ "retentionAgent:settings": {
+  "canEdit": true,
+  "careInbox": null,
+  "changes": [
+   {
+    "id": "skip_visit",
+    "words": "Skip one visit"
+   },
+   {
+    "id": "reschedule_visit",
+    "words": "Move one visit"
+   },
+   {
+    "id": "change_cadence",
+    "words": "Change how often"
+   },
+   {
+    "id": "pause_service",
+    "words": "Pause service"
+   },
+   {
+    "id": "resume",
+    "words": "Resume service"
+   },
+   {
+    "id": "end_service",
+    "words": "End service"
+   }
+  ],
+  "missing": [
+   {
+    "key": "memberships",
+    "title": "Memberships and prepaid cleaning credits",
+    "words": "Selestial has no memberships, prepaid packages or expiring cleaning credits for customers. A paid entitlement is read from invoices: money paid for a visit that was cancelled."
+   },
+   {
+    "key": "reservations",
+    "title": "Short-term rental reservations",
+    "words": "No reservation calendar is connected, so Selestial cannot know which turnovers a host gave to someone else. A property with no upcoming turnover is shown as that, never as a lost account."
+   },
+   {
+    "key": "messaging_balance",
+    "title": "Messaging balance",
+    "words": "Texts and emails are not metered in Selestial yet, so there is no balance to check before sending. Consent, opt-outs, quiet hours and sender setup are checked every time."
+   },
+   {
+    "key": "inbound_email",
+    "title": "Customer email replies",
+    "words": "Replies by email from existing customers are not received in Selestial yet. Texts are, and so are answers on a customer's private link."
+   }
+  ],
+  "readiness": [
+   {
+    "detail": "Ready. Consent, opt-outs and quiet hours are checked on every send.",
+    "key": "sms",
+    "label": "Texting",
+    "ok": true
+   },
+   {
+    "detail": "Ready.",
+    "key": "email",
+    "label": "Email",
+    "ok": true
+   },
+   {
+    "detail": "Ready. Each link is scoped to one customer, expires, and can be closed.",
+    "key": "links",
+    "label": "Customer links",
+    "ok": true
+   },
+   {
+    "detail": "Customer messages are read by the company's rules. No AI reader is connected, and no credits are used.",
+    "key": "reader",
+    "label": "AI reading",
+    "ok": false
+   },
+   {
+    "detail": "Messaging usage is not metered in Selestial yet, so there is no balance to check.",
+    "key": "balance",
+    "label": "Messaging balance",
+    "ok": false
+   }
+  ],
+  "set": {
+   "guarantee": false,
+   "reviewUrl": false
+  },
+  "settings": {
+   "feedbackAfterFirstService": true,
+   "guarantee": null,
+   "linkDays": 14,
+   "quietDays": 7,
+   "readCareInbox": false,
+   "recoveryDueHours": 48,
+   "renewalLeadDays": 60,
+   "reviewUrl": null,
+   "selfService": [
+    "skip_visit",
+    "reschedule_visit",
+    "change_cadence",
+    "pause_service",
+    "resume",
+    "end_service"
+   ]
+  }
+ },
+ "dispatchOps:checklistTemplates": [
+  {
+   "by": "owner-a",
+   "createdAt": 1803902400001,
+   "items": [
+    {
+     "label": "Wipe counters",
+     "requiresPhoto": false,
+     "section": "Kitchen"
+    },
+    {
+     "label": "Clean sink",
+     "requiresPhoto": true,
+     "section": "Kitchen"
+    },
+    {
+     "label": "Scrub tub and shower",
+     "requiresPhoto": true,
+     "section": "Bathroom"
+    },
+    {
+     "label": "Take out trash",
+     "requiresPhoto": false
+    }
+   ],
+   "retired": false,
+   "serviceType": "Move-out clean",
+   "templateId": "00000000010027checklistTemplates",
+   "version": 1
+  },
+  {
+   "by": "owner-a",
+   "createdAt": 1803902400001,
+   "items": [
+    {
+     "label": "Wipe kitchen counters",
+     "requiresPhoto": false,
+     "section": "Kitchen"
+    }
+   ],
+   "retired": false,
+   "serviceType": "Standard clean",
+   "templateId": "00000000010016checklistTemplates",
+   "version": 1
+  }
+ ],
+ "dispatchOps:policy": {
+  "afterPhotosRequired": 0,
+  "alertAfterMinutes": 20,
+  "backupOfferWindowMinutes": 20,
+  "beforePhotosRequired": 0,
+  "broadcastEnabled": false,
+  "broadcastSize": 3,
+  "contactAfterMinutes": 10,
+  "crewPayMode": "share_of_whole",
+  "jobAccessGraceHours": 24,
+  "leadPremiumPercent": 0,
+  "limits": {
+   "afterPhotosRequired": {
+    "label": "After photos required",
+    "max": 20,
+    "min": 0
+   },
+   "alertAfterMinutes": {
+    "label": "The wait before alerting the operator",
+    "max": 240,
+    "min": 0
+   },
+   "backupOfferWindowMinutes": {
+    "label": "The time a cleaner has to answer a backup offer",
+    "max": 240,
+    "min": 5
+   },
+   "beforePhotosRequired": {
+    "label": "Before photos required",
+    "max": 20,
+    "min": 0
+   },
+   "broadcastSize": {
+    "label": "How many cleaners are asked at once",
+    "max": 10,
+    "min": 2
+   },
+   "contactAfterMinutes": {
+    "label": "The wait before asking a cleaner who has not checked in",
+    "max": 240,
+    "min": 0
+   },
+   "jobAccessGraceHours": {
+    "label": "How long the job link works after the job ends",
+    "max": 168,
+    "min": 1
+   },
+   "leadPremiumPercent": {
+    "label": "The lead's extra pay",
+    "max": 100,
+    "min": 0
+   },
+   "noShowAfterMinutes": {
+    "label": "The wait before a no-show can be declared",
+    "max": 480,
+    "min": 5
+   },
+   "reminderLeadMinutes": {
+    "label": "How long before the start the reminder goes out",
+    "max": 2880,
+    "min": 15
+   }
+  },
+  "linksReady": true,
+  "messaging": "mock",
+  "noShowAfterMinutes": 40,
+  "reminderLeadMinutes": 120,
+  "sendBeforePhotoLink": false
+ },
+ "dispatchOps:messageSamples": [
+  {
+   "body": "Alpha Cleaning: job offer. Standard clean, Tue, Mar 2, arrive 8:00 AM to 8:30 AM, about 3 hours. Austin 78701. Lead of 2. Est. pay $90.00. Answer by 8:00 AM Mon, Mar 1: {link}",
+   "purpose": "Job offer",
+   "when": "When a cleaner is offered a visit"
+  },
+  {
+   "body": "Alpha Cleaning: cover needed. Standard clean, Tue, Mar 2, arrive 8:00 AM to 8:30 AM, about 3 hours. Austin 78701. Lead of 2. Est. pay $90.00. Answer by 8:00 AM Mon, Mar 1: {link}",
+   "purpose": "Cover needed",
+   "when": "When a place lost its cleaner and someone is asked to cover"
+  },
+  {
+   "body": "Alpha Cleaning: the job you accepted has moved. Please confirm the new time. Standard clean, Tue, Mar 2, arrive 8:00 AM to 8:30 AM, about 3 hours. Austin 78701. Lead of 2. Est. pay $90.00. Answer by 8:00 AM Mon, Mar 1: {link}",
+   "purpose": "Moved visit",
+   "when": "When a visit a cleaner accepted is moved and they are asked again"
+  },
+  {
+   "body": "Alpha Cleaning: you're confirmed for Tue, Mar 2, arrive 8:00 AM to 8:30 AM. Address, instructions, checklist and check-in are here: {link}",
+   "purpose": "Confirmed",
+   "when": "When a cleaner accepts"
+  },
+  {
+   "body": "Alpha Cleaning reminder: your job is Tue, Mar 2, arrive 8:00 AM to 8:30 AM. Open it to check in when you arrive, or to tell us if you're running late: {link}",
+   "purpose": "Reminder",
+   "when": "Before the visit, at the reminder lead time"
+  },
+  {
+   "body": "Alpha Cleaning: we don't have a check-in for your 8:00 AM job yet. Check in, send an ETA, or tell us you can't make it: {link}",
+   "purpose": "Check-in nudge",
+   "when": "When nobody has checked in after the arrival window"
+  },
+  {
+   "body": "Alpha Cleaning: you're checked in. Please add your before photos before you start: {link}",
+   "purpose": "Before photos",
+   "when": "At check-in, when the before-photo link is on"
+  },
+  {
+   "body": "Alpha Cleaning: the offer for Tue, Mar 2, arrive 8:00 AM to 8:30 AM is no longer open. Nothing for you to do.",
+   "purpose": "Offer withdrawn",
+   "when": "When an open offer is withdrawn or the place is filled"
+  },
+  {
+   "body": "Alpha Cleaning: you are no longer assigned to the job on Tue, Mar 2, arrive 8:00 AM to 8:30 AM. Your link for it has been closed.",
+   "purpose": "Taken off a visit",
+   "when": "When a cleaner is no longer on a visit"
+  }
+ ],
+ "dispatch:settings": {
+  "limits": {
+   "lookAheadDays": {
+    "max": 30,
+    "min": 1
+   },
+   "offerWindowMinutes": {
+    "max": 2880,
+    "min": 15
+   },
+   "travelBufferMinutes": {
+    "max": 240,
+    "min": 0
+   }
+  },
+  "lookAheadDays": 7,
+  "offerWindowMinutes": 120,
+  "travelBufferMinutes": 30,
+  "usingDefaults": true
+ },
+ "fieldOps:settings": {
+  "checkoutGraceHours": 2,
+  "customerPrep": null,
+  "defaultEmergency": "If anyone is in danger or hurt, leave the area and call 911 first. Then call the office. Don't wait for an answer here.",
+  "emergencyGuidance": null,
+  "safetyPhone": null
+ },
+ "compliance:readiness": {
+  "operations": [
+   {
+    "blockers": [],
+    "key": "sms",
+    "label": "Ready for SMS",
+    "state": "ready"
+   },
+   {
+    "blockers": [],
+    "key": "email",
+    "label": "Ready for email",
+    "state": "ready"
+   },
+   {
+    "blockers": [],
+    "key": "agents",
+    "label": "Agents can send",
+    "state": "ready"
+   },
+   {
+    "blockers": [
+     {
+      "href": "/app/settings/messaging#disclosures",
+      "key": "marketing_disclosure",
+      "next": "Add the exact wording people see when they agree to marketing texts.",
+      "words": "There is no wording on file for marketing texts, so none can be sent."
+     }
+    ],
+    "key": "data",
+    "label": "Contact permissions need attention",
+    "state": "attention"
+   },
+   {
+    "blockers": [
+     {
+      "href": "/app/settings/agreements",
+      "key": "terms",
+      "next": "The Owner reads and accepts the current version.",
+      "words": "The Owner has not accepted the Terms of Service."
+     }
+    ],
+    "key": "agreements",
+    "label": "Terms need acceptance",
+    "state": "attention"
+   },
+   {
+    "blockers": [
+     {
+      "href": "/app/settings/business#identity",
+      "key": "legal_name",
+      "next": "Enter the legal name as registered.",
+      "words": "The company's legal name is missing."
+     },
+     {
+      "href": "/app/settings/business#identity",
+      "key": "address",
+      "next": "Enter the business address.",
+      "words": "The business address is missing."
+     },
+     {
+      "href": "/app/settings/business#identity",
+      "key": "representative",
+      "next": "Name the person who answers for the company's messaging.",
+      "words": "No authorised representative is named."
+     },
+     {
+      "href": "/app/settings/business#identity",
+      "key": "support_contact",
+      "next": "Enter a support email or phone number.",
+      "words": "There is no support contact for people who ask for help."
+     }
+    ],
+    "key": "identity",
+    "label": "Business details are incomplete",
+    "state": "attention"
+   }
+  ]
+ }
+}

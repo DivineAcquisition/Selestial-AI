@@ -29,6 +29,7 @@ import { ServiceSection } from "./service-section";
 import { BookingSummary } from "./summary";
 import { useDraft, type SaveState, type Segment, type Working } from "./use-draft";
 import { SegmentedControl, Select } from "@/components/ui/selection";
+import { useRetryKey } from "@/lib/app/retry-key";
 
 const SEGMENTS: { id: Segment; label: string }[] = [
   { id: "residential", label: "Residential" },
@@ -193,6 +194,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
   }, [title]);
   const summary = useQuery(api.sales.price, { companyId, draftId });
   const sendChat = useMutation(api.chat.send);
+  const chatKey = useRetryKey("sales-draft");
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState("");
   const [preview, setPreview] = useState(false);
@@ -215,8 +217,9 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
     const text = question.trim();
     if (!text) return;
     void flush()
-      .then(() => sendChat({ companyId, text, clientKey: `sales-${draftId}-${Date.now()}`, origin: { kind: "sales_draft", draftId }, page: window.location.pathname }))
+      .then(() => sendChat({ companyId, text, clientKey: chatKey.key(text), origin: { kind: "sales_draft", draftId }, page: window.location.pathname }))
       .then((result) => {
+        chatKey.done();
         setAsking(false);
         setQuestion("");
         window.open(`/app/chat/${result.conversationId}`, "_blank", "noopener");

@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useState } from "react";
 
-import { ChecklistEditor, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
+import { ChecklistEditor, PlaybookSections, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
 import { checklistProblems, checklistSummary, flattenChecklist, groupChecklist, minutesWords, type ChecklistSection } from "@/lib/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -456,64 +456,50 @@ export function PlaybookScreen() {
   const policy = useQuery(api.dispatchOps.policy, { companyId });
   const settings = useQuery(api.dispatch.settings, { companyId });
   const permissions = useQuery(api.permissions.list, { companyId });
-  const [section, setSection] = useState<SectionId>("assignment");
   const owner = role === "owner";
   const ready = policy && settings && permissions;
 
+  const body = (section: SectionId) => {
+    if (!ready) return <Skeleton className="h-64 rounded-2xl" />;
+    return (
+      <Panel>
+        <div className="grid gap-6">
+          {section === "assignment" || section === "coverage" || section === "day-of" ? <NumbersForm section={section} policy={policy} settings={settings} canEdit={owner} /> : null}
+          {section === "day-of" ? <Templates canEdit={role !== "office"} /> : null}
+          {section === "day-of" ? <FieldSettings canEdit={owner} /> : null}
+          {section === "communication" ? <Messages /> : null}
+          {section !== "permissions" ? (
+            <div className="border-t border-border pt-4">
+              <Permissions keys={SECTION_ACTIONS[section]} canEdit={owner} all={permissions} />
+            </div>
+          ) : (
+            <>
+              <Permissions keys="all" canEdit={owner} all={permissions} />
+              <div className="border-t border-border pt-4">
+                <p className="text-sm font-medium text-strong">Always a person</p>
+                <p className="text-xs text-muted-foreground">No agent can be allowed to do these, at any level.</p>
+                <ul className="mt-2 grid gap-1 text-sm text-strong">
+                  {permissions.personOnly.map((entry) => (
+                    <li key={entry.key}>· {entry.label}</li>
+                  ))}
+                </ul>
+              </div>
+              <p className="text-xs text-muted-foreground">{permissions.pausedAgents.includes("dispatch") ? "Dispatch is paused: it does nothing on its own until resumed, whatever is set here." : "Pausing Dispatch stops all of this at once, from the Dispatch overview."}</p>
+            </>
+          )}
+          {!owner ? <p className="text-xs text-muted-foreground">Only the Owner changes the Playbook{role === "manager" ? ". Managers can change checklists" : ""}.</p> : null}
+        </div>
+      </Panel>
+    );
+  };
+
   return (
     <>
-      <PageHeader title="Playbook" lead="How Dispatch works for your company: who it asks and how, what happens when a place opens, what the day of service needs, what it sends, and what it may do without you." />
-      <div role="tablist" aria-label="Playbook" className="mb-4 inline-flex flex-wrap rounded-lg border border-border bg-muted p-0.5">
-        {SECTIONS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="tab"
-            aria-selected={section === option.id}
-            onClick={() => setSection(option.id)}
-            className={cn("rounded-md px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", section === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
-          >
-            {option.label}
-          </button>
-        ))}
+      <PageHeader title="Playbook" lead="How Dispatch staffs your visits, covers gaps and runs the day of service, and what it may do without you." />
+      <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
+        <PlaybookSections label="Dispatch Playbook" sections={SECTIONS.map((section) => ({ id: section.id, label: section.label, group: section.id === "permissions" ? "detailed" : "everyday", content: body(section.id) }))} />
+        {policy ? <Health policy={policy} /> : null}
       </div>
-      {!ready ? (
-        <Skeleton className="h-64 rounded-2xl" />
-      ) : (
-        <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
-          <Panel>
-            <div className="grid gap-6">
-              {section === "assignment" || section === "coverage" || section === "day-of" ? (
-                <NumbersForm key={section} section={section} policy={policy} settings={settings} canEdit={owner} />
-              ) : null}
-              {section === "day-of" ? <Templates canEdit={role !== "office"} /> : null}
-              {section === "day-of" ? <FieldSettings canEdit={owner} /> : null}
-              {section === "communication" ? <Messages /> : null}
-              {section !== "permissions" ? (
-                <div className="border-t border-border pt-4">
-                  <Permissions keys={SECTION_ACTIONS[section]} canEdit={owner} all={permissions} />
-                </div>
-              ) : (
-                <>
-                  <Permissions keys="all" canEdit={owner} all={permissions} />
-                  <div className="border-t border-border pt-4">
-                    <p className="text-sm font-medium text-strong">Always a person</p>
-                    <p className="text-xs text-muted-foreground">No agent can be allowed to do these, at any level.</p>
-                    <ul className="mt-2 grid gap-1 text-sm text-strong">
-                      {permissions.personOnly.map((entry) => (
-                        <li key={entry.key}>· {entry.label}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{permissions.pausedAgents.includes("dispatch") ? "Dispatch is paused: it does nothing on its own until resumed, whatever is set here." : "Pausing Dispatch stops all of this at once, from the Dispatch overview."}</p>
-                </>
-              )}
-              {!owner ? <p className="text-xs text-muted-foreground">Only the Owner changes the Playbook{role === "manager" ? ". Managers can change checklists" : ""}.</p> : null}
-            </div>
-          </Panel>
-          <Health policy={policy} />
-        </div>
-      )}
     </>
   );
 }

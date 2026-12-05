@@ -10,7 +10,9 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useCallback, useState, useSyncExternalStore } from "react";
 
-import { AlertTriangle, ArrowUpRight, Check, CheckCircle2, CircleDashed, Copy, Hand, Hourglass, LightningIcon, Loader2, Rocket, XCircle } from "@/components/icons";
+import { ArrowUpRight, Check, CheckCircle2, CircleDashed, Copy, Hand, Hourglass, Loader2, Rocket, XCircle } from "@/components/icons";
+import { RunBadge } from "@/components/app/agentic/status";
+import type { RunState as SharedRunState } from "@/lib/app/agentic";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../convex/_generated/api";
@@ -139,7 +141,15 @@ const STEP_LOOK: Record<RunStep["state"], { icon: typeof Hand; tone: string; spi
   skipped: { icon: CircleDashed, tone: "text-muted-foreground" },
 };
 
-const RUN_WORDS: Record<string, string> = { queued: "Queued", running: "Working", complete: "Done", failed: "Didn't finish", canceled: "Stopped", blocked: "Blocked" };
+/** Marketing's stored run states, in the shared run vocabulary (icon and words, never colour alone). */
+const RUN_STATE: Record<string, { state: SharedRunState; label: string }> = {
+  queued: { state: "queued", label: "Queued" },
+  running: { state: "running", label: "Working" },
+  complete: { state: "completed", label: "Done" },
+  failed: { state: "failed", label: "Didn't finish" },
+  canceled: { state: "cancelled", label: "Stopped" },
+  blocked: { state: "waiting", label: "Blocked" },
+};
 
 /**
  * Marketing's work, step by step, as the record says it happened. A step spins only while it is really running.
@@ -150,10 +160,9 @@ export function RunTrace({ title, state, steps, error, result, onCancel, cancell
   return (
     <section aria-label={title} aria-busy={live} className={cn("rounded-2xl border bg-card", state === "failed" || state === "blocked" ? "border-warning/40" : live ? "border-brand-500/40" : "border-border")}>
       <header className="flex flex-wrap items-center gap-2 px-4 pt-3.5 pb-2">
-        {live ? <LightningIcon className="size-4 text-brand-300" aria-hidden /> : state === "complete" ? <CheckCircle2 className="size-4 text-success-foreground" aria-hidden /> : <AlertTriangle className="size-4 text-warning-foreground" aria-hidden />}
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-strong">{title}</h3>
-        <span className="text-xs text-muted-foreground" aria-live="polite">
-          {RUN_WORDS[state] ?? state}
+        <span aria-live="polite">
+          <RunBadge state={RUN_STATE[state]?.state ?? "queued"} label={RUN_STATE[state]?.label ?? state} />
         </span>
         {onCancel && state === "queued" ? (
           <button type="button" onClick={onCancel} disabled={cancelling} className="text-xs font-medium text-brand-300 underline-offset-2 hover:underline disabled:opacity-60">

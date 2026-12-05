@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { BasisTag, EvidenceSections, Flag, OpenLink, RunTrace, StagePill, type CaseDetail, type RequestView } from "./shared";
+import { BasisTag, EvidenceSections, Flag, OpenLink, RunSummary, StagePill, type CaseDetail, type RequestView } from "./shared";
 
 const TABS = ["Summary", "Evidence", "Timeline", "People", "Actions", "Outcome"] as const;
 type Tab = (typeof TABS)[number];
@@ -418,7 +418,7 @@ export function CaseBody({ caseId }: { caseId: Id<"qualityCases"> }) {
       <div role="tabpanel" aria-label={tab} className="grid gap-6">
         {tab === "Summary" ? (
           <>
-            {detail.run ? <RunTrace checked={detail.run.checked} found={detail.run.found} next={detail.run.next} at={detail.run.at} now={now} timezone={timezone} blockedReason={detail.run.blockedReason} /> : null}
+            {detail.run ? <RunSummary checked={detail.run.checked} found={detail.run.found} next={detail.run.next} at={detail.run.at} now={now} timezone={timezone} blockedReason={detail.run.blockedReason} /> : null}
             {detail.reportWords ? <Section title="What was reported (a report, not a finding)"><Quote>{detail.reportWords}</Quote></Section> : null}
             <Section title="Findings">
               {detail.findings.length ? <ul className="grid gap-3">{detail.findings.map((f) => <Finding key={f.id} finding={f} canManage={detail.can.manage} />)}</ul> : <p className="text-sm text-muted-foreground">No findings yet.</p>}
