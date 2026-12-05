@@ -44,7 +44,7 @@ describe("the Marketing setup check", () => {
     const t = start();
     const report = await t.action(internal.marketingSetupCheck.run, {});
     expect(report.drafting).toEqual({ ok: true, detail: "Drafts run on the writer and cost 10 credits (rate card 2026-12a)." });
-    expect(report.meta).toEqual({ ok: true, detail: 'Meta accepted the app id and secret for "Selestial Marketing" on Graph v27.0.' });
+    expect(report.meta).toEqual({ ok: true, detail: 'Meta accepted META_MARKETING_APP_ID and META_MARKETING_APP_SECRET for "Selestial Marketing" on Graph v27.0.' });
     expect(report.google).toMatchObject({ ok: true });
     expect(report.metaRedirectUri).toBe("https://deployment.convex.site.test/oauth/meta/callback");
     expect(report.settings).toMatchObject({ META_MARKETING_APP_SECRET: "set", GOOGLE_ADS_DEVELOPER_TOKEN: "set", BILLING_RATE_CARD: "2026-12a" });
@@ -70,5 +70,22 @@ describe("the Marketing setup check", () => {
     expect(report.meta).toEqual({ ok: false, detail: "Meta refused the app (invalid): Error validating client secret." });
     expect(report.google).toEqual({ ok: false, detail: "Google doesn't serve the Ads API on v26 any more. Set GOOGLE_ADS_API_VERSION to a current version." });
     expect(report.settings.GOOGLE_ADS_DEVELOPER_TOKEN).toBe("missing");
+  });
+
+  it("uses the deployment's existing Meta app when no separate Marketing app is set", async () => {
+    vi.stubEnv("META_MARKETING_APP_ID", "");
+    vi.stubEnv("META_MARKETING_APP_SECRET", "");
+    vi.stubEnv("META_APP_ID", "9876543210");
+    vi.stubEnv("META_APP_SECRET", SECRET);
+    const calls = fake(
+      () => json({ id: "9876543210", name: "Selestial" }),
+      () => json({ error: { code: 401 } }, 401),
+    );
+    const t = start();
+    const report = await t.action(internal.marketingSetupCheck.run, {});
+    expect(report.meta).toEqual({ ok: true, detail: 'Meta accepted META_APP_ID and META_APP_SECRET for "Selestial" on Graph v27.0.' });
+    expect(report.settings).toMatchObject({ META_APP_ID: "set", META_APP_SECRET: "set", META_MARKETING_APP_ID: "missing" });
+    expect(calls[0].url).toMatch(/^https:\/\/graph\.facebook\.com\/v27\.0\/9876543210\?/);
+    expect(JSON.stringify(report)).not.toContain(SECRET);
   });
 });

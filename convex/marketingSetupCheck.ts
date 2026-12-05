@@ -14,10 +14,10 @@
 import { internalAction } from "./_generated/server";
 import { activeRateCard, priceOf } from "./lib/billing/rateCards";
 import { adsVersion } from "./lib/google/ads";
-import { checkApp, MetaError, metaApp, metaRedirectUri } from "./lib/marketing/meta";
+import { checkApp, MetaError, metaApp, metaAppSettings, metaRedirectUri } from "./lib/marketing/meta";
 
 type Check = { ok: true; detail: string } | { ok: false; detail: string };
-const SECRETS = ["ANTHROPIC_API_KEY", "META_MARKETING_APP_ID", "META_MARKETING_APP_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MAILBOX_TOKEN_KEY"] as const;
+const SECRETS = ["ANTHROPIC_API_KEY", "META_MARKETING_APP_ID", "META_MARKETING_APP_SECRET", "META_APP_ID", "META_APP_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MAILBOX_TOKEN_KEY"] as const;
 const VALUES = ["BILLING_RATE_CARD", "MARKETING_MODEL", "META_MARKETING_GRAPH_VERSION", "GOOGLE_ADS_API_VERSION", "CONVEX_SITE_URL", "APP_ORIGIN"] as const;
 
 export const run = internalAction({
@@ -40,12 +40,22 @@ export const run = internalAction({
             : { ok: true, detail: `Drafts run on the writer and cost ${priceOf(card, "campaign_generation", 1)} credits (rate card ${card.version}).` };
 
     const app = metaApp();
+    const names = metaAppSettings();
     let meta: Check;
-    if (!app) meta = { ok: false, detail: env("META_MARKETING_APP_ID") && !/^\d{5,20}$/.test(env("META_MARKETING_APP_ID")!) ? "META_MARKETING_APP_ID isn't a Meta app id (digits only)." : "META_MARKETING_APP_ID or META_MARKETING_APP_SECRET is missing, so Meta can't be connected." };
+    if (!app)
+      meta = {
+        ok: false,
+        detail:
+          env(names.id) && !/^\d{5,20}$/.test(env(names.id)!)
+            ? `${names.id} isn't a Meta app id (digits only).`
+            : names.id === "META_APP_ID"
+              ? "No Meta app is set: set META_APP_ID and META_APP_SECRET (or META_MARKETING_APP_ID and META_MARKETING_APP_SECRET for a separate Marketing app), so Meta can't be connected."
+              : "META_MARKETING_APP_ID or META_MARKETING_APP_SECRET is missing, so Meta can't be connected.",
+      };
     else {
       try {
         const found = await checkApp(app);
-        meta = found.id === app.appId ? { ok: true, detail: `Meta accepted the app id and secret for "${found.name}" on Graph ${app.version}.` } : { ok: false, detail: `Meta answered for a different app (${found.id}).` };
+        meta = found.id === app.appId ? { ok: true, detail: `Meta accepted ${names.id} and ${names.secret} for "${found.name}" on Graph ${app.version}.` } : { ok: false, detail: `Meta answered for a different app (${found.id}).` };
       } catch (error) {
         meta = { ok: false, detail: error instanceof MetaError ? `Meta refused the app (${error.kind}): ${error.message}` : "Meta couldn't be asked." };
       }

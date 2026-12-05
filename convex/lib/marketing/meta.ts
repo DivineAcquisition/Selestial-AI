@@ -29,10 +29,21 @@ export class MetaError extends Error {
 
 export type MetaApp = { appId: string; appSecret: string; version: string };
 
+/**
+ * Which settings hold the Meta app. A separate Marketing app (META_MARKETING_APP_ID and META_MARKETING_APP_SECRET)
+ * when either of those is set; otherwise the Meta app the deployment already has (META_APP_ID and META_APP_SECRET).
+ * The two pairs are never mixed, so a half-set Marketing pair shows as missing rather than borrowing a secret.
+ */
+export function metaAppSettings(): { id: string; secret: string } {
+  const marketing = process.env.META_MARKETING_APP_ID?.trim() || process.env.META_MARKETING_APP_SECRET?.trim();
+  return marketing ? { id: "META_MARKETING_APP_ID", secret: "META_MARKETING_APP_SECRET" } : { id: "META_APP_ID", secret: "META_APP_SECRET" };
+}
+
 /** The deployment's Meta app for Marketing reporting, or null when it isn't set up. */
 export function metaApp(): MetaApp | null {
-  const appId = process.env.META_MARKETING_APP_ID?.trim();
-  const appSecret = process.env.META_MARKETING_APP_SECRET?.trim();
+  const names = metaAppSettings();
+  const appId = process.env[names.id]?.trim();
+  const appSecret = process.env[names.secret]?.trim();
   if (!appId || !appSecret || !/^\d{5,20}$/.test(appId)) return null;
   const version = process.env.META_MARKETING_GRAPH_VERSION?.trim();
   return { appId, appSecret, version: version && /^v\d{2}\.\d$/.test(version) ? version : DEFAULT_GRAPH_VERSION };

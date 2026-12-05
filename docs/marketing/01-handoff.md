@@ -92,7 +92,8 @@ activation or budget functions, a Meta write permission, or a write endpoint.
 | `MARKETING_MODEL=claude` | The drafting writer | Anything else means no writer, and drafting says so without charging. `mock` is for tests only. |
 | `ANTHROPIC_API_KEY` | The writer | Already used by Chat. |
 | `GOOGLE_ADS_DEVELOPER_TOKEN` | Google Ads results and keyword ideas | Uses the company's existing Google connection (Settings › Integrations) and a confirmed ad account. |
-| `META_MARKETING_APP_ID`, `META_MARKETING_APP_SECRET` | Meta connect and reads | A Meta app of type Business with Marketing API. Without them, the Meta card says it isn't available, and CSV and hand entry work. |
+| `META_APP_ID`, `META_APP_SECRET` | Meta connect and reads | The deployment's Meta app (already set on production). It needs Facebook Login for Business and the Marketing API. Without an app, the Meta card says it isn't available, and CSV and hand entry work. |
+| `META_MARKETING_APP_ID`, `META_MARKETING_APP_SECRET` | Optional | A separate Meta app for Marketing. When either is set, Marketing uses this pair only and ignores `META_APP_ID`. |
 | `META_MARKETING_GRAPH_VERSION` | Optional | Defaults to `v27.0`. |
 | `MAILBOX_TOKEN_KEY` | Sealing Meta tokens | Already used for mailbox tokens. |
 | `CONVEX_SITE_URL`, `APP_ORIGIN` | The Meta redirect, and the return to the app | Register `${CONVEX_SITE_URL}/oauth/meta/callback` as a Valid OAuth Redirect URI in the Meta app. |
@@ -210,7 +211,7 @@ It reads no company's records and no ad account.
 
 1. Review and merge the branch. The backend deploys with the site on a merge to `main`.
 2. **Run the setup check** on production (above) and fix anything it reports. Settings are read under the exact
-   names in section 4: Meta's must be `META_MARKETING_APP_ID` and `META_MARKETING_APP_SECRET`.
+   names in section 4. It names the Meta pair it used.
 3. **Schema.** The new tables and indexes are additive. Nothing needs migrating.
 4. **Credits.** Set `BILLING_RATE_CARD=2026-12a` on the production deployment. Confirm the rate appears in
    Settings › Billing.
@@ -223,7 +224,7 @@ It reads no company's records and no ad account.
    - Ask for keyword ideas.
    - Check Google Ads' change history: it should show no changes made by Selestial.
 7. **Meta.**
-   - Create the Meta app and set `META_MARKETING_APP_ID` and `META_MARKETING_APP_SECRET`.
+   - In the Meta app behind `META_APP_ID`, add Facebook Login for Business and the Marketing API.
    - Register the redirect URI.
    - Complete Business Verification, and App Review for `ads_read` (Advanced Access).
    - Then connect a test business, read one campaign, and compare with Ads Manager.

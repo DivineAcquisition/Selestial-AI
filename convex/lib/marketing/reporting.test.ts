@@ -130,6 +130,14 @@ describe("Meta, read only", () => {
     vi.stubEnv("META_MARKETING_APP_ID", "1234567890");
     vi.stubEnv("META_MARKETING_GRAPH_VERSION", "latest");
     expect(metaApp()).toEqual({ appId: "1234567890", appSecret: "s", version: "v27.0" });
+    // Without a separate Marketing app, the deployment's existing Meta app is used; the two pairs never mix.
+    vi.stubEnv("META_MARKETING_APP_ID", "");
+    vi.stubEnv("META_MARKETING_APP_SECRET", "");
+    vi.stubEnv("META_APP_ID", "5555555555");
+    vi.stubEnv("META_APP_SECRET", "app");
+    expect(metaApp()).toEqual({ appId: "5555555555", appSecret: "app", version: "v27.0" });
+    vi.stubEnv("META_MARKETING_APP_ID", "1234567890");
+    expect(metaApp()).toBeNull();
     expect(META_SCOPES).toEqual(["ads_read"]);
     const url = new URL(metaAuthUrl(APP, { redirectUri: "https://x.convex.site/oauth/meta/callback", state: "st" }));
     expect(url.host).toBe("www.facebook.com");
