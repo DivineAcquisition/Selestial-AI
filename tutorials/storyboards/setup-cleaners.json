@@ -1,10 +1,10 @@
 {
   "tutorial": "setup-cleaners",
-  "version": 2,
+  "version": 3,
   "title": "Get your cleaners ready",
   "voice": "default",
   "mark": false,
-  "sampleData": "Juniper Cleaning Co. after tutorial 1 (seed.mjs company). One fictional cleaner, Maya Torres, with an example.com email and no phone, so nothing could be texted. Invite to portal is never pressed.",
+  "sampleData": "Juniper Cleaning Co. built through the current setup (seed.mjs company: Find and onboard cleaners, Build my workspace). One fictional cleaner, Maya Torres, with an example.com email and no phone, so nothing could be texted. Invite to portal is never pressed.",
   "scenes": [
     {
       "id": "title",

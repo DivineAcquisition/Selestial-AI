@@ -1,10 +1,10 @@
 {
   "tutorial": "setup-communication",
-  "version": 2,
+  "version": 3,
   "title": "Connect your email and phone",
   "voice": "default",
   "mark": false,
-  "sampleData": "Juniper Cleaning Co. after tutorial 1 (seed.mjs company). Synthetic business details: the IRS's own example EIN 12-3456789, example.com website and email, a 555-01xx phone. Nothing is submitted, no number is searched, held or bought, and no Google account is signed in.",
+  "sampleData": "Juniper Cleaning Co. built through the current setup (seed.mjs company: Find and onboard cleaners, Build my workspace). Juniper Cleaning Co. after tutorial 1 (seed.mjs company). Synthetic business details: the IRS's own example EIN 12-3456789, example.com website and email, a 555-01xx phone. Nothing is submitted, no number is searched, held or bought, and no Google account is signed in.",
   "scenes": [
     {
       "id": "title",
@@ -55,15 +55,9 @@
       "capture": {
         "kind": "playwright",
         "start": "/app/settings/integrations",
+        "scrollTo": "text=Connect your company's Gmail",
+        "scrollBy": -160,
         "actions": [
-          {
-            "do": "scroll",
-            "target": "text=Connect your company's Gmail"
-          },
-          {
-            "do": "scroll",
-            "y": -160
-          },
           {
             "do": "highlight",
             "target": "text=Connect your company's Gmail >> xpath=..",
