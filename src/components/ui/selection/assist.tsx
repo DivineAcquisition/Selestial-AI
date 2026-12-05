@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { CheckCircle2, ChevronDown, CircleHelp, FileText, Globe, ListChecks, Sparkles, UserCheckIcon as UserCheck } from "@/components/icons";
+import { Building2, CheckCircle2, ChevronDown, CircleHelp, FileText, Globe, ListChecks, PenLine, PriceTagIcon, ScrollTextIcon, Sparkles, UserCheckIcon as UserCheck } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { focusRing } from "./tokens";
@@ -11,19 +11,24 @@ import { focusRing } from "./tokens";
  * Where a value came from. Each kind maps to a fact Selestial actually holds; a field shows a source only
  * when its data says so. There is no generic "AI" label: an agent suggestion names the agent.
  */
-export type SourceKind = "agent" | "onboarding" | "import" | "website" | "needs-confirmation" | "confirmed";
+export type SourceKind = "agent" | "onboarding" | "import" | "website" | "needs-confirmation" | "confirmed" | "company" | "service" | "agreement" | "custom";
 
 export type Source = {
   kind: SourceKind;
   /** The agent that proposed it, for `agent`: "Dispatch", "Sales", "Recruiter". */
   agent?: string;
-  /** A short detail: the file name for `import`, the page for `website`. */
+  /** A short detail: the file name for `import`, the page for `website`, the service or agreement's name. */
   detail?: string;
   /** Exact words from the record ("From your company profile"), when the data names the origin more precisely. */
   label?: string;
 };
 
-const ICONS = { agent: Sparkles, onboarding: ListChecks, import: FileText, website: Globe, "needs-confirmation": CircleHelp, confirmed: UserCheck } as const;
+/**
+ * The last four describe shared values (docs/ux-simplification/README.md, "Where a value comes from"): `company` is one
+ * authoritative company setting, `service` and `agreement` an approved record, `custom` a choice made for this one
+ * workflow that overrides the shared value until it is restored.
+ */
+const ICONS = { agent: Sparkles, onboarding: ListChecks, import: FileText, website: Globe, "needs-confirmation": CircleHelp, confirmed: UserCheck, company: Building2, service: PriceTagIcon, agreement: ScrollTextIcon, custom: PenLine } as const;
 
 export function sourceWords(source: Source): string {
   if (source.label) return source.label;
@@ -40,6 +45,14 @@ export function sourceWords(source: Source): string {
       return "Needs confirmation";
     case "confirmed":
       return "Confirmed by you";
+    case "company":
+      return "From company settings";
+    case "service":
+      return source.detail ? `From the service ${source.detail}` : "From an approved service";
+    case "agreement":
+      return source.detail ? `From the agreement ${source.detail}` : "From an approved agreement";
+    case "custom":
+      return "Customized here";
   }
 }
 

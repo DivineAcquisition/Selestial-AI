@@ -44,10 +44,10 @@ export function claimProblems(text: string, claims: readonly Claim[], options: {
   if (!text.trim()) return out;
   for (const { kind, pattern, words } of PATTERNS) {
     const match = pattern.exec(text);
-    if (match && !covered(claims, kind, match[0])) out.push({ kind, phrase: match[0], words: `"${match[0]}" ${words}, which you haven't confirmed in Marketing Setup.` });
+    if (match && !covered(claims, kind, match[0])) out.push({ kind, phrase: match[0], words: `"${match[0]}" ${words}, which you haven't confirmed in Marketing's Playbook.` });
   }
   const quote = QUOTE.exec(text);
-  if (quote && !covered(claims, "quote", quote[1])) out.push({ kind: "quote", phrase: quote[1].slice(0, 80), words: "This looks like a customer's words. Only a real review, copied word for word and confirmed in Marketing Setup, can be quoted." });
+  if (quote && !covered(claims, "quote", quote[1])) out.push({ kind: "quote", phrase: quote[1].slice(0, 80), words: "This looks like a customer's words. Only a real review, copied word for word and confirmed in Marketing's Playbook, can be quoted." });
   const before = BEFORE_AFTER.exec(text);
   if (before && options.generatedMedia) out.push({ kind: "before_after", phrase: before[0], words: "Before-and-after wording can't run beside generated images or video. Use real photos from your own jobs." });
   else if (before && options.realPhotos === false) out.push({ kind: "before_after", phrase: before[0], words: "Before-and-after wording needs real photos from your own jobs, with the customer's permission." });

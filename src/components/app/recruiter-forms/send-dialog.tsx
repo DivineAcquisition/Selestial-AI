@@ -52,7 +52,7 @@ export function SendApplicationDialog({ open, onClose, roles, roleId }: { open: 
     <Modal open={open} onClose={close} title="Send the application" description="Each person gets an email with their own private link to the role's application form. Their answers save as they go.">
       <div className="space-y-4">
         {roles.length === 0 ? (
-          <Notice tone="warning" title="No open role">Open a role in Hiring setup first. The application is sent for a role.</Notice>
+          <Notice tone="warning" title="No open role">Open a role in Recruiter&apos;s Playbook first. The application is sent for a role.</Notice>
         ) : results ? (
           <>
             <Notice tone={results.every((row) => row.outcome === "sent") ? "success" : "info"} title={`${results.filter((row) => row.outcome === "sent").length} of ${results.length} sent`}>

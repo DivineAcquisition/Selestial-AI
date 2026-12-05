@@ -288,7 +288,7 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
                 <Plus aria-hidden /> Add a section
               </button>
             ) : null}
-            {sample.questions.length ? <p className="mt-2 px-1 text-xs text-muted-foreground">The role&apos;s own questions ({sample.questions.length}) come last. Change them in Hiring setup.</p> : null}
+            {sample.questions.length ? <p className="mt-2 px-1 text-xs text-muted-foreground">The role&apos;s own questions ({sample.questions.length}) come last. Change them in Recruiter&apos;s Playbook.</p> : null}
           </div>
         </nav>
 

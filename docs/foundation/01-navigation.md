@@ -44,12 +44,14 @@ work inside them.
 coming-soon page, a catalog entry and a queue label on tasks a person worked. Its responsibilities have owners
 that already run, so nothing is duplicated or lost (section 9).
 
-Two pairs of names are close and stay with their owners:
+Every agent's rules are its **Playbook**, always its last tab (December 5, 2026,
+`docs/ux-simplification/README.md`). Care's, Recruiter's and Marketing's Playbooks
+were called Care Setup, Hiring setup and Marketing Setup; they keep those
+addresses (`care-setup`, `hiring-setup`, `setup`) so shared links still open.
 
-- **Care Setup** is Care's and is about how Care treats clients. **Hiring
-  setup** is Recruiter's and is about cleaners.
-- **Offers & Agreements** is Recruiter's and is about hiring. **Offers &
-  Coverage** is Dispatch's and is about job assignments.
+Two names are close and stay with their owners: **Offers & Agreements** is
+Recruiter's and is about hiring. **Offers & Coverage** is Dispatch's and is about
+job assignments.
 
 ## 2. The sidebar, top to bottom
 
@@ -100,7 +102,7 @@ Names and order are the owner's. Playbook is always last. Chat is never a tab: i
 | Retention | Needs Attention · Recovery · Continuity & Renewals · Re-engagement · Playbook (changed November 18, 2026, when Retention was built: see `docs/retention/00-architecture.md`) |
 | Dispatch | Dispatch Board · Schedule · Offers & Coverage · Live Jobs · Action Links · Playbook |
 | Quality | Reviews · Cases · Corrections · Standards · Insights · Playbook (changed November 22, 2026, when Quality was built: see `docs/quality/00-architecture.md`) |
-| Care | Overview (the agent page) · Requests · Follow-ups · Care Setup (decided November 25, 2026; docs/care/00-architecture.md) |
+| Care | Overview (the agent page) · Requests · Follow-ups · Playbook (decided November 25, 2026 as Care Setup; docs/care/00-architecture.md) |
 | Recruiter | Hiring Needs · Applicants · Screening · Interviews · Offers & Agreements · Onboarding & Readiness · Playbook |
 
 ### Sales: Internal Booking, Quotes & Proposals and Booking Forms

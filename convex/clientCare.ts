@@ -366,7 +366,7 @@ export const saveSetup = ownerMutation({
   args: { settings: careSettingsValidator, expectedRevision: v.number() },
   handler: async (ctx, args) => {
     const current = careSettings(ctx.company);
-    if (current.revision !== args.expectedRevision) throw userError("Care Setup changed since you opened it. Reload to see the latest, then save again.");
+    if (current.revision !== args.expectedRevision) throw userError("Care's Playbook changed since you opened it. Reload to see the latest, then save again.");
     const s = args.settings;
     const hours = (n: number | undefined, max: number, what: string) => {
       if (n === undefined) return undefined;

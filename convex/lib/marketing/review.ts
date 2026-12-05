@@ -58,7 +58,7 @@ export function weeklyVerdict(input: ReviewInput): { verdict: Verdict; findings:
       findings.push({ statement: `${input.targetCostPerBookedCents ? "Your target" : "Sixty percent of an average completed visit"} is ${dollars(targetBooked)}.`, basis: input.targetCostPerBookedCents ? "owner" : "estimate" });
       return within ? { verdict: "keep", findings, recommendation: "It books work within the target. Keep it running, and consider a modest budget increase in the ad platform if the schedule has room." } : { verdict: "improve", findings, recommendation: "It books work, but each booking costs more than the target. Try a sharper offer or a tighter area before raising the budget." };
     }
-    return { verdict: "keep", findings, recommendation: "It books work. Set a target cost per booked job in Marketing Setup so future reviews can say whether it is worth the spend." };
+    return { verdict: "keep", findings, recommendation: "It books work. Set a target cost per booked job in Marketing's Playbook so future reviews can say whether it is worth the spend." };
   }
 
   if (costPerQualifiedCents !== null) {

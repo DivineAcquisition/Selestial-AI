@@ -383,7 +383,7 @@ export type AgentNav = {
   workflow: "built" | "planned";
   /** The page the agent's name opens. */
   overview: Destination;
-  /** The nested work tabs, in order. The agent's setup (Playbook, Hiring setup, Care Setup) is always last. Chat is never a tab. */
+  /** The nested work tabs, in order. The agent's Playbook (its rules and setup) is always last. Chat is never a tab. */
   tabs: readonly WorkTab[];
 };
 
@@ -411,9 +411,9 @@ function agent(spec: { id: AgentId; label: string; department: DepartmentId; res
  * person ready for work; Dispatch decides whether they can take a specific visit and coordinates it; the
  * Cleaners workspace holds the shared record. Its old pages lead to Recruiter and Dispatch.
  *
- * Two pairs of names are close on purpose and must stay distinct:
- * - Care Setup (Care) is how Care works for clients. Hiring setup (Recruiter) is about cleaners.
- * - Offers & Agreements (Recruiter) is about hiring. Offers & Coverage (Dispatch) is about job assignments.
+ * Every agent's rules are its Playbook, the last tab (December 5, 2026, docs/ux-simplification/README.md). Care's,
+ * Recruiter's and Marketing's keep their older addresses (care-setup, hiring-setup, setup) so shared links still open.
+ * Offers & Agreements (Recruiter) is about hiring; Offers & Coverage (Dispatch) is about job assignments.
  */
 export const AGENTS: readonly AgentNav[] = [
   // Growth
@@ -432,7 +432,7 @@ export const AGENTS: readonly AgentNav[] = [
       ["campaigns", "Campaigns", LIVE],
       ["content-creative", "Creative Studio", LIVE],
       ["results", "Results", LIVE],
-      ["setup", "Marketing Setup", LIVE],
+      ["setup", "Playbook", LIVE],
     ],
   }),
   agent({
@@ -524,7 +524,7 @@ export const AGENTS: readonly AgentNav[] = [
     tabs: [
       ["requests", "Requests", LIVE],
       ["follow-ups", "Follow-ups", LIVE],
-      ["care-setup", "Care Setup", LIVE],
+      ["care-setup", "Playbook", LIVE],
     ],
   }),
 
@@ -544,7 +544,7 @@ export const AGENTS: readonly AgentNav[] = [
       ["applicants", "Applicants", LIVE],
       ["interviews", "Interviews", LIVE],
       ["forms", "Application forms", LIVE],
-      ["hiring-setup", "Hiring setup", LIVE],
+      ["hiring-setup", "Playbook", LIVE],
     ],
   }),
 ];
@@ -563,18 +563,18 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/schedule`, today: "Redirects to Dispatch › Schedule.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/services`, today: "Redirects to Services (moved out of Settings on November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/integrations`, today: "Redirects to Settings › Integrations (moved November 16, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/recruiter/hiring-needs`, today: "Redirects to Recruiter › Hiring setup, roles (November 23, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/recruiter/playbook`, today: "Redirects to Recruiter › Hiring setup (November 23, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/recruiter/hiring-needs`, today: "Redirects to Recruiter › Playbook (the hiring-setup address), roles (November 23, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/recruiter/playbook`, today: "Redirects to Recruiter › Playbook (the hiring-setup address) (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/screening`, today: "Redirects to Recruiter › Applicants, the decisions view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/offers-agreements`, today: "Redirects to Recruiter › Applicants, the offers view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/onboarding-readiness`, today: "Redirects to Recruiter › Applicants, the onboarding view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/dispatch`, today: "Redirects to Dispatch › Playbook, the one editor of Dispatch's rules (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/settings/recruiting`, today: "Redirects to Recruiter › Hiring setup, keeping its query so a Gmail connection begun before the move finishes (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/settings/recruiting`, today: "Redirects to Recruiter › Playbook (the hiring-setup address), keeping its query so a Gmail connection begun before the move finishes (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/connections`, today: "Redirects to Settings › Integrations (Connections was folded in on November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/promotions`, today: "Redirects to Marketing › Campaigns, the offers view: a promotion is a campaign's offer (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Marketing Setup, where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/insights`, today: "The week's measures.", becomes: "Reports, at /app/reports, with a redirect from here." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,

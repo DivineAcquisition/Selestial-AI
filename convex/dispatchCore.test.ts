@@ -349,6 +349,19 @@ describe("Dispatch: checklists come from the service's template, as it was when 
     expect(await items(second)).toBe(3);
     expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Deep", items: [] }))).toContain("at least one item");
   });
+
+  it("refuses a save made from an out-of-date checklist instead of replacing someone else's change", async () => {
+    const s = await setup();
+    const first = await s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Counters", section: "Kitchen" }], expectedVersion: 0 });
+    expect(first.version).toBe(1);
+    // A second person saves version 2 while the first still has version 1 open.
+    await s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Counters", section: "Kitchen", requiresPhoto: true }], expectedVersion: 1 });
+    expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "standard", items: [{ label: "Oven" }], expectedVersion: 1 }))).toContain("Someone saved this checklist after you opened it");
+    // Starting a "new" checklist under a name that already has one is refused too.
+    expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "STANDARD", items: [{ label: "Oven" }], expectedVersion: 0 }))).toContain("already exists");
+    const [listed] = await s.as.query(api.dispatchOps.checklistTemplates, { companyId: s.companyId });
+    expect(listed).toMatchObject({ version: 2, source: "custom", nameKey: "standard", inUse: true, items: [{ label: "Counters", section: "Kitchen", requiresPhoto: true }] });
+  });
 });
 
 describe("Dispatch: the crew's photos are the company's to see, and only theirs", () => {

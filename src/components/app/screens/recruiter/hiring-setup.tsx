@@ -35,8 +35,8 @@ const SECTIONS = [
 export function HiringSetupScreen() {
   return (
     <>
-      <PageHeader title="Hiring setup" lead="Your roles, where Recruiter finds hiring mail, what it may send by itself, and the answers it may give." />
-      <nav aria-label="Hiring setup sections" className="mb-5 flex flex-wrap gap-1.5">
+      <PageHeader title="Playbook" lead="Your roles, where Recruiter finds hiring mail, what it may send by itself, and the answers it may give." />
+      <nav aria-label="Playbook sections" className="mb-5 flex flex-wrap gap-1.5">
         {SECTIONS.map((section) => (
           <a key={section.id} href={`#${section.id}`} className="rounded-full border border-border px-3 py-1 text-sm text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
             {section.label}

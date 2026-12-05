@@ -324,7 +324,7 @@ function MessagingForm({ profile }: { profile: Profile }) {
           <Checkbox checked={form.quiet} onCheckedChange={(checked) => set("quiet")({ target: { type: "checkbox", checked } } as unknown as React.ChangeEvent<HTMLInputElement>)} disabled={!owner} />
           Hold marketing and recruiting texts during quiet hours
         </label>
-        <p className="-mt-1 text-xs text-muted-foreground @lg:col-span-2">These hours apply to every agent. Recruiter also has its own sending hours in Hiring setup; a recruiting text goes out only when both allow it.</p>
+        <p className="-mt-1 text-xs text-muted-foreground @lg:col-span-2">These hours apply to every agent. Recruiter also has its own sending hours in Recruiter&apos;s Playbook; a recruiting text goes out only when both allow it.</p>
         {form.quiet ? (
           <>
             <Field label="From" hint={`On your company clock (${company.timezone}).`}>

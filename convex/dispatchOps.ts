@@ -15,7 +15,7 @@ import { cannotAttend, declareNoShow, jobChecklist, noCheckInKey, noShowConditio
 import { checkedPolicy, dispatchPolicy, POLICY_LIMITS } from "./lib/dispatch/policy";
 import { checkedSettings } from "./lib/dispatch/settings";
 import { beforePhotosSms, checkInNudgeSms, confirmedSms, endedSms, offerSms, reminderSms, withdrawnSms } from "./lib/dispatch/sms";
-import { serviceKey } from "./lib/dispatch/templates";
+import { serviceKey, templateSources } from "./lib/dispatch/templates";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { messageByKey, queueMessage } from "./lib/messaging/outbox";
@@ -147,21 +147,43 @@ export const checklistTemplates = companyQuery({
       .take(500);
     const latest = new Map<string, (typeof rows)[number]>();
     for (const row of rows) if ((latest.get(row.serviceKey)?.version ?? 0) < row.version) latest.set(row.serviceKey, row);
+    // Where each comes from (a published service, or saved by name here) and whether new visits use it.
+    const sources = templateSources([...latest.values()]);
     const out = [];
     for (const row of latest.values()) {
-      out.push({ templateId: row._id, serviceType: row.serviceType, version: row.version, items: row.items, createdAt: row.createdAt, by: (await ctx.db.get(row.createdBy))?.name ?? null, retired: row.retiredAt !== undefined });
+      const source = sources.get(String(row._id))!;
+      out.push({
+        templateId: row._id,
+        serviceType: row.serviceType,
+        version: row.version,
+        items: row.items,
+        createdAt: row.createdAt,
+        by: (await ctx.db.get(row.createdBy))?.name ?? null,
+        retired: row.retiredAt !== undefined,
+        source: source.source,
+        nameKey: source.nameKey,
+        serviceRef: source.serviceRef,
+        inUse: source.inUse,
+        customizedBy: source.customizedBy,
+        customizes: source.customizes,
+        customizing: source.customizing,
+      });
     }
-    return out.sort((a, b) => a.serviceType.localeCompare(b.serviceType));
+    return out.sort((a, b) => a.serviceType.localeCompare(b.serviceType) || a.source.localeCompare(b.source));
   },
 });
 
 /**
  * Saves a service's checklist as a new version. Visits created from now on start from it; visits that
  * already exist keep the checklist they were given.
+ *
+ * `expectedVersion` is the version the person was editing (0 for a checklist that did not exist under this name). When
+ * someone else saved in the meantime the save is refused, so one person's edit never silently replaces another's.
+ * Callers that leave it out keep the old behavior.
  */
 export const setChecklistTemplate = managerMutation({
   fullPlan: true,
-  args: { serviceType: v.string(), items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })) },
+  args: { serviceType: v.string(), items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })), expectedVersion: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const serviceType = text(args.serviceType, "The service", 80);
     if (args.items.length === 0) throw userError("A checklist needs at least one item. To stop using one, retire it.");
@@ -173,6 +195,9 @@ export const setChecklistTemplate = managerMutation({
       .withIndex("by_company_service_version", (q) => q.eq("companyId", ctx.companyId).eq("serviceKey", key))
       .order("desc")
       .first();
+    if (args.expectedVersion !== undefined && args.expectedVersion !== (latest?.version ?? 0)) {
+      throw userError(args.expectedVersion === 0 ? `A checklist named "${latest?.serviceType ?? serviceType}" already exists. Open it to change it.` : "Someone saved this checklist after you opened it. Reload to see their version, then make your change again.");
+    }
     const version = (latest?.version ?? 0) + 1;
     const templateId = await ctx.db.insert("checklistTemplates", { companyId: ctx.companyId, serviceKey: key, serviceType, version, items, createdBy: ctx.member._id, createdAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "company.checklist_template_saved", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { serviceType, version, items: items.length } });

@@ -73,8 +73,8 @@ export function MarketingSetupScreen() {
   if (!view) {
     return (
       <>
-        <PageHeader title="Marketing Setup" />
-        <div className="grid gap-4" aria-busy="true" aria-label="Loading Marketing Setup">
+        <PageHeader title="Playbook" />
+        <div className="grid gap-4" aria-busy="true" aria-label="Loading the Playbook">
           <Skeleton className="h-72 rounded-2xl" />
           <Skeleton className="h-48 rounded-2xl" />
         </div>
@@ -140,7 +140,7 @@ function SetupForm({ view }: { view: SetupView }) {
 
   return (
     <>
-      <PageHeader title="Marketing Setup" lead="What every campaign and draft starts from. Filled in from your records where it could be; nothing here is used until you save it." />
+      <PageHeader title="Playbook" lead="What every campaign and draft starts from. Filled in from your records where it could be; nothing here is used until you save it." />
       <div className="grid gap-5">
         {!view.access.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{view.access.reason}</p> : null}
         {view.setup?.confirmedAt ? (
@@ -235,14 +235,14 @@ function SetupForm({ view }: { view: SetupView }) {
           {canEdit ? (
             <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 py-3 backdrop-blur">
               <Button type="submit" loading={busy} disabled={!form.goals.length}>
-                <Save className="size-4" aria-hidden /> {view.setup ? "Save changes" : "Confirm Marketing Setup"}
+                <Save className="size-4" aria-hidden /> {view.setup ? "Save changes" : "Confirm the Playbook"}
               </Button>
               <span className="text-xs text-muted-foreground" aria-live="polite">
                 {saved ? "Saved." : !form.goals.length ? "Choose at least one goal." : ""}
               </span>
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground">Only Owners and Managers can change Marketing Setup.</p>
+            <p className="text-xs text-muted-foreground">Only Owners and Managers can change Marketing&apos;s Playbook.</p>
           )}
         </form>
 

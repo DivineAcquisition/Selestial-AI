@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { Field, FormError, useRun } from "@/components/app/form";
 import { PermissionRow, type Action } from "@/components/app/screens/agent-permissions";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
+import { Checklists } from "./checklists";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { NumberField } from "@/components/ui/fields";
 
@@ -218,114 +219,6 @@ function Permissions({ keys, canEdit, all }: { keys: string[] | "all"; canEdit: 
   );
 }
 
-function Templates({ canEdit }: { canEdit: boolean }) {
-  const { companyId } = useCompany();
-  const templates = useQuery(api.dispatchOps.checklistTemplates, { companyId });
-  const save = useMutation(api.dispatchOps.setChecklistTemplate);
-  const retire = useMutation(api.dispatchOps.retireChecklistTemplate);
-  const { busy, error, run } = useRun();
-  const [editing, setEditing] = useState<{ serviceType: string; lines: string } | null>(null);
-  const toLines = (items: { label: string; section?: string; requiresPhoto: boolean }[]) => items.map((item) => `${item.section ? `${item.section}: ` : ""}${item.label}${item.requiresPhoto ? " [photo]" : ""}`).join("\n");
-  const fromLines = (lines: string) =>
-    lines
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const requiresPhoto = /\[photo\]\s*$/i.test(line);
-        const bare = line.replace(/\[photo\]\s*$/i, "").trim();
-        const at = bare.indexOf(": ");
-        return at > 0 ? { section: bare.slice(0, at), label: bare.slice(at + 2), requiresPhoto } : { label: bare, requiresPhoto };
-      });
-  return (
-    <div className="grid gap-3">
-      <div>
-        <p className="text-sm font-medium text-strong">Checklists by service</p>
-        <p className="text-xs leading-relaxed text-muted-foreground">A new visit for a service starts with that service’s checklist. Saving a change makes a new version for visits scheduled after it; visits already scheduled keep the checklist they were given.</p>
-      </div>
-      {templates === undefined ? (
-        <Skeleton className="h-16" />
-      ) : templates.length === 0 && !editing ? (
-        <p className="text-sm text-muted-foreground">No service has a checklist yet, so new visits start with none.</p>
-      ) : (
-        <ul className="grid gap-2">
-          {templates.map((template) => (
-            <li key={template.templateId} className={cn("rounded-xl border border-border bg-background px-3 py-2.5 text-sm", template.retired && "opacity-60")}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p>
-                  <span className="font-medium text-strong">{template.serviceType}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {" "}
-                    · version {template.version} · {template.items.length} {template.items.length === 1 ? "item" : "items"}
-                    {template.by ? ` · by ${template.by}` : ""}
-                    {template.retired ? " · not used for new visits" : ""}
-                  </span>
-                </p>
-                {canEdit ? (
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="xs" onClick={() => setEditing({ serviceType: template.serviceType, lines: toLines(template.items) })}>
-                      {template.retired ? "Use again, edited" : "Change"}
-                    </Button>
-                    {!template.retired ? (
-                      <Button variant="ghost" size="xs" disabled={busy} onClick={() => void run(() => retire({ companyId, templateId: template.templateId }))}>
-                        Stop using
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-              <ul className="mt-1.5 grid gap-0.5 text-xs text-muted-foreground">
-                {template.items.map((item, index) => (
-                  <li key={index}>
-                    {item.section ? <span className="text-strong">{item.section}: </span> : null}
-                    {item.label}
-                    {item.requiresPhoto ? " · needs a photo" : ""}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
-      {editing ? (
-        <form
-          className="grid gap-3 rounded-xl border border-border bg-muted p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              await save({ companyId, serviceType: editing.serviceType, items: fromLines(editing.lines) });
-              setEditing(null);
-            });
-          }}
-        >
-          <Field label="Service" hint="Matched to a visit’s service, ignoring capitals and spacing.">
-            <TextInput value={editing.serviceType} onChange={(event) => setEditing({ ...editing, serviceType: event.target.value })} required maxLength={80} />
-          </Field>
-          <Field label="Items, one per line" hint="Start a line with a section and a colon to group it (Kitchen: Wipe counters). End it with [photo] when the item needs a photo.">
-            <TextArea value={editing.lines} onChange={(event) => setEditing({ ...editing, lines: event.target.value })} rows={8} required />
-          </Field>
-          <FormError message={error} />
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" size="sm" loading={busy}>
-              Save as a new version
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      ) : canEdit ? (
-        <div>
-          <Button variant="outline" size="sm" onClick={() => setEditing({ serviceType: "", lines: "" })}>
-            Add a checklist for a service
-          </Button>
-        </div>
-      ) : null}
-      {!editing ? <FormError message={error} /> : null}
-    </div>
-  );
-}
-
 function Messages() {
   const { companyId } = useCompany();
   const samples = useQuery(api.dispatchOps.messageSamples, { companyId });
@@ -392,7 +285,7 @@ export function PlaybookScreen() {
               {section === "assignment" || section === "coverage" || section === "day-of" ? (
                 <NumbersForm key={section} section={section} policy={policy} settings={settings} canEdit={owner} />
               ) : null}
-              {section === "day-of" ? <Templates canEdit={role !== "office"} /> : null}
+              {section === "day-of" ? <Checklists canEdit={role !== "office"} /> : null}
               {section === "communication" ? <Messages /> : null}
               {section !== "permissions" ? (
                 <div className="border-t border-border pt-4">

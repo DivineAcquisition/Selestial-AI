@@ -225,7 +225,7 @@ function RecruitingFormView({ saved, timezone, canEdit, companyId }: { saved: Re
   return (
     <div className="grid gap-5">
       <Panel title="Application links">
-        <p className="mb-3 text-sm text-muted-foreground">Whether links go out by themselves is set under &ldquo;What Recruiter sends by itself&rdquo; in Recruiter&apos;s Hiring setup.</p>
+        <p className="mb-3 text-sm text-muted-foreground">Whether links go out by themselves is set under &ldquo;What Recruiter sends by itself&rdquo; in Recruiter&apos;s Playbook.</p>
         <div className="grid gap-4 sm:grid-cols-2">{text("linkTtlDays", "Application link works for (days)", "After this, the applicant needs a new link.")}</div>
       </Panel>
 

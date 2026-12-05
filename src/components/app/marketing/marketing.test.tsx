@@ -109,7 +109,7 @@ const results = { view: "campaigns" as const, targets: { costPerBookedCents: 15_
 const plan = {
   month: "2026-12",
   items: [
-    { id: "item1" as Id<"marketingContentItems">, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, problems: ["“insured” isn't a claim you confirmed in Marketing Setup."] },
+    { id: "item1" as Id<"marketingContentItems">, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, problems: ["“insured” isn't a claim you confirmed in Marketing's Playbook."] },
     { id: "item2" as Id<"marketingContentItems">, day: "2026-12-10", channel: "instagram" as const, channelWords: "Instagram", format: "photo" as const, pillar: "proof" as const, pillarWords: "Real results", title: "Kitchen this week", caption: "A kitchen we cleaned this week.", assets: [{ id: "asset1", label: "Kitchen after", kind: "image", generated: false, real: true, archived: false, notForAds: false, approved: true, permission: true }], needs: [], state: "approved" as const, origin: "person" as const, campaignId: null, revision: 2, approvedAt: Date.UTC(2026, 11, 1), postedAt: null, postedUrl: null, problems: [] },
   ],
   run: null,
@@ -165,7 +165,7 @@ describe("Marketing screens", () => {
     // Office reads it but changes nothing (the server says so with canEdit).
     data["marketing:setup"] = { ...setupView, canEdit: false };
     const office = text(render("office", <MarketingSetupScreen />));
-    expect(office).toContain("Only Owners and Managers can change Marketing Setup.");
+    expect(office).toContain("Only Owners and Managers can change Marketing's Playbook.");
     expect(office).not.toContain("Confirm it");
   });
 

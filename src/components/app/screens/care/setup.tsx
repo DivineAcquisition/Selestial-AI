@@ -113,8 +113,8 @@ export function CareSetupScreen() {
   if (!view || !draft) {
     return (
       <>
-        <PageHeader title="Care Setup" />
-        <div className="grid gap-5" aria-busy="true" aria-label="Loading Care Setup">
+        <PageHeader title="Playbook" />
+        <div className="grid gap-5" aria-busy="true" aria-label="Loading the Playbook">
           <Skeleton className="h-40 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />
         </div>
@@ -149,7 +149,7 @@ export function CareSetupScreen() {
   return (
     <>
       <PageHeader
-        title="Care Setup"
+        title="Playbook"
         lead="How Care works for your clients. Your client's own agreement comes first for change notice and fees; what you set here applies when it doesn't say."
         actions={
           edit ? (
@@ -257,11 +257,11 @@ export function CareSetupScreen() {
               Undo changes
             </Button>
             <Button loading={busy} onClick={submit}>
-              Save Care Setup
+              Save the Playbook
             </Button>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">Only the Owner changes Care Setup.</p>
+          <p className="text-sm text-muted-foreground">Only the Owner changes Care&apos;s Playbook.</p>
         )}
       </div>
     </>

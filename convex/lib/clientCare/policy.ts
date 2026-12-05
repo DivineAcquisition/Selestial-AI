@@ -42,7 +42,7 @@ export async function changeRules(ctx: Ctx, company: Doc<"companies">, customerI
     return { noticeHours: notice, feeCents: numberTerm(row.terms.lateCancelFeeCents), source: `${row.title} (signed agreement)`, agreementId: row._id };
   }
   const settings = careSettings(company);
-  if (settings.policy.changeNoticeHours !== null) return { noticeHours: settings.policy.changeNoticeHours, feeCents: settings.policy.lateChangeFeeCents, source: settings.policy.source ? `Care Setup: ${settings.policy.source}` : "Care Setup", agreementId: null };
+  if (settings.policy.changeNoticeHours !== null) return { noticeHours: settings.policy.changeNoticeHours, feeCents: settings.policy.lateChangeFeeCents, source: settings.policy.source ? `Care's Playbook: ${settings.policy.source}` : "Care's Playbook", agreementId: null };
   return { noticeHours: null, feeCents: null, source: null, agreementId: null };
 }
 
@@ -50,7 +50,7 @@ export type Timing = { ok: true; words: string } | { ok: false; late: boolean; w
 
 /** Whether a change to a visit starting at `startsAt` is inside the notice the rules give, asked now. */
 export function timing(rules: ChangeRules, startsAt: number, now = Date.now()): Timing {
-  if (rules.noticeHours === null) return { ok: false, late: false, words: "No change notice is set in the client's agreement or in Care Setup, so the Owner decides this change." };
+  if (rules.noticeHours === null) return { ok: false, late: false, words: "No change notice is set in the client's agreement or in Care's Playbook, so the Owner decides this change." };
   const hours = (startsAt - now) / HOUR;
   if (hours >= rules.noticeHours) return { ok: true, words: `More than ${rules.noticeHours} hours before the visit (${rules.source}).` };
   const fee = rules.feeCents ? ` ${rules.source} sets a late-change fee of ${money(rules.feeCents)}; only the Owner decides whether it applies.` : "";
