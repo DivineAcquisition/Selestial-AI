@@ -17,14 +17,20 @@ import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow, type Action } from "@/components/app/screens/agent-permissions";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { AskAbout } from "@/components/app/guided";
 import { Plus, Trash2 } from "@/components/icons";
+import { ChangeReview, DetailedControls, DetailSection, SaveState, Workflow } from "@/components/app/guided";
+import { playbookChanges } from "@/lib/app/sales-playbook";
+import { sequenceProblem } from "@/lib/app/sales-followups";
+import { FollowUpSequence, type SequenceKind } from "./follow-up-sequence";
+import { questionMessage, quoteMessage } from "../../../../../convex/lib/sales/words";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { centsFrom } from "@/lib/app/format";
 
 import { api } from "../../../../../convex/_generated/api";
 import { ReadinessPanel } from "./shared";
-import { Checkbox, Select } from "@/components/ui/selection";
+import { Checkbox, SegmentedControl, Select, SwitchRow } from "@/components/ui/selection";
 import { MoneyField } from "@/components/ui/fields";
 import { StickyBar } from "@/components/app/layout";
 
@@ -44,49 +50,8 @@ const TONES: { id: Settings["voice"]["tone"]; label: string; sample: string }[] 
 ];
 const ADVERTISING = "sales.draft_ad_campaign";
 
-function Sequence({ label, hint, hours, disabled, onChange }: { label: string; hint: string; hours: number[]; disabled: boolean; onChange: (next: number[]) => void }) {
-  return (
-    <div className="grid gap-2 rounded-xl border border-border bg-background p-3.5">
-      <div>
-        <p className="text-sm font-medium text-strong">{label}</p>
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      </div>
-      {hours.length === 0 ? <p className="text-sm text-muted-foreground">No reminder. Sales waits, and the opportunity stays with the customer.</p> : null}
-      <ol className="grid gap-2">
-        {hours.map((value, index) => (
-          <li key={index} className="flex flex-wrap items-center gap-2 text-sm text-strong">
-            <span className="w-32 text-muted-foreground">Reminder {index + 1} after</span>
-            <TextInput
-              inputMode="numeric"
-              value={String(value)}
-              disabled={disabled}
-              aria-label={`${label}: hours before reminder ${index + 1}`}
-              onChange={(event) => onChange(hours.map((before, at) => (at === index ? Math.max(1, Math.min(24 * 60, Number(event.target.value.replace(/\D/g, "")) || 1)) : before)))}
-              className="w-20"
-            />
-            <span className="text-muted-foreground">hours{value >= 24 ? ` (${Math.round((value / 24) * 10) / 10} days)` : ""}</span>
-            {!disabled ? (
-              <button type="button" onClick={() => onChange(hours.filter((_, at) => at !== index))} aria-label={`Remove reminder ${index + 1}`} className="rounded-md p-1.5 text-muted-foreground hover:text-destructive-foreground focus-visible:outline-2 focus-visible:outline-brand-500">
-                <Trash2 className="size-4" aria-hidden />
-              </button>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-      {!disabled && hours.length < 4 ? (
-        <div>
-          <Button size="xs" variant="outline" onClick={() => onChange([...hours, (hours.at(-1) ?? 24) + 48])}>
-            <Plus aria-hidden />
-            Add a reminder
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function Editor({ playbook, justSaved, onSaved }: { playbook: Playbook; justSaved: boolean; onSaved: (revision: number) => void }) {
-  const { companyId } = useCompany();
+function Editor({ playbook, justSaved, onSaved, details }: { playbook: Playbook; justSaved: boolean; onSaved: (revision: number) => void; details: React.ReactNode }) {
+  const { companyId, name: companyName } = useCompany();
   const save = useMutation(api.salesInquiries.savePlaybook);
   const { busy, error, run, setError } = useRun();
   const [settings, setSettings] = useState<Settings>(playbook.settings);
@@ -101,6 +66,13 @@ function Editor({ playbook, justSaved, onSaved }: { playbook: Playbook; justSave
     setSettings((before) => ({ ...before, [key]: value }));
   };
   const saved = justSaved && !touched;
+  const onReset = () => {
+    setSettings(playbook.settings);
+    setReviewAbove(playbook.settings.quotes.reviewAboveCents === null ? "" : (playbook.settings.quotes.reviewAboveCents / 100).toFixed(2));
+    setDepositAmount(playbook.settings.booking.deposit.kind === "fixed" ? (playbook.settings.booking.deposit.cents / 100).toFixed(2) : "");
+    setTouched(false);
+    setError(null);
+  };
   const dirty = touched || JSON.stringify(settings) !== JSON.stringify(playbook.settings) || reviewAbove !== (playbook.settings.quotes.reviewAboveCents === null ? "" : (playbook.settings.quotes.reviewAboveCents / 100).toFixed(2));
 
   const submit = () =>
@@ -131,58 +103,80 @@ function Editor({ playbook, justSaved, onSaved }: { playbook: Playbook; justSave
       onSaved(result.revision);
     });
 
+  const [sequence, setSequence] = useState<SequenceKind>("quote");
+  const voice = { company: companyName, tone: settings.voice.tone, signature: settings.voice.signature?.trim() || null, firstContact: true, channel: "sms" as const };
+  const sequenceKey = { missing_info: "missingInfoHours", quote: "quoteHours", booking: "bookingHours" } as const;
+  const sequenceProblems = (Object.keys(sequenceKey) as SequenceKind[]).map((kind) => sequenceProblem(settings.followUp[sequenceKey[kind]])).filter(Boolean);
+  const changes = playbookChanges(playbook.settings, settings, { reviewAbove, depositAmount });
+
   return (
     <div className="grid gap-5">
-      <Panel title="1 · How Sales sounds">
-        <div className="grid gap-3">
-          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tone">
-            {TONES.map((tone) => (
-              <label key={tone.id} className={`grid cursor-pointer gap-1 rounded-xl border px-3.5 py-3 has-focus-visible:outline-2 has-focus-visible:outline-brand-500 ${settings.voice.tone === tone.id ? "border-brand-500 bg-brand-500/5" : "border-border bg-background"}`}>
-                <span className="flex items-center gap-2 text-sm font-medium text-strong">
-                  <input type="radio" name="tone" checked={settings.voice.tone === tone.id} disabled={!can} onChange={() => patch("voice", { ...settings.voice, tone: tone.id })} className="size-4 accent-[var(--color-brand-500)]" />
-                  {tone.label}
-                </span>
-                <span className="text-xs text-muted-foreground">“{tone.sample}”</span>
-              </label>
-            ))}
-          </div>
-          <Field label="Sign messages as (optional)" hint="For example: Maria at Bright Home. Without it, messages are signed with your company’s name.">
-            <TextInput value={settings.voice.signature ?? ""} disabled={!can} onChange={(event) => patch("voice", { ...settings.voice, signature: event.target.value || null })} />
-          </Field>
-          <p className="text-xs text-muted-foreground">Sales writes from templates in this tone. When an AI reader is connected it may reword a template, and the result is rejected if it adds a number, a link or a promise the template did not have.</p>
-        </div>
+      <Panel title="From inquiry to booking">
+        <Workflow
+          label="From inquiry to booking"
+          steps={[
+            {
+              id: "inquiry",
+              kind: "trigger",
+              title: "Someone asks about cleaning",
+              summary: `${settings.eligibility.kinds.map((kind) => KINDS.find((k) => k.id === kind)?.label).filter(Boolean).join(", ") || "No kind of work chosen yet"}${settings.eligibility.textInquiries ? ", including a first text from an unknown number" : ""}. Existing customers go to Retention.`,
+              controls: (
+                <>
+                  <ChoiceChipsRow can={can} kinds={settings.eligibility.kinds} onChange={(kinds) => patch("eligibility", { ...settings.eligibility, kinds })} />
+                  <SwitchRow title="Treat a first text from an unknown number as an inquiry" description="Texts from existing customers and cleaners never are." checked={settings.eligibility.textInquiries} onChange={(checked) => patch("eligibility", { ...settings.eligibility, textInquiries: checked })} disabled={!can} effect="on-save" />
+                </>
+              ),
+            },
+            {
+              id: "details",
+              kind: "message",
+              title: "Ask only what the price needs",
+              summary: settings.eligibility.commercialNeedsWalkthrough ? "At most two questions at a time, from your services. Commercial work comes to you for a walkthrough." : "At most two questions at a time, from your services.",
+              controls: (
+                <>
+                  <MessagePreview body={questionMessage("Dana Lee", voice, { service: "Standard home cleaning", ask: [{ key: "bedrooms", label: "Bedrooms", ask: "How many bedrooms are there?", type: "number" } as never], answered: null })} />
+                  <SwitchRow title="Quote commercial work after a walkthrough" description="Sales gathers the details and hands it to you to arrange the visit, instead of pricing it from answers." checked={settings.eligibility.commercialNeedsWalkthrough} onChange={(checked) => patch("eligibility", { ...settings.eligibility, commercialNeedsWalkthrough: checked })} disabled={!can} effect="on-save" />
+                </>
+              ),
+            },
+            {
+              id: "quote",
+              kind: "message",
+              title: "Send a quote from your published prices",
+              summary: `Valid ${settings.quotes.validDays} days.${reviewAbove.trim() ? ` Quotes above $${reviewAbove} come to you first.` : ""} Sales never discounts or changes a price.`,
+              controls: <MessagePreview body={quoteMessage("Dana Lee", { ...voice, firstContact: false }, { service: "Standard home cleaning", totalCents: 18500, per: "visit", estimate: false, validUntil: "Friday, Dec 12", depositCents: settings.booking.deposit.kind === "fixed" ? centsFrom(depositAmount) ?? undefined : undefined })} />,
+            },
+            {
+              id: "book",
+              kind: "action",
+              title: "Collect what a booking needs",
+              summary: [settings.booking.agreementRequired ? "A signed agreement" : null, settings.booking.deposit.kind === "none" ? null : settings.booking.deposit.kind === "percent" ? `a ${settings.booking.deposit.percent}% deposit` : `a $${depositAmount || "?"} deposit`].filter(Boolean).join(" and ") || "Nothing beyond the accepted quote",
+              fixed: "A booking is confirmed only when the quote is accepted on its page, these requirements are met, and enough eligible cleaners are free at the chosen time. A time is held, not confirmed, until then. Change the requirements under Money and booking rules.",
+            },
+            { id: "confirmed", kind: "person", title: "Anything else comes to you", summary: "Damage, injury, complaints, refunds, disputes, legal questions, and anything Sales has no approved answer for." },
+          ]}
+        />
       </Panel>
 
-      <Panel title="2 · What Sales handles">
-        <div className="grid gap-3">
-          <div className="grid gap-1.5 sm:grid-cols-3">
-            {KINDS.map((kind) => (
-              <label key={kind.id} className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm text-strong">
-                <Checkbox disabled={!can} checked={settings.eligibility.kinds.includes(kind.id)} onCheckedChange={(checked) => patch("eligibility", { ...settings.eligibility, kinds: checked ? [...settings.eligibility.kinds, kind.id] : settings.eligibility.kinds.filter((value) => value !== kind.id) })} />
-                {kind.label}
-              </label>
-            ))}
-          </div>
-          <label className="flex items-start gap-2 text-sm text-strong">
-            <Checkbox disabled={!can} checked={settings.eligibility.textInquiries} onCheckedChange={(checked) => patch("eligibility", { ...settings.eligibility, textInquiries: checked })} className="mt-0.5" />
-            <span>
-              Treat a first text from an unknown number as an inquiry
-              <span className="block text-xs text-muted-foreground">Texts from existing customers and from cleaners are never treated as sales inquiries.</span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 text-sm text-strong">
-            <Checkbox disabled={!can} checked={settings.eligibility.commercialNeedsWalkthrough} onCheckedChange={(checked) => patch("eligibility", { ...settings.eligibility, commercialNeedsWalkthrough: checked })} className="mt-0.5" />
-            <span>
-              Commercial work is quoted after a walkthrough
-              <span className="block text-xs text-muted-foreground">Sales gathers the details and hands it to you to arrange the visit, instead of pricing it from answers.</span>
-            </span>
-          </label>
-          <p className="text-xs text-muted-foreground">A request outside this goes to a person. Existing customers rebooking or coming back are Retention’s, not Sales’s. Sales does not make or answer calls, and does not contact people who have not asked.</p>
+      <Panel title="Follow-ups">
+        <div className="grid gap-4">
+          <SegmentedControl
+            label="Which follow-up"
+            hideLabel
+            value={sequence}
+            onChange={setSequence}
+            options={[
+              { id: "quote", label: `Quote · ${settings.followUp.quoteHours.length}` },
+              { id: "missing_info", label: `Missing details · ${settings.followUp.missingInfoHours.length}` },
+              { id: "booking", label: `Booking step · ${settings.followUp.bookingHours.length}` },
+            ]}
+          />
+          <FollowUpSequence key={sequence} kind={sequence} hours={settings.followUp[sequenceKey[sequence]]} saved={playbook.settings.followUp[sequenceKey[sequence]]} voice={voice} disabled={!can} onChange={(next) => patch("followUp", { ...settings.followUp, [sequenceKey[sequence]]: next })} />
         </div>
       </Panel>
 
       <Panel
-        title={`3 · Answers you approved · ${settings.answers.length}`}
+        title={`Answers you approved · ${settings.answers.length}`}
         action={
           can ? (
             <Button size="xs" variant="outline" onClick={() => patch("answers", [...settings.answers, { id: `a${Date.now().toString(36)}`, topic: "", question: "", answer: "" }])}>
@@ -192,9 +186,9 @@ function Editor({ playbook, justSaved, onSaved }: { playbook: Playbook; justSave
           ) : null
         }
       >
-        <p className="mb-3 text-xs text-muted-foreground">Sales answers questions only from these and from your published services. A question it has no approved answer for goes to you.</p>
+        <p className="mb-3 text-xs text-muted-foreground">Sales answers only from these and your published services. Anything else comes to you.</p>
         {settings.answers.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No approved answer yet. Common ones: are you insured, do you bring supplies, what if I need to reschedule.</p>
+          <p className="text-sm text-muted-foreground">No approved answers yet. Common ones: are you insured, do you bring supplies, can I reschedule.</p>
         ) : (
           <ul className="grid gap-2.5">
             {settings.answers.map((row, index) => {
@@ -224,107 +218,135 @@ function Editor({ playbook, justSaved, onSaved }: { playbook: Playbook; justSave
         )}
       </Panel>
 
-      <Panel title="4 · When Sales follows up">
-        <div className="grid gap-3 lg:grid-cols-3">
-          <Sequence label="Missing details" hint="The customer was asked something and has not answered." hours={settings.followUp.missingInfoHours} disabled={!can} onChange={(next) => patch("followUp", { ...settings.followUp, missingInfoHours: next })} />
-          <Sequence label="A quote that was sent" hint="The customer has the quote and has not answered." hours={settings.followUp.quoteHours} disabled={!can} onChange={(next) => patch("followUp", { ...settings.followUp, quoteHours: next })} />
-          <Sequence label="A booking step" hint="The customer accepted and something is still open." hours={settings.followUp.bookingHours} disabled={!can} onChange={(next) => patch("followUp", { ...settings.followUp, bookingHours: next })} />
-        </div>
-        <p className="mt-3 text-xs text-muted-foreground">A reply, a decline, an opt-out, a booking or a person taking over ends a sequence at once. Reminders wait for your quiet hours to end. After the last one goes unanswered the opportunity comes to you; Sales never starts a sequence again by itself.</p>
-      </Panel>
-
-      <Panel title="5 · Discounts">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="The most your team may take off a price without asking you" hint="A percent of the calculated price. 0 means every price change comes to you. A bigger discount, or a higher price, always needs your approval. The Sales agent itself never discounts.">
-            <div className="flex items-center gap-2">
-              <TextInput inputMode="numeric" value={String(settings.discounts.maxPercent)} disabled={!can} onChange={(event) => patch("discounts", { ...settings.discounts, maxPercent: Math.max(0, Math.min(30, Number(event.target.value.replace(/\D/g, "")) || 0)) })} className="w-24" />
-              <span className="text-sm text-muted-foreground">percent (up to 30)</span>
-            </div>
-          </Field>
-          <Field label="Reasons a discount may be given" hint="One per line. Shown on the quote.">
-            <TextArea value={settings.discounts.reasons.join("\n")} disabled={!can} rows={3} placeholder={"First-time customer\nReferred by a customer"} onChange={(event) => patch("discounts", { ...settings.discounts, reasons: event.target.value.split("\n") })} />
-          </Field>
-        </div>
-      </Panel>
-
-      <Panel title="6 · What a booking needs">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex items-start gap-2 text-sm text-strong sm:col-span-2">
-            <Checkbox disabled={!can} checked={settings.booking.agreementRequired} onCheckedChange={(checked) => patch("booking", { ...settings.booking, agreementRequired: checked })} className="mt-0.5" />
-            <span>
-              A signed service agreement before the first visit
-              <span className="block text-xs text-muted-foreground">Sales waits for an agreement that is signed and in force under Agreements. It does not write or send one.</span>
-            </span>
-          </label>
-          <Field label="Deposit">
-            <Select value={settings.booking.deposit.kind} onValueChange={(next) => patch("booking", { ...settings.booking, deposit: (next ?? "") === "percent" ? { kind: "percent", percent: 25 } : (next ?? "") === "fixed" ? { kind: "fixed", cents: 5000 } : { kind: "none" } })} options={[{ value: "none", label: "No deposit" }, { value: "percent", label: "A percent of the quote" }, { value: "fixed", label: "A fixed amount" }]} disabled={!can} />
-          </Field>
-          {settings.booking.deposit.kind === "percent" ? (
-            <Field label="Percent of the quote">
-              <TextInput inputMode="numeric" value={String(settings.booking.deposit.percent)} disabled={!can} onChange={(event) => patch("booking", { ...settings.booking, deposit: { kind: "percent", percent: Math.max(1, Math.min(100, Number(event.target.value.replace(/\D/g, "")) || 1)) } })} />
-            </Field>
-          ) : settings.booking.deposit.kind === "fixed" ? (
-            <Field label="Amount ($)">
-              <MoneyField value={depositAmount} disabled={!can} placeholder="50.00" onChange={(text) => (setSaved(false), setDepositAmount(text))} />
-            </Field>
-          ) : (
-            <span />
-          )}
-          <Field label="Hold a chosen time for" hint="Minutes a time stays reserved while the customer finishes the booking steps.">
-            <TextInput inputMode="numeric" value={String(settings.booking.holdMinutes)} disabled={!can} onChange={(event) => patch("booking", { ...settings.booking, holdMinutes: Math.max(15, Math.min(1440, Number(event.target.value.replace(/\D/g, "")) || 15)) })} />
-          </Field>
-          <Field label="Earliest a visit may start" hint="Hours from the moment of booking.">
-            <TextInput inputMode="numeric" value={String(settings.booking.minimumNoticeHours)} disabled={!can} onChange={(event) => patch("booking", { ...settings.booking, minimumNoticeHours: Math.max(0, Math.min(720, Number(event.target.value.replace(/\D/g, "")) || 0)) })} />
-          </Field>
-        </div>
-        <p className="mt-3 text-xs text-muted-foreground">A deposit is invoiced and collected by Finance; Sales only reads whether it is paid. A booking is confirmed only when the quote is accepted, these are met, and enough eligible cleaners are free at the chosen time.</p>
-      </Panel>
-
-      <Panel title="7 · Quotes">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="A quote is valid for" hint="Days from when it is sent.">
-            <TextInput inputMode="numeric" value={String(settings.quotes.validDays)} disabled={!can} onChange={(event) => patch("quotes", { ...settings.quotes, validDays: Math.max(1, Math.min(90, Number(event.target.value.replace(/\D/g, "")) || 1)) })} />
-          </Field>
-          <Field label="Always review quotes above ($)" hint="Leave empty to review only what your permissions require.">
-            <MoneyField value={reviewAbove} disabled={!can} placeholder="No amount" onChange={(text) => (setSaved(false), setReviewAbove(text))} />
-          </Field>
-          <Field label="Payment terms" className="sm:col-span-2">
-            <TextArea value={settings.quotes.paymentTerms} disabled={!can} rows={2} onChange={(event) => patch("quotes", { ...settings.quotes, paymentTerms: event.target.value })} />
-          </Field>
-          <Field label="Changes and cancellation" className="sm:col-span-2">
-            <TextArea value={settings.quotes.cancellationTerms} disabled={!can} rows={2} onChange={(event) => patch("quotes", { ...settings.quotes, cancellationTerms: event.target.value })} />
-          </Field>
-        </div>
-      </Panel>
-
-      <Panel title="8 · What always goes to a person">
+      <Panel title="How Sales sounds">
         <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">Damage, injury, complaints, refunds, disputes and anything legal always go to a person, whatever is listed here. So does anything Sales cannot answer from your approved answers or your services.</p>
-          <Field label="Also hand over when a customer mentions" hint="One word or phrase per line.">
-            <TextArea value={settings.escalation.keywords.join("\n")} disabled={!can} rows={3} placeholder={"mold\nhoarding\nbiohazard"} onChange={(event) => patch("escalation", { keywords: event.target.value.split("\n") })} />
+          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tone">
+            {TONES.map((tone) => (
+              <label key={tone.id} className={`grid cursor-pointer gap-1 rounded-xl border px-3.5 py-3 has-focus-visible:outline-2 has-focus-visible:outline-brand-500 ${settings.voice.tone === tone.id ? "border-brand-500 bg-brand-500/5" : "border-border bg-background"}`}>
+                <span className="flex items-center gap-2 text-sm font-medium text-strong">
+                  <input type="radio" name="tone" checked={settings.voice.tone === tone.id} disabled={!can} onChange={() => patch("voice", { ...settings.voice, tone: tone.id })} className="size-4 accent-[var(--color-brand-500)]" />
+                  {tone.label}
+                </span>
+                <span className="text-xs text-muted-foreground">“{tone.sample}”</span>
+              </label>
+            ))}
+          </div>
+          <Field label="Sign messages as (optional)" hint="For example: Maria at Bright Home. Left empty, emails are signed with your company's name.">
+            <TextInput value={settings.voice.signature ?? ""} disabled={!can} onChange={(event) => patch("voice", { ...settings.voice, signature: event.target.value || null })} />
           </Field>
         </div>
       </Panel>
+
+      <Panel title="Money and booking rules">
+        <div className="grid gap-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="The most your team may take off a price without asking you" hint="A percent of the calculated price, up to 30. 0 means every price change comes to you. The Sales agent itself never discounts.">
+              <div className="flex items-center gap-2">
+                <TextInput inputMode="numeric" value={String(settings.discounts.maxPercent)} disabled={!can} onChange={(event) => patch("discounts", { ...settings.discounts, maxPercent: Math.max(0, Math.min(30, Number(event.target.value.replace(/\D/g, "")) || 0)) })} className="w-24" />
+                <span className="text-sm text-muted-foreground">percent</span>
+              </div>
+            </Field>
+            <Field label="Reasons a discount may be given" hint="One per line. Shown on the quote.">
+              <TextArea value={settings.discounts.reasons.join("\n")} disabled={!can} rows={3} placeholder={"First-time customer\nReferred by a customer"} onChange={(event) => patch("discounts", { ...settings.discounts, reasons: event.target.value.split("\n") })} />
+            </Field>
+            <Field label="Always review quotes above ($)" hint="Leave empty to review only what your permissions require.">
+              <MoneyField value={reviewAbove} disabled={!can} placeholder="No amount" onChange={(text) => (setSaved(false), setReviewAbove(text))} />
+            </Field>
+          </div>
+          <SwitchRow title="Require a signed service agreement before the first visit" description="Sales waits for an agreement that is signed and in force under Agreements. It doesn't write or send one." checked={settings.booking.agreementRequired} onChange={(checked) => patch("booking", { ...settings.booking, agreementRequired: checked })} disabled={!can} effect="on-save" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Deposit" hint="Invoiced and collected by Finance. Sales only checks whether it's paid.">
+              <Select value={settings.booking.deposit.kind} onValueChange={(next) => patch("booking", { ...settings.booking, deposit: (next ?? "") === "percent" ? { kind: "percent", percent: 25 } : (next ?? "") === "fixed" ? { kind: "fixed", cents: 5000 } : { kind: "none" } })} options={[{ value: "none", label: "No deposit" }, { value: "percent", label: "A percent of the quote" }, { value: "fixed", label: "A fixed amount" }]} disabled={!can} />
+            </Field>
+            {settings.booking.deposit.kind === "percent" ? (
+              <Field label="Percent of the quote">
+                <TextInput inputMode="numeric" value={String(settings.booking.deposit.percent)} disabled={!can} onChange={(event) => patch("booking", { ...settings.booking, deposit: { kind: "percent", percent: Math.max(1, Math.min(100, Number(event.target.value.replace(/\D/g, "")) || 1)) } })} />
+              </Field>
+            ) : settings.booking.deposit.kind === "fixed" ? (
+              <Field label="Amount ($)">
+                <MoneyField value={depositAmount} disabled={!can} placeholder="50.00" onChange={(text) => (setSaved(false), setDepositAmount(text))} />
+              </Field>
+            ) : null}
+          </div>
+        </div>
+      </Panel>
+
+      <DetailedControls lead="Timing, quote terms, hand-over words, permissions and connections.">
+        <DetailSection kind="timing" summary={`Quotes valid ${settings.quotes.validDays} days · times held ${settings.booking.holdMinutes} minutes · ${settings.booking.minimumNoticeHours} hours' notice`}>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="A quote is valid for" hint="Days from when it's sent.">
+              <TextInput inputMode="numeric" value={String(settings.quotes.validDays)} disabled={!can} onChange={(event) => patch("quotes", { ...settings.quotes, validDays: Math.max(1, Math.min(90, Number(event.target.value.replace(/\D/g, "")) || 1)) })} />
+            </Field>
+            <Field label="Hold a chosen time for" hint="Minutes, while the customer finishes the booking steps.">
+              <TextInput inputMode="numeric" value={String(settings.booking.holdMinutes)} disabled={!can} onChange={(event) => patch("booking", { ...settings.booking, holdMinutes: Math.max(15, Math.min(1440, Number(event.target.value.replace(/\D/g, "")) || 15)) })} />
+            </Field>
+            <Field label="Earliest a visit may start" hint="Hours from the moment of booking.">
+              <TextInput inputMode="numeric" value={String(settings.booking.minimumNoticeHours)} disabled={!can} onChange={(event) => patch("booking", { ...settings.booking, minimumNoticeHours: Math.max(0, Math.min(720, Number(event.target.value.replace(/\D/g, "")) || 0)) })} />
+            </Field>
+          </div>
+        </DetailSection>
+        <DetailSection kind="conditions" title="Quote terms and hand-over words" summary={settings.escalation.keywords.filter((word) => word.trim()).length ? `Hands over on ${settings.escalation.keywords.filter((word) => word.trim()).length} extra words` : "Payment terms, cancellation, extra hand-over words"}>
+          <div className="grid gap-3">
+            <Field label="Payment terms">
+              <TextArea value={settings.quotes.paymentTerms} disabled={!can} rows={2} onChange={(event) => patch("quotes", { ...settings.quotes, paymentTerms: event.target.value })} />
+            </Field>
+            <Field label="Changes and cancellation">
+              <TextArea value={settings.quotes.cancellationTerms} disabled={!can} rows={2} onChange={(event) => patch("quotes", { ...settings.quotes, cancellationTerms: event.target.value })} />
+            </Field>
+            <Field label="Also hand over when a customer mentions" hint="One word or phrase per line. Damage, injury, complaints, refunds, disputes and legal questions always go to a person.">
+              <TextArea value={settings.escalation.keywords.join("\n")} disabled={!can} rows={3} placeholder={"mold\nhoarding\nbiohazard"} onChange={(event) => patch("escalation", { keywords: event.target.value.split("\n") })} />
+            </Field>
+          </div>
+        </DetailSection>
+        {details}
+      </DetailedControls>
 
       {can ? (
-        <StickyBar className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-[0_18px_40px_-24px_rgba(27,14,69,0.5)] backdrop-blur">
-          <Button variant="primary" loading={busy} disabled={!dirty} onClick={() => void submit()}>
-            Save the Playbook
-          </Button>
-          {saved && !error ? (
-            <span role="status" className="text-sm text-success-foreground">
-              Saved. Sales uses it from its next step.
-            </span>
-          ) : dirty ? (
-            <span className="text-sm text-muted-foreground">You have changes that are not saved.</span>
-          ) : null}
-          <div className="w-full empty:hidden">
-            <FormError message={error} />
+        <StickyBar active={dirty || saved || Boolean(error)} className={dirty || error ? "grid gap-3 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-[0_18px_40px_-24px_rgba(27,14,69,0.5)] backdrop-blur" : "flex flex-wrap items-center gap-3"}>
+          {dirty ? <ChangeReview title="Review your changes" changes={changes} affects={["Sales uses the new rules from its next step. Messages already sent and quotes already out keep what they said."]} audience="none" approval={changes.some((line) => String(line.label).startsWith("Discount") || String(line.label).startsWith("Deposit") || String(line.label).startsWith("Review quotes")) ? "Money rules change what your team may do without asking you. Sales itself never discounts." : undefined} /> : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="primary" loading={busy} disabled={!dirty || sequenceProblems.length > 0} onClick={() => void submit()}>
+              Save changes
+            </Button>
+            {dirty ? (
+              <Button variant="ghost" disabled={busy} onClick={onReset}>
+                Undo changes
+              </Button>
+            ) : null}
+            <SaveState state={busy ? "saving" : dirty ? "unsaved" : "saved"} message={saved && !error ? "Saved. Sales uses it from its next step." : !dirty ? "No unsaved changes" : sequenceProblems.length ? String(sequenceProblems[0]) : undefined} />
+            <div className="w-full empty:hidden">
+              <FormError message={error} />
+            </div>
           </div>
         </StickyBar>
       ) : (
         <p className="text-sm text-muted-foreground">Only the Owner changes the Playbook.</p>
       )}
+    </div>
+  );
+}
+
+function MessagePreview({ body }: { body: string }) {
+  return (
+    <figure className="grid gap-1">
+      <figcaption className="text-xs text-muted-foreground">How it reads, for a customer named Dana:</figcaption>
+      <blockquote className="rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-strong">{body.replace("{link}", "https://…")}</blockquote>
+    </figure>
+  );
+}
+
+function ChoiceChipsRow({ can, kinds, onChange }: { can: boolean; kinds: Kind[]; onChange: (kinds: Kind[]) => void }) {
+  return (
+    <div className="grid gap-1.5">
+      <p className="text-sm font-medium text-strong">What Sales handles</p>
+      <div className="grid gap-1.5 sm:grid-cols-3">
+        {KINDS.map((kind) => (
+          <label key={kind.id} className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm text-strong">
+            <Checkbox disabled={!can} checked={kinds.includes(kind.id)} onCheckedChange={(checked) => onChange(checked ? [...kinds, kind.id] : kinds.filter((value) => value !== kind.id))} />
+            {kind.label}
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
@@ -338,52 +360,51 @@ export function SalesPlaybookScreen() {
   const mine = (permissions?.actions ?? []).filter((action) => action.agent === "sales");
   const own = mine.filter((action) => action.key !== ADVERTISING);
   const advertising = mine.filter((action) => action.key === ADVERTISING);
+  const notReady = (readiness ?? []).filter((row) => !row.ok).length;
+
+  const details = (
+    <>
+      <DetailSection kind="permissions" summary="What Sales may do without asking. The same permissions as in Settings.">
+        {permissions === undefined ? (
+          <Skeleton className="h-28 rounded-xl" />
+        ) : (
+          <>
+            <p className="text-xs text-muted-foreground">Whatever you choose, Sales&apos;s first messages wait for one review by you, and a quote that needs a person&apos;s eye still comes to you.</p>
+            <ul className="mt-1 divide-y divide-border">
+              {own.map((action) => (
+                <PermissionRow key={action.key} action={action as Action} canEdit={role === "owner"} />
+              ))}
+            </ul>
+            {advertising.length > 0 ? (
+              <div className="mt-3 rounded-xl border border-dashed border-border px-3.5 py-1">
+                <p className="pt-2.5 text-xs text-muted-foreground">Advertising isn&apos;t Sales&apos;s work. This permission stays here so existing Google lead forms and campaign drafts keep working.</p>
+                <ul>
+                  {advertising.map((action) => (
+                    <PermissionRow key={action.key} action={action as Action} canEdit={role === "owner"} />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <Link href="/app/settings/agents" className="mt-2 inline-block text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
+              All agents&apos; permissions
+            </Link>
+          </>
+        )}
+      </DetailSection>
+      {readiness ? (
+        <DetailSection kind="diagnostics" summary={notReady ? "Something needs attention" : "What Sales is connected to"}>
+          <ReadinessPanel rows={readiness} />
+        </DetailSection>
+      ) : null}
+    </>
+  );
 
   return (
     <>
-      <PageHeader title="Playbook" lead="How Sales works for you: what it says, what it handles, when it follows up, and what a booking needs." />
+      <PageHeader title="Playbook" lead="How Sales turns inquiries into confirmed bookings." actions={<AskAbout prompt="Suggest approved answers for the questions customers ask us most." label="Ask about these rules" />} />
       <div className="grid gap-5" aria-busy={playbook === undefined || permissions === undefined}>
-        <Panel
-          title="What Sales may do without asking"
-          action={
-            <Link href="/app/settings/agents" className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
-              All agents’ permissions
-            </Link>
-          }
-        >
-          {permissions === undefined ? (
-            <Skeleton className="h-28 rounded-xl" />
-          ) : (
-            <>
-              <p className="text-xs text-muted-foreground">These are the same permissions as in Settings. Whatever you choose, Sales’s first messages wait for one review by you before anything is sent, and a quote that needs a person’s eye still comes to you.</p>
-              <ul className="mt-1 divide-y divide-border">
-                {own.map((action) => (
-                  <PermissionRow key={action.key} action={action as Action} canEdit={role === "owner"} />
-                ))}
-              </ul>
-              {advertising.length > 0 ? (
-                <div className="mt-3 rounded-xl border border-dashed border-border px-3.5 py-1">
-                  <p className="pt-2.5 text-xs text-muted-foreground">Advertising is not part of Sales’s work. This permission is kept under Sales so the Google lead forms and campaign drafts you may already use keep working; it is meant to move to Marketing.</p>
-                  <ul>
-                    {advertising.map((action) => (
-                      <PermissionRow key={action.key} action={action as Action} canEdit={role === "owner"} />
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </>
-          )}
-        </Panel>
-
-        {readiness ? (
-          <Panel title="What Sales is connected to">
-            <ReadinessPanel rows={readiness} />
-          </Panel>
-        ) : null}
-
         {playbook && playbook.settings.proposedAnswers.length > 0 ? <ProposedAnswers proposals={playbook.settings.proposedAnswers} canEdit={playbook.canEdit} /> : null}
-
-        {playbook === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Editor key={playbook.settings.revision} playbook={playbook} justSaved={savedRevision === playbook.settings.revision} onSaved={setSavedRevision} />}
+        {playbook === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Editor key={playbook.settings.revision} playbook={playbook} justSaved={savedRevision === playbook.settings.revision} onSaved={setSavedRevision} details={details} />}
       </div>
     </>
   );

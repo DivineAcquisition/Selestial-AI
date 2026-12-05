@@ -28,9 +28,19 @@ type ChatStore = {
   describe: (detail: { path: string; label: string } | null) => void;
   /** The button that opened the panel, so focus can go back to it. */
   launcher: React.RefObject<HTMLButtonElement | null>;
+  /**
+   * Opens a new chat in the panel with `text` waiting in the composer. The person reads it and sends it
+   * themselves. Nothing is sent on their behalf.
+   */
+  ask: (text: string) => void;
+  /** The text `ask` left for the composer, until a thread takes it. */
+  prompt: string | null;
+  takePrompt: () => string | null;
 };
 
 const ChatContext = createContext<ChatStore | null>(null);
+/** For components that work with or without the workspace (they check for null). */
+export const ChatContextValue = ChatContext;
 
 function read(key: string) {
   try {
@@ -51,6 +61,7 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
   const [artifactId, setArtifactId] = useState<string | null>(null);
   const [offers, setOffers] = useState<{ id: number; records: OfferedRecord[] }[]>([]);
   const [detail, describe] = useState<{ path: string; label: string } | null>(null);
+  const [prompt, setPrompt] = useState<string | null>(null);
   const counter = useRef(0);
   const launcher = useRef<HTMLButtonElement | null>(null);
   const pathname = usePathname();
@@ -75,6 +86,18 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
     return () => setOffers((before) => before.filter((entry) => entry.id !== id));
   }, []);
 
+  const ask = useCallback((text: string) => {
+    setPrompt(text);
+    setStored((before) => ({ ...before, conversationId: null, panelOpen: true }));
+  }, []);
+  const promptRef = useRef<string | null>(null);
+  promptRef.current = prompt;
+  const takePrompt = useCallback(() => {
+    const text = promptRef.current;
+    if (text !== null) setPrompt(null);
+    return text;
+  }, []);
+
   const owner = useNavOwner();
   const crumbs = breadcrumbsFor(pathname, owner);
   const own = pathname.startsWith("/app") && !pathname.startsWith("/app/chat") ? { path: pathname, label: crumbs.length ? crumbs.map((crumb) => crumb.label).join(" › ") : "Home" } : null;
@@ -86,10 +109,10 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
   }, [offers]);
 
   const value = useMemo<ChatStore>(
-    () => ({ conversationId: stored.conversationId, setConversationId, panelOpen: stored.panelOpen, openPanel, closePanel, artifactId, openArtifact: setArtifactId, page, offered, offer, describe, launcher }),
+    () => ({ conversationId: stored.conversationId, setConversationId, panelOpen: stored.panelOpen, openPanel, closePanel, artifactId, openArtifact: setArtifactId, page, offered, offer, describe, launcher, ask, prompt, takePrompt }),
     // `page` is derived from the path and the page's own description.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stored, setConversationId, openPanel, closePanel, artifactId, pathname, owner, detail, offered, offer],
+    [stored, setConversationId, openPanel, closePanel, artifactId, pathname, owner, detail, offered, offer, ask, prompt, takePrompt],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

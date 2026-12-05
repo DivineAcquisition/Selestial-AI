@@ -161,7 +161,15 @@ export const checklistTemplates = companyQuery({
  */
 export const setChecklistTemplate = managerMutation({
   fullPlan: true,
-  args: { serviceType: v.string(), items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })) },
+  args: {
+    serviceType: v.string(),
+    items: v.array(v.object({ label: v.string(), section: v.optional(v.string()), requiresPhoto: v.optional(v.boolean()) })),
+    /**
+     * The version the editor started from (0 for a new checklist). When given, the save is refused if someone
+     * saved another version in between, so one person's edit never silently replaces another's.
+     */
+    expectedVersion: v.optional(v.number()),
+  },
   handler: async (ctx, args) => {
     const serviceType = text(args.serviceType, "The service", 80);
     if (args.items.length === 0) throw userError("A checklist needs at least one item. To stop using one, retire it.");
@@ -173,6 +181,9 @@ export const setChecklistTemplate = managerMutation({
       .withIndex("by_company_service_version", (q) => q.eq("companyId", ctx.companyId).eq("serviceKey", key))
       .order("desc")
       .first();
+    if (args.expectedVersion !== undefined && (latest?.version ?? 0) !== args.expectedVersion) {
+      throw userError(`Someone saved version ${latest?.version ?? 0} of this checklist since you opened it. Reload it to see their changes before you save.`);
+    }
     const version = (latest?.version ?? 0) + 1;
     const templateId = await ctx.db.insert("checklistTemplates", { companyId: ctx.companyId, serviceKey: key, serviceType, version, items, createdBy: ctx.member._id, createdAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "company.checklist_template_saved", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { serviceType, version, items: items.length } });

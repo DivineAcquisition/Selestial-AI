@@ -349,6 +349,19 @@ describe("Dispatch: checklists come from the service's template, as it was when 
     expect(await items(second)).toBe(3);
     expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Deep", items: [] }))).toContain("at least one item");
   });
+
+  it("refuses a save made from an older version, so one person's edit never replaces another's", async () => {
+    const s = await setup();
+    const first = await s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Counters", section: "Kitchen" }], expectedVersion: 0 });
+    expect(first.version).toBe(1);
+    // A second editor opened version 1 too, and the first editor saved again before them.
+    await s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Counters", section: "Kitchen", requiresPhoto: true }], expectedVersion: 1 });
+    expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "standard", items: [{ label: "Sinks", section: "Bathrooms" }], expectedVersion: 1 }))).toContain("since you opened it");
+    const [listed] = await s.as.query(api.dispatchOps.checklistTemplates, { companyId: s.companyId });
+    expect(listed).toMatchObject({ version: 2, items: [{ label: "Counters", section: "Kitchen", requiresPhoto: true }] });
+    // A new checklist for a service that already has one is refused the same way.
+    expect(await refusal(s.as.mutation(api.dispatchOps.setChecklistTemplate, { companyId: s.companyId, serviceType: "Standard", items: [{ label: "Sinks" }], expectedVersion: 0 }))).toContain("since you opened it");
+  });
 });
 
 describe("Dispatch: the crew's photos are the company's to see, and only theirs", () => {

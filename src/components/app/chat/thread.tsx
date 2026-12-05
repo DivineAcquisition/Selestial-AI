@@ -33,6 +33,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { newClientKey, money, SPECIALIST_NAMES, STARTERS, STEP_WORDS, toolWords, type StepStatus } from "@/lib/app/chat/session";
+import { startersFor, type PageStarters } from "@/lib/app/chat/starters";
 import { WORKFLOW } from "@/lib/app/agreements";
 import { cn } from "@/lib/utils";
 
@@ -431,7 +432,8 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
 
 // ── The thread ───────────────────────────────────────────────────────────────────────────────────
 
-export function EmptyChat({ compact, onPick }: { compact?: boolean; onPick: (text: string) => void }) {
+export function EmptyChat({ compact, onPick, pageStarters }: { compact?: boolean; onPick: (text: string) => void; pageStarters?: PageStarters | null }) {
+  const general = STARTERS.filter((starter) => !pageStarters?.starters.includes(starter)).slice(0, pageStarters ? 3 : STARTERS.length);
   return (
     <div className={cn("flex flex-col", compact ? "gap-4 py-4" : "gap-6 py-6 sm:py-10")}>
       <div className="flex items-center gap-3">
@@ -443,18 +445,34 @@ export function EmptyChat({ compact, onPick }: { compact?: boolean; onPick: (tex
           <p className="text-sm text-muted-foreground">Ask about your business, build something useful, or get work done.</p>
         </div>
       </div>
-      <ul className={cn("grid gap-2", compact ? "" : "sm:grid-cols-2")}>
-        {STARTERS.map((starter) => (
-          <li key={starter}>
-            <button type="button" onClick={() => onPick(starter)} className="group flex w-full items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-3 text-left text-sm text-strong hover:border-brand-500/50 hover:bg-brand-500/[0.04] focus-visible:outline-2 focus-visible:outline-brand-500">
-              <Sparkles className="size-4 shrink-0 text-brand-300" aria-hidden />
-              <span className="flex-1">{starter}</span>
-              <ArrowRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
-            </button>
-          </li>
-        ))}
-      </ul>
+      {pageStarters ? (
+        <div className="grid gap-2">
+          <h3 className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">For {pageStarters.label}</h3>
+          <StarterList starters={pageStarters.starters} compact={compact} onPick={onPick} highlight />
+        </div>
+      ) : null}
+      <div className="grid gap-2">
+        {pageStarters ? <h3 className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Anything else</h3> : null}
+        <StarterList starters={general} compact={compact} onPick={onPick} />
+      </div>
+      <p className="text-xs text-muted-foreground">A starter fills in the message box. You can edit it before sending.</p>
     </div>
+  );
+}
+
+function StarterList({ starters, compact, onPick, highlight }: { starters: readonly string[]; compact?: boolean; onPick: (text: string) => void; highlight?: boolean }) {
+  return (
+    <ul className={cn("grid gap-2", compact ? "" : "sm:grid-cols-2")}>
+      {starters.map((starter) => (
+        <li key={starter}>
+          <button type="button" onClick={() => onPick(starter)} className={cn("group flex w-full items-center gap-2.5 rounded-xl border bg-card px-3.5 py-3 text-left text-sm text-strong hover:border-brand-500/50 hover:bg-brand-500/[0.04] focus-visible:outline-2 focus-visible:outline-brand-500", highlight ? "border-brand-500/30" : "border-border")}>
+            <Sparkles className="size-4 shrink-0 text-brand-300" aria-hidden />
+            <span className="flex-1">{starter}</span>
+            <ArrowRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -523,12 +541,18 @@ export function ConversationBody({ conversationId, compact, onChoice }: { conver
  */
 export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { conversationId: string | null; compact?: boolean; onStarted: (conversationId: string) => void; autoFocus?: boolean }) {
   const { companyId } = useCompany();
-  const { page } = useChat();
+  const { page, prompt, takePrompt } = useChat();
   const send = useMutation(api.chat.send);
   const stop = useMutation(api.chat.stop);
   const setModel = useMutation(api.chat.setModel);
   const thread = useQuery(api.chat.thread, conversationId ? { companyId, conversationId } : "skip");
   const [draft, setDraft] = useState("");
+  // A starter chosen elsewhere on the page ("Ask Selestial about this") waits in the composer of a new chat.
+  useEffect(() => {
+    if (conversationId || prompt === null) return;
+    const text = takePrompt();
+    if (text !== null) setDraft(text);
+  }, [conversationId, prompt, takePrompt]);
   // A new chat keeps the person's pick until it is created; an existing chat shows its own.
   const [picked, setPicked] = useState<string | null>(null);
   const model = conversationId ? (thread?.modelKey ?? null) : picked;
@@ -560,7 +584,7 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
             <ConversationBody conversationId={conversationId} compact={compact} onChoice={choose} />
           </Unavailable>
         ) : (
-          <EmptyChat compact={compact} onPick={(starter) => setDraft(starter)} />
+          <EmptyChat compact={compact} onPick={(starter) => setDraft(starter)} pageStarters={startersFor(page?.path)} />
         )}
       </div>
       <StickyComposer compact={compact}>
