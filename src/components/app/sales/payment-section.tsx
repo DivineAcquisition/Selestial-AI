@@ -41,7 +41,7 @@ export function PaymentSection({ n, working, setBody, summary, done }: { n: numb
   const firstCents = booking?.firstCents ?? null;
   const types = AGREEMENT_TYPES.filter((t) => t.segments.includes(working.segment));
   // One agreement per sale, unless a signed one for this customer and service line is still in force.
-  const covering = booking?.agreement.covering ?? null;
+  const covering = booking?.agreement?.covering ?? null;
   return (
     <FormSection n={n} id="payment" title="Payment & agreement" lead="How the customer pays, and what they sign. Links go out from Review." done={done}>
       <fieldset className="grid gap-2">
@@ -80,7 +80,7 @@ export function PaymentSection({ n, working, setBody, summary, done }: { n: numb
         </label>
         {agreement.required && covering ? (
           <p className="max-w-xl rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-            <span className="font-medium text-strong">Covered by “{covering.title}”.</span> This customer already signed it for an earlier sale{booking?.agreement.line ? ` in ${booking.agreement.line.toLowerCase()}` : ""}, and it is still in force, so this booking uses it and nothing new is sent. A sale in a different line, such as commercial or a short-term rental, gets its own agreement.
+            <span className="font-medium text-strong">Covered by “{covering.title}”.</span> This customer already signed it for an earlier sale{booking?.agreement?.line ? ` in ${booking.agreement.line.toLowerCase()}` : ""}, and it is still in force, so this booking uses it and nothing new is sent. A sale in a different line, such as commercial or a short-term rental, gets its own agreement.
           </p>
         ) : null}
         {agreement.required && !covering ? (

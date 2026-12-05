@@ -45,7 +45,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const booking = summary?.mode === "booking" ? summary : null;
-  const agreementCovered = Boolean(booking?.agreement.covering);
+  const agreementCovered = Boolean(booking?.agreement?.covering);
   const override = working.body.override;
   const priced = booking && booking.firstCents !== null && (booking.visit?.outcome === "firm" || booking.visit?.outcome === "estimate");
   const blocking = booking ? booking.needs.filter((n) => n.blocking && n.key !== "capacity") : [];
