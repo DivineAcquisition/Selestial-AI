@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
+import { AskAbout } from "@/components/app/guided";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/layout";
@@ -57,6 +58,7 @@ export function ServicesLayout({ children }: { children: React.ReactNode }) {
           lead="What you sell and how each service is priced. Changes are drafted and checked here, and nothing reaches a customer until it is published."
           actions={
             <>
+              <AskAbout prompt="Help me draft or adjust a service. Don't publish anything." />
               {canDraft ? (
                 <>
                   <Link href={`${SERVICES_ROOT}/new?mode=import`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
