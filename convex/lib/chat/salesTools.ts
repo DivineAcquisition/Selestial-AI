@@ -16,6 +16,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { applyFindings } from "../../assessments";
+import { coverageFor } from "../agreements/coverage";
 import { cadenceLabel, cadenceProblem, pricingSchedule, type Cadence } from "../sales/cadence";
 import { bookingNeeds, type DraftBody } from "../sales/draft";
 import { bookingDetails, detailsCheck, priceBooking, priceChoice } from "../sales/pricing";
@@ -74,6 +75,8 @@ async function bookingFacts(ctx: ToolCtx, draft: Doc<"salesDrafts">) {
       lines: (pricing.first ?? pricing.visit)?.quote.lines.filter((l) => l.amountCents !== 0).map((l) => `${l.label}: ${formatCents(l.amountCents)}`) ?? [],
       payment: body.payment?.policy ?? null,
       agreementRequired: body.agreement?.required === true,
+      // Per sale, unless a signed agreement for this customer and service line is still in force.
+      agreementCoveredBy: body.agreement?.required ? ((await coverageFor(ctx, { company: ctx.company, customerId: customer?._id, segment: draft.segment, kind: draft.bookingKind, docType: body.agreement.docType })).covering?.title ?? null) : null,
     },
     unresolved: needs.map((n) => n.label),
     pricing,

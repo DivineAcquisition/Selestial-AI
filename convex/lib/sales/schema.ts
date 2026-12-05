@@ -109,7 +109,12 @@ export const cadenceValidator = v.union(
 
 const requirementsValidator = v.object({
   payment: v.object({ policy: literals(PAYMENT_POLICIES), dueNowCents: v.number(), state: literals(PAYMENT_STATES), approvalId: v.optional(v.id("approvals")) }),
-  agreement: v.object({ state: literals(AGREEMENT_STATES), agreementId: v.optional(v.id("agreements")), docType: v.optional(v.string()) }),
+  /**
+   * Per sale: a booking that needs an agreement starts its own, unless the customer already has a signed one in force
+   * for the same service line (convex/lib/agreements/coverage.ts). Then `agreementId` is that agreement and
+   * `coveredBy` says so.
+   */
+  agreement: v.object({ state: literals(AGREEMENT_STATES), agreementId: v.optional(v.id("agreements")), docType: v.optional(v.string()), coveredBy: v.optional(v.literal("earlier_sale")) }),
   schedule: v.object({ state: literals(SCHEDULE_STATES), holdId: v.optional(v.id("capacityHolds")), why: v.optional(v.string()) }),
 });
 

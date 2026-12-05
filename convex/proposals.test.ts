@@ -354,6 +354,49 @@ describe("proposals", () => {
     });
   });
 
+  it("covers a repeat client's next proposal in a line they signed for, and starts a new agreement for a new line", async () => {
+    await withLinkSecret(async () => {
+      const { t, as, companyId, keys } = await setup();
+      const { customerId, propertyIds, draftId } = await client(as, companyId, "str", [{ line1: "5 Lake Rd" }]);
+      const accept = async (draft: Id<"salesDrafts">, proposal: Record<string, unknown>) => {
+        await saveBody(as, companyId, draft, proposal);
+        const row = await as.query(api.sales.draft, { companyId, draftId: draft });
+        const saved = await as.mutation(api.proposals.saveVersion, { companyId, draftId: draft, revision: row.draft.revision });
+        const sent = await as.mutation(api.proposals.send, { companyId, proposalId: saved.proposalId, version: saved.version });
+        const token = sent.url!.split("/c/proposal/")[1]!;
+        const page = (await t.query(api.proposals.publicView, { token }))!;
+        await t.mutation(api.proposals.respond, { token, version: page.version, hash: page.hash, kind: "accept", name: "Host", authorized: true });
+        const setupId = (await as.query(api.proposals.get, { companyId, proposalId: saved.proposalId })).proposal.setupId!;
+        return (await t.run((ctx) => ctx.db.get(setupId)))!;
+      };
+      const turnover = (line1Index: number) => ({ sites: [{ key: "h1", propertyId: propertyIds[line1Index], label: "Lake house", serviceKey: keys.turnover, input: {}, perTurnover: true, details: { beds: 4, laundry: "On site" } }], terms: { invoiceFrequency: "monthly" } });
+
+      // First sale: the setup waits for its own agreement, which the client signs.
+      const first = await accept(draftId, turnover(0));
+      expect(first.agreementId).toBeUndefined();
+      const agreementId = await as.mutation(api.proposals.prepareAgreement, { companyId, setupId: first._id });
+      await t.run(async (ctx) => {
+        const agreement = (await ctx.db.get(agreementId))!;
+        const version = (await ctx.db.query("agreementVersions").withIndex("by_company_agreement_version", (q) => q.eq("companyId", companyId).eq("agreementId", agreementId).eq("version", agreement.currentVersion)).unique())!;
+        const member = (await ctx.db.query("members").first())!;
+        await ctx.db.insert("agreementSignatureRequests", { companyId, agreementId, version: version.version, hash: version.hash, provider: "selestial", status: "completed", signers: [{ role: "customer", name: "Host", email: "ops@northwind.example", order: 1, status: "signed", signedAt: Date.now() }], expiresAt: Date.now() + DAY, sentBy: member._id, createdAt: Date.now(), completedAt: Date.now(), reminders: 0 });
+        await ctx.db.patch(agreementId, { workflow: "signed", signedVersion: version.version, provenance: "provider_signed" });
+      });
+
+      // Another short-term rental sale for the same client: covered by the signed agreement.
+      const again = await as.mutation(api.sales.startDraft, { companyId, mode: "proposal", segment: "str", customerId });
+      const second = await accept(again, turnover(0));
+      expect(second).toMatchObject({ agreementId, agreement: "done" });
+
+      // Commercial is a new line: it starts without an agreement and prepares its own.
+      const officeId = await as.mutation(api.properties.create, { companyId, customerId, kind: "commercial", address: { line1: "1 Main St", city: "Austin", region: "TX", postalCode: "78701" } });
+      const commercial = await as.mutation(api.sales.startDraft, { companyId, mode: "proposal", segment: "commercial", customerId });
+      const third = await accept(commercial, { sites: [{ key: "s1", propertyId: officeId, label: "HQ", serviceKey: keys.office, input: { area: 1000 }, cadence: { kind: "weekly", weekdays: [2] } }], terms: { invoiceFrequency: "monthly" } });
+      expect(third.agreementId).toBeUndefined();
+      expect(await as.mutation(api.proposals.prepareAgreement, { companyId, setupId: third._id })).not.toBe(agreementId);
+    });
+  });
+
   it("keeps proposals to their company", async () => {
     const { t, as, companyId, keys } = await setup();
     const { propertyIds, draftId } = await client(as, companyId, "commercial", [{ line1: "1 Main St" }]);

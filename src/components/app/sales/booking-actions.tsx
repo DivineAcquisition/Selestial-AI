@@ -45,6 +45,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const booking = summary?.mode === "booking" ? summary : null;
+  const agreementCovered = Boolean(booking?.agreement.covering);
   const override = working.body.override;
   const priced = booking && booking.firstCents !== null && (booking.visit?.outcome === "firm" || booking.visit?.outcome === "estimate");
   const blocking = booking ? booking.needs.filter((n) => n.blocking && n.key !== "capacity") : [];
@@ -96,7 +97,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
           <>
             <ActionCard
               title="Send booking request"
-              creates={`Creates the booking${working.body.schedule?.proposed ? " with a proposed time (nothing held)" : " and holds crew for the time"}${linkPolicy ? (manager ? ", issues the invoice and sends the customer the secure payment link" : ", and asks an Owner or Manager to send the payment link") : ""}${working.body.agreement?.required ? ", and starts the agreement for review" : ""}.`}
+              creates={`Creates the booking${working.body.schedule?.proposed ? " with a proposed time (nothing held)" : " and holds crew for the time"}${linkPolicy ? (manager ? ", issues the invoice and sends the customer the secure payment link" : ", and asks an Owner or Manager to send the payment link") : ""}${working.body.agreement?.required ? (agreementCovered ? ", covered by the customer's signed agreement" : ", and starts the agreement for review") : ""}.`}
               pending="Confirmation, once payment, signature and an approved price (if changed) are in."
             >
               <Button
@@ -114,7 +115,7 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
             <ActionCard title="Book and confirm now" creates="Creates the booking and confirms it straight away when nothing is outstanding (for example pay after service, no agreement). The visit goes to Dispatch to staff." pending="Staffing, which Dispatch handles.">
               <Button
                 variant="outline"
-                disabled={busy || saving || !canRequest || linkPolicy || working.body.agreement?.required === true || Boolean(override) || working.body.schedule?.proposed === true}
+                disabled={busy || saving || !canRequest || linkPolicy || (working.body.agreement?.required === true && !agreementCovered) || Boolean(override) || working.body.schedule?.proposed === true}
                 onClick={() =>
                   run(async () => {
                     const { bookingId } = await request({ companyId, draftId: data.draft._id, revision: revision(), sendLinks: false });

@@ -136,7 +136,7 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
             <ul className="grid gap-2">
               <ReadyLine label="Schedule" state={schedule.state} detail={schedule.detail} />
               <ReadyLine label="Payment" state={!payment ? "waiting" : payment === "deposit" || payment === "full" ? "waiting" : "done"} detail={!payment ? "Choose how the customer pays." : payment === "deposit" || payment === "full" ? "A payment link goes out with the booking." : payment === "external" ? "Recorded when received." : "Invoiced later."} />
-              <ReadyLine label="Agreement" state={agreement?.required ? "waiting" : "not_needed"} detail={agreement?.required ? "Sent for the customer's signature with the booking." : null} />
+              <ReadyLine label="Agreement" state={!agreement?.required ? "not_needed" : summary.agreement.covering ? "done" : "waiting"} detail={!agreement?.required ? null : summary.agreement.covering ? `Covered by “${summary.agreement.covering.title}”, already signed.` : "Sent for the customer's signature with the booking."} />
             </ul>
           </div>
           <NeedsList needs={summary.needs} />

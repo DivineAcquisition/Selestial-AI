@@ -8,16 +8,60 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import { managerMutation, managerQuery } from "./lib/builders";
 import { notFound } from "./lib/errors";
 import { decideCorrection, flagMissingCheckouts, officeCorrect } from "./lib/field/time";
 
-/** Every 30 minutes: open work sessions well past their visit's end get a "missing check-out" flag. */
+/**
+ * Every 30 minutes: a cleaner checked in before time records existed gets their open session, and open work
+ * sessions well past their visit's end get a "missing check-out" flag.
+ */
 export const sweep = internalMutation({
   args: {},
-  handler: async (ctx) => flagMissingCheckouts(ctx, Date.now()),
+  handler: async (ctx) => {
+    const now = Date.now();
+    // Visits under way: anyone checked in before time records shipped gets the open session their check-in started,
+    // so the backfill needs no manual run on a deployment.
+    await adoptOpenCheckIns(ctx, now);
+    return flagMissingCheckouts(ctx, now);
+  },
 });
+
+const DAY = 86_400_000;
+
+/** Visits that started in the last two days and are still in progress: each checked-in cleaner without a session gets one. */
+async function adoptOpenCheckIns(ctx: MutationCtx, now: number): Promise<number> {
+  const jobs = await ctx.db
+    .query("jobs")
+    .withIndex("by_status_start", (q) => q.eq("status", "in_progress").gte("startsAt", now - 2 * DAY))
+    .order("desc")
+    .take(200);
+  let created = 0;
+  for (const job of jobs) {
+    const rows = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
+      .take(20);
+    for (const assignment of rows) if (assignment.status === "accepted" && (await openSessionFor(ctx, assignment))) created += 1;
+  }
+  return created;
+}
+
+/** Creates the open work session a checked-in, unsubmitted cleaner should have. False when there is nothing to do. */
+async function openSessionFor(ctx: MutationCtx, assignment: Doc<"assignments">): Promise<boolean> {
+  if (!assignment.checkIn || assignment.completion) return false;
+  const existing = await ctx.db
+    .query("timeEntries")
+    .withIndex("by_company_assignment", (q) => q.eq("companyId", assignment.companyId).eq("assignmentId", assignment._id))
+    .first();
+  if (existing) return false;
+  const at = assignment.checkIn.at;
+  const position = assignment.checkIn.lat !== undefined && assignment.checkIn.lng !== undefined ? { lat: assignment.checkIn.lat, lng: assignment.checkIn.lng } : undefined;
+  await ctx.db.insert("timeEntries", { companyId: assignment.companyId, jobId: assignment.jobId, assignmentId: assignment._id, cleanerId: assignment.cleanerId, kind: "work", startedAt: at, startVia: "link", startPosition: position, revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
+  return true;
+}
 
 /** Correction requests waiting for the office, oldest first, with what they would change. */
 export const pending = managerQuery({
@@ -85,8 +129,9 @@ export const correct = managerMutation({
 /**
  * One-time backfill, run after deploying time records: a cleaner already checked in (and not yet submitted)
  * when this shipped gets the open work session their check-in started, so they can check out. Finished visits
- * need nothing: their earnings read check-in to submitting, exactly as before. Idempotent and paged; run it with
- * `npx convex run fieldTime:backfillOpenSessions` and it schedules its own next page.
+ * need nothing: their earnings read check-in to submitting, exactly as before. Idempotent and paged. The sweep does
+ * the same for visits of the last two days on its own; this reaches older ones, run with
+ * `npx convex run fieldTime:backfillOpenSessions`, and it schedules its own next page.
  */
 export const backfillOpenSessions = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())) },
@@ -96,18 +141,7 @@ export const backfillOpenSessions = internalMutation({
       .withIndex("by_status_respondBy", (q) => q.eq("status", "accepted"))
       .paginate({ cursor: args.cursor ?? null, numItems: 200 });
     let created = 0;
-    for (const assignment of page.page) {
-      if (!assignment.checkIn || assignment.completion) continue;
-      const existing = await ctx.db
-        .query("timeEntries")
-        .withIndex("by_company_assignment", (q) => q.eq("companyId", assignment.companyId).eq("assignmentId", assignment._id))
-        .first();
-      if (existing) continue;
-      const at = assignment.checkIn.at;
-      const position = assignment.checkIn.lat !== undefined && assignment.checkIn.lng !== undefined ? { lat: assignment.checkIn.lat, lng: assignment.checkIn.lng } : undefined;
-      await ctx.db.insert("timeEntries", { companyId: assignment.companyId, jobId: assignment.jobId, assignmentId: assignment._id, cleanerId: assignment.cleanerId, kind: "work", startedAt: at, startVia: "link", startPosition: position, revision: 1, createdAt: Date.now(), updatedAt: Date.now() });
-      created += 1;
-    }
+    for (const assignment of page.page) if (await openSessionFor(ctx, assignment)) created += 1;
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.fieldTime.backfillOpenSessions, { cursor: page.continueCursor });
     return { created, done: page.isDone };
   },

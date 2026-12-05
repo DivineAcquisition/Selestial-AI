@@ -218,6 +218,20 @@ describe("field operations", () => {
     expect(await s.t.mutation(api.links.checkOutJob, { token: jobToken })).toMatchObject({ status: "checked_out" });
   });
 
+  it("the sweep opens the session on its own for a visit in progress, once", async () => {
+    const s = await setup();
+    const { jobToken, assignmentId } = await accepted(s);
+    vi.setSystemTime(JOB_START + 5 * MINUTE);
+    await s.t.mutation(api.links.checkInJob, { token: jobToken });
+    await s.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("timeEntries").collect()) await ctx.db.delete(row._id);
+    });
+    await s.t.mutation(internal.fieldTime.sweep, {});
+    await s.t.mutation(internal.fieldTime.sweep, {});
+    expect(await s.t.run(async (ctx) => ctx.db.query("timeEntries").collect())).toMatchObject([{ assignmentId, kind: "work", startedAt: JOB_START + 5 * MINUTE }]);
+    expect(await s.t.mutation(api.links.checkOutJob, { token: jobToken })).toMatchObject({ status: "checked_out" });
+  });
+
   it("asks Quality to retry a review only for a submitted visit", async () => {
     const s = await setup();
     const { jobId } = await accepted(s);

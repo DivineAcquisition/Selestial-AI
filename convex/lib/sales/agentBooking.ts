@@ -96,7 +96,7 @@ export async function bookingReadiness(ctx: Ctx, company: Doc<"companies">, oppo
     else items.push({ key: "payment", label: "Payment up front", state: "todo", detail: `${formatCents(pay.dueNowCents)} is due before the visit and has not been paid yet.`, by: "customer" });
     const agreement = booking.requirements.agreement;
     if (agreement.state === "not_required") items.push({ key: "agreement", label: "Agreement", state: "not_required", detail: "This booking does not need a signed agreement.", by: null });
-    else if (agreement.state === "signed") items.push({ key: "agreement", label: "Agreement", state: "done", detail: "The service agreement is signed.", by: null });
+    else if (agreement.state === "signed") items.push({ key: "agreement", label: "Agreement", state: "done", detail: agreement.coveredBy ? "Covered by the agreement the customer signed for an earlier sale in this service line." : "The service agreement is signed.", by: null });
     else if (agreement.state === "sent") items.push({ key: "agreement", label: "Agreement", state: "todo", detail: "The service agreement is out for signature.", by: "customer" });
     else if (agreement.state === "declined") items.push({ key: "agreement", label: "Agreement", state: "blocked", detail: "The customer declined the agreement.", by: "owner" });
     else items.push({ key: "agreement", label: "Agreement", state: "todo", detail: agreement.agreementId ? "The service agreement is prepared and not sent yet." : "A signed service agreement is required. Prepare it from the booking.", by: "owner" });

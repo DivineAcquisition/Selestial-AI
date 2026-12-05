@@ -12,6 +12,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { sha256 } from "../agreements/hash";
+import { coverageFor } from "../agreements/coverage";
 import { recordEvent, type Actor } from "../events";
 import { saveQuote } from "../services/operations";
 import type { Schedule } from "../services/spec";
@@ -188,7 +189,9 @@ export async function saveAgentQuote(ctx: MutationCtx, company: Doc<"companies">
   };
   const depositCents = priced.body.payment?.policy === "deposit" ? priced.body.payment.depositCents : undefined;
   const terms = { payment: settings.quotes.paymentTerms, cancellation: settings.quotes.cancellationTerms };
-  const hash = sha256(canonical({ snapshot, visit: { key: visit.serviceKey, version: visit.version, input: visit.input, total: visit.quote.totalCents }, first: first ? { key: first.serviceKey, version: first.version, input: first.input, total: first.quote.totalCents } : null, depositCents: depositCents ?? null, terms, agreementRequired: settings.booking.agreementRequired }));
+  // Per sale, unless this repeat customer already has a signed agreement in force for the same service line.
+  const agreementRequired = settings.booking.agreementRequired && !(await coverageFor(ctx, { company, customerId: opportunity.customerId, segment: opportunity.segment, kind: priced.bookingKind, docType: priced.body.agreement?.docType })).covering;
+  const hash = sha256(canonical({ snapshot, visit: { key: visit.serviceKey, version: visit.version, input: visit.input, total: visit.quote.totalCents }, first: first ? { key: first.serviceKey, version: first.version, input: first.input, total: first.quote.totalCents } : null, depositCents: depositCents ?? null, terms, agreementRequired }));
   const current = opportunity.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
   if (current && LIVE_QUOTES.includes(current.status) && current.hash === hash) return { quote: current, created: false };
 
@@ -221,7 +224,7 @@ export async function saveAgentQuote(ctx: MutationCtx, company: Doc<"companies">
     hash,
     ...(depositCents ? { depositCents } : {}),
     terms,
-    agreementRequired: settings.booking.agreementRequired,
+    agreementRequired,
   });
   await ctx.db.patch(draft._id, { quoteId, status: draft.status === "open" ? "quoted" : draft.status, updatedAt: now });
   await ctx.db.patch(opportunity._id, { quoteId, estimateCents: pricing.firstCents, updatedAt: now });

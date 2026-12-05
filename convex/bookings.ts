@@ -23,6 +23,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requestApproval } from "./lib/approvalQueue";
 import { owned } from "./lib/access";
+import { bookingAgreementRequirement, defaultDocType } from "./lib/agreements/coverage";
 import { createAgreement } from "./lib/agreements/store";
 import { startRequest } from "./lib/agreements/signingStore";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
@@ -151,6 +152,8 @@ export const request = companyMutation({
     const overrideState = pricing.override ? (owner || discountInBand(ctx.company, pricing.override) ? ("approved" as const) : ("waiting" as const)) : null;
     const dueNow = policy === "deposit" || policy === "full" ? (pricing.dueNowCents ?? 0) : 0;
     const proposed = body.schedule?.proposed === true;
+    // Per sale, unless this customer already has a signed agreement in force for the same service line.
+    const agreementNeeded = await bookingAgreementRequirement(ctx, { company: ctx.company, customerId: customer._id, segment: draft.segment, kind: draft.bookingKind, agreement: body.agreement });
     const now = Date.now();
     const bookingId = await ctx.db.insert("bookings", {
       companyId: ctx.companyId,
@@ -177,7 +180,7 @@ export const request = companyMutation({
       ...(recurring && body.recurring?.cadence ? { recurring: { cadence: body.recurring.cadence, ...(body.recurring.endDate ? { endDate: body.recurring.endDate } : {}), billing: body.recurring.billing ?? "per_visit" } } : {}),
       requirements: {
         payment: { policy, dueNowCents: dueNow, state: policy === "deposit" || policy === "full" ? "link_needed" : "not_required" },
-        agreement: { state: body.agreement?.required ? "to_send" : "not_required", ...(body.agreement?.required && body.agreement.docType ? { docType: body.agreement.docType } : {}) },
+        agreement: agreementNeeded,
         schedule: { state: proposed ? "proposed" : "held" },
       },
       ...(pricing.override && overrideState ? { override: { referenceCents: pricing.override.referenceCents, proposedCents: pricing.override.proposedCents, reason: pricing.override.reason, state: overrideState } } : {}),
@@ -284,7 +287,7 @@ async function sendBookingRequest(ctx: MutationCtx, booking: Doc<"bookings">, ac
     lines.push("", `To hold your appointment, please pay ${pay.policy === "deposit" ? `the ${formatCents(pay.dueNowCents)} deposit` : formatCents(pay.dueNowCents)} here:`, "{pay}");
     links.push({ placeholder: "{pay}", kind: "pay", id: booking.invoiceId });
   }
-  if (booking.requirements.agreement.state !== "not_required") lines.push("", "We'll also send you the service agreement to review and sign.");
+  if (booking.requirements.agreement.state === "to_send" || booking.requirements.agreement.state === "sent") lines.push("", "We'll also send you the service agreement to review and sign.");
   if (booking.instructions?.customer) lines.push("", booking.instructions.customer);
   lines.push("", "Your booking is confirmed once everything above is done. We'll let you know.");
   const opportunity = booking.opportunityId ? await ctx.db.get(booking.opportunityId) : null;
@@ -293,7 +296,7 @@ async function sendBookingRequest(ctx: MutationCtx, booking: Doc<"bookings">, ac
 
 async function startAgreement(ctx: MemberCtx, booking: Doc<"bookings">, pricing: Awaited<ReturnType<typeof priceBooking>>, body: DraftBody): Promise<Id<"agreements">> {
   const recurring = booking.kind === "recurring";
-  const docType = booking.requirements.agreement.docType ?? (recurring ? "recurring_residential" : "one_time_residential");
+  const docType = booking.requirements.agreement.docType ?? defaultDocType("residential", booking.kind);
   const cadence = body.recurring?.cadence;
   const terms: Record<string, string | number> = {
     serviceName: pricing.visit?.name ?? "",
@@ -628,11 +631,13 @@ export const agreementChanged = internalMutation({
     const agreement = await ctx.db.get(args.agreementId);
     if (!agreement) return null;
     // Read by the agreement itself: reading each waiting status's first 300 bookings missed this one in a company
-    // with more waiting, and it was never confirmed. An agreement belongs to one booking (startAgreement).
+    // with more waiting, and it was never confirmed. A repeat customer's later sales in the same service line point
+    // at the agreement that covers them (lib/agreements/coverage.ts), so one agreement can have many bookings.
     const rows = await ctx.db
       .query("bookings")
       .withIndex("by_company_agreement", (q) => q.eq("companyId", agreement.companyId).eq("requirements.agreement.agreementId", agreement._id))
-      .take(50);
+      .order("desc")
+      .take(500);
     // Signed means this exact version: an agreement changed after signing goes back to waiting for a signature.
     const signed = await signedAtCurrentVersion(ctx, agreement);
     for (const booking of rows) {
@@ -700,6 +705,10 @@ export const sweep = internalMutation({
 
 const PAYMENT_WORDS: Record<PaymentState, string> = { not_required: "Nothing due up front", link_needed: "Payment link not sent", awaiting: "Waiting for payment", paid: "Paid", failed: "Payment failed", approval_needed: "Link waiting for approval" };
 const AGREEMENT_WORDS: Record<AgreementState, string> = { not_required: "No agreement needed", to_send: "Agreement to send", sent: "Waiting for signature", signed: "Signed", declined: "Declined" };
+/** A repeat customer's sale covered by the agreement they signed for an earlier one says so. */
+function agreementWords(required: Doc<"bookings">["requirements"]["agreement"]): string {
+  return required.coveredBy && required.state === "signed" ? "Covered by the customer's signed agreement" : AGREEMENT_WORDS[required.state];
+}
 const SCHEDULE_WORDS: Record<ScheduleState, string> = { proposed: "Proposed time", held: "Time held", confirmed: "Confirmed", expired: "Hold expired", conflict: "Time no longer available" };
 
 export const get = companyQuery({
@@ -715,7 +724,7 @@ export const get = companyQuery({
       blockers: blockers(booking, invoice, hold),
       hold: hold ? { expiresAt: hold.expiresAt } : null,
       payment: { words: PAYMENT_WORDS[booking.requirements.payment.state], invoiceNumber: invoice?.number ?? null, paidCents: invoice?.totals.paidCents ?? 0, payUrl: token ? payUrl(token) : null },
-      agreement: agreement ? { words: AGREEMENT_WORDS[booking.requirements.agreement.state], title: agreement.title, workflow: agreement.workflow, id: agreement._id } : { words: AGREEMENT_WORDS[booking.requirements.agreement.state], title: null, workflow: null, id: null },
+      agreement: agreement ? { words: agreementWords(booking.requirements.agreement), title: agreement.title, workflow: agreement.workflow, id: agreement._id } : { words: agreementWords(booking.requirements.agreement), title: null, workflow: null, id: null },
       schedule: { words: SCHEDULE_WORDS[booking.requirements.schedule.state] },
     };
   },
@@ -738,7 +747,7 @@ export const forDraft = companyQuery({
       blockers: blockers(booking, invoice, hold),
       problem: booking.problem ?? null,
       payment: { state: booking.requirements.payment.state, words: PAYMENT_WORDS[booking.requirements.payment.state], invoiceId: invoice?._id ?? null, number: invoice?.number ?? null, paidCents: invoice?.totals.paidCents ?? 0 },
-      agreement: { state: booking.requirements.agreement.state, words: AGREEMENT_WORDS[booking.requirements.agreement.state], id: agreement?._id ?? null, workflow: agreement?.workflow ?? null },
+      agreement: { state: booking.requirements.agreement.state, words: agreementWords(booking.requirements.agreement), id: agreement?._id ?? null, workflow: agreement?.workflow ?? null },
       schedule: { state: booking.requirements.schedule.state, words: SCHEDULE_WORDS[booking.requirements.schedule.state], startsAt: booking.slot.startsAt, proposed: booking.slot.proposed, holdExpiresAt: hold?.expiresAt ?? null },
       override: booking.override ?? null,
       jobId: booking.jobId ?? null,
@@ -857,6 +866,7 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
   };
   const serviceQuoteId = await saveOne(pricing.visit);
   const firstQuoteId = pricing.first ? await saveOne(pricing.first) : null;
+  const agreementNeeded = await bookingAgreementRequirement(ctx, { company, customerId: customer._id, segment: draft.segment, kind: draft.bookingKind, agreement: body.agreement });
   const now = Date.now();
   const bookingId = await ctx.db.insert("bookings", {
     companyId: company._id,
@@ -882,7 +892,7 @@ export async function requestFromAgent(ctx: MutationCtx, company: Doc<"companies
     ...(recurring && body.recurring?.cadence ? { recurring: { cadence: body.recurring.cadence, ...(body.recurring.endDate ? { endDate: body.recurring.endDate } : {}), billing: body.recurring.billing ?? "per_visit" } } : {}),
     requirements: {
       payment: { policy, dueNowCents: dueNow, state: dueNow > 0 ? "link_needed" : "not_required" },
-      agreement: { state: body.agreement?.required ? "to_send" : "not_required", ...(body.agreement?.required && body.agreement.docType ? { docType: body.agreement.docType } : {}) },
+      agreement: agreementNeeded,
       schedule: { state: "held" },
     },
     instructions: { customer: optionalText(body.notes?.customer, "Customer note", 2000), cleaner: optionalText(body.notes?.cleaner, "Access notes", 2000), office: optionalText(body.notes?.office, "Office note", 2000) },

@@ -44,7 +44,40 @@ required answer; sending also needs zero `TO CONFIRM` items, so text that needs 
 the clauses is stored on the agreement, so editing a template or the library never changes an existing one.
 Hand-edited text is protected: an answer that would rewrite it is held and the clauses it touches are listed.
 
-## Access (`lib/agreements/access.ts`)
+## Per sale (`lib/agreements/coverage.ts`)
+
+A service agreement belongs to a sale: a Sales booking or an accepted proposal. A sale that needs one starts
+its own, with two exceptions:
+
+- **Repeat customer.** If the customer already has a signed agreement in force for the same service line,
+  the new sale points at it (`bookings.requirements.agreement.coveredBy: "earlier_sale"`, or the proposal
+  setup's `agreementId`). Nothing new is drafted or sent, and the booking can confirm without waiting.
+- **New service line.** A sale in a line the customer has not signed for starts its own agreement. The lines are:
+
+| Line | Agreement types |
+|---|---|
+| Residential | one-time, recurring, deep cleaning, move-in/out |
+| Commercial | commercial MSA, office/janitorial |
+| Short-term rental | turnover, property management |
+| Each specialty | post-construction, specialty, event/emergency and specialized facility are each a line of their own |
+
+"In force" means the agreement passes the pay link's test, `signedAtCurrentVersion`: the exact current
+version is signed. It also means the agreement is not archived, terminated, expired or superseded, and is
+linked to this customer. A draft, an agreement out for signature, a declined one and an ended one cover
+nothing. If the covering agreement is later edited, every waiting booking that uses it goes back to
+"waiting for signature" (`bookings.agreementChanged`).
+
+The checks run in four places:
+- when the office requests a booking;
+- when the Sales agent books;
+- when the agent's quote states whether an agreement follows;
+- when a proposal is accepted.
+
+The booking form shows which agreement covers the sale. Online booking (`/b/...`) still asks every visitor
+to accept the agreement. The visitor is not signed in, so an email typed into a form is no proof that they
+are a repeat customer.
+
+## Access (`lib/agreements/access.ts`)## Access (`lib/agreements/access.ts`)
 
 | Class | Documents | Office | Manager | Owner |
 |---|---|---|---|---|

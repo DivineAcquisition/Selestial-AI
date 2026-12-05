@@ -13,6 +13,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
+import { coverageFor } from "./lib/agreements/coverage";
 import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { matchesFor, normalPhone, WHY_WORDS } from "./lib/cleaners/duplicates";
 import { userError } from "./lib/errors";
@@ -539,8 +540,15 @@ export const price = companyQuery({
       bookingKind: draft.bookingKind,
       detailsMissing: detailState?.missing ?? [],
     });
+    // Per sale, unless this repeat customer already has a signed agreement in force for the same service line.
+    const agreementCoverage = await coverageFor(ctx, { company: ctx.company, customerId: customer?._id, segment: draft.segment, kind: draft.bookingKind, docType: body.agreement?.docType });
     return {
       mode: "booking" as const,
+      agreement: {
+        docType: agreementCoverage.docType,
+        line: agreementCoverage.line?.label ?? null,
+        covering: agreementCoverage.covering ? { id: agreementCoverage.covering._id, title: agreementCoverage.covering.title, docType: agreementCoverage.covering.docType } : null,
+      },
       details: property && detailState ? { values: details, saved: property.details ?? {}, visit: body.visitPropertyId === property._id ? (body.visitDetails ?? {}) : {}, missing: detailState.missing, warnings: detailState.warnings, kind: property.kind } : null,
       visit: visitView(pricing.visit),
       first: visitView(pricing.first),

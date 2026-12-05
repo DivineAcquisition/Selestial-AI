@@ -18,6 +18,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { requestApproval } from "./lib/approvalQueue";
+import { coverageFor } from "./lib/agreements/coverage";
 import { createAgreement } from "./lib/agreements/store";
 import { companyMutation, companyQuery, salesLinkMutation, salesLinkQuery, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
@@ -374,10 +375,13 @@ export const respond = salesLinkMutation({
       createdAt: at,
       updatedAt: at,
     });
+    // Per sale, unless this client already has a signed agreement in force for the same service line: a new
+    // commercial or short-term-rental line signs its own, while another sale in a line they signed for is covered.
+    const covered = (await coverageFor(ctx, { company, customerId: proposal.customerId, segment: proposal.template, kind: "recurring", docType: proposalDocType(proposal.template) })).covering;
+    if (covered) await ctx.db.patch(setupId, { agreementId: covered._id, agreement: "done" });
     await ctx.db.patch(proposal._id, { status: "accepted", acceptedVersion: row.version, setupId, updatedAt: at });
     await recordEvent(ctx, { companyId: proposal.companyId, type: "proposal.accepted", actor: { kind: "system" }, subject, data: { version: row.version, optionId: args.optionId ?? null } });
     await stopFollowUps(ctx, proposal, "proposal_accepted");
-    void company;
     return { recorded: true, already: false };
   },
 });
@@ -467,6 +471,10 @@ function siteBlockers(setup: Doc<"serviceSetups">, agreementWorkflow: string | n
   return out;
 }
 
+function proposalDocType(template: ProposalTemplate): string {
+  return template === "office" ? "office_janitorial" : template === "str" ? "str_turnover" : "commercial_msa";
+}
+
 /** Prepares the agreement from the accepted version: sites, service, rates and terms carried over. */
 export const prepareAgreement = companyMutation({
   fullPlan: true,
@@ -486,7 +494,7 @@ export const prepareAgreement = companyMutation({
       const accepted = chosen.find((c) => c.site.key === s.key)?.accepted;
       return accepted?.ok ? { name: accepted.serviceName, priceCents: accepted.priceCents } : { name: s.service?.name ?? null, priceCents: s.priceCents };
     };
-    const docType = proposal.template === "office" ? "office_janitorial" : proposal.template === "str" ? "str_turnover" : "commercial_msa";
+    const docType = proposalDocType(proposal.template);
     // Each site states everything the client accepted for it: the rate, any one-time initial charge, and the monthly
     // figure as the estimate it is (platform review P3-012: the initial charge was left out, and the estimate was
     // written as a fixed monthly bill though every visit is invoiced as done).

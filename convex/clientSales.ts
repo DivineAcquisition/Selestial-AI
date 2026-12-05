@@ -122,7 +122,7 @@ export const forClient = companyQuery({
         status: b.status,
         statusWords: BOOKING_WORDS[b.status],
         payment: PAYMENT_WORDS[b.requirements.payment.state],
-        agreement: AGREEMENT_WORDS[b.requirements.agreement.state],
+        agreement: b.requirements.agreement.coveredBy && b.requirements.agreement.state === "signed" ? "Covered by an earlier signed agreement" : AGREEMENT_WORDS[b.requirements.agreement.state],
         schedule: SCHEDULE_WORDS[b.requirements.schedule.state],
         problem: b.problem ?? null,
         jobId: b.jobId ?? null,

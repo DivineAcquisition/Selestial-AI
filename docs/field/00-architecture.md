@@ -134,14 +134,15 @@ allowed". A leaked link exposes only its own visit, and access details only on a
 - payment, when an invoice is open
 - feedback
 
-Excluded: crew names, internal notes, access instructions and pay. Agreements are not per-visit, so they
-are not shown.
+Excluded: crew names, internal notes, access instructions and pay. Agreements are per sale, not per visit
+(`docs/agreements/00-architecture.md`, "Per sale"), so the visit link does not show them.
 
 ## Background jobs
 
 - `fieldGeo.sweep` runs every 30 minutes and locates the properties of the coming week's visits, a few at a
   time. Misses are not retried for 1 hour (unavailable) or 7 days (no match).
-- `fieldTime.sweep` runs every 30 minutes and flags open sessions past the end of the visit plus the grace
-  period.
-- `fieldTime.backfillOpenSessions` is a one-time job that creates the open session for cleaners who were
-  checked in when this shipped.
+- `fieldTime.sweep` runs every 30 minutes. It gives anyone checked in to a visit under way (one that started
+  in the last two days) the open session their check-in started, if they have none. That covers cleaners who
+  were checked in when time records shipped, so nothing has to be run by hand. It also flags open sessions
+  that are past the end of the visit plus the grace period.
+- `fieldTime.backfillOpenSessions` does the same for older visits. Run it by hand, and only if it is needed.

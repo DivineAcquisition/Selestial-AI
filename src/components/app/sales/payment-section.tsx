@@ -40,6 +40,8 @@ export function PaymentSection({ n, working, setBody, summary, done }: { n: numb
   const booking = summary?.mode === "booking" ? summary : null;
   const firstCents = booking?.firstCents ?? null;
   const types = AGREEMENT_TYPES.filter((t) => t.segments.includes(working.segment));
+  // One agreement per sale, unless a signed one for this customer and service line is still in force.
+  const covering = booking?.agreement.covering ?? null;
   return (
     <FormSection n={n} id="payment" title="Payment & agreement" lead="How the customer pays, and what they sign. Links go out from Review." done={done}>
       <fieldset className="grid gap-2">
@@ -73,10 +75,15 @@ export function PaymentSection({ n, working, setBody, summary, done }: { n: numb
           <Checkbox className="mt-0.5" checked={agreement.required === true} onCheckedChange={(checked) => setBody((b) => ({ ...b, agreement: { ...b.agreement, required: checked, docType: b.agreement?.docType ?? types[recurring ? 1 : 0]?.id ?? types[0]?.id } }))} />
           <span>
             <span className="font-medium text-strong">The customer signs an agreement before service</span>
-            <span className="block text-xs text-muted-foreground">Sent as a secure link. Saying the terms were discussed on the phone doesn’t count as a signature.</span>
+            <span className="block text-xs text-muted-foreground">One agreement per sale, sent as a secure link. A repeat customer with a signed agreement for the same kind of service is already covered. Saying the terms were discussed on the phone doesn’t count as a signature.</span>
           </span>
         </label>
-        {agreement.required ? (
+        {agreement.required && covering ? (
+          <p className="max-w-xl rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+            <span className="font-medium text-strong">Covered by “{covering.title}”.</span> This customer already signed it for an earlier sale{booking?.agreement.line ? ` in ${booking.agreement.line.toLowerCase()}` : ""}, and it is still in force, so this booking uses it and nothing new is sent. A sale in a different line, such as commercial or a short-term rental, gets its own agreement.
+          </p>
+        ) : null}
+        {agreement.required && !covering ? (
           <label className="grid max-w-md gap-1.5 text-sm">
             <span className="font-medium text-strong">Agreement</span>
             <Select value={agreement.docType ?? ""} onValueChange={(next) => setBody((b) => ({ ...b, agreement: { ...b.agreement, docType: next ?? "" } }))} options={types.map((t) => ({ value: t.id, label: t.label }))} searchable="auto" />
