@@ -97,6 +97,7 @@ import type * as lib_properties_requirements from "../lib/properties/requirement
 import type * as lib_properties_details from "../lib/properties/details.js";
 import type * as marketing from "../marketing.js";
 import type * as marketingContent from "../marketingContent.js";
+import type * as marketingResults from "../marketingResults.js";
 import type * as marketingWork from "../marketingWork.js";
 import type * as salesTimes from "../salesTimes.js";
 import type * as lib_sales_times from "../lib/sales/times.js";
@@ -893,6 +894,7 @@ declare const fullApi: ApiFromModules<{
   "lib/properties/details": typeof lib_properties_details;
   marketing: typeof marketing;
   marketingContent: typeof marketingContent;
+  marketingResults: typeof marketingResults;
   marketingWork: typeof marketingWork;
   salesTimes: typeof salesTimes;
   "lib/sales/times": typeof lib_sales_times;

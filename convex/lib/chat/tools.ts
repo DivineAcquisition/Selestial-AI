@@ -302,7 +302,7 @@ const TOOLS: ChatTool[] = [
           name: ctx.company.name,
           timezone: ctx.company.timezone,
           specialists: AGENTS.map((agent) => ({ agent, built: AGENT_PROFILES[agent].built, paused: ctx.company.pausedAgents.includes(agent) })),
-          notBuilt: ["marketing"],
+          notBuilt: AGENTS.filter((agent) => !AGENT_PROFILES[agent].built),
           people: members.filter((row) => row.status === "active").map((row) => ({ name: row.name, role: row.role })),
           activeCustomers: customers.length,
           readyCleaners: cleaners.length,
@@ -1104,12 +1104,12 @@ export function specialistBlock(company: Pick<Doc<"companies">, "plan">, tool: P
 }
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */
-export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter"): ChatTool[] {
+export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing"): ChatTool[] {
   return ALL.filter((tool) => (!only || tool.specialist === only) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null);
 }
 
 /** The tool definitions a model is given. */
-export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter") {
+export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing") {
   return [
     ...toolsFor(role, company, only).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
     { name: ASK_FOLLOWUP.name, description: ASK_FOLLOWUP.description, input_schema: jsonSchema(ASK_FOLLOWUP.input) },

@@ -1,12 +1,13 @@
 "use client";
 
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
-import { CheckCircle2, Download, FileImage, Hand, Lock, Palette, RotateCcw, Sparkles, Upload, X } from "@/components/icons";
+import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -15,10 +16,20 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 
-type Asset = { assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { model: string; provider: string; prompt: string; provenance: string; jobId: string } | null; sources: string[]; selectedFor: string[]; createdAt: number };
+import { ContentPlanView, monthNow } from "./content-plan";
 
-const TABS = ["Library", "Compose", "Generate", "Jobs"] as const;
-type Tab = (typeof TABS)[number];
+type Asset = { assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { model: string; provider: string; prompt: string; provenance: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
+
+/** Each view has its own address (?view=), so a link from Marketing opens the right one. */
+const TABS = [
+  { id: "assets", label: "Assets", icon: FileImage },
+  { id: "plan", label: "Content plan", icon: CalendarIcon },
+  { id: "compose", label: "Compose", icon: Palette },
+  { id: "generate", label: "Generate", icon: Sparkles },
+  { id: "jobs", label: "Jobs", icon: RotateCcw },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+const isTab = (value: string | null): value is Tab => TABS.some((tab) => tab.id === value);
 
 /** How an asset came to be, in words, on every card. Real work and generated work never look alike. */
 function Provenance({ asset }: { asset: Asset }) {
@@ -53,6 +64,7 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
   const register = useMutation(api.creative.register);
   const grant = useMutation(api.creative.grantMarketingPermission);
   const archive = useMutation(api.creative.archive);
+  const adUse = useMutation(api.marketingContent.setAssetAdUse);
   const importPhotos = useMutation(api.creative.importJobPhotos);
   const select = useMutation(api.creative.selectForCampaign);
   const drafts = useQuery(api.chatArtifacts.list, { companyId, paginationOpts: { numItems: 50, cursor: null } });
@@ -132,7 +144,7 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
         <FormError message={error} />
       </Panel>
       {assets.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">No assets yet. Upload real photos, bring in a visit&apos;s photos, or generate an illustration.</p>
+        <p className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">No assets yet. Upload real photos, bring in a visit&apos;s photos, or generate an illustration. Marketing never makes up a before-and-after or a testimonial; real results come only from your own photos.</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {assets.map((asset) => (
@@ -175,6 +187,8 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
                     </p>
                   )
                 ) : null}
+                {asset.sources.length ? <p className="text-muted-foreground">Made from {asset.sources.length} other asset{asset.sources.length === 1 ? "" : "s"}; the originals are unchanged.</p> : null}
+                <AdUse asset={asset} canDecide={canSpend} busy={busy === `ad-${asset.assetId}`} onDecide={(state) => void run(`ad-${asset.assetId}`, () => adUse({ companyId, assetId: asset.assetId as Id<"mediaAssets">, state }), state === "approved" ? "Approved for ads and posts. Nothing is published." : state === "not_for_ads" ? "Kept out of ads and posts." : "Decision cleared.")} />
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {asset.kind !== "video" ? (
                     <Button size="xs" variant="outline" onClick={() => onCompose(asset.assetId)}>
@@ -200,9 +214,9 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
                     />
                   ) : null}
                   {canSpend ? (
-                    <button type="button" aria-label={`Archive ${asset.label}`} onClick={() => void run(`archive-${asset.assetId}`, () => archive({ companyId, assetId: asset.assetId }))} className="ml-auto text-muted-foreground hover:text-strong">
-                      <X className="size-3.5" aria-hidden />
-                    </button>
+                    <Button size="xs" variant="ghost" className="ml-auto" aria-label={`Archive ${asset.label}`} loading={busy === `archive-${asset.assetId}`} onClick={() => void run(`archive-${asset.assetId}`, () => archive({ companyId, assetId: asset.assetId }), `“${asset.label}” archived. It stays under Archived and can be restored.`)}>
+                      <FolderClosed className="size-3.5" aria-hidden /> Archive
+                    </Button>
                   ) : null}
                 </div>
               </div>
@@ -362,7 +376,7 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
             Format
             <Select value={format} onValueChange={(next) => setFormat((next ?? "") as typeof format)} options={[{ value: "1080x1080", label: "Square 1080×1080" }, { value: "1200x628", label: "Link ad 1200×628" }, { value: "1080x1920", label: "Story 1080×1920" }]} density="compact" />
           </label>
-          {blocked ? <p className="rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">“{blocked.label}” is a real job photo without marketing permission. Record permission in the Library first.</p> : null}
+          {blocked ? <p className="rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">“{blocked.label}” is a real job photo without marketing permission. Record permission under Assets first.</p> : null}
           {chosen.some((asset) => asset.origin === "generated") && chosen.some((asset) => asset.realWork) ? <p className="rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">This mixes real photos with an AI-generated image. Do not present it as a real before and after.</p> : null}
           <Button variant="gradient" loading={busy} disabled={chosen.length === 0 || Boolean(blocked)} onClick={save}>
             Save composition
@@ -417,7 +431,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
           setError(null);
           setDone(null);
           generate({ companyId, kind, prompt, sources: source ? [source] : [], params: isVideo ? { aspectRatio: aspect, durationSeconds: duration } : { size, n: kind === "image_edit" ? 1 : count, fast: kind === "image_generate" ? fast : undefined } })
-            .then(() => setDone("Started. It appears under Jobs and then in the Library when the provider finishes. You can leave this page."))
+            .then(() => setDone("Started. It appears under Jobs and then under Assets when the provider finishes. You can leave this page."))
             .catch((caught: unknown) => setError(messageOf(caught)))
             .finally(() => setBusy(false));
         }}
@@ -556,22 +570,129 @@ function Jobs({ assets, canSpend }: { assets: Asset[]; canSpend: boolean }) {
   );
 }
 
+/** Whether an asset may be used in ads and posts: an Owner or Manager decides. Real work needs permission first. */
+function AdUse({ asset, canDecide, busy, onDecide }: { asset: Asset; canDecide: boolean; busy: boolean; onDecide: (state: "approved" | "not_for_ads" | "undecided") => void }) {
+  const needsPermission = asset.realWork && asset.origin === "original" && !asset.marketingPermission;
+  const state = asset.adApproval?.state ?? null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className={cn("inline-flex items-center gap-1", state === "approved" ? "text-success-foreground" : state === "not_for_ads" ? "text-muted-foreground" : "text-muted-foreground")}>
+        <ShieldCheck className="size-3.5" aria-hidden />
+        {state === "approved" ? `Approved for ads and posts${asset.origin === "generated" ? ", labelled generated" : ""}` : state === "not_for_ads" ? "Not for ads or posts" : "Ads and posts: not decided"}
+      </span>
+      {canDecide ? (
+        state ? (
+          <button type="button" disabled={busy} onClick={() => onDecide("undecided")} className="font-medium text-brand-300 underline-offset-2 hover:underline disabled:opacity-60">
+            Change
+          </button>
+        ) : (
+          <>
+            <button type="button" disabled={busy || needsPermission} title={needsPermission ? "Record the customer's permission first." : undefined} onClick={() => onDecide("approved")} className="font-medium text-brand-300 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-60 disabled:no-underline">
+              Approve
+            </button>
+            <button type="button" disabled={busy} onClick={() => onDecide("not_for_ads")} className="font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline disabled:opacity-60">
+              Keep out
+            </button>
+          </>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+/** What was archived, readable, and restorable by an Owner or Manager. Archiving never deletes a file. */
+function Archived({ canRestore }: { canRestore: boolean }) {
+  const { companyId } = useCompany();
+  const archived = usePaginatedQuery(api.creative.library, { companyId, archived: true }, { initialNumItems: 24 });
+  const restore = useMutation(api.creative.restore);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const rows = archived.results as Asset[];
+  if (archived.status === "LoadingFirstPage") return null;
+  if (!rows.length) return null;
+  return (
+    <details className="rounded-2xl border border-border bg-card">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-strong">Archived ({rows.length}{archived.status === "CanLoadMore" ? "+" : ""})</summary>
+      <ul className="grid gap-2 border-t border-border p-3 sm:grid-cols-2 lg:grid-cols-3">
+        {rows.map((asset) => (
+          <li key={asset.assetId} className="flex items-center gap-2 rounded-xl border border-border p-2 text-xs">
+            {asset.url && asset.kind !== "video" ? (
+              // eslint-disable-next-line @next/next/no-img-element -- stored files, tiny preview
+              <img src={asset.url} alt="" className="size-10 shrink-0 rounded-md object-cover opacity-80" />
+            ) : null}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium text-strong">{asset.label}</span>
+              <Provenance asset={asset} />
+            </span>
+            {canRestore ? (
+              <Button
+                size="xs"
+                variant="outline"
+                loading={busy === asset.assetId}
+                onClick={async () => {
+                  setBusy(asset.assetId);
+                  setError(null);
+                  try {
+                    await restore({ companyId, assetId: asset.assetId });
+                  } catch (caught) {
+                    setError(messageOf(caught));
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              >
+                Restore
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {archived.status === "CanLoadMore" ? (
+        <div className="px-3 pb-3">
+          <Button size="xs" variant="outline" onClick={() => archived.loadMore(24)}>
+            Show more
+          </Button>
+        </div>
+      ) : null}
+      <div className="px-3 pb-3">
+        <FormError message={error} />
+      </div>
+    </details>
+  );
+}
+
+function useTab(): { tab: Tab; month: string | null; go: (tab: Tab, extra?: Record<string, string>) => void } {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const raw = params.get("view");
+  const month = params.get("month");
+  return {
+    tab: isTab(raw) ? raw : "assets",
+    month: month && /^\d{4}-\d{2}$/.test(month) ? month : null,
+    go: (next, extra = {}) => {
+      const query = new URLSearchParams(next === "assets" ? {} : { view: next, ...extra });
+      router.replace(query.size ? `${pathname}?${query}` : pathname, { scroll: false });
+    },
+  };
+}
+
 /**
- * Creative Studio: real-job creatives composed from the company's own photos, and generated media,
- * kept visibly apart. Under Marketing › Content & Creative.
+ * Creative Studio: real-job creatives composed from the company's own photos, and generated media, kept visibly
+ * apart; which of them may be used in ads and posts; and the month's organic content plan. Under Marketing.
  */
 export function CreativeStudio() {
-  const { companyId } = useCompany();
+  const { companyId, timezone } = useCompany();
   const allowance = useQuery(api.creative.allowance, { companyId });
   const library = usePaginatedQuery(api.creative.library, { companyId }, { initialNumItems: 48 });
-  const [tab, setTab] = useState<Tab>("Library");
+  const { tab, month, go } = useTab();
   const [composeFrom, setComposeFrom] = useState<string | null>(null);
   const assets = library.results as Asset[];
   return (
     <div className="grid gap-5">
       <PageHeader
         title="Creative Studio"
-        lead="Make marketing creatives from your real work, exactly as it is, and generate illustrations or short videos that are always labelled as generated. Nothing here publishes or spends on ads."
+        lead="Make marketing creatives from your real work, exactly as it is, and generate illustrations or short videos that are always labelled as generated. Decide what may be used in ads, and plan the month's posts. Nothing here publishes, posts or spends on ads."
         actions={
           allowance ? (
             <>
@@ -582,21 +703,24 @@ export function CreativeStudio() {
         }
       />
       <div role="tablist" aria-label="Creative Studio" className="flex w-fit flex-wrap gap-0.5 rounded-xl border border-border bg-muted p-0.5">
-        {TABS.map((value) => (
-          <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={cn("inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold", tab === value ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
-            {value === "Library" ? <FileImage className="size-4" aria-hidden /> : value === "Compose" ? <Palette className="size-4" aria-hidden /> : value === "Generate" ? <Sparkles className="size-4" aria-hidden /> : <RotateCcw className="size-4" aria-hidden />}
-            {value}
-          </button>
-        ))}
+        {TABS.map((option) => {
+          const Icon = option.icon;
+          return (
+            <button key={option.id} type="button" role="tab" aria-selected={tab === option.id} onClick={() => go(option.id)} className={cn("inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm font-semibold", tab === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}>
+              <Icon className="size-4" aria-hidden />
+              {option.label}
+            </button>
+          );
+        })}
       </div>
-      {tab === "Library" ? (
+      {tab === "assets" ? (
         <>
           <Library
             assets={assets}
             canSpend={allowance?.canSpend ?? false}
             onCompose={(assetId) => {
               setComposeFrom(assetId);
-              setTab("Compose");
+              go("compose");
             }}
           />
           {library.status === "CanLoadMore" ? (
@@ -604,11 +728,13 @@ export function CreativeStudio() {
               Show more
             </Button>
           ) : null}
+          <Archived canRestore={allowance?.canSpend ?? false} />
         </>
       ) : null}
-      {tab === "Compose" ? <Composer key={composeFrom ?? "none"} assets={assets} initial={composeFrom} /> : null}
-      {tab === "Generate" && allowance ? <Generator assets={assets} allowance={allowance} /> : null}
-      {tab === "Jobs" ? <Jobs assets={assets} canSpend={allowance?.canSpend ?? false} /> : null}
+      {tab === "plan" ? <ContentPlanView assets={assets} month={month ?? monthNow(timezone)} onMonth={(next) => go("plan", { month: next })} /> : null}
+      {tab === "compose" ? <Composer key={composeFrom ?? "none"} assets={assets} initial={composeFrom} /> : null}
+      {tab === "generate" && allowance ? <Generator assets={assets} allowance={allowance} /> : null}
+      {tab === "jobs" ? <Jobs assets={assets} canSpend={allowance?.canSpend ?? false} /> : null}
     </div>
   );
 }

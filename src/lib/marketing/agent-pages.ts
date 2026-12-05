@@ -203,16 +203,42 @@ const LIVE: AgentPage[] = [
     ],
     plan: "Included in Operate and Expand.",
   },
+  {
+    id: "marketing",
+    name: "Marketing",
+    department: "Growth",
+    status: "live",
+    headline: "Campaigns you launch yourself, built from your own records.",
+    pitch: "Plans campaigns from your open capacity, services, service area and reviews, writes the ads and the offer inside the limits you set, and hands you a launch package for Meta or Google. You launch it in your own ad account; Selestial never publishes, turns on or spends.",
+    scene: {
+      trigger: { title: "Room on next week's schedule", detail: "Several days with a crew free" },
+      work: ["Reads your capacity, services and where your customers are", "Drafts the offer, the ads and the lead form in your voice", "Checks every claim against what you confirmed"],
+      outcomes: [
+        { title: "Campaign ready for your approval", detail: "Every stage editable, nothing launched" },
+        { title: "Launch package for Meta", detail: "Fields to copy, a checklist and a guide" },
+        { title: "Bookings matched to it", detail: "From your own booking pages and inquiries" },
+      ],
+    },
+    capabilities: [
+      { title: "Campaigns in seven steps", detail: "Goal, audience, offer, channel and budget, creative, tracking and the Sales handoff, then a review before you launch.", mock: "checklist" },
+      { title: "Launch packages, not autopilot", detail: "Copy-ready fields, files and a step-by-step guide for Meta Ads Manager or Google Ads. You launch it and tell Selestial the ids.", mock: "list" },
+      { title: "Content you approve", detail: "A month of organic posts from your real photos, kept apart from anything generated. You post them yourself.", mock: "calendar" },
+      { title: "Results from your records", detail: "Bookings and inquiries matched to each campaign's tracking code, kept apart from what the ad platform reports.", mock: "bars" },
+    ],
+    bringsToYou: ["Every campaign, before it can be launched", "Any claim it would make that you have not confirmed", "Spending, launching and posting: always yours"],
+    handoffs: [
+      { agent: "sales", what: "The leads its campaigns bring in, with what they were promised" },
+      { agent: "recruiter", what: "When there isn't the crew for more work" },
+    ],
+    plan: "Included in Operate and Expand.",
+  },
 ];
 
-const HANDOFFS: Record<"marketing", AgentPage["handoffs"]> = {
-  marketing: [{ agent: "sales", what: "New inquiries its campaigns bring in" }],
-};
-
-const SOON: AgentPage[] = (["marketing"] as const).map((id) => {
-  const soon = COMING_SOON[id];
-  return {
-    id,
+/** Agents not released yet use the words of their in-app coming-soon page. None is left today. */
+const SOON: AgentPage[] = Object.values(COMING_SOON)
+  .filter((soon): soon is NonNullable<typeof soon> => Boolean(soon) && (AGENT_PAGE_IDS as readonly string[]).includes(soon!.id))
+  .map((soon) => ({
+    id: soon.id as AgentPageId,
     name: soon.name,
     department: soon.department as AgentPage["department"],
     status: "coming_soon" as const,
@@ -221,10 +247,9 @@ const SOON: AgentPage[] = (["marketing"] as const).map((id) => {
     scene: soon.scene,
     capabilities: soon.capabilities.map(({ title, detail, mock }) => ({ title, detail, mock })),
     bringsToYou: ["Anything outside the permissions you set", "Every decision that costs you money"],
-    handoffs: HANDOFFS[id],
+    handoffs: [],
     plan: "Not released yet.",
-  };
-});
+  }));
 
 export const AGENT_PAGES: Record<AgentPageId, AgentPage> = Object.fromEntries([...LIVE, ...SOON].map((page) => [page.id, page])) as Record<AgentPageId, AgentPage>;
 

@@ -36,6 +36,7 @@ import {
   GOALS,
   goalStageValidator,
   HANDOFF_AGENTS,
+  OFFER_WORDS,
   offerStageValidator,
   PLATFORM_STATUS_WORDS,
   reviewStageValidator,
@@ -331,7 +332,15 @@ export const campaigns = companyQuery({
       .take(300);
     const chosen = rows.filter((c) => (view === "all" ? true : view === "archived" ? c.state === "archived" : c.state !== "archived"));
     return {
-      campaigns: await Promise.all(chosen.map(async (c) => campaignRow(c, await versionOf(ctx, c, c.currentVersionId)))),
+      campaigns: await Promise.all(
+        chosen.map(async (c) => {
+          const version = await versionOf(ctx, c, c.currentVersionId);
+          const o = version?.stages.offer;
+          // The offer is what Promotions used to be: what the campaign promises, and until when.
+          const offer = o && (o.kind || o.headline) ? { kind: o.kind ?? null, kindWords: o.kind ? OFFER_WORDS[o.kind] : null, headline: o.headline, terms: o.terms, expiresOn: o.expiresOn ?? null, amountCents: o.amountCents ?? null, percent: o.percent ?? null, addOn: o.addOn ?? null } : null;
+          return { ...campaignRow(c, version), offer };
+        }),
+      ),
       canEdit: isManager(ctx.role),
       access: workspaceState(ctx.company),
     };

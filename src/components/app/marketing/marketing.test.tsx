@@ -1,0 +1,222 @@
+import { writeFileSync } from "node:fs";
+
+import { getFunctionName } from "convex/server";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { CompanyProvider, type Role } from "@/components/app/company";
+
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { STARTING_PLAYBOOK } from "../../../../convex/lib/marketing/drafter";
+import type { CampaignList, ContentPlan, MarketingOverview, ResultsView, SetupView } from "./shared";
+
+// ── Convex and Next, replaced by what each test hands them ──────────────────────────────────────────
+
+let data: Record<string, unknown> = {};
+let search = new URLSearchParams();
+vi.mock("convex/react", () => ({
+  useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
+  useMutation: () => mutate,
+  useAction: () => mutate,
+  usePaginatedQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => {
+    const page = args === "skip" ? undefined : (data[getFunctionName(ref)] as unknown[] | undefined);
+    return page === undefined ? { results: [], status: "LoadingFirstPage", loadMore: () => undefined } : { results: page, status: "Exhausted", loadMore: () => undefined };
+  },
+}));
+// Every mutation the screens could call goes through here, so a test can say none was made while rendering.
+const mutate = vi.fn(async () => undefined);
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/marketing", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => search }));
+
+const { MarketingOverviewScreen } = await import("./overview");
+const { CampaignsScreen } = await import("./campaigns");
+const { ResultsScreen } = await import("./results");
+const { MarketingSetupScreen } = await import("./setup");
+const { ContentPlanView } = await import("../creative/content-plan");
+
+const companyId = "company1" as Id<"companies">;
+function render(role: Role, node: React.ReactNode) {
+  return renderToStaticMarkup(<CompanyProvider company={{ companyId, name: "Cedar Cleaning", timezone: "America/Chicago", role }}>{node}</CompanyProvider>);
+}
+/** With MARKETING_SNAPSHOT_DIR set, each screen is also written out for a visual check in a browser. */
+function snapshot(name: string, html: string) {
+  const dir = process.env.MARKETING_SNAPSHOT_DIR;
+  if (dir) writeFileSync(`${dir}/${name}.html`, html);
+}
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;|&apos;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .replace(/ ([,.])/g, "$1");
+
+const ok = { ok: true as const };
+const campaignId = "campaign1" as Id<"marketingCampaigns">;
+const platform = { status: "not_connected" as const, source: "none" as const, words: "No connection to read it from" };
+
+const emptyOverview = {
+  access: { workspace: ok, agent: ok },
+  drafterReady: true,
+  setup: { done: false, claims: 0 },
+  counts: { draft: 0, in_review: 0, approved: 0, launched: 0, ended: 0, archived: 0 },
+  campaigns: [],
+  opportunities: [],
+  missing: ["No published services yet. Publish your services so campaigns can name real prices."],
+  reviews: [],
+  runs: [],
+  content: { month: "2026-12", planned: 0, approved: 0, posted: 0 },
+  playbook: [...STARTING_PLAYBOOK],
+  canEdit: true,
+} satisfies MarketingOverview;
+
+const setupView = {
+  setup: null,
+  suggested: { serviceKinds: ["residential_recurring"], focusServiceKeys: ["standard-clean"], postalCodes: ["78701", "78702"], website: "https://cedar.example.com/book", maxPercentOff: 15, claimSuggestions: [{ kind: "rating", text: "Rated 4.8 stars from 32 Google reviews", why: "From your Google reviews as last read. Confirm it only if it is still true." }], from: { services: 1, areas: 2, bookingPage: true, reviews: 32 } },
+  services: [{ key: "standard-clean", name: "Standard clean", category: "residential", fromCents: 12000 }],
+  serviceAreas: ["78701", "78702"],
+  playbook: [...STARTING_PLAYBOOK],
+  canEdit: true,
+  access: ok,
+} satisfies SetupView;
+
+const launched = {
+  id: campaignId,
+  name: "Move-out cleans · Meta",
+  channel: "meta_to_booking" as const,
+  channelWords: "Meta ads to your booking page",
+  state: "launched" as const,
+  trackingCode: "sel-abc123",
+  launchedAt: Date.UTC(2026, 10, 20),
+  endedAt: null,
+  platform,
+  funnel: {
+    reported: { spendCents: 42_000, impressions: 18_000, clicks: 410, platformLeads: 9, days: 12, sources: ["manual" as const], firstDay: "2026-11-20", lastDay: "2026-12-01" },
+    matched: { visits: 120, inquiries: 14, qualified: 7, booked: 4, completed: 3, revenueCents: 96_000, recurring: 1 },
+    costPerBookedCents: 10_500,
+    costPerQualifiedCents: 6_000,
+    notes: [],
+    readiness: { judged: true, bookingsJudged: false, why: null, daysRunning: 15 },
+  },
+};
+
+const results = { view: "campaigns" as const, targets: { costPerBookedCents: 15_000, costPerQualifiedCents: 5_000 }, campaigns: [launched], sources: null, canEdit: true, access: ok } satisfies ResultsView;
+
+const plan = {
+  month: "2026-12",
+  items: [
+    { id: "item1" as Id<"marketingContentItems">, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, problems: ["“insured” isn't a claim you confirmed in Marketing Setup."] },
+    { id: "item2" as Id<"marketingContentItems">, day: "2026-12-10", channel: "instagram" as const, channelWords: "Instagram", format: "photo" as const, pillar: "proof" as const, pillarWords: "Real results", title: "Kitchen this week", caption: "A kitchen we cleaned this week.", assets: [{ id: "asset1", label: "Kitchen after", kind: "image", generated: false, real: true, archived: false, notForAds: false, approved: true, permission: true }], needs: [], state: "approved" as const, origin: "person" as const, campaignId: null, revision: 2, approvedAt: Date.UTC(2026, 11, 1), postedAt: null, postedUrl: null, problems: [] },
+  ],
+  run: null,
+  months: ["2026-12", "2027-01", "2027-02"],
+  drafterReady: true,
+  canEdit: true,
+  access: ok,
+  agent: ok,
+} satisfies ContentPlan;
+
+describe("Marketing screens", () => {
+  beforeEach(() => {
+    data = {};
+    search = new URLSearchParams();
+    mutate.mockClear();
+  });
+
+  it("starts honestly when there is nothing yet: a first campaign to build, and what is missing, with no made-up numbers", () => {
+    data["marketing:overview"] = emptyOverview;
+    const html = render("owner", <MarketingOverviewScreen />);
+    snapshot("overview-empty", html);
+    const words = text(html);
+    expect(words).toContain("Build my first campaign");
+    expect(words).toContain("No published services yet");
+    expect(words).not.toMatch(/\$\d/);
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("lists campaigns with Selestial's status and the platform's report apart, and offers no launch button", () => {
+    const row = { id: campaignId, name: "Move-out cleans · Meta", goal: "more_bookings" as const, goalWords: "More booked cleanings", channel: "meta_to_booking" as const, channelWords: "Meta ads to your booking page", state: "launched" as const, stateWords: "Launched by you", platform, trackingCode: "sel-abc123", version: { number: 2, state: "approved" as const, origin: "person" as const }, approved: true, launchedAt: Date.UTC(2026, 10, 20), updatedAt: Date.UTC(2026, 11, 1), offer: null };
+    data["marketing:campaigns"] = { campaigns: [row], canEdit: true, access: ok } satisfies CampaignList;
+    const html = render("owner", <CampaignsScreen />);
+    snapshot("campaigns", html);
+    const words = text(html);
+    expect(words).toContain("Launched by you");
+    expect(words).toContain("Platform: No connection to read it from");
+    expect(words).toContain("sel-abc123");
+    expect(words).toMatch(/never creates, turns on, pauses or pays/);
+    expect(words).not.toMatch(/\bPublish\b|Turn on|Activate/);
+  });
+
+  it("prefills Marketing Setup from the records but chooses no goal, and confirms no claim by itself", () => {
+    data["marketing:setup"] = setupView;
+    const html = render("owner", <MarketingSetupScreen />);
+    snapshot("setup", html);
+    const words = text(html);
+    expect(words).toContain("From your records: 1 published service, 2 service-area ZIPs, your booking page, 32 Google reviews");
+    expect(words).toContain("Choose at least one goal.");
+    expect(words).toContain("No claims confirmed yet, so ads make none.");
+    expect(words).toContain("Rated 4.8 stars from 32 Google reviews");
+    expect(words).toContain("Confirm it");
+    expect(html).toContain(">78701, 78702</textarea>");
+    // Office reads it but changes nothing (the server says so with canEdit).
+    data["marketing:setup"] = { ...setupView, canEdit: false };
+    const office = text(render("office", <MarketingSetupScreen />));
+    expect(office).toContain("Only Owners and Managers can change Marketing Setup.");
+    expect(office).not.toContain("Confirm it");
+  });
+
+  it("keeps what the platform reported and what the records matched in separate columns, and shows cost against the target", () => {
+    data["marketingResults:results"] = results;
+    const html = render("manager", <ResultsScreen />);
+    snapshot("results", html);
+    const words = text(html);
+    expect(words).toContain("Reported Platform reported");
+    expect(words).toContain("Matched in your records Your records");
+    expect(words).toContain("$420");
+    expect(words).toContain("$60 per qualified lead");
+    expect(words).toContain("$105 per booked job");
+    expect(words).toContain("Your targets: $50 per qualified lead, $150 per booked job");
+    expect(words).toContain("settles about two weeks in");
+    expect(words).toContain("12 days, 2026-11-20 to 2026-12-01, from entered by hand.");
+  });
+
+  it("says where customers come from, from the company's own records only", () => {
+    search = new URLSearchParams("view=sources");
+    data["marketingResults:results"] = { ...results, view: "sources", campaigns: [], sources: { since: Date.UTC(2026, 8, 6), capped: false, bookingPages: [{ source: "google", medium: "cpc", visits: 40, requested: 6, confirmed: 4 }], inquiries: [{ source: "Website form", inquiries: 9, won: 3, lost: 2, open: 4 }] } } satisfies ResultsView;
+    const words = text(render("owner", <ResultsScreen />));
+    expect(words).toContain("Nothing here comes from an ad platform.");
+    expect(words).toContain("google · cpc");
+    expect(words).toContain("Website form");
+  });
+});
+
+describe("the content plan in Creative Studio", () => {
+  beforeEach(() => {
+    data = {};
+    mutate.mockClear();
+  });
+
+  it("never posts: a flagged draft can't be approved, an approved post waits for the person to say they posted it", () => {
+    data["marketingContent:plan"] = plan;
+    const html = render("owner", <ContentPlanView assets={[]} month="2026-12" onMonth={() => undefined} />);
+    snapshot("content-plan", html);
+    const words = text(html);
+    expect(words).toContain("Selestial never posts for you.");
+    expect(words).toContain("2 posts in December 2026: 1 draft (1 with something to fix), 1 approved, 0 posted.");
+    expect(words).toContain("isn't a claim you confirmed");
+    expect(words).toContain("I posted it");
+    expect(words).toContain("Kitchen after · real photo");
+    expect(words).toContain("Drafted by Marketing");
+    // The flagged draft's Approve button is disabled.
+    const approve = html.split("</button>").find((part) => part.endsWith("Approve")) ?? "";
+    expect(approve).toContain("disabled");
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("shows an empty month plainly and lets Office read without changing anything", () => {
+    data["marketingContent:plan"] = { ...plan, items: [], canEdit: false };
+    const words = text(render("office", <ContentPlanView assets={[]} month="2026-12" onMonth={() => undefined} />));
+    expect(words).toContain("No posts planned for December 2026");
+    expect(words).not.toContain("Add a post");
+    expect(words).not.toContain("Draft this month");
+  });
+});

@@ -31,13 +31,14 @@ const sizeParams = v.object({
 });
 
 export const library = companyQuery({
-  args: { paginationOpts: paginationOptsValidator },
+  /** `archived` lists what was archived instead, so it can be restored. Archiving never deletes the file. */
+  args: { paginationOpts: paginationOptsValidator, archived: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const page = await ctx.db
       .query("mediaAssets")
       .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId))
       .order("desc")
-      .filter((q) => q.eq(q.field("archivedAt"), undefined))
+      .filter((q) => (args.archived ? q.neq(q.field("archivedAt"), undefined) : q.eq(q.field("archivedAt"), undefined)))
       .paginate(args.paginationOpts);
     const rows = [];
     for (const asset of page.page) {
@@ -54,6 +55,9 @@ export const library = companyQuery({
         generation: asset.generation ? { model: asset.generation.model, provider: asset.generation.provider, prompt: asset.generation.prompt, provenance: asset.generation.provenance, jobId: asset.generation.jobId } : null,
         sources: asset.sources ?? [],
         selectedFor: (asset.selectedFor ?? []).map((row) => row.artifactId),
+        /** Whether an Owner or Manager decided it may be used in ads and posts (convex/marketingContent.ts). */
+        adApproval: asset.adApproval ? { state: asset.adApproval.state, at: asset.adApproval.at, note: asset.adApproval.note ?? null } : null,
+        archivedAt: asset.archivedAt ?? null,
         createdAt: asset.createdAt,
       });
     }
@@ -239,6 +243,18 @@ export const archive = managerMutation({
   handler: async (ctx, args) => {
     const asset = await ownedAsset(ctx, ctx.companyId, args.assetId);
     await ctx.db.patch(asset._id, { archivedAt: Date.now() });
+    return null;
+  },
+});
+
+/** Puts an archived asset back in the library, with its permission, ad-use decision and history as they were. */
+export const restore = managerMutation({
+  args: { assetId: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("mediaAssets", args.assetId);
+    const asset = id ? await ctx.db.get(id) : null;
+    if (!asset || asset.companyId !== ctx.companyId || asset.archivedAt === undefined) notFound();
+    await ctx.db.patch(asset._id, { archivedAt: undefined });
     return null;
   },
 });

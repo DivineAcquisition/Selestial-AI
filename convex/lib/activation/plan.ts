@@ -468,7 +468,6 @@ export const STATE_WORDS: Record<TaskState, string> = {
 
 /** Agents that exist in the catalog but whose own work is not built: named in the plan, never run. */
 export const NOT_BUILT = [
-  { name: "Marketing", words: "Campaign briefs and creative are not built as an agent workflow yet." },
   { name: "Quality", words: "Inspection checklists are not built as an agent workflow yet." },
   { name: "Business Development", words: "Account research is not built yet." },
 ];

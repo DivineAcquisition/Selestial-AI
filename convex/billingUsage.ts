@@ -303,7 +303,7 @@ export const execution = ownerQuery({
  * before a generation; a "starting at" price always resolves here to an exact number or a clear refusal.
  */
 export const estimate = companyQuery({
-  args: { task: v.union(v.literal("image_generation"), v.literal("image_edit"), v.literal("video_generation")), units: v.number(), size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()) },
+  args: { task: v.union(v.literal("image_generation"), v.literal("image_edit"), v.literal("video_generation"), v.literal("campaign_generation")), units: v.number(), size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()) },
   handler: async (_ctx, args) => {
     const units = Math.max(1, Math.min(10, Math.floor(args.units)));
     const price = pricing(args.task, units, { size: args.size, fast: args.fast, durationSeconds: args.durationSeconds });

@@ -14,9 +14,11 @@ import { isRealWork } from "./lib/ai/media";
 import { companyQuery, managerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { requireWorkspace, workspaceState } from "./lib/marketing/access";
+import { agentState, requireWorkspace, workspaceState } from "./lib/marketing/access";
 import { claimProblems, type ClaimProblem } from "./lib/marketing/claims";
+import { drafterConfigured } from "./lib/marketing/drafter";
 import { setupOf } from "./lib/marketing/records";
+import { plannableMonths } from "./lib/marketing/runs";
 import { CONTENT_CHANNEL_WORDS, CONTENT_CHANNELS, CONTENT_FORMATS, CONTENT_PILLAR_WORDS, CONTENT_PILLARS } from "./lib/marketing/spec";
 import { isManager } from "./lib/roles";
 import { literals } from "./lib/statuses";
@@ -100,8 +102,12 @@ export const plan = companyQuery({
       month: args.month,
       items: items.sort((a, b) => a.day.localeCompare(b.day)),
       run: latest ? { id: latest._id, state: latest.state, steps: latest.steps, error: latest.error ?? null, result: latest.result ?? null } : null,
+      /** The months a plan can be drafted for: this one and the next two, in the company's time zone. */
+      months: plannableMonths(Date.now(), ctx.company.timezone),
+      drafterReady: drafterConfigured(),
       canEdit: isManager(ctx.role),
       access: workspaceState(ctx.company),
+      agent: agentState(ctx.company),
     };
   },
 });

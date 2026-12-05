@@ -124,6 +124,8 @@ export const chatTables = {
         v.object({ kind: v.literal("service_draft"), serviceId: v.id("services") }),
         /** Recruiter beside the hiring setup workspace: it works on that setup's role and form only. */
         v.object({ kind: v.literal("recruiter_setup"), setupId: v.id("recruiterSetups") }),
+        /** Marketing's own chat, on its Overview or beside one campaign: it uses Marketing's tools only. */
+        v.object({ kind: v.literal("marketing"), campaignId: v.optional(v.id("marketingCampaigns")) }),
       ),
     ),
     modelKey: v.optional(v.string()),
