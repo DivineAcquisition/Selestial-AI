@@ -23,6 +23,7 @@ import { RETENTION } from "../retention/cases";
 import { dayName } from "../time";
 import { addEntry } from "./cases";
 import { blameIn } from "./findings";
+import { cleanerReminderMessage, cleanerRequestMessage } from "./messages";
 import { permitQuality } from "./authority";
 import { queueQualityMessage } from "./outbox";
 import type { RequestPurpose, RequirementResult } from "./schema";
@@ -167,9 +168,7 @@ function cleanerBody(company: Doc<"companies">, cleaner: Doc<"cleaners">, job: D
   const when = dayName(job.startsAt, company.timezone);
   const where = property ? property.address.city : "the property";
   const due = `${dayName(request.dueAt, company.timezone)}`;
-  if (request.purpose === "statement" || request.purpose === "supplement") return `Hi ${first(cleaner.name)}, ${company.name} is reviewing the visit in ${where} on ${when} and would like your account of it. Nothing has been decided. Please answer by ${due}: {link}`;
-  const n = request.evidence.length + request.questions.length;
-  return `Hi ${first(cleaner.name)}, ${company.name} needs ${n === 1 ? "one more thing" : `${n} more things`} from the visit in ${where} on ${when}. It takes a minute: {link}`;
+  return cleanerRequestMessage({ cleanerName: cleaner.name, companyName: company.name, where, when, due, purpose: request.purpose, count: request.evidence.length + request.questions.length });
 }
 
 /** Routes a prepared request by the Owner's authority: sent now, put in the approvals queue, or not sent. */
@@ -325,7 +324,7 @@ export async function upkeepRequests(ctx: MutationCtx, company: Doc<"companies">
       const cleaner = await ctx.db.get(r.recipient.cleanerId);
       if (permit.mode === "act" && cleaner && cleaner.status !== "ended") {
         const job = await ctx.db.get(r.jobId);
-        const message = await queueQualityMessage(ctx, { company, request: r, cleaner, purpose: "quality_reminder", body: `Hi ${first(cleaner.name)}, a reminder from ${company.name} about the visit on ${job ? dayName(job.startsAt, company.timezone) : "your recent visit"}: {link}`, dedupeKey: `quality:${r._id}:reminder`, actor: QUALITY });
+        const message = await queueQualityMessage(ctx, { company, request: r, cleaner, purpose: "quality_reminder", body: cleanerReminderMessage({ cleanerName: cleaner.name, companyName: company.name, when: job ? dayName(job.startsAt, company.timezone) : "your recent visit" }), dedupeKey: `quality:${r._id}:reminder`, actor: QUALITY });
         await ctx.db.patch(r._id, { reminders: 1, dueAt: now + qualitySettings(company).cleanerAnswerHours * HOUR, messageIds: [...r.messageIds, message._id], updatedAt: now });
         reminded += 1;
         continue;

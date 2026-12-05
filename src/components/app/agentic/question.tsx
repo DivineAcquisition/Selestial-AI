@@ -15,9 +15,12 @@ export function FocusedQuestion({
   onDecideLater,
   laterConsequence,
   chatHint = "Or just tell me in the message box.",
+  headingId,
   className,
 }: {
   title: string;
+  /** The heading's id, when a control inside needs to be labelled by it. */
+  headingId?: string;
   children: React.ReactNode;
   /** Offer only when nothing essential depends on the answer now. */
   onDecideLater?: () => void;
@@ -27,7 +30,8 @@ export function FocusedQuestion({
   chatHint?: string | null;
   className?: string;
 }) {
-  const id = useId();
+  const auto = useId();
+  const id = headingId ?? auto;
   return (
     <section aria-labelledby={id} className={cn("grid gap-3 rounded-2xl border border-brand-500/20 bg-card p-4 shadow-sm motion-safe:animate-in motion-safe:fade-in-0", className)}>
       <h3 id={id} className="text-sm font-semibold text-strong">

@@ -152,10 +152,10 @@ export function StopConditions({ conditions }: { conditions: readonly string[] }
 
 /**
  * The words a customer or cleaner would receive, drawn from the real template. `{link}` is shown as a
- * link chip. It is labelled a preview, and nothing here can send it.
+ * labelled link chip. It is labelled a preview, and nothing here can send it.
  */
-export function MessagePreview({ body, channel, note }: { body: string; channel: "sms" | "email"; note?: string }) {
-  const parts = body.split(/(\{link\})/g);
+export function MessagePreview({ body, channel, note, linkLabel = "link" }: { body: string; channel: "sms" | "email"; note?: string; /** What the `{link}` opens, in words: "quote link", "feedback link". */ linkLabel?: string }) {
+  const parts = body.split(/(\{link\}|\{qualityLink\})/g);
   return (
     <figure className="grid gap-1.5">
       <figcaption className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -164,9 +164,9 @@ export function MessagePreview({ body, channel, note }: { body: string; channel:
       </figcaption>
       <blockquote className={cn("max-w-md rounded-2xl border border-border bg-card px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line text-strong", channel === "sms" ? "rounded-bl-md" : "")}>
         {parts.map((part, index) =>
-          part === "{link}" ? (
+          part === "{link}" || part === "{qualityLink}" ? (
             <span key={index} className="mx-0.5 inline-flex items-center rounded-md bg-brand-500/10 px-1.5 text-xs font-medium text-brand-300">
-              quote link
+              {linkLabel}
             </span>
           ) : (
             <span key={index}>{part}</span>

@@ -9,14 +9,17 @@
 import { useMutation } from "convex/react";
 import { useId, useState } from "react";
 
+import { FocusedQuestion } from "@/components/app/agentic/question";
 import { useCompany } from "@/components/app/company";
+import { Field, TextArea, TextInput } from "@/components/app/form";
 import { Lightbulb } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { ChoiceChips } from "@/components/ui/selection";
+import { MoneyField, NumberField, PercentField } from "@/components/ui/fields";
+import { ChoiceChips, SelectionCards } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
-import { availabilityWords, control, DAYS } from "./role-preview";
+import { availabilityWords, DAYS } from "./role-preview";
 import { Problem, useSaving, type Known, type Setup } from "./shared";
 
 export const KINDS = [
@@ -55,26 +58,6 @@ const LATER: Record<StepId, string> = {
 };
 const REQUIRED_TO_PUBLISH: StepId[] = ["headcount", "location", "availability", "responsibilities"];
 
-function Shell({ id, title, children, onLater, step }: { id: string; title: string; children: React.ReactNode; onLater?: () => void; step: StepId }) {
-  return (
-    <section aria-labelledby={id} className="grid gap-3 rounded-2xl border border-brand-500/20 bg-card p-4 shadow-sm motion-safe:animate-in motion-safe:fade-in-0">
-      <h3 id={id} className="text-sm font-semibold text-strong">
-        {title}
-      </h3>
-      {children}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span>Or just tell me in the message box.</span>
-        {onLater ? (
-          <button type="button" onClick={onLater} className="font-medium text-brand-300 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
-            Decide later
-          </button>
-        ) : null}
-      </div>
-      {onLater ? <p className="text-xs text-muted-foreground">{LATER[step]}</p> : null}
-    </section>
-  );
-}
-
 export function GuidedQuestion({ step, setup, known, skip, owner }: { step: StepId; setup: Setup | null; known: Known; skip: (id: StepId) => void; owner: boolean }) {
   const { companyId } = useCompany();
   const save = useMutation(api.recruiterSetup.saveRoleDraft);
@@ -97,7 +80,7 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
 
   if (step === "kind") {
     return (
-      <Shell id={id} title={role ? "What should this role be called?" : "What kind of cleaner do you need?"} step={step}>
+      <FocusedQuestion headingId={id} title={role ? "What should this role be called?" : "What kind of cleaner do you need?"}>
         {!other ? (
           <div className="grid gap-2 sm:grid-cols-2" role="group" aria-labelledby={id}>
             {KINDS.map((kind) => (
@@ -121,17 +104,16 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
               if (title.trim()) void run(() => save({ companyId, kind: "other", title: title.trim(), baseRev }));
             }}
           >
-            <label className="grid min-w-0 flex-1 gap-1 text-xs text-muted-foreground">
-              Role title
-              <input className={control} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="For example, Window cleaner" autoFocus />
-            </label>
+            <Field label="Role title" className="min-w-0 flex-1">
+              <TextInput value={title} onChange={(event) => setTitle(event.target.value)} placeholder="For example, Window cleaner" autoFocus />
+            </Field>
             <Button type="submit" size="sm" variant="primary" loading={busy} disabled={!title.trim()}>
               Start this role
             </Button>
           </form>
         )}
         <Problem problem={problem} />
-      </Shell>
+      </FocusedQuestion>
     );
   }
 
@@ -139,23 +121,26 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
     const filled = role?.parts.find((row) => row.key === "openings")?.state !== "missing";
     const engaged = role?.parts.find((row) => row.key === "engagement")?.state !== "missing";
     return (
-      <Shell id={id} title="How many people, and how will you work with them?" onLater={later} step={step}>
+      <FocusedQuestion headingId={id} title="How many people, and how will you work with them?" onDecideLater={later} laterConsequence={LATER[step]}>
         <div className="grid gap-3 sm:grid-cols-2">
           {!filled ? (
-            <label className="grid gap-1 text-xs text-muted-foreground">
-              Openings
-              <input className={control} type="number" min={1} max={500} inputMode="numeric" value={openings} onChange={(event) => setOpenings(event.target.value)} />
-            </label>
+            <Field label="Openings">
+              <NumberField value={openings} onChange={setOpenings} min={1} max={500} stepper suffix={Number(openings) === 1 ? "person" : "people"} />
+            </Field>
           ) : null}
           {!engaged ? (
-            <label className="grid gap-1 text-xs text-muted-foreground">
-              Engagement
-              <select className={control} value={engagement} onChange={(event) => setEngagement(event.target.value)}>
-                <option value="">Choose…</option>
-                <option value="contractor">Independent contractor</option>
-                <option value="employee">Employee</option>
-              </select>
-            </label>
+            <Field label="Engagement" className="sm:col-span-2">
+              <SelectionCards
+                type="single"
+                columns={2}
+                value={(engagement || null) as "contractor" | "employee" | null}
+                onValueChange={setEngagement}
+                options={[
+                  { value: "contractor", label: "Independent contractor", description: "Paid a share of each job" },
+                  { value: "employee", label: "Employee", description: "Paid an hourly rate" },
+                ]}
+              />
+            </Field>
           ) : null}
         </div>
         {!engaged ? (
@@ -182,7 +167,7 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
             Save
           </Button>
         </div>
-      </Shell>
+      </FocusedQuestion>
     );
   }
 
@@ -190,7 +175,7 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
     const area = known.serviceArea;
     const hasKnown = Boolean(area) || known.postalCodes.length > 0;
     return (
-      <Shell id={id} title="Where will they work?" onLater={later} step={step}>
+      <FocusedQuestion headingId={id} title="Where will they work?" onDecideLater={later} laterConsequence={LATER[step]}>
         {hasKnown ? (
           <p className="text-xs text-muted-foreground">
             I have your company name and service area. We can use those or change them for this role.
@@ -210,22 +195,21 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
             if (place.trim()) void run(() => save({ companyId, baseRev, location: place.trim() }));
           }}
         >
-          <label className="grid min-w-0 flex-1 gap-1 text-xs text-muted-foreground">
-            City or area for this role
-            <input className={control} value={place} onChange={(event) => setPlace(event.target.value)} placeholder="Austin, TX" />
-          </label>
+          <Field label="City or area for this role" className="min-w-0 flex-1">
+            <TextInput value={place} onChange={(event) => setPlace(event.target.value)} placeholder="Austin, TX" />
+          </Field>
           <Button type="submit" size="sm" variant="primary" loading={busy} disabled={!place.trim()}>
             Save
           </Button>
         </form>
         <Problem problem={problem} />
-      </Shell>
+      </FocusedQuestion>
     );
   }
 
   if (step === "availability") {
     return (
-      <Shell id={id} title="Which days do people need to be available?" onLater={later} step={step}>
+      <FocusedQuestion headingId={id} title="Which days do people need to be available?" onDecideLater={later} laterConsequence={LATER[step]}>
         <div className="flex flex-wrap gap-1.5">
           <Button size="xs" variant="outline" onClick={() => setDays(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"])}>
             Weekdays
@@ -244,14 +228,14 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
             Save
           </Button>
         </div>
-      </Shell>
+      </FocusedQuestion>
     );
   }
 
   if (step === "responsibilities") {
     const suggestion = role?.suggestions.find((row) => row.field === "responsibilities");
     return (
-      <Shell id={id} title="What will they do?" onLater={later} step={step}>
+      <FocusedQuestion headingId={id} title="What will they do?" onDecideLater={later} laterConsequence={LATER[step]}>
         {suggestion && !editingText ? (
           <div className="grid gap-2">
             <p className="rounded-lg border border-dashed border-brand-500/40 bg-brand-950/60 px-3 py-2 text-sm text-foreground">
@@ -271,7 +255,7 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
           </div>
         ) : (
           <div className="grid gap-2">
-            <textarea className={control} rows={4} aria-label="Responsibilities" value={text} onChange={(event) => setText(event.target.value)} placeholder="What will this person do on a typical day?" />
+            <TextArea rows={4} aria-label="Responsibilities" value={text} onChange={(event) => setText(event.target.value)} placeholder="What will this person do on a typical day?" />
             <div>
               <Button size="sm" variant="primary" loading={busy} disabled={!text.trim()} onClick={() => void run(() => save({ companyId, baseRev, responsibilities: text.trim() }))}>
                 Save
@@ -280,7 +264,7 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
           </div>
         )}
         <Problem problem={problem} />
-      </Shell>
+      </FocusedQuestion>
     );
   }
 
@@ -288,7 +272,7 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
   const contractor = role?.parts.find((row) => row.key === "engagement")?.value?.startsWith("Independent");
   const chosen = role?.parts.find((row) => row.key === "engagement")?.state !== "missing";
   return (
-    <Shell id={id} title="What will you pay?" onLater={later} step={step}>
+    <FocusedQuestion headingId={id} title="What will you pay?" onDecideLater={later} laterConsequence={LATER[step]}>
       {!owner ? (
         <p className="text-xs text-muted-foreground">Only the Owner approves pay.</p>
       ) : !chosen ? (
@@ -302,16 +286,15 @@ export function GuidedQuestion({ step, setup, known, skip, owner }: { step: Step
             if (value > 0) void run(async () => { await setPay({ companyId, pay: contractor ? { kind: "share", shareBps: Math.round(value * 100) } : { kind: "hourly", hourlyCents: Math.round(value * 100) } }); return { ok: true }; });
           }}
         >
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            {contractor ? "Share of each job (%)" : "Hourly rate ($)"}
-            <input className={control} type="number" min={0} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
-          </label>
+          <Field label={contractor ? "Share of each job" : "Hourly rate"} className="w-48">
+            {contractor ? <PercentField value={amount} onChange={setAmount} precision={2} step={1} /> : <MoneyField value={amount} onChange={setAmount} />}
+          </Field>
           <Button type="submit" size="sm" variant="primary" loading={busy} disabled={!(Number(amount) > 0)}>
             Approve this pay
           </Button>
         </form>
       )}
       <Problem problem={problem} />
-    </Shell>
+    </FocusedQuestion>
   );
 }

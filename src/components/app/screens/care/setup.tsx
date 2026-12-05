@@ -10,7 +10,7 @@ import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { ChangeReview, HowItWorks, OriginChip, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, MessagePreview, OriginChip, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { SaveBar } from "@/components/app/settings/save-bar";
 import { MoneyField, NumberField } from "@/components/ui/fields";
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { compose, numbered, type Voice } from "../../../../../convex/lib/clientCare/words";
 import type { CareSetupView } from "./shared";
 
 const LEVELS = [
@@ -129,8 +130,27 @@ function Authority({ view }: { view: CareSetupView }) {
   );
 }
 
+/**
+ * Two messages as Care would write them in the chosen tone, through the same code the server uses
+ * (convex/lib/clientCare/words.ts). The email carries the signature exactly as the outbox appends it.
+ */
+function CarePreview({ tone, signature, companyName }: { tone: Voice["tone"]; signature: string; companyName: string }) {
+  const first: Voice = { tone, sender: companyName, clientName: "Dana Lee", first: true };
+  const options = [{ label: "Just the next visit (Friday)" }, { label: "Every visit from now on" }];
+  const text = compose(first, `Got it. Should that apply ${numbered(options)}? Reply with the number.`);
+  const handOff = compose({ ...first, first: false }, "Thanks for your message. I've passed it to the team, who'll get back to you.");
+  const email = signature.trim() ? `${handOff}\n\n${signature.trim()}` : handOff;
+  return (
+    <div className="mt-4 grid gap-3 rounded-xl border border-border bg-muted/30 p-3">
+      <p className="text-sm font-medium text-strong">How this sounds</p>
+      <MessagePreview channel="sms" body={text} note="Care's first reply on a request, asking which visit a change is for. With a sample client; it names your sender name from messaging settings if you have one." />
+      <MessagePreview channel="email" body={email} note="A request handed to your team, by email, with your signature." />
+    </div>
+  );
+}
+
 export function CareSetupScreen() {
-  const { companyId } = useCompany();
+  const { companyId, name: companyName } = useCompany();
   const view = useStableQuery(api.clientCare.setup, { companyId });
   const save = useMutation(api.clientCare.saveSetup);
   const pause = useMutation(api.companies.pauseAgent);
@@ -234,6 +254,7 @@ export function CareSetupScreen() {
           <NumberField value={draft.update} onChange={(text) => patch({ update: text })} disabled={!edit} suffix="hours" />
         </Field>
       </div>
+      <CarePreview tone={draft.tone} signature={draft.signature} companyName={companyName} />
     </Panel>
   );
 
@@ -294,6 +315,7 @@ export function CareSetupScreen() {
     { id: "permissions", label: "Permissions", group: "detailed", content: <Authority view={view} /> },
     { id: "escalation", label: "Escalation", group: "detailed", content: escalation },
     { id: "channels", label: "Channels & hours", group: "detailed", badge: !view.channels.sms.ready || !view.channels.email.ready ? "Needs setup" : undefined, content: channels },
+    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="care" /></Panel> },
   ];
 
   return (

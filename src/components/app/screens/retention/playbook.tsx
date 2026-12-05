@@ -7,7 +7,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
-import { ChangeReview, HowItWorks, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { SaveBar, useSavedDraft, useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { changeLines, type ChangeField } from "@/lib/app/agentic";
@@ -17,6 +17,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../../convex/_generated/api";
+import { firstFeedbackMessage } from "../../../../../convex/lib/retention/messages";
 import type { FunctionReturnType } from "convex/server";
 import { NotConnected } from "./shared";
 import { Checkbox, CheckboxRow } from "@/components/ui/selection";
@@ -68,6 +69,7 @@ function useRules(data: Settings | undefined) {
 
 function Policies({ data, rules }: { data: Settings; rules: ReturnType<typeof useRules> }) {
   const f = rules.form!;
+  const { name: companyName } = useCompany();
   const edit = data.canEdit;
   return (
     <Panel title="Your policies">
@@ -84,6 +86,14 @@ function Policies({ data, rules }: { data: Settings; rules: ReturnType<typeof us
           <TextInput type="url" placeholder="https://" disabled={!edit} value={f.review} onChange={(event) => rules.set("review", event.target.value)} />
         </Field>
         <CheckboxRow disabled={!edit} checked={f.first} onCheckedChange={(checked) => rules.set("first", checked)} title="Ask for feedback after a customer’s first service" description="Only after it is completed and reviewed. Later visits are asked only when a person chooses to." />
+        {f.first ? (
+          <MessagePreview
+            channel="sms"
+            linkLabel="feedback link"
+            body={firstFeedbackMessage({ customerName: "Dana Lee", companyName })}
+            note="With a sample customer. Sent once, after a first service is completed and reviewed."
+          />
+        ) : null}
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium text-strong">What a customer may ask for from their plan link</legend>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
@@ -193,6 +203,7 @@ export function RetentionPlaybookScreen() {
     { id: "authority", label: "What Retention may do", content: authority },
     { id: "timing", label: "Timing", group: "detailed", content: data && f ? <Timing data={data} rules={rules} /> : loading },
     { id: "connections", label: "Connections", group: "detailed", badge: gaps ? `${gaps} to set up` : undefined, content: data && f ? <Connections data={data} rules={rules} /> : loading },
+    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="retention" /></Panel> },
   ];
 
   return (

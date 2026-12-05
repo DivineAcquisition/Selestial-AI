@@ -13,6 +13,7 @@ import { companyQuery, ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { describeEvents } from "./lib/eventWords";
+import { historyEntry, PLAYBOOK_AGENTS, PLAYBOOK_EVENTS } from "./lib/playbookHistory";
 import { connectionList } from "./lib/settings/connections";
 import { businessSettingsOf, hoursWindowValidator, hoursKey, normalizeBusiness, revisionOf, servicesKey, serviceValidator, validTimezone } from "./lib/settings/business";
 import { text } from "./lib/text";
@@ -108,6 +109,25 @@ export const connections = companyQuery({
 });
 
 /** The company's own history, newest first, in words. The Owner only. Events hold ids and small facts, never message text. */
+/**
+ * The latest saves of one agent's Playbook, newest first: who saved, when, and which settings, as the
+ * events recorded them. Reads a bounded window of the company's own events.
+ */
+export const playbookHistory = ownerQuery({
+  args: { agent: v.union(...PLAYBOOK_AGENTS.map((agent) => v.literal(agent))) },
+  handler: async (ctx, args) => {
+    const types = new Set(PLAYBOOK_EVENTS[args.agent]);
+    const recent = await ctx.db
+      .query("events")
+      .withIndex("by_company_subject_at", (q) => q.eq("companyId", ctx.companyId).eq("subjectId", ctx.companyId))
+      .order("desc")
+      .take(400);
+    const saves = recent.filter((event) => types.has(event.type)).slice(0, 12);
+    const who = new Map((await describeEvents(ctx, ctx.company, saves, Date.now())).map((row) => [row.id, row.actor.label]));
+    return saves.map((event) => ({ id: event._id, at: event.at, who: who.get(event._id) ?? "A team member", ...historyEntry(event) }));
+  },
+});
+
 export const activity = ownerQuery({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {

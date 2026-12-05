@@ -9,7 +9,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { HowItWorks, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
+import { HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
@@ -26,6 +26,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { cleanerReminderMessage, cleanerRequestMessage } from "../../../../../convex/lib/quality/messages";
 import { Empty } from "./shared";
 
 type Playbook = FunctionReturnType<typeof api.quality.playbook>;
@@ -42,7 +43,7 @@ const SOURCE_WORDS = { connected: "Connected", needs_attention: "Needs attention
 const CAP_WORDS = { available: "Available", unavailable: "Not available", unknown: "Not checked yet", not_used: "Not used", limited: "Limited" } as const;
 
 function Rules({ data }: { data: Playbook }) {
-  const { companyId, role } = useCompany();
+  const { companyId, role, name: companyName } = useCompany();
   const save = useMutation(api.quality.saveSettings);
   const { busy, error, run } = useRun();
   const s = data.settings;
@@ -66,6 +67,21 @@ function Rules({ data }: { data: Playbook }) {
         <Field label="Most requests to one person per visit" hint="Past this, a person decides"><NumberField disabled={!edit} value={maxRequests} onChange={setMaxRequests} stepper /></Field>
         <Field label="Cases before a pattern is proposed"><NumberField disabled={!edit} value={pattern} onChange={setPattern} stepper /></Field>
         <Field label="Keep preserved evidence after closing" hint="Empty: your company's ordinary deletion rules"><NumberField disabled={!edit} value={preserve} onChange={setPreserve} suffix="days" /></Field>
+      </div>
+      <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3">
+        <p className="text-sm font-medium text-strong">What the crew receives</p>
+        <MessagePreview
+          channel="sms"
+          linkLabel="photo and answer page"
+          body={cleanerRequestMessage({ cleanerName: "Maria Santos", companyName, where: "Oak Park", when: "Monday", due: "Tuesday", purpose: "missing_evidence", count: 2 })}
+          note="A request for two missing photos, with a sample cleaner and visit. Each real request names only what is missing from that visit."
+        />
+        <MessagePreview
+          channel="sms"
+          linkLabel="photo and answer page"
+          body={cleanerReminderMessage({ cleanerName: "Maria Santos", companyName, when: "Monday" })}
+          note="The one reminder, sent only when Quality may send it without asking. After that, an unanswered request is recorded, never treated as an admission."
+        />
       </div>
       <label className="flex items-start gap-3 text-sm">
         <Checkbox className="mt-1" disabled={!edit} checked={readPhone} onCheckedChange={(c) => setReadPhone(c)} />
@@ -286,6 +302,7 @@ export function QualityPlaybookScreen() {
     { id: "sources", label: "Evidence sources", group: "detailed", badge: sourceGaps ? `${sourceGaps} to fix` : undefined, content: sources },
     { id: "connections", label: "Connections", group: "detailed", content: connections },
     { id: "associations", label: "Conversations to link", group: "detailed", badge: toLink && toLink.length ? String(toLink.length) : undefined, content: <Panel title="Conversations to link" flush><LinkQueue /></Panel> },
+    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="quality" /></Panel> },
   ];
 
   return (

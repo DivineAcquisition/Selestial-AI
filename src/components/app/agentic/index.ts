@@ -4,6 +4,7 @@
  */
 export { ChecklistEditor } from "./checklist";
 export { InheritedField, OriginChip } from "./inherited";
+export { PlaybookHistory } from "./history";
 export { FocusedQuestion } from "./question";
 export { ChangeReview, type ChangeReviewProps } from "./review";
 export { HowItWorks, PlaybookSections, SectionIntro, type PlaybookSection } from "./sections";

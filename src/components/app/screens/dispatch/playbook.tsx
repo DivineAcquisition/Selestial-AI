@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useState } from "react";
 
-import { ChecklistEditor, PlaybookSections, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
+import { ChecklistEditor, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
 import { checklistProblems, checklistSummary, flattenChecklist, groupChecklist, minutesWords, type ChecklistSection } from "@/lib/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -497,7 +497,7 @@ export function PlaybookScreen() {
     <>
       <PageHeader title="Playbook" lead="How Dispatch staffs your visits, covers gaps and runs the day of service, and what it may do without you." />
       <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
-        <PlaybookSections label="Dispatch Playbook" sections={SECTIONS.map((section) => ({ id: section.id, label: section.label, group: section.id === "permissions" ? "detailed" : "everyday", content: body(section.id) }))} />
+        <PlaybookSections label="Dispatch Playbook" sections={[...SECTIONS.map((section) => ({ id: section.id, label: section.label, group: section.id === "permissions" ? ("detailed" as const) : ("everyday" as const), content: body(section.id) })), { id: "history", label: "Change history", group: "detailed" as const, content: <Panel title="Change history"><PlaybookHistory agent="dispatch" /></Panel> }]} />
         {policy ? <Health policy={policy} /> : null}
       </div>
     </>

@@ -3233,5 +3233,17 @@
     "state": "attention"
    }
   ]
- }
+ },
+ "settings:playbookHistory": [
+  {
+   "at": 1803902400001,
+   "changed": [
+    "feedbackAfterFirstService"
+   ],
+   "id": "00000000000000000000010029events",
+   "proposal": null,
+   "revision": null,
+   "who": "owner-a"
+  }
+ ]
 }

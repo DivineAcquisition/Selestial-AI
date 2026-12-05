@@ -27,6 +27,7 @@ All of these live in `src/components/app/agentic`, with their pure logic in `src
 | `InheritedField`, `OriginChip` | Where a value came from (company settings, approved, suggested, customized), with "Customize here", "Use the shared value" and "Change for everything". | The shared value is edited only on its own page. |
 | `RunBadge`, `RunCard` | Background work shown from its stored state, with an icon and words, never colour alone. | "Try again" appears only when the caller passes a retry that is safe to repeat. |
 | `FocusedQuestion` | One question, with "Decide later" only when it is optional, saying what an unanswered question prevents. | |
+| `PlaybookHistory` | A Playbook's "Change history": the latest saves, who made each, and the settings it sent, read from the events every save already records. Owner only. | It is a record, not a set of versions: earlier values are not stored, and the panel says so. |
 | `ChecklistEditor` | A checklist as rooms and tasks, with a "Require photo" switch on each task. Rooms can be reordered, and a list can be pasted in. | Saves the same stored shape (`{label, section?, requiresPhoto}`), within the server's limits. |
 | `useRetryKey` (`src/lib/app/retry-key.ts`) | Reuses the same `clientKey` across retries of the same request. | A send that reached the server before the connection dropped is found again, not repeated. |
 
@@ -76,6 +77,30 @@ would add a library and licence review for no gain.
 **Services** (`services/setup.tsx`)
 - "Where you work" follows company coverage (Business & hours) unless the owner customizes it, with
   "Use the shared value" to go back. Coverage stays the one source of truth for bookings.
+
+**Message previews** (from the same code the server sends with)
+- The words Quality sends a cleaner, and the first-feedback text Retention sends, moved into pure modules
+  (`convex/lib/quality/messages.ts`, `convex/lib/retention/messages.ts`). The server and the Playbooks both
+  use them, so a preview cannot drift from what is sent. The existing Quality and Retention tests pass
+  unchanged.
+- **Retention**, Your policies: the first-feedback text, shown while that policy is on.
+- **Quality**, Timing & evidence: the request for missing photos and the one reminder.
+- **Care**, Voice & timing: a first reply and a hand-off email, in the chosen tone and with the signature,
+  built with `convex/lib/clientCare/words.ts`.
+- Each preview is labelled "nothing is sent from here" and names what its link opens.
+
+**Change history** (`convex/settings.ts` `playbookHistory`, `convex/lib/playbookHistory.ts`)
+- A "Change history" section under Detailed controls on the Sales, Recruiter, Dispatch, Retention,
+  Quality and Care Playbooks, linking to Activity history.
+- It reads only that agent's save events, newest first, from a bounded window of the company's events.
+- It shows who saved, when, the settings the save sent (where the save recorded them), the revision
+  (Sales, Care), and Sales proposals approved or discarded.
+
+**Recruiter guided setup** (`recruiter-setup/guided.tsx`)
+- Now uses the shared `FocusedQuestion`. Its own `Shell` is gone.
+- "Decide later" is not offered on the one required question (the kind of role).
+- Openings, pay and text use the design system's number, money, percent and text fields.
+- The contractor / employee choice is two described cards instead of a dropdown.
 
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
@@ -135,6 +160,11 @@ would add a library and licence review for no gain.
     from real query answers, plus the shared pieces.
   - `convex/playbookScreens.test.ts`: writes that fixture.
 - **Updated tests:** navigation labels, the Care, Quality, Recruiter and Marketing screen tests.
+- **Second round**
+  - `convex/playbookHistory.test.ts`: only the asked agent's saves, newest first, with who saved and
+    what the save sent.
+  - `playbooks.test.tsx`: the Retention preview and change history, and the owner-only rule.
+  - The Recruiter guided-setup test checks the described cards and that no dropdown is left.
 
 ## Not verified, or still open
 
@@ -147,9 +177,14 @@ would add a library and licence review for no gain.
 - **Booking Forms builder and Internal Booking:** reviewed, not restructured. Internal Booking already
   creates drafts idempotently and opens the one shared workspace.
 - **Finance, Calendar, Inbox, Clients/Cleaners, Integrations/Settings:** not changed in this pass.
-- **Recruiter guided setup:** still uses its own `Shell` question component; `FocusedQuestion` is
-  available to replace it.
-- **Other agents' messages:** Care, Retention and Quality do not yet show their message templates as
-  previews the way Sales does.
-- **Version history:** there is still no version history on Playbook settings. Each save is one revision,
-  with stale-save protection only.
+- **Version history:** Playbooks now show a change history, but earlier values are still not stored,
+  so nothing can be compared or restored. Specific gaps:
+  - Retention and Quality send every setting on each save, so their "settings in this save" lists
+    everything sent, not only what changed.
+  - Sales and Care record a revision number, not the fields.
+  - Recruiter's automation switches are recorded under other event types, so they don't appear in
+    its history.
+  - Real versions would need the previous values stored at save time.
+- **Marketing** has no change history section: its saves are recorded against the setup record, not
+  the company.
+- **Heights not re-measured:** the table above predates the previews and the Change history tab.

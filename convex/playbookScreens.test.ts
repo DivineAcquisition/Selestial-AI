@@ -34,6 +34,9 @@ describe("the Playbooks' sample company", () => {
       ],
     });
 
+    // One saved change, so the Playbooks' change history has something to show.
+    await as.mutation(api.retentionAgent.saveSettings, { companyId, settings: { feedbackAfterFirstService: true } });
+
     const answers = {
       "salesInquiries:playbook": await as.query(api.salesInquiries.playbook, { companyId }),
       "salesInquiries:readiness": await as.query(api.salesInquiries.readiness, { companyId }),
@@ -45,6 +48,7 @@ describe("the Playbooks' sample company", () => {
       "dispatch:settings": await as.query(api.dispatch.settings, { companyId }),
       "fieldOps:settings": await as.query(api.fieldOps.settings, { companyId }),
       "compliance:readiness": await as.query(api.compliance.readiness, { companyId }),
+      "settings:playbookHistory": await as.query(api.settings.playbookHistory, { companyId, agent: "retention" }),
     };
 
     // The stored follow-up waits are what the Sales Playbook draws its sequences from.

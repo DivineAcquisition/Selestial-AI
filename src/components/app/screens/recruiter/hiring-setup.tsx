@@ -9,7 +9,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { HowItWorks, PlaybookSections, SectionIntro, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
+import { HowItWorks, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { HiringInboxPanel, RecruitingRules } from "@/components/app/settings/recruiting";
@@ -90,6 +90,17 @@ export function HiringSetupScreen() {
                   <HiringInboxPanel />
                   <JobBoardForwarding />
                   <RecentReads />
+                </div>
+              ),
+            },
+            {
+              id: "history",
+              label: "Change history",
+              group: "detailed",
+              content: (
+                <div className="grid gap-4">
+                  <SectionIntro title="Change history">Who saved Recruiter&apos;s rules, and when.</SectionIntro>
+                  <PlaybookHistory agent="recruiter" />
                 </div>
               ),
             },

@@ -18,7 +18,7 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { ChangeReview, HowItWorks, MessagePreview, PlaybookSections, SectionIntro, StepFact, StopConditions, WorkflowSteps, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
+import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, StopConditions, WorkflowSteps, type PlaybookSection, type WorkflowStep } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow, levelLabel, type Action } from "@/components/app/screens/agent-permissions";
@@ -404,6 +404,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
     { id: "handles", label: "Who Sales handles", group: "detailed", content: handles },
     { id: "permissions", label: "Permissions", group: "detailed", content: permissionSection },
     { id: "connections", label: "Connections", group: "detailed", badge: readiness && readiness.some((r) => !r.ok) ? `${readiness.filter((r) => !r.ok).length} to fix` : undefined, content: <Panel title="What Sales is connected to">{readiness ? <ReadinessPanel rows={readiness} /> : <Skeleton className="h-24 rounded-xl" />}</Panel> },
+    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="sales" /></Panel> },
   ];
 
   return (
@@ -445,7 +446,7 @@ function Sequence({ sequence, hours, disabled, voice, followUp, onChange }: { se
       details: (
         <>
           <WaitEditor hours={row.waitHours} disabled={disabled} label={`${sequence.title}, reminder ${row.attempt}: wait`} problem={problem?.index === index ? problem.message : null} onChange={(next) => onChange(hours.map((value, at) => (at === index ? next : value)))} />
-          <MessagePreview channel="sms" body={preview} note="With a sample customer. Each real reminder is written when it’s due, from the customer’s own quote and details." />
+          <MessagePreview channel="sms" linkLabel="quote link" body={preview} note="With a sample customer. Each real reminder is written when it’s due, from the customer’s own quote and details." />
           <StopConditions conditions={sequence.stops} />
           <StepFact label="Who’s involved">
             {who}{" "}

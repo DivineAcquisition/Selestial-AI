@@ -54,7 +54,7 @@ describe("the Sales Playbook", () => {
   it("leads with follow-ups as steps drawn from the stored waits, and keeps limits, permissions and connections apart", () => {
     const page = html(<SalesPlaybookScreen />);
     keep("sales", page);
-    expectLayout(page, ["Follow-ups", "Voice & answers", "Pricing & booking"], ["Timing & limits", "Who Sales handles", "Permissions", "Connections"]);
+    expectLayout(page, ["Follow-ups", "Voice & answers", "Pricing & booking"], ["Timing & limits", "Who Sales handles", "Permissions", "Connections", "Change history"]);
     const words = text(page);
     for (const line of ["What it does for you", "What always comes to you", "After a quote is sent", "When details are missing", "After a quote is accepted", "Quote sent", "Reminder 1"]) expect(words, line).toContain(line);
     const followUp = (answers["salesInquiries:playbook"] as { settings: { followUp: Record<string, number[]> } }).settings.followUp;
@@ -75,7 +75,7 @@ describe("the Dispatch Playbook", () => {
   it("shows each checklist as rooms with their tasks and photo counts, from the stored items", () => {
     const page = html(<DispatchPlaybookScreen />);
     keep("dispatch", page);
-    expectLayout(page, ["Assignment Rules", "Coverage & Escalations", "Day-of Requirements", "Communication"], ["Permissions"]);
+    expectLayout(page, ["Assignment Rules", "Coverage & Escalations", "Day-of Requirements", "Communication"], ["Permissions", "Change history"]);
     const words = text(page);
     for (const line of ["Move-out clean", "Kitchen", "Bathroom", "Wipe counters", "Scrub tub and shower"]) expect(words, line).toContain(line);
     expect(words).toContain("3 rooms · 4 tasks · 2 with a photo");
@@ -92,6 +92,23 @@ describe("the Retention Playbook", () => {
     expect(words).toContain("Detailed controls");
     expect(words).toContain("Not set");
     expect(words).not.toMatch(/satisfaction guaranteed|100% guarantee/i);
+  });
+
+  it("previews the first-feedback text the server sends, with the company's name and no invented promise", () => {
+    const words = text(html(<RetentionPlaybookScreen />));
+    expect(words).toContain("thank you for choosing Alpha Cleaning");
+    expect(words).toContain("feedback link");
+    expect(words).toContain("nothing is sent from here");
+  });
+
+  it("shows who saved the Playbook, from the recorded saves, and says old values are not kept", () => {
+    const words = text(html(<RetentionPlaybookScreen />));
+    expect(words).toContain("Change history");
+    expect(words).toContain("saved the Playbook");
+    expect(words).toContain("feedback after first service");
+    expect(words).toContain("earlier values are not kept");
+    // Only the Owner reads who changed what.
+    expect(text(html(<RetentionPlaybookScreen />, "manager"))).toContain("Only the Owner sees who changed the Playbook.");
   });
 });
 
@@ -114,7 +131,7 @@ describe("the shared pieces", () => {
         defaultOpen="m"
         steps={[
           { id: "t", kind: "trigger", title: "Quote sent", fixed: "Sales starts this itself." },
-          { id: "m", kind: "message", title: "Reminder 1", details: <MessagePreview channel="sms" body="Hi Dana, your quote: {link}" /> },
+          { id: "m", kind: "message", title: "Reminder 1", details: <MessagePreview channel="sms" linkLabel="quote link" body="Hi Dana, your quote: {link}" /> },
           { id: "e", kind: "person", title: "Comes to you" },
         ]}
       />,
