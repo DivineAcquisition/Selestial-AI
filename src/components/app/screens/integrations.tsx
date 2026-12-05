@@ -14,7 +14,7 @@ import { InboxesPanel } from "@/components/app/integrations/inboxes";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { messageOf } from "@/components/app/form";
-import { ArrowRight, CheckCircle2, Lock, Plug, Search, Sparkles, X } from "@/components/icons";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Lock, Plug, Search, Sparkles, X } from "@/components/icons";
 import { mapsKey } from "@/lib/app/address";
 import { CATEGORIES, INTEGRATIONS, integrationsFor, type Integration } from "@/lib/app/integrations";
 import { AGENTS, type AgentId } from "@/lib/app/navigation";
@@ -219,26 +219,78 @@ function UsedBy({ agents, highlight }: { agents: AgentId[]; highlight: AgentId |
   );
 }
 
+/** The agents' faces, small, for the condensed card. */
+function Faces({ agents, highlight }: { agents: AgentId[]; highlight: AgentId | null }) {
+  if (agents.length === 0) return null;
+  const shown = agents.slice(0, 4);
+  return (
+    <span className="flex shrink-0 -space-x-1.5" aria-hidden>
+      {shown.map((agent) => (
+        <span key={agent} className={cn("rounded-full ring-2 ring-card", highlight === agent && "z-10 ring-brand-500")}>
+          <AgentAvatar agent={agent} size="xs" />
+        </span>
+      ))}
+      {agents.length > shown.length ? <span className="z-10 flex size-5 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground ring-2 ring-card">+{agents.length - shown.length}</span> : null}
+    </span>
+  );
+}
+
+/**
+ * The condensed card: logo, name, where it stands and a few words on what it does. Opening it shows the full
+ * detail (what it does, what agents can do with it, who uses it) and the way to connect or manage it.
+ */
 function IntegrationCard({ integration, highlight, overview, onOpen }: { integration: Integration; highlight: AgentId | null; overview: Overview | undefined; onOpen: () => void }) {
   const live = liveOf(integration, overview);
   const requested = overview?.requested.find((row) => row.integrationId === integration.id) ?? null;
   return (
-    <li className={cn("group flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-brand-500/40", live?.state === "connected" ? "border-success/40" : "border-border")}>
-      <div className="flex items-center gap-3">
-        <IntegrationMark id={integration.id} size="lg" />
-        <div className="min-w-0">
-          <h3 className="truncate font-medium text-strong">{integration.name}</h3>
-          <Status integration={integration} live={live} requested={Boolean(requested)} />
-        </div>
-      </div>
-      <p className="text-sm leading-relaxed text-muted-foreground">{integration.does}</p>
-      <Abilities can={integration.can} />
-      {integration.note ? <p className="text-xs leading-relaxed text-muted-foreground">{integration.note}</p> : null}
-      <div className="mt-auto grid min-w-0 grid-cols-1 gap-3 border-t border-border pt-3">
-        <CardAction integration={integration} live={live} requested={requested} onOpen={onOpen} />
-        <UsedBy agents={integration.agents} highlight={highlight} />
-      </div>
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-haspopup="dialog"
+        className={cn(
+          "group flex h-full w-full items-start gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:border-brand-500/40 hover:bg-[#f8f9fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:hover:bg-muted/40",
+          live?.state === "connected" ? "border-success/40" : "border-border",
+        )}
+      >
+        <IntegrationMark id={integration.id} size="md" />
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="flex min-w-0 items-center justify-between gap-2">
+            <span className="truncate text-sm font-medium text-strong">{integration.name}</span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500" aria-hidden />
+          </span>
+          <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">{integration.brief}</span>
+          <span className="mt-1 flex min-w-0 items-center justify-between gap-2">
+            <Status integration={integration} live={live} requested={Boolean(requested)} />
+            <Faces agents={integration.agents} highlight={highlight} />
+          </span>
+        </span>
+      </button>
     </li>
+  );
+}
+
+/** The full detail of one integration, in the side sheet: everything the condensed card leaves out. */
+export function IntegrationDetail({ integration, overview, onManage }: { integration: Integration; overview: Overview | undefined; onManage: () => void }) {
+  const live = liveOf(integration, overview);
+  const requested = overview?.requested.find((row) => row.integrationId === integration.id) ?? null;
+  return (
+    <div className="grid gap-5">
+      <Status integration={integration} live={live} requested={Boolean(requested)} />
+      <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
+      <section className="grid gap-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>
+        <Abilities can={integration.can} />
+      </section>
+      <section className="grid gap-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Used by</h3>
+        <UsedBy agents={integration.agents} highlight={null} />
+      </section>
+      {integration.note ? <p className="rounded-lg bg-[#f8f9fc] p-3 text-xs leading-relaxed text-muted-foreground dark:bg-muted/40">{integration.note}</p> : null}
+      <div className="border-t border-border pt-4">
+        <CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />
+      </div>
+    </div>
   );
 }
 
@@ -282,9 +334,14 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
   // Coming back from Google (?tool=<feature>&result=…) opens that tool with the outcome.
   const returned = params.get("tool");
   const [openCard, setOpenCard] = useState<string | null>(() => (returned ? (returned === "gmail" ? "gmail" : (CARD_OF_FEATURE[returned] ?? null)) : null));
+  // An opened card shows its detail; Google tools and Gmail also have a "manage" view in the same sheet.
+  // Coming back from Google lands straight on that view.
+  const [managing, setManaging] = useState<boolean>(() => returned !== null);
   const [result, setResult] = useState<string | null>(() => params.get("result"));
   const openFeature = openCard ? GOOGLE_FEATURE[openCard] : undefined;
-  const openName = INTEGRATIONS.find((row) => row.id === openCard)?.name ?? "";
+  const opened = INTEGRATIONS.find((row) => row.id === openCard) ?? null;
+  const canManage = openFeature !== undefined || openCard === "gmail";
+  const showManage = managing && canManage;
   const [agent, setAgent] = useState<AgentId | null>(null);
   const [query, setQuery] = useState("");
 
@@ -368,9 +425,9 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
             return (
               <Panel key={category.id} title={category.label} action={<span className="text-xs text-muted-foreground">{inGroup.length === 1 ? "1 tool" : `${inGroup.length} tools`}</span>}>
                 <p className="mb-4 text-sm text-muted-foreground">{category.lead}</p>
-                <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                   {inGroup.map((integration) => (
-                    <IntegrationCard key={integration.id} integration={integration} highlight={agent} overview={overview} onOpen={() => { setResult(null); setOpenCard(integration.id); }} />
+                    <IntegrationCard key={integration.id} integration={integration} highlight={agent} overview={overview} onOpen={() => { setResult(null); setManaging(false); setOpenCard(integration.id); }} />
                   ))}
                 </ul>
               </Panel>
@@ -378,15 +435,23 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
           })}
         </div>
       )}
-      <Sheet open={openFeature !== undefined || openCard === "gmail"} onOpenChange={(next) => (next ? undefined : setOpenCard(null))}>
+      <Sheet open={opened !== null} onOpenChange={(next) => (next ? undefined : setOpenCard(null))}>
         <SheetPopup side="right" className="max-w-xl bg-card">
           <SheetHeader>
+            {showManage ? (
+              <button type="button" onClick={() => setManaging(false)} className="mb-2 inline-flex w-fit items-center gap-1 text-xs font-medium text-brand-500 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                <ArrowLeft className="size-3.5" aria-hidden />
+                About {opened?.name}
+              </button>
+            ) : null}
             <SheetTitle className="flex items-center gap-2.5">
               {openCard ? <IntegrationMark id={openCard} size="sm" /> : null}
-              {openCard === "gmail" ? "Connected inboxes" : openName}
+              {showManage && openCard === "gmail" ? "Connected inboxes" : (opened?.name ?? "")}
             </SheetTitle>
           </SheetHeader>
-          <SheetPanel>{openCard === "gmail" ? <InboxesPanel result={result} /> : openFeature ? <GoogleToolPanel feature={openFeature} result={result} /> : null}</SheetPanel>
+          <SheetPanel>
+            {opened && showManage ? (openCard === "gmail" ? <InboxesPanel result={result} /> : openFeature ? <GoogleToolPanel feature={openFeature} result={result} /> : null) : opened ? <IntegrationDetail integration={opened} overview={overview} onManage={() => setManaging(true)} /> : null}
+          </SheetPanel>
         </SheetPopup>
       </Sheet>
     </>

@@ -39,8 +39,11 @@ What Selestial connects to, why, and the order it is built in. The list itself i
 - **Agents first.** The top of the page is a tool belt: each agent with its face, how many tools it works
   with and their logos. Picking an agent filters the page to its tools. A search box finds a tool by name
   or by what it does.
-- **Each card** shows the logo, where it stands (a dot and words, like an agent's state), what it does, the
-  tools it gives agents as short commands (`src/lib/app/integrations.ts`, `can`), and the agents that use it.
+- **Each card is condensed** (December 5, 2026): the logo, the name, a few words on what it does (`brief`),
+  where it stands (a dot and words, like an agent's state) and the faces of the agents that use it.
+  Opening a card shows the full detail in a side sheet: what it does (`does`), the tools it gives agents as
+  short commands (`can`), who uses it, any note, and the way to connect, manage or request it. Google tools
+  and Gmail open their own setup inside the same sheet.
 - **Logos** are the brands' own marks in their own colours, one file each in `public/integrations/`, drawn
   on a white tile so the colours read the same in light and dark. Which file each integration uses, and
   how it sits on the tile, is the table in `src/components/app/integration-mark.tsx`; to use a different
@@ -60,6 +63,8 @@ What Selestial connects to, why, and the order it is built in. The list itself i
   - The public site uses these same files (`/integrations` and the home page's integrations section);
     there is no second set.
   - The texting number is Selestial's own feature and uses a chat glyph.
+  - HighLevel uses the chat glyph until its mark is added from HighLevel's own brand assets (save it as
+    `public/integrations/highlevel.png` and add it to the table).
   - Logos belong to their owners and are shown only to say which service a card is about.
 
 ## Phases

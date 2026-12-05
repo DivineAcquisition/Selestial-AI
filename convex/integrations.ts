@@ -20,6 +20,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { jobberApp, jobberRedirect } from "./lib/connectors/jobber";
 import { quickbooksApp, quickbooksRedirect } from "./lib/quickbooks/oauth";
+import { highLevelApp, highLevelRedirect } from "./lib/quality/comms/highlevel";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
@@ -115,6 +116,21 @@ export const overview = companyQuery({
     const quickbooksCard: { state: LiveState; detail: string | null } =
       qbo?.status === "connected" ? { state: "connected", detail: qbo.companyName ?? null } : qbo?.status === "needs_reconnect" ? { state: "in_progress", detail: "Reconnect needed" } : { state: qboAvailable ? "ready" : "not_set_up", detail: null };
 
+    // HighLevel: Quality's reading of the company's HighLevel sub-account (Quality › Playbook). Until Selestial's
+    // HighLevel app is registered and configured on this deployment, the card says it's unavailable.
+    const highLevelRow = (await ctx.db.query("qualityConnections").withIndex("by_company_provider", (q) => q.eq("companyId", ctx.companyId).eq("provider", "highlevel")).order("desc").take(5)).find((row) => row.status !== "disconnected");
+    const highLevelAvailable = highLevelApp() !== null && highLevelRedirect() !== null && (await secretsConfigured());
+    const highLevelCard: { state: LiveState; detail: string | null } =
+      highLevelRow?.status === "connected"
+        ? { state: "connected", detail: highLevelRow.label ?? null }
+        : highLevelRow?.status === "checking"
+          ? { state: "in_progress", detail: null }
+          : highLevelRow
+            ? { state: "in_progress", detail: "Reconnect needed" }
+            : highLevelAvailable
+              ? { state: "ready", detail: null }
+              : { state: "not_set_up", detail: "Unavailable" };
+
     const requests = await ctx.db
       .query("integrationRequests")
       .withIndex("by_company_integration", (q) => q.eq("companyId", ctx.companyId))
@@ -136,6 +152,7 @@ export const overview = companyQuery({
         "texting-number": { state: textingState, detail: texting?.status === "active" ? (texting.phoneNumber ?? null) : null },
         quo: quoCard,
         "quickbooks-online": quickbooksCard,
+        highlevel: highLevelCard,
       },
       requested: requests.map((row) => ({ integrationId: row.integrationId, requestedAt: row.requestedAt })),
     };
