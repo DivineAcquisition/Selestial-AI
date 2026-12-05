@@ -41,6 +41,7 @@ const EXTRA: { id: Tab; label: string }[] = [
 
 const HANDOFF_STATUS: Record<string, string> = { open: "Open", acknowledged: "Being worked", done: "Done", declined: "Declined" };
 const MARK_WORDS: Record<string, string> = { empty: "Not started", drafted: "Drafted by Marketing", edited: "Edited by you", complete: "Complete" };
+const REPORTED_FROM: Record<string, string> = { google: "Google Ads", meta: "Meta", import: "an imported file", manual: "hand entries" };
 
 function useTab(detail: CampaignDetail | undefined): [Tab, (tab: Tab) => void] {
   const router = useRouter();
@@ -89,7 +90,7 @@ function Workspace({ detail, campaignId, tab, setTab, chat, setChat }: { detail:
       <PageHeader
         title={c.name}
         crumbs={[{ label: "Campaigns", href: `${MARKETING_PATH}/campaigns` }, { label: c.name }]}
-        lead={`${c.goalWords ?? "No goal yet"} · ${c.channelWords}`}
+        lead={`${c.goalWords ?? "No goal yet"} · ${c.channelWords}` === c.name ? undefined : `${c.goalWords ?? "No goal yet"} · ${c.channelWords}`}
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => setChat(true)} disabled={!detail.access.workspace.ok}>
@@ -138,7 +139,7 @@ function Workspace({ detail, campaignId, tab, setTab, chat, setChat }: { detail:
                       <span className="min-w-0">
                         <span className="block text-sm font-medium text-strong">{detail.stageWords[stage].label}</span>
                         <span className="block text-[11px] text-muted-foreground">
-                          {stageBlocks ? `${plural(stageBlocks, "thing")} to fix` : MARK_WORDS[mark?.state ?? "empty"]}
+                          {stageBlocks ? `${plural(stageBlocks, "thing")} to fix` : ok && (mark?.state ?? "empty") === "empty" ? MARK_WORDS.complete : MARK_WORDS[mark?.state ?? "empty"]}
                         </span>
                       </span>
                     </button>
@@ -169,7 +170,8 @@ function Workspace({ detail, campaignId, tab, setTab, chat, setChat }: { detail:
                   <p className="text-sm text-muted-foreground">{detail.stageWords[tab as Stage].question}</p>
                   <p className="text-xs text-muted-foreground">
                     Version {current.number}
-                    {current.origin === "agent" ? ", drafted by Marketing" : current.origin === "copy" ? ", copied" : ""} · {MARK_WORDS[current.marks[tab as Stage].state]}
+                    {current.origin === "agent" ? ", drafted by Marketing" : current.origin === "copy" ? ", copied" : ""}
+                    {current.origin === "agent" && current.marks[tab as Stage].state === "drafted" ? "" : ` · ${MARK_WORDS[current.marks[tab as Stage].state]}`}
                   </p>
                 </header>
                 <StageEditor key={`${current.id}:${current.revision}:${tab}`} tab={tab as Stage} detail={detail} campaignId={campaignId} canEdit={canEdit} locked={locked} />
@@ -450,11 +452,11 @@ function ResultsTab({ detail, campaignId, timezone, now }: { detail: CampaignDet
         <>
           {f.readiness.why ? <p className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-sm text-strong">{f.readiness.why}</p> : null}
           <div className="grid gap-4 lg:grid-cols-2">
-            <section aria-labelledby="reported" className="grid gap-2">
+            <section aria-labelledby="reported" className="grid content-start gap-2">
               <h3 id="reported" className="text-sm font-semibold text-strong">
                 What the platform reported
               </h3>
-              <p className="text-xs text-muted-foreground">{f.reported.days ? `${plural(f.reported.days, "day")} from ${f.reported.sources.join(", ")}, ${f.reported.firstDay} to ${f.reported.lastDay}.` : "Nothing reported yet."}</p>
+              <p className="text-xs text-muted-foreground">{f.reported.days ? `${plural(f.reported.days, "day")} from ${f.reported.sources.map((source) => REPORTED_FROM[source] ?? source).join(" and ")}, ${f.reported.firstDay} to ${f.reported.lastDay}.` : "Nothing reported yet."}</p>
               <div className="grid grid-cols-2 gap-2">
                 <Figure label="Spend" value={f.reported.days ? dollars(f.reported.spendCents) : "—"} />
                 <Figure label="Clicks" value={f.reported.days ? f.reported.clicks.toLocaleString() : "—"} />
@@ -462,7 +464,7 @@ function ResultsTab({ detail, campaignId, timezone, now }: { detail: CampaignDet
                 <Figure label="Leads the platform counted" value={f.reported.days ? String(f.reported.platformLeads) : "—"} hint="Never added to what Selestial matched" />
               </div>
             </section>
-            <section aria-labelledby="matched" className="grid gap-2">
+            <section aria-labelledby="matched" className="grid content-start gap-2">
               <h3 id="matched" className="text-sm font-semibold text-strong">
                 What your records show
               </h3>

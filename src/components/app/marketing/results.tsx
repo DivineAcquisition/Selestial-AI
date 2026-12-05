@@ -239,7 +239,7 @@ function SourceTable({ title, head, rows, empty }: { title: string; head: string
         {title} <BasisTag basis="record" />
       </h3>
       {rows.length ? (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground">

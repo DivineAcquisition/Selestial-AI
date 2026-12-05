@@ -14,7 +14,7 @@ import { companyQuery, managerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { activeConnection } from "./lib/google/connection";
-import { agentState, requireWorkspace, workspaceState } from "./lib/marketing/access";
+import { agentState, requireWorkspace, switchedOn, workspaceState } from "./lib/marketing/access";
 import { currentMeta } from "./lib/marketing/connections";
 import { editableVersion, ownedCampaign, problemsFor, startVersion, versionOf, versionsOf } from "./lib/marketing/campaigns";
 import { drafterConfigured, STARTING_PLAYBOOK } from "./lib/marketing/drafter";
@@ -669,7 +669,7 @@ export const markLaunched = managerMutation({
     });
     await recordEvent(ctx, { companyId: ctx.companyId, type: row.launch ? "marketing.launch_updated" : "marketing.launch_recorded", actor: byMember(ctx), subject: { table: "marketingCampaigns", id: row._id }, data: { version: approved.number, channel, externalCampaignId: campaignId ?? null } });
     // With the ad account connected, its first read is queued now: read-only, and only for this campaign's id.
-    if (connected && campaignId && agentState(ctx.company).ok) await queueReads(ctx, ctx.company, { campaignId: row._id, requestedBy: ctx.member._id });
+    if (connected && campaignId && agentState(ctx.company).ok && (await switchedOn(ctx, ctx.companyId, "marketing.read_results"))) await queueReads(ctx, ctx.company, { campaignId: row._id, requestedBy: ctx.member._id });
     return null;
   },
 });

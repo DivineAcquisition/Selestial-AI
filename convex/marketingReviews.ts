@@ -17,7 +17,7 @@ import { noticeInApp } from "./lib/activation/notices";
 import { managerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { agentState, requireAgent } from "./lib/marketing/access";
+import { agentState, requireAgent, switchedOn } from "./lib/marketing/access";
 import { versionOf } from "./lib/marketing/campaigns";
 import { measure, readFunnel } from "./lib/marketing/funnel";
 import { lessons, suggestHandoff, type LessonInput } from "./lib/marketing/learning";
@@ -86,6 +86,7 @@ export const reviewCompany = internalMutation({
   handler: async (ctx, args) => {
     const company = await ctx.db.get(args.companyId);
     if (!company || !agentState(company).ok) return { reviewed: 0 };
+    if (!(await switchedOn(ctx, company._id, "marketing.review_results"))) return { reviewed: 0 };
     const now = Date.now();
     const week = weekNow(company, now);
     const key = `weekly_review:${week}`;
@@ -160,6 +161,7 @@ export const readCompany = internalMutation({
   handler: async (ctx, args) => {
     const company = await ctx.db.get(args.companyId);
     if (!company || !agentState(company).ok) return null;
+    if (!(await switchedOn(ctx, company._id, "marketing.read_results"))) return null;
     return queueReads(ctx, company, {});
   },
 });

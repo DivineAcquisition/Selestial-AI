@@ -7,7 +7,9 @@
  *  - the agent: drafting, reading results and weekly reviews. Also stops while the company is suspended or the
  *    Owner paused Marketing. People can still edit, approve and record launches by hand while it is paused.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { authorityFor } from "../authority";
 import { agentVerdict } from "../billing/access";
 import { userError } from "../errors";
 
@@ -25,6 +27,16 @@ export function agentState(company: Doc<"companies">): MarketingState {
   if (!workspace.ok) return workspace;
   if (company.pausedAgents.includes("marketing")) return { ok: false, code: "paused", reason: "Marketing is paused. You can still edit, approve and record campaigns by hand." };
   return { ok: true };
+}
+
+/**
+ * Whether work Marketing starts on its own (the Monday review, the six-hourly read, the first read after a launch is
+ * recorded) may run: the Owner can switch each off in Agent permissions, and then the agent leaves it to the team.
+ * What a person asks for on a screen ("Review now", "Read now") is that person's request and isn't gated here.
+ */
+export async function switchedOn(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: "marketing.review_results" | "marketing.read_results"): Promise<boolean> {
+  const authority = await authorityFor(ctx, companyId, action);
+  return authority.kind === "level" && authority.level !== "off";
 }
 
 /** Refuses a change to Marketing's records when the plan doesn't include Marketing. */

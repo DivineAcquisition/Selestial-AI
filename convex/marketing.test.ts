@@ -10,6 +10,7 @@ import { api, internal } from "./_generated/api";
 import { billing } from "../tests/setupBilling";
 import { addMember, company, drainScheduled, refusal, start, type T } from "../tests/harness";
 import { homeSpec, publish } from "../tests/salesHarness";
+import { recordView } from "../tests/visualRecord";
 import { mockMarketingDrafter } from "./lib/marketing/drafter";
 import { noteTouch } from "./lib/marketing/records";
 import { fileInquiry } from "./lib/sales/intake";
@@ -184,6 +185,7 @@ describe("marketing workspace", () => {
     expect(view.current!.marks.audience).toMatchObject({ state: "edited", by: "person" });
     expect(view.current!.stages.creative.headlines).toHaveLength(3);
     expect(view.current!.marks.creative).toMatchObject({ state: "drafted", by: "agent" });
+    recordView("campaign-drafted", view);
     const execution = await t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).find((row) => row.key === `marketing:run:${started.runId}`)!);
     expect(execution).toMatchObject({ agent: "marketing", task: "campaign_generation", state: "completed", completedUnits: 1 });
 

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addMember, company, drainScheduled, refusal, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { homeSpec, publish } from "../tests/salesHarness";
+import { recordView } from "../tests/visualRecord";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { SCOPE } from "./lib/google/features";
@@ -129,6 +130,9 @@ describe("the weekly review and what it suggests", () => {
     const view = await office.query(api.marketing.campaign, { companyId: s.companyId, campaignId });
     expect(view.reviews[0]).toMatchObject({ verdict: "improve", suggestedHandoff: { to: "sales", toName: "Sales" }, handoffSent: false });
     await expect(office.mutation(api.marketingReviews.handOffFromReview, { companyId: s.companyId, reviewId: reviews[0]._id })).rejects.toThrow();
+    recordView("campaign-results", await s.as.query(api.marketing.campaign, { companyId: s.companyId, campaignId }));
+    recordView("campaign-reported", await s.as.query(api.marketingResults.reported, { companyId: s.companyId, campaignId }));
+    recordView("campaign-connections", await s.as.query(api.marketingResults.connections, { companyId: s.companyId }));
     const handoffId = await s.as.mutation(api.marketingReviews.handOffFromReview, { companyId: s.companyId, reviewId: reviews[0]._id });
     expect(await s.as.mutation(api.marketingReviews.handOffFromReview, { companyId: s.companyId, reviewId: reviews[0]._id })).toBe(handoffId);
     const handoff = (await t.run((ctx) => ctx.db.get(handoffId)))!;
@@ -161,6 +165,15 @@ describe("the weekly review and what it suggests", () => {
     await drainScheduled(t);
     expect(await t.run((ctx) => ctx.db.query("marketingReviews").collect())).toEqual([]);
     await t.run((ctx) => ctx.db.patch(s.companyId, { pausedAgents: [] }));
+    // Switched off in Agent permissions: the agent leaves the review to the team.
+    const off = await t.run(async (ctx) => ctx.db.insert("permissions", { companyId: s.companyId, action: "marketing.review_results", level: "off", updatedBy: (await ctx.db.query("members").first())!._id, updatedAt: Date.now() }));
+    await t.mutation(internal.marketingReviews.weeklySweep, {});
+    await drainScheduled(t);
+    expect(await t.run((ctx) => ctx.db.query("marketingReviews").collect())).toEqual([]);
+    await t.run((ctx) => ctx.db.delete(off));
+    await t.mutation(internal.marketingReviews.weeklySweep, {});
+    await drainScheduled(t);
+    expect(await t.run((ctx) => ctx.db.query("marketingReviews").collect())).toHaveLength(1);
     // Nothing connected: the read changes nothing and calls nobody.
     const calls = fakeFetch([]);
     await t.mutation(internal.marketingReviews.readSweep, {});
@@ -248,6 +261,7 @@ describe("research Marketing can use", () => {
     expect(obs.findings[0].detail).toMatch(/^Longevity only\..*isn't evidence that it works\.$/);
     expect(obs.findings.every((f) => f.basis === "observed")).toBe(true);
 
+    recordView("research", await s.as.query(api.marketingResearch.list, { companyId: s.companyId }));
     // The writer reads it all as research, outside material marked untrusted.
     rows = await t.run((ctx) => ctx.db.query("marketingResearch").collect());
     expect(rows.filter((r) => r.untrusted).map((r) => r.kind).sort()).toEqual(["ad_library", "google_reviews", "research_brief"]);

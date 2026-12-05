@@ -71,8 +71,8 @@ Checked against `main` at `4cd5df4` on December 5, 2026.
   fake. `ads_read` for other businesses' accounts needs Meta App Review (Advanced Access) and Business
   Verification. Until both are granted, connecting will fail, and the manual results path is used.
 - **Meta Ad Library API.** It returns commercial ads only when they were delivered in the EU or UK. US cleaning
-  ads are visible on the Ad Library website and not through the API. The reader is built for the cases it can
-  serve. Owners record what they saw on the website as observations.
+  ads are visible on the Ad Library website and not through the API. US cleaning companies are not among the cases
+  it can serve, so no API reader was built: Owners record what they saw on the website as observations (Phase 5).
 
 ## Ownership between agents
 
@@ -195,7 +195,7 @@ company can make.
 | A file | An Owner's PNG, JPEG, WebP, PDF, text or CSV file (10 MB at most). Marketing reads only the person's note, not the file | owner | Yes |
 
 - **Ad Library is observations only.** Meta's Ad Library API does not return ordinary commercial ads shown in the
-  US: it covers political and issue ads, and ads shown in the EU. So a person records what they saw. The finding
+  US: it covers political and issue ads, and commercial ads delivered in the EU or UK. So a person records what they saw. The finding
   states how long the ad had run when they saw it and says that longevity only shows someone kept paying for it, not
   that it works. Only `facebook.com/ads/library` links are kept.
 - **Keyword ideas** are a `marketing_keywords` Google job, a read in the job runner, through the company's connected
@@ -221,8 +221,8 @@ settings. 512 KB and 500 rows at most.
 | Work | Trigger | Bound |
 |---|---|---|
 | Campaign draft / content plan (`marketingRuns`) | A person asks, or Chat with the person's approval | One open run per campaign. 20 runs per company per day. 10 credits each, charged only when the draft is saved. |
-| Results read (Google, Meta) | Every 6 hours for launched campaigns with ids, and on request | 50 campaigns per company. The last 30 days. Read-only calls only. |
-| Weekly review (`marketingReviews`) | A Monday cron, and "Review now" | Launched campaigns only, 50 per company. Free (rules, no model). One review per campaign per week; one notice per company per week. |
+| Results read (Google, Meta) | Every 6 hours for launched campaigns with ids, and on request | 50 campaigns per company. The last 30 days. Read-only calls only. The scheduled read stops when `marketing.read_results` is switched off. |
+| Weekly review (`marketingReviews`) | A Monday cron, and "Review now" | Stops when `marketing.review_results` is switched off. Launched campaigns only, 50 per company. Free (rules, no model). One review per campaign per week; one notice per company per week. |
 | Research | A person asks | 20 per company per day. Free: own records, reviews, site check and keyword ideas use no model. A site check waits 10 seconds per hop at most. |
 
 ## Where to look
@@ -241,4 +241,6 @@ settings. 512 KB and 500 rows at most.
 - Meta lead files: `convex/marketingLeads.ts`, `convex/lib/marketing/leads.ts`
 - Screens: a campaign's reviews (`reviews.tsx`), research in Marketing Setup (`research.tsx`), lead import (`leads.tsx`)
 - The wall around Google's write code: `convex/marketingReadOnly.test.ts`
+- Visual check and screenshots: `tests/visual/marketing.mjs`, `docs/screenshots/marketing/`
+- What was delivered, what is unverified and how to switch it on: `docs/marketing/01-handoff.md`
 - Tests: `convex/marketing.test.ts` (workspace, mocked writer), `convex/lib/marketing/marketing.test.ts` (pure rules), `convex/marketingResults.test.ts` and `convex/lib/marketing/reporting.test.ts` (reporting against fake Google and Meta; mocked, not live), `convex/marketingLearning.test.ts` and `convex/lib/marketing/learningRules.test.ts` (reviews, research, lead files; fake sites and fake Google; mocked, not live)

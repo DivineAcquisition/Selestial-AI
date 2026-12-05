@@ -187,7 +187,7 @@ function googlePackage(input: PackageInput): LaunchPackage {
         { label: "Languages", value: "English", copy: false },
         { label: "Daily budget", value: money(s.channel.dailyBudgetCents), copy: true, note: "You set and change the budget in Google Ads. Selestial never does." },
         { label: "Bidding", value: "Maximize clicks, with a maximum cost per click", copy: false, note: "Switch to Maximize conversions once the account has about 30 conversions a month." },
-        { label: "Start and end", value: [s.channel.startOn ?? "Start when you enable it", s.channel.endOn ?? "no end date"].join(" to "), copy: false },
+        { label: "Start and end", value: [s.channel.startOn ? `Start ${s.channel.startOn}` : "Start when you enable it", s.channel.endOn ? `end ${s.channel.endOn}` : "no end date"].join(", "), copy: false },
       ],
     },
     {

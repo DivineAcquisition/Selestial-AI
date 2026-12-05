@@ -48,7 +48,7 @@ export function ReportedResults({ campaignId, canRead }: { campaignId: Id<"marke
         </div>
       ) : null}
       {data.rows.length ? (
-        <div className="overflow-x-auto rounded-xl border border-border">
+        <div className="relative overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground">

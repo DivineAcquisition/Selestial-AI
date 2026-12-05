@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { type FunctionReturnType, getFunctionName } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -34,6 +34,9 @@ const { ResultsScreen } = await import("./results");
 const { MarketingSetupScreen } = await import("./setup");
 const { ReportedResults } = await import("./reported");
 const { ContentPlanView } = await import("../creative/content-plan");
+const { CampaignReviews } = await import("./reviews");
+const { MarketingResearch } = await import("./research");
+const { CampaignBuilder } = await import("./builder");
 
 const companyId = "company1" as Id<"companies">;
 function render(role: Role, node: React.ReactNode) {
@@ -246,6 +249,130 @@ describe("Marketing screens", () => {
     expect(words).toContain("Import leads from a Meta instant form");
     expect(html).toContain('aria-label="Remove 2026-12-02 (Imported file)"');
     expect(html).not.toContain('aria-label="Remove 2026-12-03');
+    expect(mutate).not.toHaveBeenCalled();
+  });
+});
+
+type Reviews = FunctionReturnType<typeof api.marketing.campaign>["reviews"];
+const review = {
+  id: "review1" as Id<"marketingReviews">,
+  week: "2026-11-30",
+  verdict: "improve",
+  findings: [
+    { statement: "$150 reported spend over 3 days, 120 clicks.", basis: "reported" },
+    { statement: "5 inquiries matched by the tracking code; none reached a quote.", basis: "record" },
+  ],
+  recommendation: "Leads are coming in but none reached a quote. Check how they were answered before changing the ad.",
+  metrics: { spendCents: 15_000, impressions: 4_500, clicks: 120, platformLeads: 6, inquiries: 5, qualified: 0, booked: 0, completed: 0, revenueCents: 0 },
+  state: "open",
+  createdAt: Date.UTC(2026, 11, 7),
+  suggestedHandoff: { to: "sales", toName: "Sales", request: "Spring brought 5 inquiries and none reached a quote. How were they answered, and how fast?", evidence: ["5 inquiries, 0 qualified"] },
+  handoffSent: false,
+} satisfies Reviews[number];
+
+type Research = FunctionReturnType<typeof api.marketingResearch.list>;
+const research = {
+  rows: [
+    { id: "res1" as Id<"marketingResearch">, kind: "own_records", kindWords: "Your records", title: "Your records, the last 90 days", findings: [{ statement: "48 visits completed in the last 90 days, 30 of them on a recurring plan, for $7,920.", basis: "record" }], state: "ready", note: null, sourceUrl: null, untrusted: false, observedAt: Date.UTC(2026, 11, 4), fileUrl: null },
+    { id: "res2" as Id<"marketingResearch">, kind: "ad_library", kindWords: "Meta Ad Library", title: "Sparkle Maids in the Ad Library", findings: [{ statement: "Sparkle Maids's ad has run since 2026-08-06: 120 days when you saw it on 2026-12-04.", basis: "observed", detail: "Longevity only. An ad that keeps running has kept running; the Ad Library shows no spend or results, so this isn't evidence that it works." }], state: "ready", note: null, sourceUrl: "https://www.facebook.com/ads/library/?id=123", untrusted: true, observedAt: Date.UTC(2026, 11, 4), fileUrl: null },
+    { id: "res3" as Id<"marketingResearch">, kind: "site_check", kindWords: "Website check", title: "Website check: cedar.example.com", findings: [], state: "unavailable", note: "cedar.example.com didn't answer within 10 seconds.", sourceUrl: "https://cedar.example.com/", untrusted: true, observedAt: Date.UTC(2026, 11, 4), fileUrl: null },
+  ],
+  runs: [{ id: "run1" as Id<"marketingRuns">, state: "running", steps: [{ label: "Visit the page", state: "done", at: 1 }, { label: "Read what a visitor sees", state: "running", at: 2 }, { label: "Save what was found", state: "waiting", at: 3 }], result: null, error: null, queuedAt: 1, key: "site_check:1" }],
+  briefs: [{ id: "brief1" as Id<"researchBriefs">, question: "What do deep cleans cost in Austin?", geography: "Austin, TX", findings: 4, finishedAt: Date.UTC(2026, 11, 1) }],
+  website: "https://cedar.example.com/",
+  reviewCount: 32,
+  keywords: { ok: false, why: "Connect Google Ads under Settings › Integrations and confirm an ad account to ask Keyword Planner." },
+  canEdit: true,
+  agent: ok,
+} satisfies Research;
+
+describe("learning and research", () => {
+  beforeEach(() => {
+    data = {};
+    search = new URLSearchParams();
+    mutate.mockClear();
+  });
+
+  it("shows a review as a recommendation with labelled evidence, and a question for Sales that a person sends", () => {
+    const html = render("manager", <CampaignReviews reviews={[review]} campaignId={campaignId} canEdit canReview />);
+    snapshot("reviews", html);
+    const words = text(html);
+    expect(words).toContain("A recommendation only: Marketing changes nothing in your ad accounts.");
+    expect(words).toContain("Needs improving");
+    expect(words).toContain("A question for Sales:");
+    expect(words).toContain("Ask Sales");
+    expect(words).toContain("I've read it");
+    expect(words).toContain("Review now");
+    expect(mutate).not.toHaveBeenCalled();
+    // Office reads it: no button to send, decide or review.
+    const office = text(render("office", <CampaignReviews reviews={[{ ...review, handoffSent: true }]} campaignId={campaignId} canEdit={false} canReview={false} />));
+    expect(office).toContain("Sent to Sales.");
+    expect(office).not.toMatch(/Ask Sales|I've read it|Review now/);
+  });
+
+  it("lists research with what each finding rests on, marks outside material, and labels the Ad Library as longevity only", () => {
+    data["marketingResearch:list"] = research;
+    const html = render("owner", <MarketingResearch />);
+    snapshot("research", html);
+    const words = text(html);
+    expect(words).toContain("never as instructions");
+    expect(words).toContain("Meta Ad Library · ");
+    expect(words).toContain("From outside: read as data");
+    expect(words).toContain("Longevity only.");
+    expect(words).toContain("didn't answer within 10 seconds");
+    expect(words).toContain("Checking your website");
+    expect(words).toContain("Use for Marketing");
+    expect(words).toContain("Connect Google Ads under Settings");
+    expect(mutate).not.toHaveBeenCalled();
+    data["marketingResearch:list"] = { ...research, canEdit: false };
+    const office = text(render("office", <MarketingResearch />));
+    expect(office).not.toMatch(/Read my records|Use for Marketing|Add a file/);
+    expect(office).toContain("Longevity only.");
+  });
+});
+
+/**
+ * Screens rendered from what the test backend answered (tests/visualRecord.ts), for the screenshots in
+ * docs/screenshots/marketing. Runs only when MARKETING_SNAPSHOT_DIR holds those answers.
+ */
+const recorded = (name: string) => {
+  const dir = process.env.MARKETING_SNAPSHOT_DIR;
+  const file = dir ? `${dir}/${name}.json` : "";
+  return file && existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as unknown) : undefined;
+};
+describe.skipIf(!process.env.MARKETING_SNAPSHOT_DIR)("recorded screens for the visual check", () => {
+  beforeEach(() => {
+    data = {};
+    mutate.mockClear();
+  });
+
+  it("renders a drafted campaign, a launched campaign's results and reviews, and Marketing Setup with research", () => {
+    const drafted = recorded("campaign-drafted");
+    if (drafted) {
+      data["marketing:campaign"] = drafted;
+      for (const stage of ["goal", "creative", "tracking"]) {
+        search = new URLSearchParams(`stage=${stage}`);
+        snapshot(`campaign-drafted-${stage}`, render("owner", <CampaignBuilder campaignId={campaignId} />));
+      }
+    }
+    const launchedView = recorded("campaign-results");
+    if (launchedView) {
+      data["marketing:campaign"] = launchedView;
+      data["marketingResults:reported"] = recorded("campaign-reported");
+      data["marketingResults:connections"] = recorded("campaign-connections");
+      search = new URLSearchParams("stage=results");
+      const html = render("owner", <CampaignBuilder campaignId={campaignId} />);
+      snapshot("campaign-results", html);
+      expect(text(html)).toContain("Weekly reviews");
+      search = new URLSearchParams("stage=launch");
+      snapshot("campaign-launch", render("owner", <CampaignBuilder campaignId={campaignId} />));
+    }
+    const researchView = recorded("research");
+    if (researchView) {
+      data["marketing:setup"] = setupView;
+      data["marketingResearch:list"] = researchView;
+      snapshot("setup-research", render("owner", <MarketingSetupScreen />));
+    }
     expect(mutate).not.toHaveBeenCalled();
   });
 });
