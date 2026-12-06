@@ -13,7 +13,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { managerMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -93,23 +93,32 @@ export const read = internalAction({
     const job = await ctx.runQuery(internal.knowledgeWeb.toRead, args);
     if (!job) return null;
     if (!(await ctx.runMutation(internal.knowledgeSources.markProcessing, args))) return null;
-    const result = await fetchPublicPage(go, new URL(job.url), { site: job.host, userAgent: USER_AGENT });
-    if (!result.ok) {
-      await ctx.runMutation(internal.knowledgeWeb.notRead, { sourceId: args.sourceId, note: result.note, gone: result.status === 404 || result.status === 410 });
-      return null;
+    try {
+      await readPage(ctx, args.sourceId, job);
+    } catch {
+      // A body that stops mid-way, or a malformed redirect: the page is tried again later, never left "processing".
+      await ctx.runMutation(internal.knowledgeWeb.notRead, { sourceId: args.sourceId, note: "The page couldn't be read just now. Try again later.", gone: false });
     }
-    const { text, title } = htmlToText(result.html);
-    const clean = text.trim();
-    if (clean.length < MIN_TEXT) {
-      await ctx.runMutation(internal.knowledgeWeb.notRead, { sourceId: args.sourceId, note: "The page has almost no text Selestial can read. It may build its words with JavaScript: copy its text and paste it instead.", gone: false, unsupported: true });
-      return null;
-    }
-    const cut = clean.length > MAX_TEXT;
-    const body = clean.slice(0, MAX_TEXT);
-    await ctx.runMutation(internal.knowledgeWeb.pageRead, { sourceId: args.sourceId, text: body, title: title ?? null, revision: await sha256(body), warnings: cut ? ["The page was long, so only its first part was read."] : [] });
     return null;
   },
 });
+
+async function readPage(ctx: ActionCtx, sourceId: Id<"knowledgeSources">, job: { url: string; host: string }): Promise<void> {
+  const result = await fetchPublicPage(go, new URL(job.url), { site: job.host, userAgent: USER_AGENT });
+  if (!result.ok) {
+    await ctx.runMutation(internal.knowledgeWeb.notRead, { sourceId, note: result.note, gone: result.status === 404 || result.status === 410 });
+    return;
+  }
+  const { text, title } = htmlToText(result.html);
+  const clean = text.trim();
+  if (clean.length < MIN_TEXT) {
+    await ctx.runMutation(internal.knowledgeWeb.notRead, { sourceId, note: "The page has almost no text Selestial can read. It may build its words with JavaScript: copy its text and paste it instead.", gone: false, unsupported: true });
+    return;
+  }
+  const cut = clean.length > MAX_TEXT;
+  const body = clean.slice(0, MAX_TEXT);
+  await ctx.runMutation(internal.knowledgeWeb.pageRead, { sourceId, text: body, title: title ?? null, revision: await sha256(body), warnings: cut ? ["The page was long, so only its first part was read."] : [] });
+}
 
 export const notRead = internalMutation({
   args: { sourceId: v.id("knowledgeSources"), note: v.string(), gone: v.boolean(), unsupported: v.optional(v.boolean()) },

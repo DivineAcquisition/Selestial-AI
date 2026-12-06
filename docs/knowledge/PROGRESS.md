@@ -151,6 +151,26 @@ Open:
 - The go-ahead's length comes from the browser. A file the browser can't measure holds 3 hours (18
   credits) until the real length is known.
 
+## Review fixes (December 6, 2026)
+
+From the review of the merged knowledge base:
+- PDF pages counted inside compressed object streams; a PDF that can't be counted is priced as unknown.
+- A recording longer than its file said: words held, nothing charged, go-ahead at the true price
+  releases them without transcribing again. Timeouts recorded as uncertain provider usage; 3 failed
+  attempts stop the retries. A file's size is checked before it is read into memory.
+- Erasure from Company Knowledge goes page by page through every row (`knowledgeErasure.step`).
+- Drive stopping on disconnect or deselect goes 200 sources per step.
+- Daily pass: review dates and expiry paged; calls re-read in their own steps; web pages and calls
+  chosen oldest first by kind; sources stuck "processing" for 6 hours released.
+- A web read that throws ends not-read. `<knowledge>` tags are stripped from passages given to models.
+
+Verified by tests: `extract.test.ts` (hidden pages, other encodings, escapes, a decompression bomb),
+`knowledgeVoice.test.ts` (held and released, over 3 hours, timeout metered and capped, 5,200 usage rows
+erased), `knowledgeDrive.test.ts` (450 sources stopped), `knowledgeMaintenance.test.ts` (450 due
+entries), `knowledgeWeb.test.ts` (a throwing reader, a stuck read released), `retrieve.test.ts`.
+
+Open, for the Owner to decide: how long `knowledgeUses` rows are kept (they are kept indefinitely now).
+
 ## How to resume
 
 1. `npm ci`, then `npx vitest run convex/knowledge*.test.ts src/components/app/knowledge`.

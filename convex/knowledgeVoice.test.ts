@@ -104,14 +104,64 @@ describe("transcribing a recording", () => {
     expect(usage).toHaveLength(1);
   });
 
-  it("never charges more than was agreed, even when the recording runs longer", async () => {
+  it("never charges more than was agreed: a longer recording is held back until the real length is agreed", async () => {
     const s = await setup();
+    // The browser said 9 minutes (1 credit); the recording is really 31 minutes (4 credits).
     const added = await recording(s, 9 * 60);
     expect((await view(s, added.sourceId)).extraction).toMatchObject({ credits: 1 });
     next = { ok: true, transcript: { text: "We bring our own supplies.", seconds: 31 * 60, language: "en", speakers: 1 } };
     await s.as.mutation(api.knowledgeSources.confirmReading, { companyId: s.companyId, sourceId: added.sourceId });
     await settle(s.t);
-    expect((await executions(s)).filter((e) => e.state === "completed")).toMatchObject([{ charged: 1 }]);
+    let v = await view(s, added.sourceId);
+    expect(v).toMatchObject({ status: "awaiting_confirmation", extraction: { credits: 4, seconds: 31 * 60 } });
+    expect(v.statusNote).toMatch(/31 minutes.*Nothing was charged/);
+    expect((await executions(s)).map((e) => [e.state, e.charged ?? 0])).toEqual([["failed", 0]]);
+    // Its words are not shown, searched or drafted from while they wait.
+    expect(v.text).toBeNull();
+    const passages = await s.t.run(async (ctx) => ctx.db.query("knowledgePassages").collect());
+    expect(passages.filter((p) => p.text.includes("supplies"))).toHaveLength(0);
+
+    // The go-ahead at the real length releases them without sending the recording again.
+    next = { ok: false, kind: "outage", note: "should not be called" };
+    expect(await s.as.mutation(api.knowledgeSources.confirmReading, { companyId: s.companyId, sourceId: added.sourceId })).toMatchObject({ ok: true, credits: 4 });
+    await settle(s.t);
+    expect(asked).toHaveLength(1);
+    v = await view(s, added.sourceId);
+    expect(v).toMatchObject({ status: "ready", extraction: { seconds: 31 * 60 } });
+    expect((await executions(s)).filter((e) => e.state === "completed")).toMatchObject([{ charged: 4 }]);
+    const usage = await s.t.run(async (ctx) => (await ctx.db.query("aiUsage").collect()).filter((u) => u.capability === "transcribe"));
+    expect(usage).toHaveLength(1);
+    const held = await s.t.run(async (ctx) => (await ctx.db.query("knowledgeExtractions").collect()).map((x) => x.heldTranscript ?? null));
+    expect(held.every((h) => h === null)).toBe(true);
+  });
+
+  it("refuses a recording measured over 3 hours, whatever the browser said, and charges nothing", async () => {
+    const s = await setup();
+    const added = await recording(s, 60);
+    next = { ok: true, transcript: { text: "A very long day.", seconds: 4 * 3600, language: "en", speakers: 1 } };
+    await s.as.mutation(api.knowledgeSources.confirmReading, { companyId: s.companyId, sourceId: added.sourceId });
+    await settle(s.t);
+    const v = await view(s, added.sourceId);
+    expect(v.status).toBe("failed");
+    expect(v.statusNote).toMatch(/longer than 3 hours/);
+    expect((await executions(s))[0].charged ?? 0).toBe(0);
+  });
+
+  it("meters a timeout ElevenLabs may still bill, and stops offering after three failures", async () => {
+    const s = await setup();
+    const added = await recording(s, 20 * 60);
+    next = { ok: false, kind: "timeout", note: "The transcription took too long to come back. Nothing was charged; try again." };
+    for (let i = 0; i < 3; i += 1) {
+      await s.as.mutation(api.knowledgeSources.confirmReading, { companyId: s.companyId, sourceId: added.sourceId });
+      await settle(s.t);
+    }
+    const v = await view(s, added.sourceId);
+    expect(v.status).toBe("failed");
+    expect(v.statusNote).toMatch(/failed 3 times/);
+    expect(await refusal(s.as.mutation(api.knowledgeSources.confirmReading, { companyId: s.companyId, sourceId: added.sourceId }))).toMatch(/isn't waiting/);
+    expect((await executions(s)).every((e) => (e.charged ?? 0) === 0)).toBe(true);
+    const usage = await s.t.run(async (ctx) => (await ctx.db.query("aiUsage").collect()).filter((u) => u.capability === "transcribe"));
+    expect(usage.map((u) => u.outcome)).toEqual(["uncertain", "uncertain", "uncertain"]);
   });
 
   it("holds 3 hours when the browser couldn't tell the length, and charges nothing when no one spoke", async () => {
@@ -251,5 +301,20 @@ describe("calls HighLevel or Quo already transcribed", () => {
     expect(source?.label).not.toMatch(/Dana/);
     const texts = await s.t.run(async (ctx) => (await ctx.db.query("knowledgeExtractions").collect()).filter((x) => x.sourceId === sourceId).map((x) => x.text ?? ""));
     expect(texts.join("")).toBe("");
+  });
+
+  it("erases the client's name from every usage record, not only the newest, page by page", async () => {
+    const s = await setup();
+    const customerId = await s.t.run(async (ctx) => ctx.db.insert("customers", { companyId: s.companyId, name: "Dana Whitfield", kind: "home", status: "active", createdAt: 0 }));
+    await s.t.run(async (ctx) => {
+      for (let i = 0; i < 5200; i += 1) await ctx.db.insert("knowledgeUses", { companyId: s.companyId, reader: "customer-care", purpose: "reply", cited: [], outcome: "missing", record: { table: "customers", id: i % 2 ? customerId : `other-${i}`, label: i % 2 ? "Dana Whitfield" : "Reply to Dana Whitfield's neighbour" }, at: NOW - i * 60_000 });
+    });
+    await s.t.run(async (ctx) => {
+      await eraseCustomerRecords(Object.assign(ctx, { companyId: s.companyId }), (await ctx.db.get(customerId))!);
+    });
+    await settle(s.t);
+    const labels = await s.t.run(async (ctx) => (await ctx.db.query("knowledgeUses").collect()).map((u) => u.record?.label ?? ""));
+    expect(labels).toHaveLength(5200);
+    expect(labels.filter((l) => l.includes("Dana Whitfield"))).toEqual([]);
   });
 });

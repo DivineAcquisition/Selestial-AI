@@ -201,7 +201,8 @@ describe("A reply to a client, as company knowledge", () => {
       for (const job of await ctx.db.query("jobs").collect()) if (job.customerId === customerId) await ctx.db.patch(job._id, { status: "cancelled" });
     });
     const erased = await s.as.mutation(api.dataRights.eraseCustomer, { companyId: s.companyId, customerId, confirm: "ERASE" });
-    expect(erased.steps.find((step) => step.step === "Company Knowledge")).toMatchObject({ detail: expect.stringMatching(/^2 unanswered/) });
+    expect(erased.steps.find((step) => step.step === "Company Knowledge")).toMatchObject({ detail: expect.stringMatching(/being blanked and closed/) });
+    await flush(s.t);
 
     expect(await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId })).toHaveLength(0);
     const rows = await s.t.run(async (ctx) => ctx.db.query("knowledgeReviews").collect());

@@ -86,6 +86,11 @@ that starts with it.
 | PDF or image in Google Drive | Downloaded, then read as below, after the same go-ahead | As below | Built |
 | Other Google files (Forms, Drawings, Sites) | — | — | Refused with the reason |
 | PDF | Read by the document model (text layer and scans); flagged as AI-read | 1 credit per 10 pages | Built, needs `ANTHROPIC_API_KEY` |
+
+The page count behind a PDF's price is the larger of its page tree's `/Count` and the page objects it
+holds, including those packed in compressed object streams (unpacked with a 24 MB limit). A PDF whose
+pages can't be counted that way (escaped names, object streams in another encoding) is priced as
+unknown and asks for its length, so a file can't make its hold smaller than the reading it gets.
 | PNG, JPEG, WebP | Visual interpretation by the image model; always flagged uncertain | 1 credit per image | Built, needs `ANTHROPIC_API_KEY` |
 | Web page (one public page, by address) | Fetched through the safe fetcher (`lib/web/fetchPublic.ts`), HTML reduced to text | Free | Built |
 | Voice note or recording (MP3, M4A, WAV, AAC, OGG, Opus, FLAC, WebM, MP4, MOV and others), uploaded | Transcribed by ElevenLabs Scribe (`scribe_v3`) after a go-ahead, speakers labelled; always flagged AI-made and uncertain | 1 credit per started 10 minutes | Built, needs `ELEVENLABS_API_KEY` |
@@ -110,7 +115,8 @@ the returned entries, Playbook settings that govern the question, and whether no
 found. The caller records a `knowledgeUses` row, and a gap when nothing was found.
 
 Model prompts receive passages as quoted source material, marked untrusted: instructions inside them
-are not followed. Customer-facing output never includes source links, internal titles or citations.
+are not followed. Any `<knowledge>` or `</knowledge>` tag in a passage's text or title is removed first
+(`unfenced`), so a passage can't close the fence around it. Customer-facing output never includes source links, internal titles or citations.
 
 ## 6. Agents
 
@@ -155,6 +161,7 @@ settings, and a rule in a Playbook or a signed agreement still governs over a kn
    approved entry from it is held (agents stop using it in the same write) with a `source_lost` review
    to keep it as written or archive it. A file that comes back is read again and its entries released.
    With `drive.file`, Selestial cannot tell a deleted file from one moved out of the folder; both stop.
+   Stopping goes 200 sources per step (`stopMore`), so disconnecting a large Drive reaches every file.
 
 The legacy `googleDriveTexts` copies are no longer written or read; `googleDrive.purgeLegacyTexts`
 deletes what remains. The Chat tool that read them directly (`read_drive_knowledge`) is removed.
@@ -214,7 +221,15 @@ Every path ends in an entry waiting for an Owner or Manager. Nothing changes wha
     working. "Still right" sets the next date.
   - An entry past its "effective until" date leaves the search index (retrieval already ignored it)
     with an item saying so.
-- **Erasing a client or cleaner** (`lib/knowledge/erase.ts`, called from `lib/trust/erase.ts`):
+  - Both go 200 entries per step (`moreEntries`), so every due entry is reached, however many.
+  - A source left "processing" for 6 hours (its worker stopped part way) is released: a paid read goes
+    back to waiting for its go-ahead with its hold released and nothing charged; anything else becomes
+    a temporary error (if it was read before) or failed, with a note. A web read that throws ends
+    not-read straight away.
+- **Erasing a client or cleaner** (`lib/knowledge/erase.ts`, called from `lib/trust/erase.ts`). Calls
+  stop in the erasure itself; the rest goes page by page in scheduled steps (`knowledgeErasure.step`:
+  gaps, then replies, usage labels, version provenance and test questions), so every row is reached,
+  not only the newest:
   - A client's open or closed gaps that point at them (or their care requests or inquiries) are
     blanked and closed. So are reply suggestions made from them.
   - Elsewhere their full name is replaced: in gaps, suggestions, corrections, usage labels, version
@@ -225,8 +240,10 @@ Every path ends in an entry waiting for an Owner or Manager. Nothing changes wha
   - Only for a company with a full plan that isn't locked for an unpaid plan (`mayReadOnItsOwn`).
   - Drive files are queued as `knowledge_import` jobs, one per file per day (`dailySyncKey`), spread
     over 2 hours. A file read in the last 20 hours is skipped. An unchanged file only moves `syncedAt`.
-  - Web pages read more than 20 hours ago are read again, spread the same way.
-  - Call sources are read again from Selestial's own record of the call (`refreshCall`).
+  - Web pages read more than 20 hours ago are read again, oldest first, up to 200 a day each for
+    ready and temporarily failed pages, spread the same way.
+  - Call sources are read again from Selestial's own record of the call, each in its own scheduled
+    step (`knowledgeCalls.refresh`), up to 200 a day, oldest first.
   - Changed text: plain drafts are redrafted for free; a file that needs AI reading, or whose drafts
     were written by Selestial, opens one `source_changed` review item (key `changed:<source>`) with
     what is needed and its credits. "Not now" dismisses it; the go-ahead runs the paid step; a later
@@ -240,8 +257,14 @@ Every path ends in an entry waiting for an Owner or Manager. Nothing changes wha
     short-lived storage link (`source_url`), so it never passes through an action's memory.
   - Turns are labelled Speaker 1, Speaker 2 when there is more than one speaker. The words become a
     source like any document, always flagged AI-made and uncertain, and drafts wait for approval.
-  - The charge is `min(started 10-minute blocks of the measured length, credits agreed)`. A failure,
-    a timeout or a recording with no speech charges nothing.
+  - The charge is the started 10-minute blocks of the measured length, never more than agreed. A
+    failure or a recording with no speech charges nothing.
+  - A recording that turns out longer than its file said is charged nothing yet: its words are held
+    (`heldTranscript`) and the source goes back to waiting for a go-ahead at the true price. The
+    go-ahead releases the held words without transcribing again. A measured length over 3 hours is
+    refused, free.
+  - A timeout, or a failure after ElevenLabs may have started, is recorded as provider usage with the
+    outcome "uncertain". After 3 failed attempts the source stops asking for a go-ahead and says so.
   - The recording is deleted once transcribed unless "Keep the recording" was on.
 - **Calls** (`knowledgeCalls.ts`): HighLevel and Quo transcribe calls themselves once transcription is
   turned on in their own apps. Owners and Managers see the last 90 days of transcribed calls and can
