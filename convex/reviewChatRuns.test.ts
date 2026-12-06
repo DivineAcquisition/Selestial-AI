@@ -119,7 +119,7 @@ describe("task deadlines from Chat", () => {
 // ── AI switched off ────────────────────────────────────────────────────────────────────────────────
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" };
+const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
 
 describe("provider calls from Chat", () => {
   beforeEach(() => {

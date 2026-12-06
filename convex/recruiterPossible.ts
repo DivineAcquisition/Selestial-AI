@@ -13,7 +13,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { owned } from "./lib/access";
-import { managerMutation, managerQuery } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { ingestMessage, type IngestInput } from "./lib/recruiter/intake";
@@ -22,6 +22,9 @@ import { discoveryOf } from "./lib/recruiter/boundary";
 import { openConnector, readMessage } from "./recruiterInbox";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { managerMutation, managerQuery } = areaBuilders("recruiting");
 
 /** Gmail's own page for a message, opened in the mailbox's account. Null for anything but Gmail. */
 function gmailUrl(connection: Doc<"mailboxConnections">, messageId: string): string | null {

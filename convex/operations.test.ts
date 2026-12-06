@@ -5,7 +5,7 @@ import type { Id } from "./_generated/dataModel";
 import type { Check } from "./lib/operations/catalog";
 import { company, refusal, start, type T } from "../tests/harness";
 
-const admin = { subject: "user_ops_admin", email: "ops@selestial.example", emailVerified: true, name: "Ops Admin" };
+const admin = { subject: "user_ops_admin", email: "ops@selestial.example", emailVerified: true, name: "Ops Admin", fva: [1, 1] };
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const BRAND = { displayName: "Alpha Cleaning", companyName: "Alpha Cleaning LLC", phone: "+15125550199", street: "1 Main St", city: "Austin", state: "TX", postalCode: "78701", email: "owner@alpha.example", website: "https://alpha.example", vertical: "PROFESSIONAL" };

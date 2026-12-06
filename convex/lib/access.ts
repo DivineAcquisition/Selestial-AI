@@ -4,6 +4,7 @@ import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { notFound, userError } from "./errors";
 import { DEMO_UNSAFE, presenterGate } from "./presenter/identity";
+import { fvaOf, withFactorEvidence } from "./signInFactors";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -33,7 +34,21 @@ export async function requireMember(ctx: Ctx, companyId: Id<"companies">) {
     .withIndex("by_company_user", (q) => q.eq("companyId", companyId).eq("userId", identity.subject))
     .unique();
   if (!company || !member || member.status !== "active") notFound();
+  if (company.security?.requireTwoStep && !hasSecondFactor(await withFactorEvidence(ctx, identity))) throw userError(TWO_STEP_REQUIRED, "not_allowed");
   return { identity, member, company, companyId };
+}
+
+/** Said to a member of a company whose Owner requires two-step verification, when their sign-in has none. */
+export const TWO_STEP_REQUIRED = "Your company requires two-step verification. Turn it on in your account security settings, then sign in again.";
+
+/**
+ * Whether this sign-in has ever confirmed a second factor in its session (the `fva` claim's second number is
+ * not -1). A token that doesn't carry `fva` doesn't show one, so it counts as none. Callers pass the identity
+ * through withFactorEvidence (convex/lib/signInFactors.ts) first: the runtime drops `fva` from the identity.
+ */
+export function hasSecondFactor(identity: UserIdentity): boolean {
+  const fva = fvaOf(identity);
+  return fva !== null && fva[1] >= 0;
 }
 
 type CompanyTables = {

@@ -32,6 +32,7 @@ import { ATTACHMENT_LIMITS, checkAttachmentBytes, checkDeclared, cleanFileName }
 import { AREA_INFO, LIMITS, REFERABLE_TABLES, areaValidator, canSee, initialPriority, seesCompanyRequests, type Category } from "./lib/support/requestCatalog";
 import { referenceValidator, requestContextValidator } from "./lib/support/requestSchema";
 import { incidentArea, requestSnapshot } from "./lib/support/health";
+import { requireAdmitted } from "./lib/files/intake";
 import {
   NOT_ELIGIBLE_WORDS,
   attachTo,
@@ -408,6 +409,7 @@ export const addAttachment = companyMutation({
       await ctx.storage.delete(args.storageId);
       throw userError(declared.why);
     }
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: "any_attachment", source: "support.attachment", companyId: ctx.companyId, fromLink: false });
     const id = await ctx.db.insert("supportAttachments", {
       companyId: ctx.companyId,
       uploadedBy: { kind: "member", memberId: ctx.member._id },

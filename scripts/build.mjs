@@ -20,6 +20,7 @@
 import { spawnSync } from "node:child_process";
 
 import { presenterDemoProblem } from "./presenter-demo-build.mjs";
+import { gateSettings, waitForChecks } from "./release-gate.mjs";
 
 /** The live backend. Keep convex/lib/environment.ts's copy the same (convex/environment.test.ts checks). */
 const PRODUCTION_DEPLOYMENTS = ["stoic-gazelle-731"];
@@ -71,6 +72,12 @@ if (demoBuild) {
   console.log("Presenter demo build: building the site only, against the demo's own backend. The backend is deployed separately.");
   run("npx", ["next", "build"]);
 } else if (production && key) {
+  // Nothing goes live until this exact commit's required CI checks have passed (scripts/release-gate.mjs).
+  const gate = await waitForChecks(gateSettings());
+  if (!gate.ok) {
+    console.error(`Production build stopped by the release gate: ${gate.reason} Nothing was deployed; the previous site and backend stay live.`);
+    process.exit(1);
+  }
   console.log("Production build: building the site, then deploying the Convex backend it was built for.");
   // The app's own connection always uses the deployment's own address, never a custom domain (scripts/convex-address.mjs).
   process.env.SELESTIAL_PRODUCTION_DEPLOYMENT = PRODUCTION_DEPLOYMENTS[0];

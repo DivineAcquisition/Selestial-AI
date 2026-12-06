@@ -7,8 +7,10 @@ that is broken. `GET /health` exists so something **outside** Selestial can noti
 Code: `convex/operations.ts` (`health`, `sendStaffAlerts`, `recordAlertDelivery`), `convex/http.ts`
 (`/health`), `convex/lib/builders.ts` (`selfCheckRoute`). Tests: `convex/operations.test.ts`.
 
-> **Not configured yet. Owner action.** No outside monitor polls `/health` today. Until one does, a stopped
-> cron or a revoked email key is only visible to someone who opens `/staff/operations`.
+> **Partly in place.** The GitHub Actions monitor below (added December 6, 2026) polls `/health` and the site
+> every 15 minutes from outside Vercel and Convex. It alerts through GitHub issues, so it reaches people only
+> if someone watches the repository or the `uptime` label. A paging service with phone or SMS alerts
+> (below) is still an owner action.
 
 ## The address
 
@@ -54,7 +56,38 @@ and `/health` turns to `alerts_undelivered` after 20 minutes.
 On a backend that is not production, alerts go only to `TEST_RECIPIENTS`; with no staff address on that
 list they are dropped (recorded as such) rather than left to grow.
 
-## Setting up an independent monitor (any uptime service)
+## External monitor (in the repository)
+
+`.github/workflows/uptime.yml` runs `scripts/uptime-probe.mjs` at :07, :22, :37 and :52 past each hour on
+GitHub's machines. It checks:
+
+- `stoic-gazelle-731.convex.site/health`: `200` with `"ok":true`;
+- `www.selestial.io`: `200`;
+- `www.selestial.io/app`: any answer below 400.
+
+Each target gets a second try ten seconds later before it counts as down.
+
+How it alerts:
+
+- When production fails, it opens one issue labelled **uptime**, comments on it while production stays
+  down, and closes it on recovery. The workflow run also fails, so GitHub emails whoever is set up for
+  failed-run notifications.
+- **Who is notified:** repository watchers and anyone subscribed to the label. GitHub is the route, so a
+  Resend, Convex or Vercel outage cannot silence it. Owner action: name the person who watches it, and
+  turn on GitHub mobile push for them.
+
+**Safe alert test:** Actions › Uptime › Run workflow › tick *test_alert*. It opens and immediately closes an
+issue titled `[TEST] Uptime alert route check`, probes nothing and touches no customer. Confirm that the
+named person received the notification.
+
+**Limits:**
+
+- GitHub starts scheduled runs late under load, and occasionally skips them.
+- Scheduled workflows pause after 60 days without repository activity.
+
+It is an independent second opinion, not a pager. Read-only and public: it needs no secret.
+
+## Setting up a paging monitor (any uptime service)
 
 1. Create an **HTTP(S) check** for `https://stoic-gazelle-731.convex.site/health`, method GET.
 2. Interval: every 1 to 5 minutes. Timeout: 10 seconds.
@@ -70,6 +103,7 @@ list they are dropped (recorded as such) rather than left to grow.
 
 ## What it does not cover
 
-- The website (Vercel). Add a separate check for `https://app.selestial.io`.
+- The website, beyond the two public pages the GitHub monitor loads. A paging service should check
+  `https://www.selestial.io` as well.
 - Individual providers. Those are incidents inside Selestial, shown on `/staff/operations`.
 - A check that runs and finishes but is wrong. The checks have tests; the heartbeat only proves they run.

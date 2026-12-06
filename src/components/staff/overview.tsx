@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { STAFF_NAV, STAFF_NAV_ITEMS, type CountKey } from "@/components/staff/nav";
 import { IncidentPanel, IncidentTable } from "@/components/staff/operations";
+import { PlatformMetricsPanel } from "@/components/staff/platform-metrics";
 import { useStaffCounts } from "@/components/staff/shell";
 import { ago, Monogram, StatTile, type Tone } from "@/components/staff/ui";
 import { cn } from "@/lib/utils";
@@ -115,6 +116,8 @@ export function StaffDashboard() {
         <OldestRequests now={now} />
         <AffectedCompanies />
       </div>
+
+      <PlatformMetricsPanel />
 
       <section aria-labelledby="tools-heading" className="grid gap-3">
         <h2 id="tools-heading" className="font-heading text-base tracking-tight text-strong">

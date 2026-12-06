@@ -198,7 +198,7 @@ async function noteGuidance(ctx: MutationCtx, company: Doc<"companies">, row: Ca
   const lines = found.passages.map((p) => `${p.title}${p.scope === "Whole company" ? "" : ` (${p.scope})`}: ${p.text.replace(/\s+/g, " ").slice(0, 280)}`);
   await addEntry(ctx, row, { kind: "agent", text: `${GUIDANCE} ${lines.join(" · ")}${found.conflicts.length ? " Some of these disagree; a person decides." : ""}`.slice(0, 2000), actor: RETENTION });
 }
-const GUIDANCE = "Company guidance that applies (approved knowledge):";
+export const GUIDANCE = "Company guidance that applies (approved knowledge):";
 
 /**
  * The first step for a case, chosen from the diagnosis. It is prepared and routed by the Owner's

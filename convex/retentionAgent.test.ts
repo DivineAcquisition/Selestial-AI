@@ -995,5 +995,12 @@ describe("Retention and company knowledge", () => {
     // Guidance for the person: Retention sends none of it to the customer on its own.
     expect(textsTo().join(" ")).not.toContain("bleach");
     expect((await s.t.run((ctx) => ctx.db.query("knowledgeUses").collect())).filter((u) => u.reader === "retention")).toHaveLength(1);
+    // The guidance can quote managers-only knowledge: Office sees that it is there, not what it says.
+    const officeAs = await addMember(s.t, s.as, s.companyId, "office-guidance", "office");
+    const officeView = await officeAs.query(api.retentionAgent.caseDetail, { companyId: s.companyId, caseId, asOf: Date.now() });
+    expect(JSON.stringify(officeView.timeline)).not.toContain("free return visit");
+    expect(officeView.timeline.some((e) => e.text === "Company guidance for the Owner and Managers is on this case.")).toBe(true);
+    const managerAs = await addMember(s.t, s.as, s.companyId, "manager-guidance", "manager");
+    expect(JSON.stringify((await managerAs.query(api.retentionAgent.caseDetail, { companyId: s.companyId, caseId, asOf: Date.now() })).timeline)).toContain("free return visit");
   });
 });

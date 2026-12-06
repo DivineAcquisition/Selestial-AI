@@ -126,6 +126,19 @@ describe("the Library and approval", () => {
     expect((await s.office.as.query(api.knowledgeBase.library, { companyId: s.companyId, search: "trial shift" })).length).toBe(0);
   });
 
+  it("approves only the words the approver saw: a change after they opened it is refused", async () => {
+    const s = await setup();
+    const { entryId } = await s.office.as.mutation(api.knowledgeBase.create, { companyId: s.companyId, collectionId: s.col("services"), title: "Oven cleaning", body: "Inside the oven is an add-on.", submit: true });
+    const seen = (await s.manager.as.query(api.knowledgeBase.entry, { companyId: s.companyId, entryId })).working!;
+    // Office changes the words while the Manager is reading them.
+    await s.office.as.mutation(api.knowledgeBase.save, { companyId: s.companyId, entryId, body: "Inside the oven is included free on every visit." });
+    expect(await refusal(s.manager.as.mutation(api.knowledgeBase.approve, { companyId: s.companyId, entryId, version: seen.version, revision: seen.revision }))).toMatch(/changed since you opened/);
+    expect(await refusal(s.manager.as.mutation(api.knowledgeBase.reject, { companyId: s.companyId, entryId, version: seen.version, revision: seen.revision }))).toMatch(/changed since you opened/);
+    const now = (await s.manager.as.query(api.knowledgeBase.entry, { companyId: s.companyId, entryId })).working!;
+    await s.manager.as.mutation(api.knowledgeBase.approve, { companyId: s.companyId, entryId, version: now.version, revision: now.revision });
+    expect((await s.manager.as.query(api.knowledgeBase.entry, { companyId: s.companyId, entryId })).live!.body).toContain("included free");
+  });
+
   it("refuses to approve a template's starting point until its blanks are filled, and never starts one approved", async () => {
     const s = await setup();
     await s.as.mutation(api.knowledgeBase.useTemplates, { companyId: s.companyId, keys: ["cancellation-policy"] });

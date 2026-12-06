@@ -81,7 +81,8 @@ already took, or "provisioning" for a number Telnyx already sold.
 2. It is **not production by name** (`convex/lib/environment.ts`), so from its first moment it sends email
    and texts only to `TEST_RECIPIENTS`, refuses Telnyx purchases and filings, and ignores live Stripe and
    Autumn keys. Leave `TEST_RECIPIENTS` unset unless a person needs to receive test mail.
-3. Deploy `main` to it (`npx convex deploy` with that deployment's own deploy key), then restore the backup
+3. Set `CLERK_JWT_ISSUER_DOMAIN=none` on it (it refuses code without a sign-in setting; `none` keeps everyone
+   out until switch-over). Deploy `main` to it (`npx convex deploy` with that deployment's own deploy key), then restore the backup
    into it (dashboard › Backups › Restore, or `npx convex import --replace backup.zip`).
 4. Immediately lock it down:
 
@@ -167,15 +168,70 @@ than not sending it. So:
 
 ## Rehearsal
 
-**Not performed.** No restore has been rehearsed. A rehearsal always goes into a **new, isolated
-deployment**: never restore or import over production (`stoic-gazelle-731`), and never over the test
-backend while anyone is using it.
+**Rehearsed on throwaway backends; not yet against a production backup.**
+
+### Throwaway rehearsal (December 6, 2026)
+
+`tests/backend/recovery-rehearsal.mjs` ran the procedure end to end between two self-hosted backends on one
+machine. The source held the data left by the backend journeys: 4 companies and their members, invitations
+and events, plus a marker file. The steps:
+
+1. Snapshot the source with file storage.
+2. Set the empty copy's sign-in to `none`.
+3. Deploy the same code to the copy.
+4. Import the snapshot (`--replace-all`).
+5. `lockDown` until done, then `verify`, then `status`.
+6. Read the marker file back from the copy.
+7. Call the copy's `/health`.
+
+| Step | Seconds |
+|---|---|
+| Snapshot with file storage | 1.9 |
+| Copy: settings | 0.6 |
+| Copy: deploy the code | 13.7 |
+| Copy: import the snapshot | 44 |
+| Copy: lock down | 1.1 |
+| Copy: verify | 3.8 |
+| Copy: status | 0.7 |
+| Copy: marker file and `/health` | 0.7 |
+| **Mechanical restore, deploy to health** | **65** |
+
+The result:
+
+- All 273 tables matched.
+- All 4 companies were locked down.
+- `verify` reported no problems, and `status` showed nothing in flight.
+- The marker file came back intact.
+- The copy's `/health` answered for itself.
+
+**What this proves.** The commands work on a real runtime. A snapshot that includes files restores them. A
+new deployment needs `CLERK_JWT_ISSUER_DOMAIN` set before it accepts code (step 2 below now says so).
+
+**What it does not prove:**
+
+- The production numbers. Import time grows with data. Most of the 4-hour data RTO is reconciliation with
+  Stripe, Telnyx and Resend, which a throwaway rehearsal cannot exercise.
+- The RPO. Production's recovery point is the age of its newest backup, and only the Convex dashboard
+  shows the backup schedule. Owner action: confirm daily backups **with file storage** are on.
+
+Run it again:
+
+```sh
+SOURCE_URL=http://127.0.0.1:3210 TARGET_URL=http://127.0.0.1:3310 SOURCE_ADMIN_KEY=… TARGET_ADMIN_KEY=… \
+  REHEARSAL_REPORT=rehearsal.json node tests/backend/recovery-rehearsal.mjs
+```
+
+### Production-backup rehearsal (owner, not yet done)
+
+A rehearsal with real data always goes into a **new, isolated deployment**. Never restore or import over
+production (`stoic-gazelle-731`), and never over the test backend while anyone is using it.
 
 1. Convex dashboard: create a new deployment in the project (for example `rehearsal-2026-12`) and generate
    its own deploy key. Give the person rehearsing only that key. **Unverified:** that the Convex plan allows
    an extra deployment, and that a backup can be restored into a different deployment than it came from
    (if not: download the backup and `npx convex import --replace` it with the new deployment's key).
-2. Set no provider keys on it and leave `TEST_RECIPIENTS` empty. It is not production by name, so it sends
+2. Set `CLERK_JWT_ISSUER_DOMAIN=none` on it (a new deployment refuses code without it, and with `none`
+   nobody can sign in to the copy). Set no provider keys on it and leave `TEST_RECIPIENTS` empty. It is not production by name, so it sends
    nothing, buys nothing, charges nothing and writes to no Google account, whatever the restored rows say.
 3. Deploy `main` to it with its own key, then restore the latest production backup **with file storage**.
    Note the backup's age: that is the real recovery point.

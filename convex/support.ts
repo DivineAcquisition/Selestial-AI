@@ -17,6 +17,7 @@ import { notAllowed, notFound, userError } from "./lib/errors";
 import { requireIdentity } from "./lib/access";
 import { byMember, recordEvent } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
+import { withFactorEvidence } from "./lib/signInFactors";
 import { activeGrant, ensureSupportMember, manageBasisHolds, openIncidentFor, requireRecentVerification, sessionOpen, supportEnabled } from "./lib/support/access";
 import { capabilitiesOf, GRANT_DEFAULT_HOURS, GRANT_MAX_HOURS, SESSION_MS } from "./lib/support/catalog";
 import { previewRoleValidator } from "./lib/support/schema";
@@ -27,8 +28,10 @@ const HOUR = 60 * MINUTE;
 /** Revealed customer content stays shown this long, then hides again. */
 const REVEAL_MS = 15 * MINUTE;
 
+/** The caller's identity, with when their session last confirmed each factor (convex/lib/signInFactors.ts). */
 async function identityOf(ctx: QueryCtx | MutationCtx) {
-  return requireIdentity(ctx);
+  const identity = await requireIdentity(ctx);
+  return withFactorEvidence(ctx, identity);
 }
 
 /** The caller's own open session, or "Not found." for anyone else's. */

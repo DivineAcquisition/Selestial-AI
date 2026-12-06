@@ -29,6 +29,7 @@ import { upgradeDefinition, type BookingMode, type Definition, type OfferedServi
 import { confirmationGate, instantBlocker, price, promotionUsable, quoteInputFor, sizeComplete, sizeNeedsRequest, sizePlan, stepsFor, visibleQuestions, type SizePlan } from "./logic";
 import { bookingSettingsOf, policyWords, type BookingSettings } from "./settings";
 import type { BookingAgreementRule, PaymentPolicy, SessionQuote } from "./schema";
+import { fileUrl } from "../files/intake";
 
 type Ctx = QueryCtx | MutationCtx;
 const MINUTE = 60_000;
@@ -402,8 +403,8 @@ export async function view(ctx: Ctx, session: Doc<"bookingSessions">, company: D
   const steps = stepsFor(L.def, { mode: L.def.behavior.mode as BookingMode, sizeNeeded: L.plan.needed, outOfArea, request, pays });
   const prepared = request || !session.selection ? null : await agreementFor(ctx, session, L, quote);
   const acceptance = session.acceptanceId ? await ctx.db.get(session.acceptanceId) : null;
-  const logoUrl = L.settings.profile.logo ? await ctx.storage.getUrl(L.settings.profile.logo) : null;
-  const heroUrl = L.def.theme.heroImage ? await ctx.storage.getUrl(L.def.theme.heroImage) : null;
+  const logoUrl = L.settings.profile.logo ? await fileUrl(ctx, L.settings.profile.logo) : null;
+  const heroUrl = L.def.theme.heroImage ? await fileUrl(ctx, L.def.theme.heroImage) : null;
   const payment = session.paymentId ? await ctx.db.get(session.paymentId) : null;
   const job = session.jobId ? await ctx.db.get(session.jobId) : null;
   const tz = company.timezone;

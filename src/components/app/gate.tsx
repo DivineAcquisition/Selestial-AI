@@ -1,5 +1,6 @@
 "use client";
 
+import { SecuritySettings } from "@/components/auth/security";
 import { useAuth } from "@clerk/nextjs";
 import { ConvexProviderWithAuth, useConvexAuth, useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -234,7 +235,35 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
       )} />;
 }
 
-function Workspace({ companyId, role, userId, businesses, onSwitch, support, children }: { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode }) {
+type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
+
+/**
+ * A company whose Owner requires two-step verification refuses every read from a sign-in without it
+ * (convex/lib/access.ts requireMember). Ask first, so the person sees what to do instead of an error.
+ */
+function Workspace(props: WorkspaceProps) {
+  const twoStep = useQuery(api.teamSecurity.mine, props.support ? "skip" : { companyId: props.companyId });
+  if (!props.support && twoStep === undefined) return <Loading />;
+  if (twoStep?.requireTwoStep && !twoStep.satisfied) return <TeamTwoStepRequired />;
+  return <WorkspaceInner {...props} />;
+}
+
+function TeamTwoStepRequired() {
+  // The account security settings use only the sign-in service, so they work here, before the company opens.
+  return (
+    <main className="min-h-dvh bg-muted/50 p-6">
+      <div className="mx-auto grid w-full max-w-2xl gap-4">
+        <div>
+          <h1 className="text-lg font-semibold text-strong">Turn on two-step verification</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Your company requires two-step verification to open the workspace. Set it up below, then sign out and sign in again.</p>
+        </div>
+        <SecuritySettings />
+      </div>
+    </main>
+  );
+}
+
+function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
   const count = useQuery(api.overview.decisionCount, { companyId });
   const team = useQuery(api.overview.team, { companyId });

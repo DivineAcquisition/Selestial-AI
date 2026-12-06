@@ -26,6 +26,7 @@ import { requestLinkState } from "./lib/quality/outbox";
 import { enqueueQualityRun } from "./lib/quality/runs";
 import { PURPOSE_WORDS } from "./lib/quality/words";
 import { dayName } from "./lib/time";
+import { admitFile } from "./lib/files/intake";
 
 type Access = { request: Doc<"qualityRequests">; company: Doc<"companies"> };
 type Result = { ok: true; words: string } | { ok: false; why: string };
@@ -142,12 +143,19 @@ export const attachFile = salesLinkMutation({
     // company's contract or photo could otherwise be attached here and then deleted by removeFile (platform review P2-073).
     const meta = await freshUpload(ctx, args.storageId);
     if (!meta) return no("The upload did not arrive. Try again.");
+    // The type that was stored, never the type the page says it sent: that is what the file is served as.
+    const storedType = (meta.contentType ?? "").split(";")[0].trim().toLowerCase();
     const clientKey = args.clientKey.slice(0, 64);
     const item = args.evidenceId ? request.evidence.find((e) => e.id === args.evidenceId) : undefined;
     if (request.purpose === "missing_evidence" && item?.photoKind && request.recipient.kind === "cleaner") {
-      if (!PHOTO_TYPES.test(args.contentType) || meta.size > 15 * 1024 * 1024) {
+      if (!PHOTO_TYPES.test(storedType) || meta.size > 15 * 1024 * 1024) {
         await discardUpload(ctx, args.storageId);
         return no("Photos must be JPEG, PNG, WebP or HEIC, and under 15 MB.");
+      }
+      const photo = await admitFile(ctx, { storageId: args.storageId, policy: "photo", source: "quality.photo", companyId: company._id, fromLink: true });
+      if ("refused" in photo) {
+        await discardUpload(ctx, args.storageId);
+        return no(photo.refused);
       }
       const cleanerId = request.recipient.cleanerId;
       const assignment = (await ctx.db.query("assignments").withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", request.jobId)).take(30)).find((a) => a.cleanerId === cleanerId && a.status === "accepted");
@@ -165,7 +173,7 @@ export const attachFile = salesLinkMutation({
       if (job) await qualityOnEvidence(ctx, job);
       return { ok: true, words: "Added to the visit. It shows when it was uploaded; when it was taken is not recorded." };
     }
-    if (!FILE_TYPES.test(args.contentType) || meta.size > 25 * 1024 * 1024) {
+    if (!FILE_TYPES.test(storedType) || meta.size > 25 * 1024 * 1024) {
       await discardUpload(ctx, args.storageId);
       return no("Files must be a photo, a PDF or a short video, and under 25 MB.");
     }
@@ -175,7 +183,12 @@ export const attachFile = salesLinkMutation({
       return no("This request already has 40 files.");
     }
     if (count.some((f) => f.clientKey === clientKey)) return { ok: true, words: "Already added." };
-    await ctx.db.insert("qualityFiles", { companyId: company._id, requestId: request._id, storageId: args.storageId, name: clean(args.name, 120) || "file", contentType: args.contentType, size: meta.size, statedCapturedAt: args.statedCapturedAt, uploadedAt: Date.now(), clientKey });
+    const admitted = await admitFile(ctx, { storageId: args.storageId, policy: "case_file", source: "quality.file", companyId: company._id, fromLink: true });
+    if ("refused" in admitted) {
+      await discardUpload(ctx, args.storageId);
+      return no(admitted.refused);
+    }
+    await ctx.db.insert("qualityFiles", { companyId: company._id, requestId: request._id, storageId: args.storageId, name: clean(args.name, 120) || "file", contentType: storedType || "application/octet-stream", size: meta.size, statedCapturedAt: args.statedCapturedAt, uploadedAt: Date.now(), clientKey });
     await ctx.db.patch(request._id, { lastActionAt: Date.now(), lastAction: "upload" });
     return { ok: true, words: "Added. It is sent with your answer." };
   },

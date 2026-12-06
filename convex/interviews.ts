@@ -7,7 +7,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { owned } from "./lib/access";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { syncCalendarSoon } from "./lib/google/syncSoon";
@@ -15,6 +15,9 @@ import { calendarProvider } from "./lib/recruiter/calendar";
 import { afterCalendar, cancelInterviewTime, openSlots, recordFeedback, scheduleByPerson, sendInterviewInvite } from "./lib/recruiter/interviews";
 import { recruiterSettings } from "./lib/recruiter/settings";
 import { instant, optionalText, text } from "./lib/text";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, managerMutation } = areaBuilders("recruiting");
 
 const MINUTE = 60_000;
 

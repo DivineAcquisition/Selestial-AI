@@ -21,6 +21,7 @@ import { byMember, recordEvent, type Actor } from "./lib/events";
 import { isManager, isOwner, type Role } from "./lib/roles";
 import { optionalText, text } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
+import { requireAdmitted, fileUrl as servableUrl } from "./lib/files/intake";
 
 // ── The template ─────────────────────────────────────────────────────────────────────────────────
 
@@ -303,6 +304,7 @@ export async function recordSubmission(
       await ctx.storage.delete(storageId);
       throw userError("Send a PDF or a photo, under 10 MB.");
     }
+    await requireAdmitted(ctx, { storageId, policy: "document", source: "cleaner.requirement", companyId: row.companyId, fromLink: true });
     files.push({ storageId, name: `${row.key}-${files.length + 1}.${(meta.contentType ?? "").split("/")[1] ?? "file"}`, contentType: meta.contentType ?? "", size: meta.size, uploadedAt: Date.now() });
   }
   const textValue = optionalText(input.text, "What you wrote", 1000);
@@ -321,7 +323,7 @@ export const fileUrl = companyQuery({
     const row = await rowFor(ctx, cleaner._id, args.key);
     const file = row?.evidence?.files?.[args.index];
     if (!file) return null;
-    return { url: await ctx.storage.getUrl(file.storageId), name: file.name, contentType: file.contentType };
+    return { url: await servableUrl(ctx, file.storageId), name: file.name, contentType: file.contentType };
   },
 });
 

@@ -18,7 +18,7 @@ import { applyTemplate, createWorker, ENGAGEMENT_WORDS, STATUS_WORDS } from "./l
 import { companyCleaners, companyFacts, DIRECTORY_CAP, initialsOf, readinessOf } from "./lib/cleaners/records";
 import { engagementValidator } from "./lib/cleaners/schema";
 import { whoIsFree } from "./lib/cleaners/free";
-import { commitmentsBetween, companyTime } from "./lib/cleaners/schedule";
+import { commitmentsBetween, companyTime, nameCommitments } from "./lib/cleaners/schedule";
 import { cleanersSettings, DAY } from "./lib/cleaners/settings";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -26,6 +26,7 @@ import { isManager, isOwner } from "./lib/roles";
 import { tags } from "./lib/text";
 import { clock, dayName } from "./lib/time";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
+import { fileUrl } from "./lib/files/intake";
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -45,8 +46,8 @@ export const OVERVIEW_DEFINITIONS = {
   working: "Have accepted work on a visit today. Not working today does not mean free.",
 } as const;
 
-async function photoUrl(ctx: { storage: { getUrl: (id: Id<"_storage">) => Promise<string | null> } }, cleaner: Doc<"cleaners">): Promise<string | null> {
-  return cleaner.photoStorageId ? await ctx.storage.getUrl(cleaner.photoStorageId) : null;
+async function photoUrl(ctx: QueryCtx, cleaner: Doc<"cleaners">): Promise<string | null> {
+  return cleaner.photoStorageId ? await fileUrl(ctx, cleaner.photoStorageId) : null;
 }
 
 export const directory = companyQuery({
@@ -62,7 +63,10 @@ export const directory = companyQuery({
 
     const cleaners = await companyCleaners(ctx, ctx.companyId, args.includeEnded ?? false);
     const facts = await companyFacts(ctx, company);
-    const commitments = await commitmentsBetween(ctx, company, today, horizon);
+    // Labels are named only where this screen shows them: a cleaner's next visit, and every visit of a cleaner
+    // with a conflict (a conflict's words name the other visit too).
+    const commitments = await commitmentsBetween(ctx, company, today, horizon, "later");
+    const customerNames = new Map<string, string | null>();
     const time = await companyTime(ctx, company, now);
     const claims = await ctx.db
       .query("skillClaims")
@@ -124,7 +128,11 @@ export const directory = companyQuery({
       const windows = (facts.windows.get(cleaner._id) ?? []).map((row) => ({ weekday: row.weekday, startMinute: row.startMinute, endMinute: row.endMinute }));
       const held = (commitments.get(cleaner._id) ?? []).sort((a, b) => a.startsAt - b.startsAt);
       const own = time.get(cleaner._id) ?? { absences: [], extraAvailable: [] };
-      const conflicts = conflictsOf({ commitments: held, absences: own.absences, windows, extraAvailable: own.extraAvailable, timezone: tz });
+      let conflicts = conflictsOf({ commitments: held, absences: own.absences, windows, extraAvailable: own.extraAvailable, timezone: tz });
+      if (conflicts.length > 0) {
+        await nameCommitments(ctx, company, held, customerNames);
+        conflicts = conflictsOf({ commitments: held, absences: own.absences, windows, extraAvailable: own.extraAvailable, timezone: tz });
+      }
       const items = attentionFor({
         cleaner: { id: cleaner._id, name: cleaner.name, status: cleaner.status, phone: cleaner.phone, email: cleaner.email, hasPay: Boolean(cleaner.pay) || cleaner.engagement === "subcontractor", availabilityConfirmedAt: cleaner.availabilityConfirmedAt, createdAt: cleaner.createdAt },
         readiness: ready,
@@ -147,6 +155,7 @@ export const directory = companyQuery({
       }
       attention.push(...items);
       const next = held.find((row) => row.status === "accepted" && row.endsAt > now) ?? null;
+      if (next) await nameCommitments(ctx, company, [next], customerNames);
       const offered = held.filter((row) => row.status === "offered" && row.startsAt > now).length;
       const workingToday = held.some((row) => row.status === "accepted" && row.startsAt >= today && row.startsAt < tomorrow);
       const firstOpen = ready.requirements.find((view) => !view.met && view.effect === "blocks_assignments") ?? ready.requirements.find((view) => !view.met) ?? null;

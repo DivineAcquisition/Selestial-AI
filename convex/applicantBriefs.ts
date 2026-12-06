@@ -13,7 +13,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { finishExecution, openExecution } from "./lib/billing/executions";
-import { managerMutation, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { activeConnection, requireFeature } from "./lib/google/connection";
 import { enabledFeatures } from "./lib/google/features";
 import { enqueue } from "./lib/google/jobs";
@@ -36,6 +36,9 @@ import { resolveContactTo } from "./lib/recruiter/contactResolve";
 import { routeApplication } from "./lib/recruiter/invitations";
 import { normalizeEmail, normalizePhone } from "./lib/recruiter/mail";
 import { literals } from "./lib/statuses";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { managerMutation, managerQuery, ownerMutation } = areaBuilders("recruiting");
 
 type Ctx = MutationCtx & MemberAccess;
 type Group = typeof groupValidator.type;

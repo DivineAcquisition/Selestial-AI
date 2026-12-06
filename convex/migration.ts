@@ -40,6 +40,7 @@ import { allow } from "./lib/rateLimit";
 import { roleOf } from "./lib/roles";
 import { dayOf } from "./lib/services/propertyPrices";
 import { literals } from "./lib/statuses";
+import { admitFile, fileUrl as servableUrl } from "./lib/files/intake";
 
 export const LIMITS = { files: 12, bytes: 5 * 1024 * 1024, rowsPerFile: 2000, rows: 5000, batch: 40, leaseMs: 2 * 60 * 1000, attempts: 3 } as const;
 const STALE = "This migration changed in another tab or by someone else. Your view has been refreshed.";
@@ -271,6 +272,8 @@ export const addFile = managerMutation({
     const files = (await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(LIMITS.files + 20)).filter((f) => f.status !== "removed");
     if (files.length >= LIMITS.files) await refuse(`A migration can have up to ${LIMITS.files} files. Remove one first.`);
     if (files.some((f) => f.sha256 === meta.sha256)) await refuse("You already added this exact file.");
+    const admitted = await admitFile(ctx, { storageId: args.storageId, policy: "data_import", source: "migration.file", companyId: ctx.companyId, fromLink: false });
+    if ("refused" in admitted) await refuse(admitted.refused);
     const fileId = await ctx.db.insert("migrationFiles", {
       companyId: ctx.companyId,
       migrationId: migration._id,
@@ -485,7 +488,7 @@ export const fileUrl = managerQuery({
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);
     const file = await ownFile(ctx, migration, args.fileId);
-    return file.storageId ? ctx.storage.getUrl(file.storageId) : null;
+    return file.storageId ? servableUrl(ctx, file.storageId) : null;
   },
 });
 

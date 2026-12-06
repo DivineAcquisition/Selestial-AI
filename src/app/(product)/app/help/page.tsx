@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
-import { HelpWorkspace, asTab } from "@/components/app/help/workspace";
+import { asTab } from "@/components/app/help/tabs";
+import { HelpWorkspace } from "@/components/app/help/workspace";
 
 export const metadata: Metadata = { title: "Help & Support" };
 

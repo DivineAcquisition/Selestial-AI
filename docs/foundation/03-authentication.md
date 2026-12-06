@@ -149,7 +149,7 @@ With the API (`--fix`, or by hand):
 
 Then: set the Convex and Vercel settings above, run `auth-emails.mjs --apply`, and run the doctor again.
 
-## State of the two instances (November 16)
+## State of the two instances (as recorded November 16; not re-verified in the December 6 change)
 
 - **Development** (`first-opossum-325`): ready. Steps 1, 4 and 5 done (phone number and username
   turned off, and legal consent turned on to match production, on November 16), emails installed, and
@@ -174,12 +174,32 @@ Then: set the Convex and Vercel settings above, run `auth-emails.mjs --apply`, a
 
       NODE_USE_ENV_PROXY=1 CLERK_SECRET_KEY=... node tests/e2e/auth.mjs [screenshot directory]
 
-## Not built
+## Two-step sign-in, staff access, and what is still not built
 
-- Turning two-step sign-in on or off from Settings.
+Rechecked against the code on December 6, 2026; the earlier list here was out of date.
+
+**Built since the list was written** (details and evidence in `docs/operations/08-sign-in-security.md`):
+
+- **Selestial staff access, with a second factor.** The staff console and support sessions require a
+  second factor that the backend reads from the person's own verified sign-in token, never from what
+  the browser says. Without one the staff functions refuse and the console says why.
+- **The Owner can require two-step sign-in for the whole team** (Settings, Team security). Members
+  without it are refused by the backend on the next call until they add it.
+- **Terms and Privacy pages** exist (`/terms`, `/privacy`) and the sign-up form links to both.
+
+**Depends on the sign-in service's plan, not on code.** On December 6, 2026 the production
+instance's plan refused authenticator-app second factors and passkeys. Until the plan changes, no staff
+member can open the console on production (unless the Owner deliberately turns on the weaker interim mode
+described in `docs/operations/08-sign-in-security.md`), and an Owner cannot require two-step for their
+team. The refusal paths are verified on a real backend; a sign-in with a real second factor has not been
+run yet (no plan offers one). Nothing should tell customers two-step is available in production before
+that.
+
+**Not built:**
+
 - Confirmation by link instead of code. `/auth/verify` shows a link's result if the service is ever
   set to send links, but that path has not been run.
-- Terms and Privacy pages. The sign-up form links to neither, because neither exists.
-- Selestial staff access (`admin.`), and its second factor.
 - A member whose access is removed while they have the workspace open is moved to their other
   company or to setup by the record's own refusal; there is no dedicated "access removed" screen.
+- Single sign-on (SAML/OIDC) per customer: designed for in `docs/foundation/09-organization-model.md`,
+  needs the sign-in service's enterprise plan.

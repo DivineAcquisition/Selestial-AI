@@ -25,7 +25,7 @@ export type FreeAnswer = { cleanerId: Id<"cleaners">; name: string; available: b
 export async function whoIsFree(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, span: Span): Promise<FreeAnswer[]> {
   const cleaners = await companyCleaners(ctx, company._id);
   const facts = await companyFacts(ctx, company);
-  const commitments = await commitmentsBetween(ctx, company, startOfLocalDay(span.startsAt, company.timezone) - DAY, span.endsAt + DAY);
+  const commitments = await commitmentsBetween(ctx, company, startOfLocalDay(span.startsAt, company.timezone) - DAY, span.endsAt + DAY, false);
   const time = await companyTime(ctx, company, span.startsAt - DAY);
   return cleaners.map((cleaner) => {
     const readiness = readinessOf(cleaner, facts, company, span.startsAt);

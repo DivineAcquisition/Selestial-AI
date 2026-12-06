@@ -19,12 +19,15 @@ import { connectedOrRefuse, startIntent } from "./billing";
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { setMessagingAutoTopUp } from "./lib/billing/autumn";
 import { AUTUMN } from "./lib/billing/catalog";
-import { ownerMutation, staffMutation, staffQuery } from "./lib/builders";
+import { areaBuilders, staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { controlsOf, noticeOnce, postAdjustment, refundCharge } from "./lib/messagingBilling/ledger";
 import { centsToUnits, UNITS_PER_CENT } from "./lib/messagingBilling/money";
 import { autoTopUpWording } from "./lib/messagingBilling/wording";
+
+/** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerMutation } = areaBuilders("finance");
 
 /** The amounts offered first, in cents. */
 export const TOP_UP_PRESETS = [2_500, 5_000, 10_000] as const;

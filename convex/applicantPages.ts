@@ -25,6 +25,7 @@ import { answersValidator, type Answers, type Fact } from "./lib/recruiter/schem
 import { runScreening } from "./lib/recruiter/screening";
 import { DAY } from "./lib/recruiter/settings";
 import { clock, dayName } from "./lib/time";
+import { admitFile } from "./lib/files/intake";
 
 const MAX_FILES = 3;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -186,6 +187,11 @@ export const attachFile = applicantMutation({
       .withIndex("by_company_application", (q) => q.eq("companyId", ctx.companyId))
       .take(5000);
     if (everyone.some((row) => row.storageId === args.storageId)) throw userError("This file is already recorded.");
+    const admitted = await admitFile(ctx, { storageId: args.storageId, policy: "document", source: "applicant.file", companyId: ctx.companyId, fromLink: true });
+    if ("refused" in admitted) {
+      await discardUpload(ctx, args.storageId);
+      throw userError(admitted.refused);
+    }
     const fileName = args.fileName.replace(/[^\w .()-]+/g, "_").trim().slice(0, 120) || "file";
     const attachmentId = await ctx.db.insert("applicantAttachments", { companyId: ctx.companyId, applicationId: ctx.application._id, kind, ...(question ? { field: question.key } : {}), storageId: args.storageId, fileName, contentType: file.contentType, size: file.size, clientKey, uploadedAt: Date.now() });
     return { attachmentId, duplicate: false };

@@ -88,3 +88,61 @@ jobs:
         with:
           name: interaction-failures
           path: interaction-failures
+
+  journeys:
+    name: Backend journeys (real sign-in, throwaway backend)
+    # Real tokens from the development sign-in instance against a self-hosted Convex backend that lives only
+    # inside this job (tests/backend/journeys.mjs). No provider key is set and the backend is not production
+    # by name, so it sends to nobody. Needs the CLERK_SECRET_KEY Actions secret: the DEVELOPMENT instance's
+    # key (sk_test_…); the scripts refuse any other. Without it the job says so and checks nothing, so it is
+    # not in the release gate's default list until the secret exists (docs/launch/release-checks.md).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      CONVEX_SELF_HOSTED_URL: http://127.0.0.1:3210
+      CONVEX_SELF_HOSTED_SITE_URL: http://127.0.0.1:3211
+    steps:
+      - name: Skip without the development sign-in key
+        id: key
+        run: |
+          if [ -z "${CLERK_SECRET_KEY:-}" ]; then
+            echo "::warning::CLERK_SECRET_KEY (development instance) is not set: backend journeys did not run."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.run == 'true'
+        name: This job must not be able to deploy anywhere but its own backend
+        run: |
+          if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
+            echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
+            exit 1
+          fi
+      - if: steps.key.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.key.outputs.run == 'true'
+        run: npm ci
+      - if: steps.key.outputs.run == 'true'
+        name: Start a throwaway backend
+        run: |
+          docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/get-convex/convex-backend:latest
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
+          echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(docker exec convex ./generate_admin_key.sh | tail -1)" >> "$GITHUB_ENV"
+      - if: steps.key.outputs.run == 'true'
+        name: Deploy this commit to it
+        run: npx convex deploy --yes
+      - if: steps.key.outputs.run == 'true'
+        name: Journeys
+        run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
+      - if: always() && steps.key.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-journeys
+          path: journeys.json
+          if-no-files-found: ignore

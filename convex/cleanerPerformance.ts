@@ -8,12 +8,15 @@
 import { v } from "convex/values";
 
 import { owned } from "./lib/access";
-import { managerMutation, managerQuery } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { performanceFor, recommendationsFor, DEFINITIONS, GRACE_MINUTES, MINIMUM, PERIOD_DAYS, SCORE_VERSION, WEIGHTS, type MeasureKey } from "./lib/cleaners/performance";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { text } from "./lib/text";
+
+/** Reporting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { managerMutation, managerQuery } = areaBuilders("reporting");
 
 const MEASURES = ["reliability", "punctuality", "responsiveness", "completion", "all"] as const;
 

@@ -13,7 +13,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
@@ -25,6 +25,9 @@ import { addressFor, canSend, invoiceMessages, queueCustomerMessage, type Channe
 import { settingsOf, settingsRow } from "./lib/finance/settings";
 import { STAGE_WORDS } from "./lib/finance/templates";
 import { isEmail } from "./lib/text";
+
+/** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerMutation, ownerQuery } = areaBuilders("finance");
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 const DAY = 86_400_000;

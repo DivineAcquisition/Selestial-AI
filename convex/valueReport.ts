@@ -12,10 +12,13 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { accountFor, billingState } from "./lib/billing/access";
-import { ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { ACTIVITY_INFO, checkedMinutes, estimatedHours, mergedMinutes, paidInPeriod, VALUE_ACTIVITIES, type Counts } from "./lib/value/report";
+
+/** Reporting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerMutation, ownerQuery } = areaBuilders("reporting");
 
 const DAY = 86_400_000;
 const SCAN = 3000;
