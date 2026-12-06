@@ -381,7 +381,7 @@ describe("cancellation and retention offers", () => {
     expect(row.invoices).toEqual([expect.objectContaining({ invoiceId: "in_ret_1", status: "paid", discountCents: 29_90, paidCents: 269_10, refundedCents: 0 })]);
     await deliver(t, { id: "evt_refund_1", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { invoice: "in_ret_1", amount_refunded: 100_00 } } });
     process.env.STAFF_BOOTSTRAP_EMAIL = "staff@selestial.example";
-    const staff = t.withIdentity({ subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" });
+    const staff = t.withIdentity({ subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] });
     const report = await staff.query(api.cancellation.report, {});
     expect(report.flowsStarted).toBe(1);
     expect(report.offers.find((row) => row.offerId === "save10_once")).toMatchObject({ accepted: 1, applied: 1 });

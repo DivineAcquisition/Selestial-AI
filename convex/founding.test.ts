@@ -21,7 +21,7 @@ const newKey = () => `claimkey_${String((keys += 1)).padStart(4, "0")}_abcdefghi
 
 async function staff(t: T) {
   await staffWith(t, STAFF, ["billing.adjust"]);
-  return t.withIdentity({ ...STAFF, emailVerified: true, issuer: "https://clerk.selestial.test", tokenIdentifier: `https://clerk.selestial.test|${STAFF.subject}` });
+  return t.withIdentity({ ...STAFF, emailVerified: true, fva: [1, 1], issuer: "https://clerk.selestial.test", tokenIdentifier: `https://clerk.selestial.test|${STAFF.subject}` });
 }
 const open = async (t: T) => (await staff(t)).mutation(api.founding.activate, { confirmVersion: FOUNDING_OFFER.version });
 const claim = (t: T, claimKey = newKey(), extra: Partial<typeof answers> = {}) => t.mutation(api.founding.startClaim, { secret, claimKey, ...answers, ...extra, visitorKey: "visitor-1" });

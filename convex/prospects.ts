@@ -7,6 +7,8 @@
  *   Billing    convex/acquisition.ts recordPaid calls `onFirstPayment` for a company's first paid invoice.
  *   Sweeps     booking-incomplete grace, the GHL outbox retry, and Selestial-sent follow-up messages.
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -271,7 +273,10 @@ export const messageMaterial = internalQuery({
       .first();
     if (!prospect) return null;
     const current = prospect.currentAppointmentId ? await ctx.db.get(prospect.currentAppointmentId) : null;
-    return { message, prospect, workflow, current };
+    // Growth journeys (convex/growthJourneys.ts) replace these legacy workflows once any journey is published and on.
+    const journeys = await ctx.db.query("growthJourneys").take(50);
+    const superseded = journeys.some((j) => j.publishedVersion !== undefined && j.mode !== "off");
+    return { message, prospect, workflow, current, superseded };
   },
 });
 
@@ -307,6 +312,10 @@ export const messageSweep = internalAction({
     for (const id of ids) {
       const m = await ctx.runQuery(internal.prospects.messageMaterial, { id });
       if (!m) continue;
+      if (m.superseded) {
+        await ctx.runMutation(internal.prospects.messageSettled, { id, state: "skipped", reason: "Replaced by Growth journeys" });
+        continue;
+      }
       const fallback = WORKFLOW_DEFAULTS.find((w) => w.key === m.message.workflow)!;
       const verdict = sendVerdict({
         workflow: { key: m.message.workflow, enabled: m.workflow?.enabled ?? false, channel: m.workflow?.channel ?? fallback.channel, stages: fallback.stages },

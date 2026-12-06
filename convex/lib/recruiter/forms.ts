@@ -11,6 +11,7 @@ import { fieldsFor, sectionsFor, type Field, type Section } from "./form";
 import { classicForm } from "./formTemplates";
 import type { Source } from "./schema";
 import { customInvitationEmail, invitationEmail } from "./words";
+import { fileUrl } from "../files/intake";
 
 type Ctx = QueryCtx | MutationCtx;
 export type FormPin = { formId: Id<"applicationForms">; version: number };
@@ -76,7 +77,7 @@ export async function invitationWords(ctx: Ctx, need: Pick<Doc<"hiringNeeds">, "
 export async function presentation(ctx: Ctx, company: Doc<"companies">, definition: FormDefinition, role: string) {
   const settings = await bookingSettingsOf(ctx, company);
   const values = { role, company: settings.profile.displayName || company.name };
-  const logoUrl = definition.theme.showLogo && settings.profile.logo ? await ctx.storage.getUrl(settings.profile.logo) : null;
+  const logoUrl = definition.theme.showLogo && settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null;
   return {
     display: definition.display,
     accentColor: definition.theme.useCompanyBrand ? settings.profile.brandColor : definition.theme.accentColor,

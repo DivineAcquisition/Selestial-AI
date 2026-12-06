@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LogoMark } from "@/components/brand/logo";
-import { GhlEmbed } from "@/components/marketing/ghl-embed";
+import { BookCallCalendar } from "@/components/marketing/book-call-calendar";
 import { PublicPage } from "@/components/trust/public-page";
 import { BOOK_CALL_PAGE, BOOK_CALL_PATH } from "@/lib/marketing/content";
 import { marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export const revalidate = 300;
 
-/** Book a call: a short call with Selestial, booked straight from the calendar on the page. */
+/** Book a call: a short call with Selestial, booked straight from the iClosed calendar on the page. */
 export default async function BookCallPage() {
   const trust = await loadPublicTrust();
   return (
@@ -32,7 +32,7 @@ export default async function BookCallPage() {
         </div>
         {/* Wider than the text: the month view needs room for the calendar and its times side by side. */}
         <div className="mx-auto mt-10 max-w-5xl overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
-          <GhlEmbed />
+          <BookCallCalendar />
         </div>
         <div className="mx-auto max-w-2xl">
           <p className="mt-6 text-sm">

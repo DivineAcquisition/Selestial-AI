@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 
 import { BUILT } from "../../../convex/lib/integrations";
 import { logoFile } from "@/components/app/integration-mark";
+import { featuredIntegrations } from "@/components/marketing/integration-explorer";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
-import { INTEGRATIONS as HOME } from "./content";
-import { hubNodes, HUB_IDS } from "@/components/marketing/integration-hub";
+import { HERO, INTEGRATIONS as HOME } from "./content";
 import { integrationsByCategory } from "./integrations-page";
 
 // Selestial's own number has no logo of its own. Quo's official mark isn't in the repository yet (its developer terms
@@ -17,6 +17,7 @@ const logoExists = (id: string) => {
   const file = logoFile(id);
   return file !== null && existsSync(join(process.cwd(), "public", "integrations", file));
 };
+const built = (id: string) => (BUILT as readonly string[]).includes(id);
 
 describe("the public Integrations page", () => {
   const live = integrationsByCategory(true).flatMap((category) => category.items);
@@ -27,37 +28,53 @@ describe("the public Integrations page", () => {
   });
 
   it("calls an integration live exactly when the server lists it as built", () => {
-    for (const item of live) expect((BUILT as readonly string[]).includes(item.id), item.id).toBe(true);
-    for (const item of planned) expect((BUILT as readonly string[]).includes(item.id), item.id).toBe(false);
+    for (const item of live) expect(built(item.id), item.id).toBe(true);
+    for (const item of planned) expect(built(item.id), item.id).toBe(false);
     // And the product's own list agrees: nothing live is still marked planned there.
-    for (const item of CATALOG) expect(item.status.kind === "planned", item.id).toBe(!(BUILT as readonly string[]).includes(item.id));
+    for (const item of CATALOG) expect(item.status.kind === "planned", item.id).toBe(!built(item.id));
   });
 
   it("shows each company's real logo, from a file that exists", () => {
     for (const item of CATALOG) if (!SELESTIAL_OWN.has(item.id)) expect(logoExists(item.id), item.id).toBe(true);
   });
+});
 
-  it("uses the same logos on the home page's integrations section", () => {
-    for (const group of HOME.groups) for (const item of group.items) if (!SELESTIAL_OWN.has(item.mark)) expect(logoExists(item.mark), item.name).toBe(true);
+describe("the home page's featured integrations", () => {
+  const featured = featuredIntegrations();
+
+  it("are real catalog entries, each once, live exactly when built", () => {
+    expect(new Set(featured.map((item) => item.id)).size).toBe(featured.length);
+    for (const item of featured) {
+      expect(CATALOG.some((entry) => entry.id === item.id), item.id).toBe(true);
+      expect(item.live, item.id).toBe(built(item.id));
+    }
   });
 
-  it("draws the home page's hub only from real integrations, each with its logo, live exactly when built", () => {
-    const nodes = hubNodes();
-    expect(nodes.map((node) => node.id)).toEqual([...HUB_IDS]);
-    for (const node of nodes) {
-      const item = CATALOG.find((entry) => entry.id === node.id);
-      expect(item, node.id).toBeDefined();
-      expect(node.name).toBe(item!.name);
-      expect(logoExists(node.id), node.id).toBe(true);
-      expect(node.live, node.id).toBe((BUILT as readonly string[]).includes(node.id));
+  it("are all live today, with a logo, and say what stays in the original tool", () => {
+    for (const item of featured) {
+      expect(item.live, item.id).toBe(true);
+      if (!SELESTIAL_OWN.has(item.id)) expect(logoExists(item.id), item.id).toBe(true);
+      expect(item.stays.length, item.id).toBeGreaterThan(10);
     }
-    // Each agent on the inner ring sits halfway between two tools' lines, so no line runs through a face.
-    expect(HUB_IDS).toHaveLength(10);
-    // Field-service platforms are import sources, not tools the agents work in: they stay off the hub.
-    expect(nodes.map((node) => node.id)).not.toContain("jobber");
-    expect(nodes.map((node) => node.id)).not.toContain("housecall-pro");
-    // Quo is on the hub, with Quo's own logo, and live now that it is built.
-    expect(nodes.find((node) => node.id === "quo")).toMatchObject({ name: "Quo (formerly OpenPhone)", live: true });
-    expect(logoFile("quo")).toBe("quo.png");
+  });
+
+  it("never claims a two-way sync, and states the limits that matter", () => {
+    expect(JSON.stringify(HOME)).not.toMatch(/two-way|bi-?directional|syncs everything|real-time sync/i);
+    const limit = (id: string) => featured.find((item) => item.id === id)?.limit ?? "";
+    expect(limit("quickbooks-online")).toMatch(/connection only/i);
+    expect(limit("google-ads")).toMatch(/never changes campaigns or spend/i);
+    expect(limit("housecall-pro")).toMatch(/MAX plan/);
+  });
+
+});
+
+describe("the hero's Works with strip", () => {
+  it("names only live integrations, each with its own logo", () => {
+    expect(HERO.worksWith.ids.length).toBeGreaterThanOrEqual(4);
+    for (const id of HERO.worksWith.ids) {
+      expect(CATALOG.some((item) => item.id === id), id).toBe(true);
+      expect(built(id), id).toBe(true);
+      expect(logoExists(id), id).toBe(true);
+    }
   });
 });

@@ -8,6 +8,7 @@ import {
   FunnelIcon,
   Gauge,
   ClipboardList,
+  CodeIcon,
   LifeBuoy,
   LayoutList,
   ListChecks,
@@ -61,6 +62,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { href: "/staff/support/metrics", label: "Support metrics", hint: "Reply and resolution times, the assistant, top problems", icon: BarChart3, keywords: "support metrics response times resolution reopen assistant cost" },
       { href: "/staff/requests", label: "Requests", hint: "Privacy, vulnerability and security requests", icon: ClipboardList, count: "requests", keywords: "privacy gdpr ccpa deletion vulnerability security" },
       { href: "/staff/companies", label: "Companies", hint: "Registration, suspension and support sessions", icon: Building2, keywords: "workspace support session suspend" },
+      { href: "/staff/developers", label: "Developers", hint: "API access requests, partners and keys", icon: CodeIcon, keywords: "api developer access partners keys webhooks integrations invite" },
     ],
   },
   {
@@ -78,7 +80,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     label: "Revenue & growth",
     items: [
       { href: "/staff/unpaid", label: "Unpaid plans", hint: "Accounts locked after failed payments", icon: Wallet, count: "unpaid", keywords: "billing dunning locked payment" },
-      { href: "/staff/acquisition", label: "Acquisition", hint: "Selestial’s own prospects, calls and pipeline", icon: Target, keywords: "prospects pipeline iclosed ghl gohighlevel calls leads sales crm" },
+      { href: "/staff/growth", label: "Growth", hint: "Selestial’s own prospects and customers: contacts, pipeline, inbox, journeys and revenue", icon: Target, keywords: "growth acquisition prospects contacts pipeline inbox journeys campaigns revenue mrr iclosed ghl gohighlevel calls leads sales crm" },
       { href: "/staff/setup", label: "Setup funnel", hint: "Demo bookings and setup progress", icon: FunnelIcon, keywords: "demo onboarding activation ghl" },
       { href: "/staff/agent-requests", label: "Agent requests", hint: "Early access asks for unreleased agents", icon: Rocket, count: "agentRequests", keywords: "early access beta" },
       { href: "/staff/economics", label: "Account economics", hint: "Revenue, provider costs and margin per company", icon: BarChart3, keywords: "margin cost of service unit economics profitability provider costs allocations" },
@@ -91,6 +93,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     items: [
       { href: "/staff/trust", label: "Trust records", hint: "What the public pages say about Selestial", icon: ShieldCheck, keywords: "claims providers subprocessors documents legal" },
       { href: "/staff/tutorials", label: "Tutorials", hint: "Videos and guides shown in the workspace", icon: BookOpen, keywords: "help videos guides" },
+      { href: "/staff/docs", label: "Documentation", hint: "Public guides, coverage and what readers searched for", icon: BookOpen, keywords: "docs documentation developers publish withdraw retire coverage" },
     ],
   },
   {

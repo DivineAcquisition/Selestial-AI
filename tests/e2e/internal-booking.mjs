@@ -161,7 +161,9 @@ try {
     }
     await page.getByLabel("Company name").waitFor({ timeout: 30000 });
     await page.getByLabel("Company name").fill(company);
+    // The time zone is a search box with a list: choose the match, which also closes the list.
     await page.getByLabel("Time zone").fill("America/Chicago");
+    await page.getByRole("option", { name: /Central Time/ }).first().click();
     await page
       .getByRole("checkbox", { name: /I accept the/ })
       .first()
@@ -172,6 +174,10 @@ try {
       .getByRole("button", { name: "Save and exit" })
       .first()
       .click({ timeout: 45000 });
+    // Leaving setup asks first.
+    await page
+      .getByRole("button", { name: "Save and open my workspace" })
+      .click({ timeout: 15000 });
     await page
       .getByRole("button", { name: /Account menu/ })
       .waitFor({ timeout: 45000 });

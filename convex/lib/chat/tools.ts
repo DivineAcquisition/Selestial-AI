@@ -41,6 +41,7 @@ import { CLEANER_TOOLS } from "./cleanerTools";
 import { SERVICE_TOOLS } from "./serviceTools";
 import { CALENDAR_TOOLS } from "./calendarTools";
 import { GOOGLE_TOOLS } from "./googleTools";
+import { KNOWLEDGE_TOOLS } from "./knowledgeTools";
 import { MARKETING_TOOLS } from "./marketingTools";
 import { SALES_TOOLS } from "./salesTools";
 import { describeOpportunity, opportunityLink, PIPELINE_TOOLS } from "./pipelineTools";
@@ -50,6 +51,7 @@ import { CLIENT_TOOLS } from "./clientTools";
 import { QUALITY_TOOLS } from "./qualityTools";
 import { RETENTION_TOOLS } from "./retentionTools";
 import { RECRUITER_SETUP_TOOLS } from "./recruiterSetupTools";
+import { APPLICANT_BRIEF_TOOLS } from "./applicantBriefTools";
 import { localDay } from "./localDay";
 import { ARTIFACT_KINDS, ARTIFACT_STATES, type ArtifactKind, type ArtifactState, type Link, type RecordRef } from "./schema";
 import type { Work } from "./work";
@@ -683,8 +685,8 @@ const TOOLS: ChatTool[] = [
   },
   {
     name: "search_company_documents",
-    label: "Searching company knowledge and your drafts",
-    description: "Search confirmed company knowledge and your own saved drafts by meaning. Returns passages with where each came from. For live records (visits, customers, tasks) use the other tools: they are the truth.",
+    label: "Searching your drafts",
+    description: "Search your own saved drafts (documents made in Chat) by meaning. Returns passages with where each came from. For company policies and procedures use search_company_knowledge; for live records (visits, customers, tasks) use the other tools: they are the truth.",
     kind: "read",
     minimumRole: "office",
     input: { type: "object", properties: { query: { type: "string", max: 500 } } },
@@ -888,21 +890,6 @@ const TOOLS: ChatTool[] = [
     },
   },
 
-  // ── Memory ──
-  {
-    name: "propose_company_knowledge",
-    label: "Proposing company knowledge",
-    description:
-      "When the person asks you to remember something for the company, propose it as company knowledge. It is not used until the Owner confirms it. It never changes an operating rule, price, pay or permission.",
-    kind: "draft",
-    minimumRole: "office",
-    input: { type: "object", properties: { text: { type: "string", max: 500 } } },
-    run: async (ctx, args) => {
-      const id = await ctx.db.insert("companyKnowledge", { companyId: ctx.company._id, text: args.text as string, status: "proposed", proposedBy: ctx.member._id, fromConversationId: ctx.conversationId, createdAt: Date.now() });
-      return { status: "proposed", summary: isOwner(ctx.role) ? "Proposed for company knowledge; confirm it below to use it" : "Proposed for company knowledge; the Owner confirms it", data: { knowledgeId: id, confirmed: false } };
-    },
-  },
-
   // ── Not available yet: said plainly, never pretended ──
   {
     name: "send_customer_message",
@@ -1088,7 +1075,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...APPLICANT_BRIEF_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 

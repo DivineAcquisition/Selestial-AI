@@ -17,8 +17,10 @@ import type { UserIdentity } from "convex/server";
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { maskAddress } from "../cleaners/portal";
+import { fvaOf } from "../signInFactors";
 import { notFound, userError } from "../errors";
-import { capabilitiesOf, HIDDEN_WORDS, RECENT_VERIFICATION_MINUTES, REDACTED_FIELDS, SUPPORT_EMAIL, SUPPORT_NAME, type Capability } from "./catalog";
+import { requireIdentity } from "../access";
+import { capabilitiesOf, HIDDEN_WORDS, RECENT_VERIFICATION_MINUTES, STAFF_VERIFIED_SESSION_MINUTES, REDACTED_FIELDS, SUPPORT_EMAIL, SUPPORT_NAME, type Capability } from "./catalog";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -59,20 +61,11 @@ export async function activeStaff(ctx: Ctx, identity: UserIdentity): Promise<Doc
 
 /**
  * Minutes since the second factor was last confirmed, from the sign-in token's `fva` claim
- * ([first factor, second factor], -1 for never). Null when the token does not carry it.
+ * ([first factor, second factor], -1 for never). Null when the identity does not carry it. The runtime drops
+ * `fva` from the identity, so callers pass it through withFactorEvidence (convex/lib/signInFactors.ts) first.
  */
 export function secondFactorAge(identity: UserIdentity): number | null {
-  let fva: unknown = (identity as unknown as Record<string, unknown>).fva;
-  if (typeof fva === "string") {
-    try {
-      fva = JSON.parse(fva);
-    } catch {
-      return null;
-    }
-  }
-  if (!Array.isArray(fva) || fva.length < 2) return null;
-  const second = Number(fva[1]);
-  return Number.isFinite(second) ? second : null;
+  return fvaOf(identity)?.[1] ?? null;
 }
 
 /** Starting a session, switching to Manage, extending and revealing all need a second factor confirmed in the last ten minutes. */
@@ -81,6 +74,45 @@ export function requireRecentVerification(identity: UserIdentity) {
   if (age === null) throw userError("Your sign-in doesn't say when you last used your second factor, so support access can't start. See docs/operations/03-support-sessions.md.", "not_allowed");
   if (age < 0) throw userError("Support access needs two-step verification. Turn it on in your account security settings first.", "not_allowed");
   if (age > RECENT_VERIFICATION_MINUTES) throw userError(`Confirm it's you with your second factor (last confirmed ${age} minutes ago).`, "not_allowed");
+}
+
+/**
+ * The staff console needs two-step verification. Every staff read and write needs a sign-in whose second
+ * factor was confirmed within STAFF_VERIFIED_SESSION_MINUTES; destructive, money, suspension and
+ * staff-administration writes need one within RECENT_VERIFICATION_MINUTES. A token that does not say
+ * (no `fva` claim) is refused: nothing here assumes a second factor that was not shown.
+ * See docs/operations/03-support-sessions.md, "Two-step verification for staff".
+ */
+export type StaffVerification = "session" | "recent";
+
+/**
+ * How staff prove a second step. "required" (the default) accepts only a second factor. "interim_reverify"
+ * exists because the production sign-in plan offered no second factor on December 6, 2026: staff who have
+ * none re-confirm their first factor (an emailed code) instead, on the same clocks. It is weaker than
+ * two-step, so it applies only when STAFF_TWO_STEP=interim_reverify is set on the deployment on purpose,
+ * the console says it is in use, and support sessions never accept it (requireRecentVerification).
+ */
+export type StaffTwoStepMode = "required" | "interim_reverify";
+export function staffTwoStepMode(): StaffTwoStepMode {
+  return process.env.STAFF_TWO_STEP?.trim() === "interim_reverify" ? "interim_reverify" : "required";
+}
+
+/** Minutes since the first factor was last confirmed, from the same `fva` claim. Null when it doesn't say. */
+export function firstFactorAge(identity: UserIdentity): number | null {
+  return fvaOf(identity)?.[0] ?? null;
+}
+
+export function requireStaffSecondFactor(identity: UserIdentity, level: StaffVerification, mode: StaffTwoStepMode = staffTwoStepMode()) {
+  const age = secondFactorAge(identity);
+  if (age === null) throw userError("Your sign-in doesn't say when you last used your second factor, so the staff console can't open. See docs/operations/03-support-sessions.md.", "not_allowed");
+  const limit = level === "recent" ? RECENT_VERIFICATION_MINUTES : STAFF_VERIFIED_SESSION_MINUTES;
+  if (age < 0 && mode === "interim_reverify") {
+    const first = firstFactorAge(identity);
+    if (first === null || first < 0 || first > limit) throw userError(level === "recent" ? "Confirm it's you with the code we email you (this action needs it in the last ten minutes)." : "Confirm it's you with the code we email you to keep using the staff console.", "not_allowed");
+    return;
+  }
+  if (age < 0) throw userError("The staff console needs two-step verification. Turn it on in your account security settings, then sign in again.", "not_allowed");
+  if (age > limit) throw userError(level === "recent" ? `Confirm it's you with your second factor (last confirmed ${age} minutes ago).` : "Confirm it's you with your second factor to keep using the staff console.", "not_allowed");
 }
 
 /** The company's Selestial Support member, made once. It cannot sign in and is never sent a notice. */
@@ -107,8 +139,7 @@ export function sessionOpen(session: Doc<"supportSessions">, now: number): boole
 /** The checks every call in a support session passes. Returns what the company function runs as. */
 export async function requireSupport(ctx: Ctx, companyId: Id<"companies">, sessionId: Id<"supportSessions">) {
   if (!supportEnabled()) notFound();
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) notFound();
+  const identity = await requireIdentity(ctx);
   const staff = await activeStaff(ctx, identity);
   if (!staff) notFound();
   const session = await ctx.db.get(sessionId);

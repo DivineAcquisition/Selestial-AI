@@ -14,7 +14,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import schema from "./schema";
 import { owned } from "./lib/access";
-import { ownerMutation, ownerQuery } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
@@ -23,6 +23,10 @@ import { refreshClient } from "./lib/clients/directory";
 import { ERASED_CLEANER, eraseCleanerRecords, eraseCustomerRecords, erasePhotoBatch, openVisitsOf, openWorkOf, type EraseStep } from "./lib/trust/erase";
 import { COMPANY_OMIT, EXPORT_TABLES, without } from "./lib/trust/exportTables";
 import { saveRequest } from "./lib/trust/requests";
+import { fileUrl } from "./lib/files/intake";
+
+/** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerMutation, ownerQuery } = areaBuilders("admin");
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -102,7 +106,7 @@ export const downloadUrl = ownerMutation({
     const now = Date.now();
     if (row.status === "preparing") throw userError("This export is still being prepared.");
     if (row.status !== "ready" || !row.storageId || row.expiresAt <= now) throw userError("This export has expired. Ask for a new one.");
-    const url = await ctx.storage.getUrl(row.storageId);
+    const url = await fileUrl(ctx, row.storageId);
     if (!url) throw userError("This export has expired. Ask for a new one.");
     await ctx.db.patch(row._id, { downloadedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "export.downloaded", actor: byMember(ctx), subject: { table: "dataExports", id: row._id } });

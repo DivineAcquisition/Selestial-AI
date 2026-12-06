@@ -10,6 +10,8 @@ import { cleanValue, cleanPath, type Touch } from "../attribution/model";
 import { WORKFLOW_DEFAULTS, type WorkflowKey } from "./followUp";
 import { decide, salesSequencesAllowed, type PipelineEvent } from "./pipeline";
 import { mergeAnswers, recommendedAgents, scoreAnswers, type Answer, type QuestionId } from "./scoring";
+import { normalPhone } from "../growth/policy";
+import { growthSettings, onCaptured, onStageChanged } from "../growth/records";
 
 export type Actor = Doc<"prospectActivities">["actor"];
 export const SYSTEM: Actor = { kind: "system" };
@@ -81,11 +83,15 @@ function filled(facts: Facts): Partial<Doc<"prospects">> {
   for (const [key, value] of Object.entries(facts)) {
     if (typeof value === "string" && value.trim()) out[key] = key === "email" ? value.trim().toLowerCase() : value.trim().slice(0, 200);
   }
+  // Growth matches inbound texts by the normalized number.
+  const phoneKey = normalPhone(out.phone);
+  if (phoneKey) out.phoneKey = phoneKey;
   return out as Partial<Doc<"prospects">>;
 }
 
 /** Finds or creates the prospect. A new one starts at New Inquiry (or wherever its first event takes it). */
-export async function upsertProspect(ctx: MutationCtx, facts: Facts, actor: Actor = SYSTEM): Promise<{ prospect: Doc<"prospects">; created: boolean }> {
+/** `journeys: false` records the capture without starting journeys (a reviewed import: cold contacts never start a sequence). */
+export async function upsertProspect(ctx: MutationCtx, facts: Facts, actor: Actor = SYSTEM, opts: { journeys?: boolean } = {}): Promise<{ prospect: Doc<"prospects">; created: boolean }> {
   const now = Date.now();
   const existing = await findProspect(ctx, facts);
   const values = filled(facts);
@@ -111,6 +117,7 @@ export async function upsertProspect(ctx: MutationCtx, facts: Facts, actor: Acto
     updatedAt: now,
   });
   await activity(ctx, id, "captured", "Contact captured", actor);
+  await onCaptured(ctx, id, { journeys: opts.journeys !== false });
   return { prospect: (await ctx.db.get(id))!, created: true };
 }
 
@@ -127,12 +134,15 @@ export async function transition(ctx: MutationCtx, prospectId: Id<"prospects">, 
   await ctx.db.patch(prospectId, { stage: decision.stage, opportunityStatus: decision.status, stageChangedAt: now, updatedAt: now });
   await activity(ctx, prospectId, "stage", `Stage: ${decision.stage.replace(/_/g, " ")} (${decision.reason})`, actor);
   if (!salesSequencesAllowed(decision.stage)) await cancelMessages(ctx, prospectId, decision.stage === "customer_paid" ? "purchase stops prospect sequences" : "opportunity closed");
+  await onStageChanged(ctx, prospectId, prospect.stage, decision.stage, now);
   await queueSync(ctx, prospectId);
   return true;
 }
 
 /** The GoHighLevel outbox: one open job per prospect. */
 export async function queueSync(ctx: MutationCtx, prospectId: Id<"prospects">) {
+  // After the GHL cutover (Staff › Growth › Settings) nothing is sent to GoHighLevel. Its ids stay on the record.
+  if ((await growthSettings(ctx)).ghl === "retired") return;
   const now = Date.now();
   const open = await ctx.db
     .query("acquisitionSyncJobs")
@@ -169,8 +179,19 @@ export async function cancelMessages(ctx: MutationCtx, prospectId: Id<"prospects
   }
 }
 
-/** Plans a Selestial-sent message, once, for an enabled workflow whose sender is Selestial. */
+/**
+ * Plans a Selestial-sent message, once, for an enabled legacy workflow whose sender is Selestial.
+ * Legacy: Growth journeys (convex/growthJourneys.ts) replaced these. Once a Growth journey is published for the same
+ * trigger, nothing new is planned here, so the two can never both send.
+ */
 export async function planMessage(ctx: MutationCtx, prospectId: Id<"prospects">, workflow: WorkflowKey, extra: { appointmentId?: Id<"prospectAppointments">; plannedStart?: number } = {}) {
+  if (workflow === "paid_onboarding") {
+    const replaced = await ctx.db
+      .query("growthJourneys")
+      .withIndex("by_trigger", (q) => q.eq("trigger.kind", "paid"))
+      .first();
+    if (replaced && replaced.publishedVersion !== undefined && replaced.mode !== "off") return;
+  }
   const row = await ctx.db
     .query("acquisitionWorkflows")
     .withIndex("by_key", (q) => q.eq("key", workflow))
@@ -403,15 +424,27 @@ export async function createIntake(ctx: MutationCtx, prospectId: Id<"prospects">
   if (!prospect) return;
   const answers = prospect.qualification?.answers;
   const now = Date.now();
+  // The Setup & Migration Plan agreed before purchase travels with the intake as context. It switches nothing on:
+  // the Owner still reviews the intake, and the existing onboarding and migration records do the work.
+  const scopes = await ctx.db
+    .query("growthScopes")
+    .withIndex("by_prospect", (q) => q.eq("prospectId", prospectId))
+    .order("desc")
+    .take(10);
+  const agreed = scopes.find((s) => s.state === "agreed");
+  const profile = prospect.profile;
   await ctx.db.insert("companyIntakes", {
     companyId,
     prospectId,
-    ...(answers?.time_drain ? { constraint: answers.time_drain.value ?? undefined } : {}),
-    ...(answers?.team_size ? { cleaners: answers.team_size.value ?? undefined } : {}),
-    ...(answers?.current_system ? { platform: answers.current_system.value ?? undefined } : {}),
-    priorities: prospect.recommendedAgents ?? [],
+    ...(answers?.time_drain?.value ? { constraint: answers.time_drain.value } : profile?.bottleneck ? { constraint: profile.bottleneck } : {}),
+    ...(answers?.team_size?.value ? { cleaners: answers.team_size.value } : profile?.teamSize !== undefined ? { cleaners: String(profile.teamSize) } : {}),
+    ...(answers?.current_system?.value ? { platform: answers.current_system.value } : profile?.currentSoftware ? { platform: profile.currentSoftware } : agreed?.currentPlatform ? { platform: agreed.currentPlatform } : {}),
+    priorities: agreed?.priorityAgents.length ? agreed.priorityAgents : (prospect.recommendedAgents ?? []),
+    ...(agreed ? { scopeId: agreed._id } : {}),
     state: "to_review",
     createdAt: now,
     updatedAt: now,
   });
+  if (agreed) await ctx.db.patch(agreed._id, { handedOffAt: now, history: [...agreed.history, { at: now, action: "Handed to the customer's onboarding" }], updatedAt: now });
+  await ctx.db.patch(prospectId, { implementation: "onboarding", updatedAt: now });
 }

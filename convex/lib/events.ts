@@ -12,6 +12,7 @@ import { NOTICE_EVENT_TYPES, noticesForEvent } from "./notify/fromEvents";
 import { closeHandoff, HANDOFF_CONNECTED } from "./setup/handoff";
 import { ACTIVATION_WAKE_TYPES, wakeActivation } from "./activation/wake";
 import { noteRecruiterActivated } from "./acquisition/journey";
+import { noteRecordChange } from "./developer/records";
 
 export const actorValidator = v.union(
   v.object({ kind: v.literal("member"), memberId: v.id("members") }),
@@ -31,6 +32,11 @@ export const actorValidator = v.union(
   v.object({ kind: v.literal("quality_link"), requestId: v.id("qualityRequests") }),
   /** A cleaner signed in to My Work. The binding is the authorization; it names one cleaner in one company. */
   v.object({ kind: v.literal("cleaner_account"), cleanerId: v.id("cleaners"), accountId: v.id("cleanerAccounts") }),
+  /**
+   * An integration the Owner connected, acting through the Selestial API with one of its keys
+   * (convex/lib/developer/schema.ts). Never a member, an agent or Selestial: what it sent is its own.
+   */
+  v.object({ kind: v.literal("integration"), connectionId: v.id("integrationConnections"), apiKeyId: v.optional(v.id("apiKeys")) }),
 );
 export type Actor = typeof actorValidator.type;
 
@@ -91,6 +97,10 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("chatArtifacts"), id: v.id("chatArtifacts") }),
   v.object({ table: v.literal("textingRequests"), id: v.id("textingRequests") }),
   v.object({ table: v.literal("companyKnowledge"), id: v.id("companyKnowledge") }),
+  v.object({ table: v.literal("knowledgeEntries"), id: v.id("knowledgeEntries") }),
+  v.object({ table: v.literal("knowledgeSources"), id: v.id("knowledgeSources") }),
+  v.object({ table: v.literal("knowledgeReviews"), id: v.id("knowledgeReviews") }),
+  v.object({ table: v.literal("knowledgeCollections"), id: v.id("knowledgeCollections") }),
   // Creative Studio (convex/lib/ai/schema.ts).
   v.object({ table: v.literal("mediaAssets"), id: v.id("mediaAssets") }),
   v.object({ table: v.literal("mediaJobs"), id: v.id("mediaJobs") }),
@@ -187,6 +197,13 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("marketingConnections"), id: v.id("marketingConnections") }),
   v.object({ table: v.literal("marketingImports"), id: v.id("marketingImports") }),
   v.object({ table: v.literal("marketingRuns"), id: v.id("marketingRuns") }),
+  // Developer access: the API and its webhooks (convex/lib/developer/schema.ts).
+  v.object({ table: v.literal("developerAccess"), id: v.id("developerAccess") }),
+  v.object({ table: v.literal("integrationConnections"), id: v.id("integrationConnections") }),
+  v.object({ table: v.literal("apiKeys"), id: v.id("apiKeys") }),
+  v.object({ table: v.literal("apiRecords"), id: v.id("apiRecords") }),
+  v.object({ table: v.literal("webhookEndpoints"), id: v.id("webhookEndpoints") }),
+  v.object({ table: v.literal("webhookDeliveries"), id: v.id("webhookDeliveries") }),
 );
 export type Subject = typeof subjectValidator.type;
 
@@ -221,5 +238,7 @@ export async function recordEvent(
     const closed = await closeHandoff(ctx, event.companyId);
     if (closed) await recordEvent(ctx, { companyId: event.companyId, type: "setup.handoff_completed", actor: event.actor, subject: { table: "companies", id: event.companyId }, data: { ...closed, via: event.type } });
   }
+  // An inquiry or application the API accepted may have changed status: checked after this commits (lib/developer/records.ts).
+  if (event.subject.table === "salesOpportunities" || event.subject.table === "applications") await noteRecordChange(ctx, event.subject);
   return id;
 }

@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 const crons = cronJobs();
 
 // Deadlines are kept by the system, not by a page someone has open.
+crons.interval("file intake: retry stuck checks, delete old quarantined files", { hours: 1 }, internal.fileChecks.sweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
 crons.interval("expire undecided approvals", { minutes: 15 }, internal.approvals.expireDue, {});
 crons.interval("setup records its later milestones", { hours: 1 }, internal.setupProgress.catchUp, {});
@@ -44,6 +45,9 @@ crons.daily("delete requests and deletion records past retention", { hourUTC: 7,
 // Recruiter: the hiring inbox, reminders that are due, interviews coming up, and records past their retention date.
 crons.interval("recruiter reads the hiring inboxes", { minutes: 10 }, internal.recruiterInbox.sweep, {});
 crons.interval("recruiter follows up on unfinished applications", { minutes: 30 }, internal.recruiter.followUps, {});
+// Applicant Brief: a file whose reading stopped is marked to try again; one left waiting is scheduled again; an import
+// nobody finished for 30 days is dropped with its files.
+crons.interval("recruiter recovers applicant file readings", { minutes: 5 }, internal.applicantBriefs.sweep, {});
 crons.interval("recruiter sends interview reminders", { minutes: 15 }, internal.recruiter.interviewReminders, {});
 crons.interval("recruiter removes applicant details past retention", { hours: 24 }, internal.recruiter.retention, {});
 
@@ -71,6 +75,11 @@ crons.interval("highlevel: read connected sub-accounts", { minutes: 10 }, intern
 crons.daily("highlevel: check connected sub-accounts", { hourUTC: 11, minuteUTC: 7 }, internal.highlevel.checkSweep, {});
 crons.interval("acquisition: GoHighLevel sync retries", { minutes: 5 }, internal.prospects.syncSweep, {});
 crons.interval("acquisition: Selestial-sent prospect messages", { minutes: 5 }, internal.prospects.messageSweep, {});
+// Growth (docs/growth/00-architecture.md): Selestial's own acquisition messages, journeys, lifecycle and MRR ledger.
+crons.interval("growth: deliver due messages and settle stuck sends", { minutes: 5 }, internal.growthInbox.sweep, {});
+crons.interval("growth: run due journey steps", { minutes: 5 }, internal.growthJourneys.kick, {});
+crons.interval("growth: observe paid accounts' onboarding, migration and activation", { hours: 1 }, internal.growthLifecycle.sweep, {});
+crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteUTC: 17 }, internal.growthRevenue.mrrSweepAll, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
 // It recommends; it never pauses, edits or changes the budget of anything in an ad account.
@@ -159,5 +168,14 @@ crons.interval("field flags missing check-outs", { minutes: 30 }, internal.field
 // Jobber: interrupted imports resume, deliveries stuck waiting are read again, and each connected account is
 // reconciled every six hours to catch what webhooks missed (convex/jobberSync.ts). Nothing is written to Jobber.
 crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.jobberSync.sweep, {});
+
+// Company Knowledge: Test what Selestial knows answers are deleted after 30 days (convex/knowledgePreview.ts).
+crons.interval("knowledge test answers expire", { hours: 6 }, internal.knowledgePreview.purgeOld, {});
+// Company Knowledge: review dates that passed open "Due for review"; expired entries leave the index (convex/knowledgeMaintenance.ts).
+crons.interval("knowledge review dates and expiry", { hours: 24 }, internal.knowledgeMaintenance.sweep, {});
+// The Selestial API: statuses that changed without an event are caught up, lost webhook attempts are retried
+// (every 30 minutes), and the request log, kept answers and old webhook events are deleted (daily).
+crons.interval("api records and webhook deliveries catch up", { minutes: 30 }, internal.developerWebhooks.sweep, {});
+crons.interval("api logs and old webhook events are deleted", { hours: 24 }, internal.developerWebhooks.cleanup, {});
 
 export default crons;

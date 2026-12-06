@@ -32,6 +32,7 @@ import { retentionSettings } from "./lib/retention/settings";
 import { isManager } from "./lib/roles";
 import { businessSettingsOf, coverageConfig } from "./lib/settings/business";
 import type { QueryCtx } from "./_generated/server";
+import { fileUrl } from "./lib/files/intake";
 
 type Ctx = QueryCtx & MemberAccess;
 const byMember = (ctx: MemberAccess) => ({ kind: "member" as const, memberId: ctx.member._id });
@@ -141,7 +142,7 @@ export const visit = companyQuery({
     const names = new Map<string, string>();
     for (const member of row.crew) names.set(member.cleanerId, member.name);
     const photos = [];
-    for (const e of evidence) photos.push({ id: e._id, kind: e.kind, url: (await signedPhotoUrl(e._id, at)) ?? (await ctx.storage.getUrl(e.storageId)), by: names.get(e.cleanerId) ?? "A cleaner", itemId: e.checklistItemId ?? null, uploadedAt: e.uploadedAt });
+    for (const e of evidence) photos.push({ id: e._id, kind: e.kind, url: (await signedPhotoUrl(e._id, at)) ?? (await fileUrl(ctx, e.storageId)), by: names.get(e.cleanerId) ?? "A cleaner", itemId: e.checklistItemId ?? null, uploadedAt: e.uploadedAt });
     const reports = await ctx.db
       .query("jobReports")
       .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))

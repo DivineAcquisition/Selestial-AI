@@ -17,6 +17,8 @@
  * am_sk_live_ is production, and any other value is treated as not configured.
  */
 import { isNonProduction } from "../environment";
+import { demoAutumnFetch } from "../presenter/demoAutumn";
+import { blocksExternal, isPresenterDemo } from "../presenter/identity";
 import { AUTUMN } from "./catalog";
 
 export type AutumnEnv = "sandbox" | "production";
@@ -25,6 +27,9 @@ const API_VERSION = "2.6.0";
 const TIMEOUT_MS = 10_000;
 
 export function autumnConfig(): { secretKey: string; env: AutumnEnv } | null {
+  // The presenter demo bills nothing: it answers from convex/lib/presenter/demoAutumn.ts, whatever key is set.
+  if (isPresenterDemo()) return { secretKey: "am_sk_test_presenter_demo", env: "sandbox" };
+  if (blocksExternal()) return null;
   const secretKey = process.env.AUTUMN_SECRET_KEY?.trim() ?? "";
   if (secretKey.startsWith("am_sk_test_")) return { secretKey, env: "sandbox" };
   // A backend that is not production never bills through Autumn's live environment.
@@ -50,7 +55,7 @@ async function call<T>(path: string, body: Record<string, unknown>, options: { i
   if (!config) return { kind: "unavailable", status: null, message: "Billing isn’t available right now." };
   let response: Response;
   try {
-    response = await (transport ?? fetch)(`${BASE}${path}`, {
+    response = await (isPresenterDemo() ? demoAutumnFetch : (transport ?? fetch))(`${BASE}${path}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${config.secretKey}`,

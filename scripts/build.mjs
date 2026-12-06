@@ -19,6 +19,9 @@
  */
 import { spawnSync } from "node:child_process";
 
+import { presenterDemoProblem } from "./presenter-demo-build.mjs";
+import { gateSettings, waitForChecks } from "./release-gate.mjs";
+
 /** The live backend. Keep convex/lib/environment.ts's copy the same (convex/environment.test.ts checks). */
 const PRODUCTION_DEPLOYMENTS = ["stoic-gazelle-731"];
 /** Its custom domains. Keep convex/lib/environment.ts's DEPLOYMENT_DOMAINS the same (convex/environment.test.ts checks). */
@@ -40,6 +43,14 @@ function isLiveBackend(url) {
 const production = process.env.VERCEL_ENV === "production";
 const key = process.env.CONVEX_DEPLOY_KEY?.trim();
 
+// A presenter demo build runs on the demo's own backend only (scripts/presenter-demo-build.mjs).
+const demoProblem = presenterDemoProblem(process.env, isLiveBackend);
+if (demoProblem) {
+  console.error(`Presenter demo build refused: ${demoProblem}`);
+  process.exit(1);
+}
+const demoBuild = (process.env.NEXT_PUBLIC_PRESENTER_DEMO ?? "").trim().toLowerCase() === "on";
+
 const run = (command, args) => {
   const result = spawnSync(command, args, { stdio: "inherit", env: process.env });
   process.exit(result.status ?? 1);
@@ -57,7 +68,16 @@ if (process.env.VERCEL_ENV === "preview" && isLiveBackend(process.env.NEXT_PUBLI
   delete process.env.NEXT_PUBLIC_CONVEX_SITE_URL;
 }
 
-if (production && key) {
+if (demoBuild) {
+  console.log("Presenter demo build: building the site only, against the demo's own backend. The backend is deployed separately.");
+  run("npx", ["next", "build"]);
+} else if (production && key) {
+  // Nothing goes live until this exact commit's required CI checks have passed (scripts/release-gate.mjs).
+  const gate = await waitForChecks(gateSettings());
+  if (!gate.ok) {
+    console.error(`Production build stopped by the release gate: ${gate.reason} Nothing was deployed; the previous site and backend stay live.`);
+    process.exit(1);
+  }
   console.log("Production build: building the site, then deploying the Convex backend it was built for.");
   // The app's own connection always uses the deployment's own address, never a custom domain (scripts/convex-address.mjs).
   process.env.SELESTIAL_PRODUCTION_DEPLOYMENT = PRODUCTION_DEPLOYMENTS[0];

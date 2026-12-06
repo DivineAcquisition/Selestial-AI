@@ -13,7 +13,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { companyQuery, managerQuery } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { notFound } from "./lib/errors";
 import { authorityFor, type Authority } from "./lib/authority";
 import { AGENT_PLAYBOOK, capabilityOf } from "./lib/controls/capabilities";
@@ -32,6 +32,9 @@ import { targetedMinutes } from "./lib/retention/recovery";
 import { salesSettings } from "./lib/sales/settings";
 import { AGENTS, type Agent } from "./lib/statuses";
 import { presetOf } from "./permissions";
+
+/** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, managerQuery } = areaBuilders("admin");
 
 const DAY = 24 * 60 * 60 * 1000;
 

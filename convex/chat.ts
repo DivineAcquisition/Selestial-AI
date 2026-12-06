@@ -10,7 +10,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { owned } from "./lib/access";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { companyMutation, companyQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { mayRead } from "./lib/agreements/access";
 import { verifiedPlan } from "./lib/billing/access";
 import { openExecution } from "./lib/billing/executions";
@@ -24,11 +24,11 @@ import { decideStep as decide } from "./lib/chat/steps";
 import { searchTextFor, titleFrom } from "./lib/chat/titles";
 import { describeRecord, type RecordTable } from "./lib/chat/tools";
 import { notFound, userError } from "./lib/errors";
-import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
-import { isOwner } from "./lib/roles";
 import { text as requiredText } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
+import { requireAdmitted } from "./lib/files/intake";
+import { WORD_TYPE } from "./lib/recruiter/documentFiles";
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 
@@ -43,6 +43,7 @@ const IMAGE_TYPES: Record<string, string> = { "image/png": "image/png", "image/j
 const IMAGE_EXTENSIONS: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
 const TEXT_TYPES = ["text/plain", "text/markdown", "text/csv", "application/json", "text/x-markdown"];
 const TEXT_EXTENSIONS = /\.(txt|md|markdown|csv|json)$/i;
+/** Word (WORD_TYPE): its text is copied out on the server (chatRuns.readWordAttachment); the file itself never goes to the model. */
 const THREAD_MESSAGES = 300;
 
 const contextInput = v.object({ table: v.string(), id: v.string() });
@@ -170,10 +171,11 @@ async function checkedAttachments(ctx: MutationCtx & MemberAccess, files: { stor
     const type = (meta.contentType ?? "").split(";")[0].trim().toLowerCase();
     const pdf = type === "application/pdf" || /\.pdf$/i.test(name);
     const image = IMAGE_TYPES[type] ?? IMAGE_EXTENSIONS[name.split(".").pop()?.toLowerCase() ?? ""];
-    if (!pdf && !image && !TEXT_TYPES.includes(type) && !TEXT_EXTENSIONS.test(name)) throw userError(`"${name}" cannot be read yet. Chat reads PDFs, images and text files (.pdf, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json); paste the text of other documents instead.`);
-    const limit = pdf ? PDF_MAX_BYTES : image ? IMAGE_MAX_BYTES : UPLOAD_MAX_BYTES;
-    if (meta.size > limit) throw userError(`"${name}" is larger than ${pdf ? "10 MB" : image ? "5 MB" : "512 KB"}.`);
-    out.push({ storageId: file.storageId, name, contentType: pdf ? "application/pdf" : image ? image : type || "text/plain", size: meta.size, state: "pending" as const });
+    const word = !pdf && !image && (type === WORD_TYPE || /\.docx$/i.test(name));
+    if (!pdf && !image && !word && !TEXT_TYPES.includes(type) && !TEXT_EXTENSIONS.test(name)) throw userError(`"${name}" cannot be read yet. Chat reads PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json); paste the text of other documents instead.`);
+    const limit = pdf || word ? PDF_MAX_BYTES : image ? IMAGE_MAX_BYTES : UPLOAD_MAX_BYTES;
+    if (meta.size > limit) throw userError(`"${name}" is larger than ${pdf || word ? "10 MB" : image ? "5 MB" : "512 KB"}.`);
+    out.push({ storageId: file.storageId, name, contentType: pdf ? "application/pdf" : image ? image : word ? WORD_TYPE : type || "text/plain", size: meta.size, state: "pending" as const });
   }
   return out;
 }
@@ -529,6 +531,7 @@ export const registerUpload = companyMutation({
       await ctx.storage.delete(args.storageId);
       throw userError("The file is larger than 10 MB.");
     }
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: "any_attachment", source: "chat.upload", companyId: ctx.companyId, fromLink: false });
     await ctx.db.insert("chatUploads", { companyId: ctx.companyId, memberId: ctx.member._id, storageId: args.storageId, createdAt: Date.now() });
     return null;
   },
@@ -575,39 +578,5 @@ export const usage = companyQuery({
   },
 });
 
-// ── Company knowledge ────────────────────────────────────────────────────────────────────────────
-
-export const knowledge = companyQuery({
-  args: {},
-  handler: async (ctx) => {
-    const confirmed = await ctx.db
-      .query("companyKnowledge")
-      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "confirmed"))
-      .order("desc")
-      .take(100);
-    const proposed = (
-      await ctx.db
-        .query("companyKnowledge")
-        .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "proposed"))
-        .order("desc")
-        .take(100)
-    ).filter((row) => isOwner(ctx.role) || row.proposedBy === ctx.member._id);
-    const row = (entry: Doc<"companyKnowledge">) => ({ knowledgeId: entry._id, text: entry.text, status: entry.status, mine: entry.proposedBy === ctx.member._id, createdAt: entry.createdAt });
-    return { canDecide: isOwner(ctx.role), confirmed: confirmed.map(row), proposed: proposed.map(row) };
-  },
-});
-
-/** Only the Owner turns a proposal into company knowledge, or takes knowledge back. */
-export const decideKnowledge = ownerMutation({
-  args: { knowledgeId: v.id("companyKnowledge"), status: v.union(v.literal("confirmed"), v.literal("rejected")), text: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const entry = await ctx.db.get(args.knowledgeId);
-    if (!entry || entry.companyId !== ctx.companyId) notFound();
-    await ctx.db.patch(entry._id, { status: args.status, text: args.text === undefined ? entry.text : requiredText(args.text, "The knowledge", 500), decidedBy: ctx.member._id, decidedAt: Date.now() });
-    // The search index follows: confirmed knowledge becomes findable, anything else stops being.
-    if (args.status === "confirmed") await ctx.scheduler.runAfter(0, internal.knowledge.index, { kind: "knowledge", id: entry._id });
-    else await ctx.scheduler.runAfter(0, internal.knowledge.remove, { companyId: ctx.companyId, sourceKey: `knowledge:${entry._id}` });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: `company_knowledge.${args.status}`, actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companyKnowledge", id: entry._id } });
-    return null;
-  },
-});
+// Company knowledge moved to its own workspace (convex/knowledgeBase.ts): Chat drafts entries with
+// propose_company_knowledge and reads approved ones with search_company_knowledge.

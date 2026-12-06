@@ -123,8 +123,8 @@ describe("A View-mode support session", () => {
 
 // ── Deleting a whole company ─────────────────────────────────────────────────────────────────────────
 
-const DESTROYER = { subject: "user_review_destroyer", email: "review-destroyer@selestial.example", name: "Dee Stroyer", emailVerified: true };
-const HELPER = { subject: "user_review_helper", email: "review-helper@selestial.example", name: "Helper", emailVerified: true };
+const DESTROYER = { subject: "user_review_destroyer", email: "review-destroyer@selestial.example", name: "Dee Stroyer", emailVerified: true, fva: [1, 1] };
+const HELPER = { subject: "user_review_helper", email: "review-helper@selestial.example", name: "Helper", emailVerified: true, fva: [1, 1] };
 
 describe("Starting a company deletion", () => {
   beforeEach(() => {

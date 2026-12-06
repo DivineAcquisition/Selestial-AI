@@ -13,8 +13,8 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Logo } from "@/components/brand/logo";
-import { ArrowRight, ChevronDown, Coins, Hand, LayoutGrid, Mail, Menu, MessageSquareText, PlayCircle, Plug, Quote, ShieldCheck, Users, X, type LucideIcon } from "@/components/icons";
-import { SITE_NAV, type NavIcon, type NavItem, type NavMenu } from "@/lib/marketing/nav";
+import { ArrowRight, BookOpen, ChevronDown, CircleHelp, CodeIcon, Coins, Hand, LayoutGrid, ListChecks, Mail, Menu, Newspaper, PlayCircle, Plug, Users, X, type LucideIcon } from "@/components/icons";
+import { plainHref, SITE_NAV, type NavIcon, type NavItem, type NavMenu } from "@/lib/marketing/nav";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -24,9 +24,12 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   control: Hand,
   plug: Plug,
   pricing: Coins,
-  philosophy: Quote,
-  security: ShieldCheck,
-  messaging: MessageSquareText,
+  setup: ListChecks,
+  guide: BookOpen,
+  video: PlayCircle,
+  code: CodeIcon,
+  news: Newspaper,
+  help: CircleHelp,
   contact: Mail,
 };
 
@@ -77,8 +80,8 @@ function ItemBody({ item }: { item: NavItem }) {
 
 function ItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
   const className = cn("flex items-start gap-3 rounded-xl p-2.5 transition-colors hover:bg-muted focus-visible:bg-muted", focusRing);
-  // Plain anchors for in-page and mail links, so the browser scrolls and opens them as usual.
-  return item.href.startsWith("/#") || item.href.startsWith("mailto:") ? (
+  // Plain anchors for in-page, mail and docs links: the browser scrolls, opens mail, or follows the docs host redirect.
+  return plainHref(item.href) ? (
     <a href={item.href} onClick={onNavigate} className={className}>
       <ItemBody item={item} />
     </a>
@@ -90,10 +93,10 @@ function ItemLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
 }
 
 function MenuPanel({ menu, onNavigate }: { menu: NavMenu; onNavigate: () => void }) {
-  const wide = menu.columns.length > 1;
+  const columns = menu.columns.length;
   return (
-    <div className={cn("overflow-hidden rounded-2xl border border-border bg-card/95 p-2 shadow-[0_30px_70px_-30px_rgba(33,26,53,0.45),0_0_0_1px_rgba(104,56,239,0.04)] backdrop-blur-xl", wide ? "w-[640px]" : "w-[420px]")}>
-      <div className={cn("grid gap-1", wide && "grid-cols-2")}>
+    <div className={cn("overflow-hidden rounded-2xl border border-border bg-card/95 p-2 shadow-[0_30px_70px_-30px_rgba(33,26,53,0.45),0_0_0_1px_rgba(104,56,239,0.04)] backdrop-blur-xl", columns > 2 ? "w-[820px]" : columns > 1 ? "w-[640px]" : "w-[420px]")}>
+      <div className={cn("grid gap-1", columns > 2 ? "grid-cols-3" : columns > 1 && "grid-cols-2")}>
         {menu.columns.map((column, index) => (
           <div key={column.title ?? index} className="grid content-start gap-0.5">
             {column.title ? <p className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{column.title}</p> : null}
@@ -159,7 +162,7 @@ function Dropdown({ menu, open, current, onOpen, onClose }: { menu: NavMenu; ope
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: [0.2, 0.7, 0.2, 1] }}
-            className="absolute top-full left-1/2 z-50 -translate-x-1/2 pt-3"
+            className={cn("absolute top-full z-50 pt-3", menu.columns.length > 2 ? "left-0" : "left-1/2 -translate-x-1/2")}
           >
             <MenuPanel menu={menu} onNavigate={onClose} />
           </motion.div>
@@ -177,7 +180,7 @@ function MobileMenu({ onClose }: { onClose: () => void }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-40 overflow-y-auto bg-background/97 px-4 pt-24 pb-10 backdrop-blur-xl lg:hidden"
+      className="fixed inset-0 z-40 overflow-y-auto bg-background/97 px-4 pt-36 pb-10 backdrop-blur-xl lg:hidden"
     >
       <nav aria-label="Menu" className="mx-auto grid max-w-md gap-7">
         {SITE_NAV.menus.map((menu) => (
@@ -197,10 +200,10 @@ function MobileMenu({ onClose }: { onClose: () => void }) {
           </div>
         ))}
         <a href={SITE_NAV.pricing.href} onClick={onClose} className="flex items-start gap-3 rounded-xl border border-border bg-card p-3">
-          <ItemBody item={{ href: SITE_NAV.pricing.href, label: "Pricing", description: "One plan with four working agents: $299 a month.", icon: "pricing" }} />
+          <ItemBody item={{ href: SITE_NAV.pricing.href, label: SITE_NAV.pricing.label, description: SITE_NAV.pricing.description, icon: "pricing" }} />
         </a>
         <div className="grid gap-2">
-          <Link href={SITE_NAV.cta.href} onClick={onClose} className="icon-gradient flex h-12 items-center justify-center rounded-xl text-[15px] font-semibold">
+          <Link href={SITE_NAV.cta.href} onClick={onClose} data-cta-position="nav-mobile" className="icon-gradient flex h-12 items-center justify-center rounded-xl text-[15px] font-semibold">
             {SITE_NAV.cta.label}
           </Link>
           <a href={SITE_NAV.signIn.href} className="flex h-12 items-center justify-center rounded-xl border border-border bg-card text-[15px] font-medium text-strong">

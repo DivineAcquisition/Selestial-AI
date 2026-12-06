@@ -6,6 +6,8 @@
  * A map that cannot show a property never blocks anything: every visit stays in the lists, and assignment,
  * submission, issues and Quality do not read a location.
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";

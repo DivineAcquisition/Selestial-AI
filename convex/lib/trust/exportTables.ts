@@ -26,6 +26,7 @@ export type ExportTable = {
 
 export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "members", index: "by_company" },
+  { table: "fileChecks", index: "by_company_created" },
   { table: "invitations", index: "by_company", omit: ["publicId"], why: "Half of an invitation link." },
   { table: "customers", index: "by_company_status" },
   { table: "properties", index: "by_company_customer" },
@@ -115,6 +116,12 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "applicationForms", index: "by_company_updated" },
   { table: "applicationFormVersions", index: "by_company_form_version" },
   { table: "applicantAttachments", index: "by_company_application", omit: ["storageId", "clientKey"], why: "Internal file references. The files themselves are not in the file." },
+  { table: "applicantImports", index: "by_company_updated", omit: ["clientKey"], why: "An internal key that keeps a batch from being started twice." },
+  { table: "applicantDocuments", index: "by_company_application", omit: ["storageId", "clientKey", "sha256", "executionId"], why: "Internal file references, fingerprints and billing references. The files themselves are not in the file." },
+  { table: "applicantDocumentReadings", index: "by_company" },
+  { table: "applicantDocumentLinks", index: "by_company_application" },
+  { table: "applicantBriefs", index: "by_company_application" },
+  { table: "applicantBriefChanges", index: "by_company_application_at" },
   { table: "screenings", index: "by_company_application" },
   { table: "hiringDecisions", index: "by_company_application" },
   { table: "interviewSlots", index: "by_company_start" },
@@ -159,6 +166,16 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "chatArtifacts", index: "by_company_creator_updated" },
   { table: "chatArtifactVersions", index: "by_company_artifact_version" },
   { table: "companyKnowledge", index: "by_company_status" },
+  // Company Knowledge (convex/lib/knowledge/schema.ts). The export is the Owner's, so Owner-only entries are included.
+  { table: "knowledgeCollections", index: "by_company_order" },
+  { table: "knowledgeEntries", index: "by_company_status" },
+  { table: "knowledgeVersions", index: "by_company_entry_version" },
+  { table: "knowledgeSources", index: "by_company_updated", omit: ["storageId"], why: "An internal file reference; a kept original is opened from Knowledge › Sources." },
+  { table: "knowledgeExtractions", index: "by_company_source" },
+  { table: "knowledgeReviews", index: "by_company_status_updated" },
+  { table: "knowledgeUses", index: "by_company_at" },
+  { table: "knowledgeEvalQuestions", index: "by_company_reader" },
+  { table: "knowledgePreviews", index: "by_company_member_created" },
   { table: "chatUsage", index: "by_company_month" },
   // Company agreements (convex/lib/agreements/schema.ts). The export is the Owner's, so restricted documents are included.
   { table: "agreements", index: "by_company_updated" },
@@ -334,11 +351,24 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "importedHistory", index: "by_company_customer_day" },
   { table: "openingBalances", index: "by_company_customer" },
   { table: "migrationSourceReports", index: "by_company" },
+  // Developer access (convex/lib/developer/schema.ts).
+  { table: "developerAccess", index: "by_company" },
+  { table: "integrationConnections", index: "by_company" },
+  { table: "apiRecords", index: "by_company_created" },
+  { table: "apiRequests", index: "by_company_at" },
+  { table: "webhookEndpoints", index: "by_company", omit: ["sealedSecret", "previousSealedSecret"], why: "A sealed webhook signing secret; it signs the company's events, so a copy must never leave." },
+  { table: "webhookEvents", index: "by_company_occurred" },
+  { table: "webhookDeliveries", index: "by_company_created" },
 ];
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  presenterRuns: "Only on the private presenter demo backend: which presenter built a fictional demo company, and when it is reset.",
+  presenterScenarios: "Only on the private presenter demo backend: how far a presenter has stepped through a scripted demo.",
+  presenterOutbox: "Only on the private presenter demo backend: the simulated messages a fictional demo company would have sent; none left the system.",
   impactDaily: "Per-day totals of the Impact work, rebuilt from impactWork, which is exported.",
+  growthEvents: "Selestial's own growth analytics about the company as Selestial's customer (milestones pointing at records that are exported); not the company's data.",
+  growthMrrChanges: "Selestial's internal subscription revenue ledger, derived from billingAccounts, which is exported.",
   economicsMonthly: "Selestial's internal account economics (its own provider costs and margins), derived from records listed here; not the company's data.",
   impactCoverage: "How far Selestial's Impact collector has read each record; nothing of the company's own.",
   jobberInvites: "Selestial's own record of which companies it invited to keep Jobber in sync; the company's Jobber connection and records are exported.",
@@ -350,6 +380,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   mailboxCredentials: "A sealed authorization to read and send from the company's mailbox; it opens the mailbox, so a copy must never leave. The connection itself is exported.",
   oauthStates: "Ten-minute, single-use records of a mailbox sign-in in progress; nothing in them is about the business.",
   sendIntents: "Internal bookkeeping for the sending check: the same facts are in each message and in the event log.",
+  knowledgePassages: "A search index rebuilt from approved knowledge entries, which are exported themselves.",
   conversations: "Chats are private to the member who wrote them until sharing exists; what a chat did to the business is exported as chatActionSteps, and its drafts as chatArtifacts.",
   knowledgeChunks: "A search index rebuilt from company knowledge and drafts, which are exported themselves.",
   chatUploads: "Internal file references for chat attachments; the files themselves are private to the member who uploaded them.",
@@ -386,6 +417,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   supportNotes: "Selestial staff's internal notes on support requests. They are never shown to the company, in the app, an email or an export.",
   supportAudit: "Selestial's internal record of who handled each support request and when; the requests, messages and their status are exported.",
   supportAssistantRuns: "Selestial's own cost and run records for the support assistant, which Selestial pays for; the questions and answers are exported as support requests and messages.",
+  apiKeys: "API keys: each row holds the hash of a secret that authenticates the company's integrations; the connections they belong to are exported.",
+  apiIdempotency: "Answers to API requests kept for a day so a retry gets the same answer; the records they created are exported as apiRecords.",
   supportAssistantStats: "Selestial's daily counts of how the support assistant was used; the questions and answers themselves are exported as support requests and messages.",
 };
 

@@ -1,0 +1,36 @@
+# Selestial's malware check: ClamAV (clamd, with freshclam keeping signatures current), the adapter, and Caddy
+# for HTTPS. Set DOMAIN (a name pointing at this machine) and SCAN_TOKEN (32+ random characters) in .env.
+services:
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      start_period: 300s
+  scanner:
+    build: .
+    restart: unless-stopped
+    environment:
+      SCAN_TOKEN: ${SCAN_TOKEN:?set SCAN_TOKEN}
+      CLAMD_HOST: clamav
+      CLAMD_PORT: "3310"
+    depends_on:
+      clamav:
+        condition: service_healthy
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN} --to scanner:8080
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      - scanner
+volumes:
+  clamav-db:
+  caddy-data:

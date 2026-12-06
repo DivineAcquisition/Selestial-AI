@@ -12,6 +12,14 @@ its "Book a call" link is gone, and "What happens on the call" is three illustra
 Since December 2, 2026 the page also serves iClosed bookings from `/ai-team` (its call-details widget, and
 `/webhooks/iclosed`): see docs/marketing/ai-team-campaign.md.
 
+**December 6, 2026 (owner):** iClosed is now the only booking calendar. `/book-a-call` shows the iClosed scheduler
+(`src/components/marketing/book-call-calendar.tsx`, `ICLOSED.scheduler`), which carries the page's `utm_*` and
+referrer through iClosed's own widget script; the GoHighLevel embed (`BOOK_CALL_GHL`, `ghl-embed.tsx`) is removed.
+iClosed sends its own confirmations and reminders; Selestial's Growth workspace owns nurture, call prep, recovery
+and post-call follow-up (docs/growth/00-architecture.md). Bookings made on the old GoHighLevel calendar keep working
+(`ghl_contact` links are still accepted). The GoHighLevel setup below is kept as history; retiring it is
+docs/growth/02-ghl-cutover.md.
+
 ## The flow
 
 0. **Open page.** `/demo/confirmed` opens for anyone (decided December 1, 2026). With no booking, a link that
@@ -72,10 +80,10 @@ Since December 2, 2026 the page also serves iClosed bookings from `/ai-team` (it
 | `SELESTIAL_RECRUITER_CREDITS` | Convex **and** `billing/` push | The Recruiter monthly allowance. **Not approved yet**: no value is invented; until set, the plans aren't pushed and checkout stays closed. |
 | `RECRUITER_CHECKOUT=on` | Convex | Opens the $29 checkout. Off by default; turn on only after both plans exist in Autumn (`cd billing && npx atmn push`). |
 
-GoHighLevel setup (the sub-account that owns the demo calendar; no GHL API or app involved):
+GoHighLevel setup, **historical** (before December 6, 2026; the sub-account that owned the demo calendar; no GHL API or app involved):
 
-0. **Embed.** `/book-a-call` shows the calendar from its embed code (`src/lib/marketing/content.ts`
-   `BOOK_CALL_GHL`, `src/components/marketing/ghl-embed.tsx`), passing the page's `utm_*` parameters to it.
+0. **Embed (removed December 6, 2026).** `/book-a-call` showed the calendar from its embed code (`BOOK_CALL_GHL`,
+   `ghl-embed.tsx`, both since removed); it now shows the iClosed scheduler.
 1. **Calendar › Edit › Forms & Payment (or Confirmation) › Redirect URL:**
    `https://www.selestial.io/demo/confirmed?ghl_contact={{contact.id}}`. Without the merge field the visitor
    still lands on the open page, just without the $29 month. Check that the redirect leaves the embed and opens

@@ -6,6 +6,7 @@
  * this file: they are not returned, not logged and not stored.
  */
 import { sendBlocked } from "../environment";
+import { blocksExternal, DEMO_NOT_SENT } from "../presenter/identity";
 import { isVerifiedFrom } from "./senders";
 export type EmailInput = {
   to: string;
@@ -158,6 +159,9 @@ function testSafe(provider: EmailProvider): EmailProvider {
 
 /** The provider this deployment uses, from EMAIL_PROVIDER. Null means email is not connected. */
 export function emailProvider(): EmailProvider | null {
+  // The presenter demo, or a backend with unsafe demo settings: email reads as connected and is never sent.
+  // Customer, cleaner and applicant mail is caught earlier, by convex/messaging.ts deliver, into the demo outbox.
+  if (blocksExternal()) return { name: "presenter-demo", send: async () => ({ ok: false, retryable: false, problem: DEMO_NOT_SENT }) };
   const name = process.env.EMAIL_PROVIDER?.trim().toLowerCase();
   if (name === "mock") return mockEmailProvider;
   if (name === "resend") {

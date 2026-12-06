@@ -17,6 +17,8 @@
  * Code run with no deployment at all (the test harness) has no name and is left as it is.
  */
 
+import { blocksExternal, DEMO_NOT_SENT } from "./presenter/identity";
+
 /** The live backend. Keep scripts/build.mjs's copy the same (convex/environment.test.ts checks). */
 export const PRODUCTION_DEPLOYMENTS: readonly string[] = ["stoic-gazelle-731"];
 
@@ -46,6 +48,8 @@ export function deploymentName(env: Record<string, string | undefined> = process
  * It is never assumed to be a custom domain. On November 23, 2026 api.selestial.io was found serving the
  * client API, not HTTP actions, so every webhook and review-copy link built on it answered 404. Set
  * PUBLIC_API_ORIGIN=https://api.selestial.io only once that domain answers /health with 200.
+ * On December 6, 2026 it did (and /version answered 404): the domain now serves HTTP routes, and it is the public
+ * API's address (docs/developer/00-architecture.md §5).
  */
 export function publicApiOrigin(env: Record<string, string | undefined> = process.env): string | null {
   const set = env.PUBLIC_API_ORIGIN?.trim().replace(/\/+$/, "");
@@ -96,8 +100,12 @@ export function testRecipientAllowed(to: string): boolean {
 
 export const NOT_SENT_ON_TEST = "Not sent: this is not the production backend, and the address is not on its TEST_RECIPIENTS list.";
 
-/** Null when this send may go; otherwise why it may not. */
+/**
+ * Null when this send may go; otherwise why it may not. The presenter demo, and a backend whose demo settings
+ * are unsafe, send nothing to anyone, TEST_RECIPIENTS included (convex/lib/presenter/identity.ts).
+ */
 export function sendBlocked(to: string): string | null {
+  if (blocksExternal()) return DEMO_NOT_SENT;
   if (!isNonProduction()) return null;
   return testRecipientAllowed(to) ? null : NOT_SENT_ON_TEST;
 }

@@ -36,6 +36,7 @@ import { payMethodWords } from "./lib/finance/teamPay";
 import { sendablePhone } from "./lib/messaging/provider";
 import { isEmail, optionalEmail, optionalText, text } from "./lib/text";
 import { cleanerTextWording } from "./lib/texting/wording";
+import { fileUrl } from "./lib/files/intake";
 
 type Portal = MutationCtx & PortalAccess;
 
@@ -160,7 +161,7 @@ export const view = portalQuery({
     return {
       company: {
         name: profile.displayName || ctx.company.name,
-        logoUrl: profile.logo ? await ctx.storage.getUrl(profile.logo) : null,
+        logoUrl: profile.logo ? await fileUrl(ctx, profile.logo) : null,
         brandColor: profile.brandColor ?? null,
         support: { phone: content.support.phone ?? profile.phone ?? null, email: content.support.email ?? profile.email ?? null, hours: content.support.hours ?? null },
         welcome: content.welcome ?? null,

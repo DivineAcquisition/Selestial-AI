@@ -10,7 +10,7 @@ import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Mail, MessageSquareText, Paperclip, X } from "@/components/icons";
+import { Mail, MessageSquareText, Paperclip, Upload, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,10 +24,13 @@ import { OffersScreen } from "./offers";
 import { OnboardingScreen } from "./onboarding";
 import { ScreeningScreen } from "./screening";
 import { CLOSURE_WORDS, CriteriaList, EvidenceTrace, JourneyTimeline, PipelineFlow, RECOMMENDATION, SOURCE_WORDS, STAGE_WORDS, STEPS, stepOf, WhoActs, type ApplicationDetail, type ApplicationRow, type TraceStep } from "./shared";
+import { FileCheckNote } from "@/components/app/file-check";
 import { ContactFix, FileLink, MoreActions, RoleFix } from "./applicant-actions";
 import { EmailInput } from "@/components/ui/fields";
 import { SendApplicationDialog } from "@/components/app/recruiter-forms/send-dialog";
 import { PipelineBoard } from "./board";
+import { BriefCard, BriefHistory, BriefWorkspace } from "./applicant-brief";
+import { ImportPanel, OpenImports } from "./applicant-import";
 
 const VIEWS = [
   { id: "all", label: "Everyone" },
@@ -69,15 +72,25 @@ export function ApplicantsScreen() {
   const openId = params.get("open") as Id<"applications"> | null;
   const view: View = (VIEWS.find((entry) => entry.id === params.get("view"))?.id ?? "all") as View;
   const layout: "board" | "list" = params.get("layout") === "board" ? "board" : "list";
-  const address = (next: { open?: string | null; layout?: "board" | "list" }) => {
+  const manager = role !== "office";
+  const tab: DetailTab = (DETAIL_TABS.find((entry) => entry === params.get("tab") && (manager || entry !== "documents")) ?? "overview") as DetailTab;
+  // Import applicants: "new" until the first file starts a batch, then the batch's id, so it can be come back to.
+  const importParam = manager ? params.get("import") : null;
+  const address = (next: { open?: string | null; layout?: "board" | "list"; tab?: DetailTab; importing?: string | null }) => {
     const query = new URLSearchParams();
     if ((next.layout ?? layout) === "board") query.set("layout", "board");
     const open = next.open === undefined ? openId : next.open;
     if (open) query.set("open", open);
+    const nextTab = next.tab ?? (next.open === undefined ? tab : "overview");
+    if (open && nextTab !== "overview") query.set("tab", nextTab);
+    const importing = next.importing === undefined ? importParam : next.importing;
+    if (importing) query.set("import", importing);
     const text = query.toString();
     return `/app/agents/recruiter/applicants${text ? `?${text}` : ""}`;
   };
   const setOpen = (id: Id<"applications"> | null) => router.replace(address({ open: id }), { scroll: false });
+  const setTab = (next: DetailTab) => router.replace(address({ tab: next }), { scroll: false });
+  const setImporting = (next: string | null) => router.replace(address({ importing: next }), { scroll: false });
   const setLayout = (next: "board" | "list") => router.replace(address({ layout: next }), { scroll: false });
   const setView = (next: View) => router.replace(next === "all" ? "/app/agents/recruiter/applicants" : `/app/agents/recruiter/applicants?view=${next}`, { scroll: false });
   const lead = "Everyone Recruiter is working with, from the first email to onboarding.";
@@ -117,12 +130,15 @@ export function ApplicantsScreen() {
   if (view !== "all") {
     return (
       <>
-        <PageHeader title="Applicants" lead={lead} actions={<HeaderActions />} />
+        <PageHeader title="Applicants" lead={lead} actions={<HeaderActions onImport={() => setImporting("new")} />} />
         {tabs}
         {view === "decisions" ? <ScreeningScreen embedded /> : view === "offers" ? <OffersScreen embedded /> : <OnboardingScreen embedded />}
       </>
     );
   }
+
+  const importing = importParam ? <ImportPanel importId={importParam === "new" ? null : (importParam as Id<"applicantImports">)} onImport={(id) => setImporting(id)} onClose={() => setImporting(null)} onOpenApplicant={(id) => router.replace(address({ open: id, importing: null }), { scroll: false })} rows={rows} /> : manager ? <OpenImports onOpen={(id) => setImporting(id)} /> : null;
+  const detail = (id: Id<"applications">) => <ApplicantDetail applicationId={id} now={now} timezone={timezone} tab={tab} onTab={setTab} onClose={() => setOpen(null)} />;
 
   const layoutToggle = (
     <div role="radiogroup" aria-label="Show applicants as" className="mb-4 inline-flex rounded-lg border border-border p-0.5">
@@ -141,8 +157,9 @@ export function ApplicantsScreen() {
       .filter((row) => !needle || `${row.name ?? ""} ${row.role ?? ""} ${row.roleSeen ?? ""} ${row.contact.address ?? ""}`.toLowerCase().includes(needle));
     return (
       <>
-        <PageHeader title="Applicants" lead={lead} actions={<HeaderActions />} />
+        <PageHeader title="Applicants" lead={lead} actions={<HeaderActions onImport={() => setImporting("new")} />} />
         {tabs}
+        {importing}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {layoutToggle}
           <div className="mb-4 grid grid-cols-1 items-center gap-2 sm:grid-cols-[9rem_11rem_11rem]">
@@ -154,9 +171,7 @@ export function ApplicantsScreen() {
         <p className="mb-3 text-xs text-muted-foreground">Drag a card, or use &quot;Move to&quot; on it. Each move does what its button does, after you confirm. Applying, Screening and Onboarding fill up by themselves as applicants finish steps.</p>
         <PipelineBoard rows={onBoard} openId={openId} onOpen={(id) => setOpen(id)} canMove={role !== "office"} />
         {openId ? (
-          <div className="mt-5">
-            <ApplicantDetail applicationId={openId} now={now} timezone={timezone} onClose={() => setOpen(null)} />
-          </div>
+          <div className="mt-5">{detail(openId)}</div>
         ) : null}
       </>
     );
@@ -164,14 +179,16 @@ export function ApplicantsScreen() {
 
   return (
     <>
-      <PageHeader title="Applicants" lead={lead} actions={<HeaderActions />} />
+      <PageHeader title="Applicants" lead={lead} actions={<HeaderActions onImport={() => setImporting("new")} />} />
       {tabs}
+      {importing}
       {layoutToggle}
       <Panel className="mb-5">
         <PipelineFlow counts={counts} selected={step} onSelect={(index) => setStep(step === index ? null : index)} />
       </Panel>
-      <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "")}>
+      <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId && tab !== "documents" ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "")}>
         <Panel
+          className={openId && tab === "documents" ? "hidden" : undefined}
           title={`${showClosed ? "Closed" : step === null ? "In the pipeline" : STEPS[step].label} · ${list.length}`}
           flush
           action={
@@ -216,18 +233,23 @@ export function ApplicantsScreen() {
             </ul>
           )}
         </Panel>
-        {openId ? <ApplicantDetail applicationId={openId} now={now} timezone={timezone} onClose={() => setOpen(null)} /> : null}
+        {openId ? detail(openId) : null}
       </div>
     </>
   );
 }
 
-function HeaderActions() {
+function HeaderActions({ onImport }: { onImport: () => void }) {
   const { companyId, role } = useCompany();
   const needs = useQuery(api.hiringNeeds.list, { companyId, status: "open" });
   const [sending, setSending] = useState(false);
   return (
     <div className="flex flex-wrap items-start gap-2">
+      {role !== "office" ? (
+        <Button size="sm" variant="outline" onClick={onImport}>
+          <Upload aria-hidden /> Import applicants
+        </Button>
+      ) : null}
       {role !== "office" ? (
         <Button size="sm" variant="outline" onClick={() => setSending(true)}>
           <Mail aria-hidden /> Send application
@@ -359,7 +381,11 @@ function traceFor(detail: ApplicationDetail): TraceStep[] {
   return steps;
 }
 
-function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicationId: Id<"applications">; now: number; timezone: string; onClose: () => void }) {
+const DETAIL_TABS = ["overview", "documents", "activity"] as const;
+type DetailTab = (typeof DETAIL_TABS)[number];
+const TAB_WORDS: Record<DetailTab, string> = { overview: "Overview", documents: "Documents", activity: "Activity" };
+
+function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: { applicationId: Id<"applications">; now: number; timezone: string; tab: DetailTab; onTab: (tab: DetailTab) => void; onClose: () => void }) {
   const { companyId, role } = useCompany();
   const detail = useQuery(api.applications.get, { companyId, applicationId });
   const { busy, error, run } = useRun();
@@ -391,15 +417,37 @@ function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicatio
             {detail.role ?? detail.roleSeen ?? "No role yet"} · {SOURCE_WORDS[detail.source]} · applied {whenLabel(detail.appliedAt, now, timezone)}
           </span>
         </div>
+        <div role="tablist" aria-label="Applicant sections" className="flex gap-1 border-b border-border">
+          {DETAIL_TABS.filter((entry) => manager || entry !== "documents").map((entry) => (
+            <button key={entry} type="button" role="tab" aria-selected={tab === entry} onClick={() => onTab(entry)} className={cn("-mb-px border-b-2 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-500", tab === entry ? "border-[#6838ef] font-medium text-strong" : "border-transparent text-muted-foreground hover:text-strong")}>
+              {TAB_WORDS[entry]}
+            </button>
+          ))}
+        </div>
+        {tab === "documents" && manager && !detail.detailsRemoved ? <BriefWorkspace applicationId={applicationId} now={now} timezone={timezone} /> : null}
+        {tab === "documents" && detail.detailsRemoved ? <p className="text-sm text-muted-foreground">This applicant&apos;s details were removed, with their files.</p> : null}
+        {tab === "activity" ? (
+          <>
+            <section>
+              <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">How Recruiter got here</h3>
+              <EvidenceTrace steps={traceFor(detail)} />
+            </section>
+            <Conversation detail={detail} now={now} timezone={timezone} />
+            {manager ? (
+              <section>
+                <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Changes to the brief</h3>
+                <BriefHistory applicationId={applicationId} now={now} timezone={timezone} />
+              </section>
+            ) : null}
+          </>
+        ) : null}
+        {tab === "overview" ? (
+          <>
         <PreparedStep applicationId={applicationId} fallback={detail.nextAction ? `${detail.nextAction.what}${detail.nextAction.dueAt ? ` · ${until(detail.nextAction.dueAt, now).text}` : ""}` : null} />
         {manager && !detail.detailsRemoved ? <ContactFix detail={detail} /> : null}
         {manager && !detail.detailsRemoved ? <RoleFix detail={detail} /> : null}
         <JourneyTimeline stage={detail.stage} times={detail.completion} />
-
-        <section>
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">How Recruiter got here</h3>
-          <EvidenceTrace steps={traceFor(detail)} />
-        </section>
+        {manager && !detail.detailsRemoved ? <BriefCard applicationId={applicationId} onOpen={() => onTab("documents")} /> : null}
 
         {detail.applicant ? (
           <section className="grid gap-1 text-sm">
@@ -418,34 +466,13 @@ function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicatio
             <ul className="grid gap-1 text-sm">
               {detail.attachments.map((file) => (
                 <li key={file.attachmentId} className="flex min-w-0 items-center gap-2">
-                  {manager ? <FileLink attachmentId={file.attachmentId} fileName={file.fileName} /> : <><Paperclip className="size-4 text-muted-foreground" aria-hidden /> {file.fileName}</>} <span className="text-xs text-muted-foreground">· {file.kind} · not verified</span>
+                  {manager && file.check?.usable !== false ? <FileLink attachmentId={file.attachmentId} fileName={file.fileName} /> : <><Paperclip className="size-4 text-muted-foreground" aria-hidden /> {file.fileName}</>} <span className="text-xs text-muted-foreground">· {file.kind} · not verified</span>
+                  <FileCheckNote check={file.check} />
                 </li>
               ))}
             </ul>
           </section>
         ) : null}
-
-        <section>
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Conversation</h3>
-          {detail.conversation.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing sent or received yet.</p>
-          ) : (
-            <ol className="grid gap-2">
-              {detail.conversation.map((row, index) => (
-                <li key={index} className={cn("min-w-0 max-w-[85%] rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere]", row.direction === "out" ? "ml-auto bg-brand-500/10" : "bg-muted")}>
-                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    {row.direction === "out" ? (row.channel === "sms" ? <MessageSquareText className="size-3.5" aria-hidden /> : <Mail className="size-3.5" aria-hidden />) : <Mail className="size-3.5" aria-hidden />}
-                    {row.direction === "out" ? `${PURPOSE_WORDS[row.purpose] ?? "Message"} · ${STATUS_WORDS[row.status] ?? row.status}` : `${MESSAGE_KIND[row.classification] ?? "Email"}`} · {whenLabel(row.at, now, timezone)}
-                  </p>
-                  {row.subject ? <p className="font-medium text-strong">{row.subject}</p> : null}
-                  {row.direction === "in" && row.excerpt ? <p className="mt-0.5 line-clamp-4 whitespace-pre-line text-strong">{row.excerpt}</p> : null}
-                  {row.direction === "in" && row.flag ? <Badge variant="warning" size="sm">{row.flag}</Badge> : null}
-                  {row.direction === "out" && row.problem ? <p className="text-xs text-destructive-foreground">{row.problem}</p> : null}
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
 
         {manager && open ? (
           <section className="grid gap-3 border-t border-border pt-4">
@@ -502,9 +529,38 @@ function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicatio
           </section>
         ) : null}
         {manager && !detail.detailsRemoved ? <MoreActions detail={detail} doNotContact={Boolean(detail.applicant?.doNotContact)} /> : null}
+          </>
+        ) : null}
         <FormError message={error} />
       </div>
     </Panel>
+  );
+}
+
+/** Every message sent and received about this application, oldest first. */
+function Conversation({ detail, now, timezone }: { detail: ApplicationDetail; now: number; timezone: string }) {
+  return (
+    <section>
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Conversation</h3>
+      {detail.conversation.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing sent or received yet.</p>
+      ) : (
+        <ol className="grid gap-2">
+          {detail.conversation.map((row, index) => (
+            <li key={index} className={cn("min-w-0 max-w-[85%] rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere]", row.direction === "out" ? "ml-auto bg-brand-500/10" : "bg-muted")}>
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                {row.direction === "out" ? (row.channel === "sms" ? <MessageSquareText className="size-3.5" aria-hidden /> : <Mail className="size-3.5" aria-hidden />) : <Mail className="size-3.5" aria-hidden />}
+                {row.direction === "out" ? `${PURPOSE_WORDS[row.purpose] ?? "Message"} · ${STATUS_WORDS[row.status] ?? row.status}` : `${MESSAGE_KIND[row.classification] ?? "Email"}`} · {whenLabel(row.at, now, timezone)}
+              </p>
+              {row.subject ? <p className="font-medium text-strong">{row.subject}</p> : null}
+              {row.direction === "in" && row.excerpt ? <p className="mt-0.5 line-clamp-4 whitespace-pre-line text-strong">{row.excerpt}</p> : null}
+              {row.direction === "in" && row.flag ? <Badge variant="warning" size="sm">{row.flag}</Badge> : null}
+              {row.direction === "out" && row.problem ? <p className="text-xs text-destructive-foreground">{row.problem}</p> : null}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 

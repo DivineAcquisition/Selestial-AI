@@ -24,17 +24,24 @@
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
  * GET  /notify/unsubscribe       the same address opened in a browser: sent on to the app's page, which asks first.
+ *
+ * The Selestial API (convex/developerApi.ts; docs/developer/00-architecture.md) is not a provider webhook: it is
+ * the one place customers' and partners' own servers call in, with an API key the Owner made.
+ * GET|POST /v1/…                 the API, version 1. Every route, scope and error is in convex/lib/developer/contract.ts.
  */
 import { httpRouter } from "convex/server";
 
 import { qualityFileRequestValid } from "./lib/quality/fileLinks";
+import { applicantFileRequestValid } from "./lib/recruiter/fileLinks";
 
 import { internal } from "./_generated/api";
+import { apiHandler } from "./developerApi";
+import { MAX_BODY_BYTES } from "./lib/developer/contract";
 import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
-import { oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
+import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
 import { exchangeCode, googleApp } from "./lib/recruiter/gmail";
@@ -63,6 +70,7 @@ import { parseEvent as parseStripeEvent, verifyStripeSignature } from "./lib/fin
 import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
+import { fileResponse } from "./lib/files/intake";
 
 const http = httpRouter();
 
@@ -373,10 +381,9 @@ http.route({
     handler: async (ctx, request, now) => {
       const url = new URL(request.url);
       const storageId = await ctx.runQuery(internal.dispatchViews.photoFile, { evidenceId: url.pathname.slice("/photos/".length) });
-      const file = storageId ? await ctx.storage.get(storageId) : null;
+      const file = storageId && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId })) ? await ctx.storage.get(storageId) : null;
       if (!file) return null;
-      const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
-      return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } });
+      return fileResponse(file, { name: "photo", maxAgeSeconds: (Number(url.searchParams.get("exp")) - now) / 1000 });
     },
   }),
 });
@@ -397,10 +404,40 @@ http.route({
     handler: async (ctx, request, now) => {
       const url = new URL(request.url);
       const storageId = await ctx.runQuery(internal.qualityLinks.fileStorage, { fileId: url.pathname.slice("/quality-files/".length) });
-      const file = storageId ? await ctx.storage.get(storageId) : null;
+      const file = storageId && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId })) ? await ctx.storage.get(storageId) : null;
       if (!file) return null;
+      return fileResponse(file, { name: "file", maxAgeSeconds: (Number(url.searchParams.get("exp")) - now) / 1000 });
+    },
+  }),
+});
+
+/**
+ * GET /applicant-files/<document id>?exp=…&sig=…  one applicant file added for an Applicant Brief, for an
+ * address signed for an Owner or Manager allowed to see it (a sensitive file: the Owner only). PDFs and
+ * photos open inline under a sandboxing policy, with the type Selestial found in the file's own bytes; a
+ * Word or text file is downloaded, never rendered. A removed file is a plain 404.
+ */
+http.route({
+  pathPrefix: "/applicant-files/",
+  method: "GET",
+  handler: signedFileRoute({
+    verify: async (request, now) => {
+      const url = new URL(request.url);
+      const documentId = url.pathname.slice("/applicant-files/".length);
+      return /^[a-z0-9]{10,64}$/i.test(documentId) && applicantFileRequestValid(documentId, url.searchParams.get("exp"), url.searchParams.get("sig"), now);
+    },
+    handler: async (ctx, request, now) => {
+      const url = new URL(request.url);
+      const found = await ctx.runQuery(internal.applicantBriefs.fileForLink, { documentId: url.pathname.slice("/applicant-files/".length) });
+      const file = found ? await ctx.storage.get(found.storageId) : null;
+      if (!found || !file) return null;
       const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
-      return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-disposition": "inline" } });
+      const inline = found.mimeType === "application/pdf" || found.mimeType === "image/jpeg" || found.mimeType === "image/png";
+      const disposition = inline ? "inline" : `attachment; filename="${found.fileName.replace(/[^\w .()-]/g, "_")}"`;
+      const headers: Record<string, string> = { "content-type": inline ? found.mimeType : "application/octet-stream", "content-disposition": disposition, "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
+      // Photos under a sandbox. A sandboxed PDF won't open in the browser's own viewer, so a PDF is sent without one.
+      if (found.mimeType !== "application/pdf") headers["content-security-policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+      return new Response(file, { status: 200, headers });
     },
   }),
 });
@@ -421,10 +458,9 @@ http.route({
     handler: async (ctx, request, now) => {
       const url = new URL(request.url);
       const storageId = await ctx.runQuery(internal.textingCase.evidenceFile, { evidenceId: url.pathname.slice("/texting-evidence/".length) });
-      const file = storageId ? await ctx.storage.get(storageId) : null;
+      const file = storageId && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId })) ? await ctx.storage.get(storageId) : null;
       if (!file) return null;
-      const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
-      return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "content-disposition": "inline", "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" } });
+      return fileResponse(file, { name: "evidence", maxAgeSeconds: (Number(url.searchParams.get("exp")) - now) / 1000 });
     },
   }),
 });
@@ -446,7 +482,7 @@ http.route({
     handler: async (ctx, request, now) => {
       const url = new URL(request.url);
       const row = await ctx.runQuery(internal.supportMail.attachmentFile, { attachmentId: url.pathname.slice("/support-files/".length) });
-      const file = row ? await ctx.storage.get(row.storageId) : null;
+      const file = row && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId: row.storageId })) ? await ctx.storage.get(row.storageId) : null;
       if (!row || !file) return null;
       const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
       const disposition = opensInline(row.contentType) ? "inline" : `attachment; filename="${row.name.replace(/[^A-Za-z0-9._ -]/g, "_")}"`;
@@ -718,5 +754,9 @@ http.route({
     },
   }),
 });
+
+// The Selestial API, version 1. One handler answers every method, so an unsupported one gets the API's own JSON error.
+const developerApiV1 = apiRoute({ maxBodyBytes: MAX_BODY_BYTES, handler: apiHandler });
+for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"] as const) http.route({ pathPrefix: "/v1/", method, handler: developerApiV1 });
 
 export default http;

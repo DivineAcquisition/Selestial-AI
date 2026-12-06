@@ -255,7 +255,7 @@ None of this has been done. Nothing has been deployed or activated.
 - staff see the status at filing and now, with no message contents;
 - issue-card requests get the issue's area.
 
-`convex/tutorials.test.ts` adds the help library: the eleven guides and their links, the draft and
+`convex/tutorials.test.ts` adds the help library: the thirteen guides and their links, the draft and
 publish flow, the confirmation, the reviewer refusal, going back to the release's words, no videos, and
 the review-due rule.
 
@@ -323,7 +323,7 @@ checked when the request is created.
 
 ### Help library (`convex/lib/tutorials/library.ts`)
 
-Eleven written guides:
+Thirteen written guides:
 - Activate your first agent
 - Share your recruiting application link
 - Set hiring requirements
@@ -335,6 +335,8 @@ Eleven written guides:
 - Understand credits and communication charges
 - Manage your subscription
 - Resolve common connection problems
+- Connect your website or a partner through the API
+- Revoke an integration's access
 
 Each guide has:
 - a title and an audience (Owner, Managers, Office);

@@ -6,6 +6,7 @@ import { ArrowRight, Hand, Mail, ShieldCheck, Sparkles, Wallet } from "@/compone
 import { EarlyAccessLink } from "@/components/marketing/chrome";
 import { ShinyLabel, SpotlightCard } from "@/components/marketing/saas-frame";
 import { AGENT_PAGES } from "@/lib/marketing/agent-pages";
+import { PRIMARY_CTA } from "@/lib/marketing/content";
 import { INTEGRATIONS_PAGE as P, integrationsByCategory, type PublicCategory, type PublicIntegration } from "@/lib/marketing/integrations-page";
 import { marketingLead, marketingPageGutter, marketingSectionTitle, marketingShell } from "@/lib/marketing/ui";
 import { sectionLabel } from "@/lib/ui";
@@ -171,7 +172,7 @@ export function IntegrationsPageView() {
               </div>
             </dl>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <EarlyAccessLink position="integrations-hero">Get early access</EarlyAccessLink>
+              <EarlyAccessLink position="integrations-hero">{PRIMARY_CTA.label}</EarlyAccessLink>
               <a href="#live" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-[15px] font-medium text-strong hover:bg-muted">
                 See what&apos;s live
                 <ArrowRight className="size-4" aria-hidden />
@@ -236,7 +237,7 @@ export function IntegrationsPageView() {
                 <Mail className="size-4" aria-hidden />
                 {P.askCta}
               </a>
-              <EarlyAccessLink position="integrations-footer">Get early access</EarlyAccessLink>
+              <EarlyAccessLink position="integrations-footer">{PRIMARY_CTA.label}</EarlyAccessLink>
             </div>
           </div>
         </div>

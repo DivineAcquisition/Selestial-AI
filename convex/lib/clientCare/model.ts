@@ -12,6 +12,7 @@
 import { claudeCareModel } from "./claude";
 import { readByRule, type Reading } from "./read";
 import type { UsageMeter } from "../ai/meter";
+import { modelChoice } from "../presenter/identity";
 
 export type ReadInput = { text: string; now: number; timezone: string };
 
@@ -41,7 +42,7 @@ const mock: CareModel = {
 
 export function careModel(force?: "rules", meter?: UsageMeter): CareModel {
   if (force === "rules") return rulesCareModel;
-  const choice = process.env.CARE_MODEL;
+  const choice = modelChoice("CARE_MODEL");
   if (choice === "mock") return mock;
   if (choice === "claude" && process.env.ANTHROPIC_API_KEY) return claudeCareModel(process.env.ANTHROPIC_API_KEY, { fetch: meter?.fetch });
   return rulesCareModel;

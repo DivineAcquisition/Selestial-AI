@@ -4,7 +4,7 @@
  * The storage id comes from the person holding the link, so it proves nothing about who uploaded the file. A
  * cleaner or applicant could hand in the id of a photo or file that is already someone's record and have it
  * deleted. So an upload is discarded only when it is recent and nothing has kept it: evidence on any job,
- * files on any application and files on any Quality request are left exactly as they are.
+ * files on any application, applicant files kept for a brief and files on any Quality request are left exactly as they are.
  */
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -26,6 +26,11 @@ export async function discardUpload(ctx: MutationCtx, storageId: Id<"_storage">)
     .withIndex("by_storage", (q) => q.eq("storageId", storageId))
     .first();
   if (attachment) return false;
+  const applicantFile = await ctx.db
+    .query("applicantDocuments")
+    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
+    .first();
+  if (applicantFile) return false;
   const kept = await ctx.db
     .query("qualityFiles")
     .withIndex("by_storage", (q) => q.eq("storageId", storageId))
@@ -44,6 +49,7 @@ export async function keptByARecord(ctx: QueryCtx | MutationCtx, storageId: Id<"
   const checks = [
     () => ctx.db.query("evidence").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("applicantAttachments").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("applicantDocuments").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("qualityFiles").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("bookingImages").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("mediaAssets").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
@@ -57,6 +63,7 @@ export async function keptByARecord(ctx: QueryCtx | MutationCtx, storageId: Id<"
     () => ctx.db.query("taxDocuments").withIndex("by_document", (q) => q.eq("documentId", storageId)).first(),
     () => ctx.db.query("supportAttachments").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("marketingResearch").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("knowledgeSources").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
   ];
   for (const check of checks) if (await check()) return true;
   return false;

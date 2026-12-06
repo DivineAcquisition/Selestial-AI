@@ -6,12 +6,12 @@
  * of caller-supplied validators. Each builder states its exact registered type instead, so the generated
  * `api` keeps every argument and return type. The validators still run.
  */
-import type { PublicHttpAction, RegisteredMutation, RegisteredQuery, UserIdentity } from "convex/server";
+import type { PublicHttpAction, RegisteredAction, RegisteredMutation, RegisteredQuery, UserIdentity } from "convex/server";
 import { v, type ObjectType, type PropertyValidators } from "convex/values";
 
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { httpAction, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { action as rawAction, httpAction, mutation as rawMutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { requireIdentity, requireMember } from "./access";
 import { linkForToken, linkState, noteLinkAction, type LinkAction, type LinkState } from "./dispatch/links";
 import { notAllowed, notFound, userError } from "./errors";
@@ -22,13 +22,42 @@ import { invitationForToken } from "./invitations";
 import { invoiceForToken } from "./finance/payLinks";
 import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
+import { publicId } from "./developer/keys";
 import { movedTo } from "./environment";
+import { DEMO_UNSAFE, isPresenter, presenterEnvironment, presenterGate, type PresenterEnvironment } from "./presenter/identity";
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
+import { memberMayUse, outsideAreaWords, type Area } from "./areas";
 import { publicIdFor, type LinkKind } from "./sales/links";
-import { manageBasisHolds, recordSupportChange, redactingDb, requireSupport, type SupportContext, type SupportUse } from "./support/access";
-import { capabilitiesOf, type Capability } from "./support/catalog";
+import { withFactorEvidence } from "./signInFactors";
+import { manageBasisHolds, recordSupportChange, redactingDb, requireStaffSecondFactor, requireSupport, type StaffVerification, type SupportContext, type SupportUse } from "./support/access";
+import { capabilitiesOf, needsRecentVerification, type Capability } from "./support/catalog";
+
+/**
+ * Every public mutation and action Selestial registers is built here, so this is where a backend whose presenter
+ * demo settings are unsafe (convex/lib/presenter/identity.ts) refuses to change anything: member, link, portal,
+ * booking and public form writes alike. Off the demo, and on a correctly configured demo, it changes nothing.
+ */
+function refuseWhenUnsafe() {
+  if (presenterEnvironment().state === "unsafe") throw userError(DEMO_UNSAFE, "not_allowed");
+}
+const mutation = ((def: { args: unknown; handler: (ctx: MutationCtx, args: never) => unknown }) =>
+  rawMutation({
+    ...def,
+    handler: async (ctx: MutationCtx, args: never) => {
+      refuseWhenUnsafe();
+      return def.handler(ctx, args);
+    },
+  } as never)) as unknown as typeof rawMutation;
+const action = ((def: { args: unknown; handler: (ctx: ActionCtx, args: never) => unknown }) =>
+  rawAction({
+    ...def,
+    handler: async (ctx: ActionCtx, args: never) => {
+      refuseWhenUnsafe();
+      return def.handler(ctx, args);
+    },
+  } as never)) as unknown as typeof rawAction;
 
 type AnyValidators = Record<string, PropertyValidators[string]>;
 
@@ -55,6 +84,8 @@ type QueryDef<V extends AnyValidators, R> = {
   whileLocked?: boolean;
   /** Still answers while the company is being deleted (convex/companyDeletion.ts): the Owner's status only. Default: refused. */
   whileClosing?: boolean;
+  /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
+  area?: Area;
   handler: (ctx: QueryCtx & MemberAccess, args: ObjectType<V>) => R;
 };
 type MutationDef<V extends AnyValidators, R> = {
@@ -72,6 +103,8 @@ type MutationDef<V extends AnyValidators, R> = {
    * A company with no plan yet is not refused here (its agents' own plan checks still apply).
    */
   fullPlan?: boolean;
+  /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
+  area?: Area;
   handler: (ctx: MutationCtx & MemberAccess, args: ObjectType<V>) => R;
 };
 
@@ -95,6 +128,11 @@ function refuseWhileLocked(company: Doc<"companies">, whileLocked: boolean | und
   if (company.billingLockedAt !== undefined && !whileLocked) {
     throw userError("This account is locked because the Selestial plan is unpaid. The Owner can pay to reopen it.", "billing_locked");
   }
+}
+
+/** A member whose areas leave this one out. Support sessions are held to their preview role instead. */
+function refuseOutsideArea(member: Doc<"members">, role: Role, area: Area | undefined) {
+  if (!memberMayUse(member, role, area)) throw userError(outsideAreaWords(area!), "not_allowed");
 }
 
 /** A company Selestial staff are deleting, or have deleted (convex/companyDeletion.ts). */
@@ -134,6 +172,7 @@ export function companyQuery<V extends AnyValidators, R>(def: QueryDef<V, R>): R
       const access = await requireMember(ctx, companyId);
       refuseWhileClosing(access.company, def.whileClosing);
       refuseWhileLocked(access.company, def.whileLocked);
+      refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
       return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredQuery<"public", CompanyArgs<V>, R>;
@@ -163,6 +202,7 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
       refuseWhileClosing(access.company, false);
       refuseWhileLocked(access.company, def.whileLocked);
       refuseOutsidePlan(access.company, def.fullPlan);
+      refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
       return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
@@ -174,6 +214,7 @@ export function managerQuery<V extends AnyValidators, R>(def: QueryDef<V, R>) {
     args: def.args,
     whileLocked: def.whileLocked,
     whileClosing: def.whileClosing,
+    area: def.area,
     handler: async (ctx, args) => {
       if (!isManager(ctx.role)) notAllowed();
       return def.handler(ctx, args);
@@ -187,6 +228,7 @@ export function managerMutation<V extends AnyValidators, R>(def: MutationDef<V, 
     support: def.support,
     whileLocked: def.whileLocked,
     fullPlan: def.fullPlan,
+    area: def.area,
     handler: async (ctx, args) => {
       if (!isManager(ctx.role)) notAllowed();
       return def.handler(ctx, args);
@@ -200,6 +242,7 @@ export function ownerQuery<V extends AnyValidators, R>(def: QueryDef<V, R>) {
     args: def.args,
     whileLocked: def.whileLocked,
     whileClosing: def.whileClosing,
+    area: def.area,
     handler: async (ctx, args) => {
       if (!isOwner(ctx.role)) notAllowed();
       return def.handler(ctx, args);
@@ -214,12 +257,30 @@ export function ownerMutation<V extends AnyValidators, R>(def: MutationDef<V, R>
     support: def.support,
     whileLocked: def.whileLocked,
     fullPlan: def.fullPlan,
+    area: def.area,
     handler: async (ctx, args) => {
       // A support session reaches here only for a change opened to it by name (companyMutation checked it).
       if (!isOwner(ctx.role) && !ctx.support) notAllowed();
       return def.handler(ctx, args);
     },
   });
+}
+
+/**
+ * The company builders for a module in one functional area (convex/lib/areas.ts). A module outside Operations
+ * takes its builders from here, once, so every function it registers carries the area:
+ *
+ *   const { managerQuery, managerMutation } = areaBuilders("finance");
+ */
+export function areaBuilders(area: Area) {
+  return {
+    companyQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => companyQuery({ ...def, area }),
+    companyMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => companyMutation({ ...def, area }),
+    managerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => managerQuery({ ...def, area }),
+    managerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => managerMutation({ ...def, area }),
+    ownerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => ownerQuery({ ...def, area }),
+    ownerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => ownerMutation({ ...def, area }),
+  };
 }
 
 export type SignedIn = { userId: string; issuer: string; email: string; emailVerified: boolean; name: string };
@@ -252,6 +313,96 @@ export function signedInMutation<V extends AnyValidators, R>(def: {
   return mutation({
     args: def.args,
     handler: async (ctx: MutationCtx, args: ObjectType<V>) => def.handler({ ...ctx, ...signedIn(await requireIdentity(ctx)) }, args),
+  } as any);
+}
+
+// ── The presenter demo (convex/lib/presenter, docs/presenter/00-architecture.md) ──────────────────
+
+/**
+ * For an authorized presenter on the presenter demo backend only. Anywhere else (production, the test backend,
+ * a backend whose demo settings are unsafe) it is "Not found.", as if it did not exist, and so is anyone who is
+ * not on the deployment's DEMO_PRESENTERS list with a confirmed email.
+ */
+function requirePresenterDemo() {
+  if (presenterEnvironment().state !== "demo") notFound();
+}
+
+export function presenterQuery<V extends AnyValidators, R>(def: { args: V; handler: (ctx: QueryCtx & SignedIn, args: ObjectType<V>) => R }): RegisteredQuery<"public", ObjectType<V>, R> {
+  return query({
+    args: def.args,
+    handler: async (ctx: QueryCtx, args: ObjectType<V>) => {
+      requirePresenterDemo();
+      return def.handler({ ...ctx, ...signedIn(await requireIdentity(ctx)) }, args);
+    },
+  } as any);
+}
+
+export function presenterMutation<V extends AnyValidators, R>(def: { args: V; handler: (ctx: MutationCtx & SignedIn, args: ObjectType<V>) => R }): RegisteredMutation<"public", ObjectType<V>, R> {
+  return mutation({
+    args: def.args,
+    handler: async (ctx: MutationCtx, args: ObjectType<V>) => {
+      requirePresenterDemo();
+      return def.handler({ ...ctx, ...signedIn(await requireIdentity(ctx)) }, args);
+    },
+  } as any);
+}
+
+/**
+ * An action for an authorized presenter on the presenter demo backend: a reset, which builds the fictional
+ * company through the product's own functions as the presenter (the functions it calls check the presenter
+ * again, each one), and advancing a scenario. The only public action Selestial registers.
+ */
+export function presenterAction<V extends AnyValidators, R>(def: { args: V; handler: (ctx: ActionCtx & SignedIn, args: ObjectType<V>) => Promise<R> }): RegisteredAction<"public", ObjectType<V>, Promise<R>> {
+  return action({
+    args: def.args,
+    handler: async (ctx: ActionCtx, args: ObjectType<V>) => {
+      requirePresenterDemo();
+      const identity = await ctx.auth.getUserIdentity();
+      if (!identity || !isPresenter(identity)) notFound();
+      return def.handler({ ...ctx, ...signedIn(identity) }, args);
+    },
+  } as any) as RegisteredAction<"public", ObjectType<V>, Promise<R>>;
+}
+
+/**
+ * Whether this backend is the presenter demo, for the app to decide whether to show the demo indicator and the
+ * presenter console. It answers on every backend and never throws, so production's app never breaks on it: off
+ * the demo it says only "off". A backend whose demo settings are unsafe tells its reason to a presenter only.
+ */
+export function presenterProbe<R>(def: { handler: (ctx: QueryCtx, probe: { environment: PresenterEnvironment; presenter: SignedIn | null }) => R }): RegisteredQuery<"public", Record<string, never>, R> {
+  return query({
+    args: {},
+    handler: async (ctx: QueryCtx) => {
+      const environment = presenterEnvironment();
+      if (environment.state === "off") return def.handler(ctx, { environment: { state: "off" }, presenter: null });
+      const identity = await ctx.auth.getUserIdentity();
+      const presenter = identity && isPresenter(identity) ? signedIn(identity) : null;
+      // Someone who isn't a presenter learns nothing about the configuration.
+      if (!presenter && environment.state === "unsafe") return def.handler(ctx, { environment: { state: "unsafe", reason: "" }, presenter: null });
+      return def.handler(ctx, { environment, presenter });
+    },
+  } as any);
+}
+
+/**
+ * An action for a signed-in person, about their own sign-in only (today: confirming when their session last
+ * used each factor, convex/signInFactors.ts). It never takes a company and reads no company record.
+ */
+export function signedInAction<V extends AnyValidators, R>(def: {
+  args: V;
+  handler: (ctx: ActionCtx & { identity: UserIdentity }, args: ObjectType<V>) => R;
+}): RegisteredAction<"public", ObjectType<V>, R> {
+  return action({
+    args: def.args,
+    handler: async (ctx: ActionCtx, args: ObjectType<V>) => {
+      const identity = await ctx.auth.getUserIdentity();
+      if (!identity) notFound();
+      // The presenter demo admits only its presenters, as requireIdentity does for queries and mutations.
+      const gate = presenterGate(identity);
+      if (gate === "closed") throw userError(DEMO_UNSAFE, "not_allowed");
+      if (gate === "not_presenter") notFound();
+      return def.handler({ ...ctx, identity }, args);
+    },
   } as any);
 }
 
@@ -309,13 +460,32 @@ async function requireStaff(ctx: MutationCtx | QueryCtx, who: SignedIn, writable
   return (await ctx.db.get(id))!;
 }
 
+/**
+ * The growth role is confined to Selestial's own Growth workspace: it holds no company, queue or platform function,
+ * whatever else the staff console offers (docs/growth/00-architecture.md, "Access"). Every Growth function names a
+ * growth.* capability, so anything without one is refused for this role.
+ */
+function confineGrowthRole(staff: { role: string }, capability: Capability | undefined) {
+  if (staff.role === "growth" && !capability?.startsWith("growth.")) notAllowed();
+}
+
 /** For Selestial staff only. Anyone else, signed in or not, gets "Not found.", as if the function did not exist. */
-export function staffQuery<V extends AnyValidators, R>(def: { args: V; handler: (ctx: QueryCtx & StaffAccess, args: ObjectType<V>) => R }): RegisteredQuery<"public", ObjectType<V>, R> {
+export function staffQuery<V extends AnyValidators, R>(def: {
+  args: V;
+  /** A staff capability the caller must hold to read this (convex/lib/support/catalog.ts), beyond being staff. */
+  capability?: Capability;
+  handler: (ctx: QueryCtx & StaffAccess, args: ObjectType<V>) => R;
+}): RegisteredQuery<"public", ObjectType<V>, R> {
   return query({
     args: def.args,
     handler: async (ctx: QueryCtx, args: ObjectType<V>) => {
-      const who = signedIn(await requireIdentity(ctx));
+      const identity = await requireIdentity(ctx);
+      const who = signedIn(identity);
       const staff = await requireStaff(ctx, who, false);
+      // Staff only from here, so a non-staff caller still sees "Not found." rather than a two-step prompt.
+      requireStaffSecondFactor(await withFactorEvidence(ctx, identity), "session");
+      confineGrowthRole(staff, def.capability);
+      if (def.capability && !capabilitiesOf(staff).has(def.capability)) notAllowed();
       return def.handler({ ...ctx, ...who, staff }, args);
     },
   } as any);
@@ -327,14 +497,27 @@ export function staffMutation<V extends AnyValidators, R>(def: {
   adminOnly?: boolean;
   /** A staff capability the caller must hold (convex/lib/support/catalog.ts), beyond being staff. */
   capability?: Capability;
+  /**
+   * How recently the caller must have confirmed their second factor. Every staff write needs at least a
+   * verified sign-in ("session"); admin-only writes and sensitive capabilities need "recent" (ten minutes).
+   * Only ever raise it: a write cannot ask for less than its capability implies.
+   */
+  verification?: "recent";
   handler: (ctx: MutationCtx & StaffAccess, args: ObjectType<V>) => R;
 }): RegisteredMutation<"public", ObjectType<V>, R> {
+  const level: StaffVerification = def.verification === "recent" || needsRecentVerification(def.capability, def.adminOnly) ? "recent" : "session";
   return mutation({
     args: def.args,
     handler: async (ctx: MutationCtx, args: ObjectType<V>) => {
-      const who = signedIn(await requireIdentity(ctx));
+      const identity = await requireIdentity(ctx);
+      const who = signedIn(identity);
+      // Checked before the first write binds a staff row to this sign-in.
+      const found = await staffFor(ctx, who);
+      if (!found) notFound();
+      requireStaffSecondFactor(await withFactorEvidence(ctx, identity), level);
       const staff = await requireStaff(ctx, who, true);
       if (def.adminOnly && staff.role !== "admin") notAllowed();
+      confineGrowthRole(staff, def.capability);
       if (def.capability && !capabilitiesOf(staff).has(def.capability)) notAllowed();
       return def.handler({ ...ctx, ...who, staff }, args);
     },
@@ -738,6 +921,67 @@ export function signedFileRoute(def: { verify: (request: Request, now: number) =
     const now = Date.now();
     if (!(await def.verify(request, now))) return new Response("Not found.", { status: 404 });
     return (await def.handler(ctx, request, now)) ?? new Response("Not found.", { status: 404 });
+  });
+}
+
+/** One request to the Selestial API, as the route handler is given it. The body is the raw text, unparsed. */
+export type ApiCall = {
+  requestId: string;
+  method: string;
+  pathname: string;
+  search: URLSearchParams;
+  authorization: string | null;
+  idempotencyKey: string | null;
+  contentType: string | null;
+  body: string | null;
+  /** The body was larger than the API accepts; it was not read. */
+  tooLarge: boolean;
+};
+export type ApiAnswer = { status: number; body: string; headers?: Record<string, string> };
+
+/**
+ * The Selestial API's HTTP entry (/v1/…, docs/developer/00-architecture.md). Every request gets a request id, a
+ * JSON answer that is never cached, and nothing from the request is logged here. The handler decides everything
+ * else through internal functions; the API never reaches a company function or a Convex function by name. A
+ * browser cannot call it: no CORS headers are ever sent, because API keys are server-side credentials.
+ */
+export function apiRoute(def: { maxBodyBytes: number; handler: (ctx: ActionCtx, call: ApiCall) => Promise<ApiAnswer> }): PublicHttpAction {
+  return httpAction(async (ctx, request) => {
+    const requestId = publicId("req");
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    const hasBody = request.method !== "GET" && request.method !== "HEAD";
+    let body: string | null = null;
+    let tooLarge = hasBody && Number.isFinite(declared) && declared > def.maxBodyBytes;
+    if (hasBody && !tooLarge) {
+      body = await request.text();
+      if (new TextEncoder().encode(body).length > def.maxBodyBytes) {
+        tooLarge = true;
+        body = null;
+      }
+    }
+    const moved = await forwardIfMoved(request, body ?? undefined);
+    if (moved) return moved;
+    const url = new URL(request.url);
+    let answer: ApiAnswer;
+    try {
+      answer = await def.handler(ctx, {
+        requestId,
+        method: request.method,
+        pathname: url.pathname,
+        search: url.searchParams,
+        authorization: request.headers.get("authorization"),
+        idempotencyKey: request.headers.get("idempotency-key"),
+        contentType: request.headers.get("content-type"),
+        body,
+        tooLarge,
+      });
+    } catch {
+      answer = { status: 500, body: JSON.stringify({ error: { type: "server_error", code: "internal_error", message: "Something went wrong on Selestial's side. Nothing was saved; try again with the same Idempotency-Key.", request_id: requestId } }) };
+    }
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Selestial-Request-Id": requestId, ...(answer.headers ?? {}) },
+    });
   });
 }
 

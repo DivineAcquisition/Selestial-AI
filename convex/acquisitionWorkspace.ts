@@ -18,6 +18,8 @@ import { LOST_REASON_WORDS, LOST_REASONS, STAGE_KEYS, STAGES, stageOf } from "./
 import { activity, cancelMessages, currentAppointment, ensureSettings, markPaid, queueSync, settingsOf, settleScheduling, transition } from "./lib/prospects/records";
 import { answerLabel, CATEGORY_WORDS, QUESTION_IDS, QUESTIONS } from "./lib/prospects/scoring";
 import { literals } from "./lib/statuses";
+import { setConsent } from "./lib/growth/records";
+import { capabilitiesOf } from "./lib/support/catalog";
 
 const DAY = 86_400_000;
 
@@ -42,6 +44,7 @@ function card(p: Doc<"prospects">, appointment: Doc<"prospectAppointments"> | nu
 }
 
 export const overview = staffQuery({
+  capability: "growth.read",
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
@@ -89,6 +92,7 @@ export const overview = staffQuery({
 });
 
 export const issues = staffQuery({
+  capability: "growth.read",
   args: {},
   handler: async (ctx) => {
     const settings = await settingsOf(ctx);
@@ -130,6 +134,7 @@ const median = (values: number[]) => {
 
 /** Funnel numbers from Selestial's own records. Ad spend isn't connected, so no acquisition cost is ever shown. */
 export const performance = staffQuery({
+  capability: "growth.read",
   args: { days: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const days = Math.min(Math.max(Math.round(args.days ?? 30), 1), 365);
@@ -213,6 +218,7 @@ async function staffName(ctx: QueryCtx, id: Id<"staff"> | undefined) {
 }
 
 export const detail = staffQuery({
+  capability: "growth.read",
   args: { prospectId: v.id("prospects") },
   handler: async (ctx, args) => {
     const p = await ctx.db.get(args.prospectId);
@@ -303,6 +309,7 @@ async function prospectOr404(ctx: { db: QueryCtx["db"] }, id: Id<"prospects">) {
 
 /** The host records whether the call happened. The only source of a no-show besides the provider's host-entered outcome. */
 export const recordAttendance = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), attended: v.boolean() },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);
@@ -317,6 +324,7 @@ export const recordAttendance = staffMutation({
 });
 
 export const saveOutcome = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), callOutcome: v.optional(v.string()), objections: v.optional(v.string()), nextAction: v.optional(v.string()), ownerStaffId: v.optional(v.union(v.id("staff"), v.null())), nextActionDueAt: v.optional(v.union(v.number(), v.null())), company: v.optional(v.string()), website: v.optional(v.string()) },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);
@@ -338,6 +346,7 @@ export const saveOutcome = staffMutation({
 });
 
 export const scheduleFollowUp = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), dueAt: v.number(), ownerStaffId: v.id("staff"), nextAction: v.string() },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);
@@ -353,6 +362,7 @@ export const scheduleFollowUp = staffMutation({
 });
 
 export const markCheckoutSent = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), checkoutRef: v.string() },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);
@@ -365,6 +375,7 @@ export const markCheckoutSent = staffMutation({
 });
 
 export const nurture = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), reason: v.string(), contactAfter: v.number() },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);
@@ -377,6 +388,7 @@ export const nurture = staffMutation({
 });
 
 export const closeLost = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), reason: literals(LOST_REASONS), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const p = await prospectOr404(ctx, args.prospectId);
@@ -388,6 +400,7 @@ export const closeLost = staffMutation({
 });
 
 export const moveStage = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), stage: literals(STAGE_KEYS) },
   handler: async (ctx, args) => {
     const p = await prospectOr404(ctx, args.prospectId);
@@ -399,6 +412,7 @@ export const moveStage = staffMutation({
 });
 
 export const addNote = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), body: v.string() },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);
@@ -410,6 +424,7 @@ export const addNote = staffMutation({
 });
 
 export const addTask = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), title: v.string(), dueAt: v.number(), assigneeStaffId: v.optional(v.id("staff")) },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);
@@ -421,6 +436,7 @@ export const addTask = staffMutation({
 });
 
 export const completeTask = staffMutation({
+  capability: "growth.edit",
   args: { taskId: v.id("prospectTasks") },
   handler: async (ctx, args) => {
     const task = await ctx.db.get(args.taskId);
@@ -433,12 +449,15 @@ export const completeTask = staffMutation({
 
 /** An opt-out applies at once, whatever the stage: planned messages stop and GHL gets DND on the next sync. */
 export const recordOptOut = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects"), channel: v.union(v.literal("email"), v.literal("sms"), v.literal("all")) },
   handler: async (ctx, args) => {
     const p = await prospectOr404(ctx, args.prospectId);
     const consent = { email: args.channel === "sms" ? p.consent.email : ("revoked" as const), sms: args.channel === "email" ? p.consent.sms : ("revoked" as const) };
     await ctx.db.patch(args.prospectId, { consent, ...(args.channel === "all" ? { unsubscribedAt: Date.now() } : {}), updatedAt: Date.now() });
     await cancelMessages(ctx, args.prospectId, `opted out (${args.channel})`);
+    // Growth: suppress the address and stop queued Growth messages and journeys on that channel too.
+    for (const channel of ["email", "sms"] as const) if (args.channel === "all" || args.channel === channel) await setConsent(ctx, args.prospectId, channel, "revoked", { source: "staff", staffId: ctx.staff._id, note: "Recorded as an opt-out by staff" });
     await activity(ctx, args.prospectId, "opt_out", `Opted out of ${args.channel === "all" ? "all messages" : args.channel}`, { kind: "staff", staffId: ctx.staff._id });
     await queueSync(ctx, args.prospectId);
     return null;
@@ -447,9 +466,9 @@ export const recordOptOut = staffMutation({
 
 /** Ties a prospect to the Selestial account they bought. If that account already paid, the opportunity is won. */
 export const associateAccount = staffMutation({
+  capability: "growth.export",
   // `accountId`, not `companyId`: this is staff acting on Selestial's own record, not a company function.
   args: { prospectId: v.id("prospects"), accountId: v.id("companies") },
-  adminOnly: true,
   handler: async (ctx, args) => {
     const p = await prospectOr404(ctx, args.prospectId);
     const company = await ctx.db.get(args.accountId);
@@ -473,9 +492,10 @@ export const associateAccount = staffMutation({
 });
 
 export const findAccounts = staffQuery({
+  capability: "growth.read",
   args: { search: v.string() },
   handler: async (ctx, args) => {
-    if (ctx.staff.role !== "admin") notAllowed();
+    if (!capabilitiesOf(ctx.staff).has("growth.export")) notAllowed();
     const text = args.search.trim().toLowerCase();
     if (text.length < 2) return [];
     const rows = await ctx.db.query("companies").order("desc").take(500);
@@ -484,6 +504,7 @@ export const findAccounts = staffQuery({
 });
 
 export const retrySync = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects") },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);
@@ -498,6 +519,7 @@ export const retrySync = staffMutation({
  * because the newest job sends the prospect's current record and covers it.
  */
 export const retryProblemSyncs = staffMutation({
+  capability: "growth.edit",
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
@@ -530,9 +552,10 @@ export const retryProblemSyncs = staffMutation({
   },
 });
 
-// ── Settings (admins change; all staff read)──────────────────────────────────────────────────────
+// ── Settings (admins change; all staff read) ──────────────────────────────────────────────────────
 
 export const settings = staffQuery({
+  capability: "growth.read",
   args: {},
   handler: async (ctx) => {
     const workflows = [];
@@ -558,7 +581,7 @@ export const settings = staffQuery({
     }
     const site = process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "") ?? null;
     return {
-      canEdit: ctx.staff.role === "admin",
+      canEdit: capabilitiesOf(ctx.staff).has("growth.publish"),
       webhook: site ? `${site}/webhooks/iclosed?key=…` : null,
       messagesLive: messagesLive(),
       workflows,
@@ -568,8 +591,8 @@ export const settings = staffQuery({
 });
 
 export const checkGhl = staffMutation({
+  capability: "growth.senders",
   args: { createMissingFields: v.boolean() },
-  adminOnly: true,
   handler: async (ctx, args) => {
     await ctx.scheduler.runAfter(0, internal.prospectSync.refreshSetup, { create: args.createMissingFields });
     return null;
@@ -577,8 +600,8 @@ export const checkGhl = staffMutation({
 });
 
 export const reconcileNow = staffMutation({
+  capability: "growth.senders",
   args: {},
-  adminOnly: true,
   handler: async (ctx) => {
     await ctx.scheduler.runAfter(0, internal.iclosedSync.reconcile, {});
     return null;
@@ -594,8 +617,8 @@ async function workflowRow(ctx: { db: QueryCtx["db"] }, key: WorkflowKey) {
 
 /** Editing a workflow switches it off and clears its checks: the edited version has to be verified again. */
 export const saveWorkflow = staffMutation({
+  capability: "growth.publish",
   args: { key: literals(WORKFLOW_KEYS), sender: literals(SENDERS), channel: v.union(v.literal("email"), v.literal("sms")), subject: v.string(), body: v.string(), delayMinutes: v.number() },
-  adminOnly: true,
   handler: async (ctx, args) => {
     const values = { sender: args.sender, channel: args.channel, subject: args.subject.trim().slice(0, 200), body: args.body.trim().slice(0, 4000), delayMinutes: Math.min(Math.max(Math.round(args.delayMinutes), 0), 60 * 24 * 30), enabled: false, verified: { sender: false, content: false, permissions: false }, updatedBy: ctx.staff._id, updatedAt: Date.now() };
     const row = await workflowRow(ctx, args.key);
@@ -614,8 +637,8 @@ async function ensureWorkflow(ctx: Parameters<typeof ensureSettings>[0], key: Wo
 }
 
 export const verifyWorkflow = staffMutation({
+  capability: "growth.publish",
   args: { key: literals(WORKFLOW_KEYS), check: v.union(v.literal("sender"), v.literal("content"), v.literal("permissions")), value: v.boolean() },
-  adminOnly: true,
   handler: async (ctx, args) => {
     const row = await ensureWorkflow(ctx, args.key, ctx.staff._id);
     const verified = { ...row.verified, [args.check]: args.value };
@@ -626,8 +649,8 @@ export const verifyWorkflow = staffMutation({
 });
 
 export const setWorkflowEnabled = staffMutation({
+  capability: "growth.publish",
   args: { key: literals(WORKFLOW_KEYS), enabled: v.boolean() },
-  adminOnly: true,
   handler: async (ctx, args) => {
     const row = await ensureWorkflow(ctx, args.key, ctx.staff._id);
     if (args.enabled) {
@@ -642,6 +665,7 @@ export const setWorkflowEnabled = staffMutation({
 // ── The AI call brief ─────────────────────────────────────────────────────────────────────────────
 
 export const requestBrief = staffMutation({
+  capability: "growth.edit",
   args: { prospectId: v.id("prospects") },
   handler: async (ctx, args) => {
     await prospectOr404(ctx, args.prospectId);

@@ -10,7 +10,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { COLUMN_IDS, moveFor } from "./lib/recruiter/board";
 import { literals } from "./lib/statuses";
 import { owned } from "./lib/access";
-import { companyMutation, companyQuery, managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
@@ -25,7 +25,7 @@ import { startInterview } from "./lib/recruiter/interviews";
 import { routeApplication, sendInvitation } from "./lib/recruiter/invitations";
 import { siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { applicantLinkPath, liveApplicantLink, revokeApplicationLinks } from "./lib/recruiter/links";
-import { isRelayAddress, normalizePhone } from "./lib/recruiter/mail";
+import { normalizePhone } from "./lib/recruiter/mail";
 import { applicationMessages } from "./lib/recruiter/outbox";
 import { redactApplicant } from "./lib/recruiter/retention";
 import { closureReasonValidator, stageValidator, STAGES, type Stage } from "./lib/recruiter/schema";
@@ -33,6 +33,11 @@ import { latestScreening, sendInformationRequest, runScreening } from "./lib/rec
 import { DAY } from "./lib/recruiter/settings";
 import { email, optionalText, text } from "./lib/text";
 import { refresh } from "./lib/recruiter/findings";
+import { resolveContactTo } from "./lib/recruiter/contactResolve";
+import { fileStatus, fileUrl, QUARANTINED, STATUS_WORDS } from "./lib/files/intake";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyMutation, companyQuery, managerMutation, managerQuery } = areaBuilders("recruiting");
 
 type Ctx = QueryCtx & MemberAccess;
 
@@ -104,7 +109,12 @@ export const get = companyQuery({
       contactEvidence: application.contact.evidence,
       facts: application.facts,
       form: session ? { ...completion(fields, session.answers), savedAt: session.savedAt, submittedAt: session.submittedAt ?? null, answers: fields.map((field) => ({ key: field.key, label: field.label, answer: answerWords(session.answers[field.key], field.kind) })) } : null,
-      attachments: attachments.map((file) => ({ attachmentId: file._id, kind: file.kind, fileName: file.fileName, size: file.size, uploadedAt: file.uploadedAt, verified: false as const })),
+      attachments: await Promise.all(
+        attachments.map(async (file) => {
+          const status = await fileStatus(ctx, file.storageId);
+          return { attachmentId: file._id, kind: file.kind, fileName: file.fileName, size: file.size, uploadedAt: file.uploadedAt, verified: false as const, check: status ? { status, words: STATUS_WORDS[status], usable: !QUARANTINED.includes(status) } : null };
+        }),
+      ),
       conversation,
       remindersSent: application.followUpsSent,
       screening,
@@ -124,7 +134,7 @@ function withoutPay<Terms extends { pay: unknown }>(terms: Terms): Omit<Terms, "
 /** A short-lived address for one of the applicant's files, for an Owner or Manager. */
 export const attachmentUrl = managerQuery({
   args: { attachmentId: v.id("applicantAttachments") },
-  handler: async (ctx, args) => ctx.storage.getUrl((await owned(ctx, args.attachmentId)).storageId),
+  handler: async (ctx, args) => fileUrl(ctx, (await owned(ctx, args.attachmentId)).storageId),
 });
 
 /** Screening: submitted applications with their criteria, evidence, gaps and recommendation. */
@@ -151,20 +161,7 @@ export const resolveContact = managerMutation({
   handler: async (ctx, args) => {
     const application = await owned(ctx, args.applicationId);
     if (!isActive(application)) throw userError("This application has ended.");
-    const address = email(args.address, "The address");
-    const known = application.contact.evidence.some((entry) => entry.address === address);
-    const evidence = known ? application.contact.evidence : [...application.contact.evidence, { address, kind: "direct" as const, where: `entered by ${ctx.member.name}` }];
-    await ctx.db.patch(application._id, { contact: { status: "direct", address, evidence, resolvedBy: ctx.member._id } });
-    const applicant = await ctx.db.get(application.applicantId);
-    // A person entered the applicant's own address: it replaces a job board's forwarding address kept before.
-    if (applicant && (!applicant.email || isRelayAddress(applicant.email))) await ctx.db.patch(applicant._id, { email: address });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "application.contact_resolved", actor: byMember(ctx), subject: { table: "applications", id: application._id }, data: { fromEvidence: known } });
-    await settleTask(ctx, application, "contact", "A person recorded the address to use.", byMember(ctx));
-    if (application.stage === "invited" || application.stage === "application_started") {
-      await refresh(ctx, application._id);
-      return null;
-    }
-    await routeApplication(ctx, application._id);
+    await resolveContactTo(ctx, application, email(args.address, "The address"), `entered by ${ctx.member.name}`);
     return null;
   },
 });

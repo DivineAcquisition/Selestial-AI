@@ -15,7 +15,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { owned } from "./lib/access";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
-import { managerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { automate, draftable, startDraft } from "./lib/recruiter/act";
 import { firstName } from "./lib/recruiter/applications";
@@ -26,6 +26,9 @@ import { recruiterSettings } from "./lib/recruiter/settings";
 import { partsFor, replyEmail } from "./lib/recruiter/words";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { managerMutation } = areaBuilders("recruiting");
 
 
 /** A person asks Recruiter to draft the reply. Charged only if a usable draft comes back. */
@@ -95,9 +98,15 @@ export const run = internalAction({
       await ctx.runMutation(internal.recruiterDrafts.settle, { findingId: args.findingId, outcome: { kind: "unavailable", why: "Credits for drafting could not be reserved. Write the reply yourself." }, executionId });
       return null;
     }
-    const draft = await drafter.draft(loaded.input);
+    // Approved company knowledge for applicants (Recruiter's, never Owner-only), quoted for the model; its words count
+    // as approved information when the draft is checked.
+    const knowledge = await ctx.runMutation(internal.knowledgeAgents.consult, { companyId: loaded.companyId, agent: "recruiter", audience: "external", query: loaded.input.message, purpose: "Reply to an applicant", recordGap: false, record: { table: "applications", id: loaded.applicationId, label: "Application" } });
+    const input = { ...loaded.input, knowledge: knowledge.cited ? knowledge.block : null, knowledgeText: knowledge.approvedText };
+    const draft = await drafter.draft(input);
     await recordMeter(ctx, meter, { agent: "recruiter", task: "recruiter.reply_draft", executionId });
-    const problem = draft.answerable ? checkDraft(draft.reply, loaded.input) : draft.why;
+    const problem = draft.answerable ? checkDraft(draft.reply, input) : draft.why;
+    // The applicant asked something approved information doesn't answer: a gap for the Owner, who can teach it.
+    if (!draft.answerable && draft.byModel) await ctx.runMutation(internal.knowledgeAgents.gap, { companyId: loaded.companyId, agent: "recruiter", question: loaded.input.message, record: { table: "applications", id: loaded.applicationId, label: "Application" }, blocking: true });
     await ctx.runMutation(internal.recruiterDrafts.settle, {
       findingId: args.findingId,
       executionId,

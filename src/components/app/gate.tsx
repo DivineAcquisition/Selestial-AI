@@ -1,5 +1,6 @@
 "use client";
 
+import { SecuritySettings } from "@/components/auth/security";
 import { useAuth } from "@clerk/nextjs";
 import { ConvexProviderWithAuth, useConvexAuth, useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -39,6 +40,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { convexUrl } from "@/lib/app/config";
 import { journeyArgs } from "@/lib/attribution/browser";
 import { tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
+import { presenterDemoBuild } from "@/lib/app/presenter-demo";
+import { DemoIndicator, PresenterConsole, PresenterStart, usePresenterStatus, usePresenting, useRecording } from "@/components/app/presenter/presenter";
 import { LANDING_PATH, SETUP_PAGES } from "@/lib/app/navigation";
 import { detectedTimeZone } from "@/lib/app/timezones";
 import { ReturnToSetup } from "@/components/app/setup/return-bar";
@@ -232,13 +235,44 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
       )} />;
 }
 
-function Workspace({ companyId, role, userId, businesses, onSwitch, support, children }: { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode }) {
+type WorkspaceProps = { companyId: Id<"companies">; role: Role; userId: string; businesses: BusinessOption[]; onSwitch: (companyId: string) => void; support?: { session: SupportSession; onExit: () => void }; children: React.ReactNode };
+
+/**
+ * A company whose Owner requires two-step verification refuses every read from a sign-in without it
+ * (convex/lib/access.ts requireMember). Ask first, so the person sees what to do instead of an error.
+ */
+function Workspace(props: WorkspaceProps) {
+  const twoStep = useQuery(api.teamSecurity.mine, props.support ? "skip" : { companyId: props.companyId });
+  if (!props.support && twoStep === undefined) return <Loading />;
+  if (twoStep?.requireTwoStep && !twoStep.satisfied) return <TeamTwoStepRequired />;
+  return <WorkspaceInner {...props} />;
+}
+
+function TeamTwoStepRequired() {
+  // The account security settings use only the sign-in service, so they work here, before the company opens.
+  return (
+    <main className="min-h-dvh bg-muted/50 p-6">
+      <div className="mx-auto grid w-full max-w-2xl gap-4">
+        <div>
+          <h1 className="text-lg font-semibold text-strong">Turn on two-step verification</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Your company requires two-step verification to open the workspace. Set it up below, then sign out and sign in again.</p>
+        </div>
+        <SecuritySettings />
+      </div>
+    </main>
+  );
+}
+
+function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support, children }: WorkspaceProps) {
   const company = useQuery(api.companies.get, { companyId });
   const count = useQuery(api.overview.decisionCount, { companyId });
   const team = useQuery(api.overview.team, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
   const router = useRouter();
   const pathname = usePathname();
+  // The presenter demo (src/components/app/presenter): its strip always, its console unless recording.
+  const presenting = usePresenting() && !support;
+  const [recording] = useRecording();
   // The Founding Access claim page is part of setup: it links the claim before setup starts, so it is
   // shown full screen, like setup, and an Owner in setup is not sent away from it (and its claim) first.
   const onFounding = pathname === "/app/founding";
@@ -266,13 +300,12 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
       <PlanScopeNotice pathname={pathname} />
     </>
   );
-  const banner = handoff && !support ? (
+  const banner = (
     <>
-      <ReturnToSetup />
+      {presenting ? <DemoIndicator /> : null}
+      {handoff && !support ? <ReturnToSetup /> : null}
       {own}
     </>
-  ) : (
-    own
   );
   if (inSetup) {
     return (
@@ -298,12 +331,13 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
               banner={banner}
               // A support session has no chat and no notification inbox: those belong to the company's own people.
               assistant={support ? null : <AskButton />}
-              notices={support ? null : <NotificationBell />}
+              notices={support || (presenting && recording) ? null : <NotificationBell />}
               panel={
                 support ? null : (
                   <>
                     <ChatPanel />
                     <HelpPanel />
+                    {presenting ? <PresenterConsole /> : null}
                   </>
                 )
               }
@@ -321,7 +355,7 @@ function Workspace({ companyId, role, userId, businesses, onSwitch, support, chi
   );
 }
 
-function Companies({ userId, children }: { userId: string; children: React.ReactNode }) {
+function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?: React.ReactNode; children: React.ReactNode }) {
   const router = useRouter();
   const mine = useQuery(api.companies.mine, {});
   const reconnect = useMutation(api.companies.reconnect);
@@ -349,7 +383,7 @@ function Companies({ userId, children }: { userId: string; children: React.React
     }
   });
   if (mine === undefined) return <Loading />;
-  if (mine.length === 0) return looked ? <Onboarding /> : <Loading />;
+  if (mine.length === 0) return whenEmpty ?? (looked ? <Onboarding /> : <Loading />);
   const current = mine.find((row) => row.companyId === chosen) ?? mine[0];
   // Switching company changes the whole workspace, so it lands on Home: a page for one company's
   // record means nothing in another.
@@ -431,7 +465,26 @@ function SignedIn({ children }: { children: React.ReactNode }) {
     return <NotSetUp title="You are signed in, but the workspace did not accept it" body="We couldn’t open your workspace just now. Nothing is wrong with your account. Please try again in a few minutes." />;
   }
   if (supportSessionId) return <SupportWorkspace sessionId={supportSessionId as Id<"supportSessions">} userId={userId}>{children}</SupportWorkspace>;
+  if (presenterDemoBuild()) return <PresenterGuard userId={userId}>{children}</PresenterGuard>;
   return <Companies userId={userId}>{children}</Companies>;
+}
+
+/**
+ * A presenter demo build (src/lib/app/presenter-demo.ts). The backend decides: off the demo it says "off" and
+ * the workspace opens as anywhere else; on the demo only a presenter gets in, and a presenter with no demo
+ * company yet is offered to build one. A backend whose demo settings are unsafe opens for nobody.
+ */
+function PresenterGuard({ userId, children }: { userId: string; children: React.ReactNode }) {
+  const status = usePresenterStatus();
+  if (status === undefined) return <Loading />;
+  if (status.state === "off") return <Companies userId={userId}>{children}</Companies>;
+  if (status.state === "unsafe") return <NotSetUp title="This demo is closed" body={"reason" in status && status.reason ? `Its backend is not configured safely: ${status.reason}` : "Its backend is not configured safely, so it opens for nobody until that is fixed."} />;
+  if (!status.presenter) return <NotSetUp title="This is a private demo" body="Only invited presenters can open it. If you should have access, ask for your confirmed email address to be added to the presenter list." />;
+  return (
+    <Companies userId={userId} whenEmpty={<PresenterStart />}>
+      {children}
+    </Companies>
+  );
 }
 
 /** The local tutorial demo is already accepted by the record: there is no sign-in service in that process. */

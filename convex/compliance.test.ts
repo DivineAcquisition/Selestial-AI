@@ -17,7 +17,7 @@ import { mockOutbox } from "./lib/messaging/provider";
 import { currentVersion } from "./lib/trust/documents";
 
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
-const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" };
+const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
 const DAY = 24 * HOUR;
 /** 10:00 in Chicago on the test day, outside the default quiet hours. */
 const MORNING = NOW + 4 * HOUR;

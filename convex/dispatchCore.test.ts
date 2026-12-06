@@ -480,3 +480,29 @@ describe("Dispatch: a photo's address stops working", () => {
     expect((await s.t.fetch(path, { method: "GET" })).status).toBe(404);
   });
 });
+
+describe("Dispatch and company knowledge", () => {
+  let undoEnv: () => void;
+  beforeEach(() => {
+    undoEnv = dispatchTestEnv();
+  });
+  afterEach(() => undoEnv());
+
+  it("shows the crew the approved standards for the visit, read live, and never managers-only knowledge", async () => {
+    const s = await setup();
+    const { teach } = await import("../tests/knowledgeHarness");
+    const standard = await teach(s.as, s.companyId, { collection: "standards", title: "Kitchen standard", body: "Every visit: wipe the kitchen counters and the outside of the appliances, then mop the floor." });
+    await teach(s.as, s.companyId, { collection: "standards", title: "Visit pay rules", body: "MANAGERS ONLY: visit pay is cut when a checklist item is missed.", access: "managers" });
+    await teach(s.as, s.companyId, { collection: "standards", title: "This client's dog", body: "At this home the dog stays in the yard during the visit.", kind: "exception", appliesTo: { customerIds: [s.place.customerId] } });
+    const a = await accepted(s);
+    let page = (await s.t.query(api.links.job, { token: a.jobToken })).detail!;
+    expect(page.guidance.map((g) => g.title).sort()).toEqual(["Kitchen standard", "This client's dog"]);
+    expect(JSON.stringify(page.guidance)).not.toContain("MANAGERS ONLY");
+    const uses = await s.t.run((ctx) => ctx.db.query("knowledgeUses").collect());
+    expect(uses).toEqual([expect.objectContaining({ reader: "dispatch", outcome: "supported", record: expect.objectContaining({ table: "jobs", id: a.jobId }) })]);
+    // Archived: gone from the crew's page at once. Nothing was copied onto the visit.
+    await s.as.mutation(api.knowledgeBase.archive, { companyId: s.companyId, entryId: standard });
+    page = (await s.t.query(api.links.job, { token: a.jobToken })).detail!;
+    expect(page.guidance.map((g) => g.title)).toEqual(["This client's dog"]);
+  });
+});

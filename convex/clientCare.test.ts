@@ -756,3 +756,27 @@ describe("Care: tenants", () => {
 
 export type { Id };
 export { HOUR, mockOutbox };
+
+describe("Care and company knowledge", () => {
+  it("puts the approved answer on a question it has no workflow for, for the person replying, and notes a gap when nothing answers", async () => {
+    const s = await careSetup();
+    const { teach } = await import("../tests/knowledgeHarness");
+    await teach(s.as, s.companyId, { collection: "communication", title: "Supplies", body: "Our cleaners bring their own supplies and vacuum. Please keep the vacuum closet clear." });
+    await teach(s.as, s.companyId, { collection: "policies", title: "Supplies cost (internal)", body: "INTERNAL: supplies cost us 4 dollars a visit; cleaners bring their own." });
+    await s.text("Do your cleaners bring their own supplies?");
+    const [request] = await s.requests();
+    expect(request.category).toBe("general");
+    const notes = await s.t.run(async (ctx) => (await ctx.db.query("careEntries").collect()).filter((e) => e.requestId === request._id).map((e) => e.text));
+    const found = notes.find((text) => text.startsWith("Approved company knowledge"));
+    expect(found).toContain("bring their own supplies and vacuum");
+    expect(found).not.toContain("INTERNAL");
+    // Care never sends company knowledge on its own: the client hears only that the team has it.
+    expect(s.replies().join(" ")).not.toContain("vacuum");
+
+    await s.text("Also, do you recycle the cardboard boxes?");
+    const gaps = await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId, kind: "gap" });
+    expect(gaps).toEqual([expect.objectContaining({ priority: "blocking", detail: expect.objectContaining({ kind: "gap", agents: ["Care"], blocking: true }) })]);
+    const uses = await s.t.run((ctx) => ctx.db.query("knowledgeUses").collect());
+    expect(uses.map((u) => [u.reader, u.outcome])).toEqual([["customer-care", "supported"], ["customer-care", "missing"]]);
+  });
+});

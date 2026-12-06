@@ -30,6 +30,7 @@ import { ASKED_BY_APPLICANT, queueApplicantMessage, sendProblem } from "./lib/re
 import { DAY, recruiterSettings } from "./lib/recruiter/settings";
 import { partsFor, resumeEmail } from "./lib/recruiter/words";
 import { email, text } from "./lib/text";
+import { fileUrl } from "./lib/files/intake";
 
 const SYSTEM: Actor = { kind: "system" };
 const WHERE = "typed by the applicant on the public application page";
@@ -75,7 +76,7 @@ async function roleAt(ctx: QueryCtx, company: Doc<"companies">, slug: string): P
 
 async function brand(ctx: QueryCtx, company: Doc<"companies">) {
   const settings = await bookingSettingsOf(ctx, company);
-  return { name: settings.profile.displayName || company.name, brandColor: settings.profile.brandColor, logoUrl: settings.profile.logo ? await ctx.storage.getUrl(settings.profile.logo) : null, website: settings.profile.website ?? null };
+  return { name: settings.profile.displayName || company.name, brandColor: settings.profile.brandColor, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null, website: settings.profile.website ?? null };
 }
 
 const roleCard = (need: Doc<"hiringNeeds">) => ({ slug: need.slug!, title: need.title, location: need.location, engagement: need.engagement, summary: need.responsibilities.slice(0, 280), availability: need.requiredAvailability.slice(0, 200) });

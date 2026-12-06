@@ -1,181 +1,306 @@
 /**
  * Every word on the public site. Screens read from here so copy changes in one place.
  *
- * Selestial is in development. Nothing here states a customer result, and every product
- * picture on the page is labelled as an example.
+ * Nothing here states a customer result. Every product picture is labelled as an example with fictional
+ * records. What an agent or plan includes is decided in catalog.ts from the product's own definitions;
+ * this file only describes it. docs/website/00-refresh-audit.md lists the claims held back.
  */
+import { ACTIONS, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
+import { ALL_AGENTS, BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName, listNames, type AgentId as CatalogAgentId } from "./catalog";
 
-export const TAGLINE = "The AI operating platform for cleaning companies.";
+export const TAGLINE = "AI agents for cleaning company owners.";
 
 export const SITE_DESCRIPTION =
-  "Selestial is the AI operating platform for cleaning companies. Coordinated agents for sales, recruiting, dispatch, retention and client care move the daily work forward within the standards you set.";
+  "Selestial gives cleaning company owners AI agents for marketing, sales, retention, dispatch, quality, customer care and recruiting. They carry the daily work forward from your own records, within the permissions you set, and bring you the decisions that matter.";
 
-/** Where "Book a call" lives. Every "Get early access" button goes here. */
+/** Where "Book a call" lives. Every primary call to action goes here. */
 export const BOOK_CALL_PATH = "/book-a-call";
 /** The operations assessment's old address. It redirects to the booking page, keeping its query. */
 export const ASSESSMENT_PATH = "/assessment";
 /** Where "Sign up" goes: the account page on the app host (the public host redirects it there, src/lib/hosts.ts). */
 export const SIGNUP_PATH = "/signup";
 
+/** Any agent. Kept under both names other pages import. */
+export type AgentId = CatalogAgentId;
+export type PlanAgentId = CatalogAgentId;
+
+/** The primary call to action, everywhere it appears. The note says where it leads before the click. */
+export const PRIMARY_CTA = { label: "Find the right setup", note: "Book a call with our team.", short: "Book a call" } as const;
+
 export const NAV = {
-  links: [
-    { href: "#agents", label: "The agents" },
-    { href: "#see-it-work", label: "See it work" },
-    { href: "#platform", label: "Platform" },
-    { href: "#pricing", label: "Pricing" },
-    { href: "#philosophy", label: "Our philosophy" },
-  ],
-  cta: "Get early access",
+  cta: PRIMARY_CTA.short,
   openMenu: "Open menu",
   skipToContent: "Skip to content",
 } as const;
 
 export const EXAMPLE_LABEL = "Example";
+export const EXAMPLE_RECORDS = "Example with fictional records";
+
+/** The homepage's sections in order. Ids are stable: older links (/#philosophy, /#problem) land on the nearest one. */
+export const HOME_SECTIONS = {
+  demo: "see-it-work",
+  agents: "agents",
+  coordination: "how-it-works",
+  control: "control",
+  platform: "platform",
+  connections: "connections",
+  setup: "setup",
+  pricing: "pricing",
+  faq: "faq",
+  final: "early-access",
+} as const;
+
+const numberWord = (count: number) => ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][count] ?? String(count);
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const HERO = {
-  eyebrow: "The AI operating platform for cleaning companies",
-  headline: "Your business shouldn’t wait on you for everything.",
+  eyebrow: "For cleaning company owners",
+  headline: "Run your cleaning business without carrying every role yourself.",
   supporting:
-    "Meet your AI team for sales, recruiting, dispatch, and retention. Selestial moves the daily work forward—from answering a new inquiry to covering tomorrow’s schedule—within the standards you set. Sales, Recruiter, Dispatch and Retention are working today.",
-  primaryCta: "Get early access",
-  secondaryCta: "Meet your AI team",
-  trust: "Coordinated agents. Clear responsibilities. You stay in control.",
+    "AI agents handle the follow-ups, coordination, and daily work across your business—using your records, following your standards, and bringing you the decisions that matter.",
+  primaryCta: PRIMARY_CTA.label,
+  primaryNote: PRIMARY_CTA.note,
+  secondaryCta: "Watch the agents work",
+  trust: `${capitalized(numberWord(ALL_AGENTS.length))} agents across Growth, Operations and Team. Each acts only within the permissions you set.`,
+  /** The small label above the headline: the early-user bonus agent, from the billing catalog. */
+  badge: {
+    label: "Early-user bonus",
+    text: `${agentDisplayName(BONUS_AGENTS[0])} reviews each finished visit’s checklist and photos`,
+    short: `${agentDisplayName(BONUS_AGENTS[0])} reviews visit evidence`,
+    href: `/agents/${BONUS_AGENTS[0]}`,
+  },
+  /** Live integrations with their own logo (checked by content.test.ts). Names and logos belong to their owners. */
+  worksWith: { label: "Works with", ids: ["gmail", "google-calendar", "square", "stripe", "jobber", "housecall-pro", "highlevel"] },
 } as const;
 
-export type AgentId = "sales" | "recruiter" | "dispatch" | "retention";
-/** An agent a plan lists: the homepage's four, and Care (released November 25, 2026), which has no homepage story yet. */
-export type PlanAgentId = AgentId | "customer-care" | "marketing";
+/**
+ * The strip above the header. One message, written from the billing catalog, with no counter or deadline.
+ * The id changes with the offer, so a visitor who closed an older message sees a new one.
+ */
+export const ANNOUNCEMENT = {
+  id: `early-offer-${PLAN_FACTS.early.price}-${PLAN_FACTS.early.months}`,
+  label: "Early access",
+  text: `Early-user price: ${PLAN_FACTS.early.price} a month for your first ${PLAN_FACTS.early.months} months, for the first ${PLAN_FACTS.early.places} companies.`,
+  short: `${PLAN_FACTS.early.price}/month for your first ${PLAN_FACTS.early.months} months.`,
+  link: { href: "/#pricing", label: "See pricing" },
+  dismiss: "Dismiss announcement",
+} as const;
 
-/** Whether an agent is working in the product today. Matches `AGENT_PROFILES[agent].built` in convex/lib/departments.ts. */
-export const AGENT_STATUS: Record<AgentId, { live: boolean; label: string }> = {
-  sales: { live: true, label: "Working today" },
-  recruiter: { live: true, label: "Working today" },
-  dispatch: { live: true, label: "Working today" },
-  retention: { live: true, label: "Working today" },
+/** The hero picture: three records an owner might open to. Every name, time and price is made up. */
+export const HOME_SCREEN = {
+  title: "Today",
+  company: "Alpha Cleaning",
+  records: [
+    {
+      state: "handled",
+      label: "Handled",
+      agent: "dispatch",
+      title: "Thursday 9:00 at Oak Street is covered",
+      detail: "Jo cancelled at 6:12 PM. Priya accepted the visit from her text link at 6:31 PM.",
+      meta: "Customer’s time unchanged",
+    },
+    {
+      state: "working",
+      label: "Working",
+      agent: "sales",
+      title: "Quote for a 3-bed, 2-bath home",
+      detail: "Sent at $185 from your Standard clean pricing. Follow-up set for tomorrow at 10:00 if there’s no reply.",
+      meta: "Waiting on the customer",
+    },
+    {
+      state: "decision",
+      label: "Needs you",
+      agent: "sales",
+      title: "Maria asked for 20% off a recurring plan",
+      detail: "Your discount band stops at 10%, so Sales prepared the options and is waiting for you.",
+      meta: "Why you: outside your discount band",
+      options: ["Offer 10%", "Keep standard price"],
+    },
+  ],
+  /** What the decision record shows once the owner picks the first option in the hero's short animation. */
+  approved: {
+    label: "Approved",
+    detail: "You chose 10%. Sales sent Maria the recurring offer and recorded who decided.",
+    meta: "Decided by you",
+    replay: "Replay",
+    live: "Owner approved: offer 10%.",
+  },
+} as const;
+
+/** The scripted scenarios live in scenarios.ts; this is the section around them. */
+export const DEMO = {
+  id: HOME_SECTIONS.demo,
+  eyebrow: "See it work",
+  headline: "Pick a situation. Watch it get handled.",
+  lead: "Each example plays the steps an agent takes in the product: what came in, what it checked, what it did, where you came in, and the record it left. Fictional records; nothing is sent.",
+  controls: { play: "Play", pause: "Pause", replay: "Replay", previous: "Previous step", next: "Next step" },
+  panels: { incoming: "What came in", context: "What it used", steps: "What happened", output: "The result" },
+  outcome: "Outcome",
+  stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
+  waiting: "Appears when this step is reached",
+  scenarioLabel: "Situations",
+} as const;
+
+/** Per agent: what it carries, what stays with the owner, and what it needs set up. Kept short on purpose. */
+export const AGENT_SUMMARY: Record<AgentId, { does: string; staysWithYou: string; setup: string; connections: string[] }> = {
+  marketing: {
+    does: "Plans campaigns from your open capacity, services and reviews, drafts the ads, offer and a month of posts, and prepares a launch package for Meta or Google.",
+    staysWithYou: "Launching, posting and spending. Selestial never publishes or spends on ads.",
+    setup: "Your services and service area in Selestial.",
+    connections: ["google-drive", "google-business-profile"],
+  },
+  sales: {
+    does: "Answers inquiries by text and email, asks only what your price needs, quotes from your published services, follows up, and books accepted quotes around real capacity.",
+    staysWithYou: "Discounts outside your band, and custom or commercial prices.",
+    setup: "Published services and prices.",
+    connections: ["texting-number", "quo", "highlevel", "gmail", "google-ads", "google-local-services-ads"],
+  },
+  retention: {
+    does: "Follows service concerns to an outcome the customer confirms, keeps recurring plans running, prepares renewals, and sends return offers to eligible former customers.",
+    staysWithYou: "Refunds or compensation above your limit, and return offers until you allow them.",
+    setup: "Customer history in Selestial, booked or imported.",
+    connections: ["texting-number", "gmail", "google-business-profile"],
+  },
+  dispatch: {
+    does: "Offers visits to eligible cleaners in your order, takes acceptances from a text link, finds cover when someone drops, and follows each visit’s reported status.",
+    staysWithYou: "Reassigning a confirmed visit, declaring a no-show, and any gap it can’t fill in time.",
+    setup: "Cleaners with availability, and a texting number for offers.",
+    connections: ["texting-number", "quo", "google-calendar"],
+  },
+  quality: {
+    does: "Reviews each finished visit against the standard that applied, asks the cleaner once for missing evidence, investigates concerns and checks corrections.",
+    staysWithYou: "Closing the visit, every finding, and any safety, damage or conduct concern.",
+    setup: "Checklists and photo requirements for your services.",
+    connections: ["google-drive"],
+  },
+  "customer-care": {
+    does: "Answers clients’ texts and email from their visits, plans and invoices, has each change done by the agent that owns it, and keeps the client informed until it’s resolved.",
+    staysWithYou: "Late-change fees, refunds and contract changes, and anything urgent or unsafe.",
+    setup: "Your change notice and Care’s playbook.",
+    connections: ["texting-number", "highlevel", "gmail"],
+  },
+  recruiter: {
+    does: "Works your hiring inbox: screens against requirements you publish, invites applicants, schedules interviews, prepares offers, and runs onboarding to readiness.",
+    staysWithYou: "Every hiring decision, every offer, and each new cleaner’s readiness.",
+    setup: "A hiring role and its requirements.",
+    connections: ["gmail", "google-calendar"],
+  },
 };
 
-export const AGENTS: ReadonlyArray<{ id: AgentId; name: string; headline: string; body: string; outcome: string }> = [
-  {
-    id: "sales",
-    name: "Sales",
-    headline: "Keep the next booking moving.",
-    body: "Give every inquiry a clear next step. Your Sales agent helps collect cleaning requirements, prepare quotes within your pricing rules, follow up with prospects, and coordinate bookings around available capacity.",
-    outcome: "From first inquiry to a booking you can fulfill.",
-  },
-  {
-    id: "recruiter",
-    name: "Recruiter",
-    headline: "Build the team your schedule needs.",
-    body: "Keep applicants moving through the process. Your Recruiter helps collect details, check your requirements, coordinate interviews, and track onboarding—so you can make informed hiring decisions.",
-    outcome: "From interested applicant to an approved, ready cleaner.",
-  },
-  {
-    id: "dispatch",
-    name: "Dispatch",
-    headline: "Give every job a clear plan.",
-    body: "Connect booked work with the people available to deliver it. Your Dispatch agent helps coordinate assignments, request cleaner acceptance, track coverage, and surface scheduling problems before they become customer surprises.",
-    outcome: "From booked service to confirmed coverage and completion.",
-  },
-  {
-    id: "retention",
-    name: "Retention",
-    headline: "Give customers a reason to stay.",
-    body: "Keep the relationship moving after the clean. Your Retention agent helps follow up on service, flag concerns, introduce recurring options, and reconnect with customers who have gone quiet.",
-    outcome: "From completed clean to the next reason to book.",
-  },
-];
-
-/** The hero picture: the owner's home screen. Every figure and line in it is made up. */
-export const HOME_SCREEN = {
-  window: "Today",
-  serviceTitle: "Today’s service",
-  service: [
-    { label: "Confirmed", value: "9" },
-    { label: "Underway", value: "3" },
-    { label: "Completed", value: "2" },
-    { label: "At risk", value: "0" },
+export const DEPARTMENTS_SECTION = {
+  id: HOME_SECTIONS.agents,
+  eyebrow: "The agents",
+  headline: "Agents organized the way your business already is.",
+  lead: "Each agent owns one responsibility, works from the same records, and hands work to the agent that owns the next step.",
+  doesLabel: "Handles",
+  staysLabel: "Stays with you",
+  setupLabel: "Needs",
+  worksWith: "Works with",
+  pageLink: (name: string) => `How ${name} works`,
+  legend: [
+    { kind: "included", text: `Included in the ${PLAN_FACTS.name} plan.` },
+    { kind: "early_bonus", text: `Included at no extra cost for companies on the early-user price.` },
   ],
-  agentsTitle: "Agents working",
-  agents: [
-    { agent: "sales", statuses: ["Following up on a quote", "Collecting cleaning details", "Checking capacity"] },
-    { agent: "recruiter", statuses: ["Tracking onboarding", "Coordinating an interview", "Checking requirements"] },
-    { agent: "dispatch", statuses: ["Requesting acceptance", "Confirming coverage", "Watching tomorrow"] },
-    { agent: "retention", statuses: ["Following up on a concern", "Checking a correction", "Preparing a renewal"] },
-  ],
-  items: [
-    { state: "resolved", label: "Resolved", agent: "dispatch", body: "Tomorrow’s uncovered visit now has an accepted replacement." },
-    { state: "progress", label: "In progress", agent: "sales", body: "Three qualified inquiries are awaiting customer responses; follow-ups are scheduled." },
-    { state: "decision", label: "Needs your decision", agent: "sales", body: "A customer asked for a discount beyond your authorized limit." },
-    { state: "concern", label: "Capacity concern", agent: "recruiter", body: "Upcoming recurring work exceeds confirmed cleaner availability; recruiting needs attention." },
-  ],
+  /** One short flow per department, played with the same handoff trail as the rest of the page. */
+  flows: {
+    growth: {
+      title: "From open capacity to a returning customer",
+      steps: [
+        { agent: "marketing", label: "Campaign prepared for next week’s open days", detail: "You approve it and launch it in your ad account." },
+        { agent: "sales", label: "Lead quoted and booked", detail: "Quote from your pricing; booked around real capacity." },
+        { agent: "retention", label: "Follow-up after the first clean", detail: "Feedback asked; recurring plan offered at your standard price." },
+      ],
+    },
+    operations: {
+      title: "From a booked visit to a reviewed one",
+      steps: [
+        { agent: "dispatch", label: "Visit offered and accepted", detail: "Priya accepted from her text link." },
+        { agent: "customer-care", label: "Client’s question answered", detail: "“Who’s coming Thursday?” answered from the visit record." },
+        { agent: "quality", label: "Finished visit reviewed", detail: "Checklist and required photos compared with the standard." },
+      ],
+    },
+    team: {
+      title: "From an application to a cleaner you approved",
+      steps: [
+        { agent: "recruiter", label: "Application screened", detail: "Checked against the requirements you published." },
+        { agent: "recruiter", label: "Interview booked from your open times", detail: "Reminders sent; you decide after the interview." },
+        { agent: "dispatch", label: "Ready cleaner handed to Dispatch", detail: "Only after you approve readiness." },
+      ],
+    },
+  } satisfies Record<"growth" | "operations" | "team", { title: string; steps: { agent: AgentId; label: string; detail: string }[] }>,
 } as const;
 
-export const PROBLEM = {
-  id: "problem",
-  headline: "The cleaning ends. The work keeps coming.",
-  looseEnds: [
-    { agent: "sales", text: "A quote needs another follow-up." },
-    { agent: "recruiter", text: "An applicant hasn’t finished onboarding." },
-    { agent: "dispatch", text: "Tomorrow’s job needs a cleaner." },
-    { agent: "retention", text: "A regular customer hasn’t booked again." },
-  ],
-  together: "Each task seems small. Together, they keep the business dependent on your attention.",
-  answer:
-    "Selestial is designed to carry those responsibilities forward, keep track of what remains unresolved, and bring you the decisions that need your judgment.",
-} as const;
-
-export const AGENTS_SECTION = {
-  id: "agents",
-  headline: "Four responsibilities. One coordinated team.",
-} as const;
-
+/** A request that crosses several agents, shown one handoff at a time. Fictional records. */
 export const COORDINATION = {
-  id: "how-it-works",
-  headline: "Because one change affects the whole business.",
-  lead: "A cleaner cancels tomorrow. The response should reach everyone it affects.",
-  intro: "An example of the workflow we’re building:",
-  event: { label: "What changed", title: "A cleaner cancels tomorrow’s visit." },
-  responses: [
-    { agent: "dispatch", title: "Dispatch works on coverage.", body: "It checks eligible replacements, requests acceptance, and flags the job if coverage remains unresolved." },
-    { agent: "sales", title: "Sales works with updated availability.", body: "New bookings reflect the capacity your company can actually offer." },
-    { agent: "retention", title: "Retention keeps the customer’s history in view.", body: "Previous service issues inform whether the customer needs extra attention." },
-    { agent: "recruiter", title: "Recruiter sees recurring staffing gaps.", body: "Persistent shortages become a clear recruiting priority." },
+  id: HOME_SECTIONS.coordination,
+  eyebrow: "How the agents coordinate",
+  headline: "One request, several owners, one thread of work.",
+  lead: "When a customer reports a problem, no single agent should guess at the whole answer. Each step goes to the agent responsible for it, and the customer hears from one place.",
+  event: { label: "What came in", title: "“The shower wasn’t cleaned yesterday.”", from: "Dana R. · text message" },
+  steps: [
+    { agent: "customer-care", action: "Acknowledges Dana and opens the case", detail: "No findings, refunds or promises in the reply." },
+    { agent: "quality", action: "Investigates from the visit’s evidence", detail: "The checklist shows the shower checked; one required photo is missing." },
+    { agent: "quality", action: "Scopes a correction", detail: "Shower only, with what the re-clean must show." },
+    { agent: "retention", action: "Arranges it with Dana", detail: "A re-clean inside your limit; above it would come to you." },
+    { agent: "dispatch", action: "Staffs the correction visit", detail: "Offered to the original cleaner first, in your order." },
+    { agent: "retention", action: "Asks Dana to confirm it’s fixed", detail: "Her answer is recorded apart from Quality’s check." },
   ],
-  reached: "Reached",
-  waiting: "Next",
-  closing: "You can see what happened, what is being handled, and where a decision is needed.",
+  closing: "You can follow every step in Activity, and step in at any of them.",
+  controls: { play: "Play", pause: "Pause", previous: "Previous handoff", next: "Next handoff" },
 } as const;
 
+/** Permission levels, in the app's own words (src/components/app/screens/agent-permissions.tsx). */
+export const LEVEL_WORDS = {
+  off: { label: "Off", body: "The agent never does this." },
+  propose: { label: "Ask me first", body: "The agent prepares it. You approve, change or skip it." },
+  execute_and_report: { label: "Act and notify me", body: "The agent does it and tells you each time." },
+  execute: { label: "Act automatically", body: "The agent does it. You can see it in Activity." },
+} as const;
+export type LevelId = keyof typeof LEVEL_WORDS;
+
+const actionLabel = (key: string) => {
+  const def = ACTIONS.find((action) => action.key === key);
+  if (!def) throw new Error(`Unknown permission ${key}`);
+  return def;
+};
+
+/** The control section's four examples, each a real action from convex/lib/permissionCatalog.ts. */
 export const CONTROL = {
-  id: "control",
-  headline: "Your standards guide every agent.",
-  cards: [
-    { id: "boundaries", title: "Set the boundaries.", body: "Define services, prices, availability, service areas, and the actions that require your approval." },
-    { id: "delegate", title: "Choose what to delegate.", body: "Review proposed actions first. Allow specific routine tasks to run automatically as you gain confidence." },
-    { id: "follow", title: "See the follow-through.", body: "Understand what each agent did, what happened next, and what remains open." },
-    { id: "step-in", title: "Step in when it matters.", body: "Take over a conversation, change a decision, or pause an agent when circumstances call for it." },
+  id: HOME_SECTIONS.control,
+  eyebrow: "You stay in control",
+  headline: "Permission is given one action at a time.",
+  lead: "Every action an agent can take has its own setting. New companies start with anything a customer, cleaner or applicant would see set to Ask me first, and you loosen it only where you’re comfortable.",
+  examples: [
+    { key: "sales.follow_up", agent: "sales", situation: "A quote has gone unanswered for two days", result: "proceeds", resultLabel: "Proceeds", why: "Allowed to act automatically once you choose that." },
+    { key: "sales.discount_out_of_band", agent: "sales", situation: "A customer wants 20% off; your band stops at 10%", result: "waits", resultLabel: "Waits for you", why: "Discounts outside your band can never go above Ask me first." },
+    { key: "recruiter.advance_candidate", agent: "recruiter", situation: "An applicant did well in the interview", result: "owner", resultLabel: "Stays with you", why: "Moving a candidate forward, offers and readiness are always your decision." },
+    { key: "dispatch.run_backup_coverage", agent: "dispatch", situation: "No one accepted tomorrow’s 9:00 in time", result: "escalated", resultLabel: "Escalated", why: "When the backup steps run out, the visit comes to you with what was tried." },
+  ] as const,
+  actionLabel: (key: string) => actionLabel(key).label,
+  ceilingOf: (key: string) => actionLabel(key).ceiling,
+  personOnlyTitle: "Never an agent’s call, at any setting",
+  personOnly: PERSON_ONLY.map((item) => item.label),
+  ways: [
+    { id: "review", title: "Review the work", body: "Approvals collect every decision in one queue; Activity shows what each agent did and why." },
+    { id: "instruct", title: "Change instructions", body: "Edit an agent’s playbook, limits and permissions. New work follows the change." },
+    { id: "takeover", title: "Take over", body: "Take over a conversation and the agent sends nothing more in it until you hand it back." },
+    { id: "pause", title: "Pause an agent", body: "Pause one agent or all of them. Records, schedules and cleaner links keep working." },
   ],
+  principle: "A sent message isn’t treated as done. Each piece of work stays open until it has a confirmed result, a next step with a date, or a decision waiting for you.",
   dial: {
-    title: "Choose what to delegate",
+    title: "Try a setting",
     actionLabel: "Action",
     levelLabel: "Permission",
-    actions: [
-      { id: "accept", agent: "dispatch", label: "Request acceptance from a cleaner" },
-      { id: "quote", agent: "sales", label: "Follow up on an unanswered quote" },
-      { id: "feedback", agent: "retention", label: "Request feedback after a visit" },
-      { id: "details", agent: "recruiter", label: "Ask an applicant for missing details" },
-    ],
-    levels: [
-      { id: "off", label: "Off", body: "The agent does not do this." },
-      { id: "propose", label: "Propose", body: "The agent prepares the action and its reason. You approve, change or skip it." },
-      { id: "report", label: "Execute and report", body: "The agent acts and tells you each time." },
-      { id: "execute", label: "Execute", body: "The agent acts. It appears in the action history." },
-    ],
+    actions: ["sales.follow_up", "care.reschedule_visit", "retention.reactivation_offer", "recruiter.send_offer"].map((key) => {
+      const def = actionLabel(key);
+      return { key, agent: def.agent as AgentId, label: def.label, ceiling: def.ceiling as LevelId };
+    }),
+    ceilingNote: (label: string) => `This action can’t go above ${label}.`,
     note: "Each permission is separate. Allowing a reminder does not allow a discount or a change to an assignment.",
   },
   decision: {
     title: "Needs your decision",
-    request: "A customer requested compensation beyond your authorized limit.",
+    request: "A customer asked for a refund above your limit.",
     meta: "Retention · brought to you because it is above the limit you set",
     hold: "Hold to approve",
     holding: "Keep holding",
@@ -188,107 +313,216 @@ export const CONTROL = {
   },
 } as const;
 
-export const PHILOSOPHY = {
-  id: "philosophy",
-  eyebrow: "Our philosophy",
-  headline: "Own the business. Have room to lead it.",
-  paragraphs: [
-    "We believe a cleaning company should be able to grow without requiring its owner to personally hold every part together.",
-    "That starts with clear responsibilities and dependable follow-through.",
-    "For Selestial, sending a message is only a step. The work continues until there is a confirmed result, a clear next action, or a decision brought back to you.",
+/**
+ * The platform, organized by what an owner is trying to do. Every capability named here is live in the
+ * product's navigation (src/lib/app/navigation.ts). Pictures are examples with fictional records.
+ */
+export const PLATFORM = {
+  id: HOME_SECTIONS.platform,
+  eyebrow: "The workspace",
+  headline: "One workspace behind every agent.",
+  lead: "The agents work from the same records your team does: your services and prices, clients and properties, cleaners, schedule, conversations and money. Change a price or a policy once, and every agent works from the new version.",
+  groups: [
+    {
+      id: "book",
+      title: "Bring in and book work",
+      body: "Prices, booking pages and every conversation in one place.",
+      items: [
+        { id: "services", title: "Services and pricing", body: "Every quote is built from services you publish, with the price broken down line by line." },
+        { id: "booking", title: "Booking pages", body: "A booking page for your website that prices from your services and offers only times you can staff." },
+        { id: "inbox", title: "Inbox and calendar", body: "Customer and cleaner conversations in one inbox; visits, interviews and time off on one calendar." },
+        { id: "studio", title: "Creative Studio", body: "Images and video for campaigns, from your real work, kept apart from anything generated." },
+      ],
+    },
+    {
+      id: "team",
+      title: "Build and coordinate your team",
+      body: "Applicants to ready cleaners, and who can work when.",
+      items: [
+        { id: "cleaners", title: "Cleaners and crews", body: "Availability, skills and readiness for each person and crew, kept current by the people who know." },
+        { id: "onboarding", title: "Guided onboarding", body: "Each new cleaner gets a link: agreement, supplies, how jobs work and pay methods, tracked to ready." },
+        { id: "links", title: "Cleaner text links", body: "Cleaners accept, decline, report a delay or check in from a text link. No app to install." },
+      ],
+    },
+    {
+      id: "deliver",
+      title: "Deliver the service and close the loop",
+      body: "Checklists, photos and reported status, reviewed against your standard.",
+      items: [
+        { id: "checklists", title: "Checklists and photos", body: "Cleaners complete the checklist and submit required photos from their visit link." },
+        { id: "status", title: "Live visit status", body: "Scheduled, in progress, submitted and completed, each from its own record." },
+        { id: "finance", title: "Invoices and payments", body: "Invoices, payments, deposits and team pay records, with every figure traceable." },
+      ],
+    },
+    {
+      id: "records",
+      title: "Keep records, communications and decisions together",
+      body: "Ask your business a question; see who decided what.",
+      items: [
+        { id: "chat", title: "Company Chat", body: "Ask about your business and get answers from your own records." },
+        { id: "approvals", title: "Approvals", body: "Anything beyond the limits you set waits for you, with the reason attached." },
+        { id: "agreements", title: "Agreements", body: "Service agreements drafted with AI, signed online and filed with the client." },
+        { id: "developers", title: "Developer access", body: "An invite-only API for inquiries, applications and statuses, with signed webhooks and public reference docs." },
+      ],
+    },
   ],
-  closing: "You set the standard. Selestial carries the work forward.",
+  location: "Visit status comes from what cleaners report on their link. A location is recorded only once at check-in and check-out, when the phone provides it. There is no continuous tracking, and location is never treated as proof of work.",
 } as const;
 
-/**
- * Public pricing: the one plan on sale (PLANS_ON_SALE in convex/lib/billing/catalog.ts). The price is approved; credit allowances are not, so none is shown. Every
- * agent and feature that is not working today says so.
- */
+/** Featured integrations: ids from src/lib/app/integrations.ts; facts beyond `can`, `agents` and `note` are written here. */
+export const INTEGRATIONS = {
+  id: HOME_SECTIONS.connections,
+  eyebrow: "Integrations",
+  headline: "Works alongside the tools you already use.",
+  lead: "Connect the accounts your business already runs on. Each agent uses only the tools it needs, for the jobs you allow. You don’t have to leave your current software on day one.",
+  readLabel: "What Selestial can do",
+  agentsLabel: "Used by",
+  staysLabel: "Stays in",
+  limitsLabel: "Limits",
+  featured: [
+    { id: "gmail", stays: "Gmail. Agents reply in the same thread from your address.", limit: "Outlook is not connected yet." },
+    { id: "google-calendar", stays: "Google Calendar. A visit moved there is flagged for you, never changed on its own.", limit: "Busy times are read only from calendars you choose." },
+    { id: "google-drive", stays: "Google Drive. Agents read only the files and folders you pick.", limit: null },
+    { id: "google-business-profile", stays: "Google. Nothing is posted until you approve the reply.", limit: "Reply drafts and review invites; no review gating." },
+    { id: "google-ads", stays: "Google Ads. Campaigns are launched and paid for in your account.", limit: "Lead forms and conversions only; Selestial never changes campaigns or spend." },
+    { id: "google-local-services-ads", stays: "Google Local Services. Leads are read about every 15 minutes.", limit: "A lead isn’t permission to text; Sales writes once consent is on file." },
+    { id: "highlevel", stays: "HighLevel stays your inbox. Agents step back when your team replies there.", limit: "Messages sent through it are paid for in HighLevel." },
+    { id: "quo", stays: "Quo. Your conversations stay there too.", limit: "Texts are paid for in Quo, under Quo’s registration." },
+    { id: "square", stays: "Your Square account. Money goes straight to you.", limit: "No card readers, Tap to Pay or saved cards yet." },
+    { id: "stripe", stays: "Your Stripe account. Selestial takes no fee.", limit: "Saved cards come later." },
+    { id: "quickbooks-online", stays: "QuickBooks. Nothing is written to your books yet.", limit: "Connection only; syncing invoices and payments is being built." },
+    { id: "jobber", stays: "Jobber. Selestial only reads; nothing changes there.", limit: "Upcoming visits are noted on clients, not booked." },
+    { id: "housecall-pro", stays: "Housecall Pro. Selestial only reads.", limit: "API import needs Housecall Pro’s MAX plan; otherwise use its export file." },
+  ],
+  allLink: "See every integration",
+  note: "Names and logos belong to their owners.",
+} as const;
+
+/** How a company gets ready: the five setup stages in convex/lib/setup/path.ts, in plain words. */
+export const SETUP = {
+  id: HOME_SECTIONS.setup,
+  eyebrow: "Getting started",
+  headline: "How does Selestial get ready for my business?",
+  lead: "Setup asks only what your first outcome needs, and skips anything your records already answer.",
+  steps: [
+    { stage: "outcome", title: "Choose a first outcome", body: "More bookings, covered jobs, new cleaners, returning customers, pricing or a booking form." },
+    { stage: "essentials", title: "Confirm the essentials", body: "Your services, service area, hours and the few facts every agent reads." },
+    { stage: "context", title: "Connect tools or bring in records", body: "Connect your inbox or texting, or import clients and properties from Jobber, Housecall Pro or a spreadsheet." },
+    { stage: "build", title: "Review what’s proposed", body: "Service drafts, a booking form, a hiring role or answers to common questions: each waits for your approval." },
+    { stage: "result", title: "Start agent work and see results", body: "Agents begin with what you allowed. Your first tasks and results appear on Home, and you’re told when they’re ready." },
+  ],
+  preview: {
+    title: "Your business setup",
+    rows: [
+      { label: "Standard clean", value: "$120 base · +$20 per bedroom", state: "Draft" },
+      { label: "Booking form", value: "Prices from your services", state: "Preview" },
+      { label: "Change notice", value: "24 hours", state: "Confirmed" },
+      { label: "Discount band", value: "Up to 10% without asking", state: "Confirmed" },
+    ],
+  },
+  scoped: {
+    title: "Migration and custom work are scoped separately",
+    body: "Standard setup covers the steps above. Moving years of history, unusual data, or custom development is quoted on its own after a call, so you know what is and isn’t included before you start. Imports bring records in quietly: imported clients get no messages until consent is on file.",
+  },
+} as const;
+
+/** Public pricing: the plan on sale (PLANS_ON_SALE in convex/lib/billing/catalog.ts). Prices come from catalog.ts. */
+const includedNames = INCLUDED_AGENTS.map(agentDisplayName);
+const bonusNames = BONUS_AGENTS.map(agentDisplayName);
+
 export const PRICING = {
-  id: "pricing",
+  id: HOME_SECTIONS.pricing,
   eyebrow: "Pricing",
-  headline: "The right AI workforce for your cleaning company.",
-  lead: "One plan for early companies: six agents that work today, plus Quality free for early users.",
+  headline: "One plan, with the agents that are released today.",
+  lead: `${PLAN_FACTS.name} includes ${listNames(includedNames)}. Early users also get ${listNames(bonusNames)}.`,
   plans: [
     {
-      id: "operate",
-      name: "Operate",
-      price: "$299",
+      id: PLAN_FACTS.id,
+      name: PLAN_FACTS.name,
+      price: PLAN_FACTS.price,
       period: "/month",
       /**
        * The approved early-user offer (convex/lib/billing/earlyOffer.ts). The page is built ahead of time and
-       * cannot cheaply know the places left, so it says "while places last"; the app shows the live count
-       * and never shows $199 unless it will be honored.
+       * does not read the places left, so it says "while places last" and shows no counter; the app shows the
+       * live count and never shows the early price unless it will be honored.
        */
-      offer: { price: "$199", period: "/month", terms: "for your first 12 months, then $299", note: "For the first 25 companies. While places last." },
+      offer: {
+        price: PLAN_FACTS.early.price,
+        period: "/month",
+        terms: `for your first ${PLAN_FACTS.early.months} months, then ${PLAN_FACTS.price}`,
+        note: `For the first ${PLAN_FACTS.early.places} companies. While places last.`,
+      },
       tagline: "Early-user plan",
-      /** The early-user bonus agent: included at no extra cost for companies on the early-user price. */
-      bonus: { id: "quality", name: "Quality", title: "Quality Control AI agent", does: "Reviews every finished visit's photos and checklist, flags what was missed, and asks the cleaner first." },
-      /** The six agents that work today, each with what it does in one line. */
-      agents: [
-        { id: "sales", does: "Inquiries by text and email, quotes customers accept online, follow-ups and bookings" },
-        { id: "dispatch", does: "Offers, coverage, live jobs and cleaner text-message links" },
-        { id: "retention", does: "Concerns followed through to an outcome, plan changes, renewals and re-engagement" },
-        { id: "recruiter", does: "Your hiring inbox, invitations, applications, interviews and offers" },
-        { id: "customer-care", does: "Client texts and emails answered from the record, changes done by the agent that owns them, the client kept informed until it is done" },
-        { id: "marketing", does: "Campaigns, launch packages for Meta and Google, and content plans, built from your records. You launch and post them yourself" },
-      ] as const,
-      /** Everything else in the plan. */
+      bonus: {
+        id: BONUS_AGENTS[0],
+        name: bonusNames[0],
+        title: "Early-user bonus",
+        does: "Reviews each finished visit’s checklist and photos against your standard and asks the cleaner for anything missing. Yours to keep after the 12 months.",
+      },
+      agents: INCLUDED_AGENTS.map((id) => ({ id, does: AGENT_SUMMARY[id].does })),
       platform: [
         "Booking pages for your website, priced from your own services",
-        "Clients, Cleaners, Services and Finance",
-        "Company Chat, approvals, and agreements with AI-guided drafting",
-        "Creative Studio for images and video from your real work",
+        "Inbox, Calendar, Clients, Cleaners, Services and Finance",
+        "Company Chat, Approvals, and Agreements with AI-guided drafting",
+        "Creative Studio for campaign images and video",
         "A monthly allowance of Selestial Credits for AI work",
       ],
-      summary: "Keep marketing, sales, hiring, dispatch, retention and client care moving from one workspace.",
+      summary: `Keep ${listNames(includedNames.map((name) => name.toLowerCase()))} moving from one workspace.`,
       later: ["Customer portal and your own domain for booking pages."],
     },
   ],
   allowanceNote: "The plan includes a monthly allowance of Selestial Credits. Your Usage page shows your allowance, what each piece of AI work costs, and what used it.",
+  usageNote: "Text messages, calls and other outside services are measured separately from the subscription and credits, and priced openly in the app.",
   services: "Bespoke implementation, migration and custom development are scoped separately.",
+  cancel: "Billed monthly. Cancel any time; the plan runs to the end of the period you paid for.",
   faqs: [
-    { q: "Which agents are included?", a: "Marketing, Sales, Retention, Recruiter, Dispatch and Care, all working today. Early users on the $199 price also get Quality, the Quality Control AI agent, at no extra cost. Onboarding new cleaners through to readiness is part of Recruiter, and coordinating their visits is part of Dispatch. Marketing prepares campaigns and posts; you launch and publish them yourself, and Selestial never spends on ads." },
+    {
+      q: "Which agents are included?",
+      a: `${listNames(includedNames)}, all released today. Early users on the ${PLAN_FACTS.early.price} price also get ${listNames(bonusNames)} at no extra cost, and keep it after the ${PLAN_FACTS.early.months} months. Onboarding new cleaners to readiness is part of Recruiter, and staffing their visits is part of Dispatch. Marketing prepares campaigns and posts; you launch and publish them, and Selestial never spends on ads.`,
+    },
     { q: "What uses credits?", a: "Selestial Credits pay for defined AI work, such as one Company Chat answer, one hiring email read by AI, or one generated image. Each is charged once when it is completed. Viewing records, opening or answering a cleaner’s link, accepting a job, status changes and scheduled reminders use no credits." },
     { q: "What happens when credits run out?", a: "New AI work pauses and the Owner is told. Schedules, records, cleaner links, active jobs and everything that does not use AI keep working. Nothing is bought automatically; you can buy a top-up or wait for the monthly reset." },
     { q: "Do top-ups unlock agents?", a: "No. A top-up adds credits only. Agents and features come with the plan, and only once they are released." },
     { q: "How do monthly credits reset?", a: "Included credits reset at the start of each billing period and do not roll over. Purchased credits are used after the included ones, do not reset, and can be used while you have an active plan." },
-    { q: "How is texting and calling charged?", a: "Text messages, calls and other outside services are measured separately from credits and priced openly. When AI writes a message that is then sent, the AI work and the message are shown as separate items." },
+    { q: "How is texting and calling charged?", a: "Text messages, calls and other outside services are measured separately from credits and priced openly. When AI writes a message that is then sent, the AI work and the message are shown as separate items. Texts sent through your own Quo or HighLevel account are paid for there." },
     { q: "How do starting and cancelling work?", a: "Choosing the plan shows the exact charge before you pay and takes effect once payment is confirmed. Cancelling stops the renewal, and the plan stays active until the end of the period you paid for." },
   ],
 } as const;
 
-export const FINAL_CTA = {
-  id: "early-access",
-  headline: "Find out what your cleaning business can delegate.",
-  paragraphs: [
-    "Tell us how your company operates. We’ll assess where Selestial could support sales, recruiting, dispatch, and retention—and what setup or migration would involve.",
+/** Questions owners ask before a call, answered without promises the product can't keep. */
+export const FAQ = {
+  id: HOME_SECTIONS.faq,
+  eyebrow: "Questions",
+  headline: "What owners ask before a call.",
+  items: [
+    { q: "Do I have to stop using Jobber, Housecall Pro or HighLevel?", a: "No. Jobber and Housecall Pro imports only read; nothing changes there. HighLevel can stay your inbox, with agents answering inside it. Many owners start with one workflow beside their current tools." },
+    { q: "Will an agent message my customers without me knowing?", a: "Not unless you allow it. Anything a customer, cleaner or applicant would see starts on Ask me first. Every message an agent sends is recorded, and you can loosen or tighten each action separately." },
+    { q: "What does the agent do when it isn’t sure?", a: "It asks for what’s missing, or brings the decision to you with what it checked. It doesn’t invent prices, availability or policies; it works from the services, schedule and playbook in your workspace." },
+    { q: "How do I know what happened?", a: "Activity records every action with the agent, the time and the reason. Approvals shows what is waiting for you. Each agent’s screen shows what it is working on now." },
+    { q: "Does Selestial guarantee bookings or coverage?", a: "No. Agents follow up reliably and find cover in the order you set, but customers and cleaners still decide. When a visit can’t be covered in time, it comes to you." },
+    { q: "Where can I read how it works in detail?", a: "The Using Selestial guides, walkthroughs and changelog are public at the Resources menu, along with the developer reference." },
   ],
-  cta: "Book a call",
-  note: "A short call. Pick a time that suits you.",
+} as const;
+
+export const FINAL_CTA = {
+  id: HOME_SECTIONS.final,
+  headline: "Find out what your cleaning business can hand off.",
+  paragraphs: [
+    "Tell us how your company runs today. We’ll show you which agents fit, what setup involves, what can stay in your current tools, and whether any migration needs scoping.",
+  ],
+  cta: PRIMARY_CTA.label,
+  note: "A short video call. Pick a time that suits you.",
 } as const;
 
 export const BOOK_CALL_PAGE = {
   title: "Book a call",
   eyebrow: "Book a call",
-  headline: "Talk with us about what your cleaning business can delegate.",
-  lead: "Pick a time for a short call. We’ll walk through how your company operates, where Selestial could support sales, recruiting, dispatch and retention, and what setup or migration would involve.",
+  headline: "Talk with us about the right setup for your cleaning business.",
+  lead: "Pick a time for a short call. We’ll walk through how your company operates, which agents fit, what setup involves, and whether anything needs migrating.",
   loading: "Loading available times…",
   fallback: "The calendar didn’t load.",
   fallbackLink: "Open the booking page instead",
   back: "Back to Selestial",
-} as const;
-
-/**
- * The booking calendar on the Book a call page: Selestial's GoHighLevel calendar, from its embed code
- * (December 1, 2026). `frameId` is the iframe id GHL's embed code gave; form_embed.js sizes the frame by it.
- * After a booking, the calendar's own redirect opens /demo/confirmed?ghl_contact={{contact.id}}
- * (docs/sales/demo-confirmed.md, "GoHighLevel setup").
- */
-export const BOOK_CALL_GHL = {
-  widgetUrl: "https://link.msgsndr.divineacquisition.io/widget/booking/HKdn400WQeg3Kxa7oSfW",
-  script: "https://link.msgsndr.divineacquisition.io/js/form_embed.js",
-  frameId: "HKdn400WQeg3Kxa7oSfW_1796149652553",
 } as const;
 
 /**
@@ -356,285 +590,10 @@ export const EARLY_ACCESS = {
   },
 } as const;
 
+/** The footer. The example disclosure is about pictures only; availability is stated where each agent is. */
 export const FOOTER = {
   name: "Selestial",
   tagline: TAGLINE,
-  roles: ["Sales", "Recruiting", "Dispatch", "Retention"],
-  note: "Selestial is in development. Product screens on this page are examples of the design, with made-up names and figures.",
-} as const;
-
-/** Small pictures inside each agent card. Every name, price and time is made up. */
-export const AGENT_VISUALS = {
-  sales: {
-    kind: "chat",
-    title: "New inquiry",
-    rows: [
-      { who: "them", text: "3 bed, 2 bath, and a very dirty oven. Friday?" },
-      { who: "agent", text: "Quote from your pricing rules: $285, oven included." },
-      { who: "agent", text: "Friday 9:00 has confirmed capacity." },
-      { who: "state", text: "Waiting on reply · follow-up set for tomorrow" },
-    ],
-  },
-  recruiter: {
-    kind: "stages",
-    title: "Applicant: Dana K.",
-    rows: [
-      { text: "Application received" },
-      { text: "Meets your requirements" },
-      { text: "Interview coordinated" },
-      { text: "Onboarding: 4 of 6 steps" },
-      { text: "Sent to you for approval" },
-    ],
-  },
-  dispatch: {
-    kind: "rank",
-    title: "Thursday 9:00 · needs a cleaner",
-    rows: [
-      { text: "Maria R.", detail: "Usual cleaner · 4 miles", state: "Accepted" },
-      { text: "Priya S.", detail: "Available · 6 miles", state: "Next" },
-      { text: "Jo T.", detail: "Not enough time between jobs", state: "Ruled out" },
-    ],
-  },
-  retention: {
-    kind: "stages",
-    title: "After the visit",
-    rows: [
-      { text: "Visit completed and verified" },
-      { text: "Feedback requested" },
-      { text: "Concern raised: missed oven" },
-      { text: "Re-clean agreed, issue closed" },
-      { text: "Recurring plan offered" },
-    ],
-  },
-} as const;
-
-/** The philosophy picture: one task followed until it reaches a clear state. */
-export const TASK_TRAIL = {
-  title: "One task, followed through",
-  task: "Quote for a 3-bedroom home",
-  steps: [
-    { label: "Quote sent", note: "An action, not a result." },
-    { label: "Waiting on reply", note: "Follow-up set for Thursday." },
-    { label: "Followed up", note: "No answer by the deadline." },
-    { label: "Customer replied", note: "Asked for a later start." },
-    { label: "Booked", note: "Capacity confirmed. Task closed." },
-  ],
-  fields: { owner: "Owner", ownerValue: "Sales", next: "Next action", deadline: "Deadline", closed: "Closed" },
-} as const;
-
-/**
- * Connections. `live` matches `BUILT` in convex/lib/integrations.ts; everything else is planned and says
- * so. `mark` names the logo IntegrationMark draws (src/components/app/integration-mark.tsx, files in public/integrations).
- */
-export const INTEGRATIONS = {
-  id: "connections",
-  headline: "Works with the tools you already use.",
-  lead: "Selestial connects to the places your leads, applicants, calendar and payments already live.",
-  liveLabel: "Live",
-  plannedLabel: "Coming soon",
-  groups: [
-    {
-      title: "Leads and customers",
-      items: [
-        { name: "Google Ads", catalogId: "google-ads", mark: "google-ads", live: true, body: "Lead-form leads arrive in Sales with their source attached." },
-        { name: "Google Business Profile", catalogId: "google-business-profile", mark: "google-business-profile", live: true, body: "Your business profile, connected to the workspace." },
-        { name: "Business texting", catalogId: "texting-number", mark: "texting-number", live: true, body: "Text customers and cleaners from your company’s own number." },
-        { name: "Quo", catalogId: "quo", mark: "quo", live: true, body: "Keep your Quo number: agents text from it and replies come back to Selestial." },
-        { name: "Meta lead ads", catalogId: "meta-lead-ads", mark: "meta-lead-ads", live: false, body: "New leads from Facebook and Instagram go straight to Sales." },
-      ],
-    },
-    {
-      title: "Hiring",
-      items: [
-        { name: "Gmail", catalogId: "gmail", mark: "gmail", live: true, body: "Recruiter reads applications from the mailbox they arrive in." },
-        { name: "Indeed", catalogId: "indeed", mark: "indeed", live: false, body: "Applications from your job posts, read by Recruiter." },
-        { name: "ZipRecruiter", catalogId: null, mark: "ziprecruiter", live: false, body: "Applications from your job posts, read by Recruiter." },
-        { name: "Outlook", catalogId: "outlook", mark: "outlook", live: false, body: "Connect the mailbox your applications arrive in." },
-      ],
-    },
-    {
-      title: "Scheduling and files",
-      items: [
-        { name: "Google Calendar", catalogId: "google-calendar", mark: "google-calendar", live: true, body: "Interviews and visits appear on the calendar you already keep." },
-        { name: "Google Drive", catalogId: "google-drive", mark: "google-drive", live: true, body: "Agreements and documents filed where your team looks for them." },
-        { name: "Google Maps", catalogId: null, mark: "google-maps", live: false, body: "Real travel time between jobs, so the day is one cleaners can keep." },
-      ],
-    },
-    {
-      title: "Money",
-      items: [
-        { name: "Stripe", catalogId: "stripe", mark: "stripe", live: true, body: "Card payments, deposits and invoices your customers pay online." },
-        { name: "QuickBooks", catalogId: "quickbooks-online", mark: "quickbooks-online", live: true, body: "Connect your QuickBooks Online company. Syncing to your books is next." },
-      ],
-    },
-  ],
-  note: "Names and logos belong to their owners.",
-} as const;
-
-/**
- * The activity strip under the hero. Each line is the kind of thing an agent records in the product;
- * every name, time and price is made up.
- */
-export const ACTIVITY = {
-  label: "Example activity",
-  items: [
-    { agent: "sales", text: "Sent a quote · Standard clean, $185.00" },
-    { agent: "dispatch", text: "Coverage confirmed for Thursday 9:00" },
-    { agent: "recruiter", text: "Interview scheduled with an applicant" },
-    { agent: "sales", text: "Booked Friday 9:00 · capacity held" },
-    { agent: "dispatch", text: "Replacement accepted the visit" },
-    { agent: "sales", text: "Followed up on an unanswered quote" },
-    { agent: "recruiter", text: "Requirements checked · ready for your review" },
-    { agent: "sales", text: "Asked a prospect for their ZIP code" },
-    { agent: "dispatch", text: "Tomorrow’s schedule has no gaps" },
-  ],
-} as const;
-
-/**
- * The scripted demo. Each scenario plays one piece of work the way it appears in the product: what the
- * other person said, what the agent did and on what evidence, and the record it left. Made-up names and
- * figures throughout.
- */
-export const DEMO = {
-  id: "see-it-work",
-  eyebrow: "See it work",
-  headline: "Watch the work move, step by step.",
-  lead: "A scripted example played with the same pieces owners see in Selestial: the conversation, every step the agent took and why, and the record it leaves behind.",
-  conversationTitle: "Conversation",
-  workTitle: "What the agent did",
-  resultTitle: "The record it left",
-  play: "Play",
-  pause: "Pause",
-  replay: "Replay",
-  waiting: "Waiting for the next step",
-  typing: "typing",
-  scenarios: [
-    {
-      id: "sales",
-      agent: "sales",
-      tab: "New inquiry",
-      summary: "Sales answers, prices from your services, and books the time.",
-      contact: "Maria L. · text message",
-      steps: [
-        { kind: "in", text: "Hi! Do you clean houses in 78701? 3 bed, 2 bath. How much?" },
-        { kind: "work", text: "Read the message: 3 bedrooms, 2 bathrooms, ZIP 78701 — inside your service area." },
-        { kind: "work", text: "Matched the request to Standard clean in Services." },
-        { kind: "work", text: "Priced from your rules: $185.00 per visit. Within the limits you set, so no approval needed." },
-        { kind: "out", text: "Hi Maria, this is Alpha Cleaning’s assistant. Your quote for Standard clean is ready: $185.00 per visit. Review what’s included and accept it here: alpha.selestial.io/q/7Kd2" },
-        { kind: "result", result: "quote" },
-        { kind: "in", text: "Accepted! Friday morning works for me." },
-        { kind: "work", text: "Checked Friday 9:00 against your cleaners’ availability: capacity is open. Time held." },
-        { kind: "result", result: "booking" },
-        { kind: "out", text: "You’re booked: Standard clean on Friday at 9:00 AM. We’re arranging your cleaning team and will be in touch before the visit." },
-      ],
-    },
-    {
-      id: "dispatch",
-      agent: "dispatch",
-      tab: "Cleaner cancels",
-      summary: "Dispatch finds a replacement before the customer feels it.",
-      contact: "Jo T. · cleaner",
-      steps: [
-        { kind: "in", text: "So sorry — I can’t make tomorrow’s 9:00 at Oak Street." },
-        { kind: "work", text: "Released Jo from the visit and marked it uncovered." },
-        { kind: "work", text: "Ranked eligible cleaners by skills, distance and time between jobs." },
-        { kind: "result", result: "ranking" },
-        { kind: "out", text: "Hi Priya — can you take a Standard clean tomorrow at 9:00, 6 miles from you? Tap to accept: alpha.selestial.io/j/4Qm" },
-        { kind: "in", text: "Yes, I can take it." },
-        { kind: "work", text: "Priya accepted. Coverage confirmed and the schedule updated." },
-        { kind: "result", result: "coverage" },
-      ],
-    },
-    {
-      id: "recruiter",
-      agent: "recruiter",
-      tab: "New applicant",
-      summary: "Recruiter moves an applicant to an interview you approve.",
-      contact: "Dana K. · application by email",
-      steps: [
-        { kind: "in", text: "Hi, I saw your posting. I have 3 years of residential cleaning experience and my own car." },
-        { kind: "work", text: "Read the application from your hiring inbox." },
-        { kind: "work", text: "Checked it against your requirements: experience, transportation, service area." },
-        { kind: "out", text: "Thanks Dana! You meet our requirements. Pick an interview time that suits you: alpha.selestial.io/a/9Pz" },
-        { kind: "in", text: "Booked Tuesday at 2:00." },
-        { kind: "work", text: "Interview added to the calendar. The decision is yours." },
-        { kind: "result", result: "applicant" },
-      ],
-    },
-  ],
-} as const;
-
-/** The workspace bento. Each card is a small picture of a real screen, with made-up figures. */
-export const PLATFORM = {
-  id: "platform",
-  eyebrow: "The platform",
-  headline: "One workspace behind every agent.",
-  lead: "The agents work from the same records your team does: your services and prices, your clients and properties, your cleaners and your money. Nothing is guessed, and every change is visible.",
-  cards: {
-    pricing: {
-      title: "Services",
-      body: "Every quote is built from your published services. Change a price once and every agent uses it.",
-      service: "Standard clean",
-      lines: [
-        { label: "Base price", value: "$120.00" },
-        { label: "2 more bedrooms", value: "$40.00" },
-        { label: "1 more bathroom", value: "$25.00" },
-      ],
-      total: { label: "Per visit", value: "$185.00" },
-      status: "Published",
-    },
-    booking: {
-      title: "Booking pages",
-      body: "Put a booking page on your site. Customers see your price and pick a time with real capacity.",
-      service: "Standard clean",
-      fields: [
-        { label: "Bedrooms", value: "3" },
-        { label: "Bathrooms", value: "2" },
-      ],
-      price: "$185.00",
-      cta: "Book Friday 9:00",
-    },
-    clients: {
-      title: "Clients",
-      body: "Every client, property, access note and plan in one place.",
-      name: "Maria Lopez",
-      property: "214 Oak Street, Austin",
-      tags: ["Every 2 weeks", "Access on record"],
-    },
-    cleaners: {
-      title: "Cleaners",
-      body: "Availability, skills and readiness, kept current by the people who know.",
-      rows: [
-        { name: "Priya S.", state: "Available" },
-        { name: "Maria R.", state: "On a job" },
-        { name: "Jo T.", state: "Off tomorrow" },
-      ],
-    },
-    finance: {
-      title: "Finance",
-      body: "Invoices, payments, deposits and team pay, with every figure traceable.",
-      invoice: "Invoice 1042",
-      amount: "$185.00",
-      status: "Paid",
-    },
-    approvals: {
-      title: "Approvals",
-      body: "Anything beyond the limits you set waits for you, with the reason attached.",
-      request: "Discount above your 10% limit",
-      approve: "Approve",
-      decline: "Decline",
-    },
-    chat: {
-      title: "Company Chat",
-      body: "Ask about your business and get answers from your own records.",
-      question: "Who can cover Friday morning?",
-      answer: "Priya and Maria are free from 9:00, and both are cleared for deep cleans.",
-    },
-    agreements: {
-      title: "Agreements",
-      body: "Service agreements drafted with AI, signed online, filed with the client.",
-      name: "Service agreement · Maria Lopez",
-      status: "Signed",
-    },
-  },
+  note: "Product pictures on this site are examples with fictional names, figures and records.",
+  availability: `${PLAN_FACTS.name} includes ${listNames(includedNames)}. ${listNames(bonusNames)} ${bonusNames.length === 1 ? "is" : "are"} included for early users.`,
 } as const;

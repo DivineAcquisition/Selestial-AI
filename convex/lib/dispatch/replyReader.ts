@@ -10,6 +10,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import type { UsageMeter } from "../ai/meter";
+import { modelChoice } from "../presenter/identity";
 
 export const REPLY_INTENTS = ["accept_offer", "decline_offer", "running_late", "cannot_attend", "other"] as const;
 export type ReplyIntent = (typeof REPLY_INTENTS)[number];
@@ -152,7 +153,7 @@ const mock: ReplyModel = {
 };
 
 export function replyModel(meter?: UsageMeter): ReplyModel {
-  const choice = process.env.DISPATCH_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("DISPATCH_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (choice === "claude" && key) return claudeReplyModel(key, { fetch: meter?.fetch });

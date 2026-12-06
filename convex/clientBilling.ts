@@ -9,11 +9,14 @@ import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import { owned } from "./lib/access";
-import { ownerQuery } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { requireFinance } from "./lib/finance/authority";
 import { amountRequested, invoiceState, STATE_WORDS } from "./lib/finance/invoiceState";
 import { invoiceRows, liveInvoiceForJob, REFUND_COUNTS } from "./lib/finance/ledger";
 import { localDateKey, settingsOf, settingsRow } from "./lib/finance/settings";
+
+/** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerQuery } = areaBuilders("finance");
 
 const DAY = 86_400_000;
 const ESTIMATE_DAYS = 60;

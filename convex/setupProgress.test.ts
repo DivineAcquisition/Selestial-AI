@@ -10,7 +10,7 @@ import { addMember, company, NOW, refusal, start, type T } from "../tests/harnes
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
-const STAFF = { subject: "user_staff", email: "ops@selestial.example", emailVerified: true, name: "Ops" };
+const STAFF = { subject: "user_staff", email: "ops@selestial.example", emailVerified: true, name: "Ops", fva: [1, 1] };
 const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 3)));
 
 async function agentMessage(t: T, companyId: Id<"companies">, at: number) {

@@ -5,6 +5,7 @@ import { useConvex } from "convex/react";
 import { useState } from "react";
 
 import { Field, FormError, TextInput } from "@/components/app/form";
+import { recordToken } from "@/lib/auth/record-token";
 import { Button } from "@/components/ui/button";
 
 /** The record accepts a second factor this recent (convex/lib/support/catalog.ts RECENT_VERIFICATION_MINUTES), less a minute of slack. */
@@ -19,7 +20,105 @@ type Strategy = "totp" | "phone_code" | "backup_code";
  *
  * The server decides from the token's `fva` claim; nothing this component says is trusted.
  */
-export function SecondFactor({ onVerified, label = "Confirm and continue", busy: outerBusy = false }: { onVerified: () => Promise<void> | void; label?: string; busy?: boolean }) {
+export function SecondFactor({ onVerified, label = "Confirm and continue", busy: outerBusy = false, level = "second_factor" }: { onVerified: () => Promise<void> | void; label?: string; busy?: boolean; level?: "second_factor" | "first_factor" }) {
+  if (level === "first_factor") return <FirstFactorAgain onVerified={onVerified} label={label} busy={outerBusy} />;
+  return <SecondFactorCode onVerified={onVerified} label={label} busy={outerBusy} />;
+}
+
+/**
+ * The staff console's interim check (STAFF_TWO_STEP=interim_reverify, convex/lib/support/access.ts): re-confirm
+ * the first factor with a code emailed to the account's address. Used only when the sign-in plan offers no
+ * second factor; support sessions still need a real one.
+ */
+function FirstFactorAgain({ onVerified, label, busy: outerBusy }: { onVerified: () => Promise<void> | void; label: string; busy: boolean }) {
+  const { session } = useSession();
+  const { getToken } = useAuth();
+  const convex = useConvex();
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function begin() {
+    if (!session) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const started = await session.startVerification({ level: "first_factor" });
+      const emailFactor = (started.supportedFirstFactors ?? []).find((factor) => factor.strategy === "email_code");
+      if (!emailFactor || !("emailAddressId" in emailFactor)) {
+        setError("Your account can't be confirmed by email code. Ask another admin.");
+        return;
+      }
+      await session.prepareFirstFactorVerification({ strategy: "email_code", emailAddressId: emailFactor.emailAddressId as string });
+      setSent(true);
+    } catch {
+      setError("The code could not be sent. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    if (!session) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await session.attemptFirstFactorVerification({ strategy: "email_code", code: code.trim() });
+      if (result.status !== "complete") {
+        setError("That code didn't work. Check it and try again.");
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        let first = true;
+        convex.setAuth(
+          async () => {
+            const token = await recordToken(getToken, first).catch(() => null);
+            first = false;
+            return token;
+          },
+          () => resolve(),
+        );
+      });
+      await onVerified();
+    } catch {
+      setError("That code didn't work. Check it and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (sent) {
+    return (
+      <form
+        className="grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void confirm();
+        }}
+      >
+        <Field label="Code we emailed you">
+          <TextInput value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus required />
+        </Field>
+        <FormError message={error} />
+        <Button type="submit" variant="primary" size="sm" loading={busy || outerBusy} disabled={code.trim().length < 6}>
+          {label}
+        </Button>
+      </form>
+    );
+  }
+  return (
+    <div className="grid gap-2">
+      <p className="text-xs text-muted-foreground">We&apos;ll email you a code to confirm it&apos;s you.</p>
+      <FormError message={error} />
+      <Button type="button" variant="primary" size="sm" loading={busy || outerBusy} disabled={!session} onClick={() => void begin()}>
+        {label}
+      </Button>
+    </div>
+  );
+}
+
+function SecondFactorCode({ onVerified, label, busy: outerBusy }: { onVerified: () => Promise<void> | void; label: string; busy: boolean }) {
   const { session } = useSession();
   const { getToken } = useAuth();
   const convex = useConvex();
@@ -38,7 +137,7 @@ export function SecondFactor({ onVerified, label = "Confirm and continue", busy:
       convex.setAuth(
         async () => {
           try {
-            const token = await getToken({ template: "convex", skipCache: first });
+            const token = await recordToken(getToken, first);
             first = false;
             return token;
           } catch {

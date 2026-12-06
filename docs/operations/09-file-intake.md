@@ -1,0 +1,147 @@
+# File intake: one pipeline for every upload
+
+Code:
+
+- `convex/lib/files/intake.ts`: policies, signatures, statuses, serving.
+- `convex/fileChecks.ts`: inspection, scanner, sweep, staff overview.
+- `src/components/app/file-check.tsx`: what a person sees.
+
+Tests: `convex/fileIntake.test.ts`.
+
+## What happens to an upload
+
+1. **Declared type and size, at once.** Each path keeps its own stricter rules. On top of them, the shared
+   policy refuses:
+   - types a browser would run or render as a page, on every path: HTML, SVG, XML, scripts and programs;
+   - anything outside the path's policy;
+   - empty files and oversized files.
+2. **Recorded as "Checking file".** A `fileChecks` row is written in the same transaction that keeps the
+   file. It holds:
+   - the declared type, size and hash;
+   - the path it came through (`source`);
+   - whether a link holder uploaded it (`fromLink`).
+3. **Inspected.** The first 512 bytes are read and compared with the declared type:
+   - a file that is not what it says is **quarantined** (`rejected`), for example an SVG or HTML page
+     uploaded as a PNG or CSV;
+   - then the scanner runs, if one is configured.
+4. **Status.**
+
+   | Status | Shown as | Served? |
+   |---|---|---|
+   | `checking` | Checking file | Yes, to the people who could see it before (the inspection usually finishes in seconds) |
+   | `not_scanned` | Ready (hover: "not scanned") | Yes |
+   | `clean` | Ready | Yes |
+   | `scan_failed` | Ready (the virus check didn't finish) | Yes |
+   | `rejected` | Not accepted: the file isn't the type it says | **No** |
+   | `infected` | Not accepted: the virus check flagged it | **No** |
+   | `missing` | Not accepted: the file didn't arrive | **No** |
+
+   No status says "safe". `clean` is recorded only when a configured scanner answers `clean`.
+
+## Upload paths covered
+
+| Path | Policy | From a link? |
+|---|---|---|
+| Visit photos (cleaner portal / My Work) | photo | yes |
+| Quality link: photos | photo | yes |
+| Quality link: files | case_file | yes |
+| Walkthrough (assessment) link photos | photo | yes |
+| Applicant files | document | yes |
+| Cleaner requirement files (W-9, insurance…) | document | yes |
+| Cleaner profile photo | web_image | no |
+| Booking page images | web_image | no |
+| Marketing media | marketing_media | no |
+| Marketing research files | document | no |
+| Agreement files | document | no |
+| Expense receipts | document | no |
+| Chat uploads (a generic `application/octet-stream` type is taken here only, and only if the bytes are a known kind) | any_attachment | no |
+| Help & Support attachments | any_attachment | no |
+| Texting evidence | document | no |
+| Data migration files | data_import | no |
+| Applicant Brief imports (`applicantBriefs.ts`) | own pipeline, same scanner | no |
+| Company Knowledge uploads (`knowledgeSources.ts`, from `main`) | own pipeline: format detected from the bytes, recordings up to 500 MB; not scanned, no `fileChecks` record | no |
+
+Applicant Brief (added on `main` alongside this work) checks its files in its own reader
+(`convex/applicantReading.ts`, `docs/recruiter/12-applicant-brief.md`): the same malware scanner, its own
+content checks and statuses, and signed, expiring file addresses. It does not write a `fileChecks` record.
+
+**Fixed along the way:**
+
+- **Quality link uploads.** The type check read the type the page *said* it sent, and that type was stored
+  and served. Both now use the type that was stored.
+- **Walkthrough photos and cleaner profile photos.** They took any storage id without checking it was a
+  fresh upload kept by no other record. Replacing a profile photo could then delete another record's file.
+  Both now use `freshUpload`.
+- **Booking page images.** They now refuse a file any other record keeps.
+
+**Not covered:**
+
+- Signed agreement copies fetched from the e-signature provider. They are not uploads, but they are not
+  inspected either.
+- Files stored before December 6, 2026. They have no check record. They are served as before and shown
+  with no status.
+
+## Serving
+
+- **Every `getUrl` read refuses quarantined files.** All `ctx.storage.getUrl` calls in queries and mutations
+  go through `fileUrl`, which returns nothing for a quarantined file.
+- **The signed routes refuse them too, and never render active content.** `/photos/`, `/quality-files/` and
+  `/texting-evidence/` answer 404 for a quarantined file. They answer through `fileResponse`:
+  - only raster images, PDFs and video open inline;
+  - everything else downloads as `application/octet-stream`;
+  - every response is sent with `nosniff`, a sandboxing CSP and no referrer.
+
+  `/support-files/` already did this, and it now checks quarantine as well. Before this, `/photos/` sent
+  whatever type was stored with no CSP, so an SVG uploaded as a photo could run script on the backend's
+  site domain.
+
+## Who can see link uploads
+
+Files uploaded by link holders (cleaners, applicants, customers on a walkthrough or Quality link) are seen
+only by signed-in members of that company who are allowed to see that record. They are never shown back
+on a public page, or to another link holder.
+
+**Remaining gap.** Several reads still hand out Convex's permanent file address instead of an expiring
+signed one (Company Knowledge's "original file" link, from `main`, is one more):
+
+- applicant files;
+- requirement files;
+- walkthrough photos;
+- agreement files;
+- receipts;
+- data exports.
+
+These addresses are unguessable, but they do not expire, so one that is forwarded keeps working. Moving
+these reads to signed, expiring routes like `/photos/` is the next step.
+
+## Turning on a scanner
+
+There is one scanner for every upload path, shared with Applicant Brief: the ClamAV service in
+`scripts/file-scanner` (its README says how to run it on a machine you control), reached with:
+
+| Setting (on the backend) | Value |
+|---|---|
+| `FILE_SCAN_URL` | `https://<your scanner>/scan` (HTTPS only) |
+| `FILE_SCAN_TOKEN` | The scanner's token |
+
+The client is `convex/lib/recruiter/fileScan.ts`. Only an explicit verdict counts: a non-2xx answer, a
+timeout, or an answer without `clean: true/false` records `scan_failed`, never `clean`. Running the scanner
+is an owner decision; whether it is set on production was not checked in this work (setting names alone
+prove nothing).
+
+## Retention and retries
+
+`fileChecks.sweep` runs hourly. It:
+
+- deletes the contents of quarantined files after 30 days, keeping the record;
+- re-runs inspections stuck in `checking` for over 15 minutes.
+
+## Staff view
+
+`api.fileChecks.overview` (staff only) gives:
+
+- counts by status for the last 7 days;
+- the newest quarantined files, with their source, declared type, detected type and reason. File contents
+  are never shown.
+
+It has no screen in the staff console yet.

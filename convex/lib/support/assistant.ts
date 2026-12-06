@@ -16,6 +16,7 @@ import { claudeChatModel } from "../chat/claude";
 import { chatModel, type ChatModel } from "../chat/model";
 import type { Role } from "../roles";
 import { eligibility } from "./requests";
+import { modelChoice } from "../presenter/identity";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -79,8 +80,8 @@ export type Availability =
 
 /** The model is reachable on this deployment: Anthropic's key, or the scripted model in tests. */
 export function modelConfigured(): boolean {
-  if (process.env.CHAT_MODEL?.trim().toLowerCase() === "mock") return true;
-  if (process.env.CHAT_MODEL?.trim().toLowerCase() === "off") return false;
+  if (modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "mock") return true;
+  if (modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "off") return false;
   return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 }
 
@@ -164,13 +165,13 @@ export function otherProvidersAllowed(company: Pick<Doc<"companies">, "aiFeature
  */
 export function assistantModel(otherProviders: boolean): AssistantModel {
   const primary = REGISTRY.chat.primary;
-  if (process.env.CHAT_MODEL?.trim().toLowerCase() === "mock") {
+  if (modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "mock") {
     const mock = chatModel();
     if (!mock.model) return { model: null, why: mock.why };
     return { model: mock.model, label: "mock", entry: primary, fallback: mock.fallback && otherProviders ? { ...mock.fallback, entry: primary } : null };
   }
   const key = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!key || process.env.CHAT_MODEL?.trim().toLowerCase() === "off") return { model: null, why: "The assistant isn't available right now." };
+  if (!key || modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "off") return { model: null, why: "The assistant isn't available right now." };
   const backup = openRouterEntry();
   return {
     model: claudeChatModel(key, primary),

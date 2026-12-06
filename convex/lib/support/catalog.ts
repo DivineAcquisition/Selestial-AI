@@ -35,6 +35,23 @@ export const CAPABILITIES = [
   "support.requests",
   /** Help library guides: edit their words, publish a reviewed version, and confirm a guide is still accurate. */
   "guides.edit",
+  /**
+   * Growth (docs/growth/00-architecture.md): Selestial's OWN prospects and customers, never a company's records.
+   * Read the Growth workspace: contacts, pipeline, conversations, journeys and campaigns. Opens no company workspace.
+   */
+  "growth.read",
+  /** Edit Growth contacts, triage, tasks, notes, stages (never "paid"), scopes and campaigns; import contacts. */
+  "growth.edit",
+  /** Send Growth SMS and email by hand, take over conversations, and release them. */
+  "growth.send",
+  /** Publish journeys, switch Growth automation live, and record agreed setup scope. Granted per person. */
+  "growth.publish",
+  /** Export contacts, merge duplicates and associate a prospect with a Selestial account. Granted per person. */
+  "growth.export",
+  /** Change the Growth sender identity, approved knowledge and automation limits. Granted per person. */
+  "growth.senders",
+  /** See Growth revenue, MRR, cash and costs. */
+  "growth.finance",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 export const capabilityValidator = literals(CAPABILITIES);
@@ -49,17 +66,29 @@ export const CAPABILITY_LABELS: Record<Capability, { label: string; detail: stri
   "outbound.suspend": { label: "Emergency suspension", detail: "Stop every outbound message for a company until it is lifted. Admins have it; granted to others per person.", sensitive: true },
   "support.requests": { label: "Help & Support requests", detail: "Read and answer companies' help requests, write staff-only notes, assign, change status and resolve. Opens no workspace.", sensitive: false },
   "guides.edit": { label: "Edit help guides", detail: "Edit the help library's guides and publish a reviewed version. Owners see only what is published.", sensitive: false },
+  "growth.read": { label: "Growth: read", detail: "Open Selestial's own Growth workspace: prospects, pipeline, conversations, journeys and campaigns. Opens no company workspace.", sensitive: false },
+  "growth.edit": { label: "Growth: edit", detail: "Create, import and update Selestial's prospects, triage, tasks, scopes and campaigns.", sensitive: false },
+  "growth.send": { label: "Growth: send", detail: "Send SMS and email to Selestial's prospects by hand and take over conversations.", sensitive: false },
+  "growth.publish": { label: "Growth: publish", detail: "Publish journeys, switch Growth automation live, and record agreed setup scope.", sensitive: true },
+  "growth.export": { label: "Growth: export and merge", detail: "Export contacts, merge duplicates and associate a prospect with a Selestial account.", sensitive: true },
+  "growth.senders": { label: "Growth: senders and rules", detail: "Change the Growth sender identity, approved knowledge, sending windows, limits and budgets.", sensitive: true },
+  "growth.finance": { label: "Growth: revenue", detail: "See Growth revenue, MRR, collected cash and known provider costs.", sensitive: false },
   "onboarding.evidence": { label: "Onboarding evidence and notes", detail: "Open texting-setup evidence files, record Selestial's internal review of them, write internal notes and track onboarding exceptions. In a workspace, only inside a support session; changes need Manage.", sensitive: false },
 };
 
 /** What each staff role holds without a grant. Reviewers work the request queues and open no workspace. */
-export const ROLE_CAPABILITIES: Record<"admin" | "support" | "reviewer", readonly Capability[]> = {
-  admin: ["workspace.view", "records.edit", "agents.recover", "outbound.suspend", "onboarding.evidence", "support.requests", "guides.edit"],
+export const ROLE_CAPABILITIES: Record<"admin" | "support" | "reviewer" | "growth", readonly Capability[]> = {
+  admin: ["workspace.view", "records.edit", "agents.recover", "outbound.suspend", "onboarding.evidence", "support.requests", "guides.edit", "growth.read", "growth.edit", "growth.send", "growth.publish", "growth.export", "growth.senders", "growth.finance"],
   support: ["workspace.view", "records.edit", "agents.recover", "onboarding.evidence", "support.requests", "guides.edit"],
   reviewer: ["onboarding.evidence"],
+  /**
+   * Growth personnel: work Selestial's own prospects and conversations. No company workspace, no staff
+   * administration; publishing, exports, senders and revenue are granted to each person by an admin.
+   */
+  growth: ["growth.read", "growth.edit", "growth.send"],
 };
 
-export function capabilitiesOf(staff: { role: "admin" | "support" | "reviewer"; capabilities?: readonly Capability[] }): Set<Capability> {
+export function capabilitiesOf(staff: { role: "admin" | "support" | "reviewer" | "growth"; capabilities?: readonly Capability[] }): Set<Capability> {
   return new Set<Capability>([...ROLE_CAPABILITIES[staff.role], ...(staff.capabilities ?? [])]);
 }
 
@@ -67,6 +96,12 @@ export function capabilitiesOf(staff: { role: "admin" | "support" | "reviewer"; 
 export const SESSION_MS = 60 * 60 * 1000;
 /** Starting a session, switching to Manage and revealing content need a second factor this recent. */
 export const RECENT_VERIFICATION_MINUTES = 10;
+/** Any staff console read or write needs a second factor confirmed this recently (a working day). */
+export const STAFF_VERIFIED_SESSION_MINUTES = 12 * 60;
+/** Staff capabilities whose writes need a second factor confirmed in the last RECENT_VERIFICATION_MINUTES. */
+export function needsRecentVerification(capability: Capability | undefined, adminOnly: boolean | undefined): boolean {
+  return Boolean(adminOnly) || (capability !== undefined && CAPABILITY_LABELS[capability].sensitive);
+}
 /** An owner's grant of Manage access lasts this long unless they end it sooner. */
 export const GRANT_DEFAULT_HOURS = 24;
 export const GRANT_MAX_HOURS = 72;

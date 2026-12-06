@@ -54,8 +54,10 @@ import { addSuppression } from "./lib/compliance/permissions";
 import { normalAddress } from "./lib/compliance/recipients";
 import { fingerprint } from "./lib/messaging/fingerprint";
 import { applyPlatformReceipt } from "./platformSms";
+import { applyGrowthReceipt } from "./lib/growth/inbound";
 import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
+import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
 
 const MAX_ATTEMPTS = 3;
 
@@ -623,6 +625,16 @@ export const deliver = internalAction({
   handler: async (ctx, args) => {
     const claimed = await ctx.runMutation(internal.messaging.claim, { messageId: args.messageId, code: args.code });
     if (!claimed) return null;
+    if (blocksExternal()) {
+      // The presenter demo (convex/lib/presenter): nothing reaches a provider, a mailbox, HighLevel or Quo. The
+      // message, exactly as it would have read, goes to the demo outbox and is settled as a simulated delivery.
+      // A backend whose demo settings are unsafe sends nothing and records why.
+      const result = isPresenterDemo()
+        ? await ctx.runMutation(internal.presenter.simulateDelivery, { messageId: args.messageId, address: claimed.to ?? "", channel: claimed.channel === "email" ? "email" : "sms", subject: claimed.channel === "email" ? claimed.subject || undefined : undefined, body: claimed.channel === "email" ? (claimed.email?.text ?? claimed.body) : claimed.body })
+        : ({ ok: false, retryable: false, problem: DEMO_UNSAFE } as const);
+      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
+      return null;
+    }
     if (claimed.billing?.needsLock) {
       // The estimate is held in Autumn before the provider is asked. Not held: the message waits, unsent.
       const held = await reserveCharge(ctx, claimed.billing.chargeId);
@@ -718,6 +730,8 @@ export async function applyReceipt(ctx: MutationCtx, args: { provider: string; e
     .query("messages")
     .withIndex("by_provider_message", (q) => q.eq("provider", args.provider).eq("providerMessageId", args.providerMessageId))
     .first();
+  // One of Selestial's own acquisition messages (Growth): its own record and cost, never a company's.
+  if (!message && (await applyGrowthReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, problem: args.problem, providerCost: args.providerCost }))) return "growth" as const;
   // One of Selestial's own texts (a sign-in code, a notice): it has its own record and never touches a company's.
   if (!message && (await applyPlatformReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, providerCost: args.providerCost }))) return "platform" as const;
   if (!message) {

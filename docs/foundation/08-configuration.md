@@ -245,6 +245,7 @@ the code has a safe default.
 |---|---|---|---|
 | `ANTHROPIC_API_KEY` | Claude for every agent | Secret | Prod; test backend with its own key |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | Other model providers in the AI registry (`convex/lib/ai/registry.ts`); OpenAI also generates images | Secret | Optional |
+| `ELEVENLABS_API_KEY` | ElevenLabs speech to text (Scribe): transcribes recordings added to Company Knowledge (`convex/lib/ai/elevenlabs.ts`). Without it, transcription says it isn't set up and charges nothing | Secret | Optional |
 | `CHAT_MODEL`, `SALES_MODEL`, `RECRUITER_MODEL`, `DISPATCH_MODEL`, `QUALITY_MODEL`, `RETENTION_MODEL`, `CARE_MODEL`, `OPENROUTER_CHAT_MODEL` | Which model each agent uses (`claude`, `mock`, …) | Config | Prod; `mock` in tests |
 | `CHAT_MONTHLY_RUNS`, `MEDIA_IMAGES_PER_MONTH`, `MEDIA_VIDEOS_PER_MONTH` | Usage caps | Config | Optional |
 | `CHAT_MOCK_FALLBACK`, `CARE_DEBUG`, `SALES_DEBUG`, `AI_EVAL`, `AI_EVAL_MAX_FALSE_POSITIVES` | Test and debugging switches | Config | Dev/tests only |

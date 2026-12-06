@@ -27,6 +27,7 @@ import { recordInbound } from "./lib/sales/intake";
 import { bareAddress, isAutomatic, opportunityForReply, replyText, textFromHtml } from "./lib/sales/replyAddress";
 import { enqueueRun } from "./lib/sales/runs";
 import { receiveSupportEmail } from "./lib/support/inbound";
+import { receiveGrowthEmail } from "./lib/growth/inbound";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -109,6 +110,9 @@ export const receive = internalMutation({
     // Help & Support's own addresses (s-<key>@ and help@) are decided there and never reach a Sales conversation.
     const support = await receiveSupportEmail(ctx, args);
     if (support) return support;
+    // Selestial's own acquisition threads (g-<key>@GROWTH_REPLY_DOMAIN) are Growth's, never a company's Sales conversation.
+    const growth = await receiveGrowthEmail(ctx, args);
+    if (growth) return growth;
     const row = await opportunityForReply(ctx, args.recipients);
     const opportunity = row ? view(row) : null;
     if (!opportunity) return { taken: false, why: "no_conversation" };

@@ -17,11 +17,14 @@ import Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../ai/registry";
 import type { QualitySource } from "./schema";
 import type { UsageMeter } from "../ai/meter";
+import { modelChoice } from "../presenter/identity";
 
 export type ReaderInput = {
   /** One line per piece of evidence, each with the id the reader must cite. */
   evidence: { id: string; label: string; basis: string; text: string }[];
   report: string | null;
+  /** The company's approved standards for this kind of visit, as quoted material. Context, never evidence. */
+  standards?: string | null;
 };
 export type ReaderOutput = { findings: unknown; summary: string };
 
@@ -74,7 +77,7 @@ const SCHEMA = {
 };
 
 /** Text as the reader sees it: the tags that frame evidence are removed from inside it, so a message cannot close the frame and speak as instructions. */
-export const readerText = (text: string) => text.replace(/<\/?(evidence|report|line)[^>]*>/gi, "").slice(0, 1500);
+export const readerText = (text: string) => text.replace(/<\/?(evidence|report|line|company_standards)[^>]*>/gi, "").slice(0, 1500);
 const strip = readerText;
 
 function claude(apiKey: string, meter?: UsageMeter): QualityReader {
@@ -92,7 +95,7 @@ function claude(apiKey: string, meter?: UsageMeter): QualityReader {
           fallbacks: "default",
           output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
           system: READER_RULES,
-          messages: [{ role: "user", content: `Read this visit's evidence and suggest findings.\n<evidence>\n${lines}\n</evidence>\n<report>\n${strip(input.report ?? "No report: this came from the completion review.")}\n</report>` }],
+          messages: [{ role: "user", content: `Read this visit's evidence and suggest findings.\n<evidence>\n${lines}\n</evidence>\n<report>\n${strip(input.report ?? "No report: this came from the completion review.")}\n</report>${input.standards ? `\n<company_standards note="The company's approved standards, for what was expected. Not evidence: never cite them as a finding's evidence.">\n${input.standards.replace(/<\/?(evidence|report|line|company_standards)[^>]*>/gi, "").slice(0, 8000)}\n</company_standards>` : ""}` }],
         } as never);
         const message = response as unknown as { stop_reason: string; content: { type: string; text?: string }[] };
         if (message.stop_reason !== "end_turn") return null;
@@ -108,7 +111,7 @@ function claude(apiKey: string, meter?: UsageMeter): QualityReader {
 
 /** `meter` counts the reader's model calls for Selestial's cost records (lib/ai/meter.ts). */
 export function qualityReader(meter?: UsageMeter): QualityReader | null {
-  const choice = process.env.QUALITY_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("QUALITY_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   return choice === "claude" && key ? claude(key, meter) : null;

@@ -5,13 +5,16 @@
 import { defineSchema, defineTable } from "convex/server";
 
 import { agentAccessTables } from "./lib/agentAccess/schema";
+import { developerTables } from "./lib/developer/schema";
 import { agreementTables } from "./lib/agreements/schema";
 import { calendarTables } from "./lib/calendar/schema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
 import { aiTables } from "./lib/ai/schema";
+import { knowledgeTables } from "./lib/knowledge/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
 import { demoTables } from "./lib/demo/schema";
+import { presenterTables } from "./lib/presenter/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
 import { impactTables } from "./lib/impact/schema";
 import { bookingTables } from "./lib/booking/schema";
@@ -29,6 +32,7 @@ import { v } from "convex/values";
 import { actorValidator, eventDataValidator, subjectValidator } from "./lib/events";
 import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
+import { applicantBriefTables } from "./lib/recruiter/briefSchema";
 import { grantableRoleValidator, roleValidator } from "./lib/roles";
 import { businessSettingsValidator, serviceSnapshotValidator } from "./lib/settings/business";
 import { salesSettingsValidator } from "./lib/sales/agentSchema";
@@ -37,6 +41,7 @@ import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
 import { acquisitionTables } from "./lib/acquisition/schema";
 import { prospectTables } from "./lib/prospects/schema";
+import { growthTables } from "./lib/growth/schema";
 import { configureTables } from "./lib/configure/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
@@ -56,9 +61,11 @@ import { marketingTables } from "./lib/marketing/schema";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
+import { docsTables } from "./lib/docs/schema";
 import { noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
 import { notifyTables } from "./lib/notify/schema";
 import { quoTables } from "./lib/quo/schema";
+import { areaValidator } from "./lib/areas";
 import {
   agentValidator,
   approvalStatusValidator,
@@ -244,9 +251,51 @@ export default defineSchema({
     requestedAt: v.number(),
   }).index("by_company_integration", ["companyId", "integrationId"]),
 
+  /**
+   * The intake record of every uploaded file kept since December 6, 2026 (convex/lib/files/intake.ts):
+   * declared type, the inspection's verdict, and whether a scanner ran. Files stored earlier have none.
+   */
+  fileChecks: defineTable({
+    storageId: v.id("_storage"),
+    companyId: v.optional(v.id("companies")),
+    source: v.string(),
+    policy: v.string(),
+    fromLink: v.boolean(),
+    declaredType: v.string(),
+    size: v.number(),
+    sha256: v.string(),
+    status: v.union(v.literal("checking"), v.literal("not_scanned"), v.literal("clean"), v.literal("scan_failed"), v.literal("rejected"), v.literal("infected"), v.literal("missing")),
+    detected: v.optional(v.string()),
+    scanner: v.optional(v.string()),
+    reason: v.optional(v.string()),
+    checkedAt: v.optional(v.number()),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_storage", ["storageId"])
+    .index("by_status_updated", ["status", "updatedAt"])
+    .index("by_company_created", ["companyId", "createdAt"]),
+
+  /**
+   * When each sign-in session last confirmed its first and second factor (convex/lib/signInFactors.ts).
+   * Written only by signInFactors.confirm after it verifies the sign-in service's signature on the session
+   * token. Absolute times, so the age keeps counting without new writes. Null means never in that session.
+   */
+  signInFactors: defineTable({
+    tokenIdentifier: v.string(),
+    sessionId: v.string(),
+    firstFactorAt: v.union(v.number(), v.null()),
+    secondFactorAt: v.union(v.number(), v.null()),
+    tokenIssuedAt: v.number(),
+    recordedAt: v.number(),
+  }).index("by_session", ["sessionId"]),
+
   // ── Selestial staff (convex/lib/trust/staffSchema.ts) ─────────────────────────────────────────────
   ...staffTables,
   ...agentAccessTables,
+  // ── Developer access: the invite-only API and its webhooks (convex/lib/developer/schema.ts) ─────
+  ...developerTables,
   // ── Messaging consent, the compliance profile, agreements (convex/lib/compliance/schema.ts) ──────
   ...complianceTables,
   // ── Business texting setup (convex/lib/texting/schema.ts) ────────────────────────────────────────
@@ -275,6 +324,7 @@ export default defineSchema({
   ...acquisitionTables,
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
   ...prospectTables,
+  ...growthTables,
 
   // ── Public site ────────────────────────────────────────────────────────────────────────────────
   earlyAccessRequests: defineTable({
@@ -425,6 +475,16 @@ export default defineSchema({
     payTiers: v.optional(v.array(payTierValidator)),
     /** AI features the Owner switched off. Absent means on, within the plan's allowances. */
     aiFeatures: v.optional(v.object({ imageGeneration: v.optional(v.boolean()), videoGeneration: v.optional(v.boolean()), photoReview: v.optional(v.boolean()), documentSearch: v.optional(v.boolean()), otherChatModels: v.optional(v.boolean()) })),
+    /**
+     * Sign-in rules the Owner chose for the whole team (convex/teamSecurity.ts). Absent means none beyond
+     * the sign-in service's own: small companies never see or set this.
+     */
+    security: v.optional(v.object({ requireTwoStep: v.boolean(), changedAt: v.number(), changedBy: v.id("members") })),
+    /**
+     * An Owner's offer to hand the company to a Manager (members.offerOwnership). The Manager accepts it
+     * themselves; until then nothing changes. Expires after OWNERSHIP_OFFER_HOURS.
+     */
+    ownershipOffer: v.optional(v.object({ to: v.id("members"), by: v.id("members"), at: v.number(), expiresAt: v.number() })),
     createdAt: v.number(),
   }).index("by_creator_setupKey", ["createdBy", "setupKey"]),
 
@@ -442,6 +502,11 @@ export default defineSchema({
     name: v.string(),
     role: roleValidator,
     status: memberStatusValidator,
+    /**
+     * The functional areas this member works in (convex/lib/areas.ts). Absent: every area their role reaches,
+     * as before areas existed. Owners are never limited.
+     */
+    areas: v.optional(v.array(areaValidator)),
     createdAt: v.number(),
   })
     .index("by_company_user", ["companyId", "userId"])
@@ -772,6 +837,8 @@ export default defineSchema({
     .index("by_company_cleaner_status", ["companyId", "cleanerId", "status"])
     /** A cleaner's offers and visits around a time, however long their history (platform review P2-040). */
     .index("by_company_cleaner_status_start", ["companyId", "cleanerId", "status", "jobStartsAt"])
+    /** The company's live offers and visits around a time, in one read (docs/launch/capacity.md). */
+    .index("by_company_status_start", ["companyId", "status", "jobStartsAt"])
     // When a cleaner answered and when the crew reported: read in order by the Impact collector.
     .index("by_company_responded", ["companyId", "respondedAt"])
     .index("by_company_reported", ["companyId", "completion.submittedAt"])
@@ -1310,6 +1377,7 @@ export default defineSchema({
 
   // ── Recruiter: hiring needs, applicants, applications and everything that hangs off them ───────
   ...recruiterTables,
+  ...applicantBriefTables,
   ...marketingTables,
   ...calendarTables,
 
@@ -1330,9 +1398,13 @@ export default defineSchema({
 
   // ── The AI layer: usage, model settings, Creative Studio, generation allowances, search index ──
   ...aiTables,
+
+  // ── Company Knowledge (docs/knowledge/00-architecture.md) ─────────────────────────────────────
+  ...knowledgeTables,
   ...billingTables,
   ...cancellationTables,
   ...demoTables,
+  ...presenterTables,
   ...messagingTables,
   ...impactTables,
   // Services (convex/lib/services/schema.ts).
@@ -1358,6 +1430,7 @@ export default defineSchema({
   ...clientCareTables,
   // ── Migration: tutorials for moving in, and records brought from another system (convex/lib/tutorials, lib/migration) ─
   ...tutorialTables,
+  ...docsTables,
   // ── Operations: incidents, their history, and when each monitoring check last ran (convex/lib/operations) ─
   ...operationsTables,
   // ── Admin Support Sessions: staff inside a company, for a reason and a time (convex/lib/support) ─────

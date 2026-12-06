@@ -673,6 +673,52 @@ export function IssueCard({ detail }: { detail: Detail }) {
 
 // ── Finish ────────────────────────────────────────────────────────────────────────────────────────
 
+/** "Suggest an instruction": something the crew should know next time, for the office to check before it is used. */
+export function SuggestCard() {
+  const actions = useVisitActions();
+  const { busy, problem, act } = useAct();
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [text, setText, clearText] = useDraft(`suggest.${actions.draftKey}`);
+  return (
+    <Card title="Suggest an instruction">
+      {sent ? (
+        <Notice tone="neutral" title="Sent to the office." testId="suggestion-sent">
+          <p>They check it before it becomes an instruction for any crew.</p>
+        </Notice>
+      ) : null}
+      {open ? (
+        <div className="flex flex-col gap-3">
+          <TextBox label="What should the crew know next time?" value={text} onChange={setText} placeholder="For example: the side gate sticks, lift it while you open it." testId="suggestion-text" />
+          <Problem message={problem} />
+          <Action
+            busy={busy === "suggest"}
+            disabled={text.trim().length < 8}
+            testId="suggestion-send"
+            onPress={() =>
+              void act("suggest", () => actions.suggest(text)).then((ok) => {
+                if (!ok) return;
+                clearText();
+                setOpen(false);
+                setSent(true);
+              })
+            }
+          >
+            Send to the office
+          </Action>
+        </div>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">Know something that would help the next visit here? The office reviews it before anyone uses it.</p>
+          <Action kind="secondary" onPress={() => setOpen(true)} testId="suggestion-open">
+            Suggest an instruction
+          </Action>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export function Finish({ detail }: { detail: Detail }) {
   const actions = useVisitActions();
   const { busy, problem, act } = useAct();
@@ -894,6 +940,16 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
           </p>
         ) : null}
       </Card>
+      {detail.guidance?.length ? (
+        <Card title="Company standards for this visit">
+          {detail.guidance.map((item) => (
+            <div key={item.title} className="grid gap-0.5">
+              <p className="text-sm font-semibold text-strong">{item.title}</p>
+              <p className="text-sm whitespace-pre-line">{item.text}</p>
+            </div>
+          ))}
+        </Card>
+      ) : null}
 
       {submitted ? null : (
         <CheckIn detail={detail}>
@@ -913,6 +969,7 @@ export function VisitView({ data, view, back, timezone }: { data: VisitData; vie
         </>
       ) : null}
       <IssueCard detail={detail} />
+      <SuggestCard />
     </Page>
   );
 }

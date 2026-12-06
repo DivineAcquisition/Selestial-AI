@@ -26,6 +26,7 @@ import { Disclosure, EmailInput, NumberField } from "@/components/ui/fields";
 import { TextingCasePanel, TextingReadiness } from "@/components/staff/texting-case";
 import { CompanyDeletionPanel } from "@/components/staff/company-deletion";
 import { StaffShell } from "@/components/staff/shell";
+import { SecondFactor } from "@/components/app/support/verify";
 import { Detail, EmptyState, FilterTabs, ListSkeleton, Monogram, QueueCard, StatTile, ago } from "@/components/staff/ui";
 
 /**
@@ -88,7 +89,67 @@ function StaffCheck({ children }: { children: React.ReactNode }) {
     );
   }
   if (!me) return <NotFound />;
-  return <StaffShell me={me}>{children}</StaffShell>;
+  const { twoStep } = me;
+  // Interim mode (no second factor on the sign-in plan): the first factor, re-confirmed by email, on the same clocks.
+  const interim = twoStep.mode === "interim_reverify" && twoStep.age !== null && twoStep.age < 0;
+  const age = interim ? twoStep.firstFactorAge : twoStep.age;
+  if (age === null || age < 0 || age > twoStep.sessionMinutes) return <StaffTwoStep age={age} interim={interim} />;
+  return (
+    <StaffShell me={me}>
+      {interim ? <p className="border-b border-border bg-card px-4 py-2 text-xs text-muted-foreground">Two-step isn&apos;t available on the sign-in plan yet, so the console asks you to confirm by emailed code instead. Support sessions still need two-step.</p> : null}
+      {age > twoStep.recentMinutes - 1 ? <RecentTwoStepBar interim={interim} /> : null}
+      {children}
+    </StaffShell>
+  );
+}
+
+/**
+ * The staff console opens only for a sign-in confirmed with a second factor (convex/lib/support/access.ts,
+ * requireStaffSecondFactor). The server refuses every staff call otherwise; this says what to do about it.
+ */
+function StaffTwoStep({ age, interim }: { age: number | null; interim: boolean }) {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-muted/50 p-6">
+      <Panel className="w-full max-w-md">
+        <div className="grid gap-3 p-6">
+          <h1 className="text-lg font-semibold text-strong">Confirm it&apos;s you</h1>
+          {age === null ? (
+            <p className="text-sm text-muted-foreground">Your sign-in doesn&apos;t say when you last used your second factor. Sign out and sign in again; if this stays, the sign-in service&apos;s session claims need setting up (docs/foundation/03-authentication.md).</p>
+          ) : interim ? (
+            <p className="text-sm text-muted-foreground">Confirm it&apos;s you with a code we email you to open the staff console.</p>
+          ) : age < 0 ? (
+            <p className="text-sm text-muted-foreground">
+              The staff console needs two-step verification. Turn it on in <Link className="font-medium text-foreground underline underline-offset-2" href="/app/settings/security">your account security settings</Link>, then come back.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">It&apos;s been a while since you confirmed your second factor. Confirm it to keep using the staff console.</p>
+          )}
+          {interim ? <SecondFactor level="first_factor" onVerified={() => undefined} label="Confirm and open the console" /> : age !== null && age >= 0 ? <SecondFactor onVerified={() => undefined} label="Confirm and open the console" /> : null}
+        </div>
+      </Panel>
+    </main>
+  );
+}
+
+/** Admin-only and sensitive staff actions need a second factor from the last ten minutes. */
+function RecentTwoStepBar({ interim }: { interim: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border-b border-border bg-card px-4 py-2 text-xs text-muted-foreground">
+      {open ? (
+        <div className="max-w-sm">
+          <SecondFactor level={interim ? "first_factor" : "second_factor"} onVerified={() => setOpen(false)} label="Confirm" />
+        </div>
+      ) : (
+        <span>
+          Sensitive actions (admin changes, money, deletion, suspension) need your second factor confirmed in the last ten minutes.{" "}
+          <button type="button" className="font-medium text-foreground underline underline-offset-2" onClick={() => setOpen(true)}>
+            Confirm now
+          </button>
+        </span>
+      )}
+    </div>
+  );
 }
 
 // ── Requests ──────────────────────────────────────────────────────────────────────────────────────
@@ -931,9 +992,9 @@ function CompanyActions({ company }: { company: { id: Id<"companies">; name: str
 
 // ── Staff ─────────────────────────────────────────────────────────────────────────────────────────
 
-type StaffRole = "admin" | "support" | "reviewer";
-const ROLE_NAME: Record<StaffRole, string> = { admin: "Admin", support: "Support", reviewer: "Reviewer" };
-const SENSITIVE = ["communications.send", "billing.adjust", "records.destroy"] as const;
+type StaffRole = "admin" | "support" | "reviewer" | "growth";
+const ROLE_NAME: Record<StaffRole, string> = { admin: "Admin", support: "Support", reviewer: "Reviewer", growth: "Growth" };
+const SENSITIVE = ["communications.send", "billing.adjust", "records.destroy", "growth.publish", "growth.export", "growth.senders", "growth.finance"] as const;
 const CAPABILITY_NAME: Record<string, string> = {
   "workspace.view": "View workspaces",
   "records.edit": "Edit records",
@@ -941,6 +1002,13 @@ const CAPABILITY_NAME: Record<string, string> = {
   "communications.send": "Communication actions",
   "billing.adjust": "Billing adjustments",
   "records.destroy": "Destructive actions",
+  "growth.read": "Growth: read",
+  "growth.edit": "Growth: edit",
+  "growth.send": "Growth: send",
+  "growth.publish": "Growth: publish",
+  "growth.export": "Growth: export and merge",
+  "growth.senders": "Growth: senders and rules",
+  "growth.finance": "Growth: revenue",
 };
 
 export function StaffPeople() {
@@ -987,7 +1055,7 @@ export function StaffPeople() {
                   </span>
                   <span className="flex items-center gap-2">
                     {admin && person.email !== me?.email ? (
-                      <Select value={person.role} onValueChange={(next) => void run(() => setRole({ staffId: person.id, role: (next ?? "") as StaffRole }))} options={[{ value: "reviewer", label: "Reviewer" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} className="h-8 w-32 py-0 text-xs" aria-label={`Role for ${person.name}`} />
+                      <Select value={person.role} onValueChange={(next) => void run(() => setRole({ staffId: person.id, role: (next ?? "") as StaffRole }))} options={[{ value: "reviewer", label: "Reviewer" }, { value: "growth", label: "Growth" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} className="h-8 w-32 py-0 text-xs" aria-label={`Role for ${person.name}`} />
                     ) : (
                       <Badge variant={person.role === "admin" ? "info" : "outline"}>{ROLE_NAME[person.role]}</Badge>
                     )}
@@ -1042,7 +1110,7 @@ export function StaffPeople() {
               <EmailInput value={form.email} onChange={(text) => setForm({ ...form, email: text })} required />
             </Field>
             <Field label="Role">
-              <Select value={form.role} onValueChange={(next) => setForm({ ...form, role: (next ?? "") as StaffRole })} options={[{ value: "reviewer", label: "Reviewer" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} />
+              <Select value={form.role} onValueChange={(next) => setForm({ ...form, role: (next ?? "") as StaffRole })} options={[{ value: "reviewer", label: "Reviewer" }, { value: "growth", label: "Growth" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} />
             </Field>
             <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:order-first sm:col-span-4">Add someone</p>
             <div className="sm:col-span-4">

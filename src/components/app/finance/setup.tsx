@@ -441,13 +441,16 @@ function TeamPaySettings({ data }: { data: Settings }) {
   );
 }
 
+/** An id for a category added here, in the form the server keeps (convex/expenses.ts saveCategories). */
+const newCategoryId = () => `cat-${crypto.randomUUID().slice(0, 8)}`;
+
 /** The categories expenses are filed under: rename, add, choose job cost or overhead, hide. A used category is hidden, never removed. */
 function ExpenseCategories({ data }: { data: Settings }) {
   const { companyId } = useCompany();
   const save = useMutation(api.expenses.saveCategories);
   const { busy, error, run } = useRun();
-  // The saved categories, until edited. After a save they come back from the server, so a new category
-  // carries the id it was given there and a second save keeps it instead of adding it again.
+  // The saved categories, until edited. A new category gets its id here, in the form the server keeps, so a
+  // second save updates it instead of adding it again, even when it was edited while the first save ran.
   const stored = data.settings.expenseCategories.map((c) => ({ ...c, hidden: Boolean(c.hidden) }));
   const [edits, setEdits] = useState<typeof stored | null>(null);
   const [saved, setSaved] = useState(false);
@@ -464,16 +467,18 @@ function ExpenseCategories({ data }: { data: Settings }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (bad) return;
+          const sent = edits;
           void run(async () => {
             await save({ companyId, categories: rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, costKey: r.costKey, accountName: r.accountName, hidden: r.hidden || undefined })) });
-            setEdits(null);
+            // Typing that went on while the save ran is kept; otherwise show the list as saved.
+            setEdits((current) => (current === sent ? null : current));
             setSaved(true);
           });
         }}
       >
         <ul className="grid gap-2 lg:grid-cols-2 lg:gap-x-6">
           {rows.map((row, i) => (
-            <li key={row.id || `new-${i}`} className={cn("grid grid-cols-[minmax(0,1fr)_8.5rem_auto] items-center gap-2", row.hidden && "opacity-60")}>
+            <li key={row.id || `row-${i}`} className={cn("grid grid-cols-[minmax(0,1fr)_8.5rem_auto] items-center gap-2", row.hidden && "opacity-60")}>
               <TextInput aria-label="Category name" value={row.name} maxLength={40} onChange={(e) => change(i, { name: e.target.value })} />
               <Select value={row.kind} onValueChange={(next) => change(i, { kind: (next ?? "") as "job" | "overhead" })} options={[{ value: "job", label: "Job cost" }, { value: "overhead", label: "Overhead" }]} aria-label={`${row.name || "Category"} kind`} density="compact" />
               <Button size="xs" variant="ghost" aria-label={`${row.hidden ? "Show" : "Hide"} ${row.name || "this category"}`} onClick={() => change(i, { hidden: !row.hidden })}>
@@ -483,7 +488,7 @@ function ExpenseCategories({ data }: { data: Settings }) {
           ))}
         </ul>
         {rows.length < 60 ? (
-          <Button size="sm" variant="ghost" className="w-fit" onClick={() => setRows((list) => [...list, { id: "", name: "", kind: "overhead" as const, hidden: false }])}>
+          <Button size="sm" variant="ghost" className="w-fit" onClick={() => setRows((list) => [...list, { id: newCategoryId(), name: "", kind: "overhead" as const, hidden: false }])}>
             <Plus aria-hidden />
             Add a category
           </Button>
