@@ -112,6 +112,8 @@ Evidence words used:
 - Some file reads still hand out permanent (unguessable, non-expiring) file addresses: applicant files,
   requirement files, walkthrough photos, agreement files, receipts, data exports.
 - Signed agreement copies produced by the signing flow are not run through the intake checks.
+- Company Knowledge uploads (merged from `main` at release) use their own format checks, are not
+  malware-scanned, and their "original file" link is a permanent address.
 - The "kept by a record" check for re-used uploads does not cover cleaner photos or assessment photos
   (both now require a fresh upload instead).
 - The cleaners directory is close to the one-second limit at about 400 cleaners and 3,000 held visits in

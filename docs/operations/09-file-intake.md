@@ -59,6 +59,7 @@ Tests: `convex/fileIntake.test.ts`.
 | Texting evidence | document | no |
 | Data migration files | data_import | no |
 | Applicant Brief imports (`applicantBriefs.ts`) | own pipeline, same scanner | no |
+| Company Knowledge uploads (`knowledgeSources.ts`, from `main`) | own pipeline: format detected from the bytes, recordings up to 500 MB; not scanned, no `fileChecks` record | no |
 
 Applicant Brief (added on `main` alongside this work) checks its files in its own reader
 (`convex/applicantReading.ts`, `docs/recruiter/12-applicant-brief.md`): the same malware scanner, its own
@@ -101,7 +102,7 @@ only by signed-in members of that company who are allowed to see that record. Th
 on a public page, or to another link holder.
 
 **Remaining gap.** Several reads still hand out Convex's permanent file address instead of an expiring
-signed one:
+signed one (Company Knowledge's "original file" link, from `main`, is one more):
 
 - applicant files;
 - requirement files;
