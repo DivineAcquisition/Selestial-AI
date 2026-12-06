@@ -100,8 +100,8 @@ Controls added so each step has a screen (before this, the server could do them 
 | Match an application to a role | Applicant panel, "Which role is this for?" |
 | Open an applicant's file | Applicant panel, Files |
 | Copy their application, interview or offer link; record a withdrawal; do not contact; remove personal details | Applicant panel, More |
-| Confirm or take back Indeed / ZipRecruiter forwarding; read the inbox now | Hiring Playbook, Hiring inbox, "Job board forwarding" |
-| Approve or change a role's pay (needed before any offer); edit a role | Hiring Playbook, Open roles: "Approve pay", "Edit with Recruiter" |
+| Confirm or take back Indeed / ZipRecruiter forwarding; read the inbox now | Hiring setup, Hiring inbox, "Job board forwarding" |
+| Approve or change a role's pay (needed before any offer); edit a role | Hiring setup, Open roles: "Approve pay", "Edit with Recruiter" |
 | Remove an offered interview time | Interviews, the time in the agenda |
 
 Still not exercised against real providers: Gmail, Resend, Claude, calendars and e-signature run against

@@ -76,8 +76,12 @@ export function setupStatus(input: { role: SettingsRole; configured: boolean | u
   rows.push(
     operations === undefined
       ? { section: "messaging", state: "checking", words: "Checking email and texting…" }
-      : sending.every((row) => row.state === "ready")
-        ? { section: "messaging", state: "ready", words: "Your company can text and email." }
+      : sending.length === 0
+        ? { section: "messaging", state: "none", words: "Email and texting haven't been checked yet." }
+        : sending.every((row) => row.state === "ready")
+          ? sending.length === 2
+            ? { section: "messaging", state: "ready", words: "Your company can text and email." }
+            : { section: "messaging", state: "ready", words: sending[0].key === "sms" ? "Your company can text. Email hasn't been checked yet." : "Your company can email. Texting hasn't been checked yet." }
         : { section: "messaging", state: sending.some((row) => row.state === "blocked") ? "incomplete" : "attention", words: firstWords(sending.filter((row) => row.state !== "ready")) ?? sending.find((row) => row.state !== "ready")!.label },
   );
 
@@ -85,8 +89,10 @@ export function setupStatus(input: { role: SettingsRole; configured: boolean | u
   rows.push(
     operations === undefined
       ? { section: "agents", state: "checking", words: "Checking your agents…" }
-      : !agents || agents.state === "ready"
-        ? { section: "agents", state: "ready", words: "Your agents can work and send." }
+      : !agents
+        ? { section: "agents", state: "none", words: "Your agents haven't been checked yet." }
+        : agents.state === "ready"
+          ? { section: "agents", state: "ready", words: "Your agents can work and send." }
         : { section: "agents", state: agents.state === "blocked" ? "incomplete" : "attention", words: firstWords([agents]) ?? agents.label },
   );
 

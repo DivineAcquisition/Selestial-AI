@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "convex/react";
 
-import { AskAbout } from "@/components/app/guided";
+import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { PageHeader, PageTabs } from "@/components/app/layout";
 import { Sparkles } from "@/components/icons";

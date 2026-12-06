@@ -9,9 +9,11 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
@@ -25,8 +27,8 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { cleanerReminderMessage, cleanerRequestMessage } from "../../../../../convex/lib/quality/messages";
 import { Empty } from "./shared";
-import { AskAbout, DetailedControls, DetailSection, Workflow } from "@/components/app/guided";
 
 type Playbook = FunctionReturnType<typeof api.quality.playbook>;
 
@@ -42,7 +44,7 @@ const SOURCE_WORDS = { connected: "Connected", needs_attention: "Needs attention
 const CAP_WORDS = { available: "Available", unavailable: "Not available", unknown: "Not checked yet", not_used: "Not used", limited: "Limited" } as const;
 
 function Rules({ data }: { data: Playbook }) {
-  const { companyId, role } = useCompany();
+  const { companyId, role, name: companyName } = useCompany();
   const save = useMutation(api.quality.saveSettings);
   const { busy, error, run } = useRun();
   const s = data.settings;
@@ -55,10 +57,16 @@ function Rules({ data }: { data: Playbook }) {
   const [preserve, setPreserve] = useState(s.preserveDays === null ? "" : String(s.preserveDays));
   const [readPhone, setReadPhone] = useState(s.readPhonePlatform);
   const [reader, setReader] = useState(s.reader);
-  const [saved, setSaved] = useState(false);
   const num = (text: string) => Number(text.replace(/[^\d]/g, ""));
+  const values = { linkDays: num(linkDays), cleanerAnswerHours: num(answerHours), combineMinutes: num(combine), maxRequestsPerVisit: num(maxRequests), patternMinimum: num(pattern), preserveDays: preserve.trim() ? num(preserve) : undefined, readPhonePlatform: readPhone, reader };
+  const stored = JSON.stringify({ linkDays: s.linkDays, cleanerAnswerHours: s.cleanerAnswerHours, combineMinutes: s.combineMinutes, maxRequestsPerVisit: s.maxRequestsPerVisit, patternMinimum: s.patternMinimum, preserveDays: s.preserveDays ?? undefined, readPhonePlatform: s.readPhonePlatform, reader: s.reader });
+  // What was last saved from here, until the stored settings say otherwise; "Saved." only while nothing has changed since.
+  const [savedAs, setSavedAs] = useState<string | null>(null);
+  const changed = JSON.stringify(values) !== (savedAs ?? stored);
+  const leave = useUnsavedWarning(edit && changed, undefined, "Quality's rules");
   return (
     <div className="grid gap-4">
+      {leave}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="A request link stays open for"><NumberField disabled={!edit} value={linkDays} onChange={setLinkDays} suffix="days" stepper /></Field>
         <Field label="Time the crew has to answer"><NumberField disabled={!edit} value={answerHours} onChange={setAnswerHours} suffix="hours" stepper /></Field>
@@ -66,6 +74,21 @@ function Rules({ data }: { data: Playbook }) {
         <Field label="Most requests to one person per visit" hint="Past this, a person decides"><NumberField disabled={!edit} value={maxRequests} onChange={setMaxRequests} stepper /></Field>
         <Field label="Cases before a pattern is proposed"><NumberField disabled={!edit} value={pattern} onChange={setPattern} stepper /></Field>
         <Field label="Keep preserved evidence after closing" hint="Empty: your company's ordinary deletion rules"><NumberField disabled={!edit} value={preserve} onChange={setPreserve} suffix="days" /></Field>
+      </div>
+      <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3">
+        <p className="text-sm font-medium text-strong">What the crew receives</p>
+        <MessagePreview
+          channel="sms"
+          linkLabel="photo and answer page"
+          body={cleanerRequestMessage({ cleanerName: "Maria Santos", companyName, where: "Oak Park", when: "Monday", due: "Tuesday", purpose: "missing_evidence", count: 2 })}
+          note="A request for two missing photos, with a sample cleaner and visit. Each real request names only what is missing from that visit."
+        />
+        <MessagePreview
+          channel="sms"
+          linkLabel="photo and answer page"
+          body={cleanerReminderMessage({ cleanerName: "Maria Santos", companyName, when: "Monday" })}
+          note="The one reminder, sent only when Quality may send it without asking. After that, an unanswered request is recorded, never treated as an admission."
+        />
       </div>
       <label className="flex items-start gap-3 text-sm">
         <Checkbox className="mt-1" disabled={!edit} checked={readPhone} onCheckedChange={(c) => setReadPhone(c)} />
@@ -77,8 +100,8 @@ function Rules({ data }: { data: Playbook }) {
       </label>
       {edit ? (
         <div className="flex items-center gap-3">
-          <Button size="sm" loading={busy} onClick={() => run(async () => { await save({ companyId, settings: { linkDays: num(linkDays), cleanerAnswerHours: num(answerHours), combineMinutes: num(combine), maxRequestsPerVisit: num(maxRequests), patternMinimum: num(pattern), preserveDays: preserve.trim() ? num(preserve) : undefined, readPhonePlatform: readPhone, reader } }); setSaved(true); })}>Save rules</Button>
-          {saved && !busy ? <span className="text-xs text-muted-foreground" role="status">Saved.</span> : null}
+          <Button size="sm" loading={busy} disabled={!changed} onClick={() => run(async () => { await save({ companyId, settings: values }); setSavedAs(JSON.stringify(values)); })}>Save rules</Button>
+          <span className="text-xs text-muted-foreground" role="status" aria-live="polite">{busy ? "Saving…" : changed ? "You have unsaved changes." : savedAs ? "Saved." : ""}</span>
         </div>
       ) : <p className="text-xs text-muted-foreground">Only the Owner changes these.</p>}
       <FormError message={error} />
@@ -221,90 +244,84 @@ export function QualityPlaybookScreen() {
   const now = useNow();
   const permissions = useQuery(api.permissions.list, { companyId });
   const data = useStableQuery(api.quality.playbook, { companyId });
-  const sourcesNeedingWork = data ? data.sources.filter((src) => src.state === "needs_attention").length : 0;
-  return (
-    <>
-      <PageHeader title="Playbook" lead="How Quality reviews every completed visit and brings you only the exceptions." actions={<AskAbout prompt="Summarize completed visits that are missing evidence." label="Ask about quality" />} />
-      <div className="grid gap-5">
-        {data && !data.agent.ok ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-strong" role="status">{data.agent.reason}</p> : null}
-        <Panel title="How a visit is reviewed">
-          {data ? (
-            <Workflow
-              label="How a visit is reviewed"
-              steps={[
-                { id: "done", kind: "trigger", title: "A cleaner reports a visit done", summary: "Every completed visit is reviewed, not a sample." },
-                { id: "check", kind: "action", title: "Quality checks it against your standards", summary: "Checklist, photos and timing, as your published standards ask. With none published, the checklist and Dispatch's photo counts are used.", fixed: <>Quality uses your standards as written and never invents a requirement. <Link href="/app/agents/quality/standards" className="font-medium text-brand-300 underline-offset-4 hover:underline">Edit standards and evidence</Link></> },
-                { id: "evidence", kind: "message", title: "Missing evidence: ask the crew", summary: `The crew has ${data.settings.cleanerAnswerHours} hours to answer, with at most ${data.settings.maxRequestsPerVisit} ${data.settings.maxRequestsPerVisit === 1 ? "request" : "requests"} per visit. Nothing about blame is written.`, fixed: "Change these numbers under Timing and limits below." },
-                { id: "case", kind: "action", title: "A concern: Quality opens a case", summary: "With the evidence for and against, kept apart from the customer's own words." },
-                { id: "correct", kind: "action", title: "Corrective work is prepared", summary: "A correction visit or a question for the customer, handed to Retention, which owns the customer conversation." },
-                { id: "you", kind: "person", title: "You decide what happened", summary: "Quality suggests a finding; a person confirms it." },
-              ]}
-            />
-          ) : (
-            <Skeleton className="h-64 rounded-xl" />
-          )}
+  const toLink = useQuery(api.qualityComms.associations, role === "office" ? "skip" : { companyId });
+  const sourceGaps = data ? data.sources.filter((src) => src.state === "needs_attention").length : 0;
+
+  const authority = (
+    <div className="grid gap-4">
+      {SECTIONS.map((section) => (
+        <Panel key={section.title} title={section.title}>
+          <p className="mb-3 text-sm text-muted-foreground">{section.lead}</p>
+          {permissions ? (
+            <div className="grid gap-3">
+              {permissions.actions.filter((a) => section.keys.includes(a.key)).map((action) => <PermissionRow key={action.key} action={action} canEdit={role === "owner"} />)}
+            </div>
+          ) : <Skeleton className="h-20 rounded-xl" />}
         </Panel>
+      ))}
+      <Panel title="Always a person">
+        <ul className="grid list-disc gap-1 pl-5 text-sm text-foreground">
+          <li>Confirming or rejecting a finding. Quality suggests; a person decides what happened.</li>
+          <li>Anything about a cleaner&rsquo;s pay, standing, discipline or schedule. Their visit pass rate is information for owners and managers; it changes nothing by itself.</li>
+          <li>Serious incidents: injury, damage, theft, safety and conduct. Restricted to the Owner, evidence preserved, and nothing admitted, promised or reported on the company&rsquo;s behalf.</li>
+          <li>Publishing a standard and adopting an improvement.</li>
+        </ul>
+      </Panel>
+    </div>
+  );
 
-        <Panel title="Always a person">
-          <ul className="grid list-disc gap-1 pl-5 text-sm text-foreground">
-            <li>Confirming or rejecting a finding. Quality suggests; a person decides what happened.</li>
-            <li>Anything about a cleaner&rsquo;s pay, standing, discipline or schedule.</li>
-            <li>Serious incidents: injury, damage, theft, safety and conduct. Owner only, evidence preserved, nothing admitted or promised.</li>
-            <li>Publishing a standard and adopting an improvement.</li>
-          </ul>
-        </Panel>
-
-        <section id="associations">
-          <Panel title="Conversations to link">
-            <LinkQueue />
-          </Panel>
-        </section>
-
-        <DetailedControls lead="Timing, permissions and the connections Quality reads evidence from.">
-          <DetailSection kind="timing" summary={data ? `Crew answers within ${data.settings.cleanerAnswerHours} h · ${data.settings.maxRequestsPerVisit} requests per visit` : undefined}>
-            {data ? <Rules data={data} /> : <Skeleton className="h-64 rounded-xl" />}
-          </DetailSection>
-          <DetailSection kind="permissions" summary="What Quality may do without asking">
-            {permissions ? (
-              <div className="grid gap-4">
-                {SECTIONS.map((section) => (
-                  <div key={section.title} className="grid gap-2">
-                    <p className="text-sm font-medium text-strong">{section.title}</p>
-                    <p className="-mt-1 text-xs text-muted-foreground">{section.lead}</p>
-                    {permissions.actions.filter((a) => section.keys.includes(a.key)).map((action) => <PermissionRow key={action.key} action={action} canEdit={role === "owner"} />)}
+  const sources = (
+    <Panel title="Where evidence comes from">
+      {data ? (
+        <ul className="grid gap-3">
+          {data.sources.map((src) => (
+            <li key={src.id} className="grid gap-2 rounded-xl border border-border bg-background p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-strong">{src.name}</span>
+                <Badge variant={SOURCE_TONE[src.state]} size="sm">{SOURCE_WORDS[src.state]}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">{src.detail}{src.lastSuccessAt ? ` Last read ${whenLabel(src.lastSuccessAt, now, timezone)}.` : ""}</p>
+              <dl className="grid gap-1 text-xs sm:grid-cols-2">
+                {src.capabilities.map((c) => (
+                  <div key={c.label} className="flex gap-2">
+                    <dt className="w-28 shrink-0 text-muted-foreground">{c.label}</dt>
+                    <dd><span className="font-medium text-strong">{CAP_WORDS[c.state]}</span>{c.note ? <span className="text-muted-foreground"> · {c.note}</span> : null}</dd>
                   </div>
                 ))}
-              </div>
-            ) : <Skeleton className="h-20 rounded-xl" />}
-          </DetailSection>
-          <DetailSection kind="diagnostics" id="diagnostics" title="Where evidence comes from" summary={data ? (sourcesNeedingWork ? `${sourcesNeedingWork} ${sourcesNeedingWork === 1 ? "source needs" : "sources need"} attention` : "Connections and what each can read") : undefined}>
-            {data ? (
-              <div className="grid gap-4">
-                <ul className="grid gap-3">
-                  {data.sources.map((src) => (
-                    <li key={src.id} className="grid gap-2 rounded-xl border border-border bg-background p-3.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-strong">{src.name}</span>
-                        <Badge variant={SOURCE_TONE[src.state]} size="sm">{SOURCE_WORDS[src.state]}</Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">{src.detail}{src.lastSuccessAt ? ` Last read ${whenLabel(src.lastSuccessAt, now, timezone)}.` : ""}</p>
-                      <dl className="grid gap-1 text-xs sm:grid-cols-2">
-                        {src.capabilities.map((c) => (
-                          <div key={c.label} className="flex gap-2">
-                            <dt className="w-28 shrink-0 text-muted-foreground">{c.label}</dt>
-                            <dd><span className="font-medium text-strong">{CAP_WORDS[c.state]}</span>{c.note ? <span className="text-muted-foreground"> · {c.note}</span> : null}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </li>
-                  ))}
-                </ul>
-                <div className="grid gap-2"><p className="text-sm font-semibold text-strong">Quo (formerly OpenPhone)</p><QuoPanel data={data} /></div>
-                <div className="grid gap-2"><p className="text-sm font-semibold text-strong">HighLevel</p><HighLevelPanel data={data} /></div>
-              </div>
-            ) : <Skeleton className="h-40 rounded-xl" />}
-          </DetailSection>
-        </DetailedControls>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      ) : <Skeleton className="h-40 rounded-xl" />}
+    </Panel>
+  );
+
+  const connections = (
+    <div className="grid gap-4">
+      <Panel title="Quo (formerly OpenPhone)" flush>{data ? <QuoPanel data={data} /> : <Skeleton className="m-4 h-24 rounded-xl" />}</Panel>
+      <Panel title="HighLevel" flush>{data ? <HighLevelPanel data={data} /> : <Skeleton className="m-4 h-24 rounded-xl" />}</Panel>
+    </div>
+  );
+
+  const sections: PlaybookSection[] = [
+    { id: "authority", label: "What Quality may do", content: authority },
+    { id: "rules", label: "Timing & evidence", group: "detailed", content: <Panel title="Your rules">{data ? <Rules data={data} /> : <Skeleton className="h-64 rounded-xl" />}</Panel> },
+    { id: "sources", label: "Evidence sources", group: "detailed", badge: sourceGaps ? `${sourceGaps} to fix` : undefined, content: sources },
+    { id: "connections", label: "Connections", group: "detailed", content: connections },
+    { id: "associations", label: "Conversations to link", group: "detailed", badge: toLink && toLink.length ? String(toLink.length) : undefined, content: <Panel title="Conversations to link" flush><LinkQueue /></Panel> },
+    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="quality" /></Panel> },
+  ];
+
+  return (
+    <>
+      <PageHeader title="Playbook" lead="How Quality reviews visits for you. It uses your standards as written and invents none." />
+      <div className="grid gap-5">
+        {data && !data.agent.ok ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-strong" role="status">{data.agent.reason}</p> : null}
+        <HowItWorks
+          does={["Reviews every completed visit against your standard", "Asks the crew for missing photos or their account, with one reminder", "Prepares corrections and hands the customer conversation to Retention"]}
+          comesToYou={["Confirming or rejecting a finding", "Anything about a cleaner’s pay, standing or schedule", "Serious incidents: injury, damage, theft, safety and conduct (Owner only)", "Publishing a standard or adopting an improvement"]}
+        />
+        <PlaybookSections sections={sections} label="Quality Playbook" />
       </div>
     </>
   );

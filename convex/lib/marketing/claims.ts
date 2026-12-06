@@ -3,7 +3,7 @@
  *
  * A campaign may say a company is insured, bonded, licensed or background-checked, offers a guarantee, has been
  * in business for some years, has a rating, uses eco-friendly products, or is "the best", only once the company
- * confirmed that claim in Marketing Playbook, in its own words. Quotes that look like a customer's words are allowed
+ * confirmed that claim in Marketing's Playbook, in its own words. Quotes that look like a customer's words are allowed
  * only when that exact text is a confirmed claim (a real review copied word for word). Before-and-after wording
  * needs real job photos: it is refused next to generated media. Nothing here decides a claim is true. It only
  * keeps a draft to what the company itself confirmed.
@@ -44,10 +44,10 @@ export function claimProblems(text: string, claims: readonly Claim[], options: {
   if (!text.trim()) return out;
   for (const { kind, pattern, words } of PATTERNS) {
     const match = pattern.exec(text);
-    if (match && !covered(claims, kind, match[0])) out.push({ kind, phrase: match[0], words: `"${match[0]}" ${words}, which you haven't confirmed in Marketing Playbook.` });
+    if (match && !covered(claims, kind, match[0])) out.push({ kind, phrase: match[0], words: `"${match[0]}" ${words}, which you haven't confirmed in Marketing's Playbook.` });
   }
   const quote = QUOTE.exec(text);
-  if (quote && !covered(claims, "quote", quote[1])) out.push({ kind: "quote", phrase: quote[1].slice(0, 80), words: "This looks like a customer's words. Only a real review, copied word for word and confirmed in Marketing Playbook, can be quoted." });
+  if (quote && !covered(claims, "quote", quote[1])) out.push({ kind: "quote", phrase: quote[1].slice(0, 80), words: "This looks like a customer's words. Only a real review, copied word for word and confirmed in Marketing's Playbook, can be quoted." });
   const before = BEFORE_AFTER.exec(text);
   if (before && options.generatedMedia) out.push({ kind: "before_after", phrase: before[0], words: "Before-and-after wording can't run beside generated images or video. Use real photos from your own jobs." });
   else if (before && options.realPhotos === false) out.push({ kind: "before_after", phrase: before[0], words: "Before-and-after wording needs real photos from your own jobs, with the customer's permission." });

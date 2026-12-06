@@ -6,15 +6,17 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { FormError, messageOf } from "@/components/app/form";
+import { Field, FormError, messageOf, TextInput } from "@/components/app/form";
 import { MoneyInput } from "@/components/app/services/shared";
 import { FileText } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import { useRetryKey } from "@/lib/app/retry-key";
+import { cn } from "@/lib/utils";
+import { Button, SubmitButton } from "@/components/ui/button";
 import { money } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { DraftBody } from "../../../../convex/lib/sales/draft";
-import { fieldClass, FormSection } from "./kit";
+import { FormSection } from "./kit";
 import { NeedsList } from "./summary";
 import type { DraftData, Working } from "./use-draft";
 
@@ -39,11 +41,14 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
   const confirmNow = useMutation(api.bookings.confirmNow);
   const sendAgreement = useMutation(api.bookings.sendAgreement);
   const resend = useMutation(api.bookings.resend);
+  const resendKey = useRetryKey("resend");
   const cancel = useMutation(api.bookings.cancel);
   const existing = useQuery(api.bookings.forDraft, { companyId, draftId: data.draft._id });
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState("");
   const booking = summary?.mode === "booking" ? summary : null;
   const agreementCovered = Boolean(booking?.agreement?.covering);
   const override = working.body.override;
@@ -70,10 +75,9 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
         <summary className="cursor-pointer text-sm font-medium text-strong">Change the price</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <MoneyInput label={working.bookingKind === "recurring" ? "First visit price" : "Price"} unit="instead of the calculated price" cents={override?.priceCents ?? null} onCents={(priceCents) => setBody((b) => ({ ...b, override: priceCents === null ? undefined : { ...b.override, priceCents } }))} hint={booking?.override?.referenceCents ? `Calculated: ${money(booking.override.referenceCents)}` : undefined} />
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium text-strong">Reason</span>
-            <input className={fieldClass()} value={override?.reason ?? ""} disabled={override?.priceCents === undefined} onChange={(e) => setBody((b) => ({ ...b, override: { ...b.override, reason: e.target.value } }))} placeholder="For example: price matched for a returning customer" />
-          </label>
+          <Field label="Reason">
+            <TextInput value={override?.reason ?? ""} disabled={override?.priceCents === undefined} onChange={(e) => setBody((b) => ({ ...b, override: { ...b.override, reason: e.target.value } }))} placeholder="For example: price matched for a returning customer" />
+          </Field>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">{data.role === "owner" ? "As the Owner, your change applies when you book." : "The Owner approves a changed price before anything is sent. Telling them afterward doesn't count as approval."}</p>
       </details>
@@ -136,7 +140,9 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-medium text-strong">Booking {existing.status === "confirmed" ? "confirmed" : "requested"}</p>
             {existing.status === "confirmed" ? (
-              <span className="text-xs text-success-foreground">{existing.handoff.state === "done" ? "Handed to Dispatch" : existing.handoff.state === "failed" ? `Handoff will be retried: ${existing.handoff.problem ?? ""}` : "Handing to Dispatch…"}</span>
+              <span role="status" className={cn("text-xs", existing.handoff.state === "done" ? "text-success-foreground" : existing.handoff.state === "failed" ? "text-warning-foreground" : "text-muted-foreground")}>
+                {existing.handoff.state === "done" ? "Handed to Dispatch" : existing.handoff.state === "failed" ? `Not handed to Dispatch yet; it will be retried. ${existing.handoff.problem ?? ""}`.trim() : "Handing to Dispatch…"}
+              </span>
             ) : null}
           </div>
           <ul className="grid gap-1.5 text-sm">
@@ -185,7 +191,13 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
               )
             ) : null}
             {existing.status !== "confirmed" && (!existing.override || existing.override.state === "approved") && (existing.payment.state === "awaiting" || (existing.payment.state === "link_needed" && manager)) ? (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(async () => (await resend({ companyId, bookingId: existing._id }), "The payment link was sent."))}>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() =>
+                  run(async () => {
+                    await resend({ companyId, bookingId: existing._id, clientKey: resendKey.key(`${existing._id}:${existing.payment.state}`) });
+                    resendKey.done();
+                    return "The payment link was sent.";
+                  })
+                }>
                 {existing.payment.state === "link_needed" ? "Send payment link" : "Send reminder"}
               </Button>
             ) : null}
@@ -199,24 +211,40 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
                 <Link href={`/app/agents/dispatch/schedule?open=job:${existing.jobId}`}>Open in Dispatch</Link>
               </Button>
             ) : null}
-            {existing.status !== "confirmed" ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  const reason = window.prompt("Why is this booking cancelled?");
-                  if (!reason) return;
-                  run(async () => {
-                    const result = await cancel({ companyId, bookingId: existing._id, reason });
-                    return result && result.invoiceStillOpen ? `Cancelled. The invoice is still open${result.paidCents ? ` with ${money(result.paidCents)} paid` : ""}: void or refund it in Finance.` : "Cancelled.";
-                  });
-                }}
-              >
+            {existing.status !== "confirmed" && !cancelling ? (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setCancelling(true)}>
                 Cancel booking
               </Button>
             ) : null}
           </div>
+          {existing.status !== "confirmed" && cancelling ? (
+            <form
+              className="grid gap-2 rounded-xl border border-border p-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const why = reason.trim();
+                if (!why) return setError("Say why the booking is cancelled.");
+                run(async () => {
+                  const result = await cancel({ companyId, bookingId: existing._id, reason: why });
+                  setCancelling(false);
+                  setReason("");
+                  return result && result.invoiceStillOpen ? `Cancelled. The invoice is still open${result.paidCents ? ` with ${money(result.paidCents)} paid` : ""}: void or refund it in Finance.` : "Cancelled.";
+                });
+              }}
+            >
+              <Field label="Why it is cancelled" hint="Kept with the booking. An unpaid invoice is voided; one with money on it stays open for you in Finance.">
+                <TextInput value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} autoFocus />
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <SubmitButton pending={busy} variant="destructive-outline" size="sm" loadingLabel="Cancelling">
+                  Cancel the booking
+                </SubmitButton>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setCancelling(false)}>
+                  Keep it
+                </Button>
+              </div>
+            </form>
+          ) : null}
         </div>
       ) : null}
       {done ? (

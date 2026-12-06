@@ -76,7 +76,7 @@ export async function careSetup() {
       return out.map((r) => r.carriedOut);
     },
     allow: (action: string, level: "off" | "propose" | "execute_and_report" | "execute" = "execute") => as.mutation(api.permissions.set, { companyId, action, level }),
-    /** The Owner sets the change notice in Care Setup. */
+    /** The Owner sets the change notice in Care's Playbook. */
     policy: async (changeNoticeHours: number, lateChangeFeeCents?: number) => {
       const setup = await as.query(api.clientCare.setup, { companyId });
       await as.mutation(api.clientCare.saveSetup, { companyId, expectedRevision: setup.settings.revision, settings: { policy: { changeNoticeHours, lateChangeFeeCents, source: "Service terms" } } });

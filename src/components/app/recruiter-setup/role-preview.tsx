@@ -204,7 +204,7 @@ export function RolePreview({ setup, owner, ask }: { setup: Setup; owner: boolea
           </h2>
           <p className="text-xs text-muted-foreground">
             {savedWords(role.savedAt)}
-            {role.fromSetup ? "" : " · saved in Hiring Playbook"}
+            {role.fromSetup ? "" : " · saved in Recruiter's Playbook"}
           </p>
         </div>
         <StatusBadge status={item.status} label={item.words} />
@@ -231,7 +231,7 @@ export function RolePreview({ setup, owner, ask }: { setup: Setup; owner: boolea
           <Sparkles aria-hidden /> Ask Recruiter to revise
         </Button>
         <Button size="sm" variant="ghost" render={<Link href="/app/agents/recruiter/hiring-setup#roles" />}>
-          Open in Hiring Playbook <ExternalLink aria-hidden />
+          Open in Recruiter&apos;s Playbook <ExternalLink aria-hidden />
         </Button>
       </div>
     </section>

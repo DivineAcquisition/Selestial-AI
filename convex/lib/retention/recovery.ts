@@ -19,6 +19,7 @@ import { localParts } from "../availability";
 import { dayName } from "../time";
 import { recordEvent, type Actor } from "../events";
 import { offerRecurring } from "./growth";
+import { firstFeedbackMessage } from "./messages";
 import { ACTION_WORDS, actionsOf, careChannel, correctionCost, correctionSlots, prepareAction, submitAction, whenWords } from "./actions";
 import { addEntry, areasIn, caseByKey, cleanAreas, closeCase, DAY, entriesOf, HOUR, moveCase, openCase, propertyName, RETENTION, seriousReason, sharedAreas, SYSTEM } from "./cases";
 import { DIAGNOSIS_WORDS, diagnoseByRule, retentionModel } from "./diagnose";
@@ -571,7 +572,7 @@ export async function followThrough(ctx: MutationCtx, company: Doc<"companies">,
       summary: `Ask ${customer.name} how their first service went`,
       reason: "One short request after a first service catches a mismatch early. It is not repeated after every visit.",
       permission: "retention.request_feedback",
-      message: { channel, subject: channel === "email" ? "How did we do?" : undefined, body: `Hi ${first(customer.name)}, thank you for choosing ${company.name}. How did your first service go? It takes a minute, and if anything was not right you can tell us there: {link}`, linkPurpose: "feedback" },
+      message: { channel, subject: channel === "email" ? "How did we do?" : undefined, body: firstFeedbackMessage({ customerName: customer.name, companyName: company.name }), linkPurpose: "feedback" },
       actor: RETENTION,
     });
     const routed = await submitAction(ctx, company, action._id, RETENTION);

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -63,6 +64,7 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
   const upload = useUpload();
   const register = useMutation(api.creative.register);
   const grant = useMutation(api.creative.grantMarketingPermission);
+  const reasons = useReasonPrompt();
   const archive = useMutation(api.creative.archive);
   const adUse = useMutation(api.marketingContent.setAssetAdUse);
   const importPhotos = useMutation(api.creative.importJobPhotos);
@@ -91,6 +93,7 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
   const campaigns = (drafts?.page ?? []).filter((row) => row.kind === "campaign" || row.kind === "plan" || row.kind === "proposal");
   return (
     <div className="grid gap-4">
+      {reasons.element}
       <Panel>
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-xs font-medium text-strong">
@@ -173,9 +176,9 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
                   ) : canSpend ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        const note = window.prompt("How was permission given to use this in marketing? (for example: customer agreed by email on May 3)");
-                        if (note?.trim()) void run(`grant-${asset.assetId}`, () => grant({ companyId, assetId: asset.assetId, note }), "Permission recorded.");
+                      onClick={async () => {
+                        const note = await reasons.ask({ title: "How was permission given?", description: `Recorded with ${asset.label}. Only then may it be used in marketing.`, label: "How permission was given", placeholder: "For example: customer agreed by email on May 3", confirmLabel: "Record permission" });
+                        if (note) void run(`grant-${asset.assetId}`, () => grant({ companyId, assetId: asset.assetId, note }), "Permission recorded.");
                       }}
                       className="flex items-center gap-1 text-left font-medium text-warning-foreground underline-offset-2 hover:underline"
                     >

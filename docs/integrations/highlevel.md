@@ -350,8 +350,26 @@ HighLevel's reviewers install from the Marketplace page. That install comes back
   - An Owner confirms it for the company they're in (`claimInstall`). It then connects exactly like an install started from Selestial: checked, not turned on, setup still to do.
   - A manager sees it but can't confirm it. The hold lasts an hour and is used once. An install this company can't take (it already has another sub-account; the sub-account belongs to another company) stays held for the right Owner.
 - **An already-connected sub-account installed again** only renews its tokens. It stays with its company, its setup and activation are unchanged, and the event is recorded as the system's, not a member's.
-- **Declined:** "declined". **An agency-wide or bulk install naming no single location:** "choose_location", and nothing is held. Connecting each location from its own company is a follow-up.
+- **Declined:** "declined". An agency-wide or several-sub-account install is covered below.
 - Tests (mocked): `convex/highlevel.test.ts` "Installs started from HighLevel's Marketplace" (4) and the confirm panel in `highlevel-screens.test.tsx`.
+
+## Installs made by an agency: what was built
+
+When the app is installed at agency level, or on several sub-accounts at once, HighLevel's token exchange returns a Company (agency) token with `companyId` and `approvedLocations`, and no `locationId` (OAuth spec, `/oauth/token`). Before this, Selestial stopped with "choose_location". Now (`convex/highlevel.ts`, `agencyInstall`):
+- **The agency's token is kept, sealed, once per agency** (`highlevelAgencies`). It is refreshed as a Company token, with one refresh at a time, and shared by every sub-account connected through it, because a refresh token works only once.
+- **Each company connects one sub-account.** Its credential (`highlevelCredentials.agencyId`) holds no refresh token of its own. When its access token is missing or expired, a token for that sub-account alone is made from the agency's (`POST /oauth/locationToken`, scope `oauth.write`). Everything else reads and writes with that sub-account token, as for a sub-account install.
+- **Which sub-account:**
+  - started from a company, with exactly one sub-account in the install that no company uses: it is connected at once;
+  - the company's own sub-account is in the install: it is reconnected;
+  - otherwise the installer lands on `?highlevel=choose&claim=…` and the Owner picks from the sub-accounts no company uses (`locationChoices`, `chooseLocation`).
+  - Names come from `GET /oauth/installedLocations` (scope `oauth.readonly`); without them, the ids are shown.
+  - A choice started from a company is for that company only. One from the Marketplace serves each company's Owner in turn for an hour.
+- **Ending:**
+  - an agency-level `UNINSTALL` (a `companyId` and no `locationId`) ends every connection made through it and forgets the agency's token;
+  - HighLevel refusing the agency's token, or refusing a sub-account's token, asks for a reconnect;
+  - disconnecting the last sub-account forgets the agency's token.
+- **Needs:** the `oauth.readonly` and `oauth.write` scopes turned on in the app's settings in HighLevel, and an install link that asks for them (`HIGHLEVEL_INSTALL_URL`). `HIGHLEVEL_APP_ID` is optional; without it the app id is the client id's part before its first hyphen.
+- Tests (mocked): `convex/highlevelAgency.test.ts` (7).
 
 ## Phases
 

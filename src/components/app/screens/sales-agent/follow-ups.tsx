@@ -112,7 +112,7 @@ export function SalesFollowUpsScreen() {
         <div className="grid gap-5">
           {hours ? (
             <p className="rounded-xl border border-border bg-card px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-              <span className="font-semibold text-strong">Your timing:</span> missing details after {words(hours.missingInfoHours)} · a quote after {words(hours.quoteHours)} · agreement or deposit after {words(hours.bookingHours)}. One channel per opportunity, the one the customer used.
+              <span className="font-semibold text-strong">Your timing:</span> missing details after {words(hours.missingInfoHours)} · a quote after {words(hours.quoteHours)} · booking details after an accepted quote after {words(hours.bookingHours)}. One channel per opportunity, the one the customer used.
             </p>
           ) : null}
           {data.scheduled.length === 0 && data.recent.length === 0 ? (

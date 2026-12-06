@@ -114,6 +114,7 @@ export function BookingFormsHome() {
 function ExperienceCard({ x, canDraft }: { x: { id: Id<"bookingExperiences">; name: string; kind: ExperienceKind; kindLabel: string; status: string; url: string | null; publishedVersion: number | null; draftDiffers: boolean; updatedAt: number; draftSavedBy: string; started: number; confirmed: number; requests: number; mode: string; brandColor: string; services: number }; canDraft: boolean }) {
   const { companyId } = useCompany();
   const duplicate = useMutation(api.bookingExperiences.duplicate);
+  const copying = useRun();
   const router = useRouter();
   const status = STATUS[x.status] ?? STATUS.draft;
   const [copied, setCopied] = useState(false);
@@ -152,12 +153,24 @@ function ExperienceCard({ x, canDraft }: { x: { id: Id<"bookingExperiences">; na
           </>
         ) : null}
         {canDraft ? (
-          <button type="button" onClick={async () => { const id = await duplicate({ companyId, experienceId: x.id }); router.push(`${ROOT}/${id}`); }} className={buttonVariants({ variant: "ghost", size: "xs" })}>
-            Duplicate
+          <button
+            type="button"
+            disabled={copying.busy}
+            aria-busy={copying.busy || undefined}
+            onClick={() =>
+              copying.run(async () => {
+                const id = await duplicate({ companyId, experienceId: x.id });
+                router.push(`${ROOT}/${id}`);
+              })
+            }
+            className={buttonVariants({ variant: "ghost", size: "xs" })}
+          >
+            {copying.busy ? "Duplicating…" : "Duplicate"}
           </button>
         ) : null}
         {x.draftDiffers && x.publishedVersion ? <span className="ml-auto self-center text-[11px] text-warning-foreground">Draft has unpublished changes</span> : null}
       </div>
+      {copying.error ? <FormError message={`Not duplicated: ${copying.error}`} /> : null}
     </li>
   );
 }

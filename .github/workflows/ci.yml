@@ -65,3 +65,26 @@ jobs:
           npx next start -p 3210 > next.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3210/ > /dev/null && break; sleep 1; done
           SMOKE_BASE=http://localhost:3210 node tests/e2e/smoke.mjs || { tail -50 next.log; exit 1; }
+
+  interactions:
+    name: Interactions in a browser
+    # Playwright 1.56 has no browser build for the newer ubuntu-latest image (26.04); 24.04 is supported.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+      # Real screens over fixtures, mutations recorded instead of sent: no backend, no sign-in, no keys.
+      - name: Keyboard, Back, dialogs, saving, phone width
+        run: node tests/interaction/run.mjs interaction-failures
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interaction-failures
+          path: interaction-failures

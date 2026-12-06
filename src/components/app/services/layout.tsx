@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { AskAbout } from "@/components/app/guided";
+import { AskAbout } from "@/components/app/agentic";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/layout";

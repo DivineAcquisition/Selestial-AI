@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { ContactRow, PropertyRow } from "./parts";
-import { Checkbox, Select } from "@/components/ui/selection";
+import { Checkbox, RadioGroup, Select } from "@/components/ui/selection";
 import { useConfirm } from "@/components/ui/fields/confirm";
 import { EmailInput, PhoneInput } from "@/components/ui/fields";
 
@@ -139,18 +139,7 @@ export function RelationshipForm({ profile, onDone }: { profile: Profile; onDone
         });
       }}
     >
-      <fieldset className="grid gap-2">
-        <legend className="sr-only">Relationship</legend>
-        {options.map((option) => (
-          <label key={option} className="flex cursor-pointer items-start gap-2 rounded-xl border border-border px-3 py-2 text-sm has-[:checked]:border-brand-500 has-[:checked]:bg-brand-500/[0.06]">
-            <input type="radio" name="relationship" value={option} checked={value === option} onChange={() => setValue(option)} className="mt-1 accent-brand-500" />
-            <span>
-              <span className="block font-medium capitalize text-strong">{option === "active" ? "Active client" : option}</span>
-              <span className="block text-xs text-muted-foreground">{RELATIONSHIP_HELP[option]}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <RadioGroup aria-label="Relationship" value={value} onValueChange={setValue} options={options.map((option) => ({ value: option, label: option === "active" ? "Active client" : option.charAt(0).toUpperCase() + option.slice(1), description: RELATIONSHIP_HELP[option] }))} />
       {!profile.canManage && profile.relationship !== "prospect" ? <p className="text-sm text-muted-foreground">Only an Owner or Manager can pause or end a relationship.</p> : null}
       <Field label="Note (optional)">
         <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} placeholder="Why, in a few words" />

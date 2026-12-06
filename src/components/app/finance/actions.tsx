@@ -12,7 +12,7 @@ import { MANUAL_METHODS, clientKey, moneyInput, parseMoney, todayKey, usd } from
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Checkbox, Select } from "@/components/ui/selection";
+import { Checkbox, RadioGroup, Select } from "@/components/ui/selection";
 import { MoneyField } from "@/components/ui/fields";
 
 /**
@@ -202,21 +202,16 @@ function RefundForm({ paymentId, refundableCents, onDone }: { paymentId: Id<"pay
       <Field label="Reason" hint="Kept with the refund and shown on the customer's statement">
         <TextInput value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Oven wasn't cleaned" />
       </Field>
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium text-strong">What the customer owes afterwards</legend>
-        <label className="flex items-start gap-2.5 text-sm text-strong">
-          <input type="radio" name="credit" checked={alsoCredit} onChange={() => setAlsoCredit(true)} className="mt-0.5 size-4 accent-brand-500" />
-          <span>
-            They no longer owe it <span className="block text-xs text-muted-foreground">For a problem with the service. The invoice is credited the same amount.</span>
-          </span>
-        </label>
-        <label className="flex items-start gap-2.5 text-sm text-strong">
-          <input type="radio" name="credit" checked={!alsoCredit} onChange={() => setAlsoCredit(false)} className="mt-0.5 size-4 accent-brand-500" />
-          <span>
-            They still owe it <span className="block text-xs text-muted-foreground">For example, they paid twice, or will pay another way.</span>
-          </span>
-        </label>
-      </fieldset>
+      <Field label="What the customer owes afterwards">
+        <RadioGroup
+          value={alsoCredit ? "credit" : "owe"}
+          onValueChange={(next) => setAlsoCredit(next === "credit")}
+          options={[
+            { value: "credit", label: "They no longer owe it", description: "For a problem with the service. The invoice is credited the same amount." },
+            { value: "owe", label: "They still owe it", description: "For example, they paid twice, or will pay another way." },
+          ]}
+        />
+      </Field>
       {cents > 0 ? <Consequences lines={preview?.lines} blocked={preview?.blocked} /> : null}
       {manual ? (
         <label className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-sm text-strong">

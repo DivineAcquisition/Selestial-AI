@@ -27,6 +27,7 @@ import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { RECRUITER_INTRO } from "../../../../convex/lib/billing/catalog";
 
 type Data = NonNullable<ReturnType<typeof useQuery<typeof api.billing.planAndUsage>>>;
 type Connected = Extract<Data, { connected: true }>;
@@ -534,7 +535,7 @@ export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingInten
   if (intent === undefined) return null;
   if (intent === null) return null;
   const preview = intent.preview;
-  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? "Start Recruiter: $29 for your first month" : "Start Recruiter") : `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
+  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : "Start Recruiter") : `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
   return (
     <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4">
       <h3 className="text-base font-semibold text-strong">{what}</h3>

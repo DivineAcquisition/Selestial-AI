@@ -78,6 +78,9 @@ function DetailInput({ field, value, onChange }: { field: Field; value: string |
 }
 
 /** Proposal mode: one client, one or more sites, a recommended plan, terms, then preview and send. */
+/** A walkthrough's state in words. */
+const ASSESSMENT_WORDS: Record<string, string> = { requested: "Requested", scheduled: "Scheduled", completed: "Completed", cancelled: "Cancelled" };
+
 export function ProposalWorkspace({ data, working, update, setBody, summary, flush, revision }: { data: DraftData; working: Working; update: (change: Partial<Working>) => void; setBody: (change: (body: DraftBody) => DraftBody) => void; summary: Summary | undefined; flush: () => Promise<void>; revision: () => number }) {
   const { companyId, name: companyName } = useCompany();
   const preview = useQuery(api.proposals.preview, { companyId, draftId: data.draft._id });
@@ -170,7 +173,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                 {latest ? (
                   <div className="grid gap-2 rounded-lg bg-muted/40 p-3 text-sm">
                     <p>
-                      <Chip tone={latest.status === "completed" ? "success" : "warning"}>{latest.status}</Chip> {latest.scheduledAt ? new Date(latest.scheduledAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "Time not set"}
+                      <Chip tone={latest.status === "completed" ? "success" : "warning"}>{ASSESSMENT_WORDS[latest.status] ?? latest.status}</Chip> {latest.scheduledAt ? new Date(latest.scheduledAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "Time not set"}
                       {latest.assessor ? ` · ${latest.assessor}` : ""}
                     </p>
                     {latest.status !== "completed" ? (

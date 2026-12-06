@@ -169,7 +169,7 @@ export const saveRoleDraft = ownerMutation({
   },
 });
 
-/** Pay is the Owner's own decision; this is the same approval as Hiring Playbook, with the role it belongs to. */
+/** Pay is the Owner's own decision; this is the same approval as Recruiter's Playbook, with the role it belongs to. */
 export const setPay = ownerMutation({
   args: { pay: v.union(v.object({ kind: v.literal("hourly"), hourlyCents: v.number() }), v.object({ kind: v.literal("share"), shareBps: v.number() })), note: v.optional(v.string()) },
   handler: async (ctx, args) => {

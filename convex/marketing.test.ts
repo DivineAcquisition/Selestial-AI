@@ -260,3 +260,19 @@ describe("marketing workspace", () => {
   });
 });
 
+
+describe("Marketing's change history", () => {
+  it("keeps each Playbook save before and after, though saves are recorded against the setup record", async () => {
+    const s = await setup();
+    const base = { companyId: s.companyId, goals: ["more_bookings" as const], serviceKinds: [], focusServiceKeys: [], postalCodes: [], cities: [], channels: [], voice: "Friendly", avoid: [], prefilled: [] };
+    const { revision } = await s.as.mutation(api.marketing.saveSetup, base);
+    await s.as.mutation(api.marketing.saveSetup, { ...base, revision, voice: "Plain and warm", monthlyBudgetCents: 50000 });
+    const rows = await s.as.query(api.settings.playbookHistory, { companyId: s.companyId, agent: "marketing" });
+    expect(rows).toHaveLength(2);
+    expect(rows[0].changes).toEqual([
+      { key: "monthlyBudgetCents", label: "Monthly budget", before: "Not set", after: "$500.00" },
+      { key: "voice", label: "Voice", before: "“Friendly”", after: "“Plain and warm”" },
+    ]);
+    expect(rows[1].changes?.map((change) => change.label)).toContain("Goals");
+  });
+});

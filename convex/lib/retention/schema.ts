@@ -166,7 +166,7 @@ export const retentionSettingsValidator = v.object({
   renewalLeadDays: v.optional(v.number()),
   /** What a customer may ask for from their plan link. Absent: skip, pause, resume and end are offered. */
   selfService: v.optional(v.array(literals(PLAN_CHANGES))),
-  /** Days after a recovery's deadline before it is raised as overdue. */
+  /** Hours a new concern or recovery has before it is due (the case deadline). */
   recoveryDueHours: v.optional(v.number()),
   /** Days with no response before a customer question is closed as "no response". */
   quietDays: v.optional(v.number()),

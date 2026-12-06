@@ -62,7 +62,7 @@ const SPEC: Record<string, Record<string, string[]>> = {
   Operations: {
     Dispatch: ["Dispatch Board", "Schedule", "Offers & Coverage", "Live Jobs", "Action Links", "Playbook"],
     Quality: ["Reviews", "Cases", "Corrections", "Standards", "Insights", "Playbook"],
-    // Care, live from November 25, 2026: its Overview is the agent's page, and its Playbook keeps the care-setup address.
+    // Care, live from November 25, 2026: its Overview is the agent's page. Every agent's rules tab reads "Playbook".
     "Care": ["Requests", "Follow-ups", "Playbook"],
   },
   Team: {
@@ -128,16 +128,15 @@ describe("the navigation definition", () => {
 
   it("keeps the rules every agent's tabs follow", () => {
     for (const agent of AGENTS) {
-      // Every agent's rules are its last tab, named "Playbook" for all seven (December 5, 2026). Three keep their
-      // older addresses (hiring-setup, care-setup, setup) so existing links still open them. Conversation with the agent is never a sidebar tab.
+      // The agent's rules are last and always read "Playbook"; a few keep older addresses so links still work. Conversation with the agent is never a sidebar tab.
       const setup = { recruiter: { id: "hiring-setup", label: "Playbook" }, "customer-care": { id: "care-setup", label: "Playbook" }, marketing: { id: "setup", label: "Playbook" } } as Record<string, { id: string; label: string }>;
       expect(agent.tabs.at(-1), agent.id).toMatchObject(setup[agent.id] ?? { id: "playbook", label: "Playbook" });
       expect(agent.tabs.filter((tab) => /chat|ask/i.test(tab.label)), agent.id).toEqual([]);
       expect(agent.responsibility.length, agent.id).toBeGreaterThan(10);
     }
-    // The two pairs of similar names stay with their owners.
+    // Every agent has one Playbook; similar names stay with their owners.
     const owner = (label: string) => AGENTS.filter((agent) => agent.tabs.some((tab) => tab.label === label)).map((agent) => agent.id);
-    expect(owner("Playbook").sort()).toEqual([...AGENTS.map((agent) => agent.id)].sort());
+    expect(owner("Playbook")).toEqual(AGENTS.map((agent) => agent.id));
     expect(owner("Offers & Coverage")).toEqual(["dispatch"]);
     // Availability is the shared Cleaners record, not any agent's tab.
     expect(owner("Availability")).toEqual([]);

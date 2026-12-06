@@ -1369,6 +1369,18 @@ export default defineSchema({
   // ── Agent Controls: policy history and money allowances (convex/lib/controls/schema.ts) ─────────
   ...controlsTables,
 
+  // ── Playbook versions: each Playbook save with the stored settings before and after it ────────
+  playbookVersions: defineTable({
+    companyId: v.id("companies"),
+    /** Which Playbook: sales, retention, quality, care, dispatch or recruiter. */
+    agent: v.string(),
+    memberId: v.optional(v.id("members")),
+    /** The agent's stored settings just before and just after the save, exactly as stored. */
+    before: v.any(),
+    after: v.any(),
+    at: v.number(),
+  }).index("by_company_agent_at", ["companyId", "agent", "at"]),
+
   // ── Events: append-only ────────────────────────────────────────────────────────────────────────
   events: defineTable({
     companyId: v.id("companies"),

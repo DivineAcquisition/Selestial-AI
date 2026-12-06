@@ -5,22 +5,22 @@
  * works from. A policy the company has not written stays "not set": Retention never invents a guarantee.
  */
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { ChangeReview, HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
-import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { SaveBar, useSavedDraft, useUnsavedWarning } from "@/components/app/settings/save-bar";
+import { changeLines, type ChangeField } from "@/lib/app/agentic";
+import { Field, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
 import { PageHeader, Panel } from "@/components/app/shell";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../../convex/_generated/api";
+import { firstFeedbackMessage } from "../../../../../convex/lib/retention/messages";
 import type { FunctionReturnType } from "convex/server";
 import { NotConnected } from "./shared";
-import { Checkbox, SwitchRow } from "@/components/ui/selection";
-import { AskAbout, ChangeReview, DetailedControls, DetailSection, SaveState, Workflow } from "@/components/app/guided";
-import { StickyBar } from "@/components/app/layout";
-import { AlertTriangle, CheckCircle2 } from "@/components/icons";
+import { Checkbox, CheckboxRow } from "@/components/ui/selection";
 import { NumberField } from "@/components/ui/fields";
 
 type Settings = FunctionReturnType<typeof api.retentionAgent.settings>;
@@ -32,137 +32,134 @@ const SECTIONS: { title: string; lead: string; keys: string[] }[] = [
   { title: "Work with other agents", lead: "Handing a case's work to Dispatch, Sales, Quality or Finance.", keys: ["retention.hand_off", "retention.draft_review_reply"] },
 ];
 
-function useRules(data: Settings) {
-  const s = data.settings;
-  const initial = {
-    guarantee: s.guarantee?.text ?? "",
-    days: String(s.guarantee?.days ?? 3),
-    review: s.reviewUrl ?? "",
-    first: s.feedbackAfterFirstService,
-    linkDays: String(s.linkDays),
-    due: String(s.recoveryDueHours),
-    quiet: String(s.quietDays),
-    lead: String(s.renewalLeadDays),
-    offered: s.selfService as string[],
-    inbox: s.readCareInbox,
-  };
-  const [form, setForm] = useState(initial);
-  const set = <K extends keyof typeof initial>(key: K, value: (typeof initial)[K]) => setForm((before) => ({ ...before, [key]: value }));
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
-  return { form, set, dirty, initial, reset: () => setForm(initial) };
-}
-type Rules = ReturnType<typeof useRules>;
+type RulesForm = { guarantee: string; days: string; review: string; first: boolean; inbox: boolean; linkDays: string; due: string; quiet: string; lead: string; offered: string[] };
 
-function Policies({ data, rules }: { data: Settings; rules: Rules }) {
-  const { form, set } = rules;
+const toRules = (s: Settings["settings"]): RulesForm => ({
+  guarantee: s.guarantee?.text ?? "",
+  days: String(s.guarantee?.days ?? 3),
+  review: s.reviewUrl ?? "",
+  first: s.feedbackAfterFirstService,
+  inbox: s.readCareInbox,
+  linkDays: String(s.linkDays),
+  due: String(s.recoveryDueHours),
+  quiet: String(s.quietDays),
+  lead: String(s.renewalLeadDays),
+  offered: [...s.selfService],
+});
+
+const REVIEW_FIELDS: ChangeField<RulesForm>[] = [
+  { key: "guarantee", label: "Service guarantee", read: (f) => (f.guarantee.trim() ? `${f.guarantee.trim()} (${f.days} days)` : null), format: (v) => (v ? String(v) : "Not set: no guarantee is applied") },
+  { key: "review", label: "Public review page", read: (f) => f.review.trim() || null },
+  { key: "first", label: "Feedback after the first service", read: (f) => f.first },
+  { key: "offered", label: "Plan link choices", read: (f) => [...f.offered].sort() },
+  { key: "inbox", label: "Read customer email", read: (f) => f.inbox },
+  { key: "linkDays", label: "Customer link stays open", read: (f) => f.linkDays, format: (v) => `${v} days` },
+  { key: "due", label: "Time to act on a concern", read: (f) => f.due, format: (v) => `${v} hours` },
+  { key: "quiet", label: "Wait for a customer", read: (f) => f.quiet, format: (v) => `${v} days` },
+  { key: "lead", label: "Prepare before a renewal", read: (f) => f.lead, format: (v) => `${v} days` },
+];
+
+/** Retention's rules, in one draft shared by the Policies, Timing and Connections sections, saved together. */
+function useRules(data: Settings | undefined) {
+  const saved = useMemo(() => (data ? toRules(data.settings) : undefined), [data]);
+  const draft = useSavedDraft<RulesForm>(saved);
+  const set = <K extends keyof RulesForm>(key: K, value: RulesForm[K]) => draft.change((current) => ({ ...current, [key]: value }));
+  return { saved, draft, form: draft.value, set };
+}
+
+function Policies({ data, rules }: { data: Settings; rules: ReturnType<typeof useRules> }) {
+  const f = rules.form!;
+  const { name: companyName } = useCompany();
   const edit = data.canEdit;
+  return (
+    <Panel title="Your policies">
+      <div className="grid gap-4">
+        <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+          <Field label="Your service guarantee, in your words" hint={f.guarantee.trim() ? "Shown on a case as your own policy." : "Not set. Retention applies no guarantee until you write one, and says so on each case."}>
+            <TextArea rows={2} disabled={!edit} value={f.guarantee} onChange={(event) => rules.set("guarantee", event.target.value)} />
+          </Field>
+          <Field label="Days it covers">
+            <NumberField disabled={!edit} value={f.days} onChange={(text) => rules.set("days", text)} suffix="days" stepper />
+          </Field>
+        </div>
+        <Field label="Public review page" hint="Shown to everyone who gives feedback, whatever they answered.">
+          <TextInput type="url" placeholder="https://" disabled={!edit} value={f.review} onChange={(event) => rules.set("review", event.target.value)} />
+        </Field>
+        <CheckboxRow disabled={!edit} checked={f.first} onCheckedChange={(checked) => rules.set("first", checked)} title="Ask for feedback after a customer’s first service" description="Only after it is completed and reviewed. Later visits are asked only when a person chooses to." />
+        {f.first ? (
+          <MessagePreview
+            channel="sms"
+            linkLabel="feedback link"
+            body={firstFeedbackMessage({ customerName: "Dana Lee", companyName })}
+            note="With a sample customer. Sent once, after a first service is completed and reviewed."
+          />
+        ) : null}
+        <fieldset className="grid gap-2">
+          <legend className="text-sm font-medium text-strong">What a customer may ask for from their plan link</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {data.changes.map((change) => (
+              <label key={change.id} className="flex items-center gap-2 text-sm text-foreground">
+                <Checkbox disabled={!edit || change.id === "end_service"} checked={f.offered.includes(change.id) || change.id === "end_service"} onCheckedChange={(checked) => rules.set("offered", checked ? [...f.offered, change.id] : f.offered.filter((id) => id !== change.id))} />
+                {change.words}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Ending service is always offered, as easy to reach as every other choice.</p>
+        </fieldset>
+      </div>
+    </Panel>
+  );
+}
+
+function Timing({ data, rules }: { data: Settings; rules: ReturnType<typeof useRules> }) {
+  const f = rules.form!;
+  const edit = data.canEdit;
+  return (
+    <Panel title="Timing">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="A customer link stays open">
+          <NumberField disabled={!edit} value={f.linkDays} onChange={(text) => rules.set("linkDays", text)} suffix="days" stepper />
+        </Field>
+        <Field label="Time to act on a concern" hint="A new case is due this long after it opens.">
+          <NumberField disabled={!edit} value={f.due} onChange={(text) => rules.set("due", text)} suffix="hours" stepper />
+        </Field>
+        <Field label="Wait for a customer" hint="Then a question closes as “no response”.">
+          <NumberField disabled={!edit} value={f.quiet} onChange={(text) => rules.set("quiet", text)} suffix="days" stepper />
+        </Field>
+        <Field label="Prepare before a renewal" hint="For commercial accounts.">
+          <NumberField disabled={!edit} value={f.lead} onChange={(text) => rules.set("lead", text)} suffix="days" stepper />
+        </Field>
+      </div>
+    </Panel>
+  );
+}
+
+function Connections({ data, rules }: { data: Settings; rules: ReturnType<typeof useRules> }) {
+  const f = rules.form!;
   return (
     <div className="grid gap-4">
-      <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-        <Field label="Your service guarantee, in your words" hint={data.set.guarantee ? "Shown on a case as the company's own policy." : "Not set. Until you write one, Retention offers no guarantee and says so on each case."}>
-          <TextArea rows={2} disabled={!edit} value={form.guarantee} onChange={(event) => set("guarantee", event.target.value)} />
-        </Field>
-        <Field label="Days it covers">
-          <NumberField disabled={!edit} value={form.days} onChange={(text) => set("days", text)} suffix="days" stepper />
-        </Field>
-      </div>
-      <Field label="Public review page" hint="Shown to everyone who gives feedback, whatever they answered. Nobody is steered to or away from it.">
-        <TextInput type="url" placeholder="https://" disabled={!edit} value={form.review} onChange={(event) => set("review", event.target.value)} />
-      </Field>
-      <SwitchRow title="Ask for feedback after a customer's first service" description="After their first completed and reviewed visit. Later visits are asked only when a person chooses to." checked={form.first} onChange={(checked) => set("first", checked)} disabled={!edit} effect="on-save" />
-      <fieldset className="grid gap-2">
-        <legend className="text-sm font-medium text-strong">What a customer may ask for from their plan link</legend>
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {data.changes.map((change) => (
-            <label key={change.id} className="flex items-center gap-2 text-sm text-foreground">
-              <Checkbox disabled={!edit || change.id === "end_service"} checked={form.offered.includes(change.id) || change.id === "end_service"} onCheckedChange={(checked) => set("offered", checked ? [...form.offered, change.id] : form.offered.filter((id) => id !== change.id))} />
-              {change.words}
-            </label>
+      <Panel title="Customer email">
+        <CheckboxRow disabled={!data.canEdit || !data.careInbox} checked={f.inbox} onCheckedChange={(checked) => rules.set("inbox", checked)} title="Read customers’ email replies in the Care & Retention inbox" description={data.careInbox ? `Reads ${data.careInbox} from when this is turned on. Only mail from an address on a customer’s record is opened. Nothing is sent, deleted or marked.` : "No inbox is connected for Care & Retention yet. Connect one in Settings › Integrations, then turn this on."} />
+      </Panel>
+      <Panel title="Ready to work">
+        <ul className="grid gap-2">
+          {data.readiness.map((row) => (
+            <li key={row.key} className="flex items-start gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
+              <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${row.ok ? "bg-success" : "bg-muted-foreground/50"}`} />
+              <span className="text-sm">
+                <span className="font-medium text-strong">
+                  {row.label}: {row.ok ? "ready" : "not set up"}
+                </span>
+                <span className="block text-xs text-muted-foreground">{row.detail}</span>
+              </span>
+            </li>
           ))}
+        </ul>
+        <div className="mt-3">
+          <NotConnected items={data.missing} />
         </div>
-        <p className="text-xs text-muted-foreground">Ending service is always offered, and stays as easy to reach as every other choice.</p>
-      </fieldset>
+      </Panel>
     </div>
-  );
-}
-
-function Timing({ data, rules }: { data: Settings; rules: Rules }) {
-  const { form, set } = rules;
-  const edit = data.canEdit;
-  return (
-    <div className="grid gap-3 sm:grid-cols-2 @3xl/main:grid-cols-4">
-      <Field label="Days a customer link stays open">
-        <NumberField disabled={!edit} value={form.linkDays} onChange={(text) => set("linkDays", text)} suffix="days" stepper />
-      </Field>
-      <Field label="Hours to act on a concern">
-        <NumberField disabled={!edit} value={form.due} onChange={(text) => set("due", text)} suffix="hours" stepper />
-      </Field>
-      <Field label="Days to wait for a customer">
-        <NumberField disabled={!edit} value={form.quiet} onChange={(text) => set("quiet", text)} suffix="days" stepper />
-      </Field>
-      <Field label="Days before a renewal">
-        <NumberField disabled={!edit} value={form.lead} onChange={(text) => set("lead", text)} suffix="days" stepper />
-      </Field>
-    </div>
-  );
-}
-
-function InboxConsent({ data, rules }: { data: Settings; rules: Rules }) {
-  return (
-    <SwitchRow
-      title="Read customers' email replies in the Care & Retention inbox"
-      description={data.careInbox ? `Reads ${data.careInbox} from the moment this is turned on. Only mail from an address on a customer's record is opened. Nothing is sent, deleted or marked, and an email can't change a rule or approve anything.` : "No inbox is connected for Care & Retention yet, so there's nothing to read. Connect one in Settings, then turn this on."}
-      checked={rules.form.inbox}
-      onChange={(checked) => rules.set("inbox", checked)}
-      disabled={!data.canEdit}
-      effect="on-save"
-    />
-  );
-}
-
-function SaveRules({ data, rules }: { data: Settings; rules: Rules }) {
-  const { companyId } = useCompany();
-  const save = useMutation(api.retentionAgent.saveSettings);
-  const { busy, error, run } = useRun();
-  const [saved, setSaved] = useState(false);
-  const { form, initial } = rules;
-  if (!data.canEdit) return <p className="text-xs text-muted-foreground">Only the Owner changes these.</p>;
-  if (!rules.dirty && !saved && !error) return null;
-  const words: Record<string, string> = { guarantee: "Service guarantee", days: "Days the guarantee covers", review: "Public review page", first: "Feedback after the first service", linkDays: "Days a customer link stays open", due: "Hours to act on a concern", quiet: "Days to wait for a customer", lead: "Days before a renewal", offered: "What customers may ask for", inbox: "Reading customers' email replies" };
-  const show = (value: unknown) => (typeof value === "boolean" ? (value ? "On" : "Off") : Array.isArray(value) ? `${value.length} choices` : String(value || "Not set"));
-  const changes = (Object.keys(form) as (keyof typeof form)[]).filter((key) => JSON.stringify(form[key]) !== JSON.stringify(initial[key])).map((key) => ({ label: words[key], before: show(initial[key]), after: show(form[key]) }));
-  return (
-    <StickyBar className="grid gap-3 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-[0_18px_40px_-24px_rgba(27,14,69,0.5)] backdrop-blur">
-      {rules.dirty ? <ChangeReview title="Review your changes" changes={changes} affects={["Applies to cases from now on. Messages already sent and remedies already given are unchanged."]} audience="none" /> : null}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="primary"
-          loading={busy}
-          disabled={!rules.dirty}
-          onClick={() =>
-            void run(async () => {
-              await save({
-                companyId,
-                settings: { feedbackAfterFirstService: form.first, readCareInbox: form.inbox, linkDays: Number(form.linkDays), recoveryDueHours: Number(form.due), quietDays: Number(form.quiet), renewalLeadDays: Number(form.lead), selfService: form.offered as never, ...(form.guarantee.trim() ? { guarantee: { text: form.guarantee, days: Number(form.days) } } : {}), ...(form.review.trim() ? { reviewUrl: form.review } : {}) },
-                clear: [...(form.guarantee.trim() ? [] : (["guarantee"] as const)), ...(form.review.trim() ? [] : (["reviewUrl"] as const))],
-              });
-              setSaved(true);
-            })
-          }
-        >
-          Save changes
-        </Button>
-        {rules.dirty ? (
-          <Button variant="ghost" disabled={busy} onClick={rules.reset}>
-            Undo changes
-          </Button>
-        ) : null}
-        <SaveState state={busy ? "saving" : rules.dirty ? "unsaved" : "saved"} message={!rules.dirty && saved ? "Saved." : undefined} />
-        <div className="w-full empty:hidden">
-          <FormError message={error} />
-        </div>
-      </div>
-    </StickyBar>
   );
 }
 
@@ -170,90 +167,88 @@ export function RetentionPlaybookScreen() {
   const { companyId, role } = useCompany();
   const permissions = useQuery(api.permissions.list, { companyId });
   const data = useQuery(api.retentionAgent.settings, { companyId });
-  return (
-    <>
-      <PageHeader title="Playbook" lead="How Retention notices relationships that need attention, and what it may do about them." actions={<AskAbout prompt="Which customers need attention this week, and why?" label="Ask about retention" />} />
-      {data === undefined ? <Skeleton className="h-96 rounded-2xl" /> : <Body data={data} permissions={permissions} role={role} />}
-    </>
-  );
-}
-
-function Body({ data, permissions, role }: { data: Settings; permissions: ReturnType<typeof useQuery<typeof api.permissions.list>>; role: string }) {
   const rules = useRules(data);
-  const notReady = data.readiness.filter((row) => !row.ok).length;
-  return (
-    <div className="grid gap-5">
-      <Panel title="When a relationship needs attention">
-        <Workflow
-          label="When a relationship needs attention"
-          steps={[
-            { id: "signal", kind: "trigger", title: "Retention notices a signal", summary: "Low feedback, a complaint, skipped or cancelled visits, or a renewal coming up." },
-            { id: "case", kind: "action", title: "A recovery case opens", summary: `Someone should act within ${rules.form.due || "?"} hours. Retention gathers what happened from the visit, Quality and the conversation.` },
-            { id: "message", kind: "message", title: "A message to the customer is prepared", summary: "Anything a customer sees starts on Ask me first, until you allow more under Permissions.", fixed: "Whether it sends without asking follows its permission to write to customers, and every message goes through the same consent and quiet-hours checks as the rest of Selestial." },
-            { id: "remedy", kind: "action", title: "A remedy, only from your own policy", summary: data.set.guarantee ? `Your guarantee covers ${rules.form.days} days. A remedy acts without asking only inside your limits and when its cost is known.` : "You haven't written a guarantee, so none is offered. Retention never invents compensation.", fixed: "An unknown cost is never treated as zero: that remedy waits for you. Refunds are always the Owner's." },
-            { id: "wait", kind: "wait", title: `Wait up to ${rules.form.quiet || "?"} days for the customer`, summary: "A reply, or a booking, moves the case on." },
-            { id: "outcome", kind: "person", title: "Outcome recorded, or it comes to you", summary: "Retention checks what happened afterward and records it. Anything it can't resolve is yours to decide." },
-          ]}
-        />
-      </Panel>
+  const save = useMutation(api.retentionAgent.saveSettings);
+  const { busy, error, run, setError } = useRun();
+  const [notice, setNotice] = useState<string | null>(null);
+  const leave = useUnsavedWarning(rules.draft.dirty, undefined, "Retention’s rules");
+  const f = rules.form;
+  const changes = rules.saved && f ? changeLines(rules.saved, f, REVIEW_FIELDS) : [];
+  const gaps = data ? data.readiness.filter((row) => !row.ok).length : 0;
 
-      <Panel title="Your policies">
-        <Policies data={data} rules={rules} />
-      </Panel>
-
-      <Panel title="Always a person">
-        <ul className="grid list-disc gap-1 pl-5 text-sm text-foreground">
-          <li>Safety, damage, theft and staff-conduct concerns. Retention organises the evidence and tracks the follow-through.</li>
-          <li>Anything about a cleaner&rsquo;s pay or standing.</li>
-          <li>Changing a price, and what a customer owes. A new schedule&rsquo;s price is confirmed by a person.</li>
-        </ul>
-      </Panel>
-
-      <DetailedControls lead="Timing, permissions and connections.">
-        <DetailSection kind="timing" summary={`Act within ${rules.form.due} h · wait ${rules.form.quiet} days · links open ${rules.form.linkDays} days`}>
-          <Timing data={data} rules={rules} />
-        </DetailSection>
-        <DetailSection kind="permissions" summary="What Retention may do without asking">
+  const authority = (
+    <div className="grid gap-4">
+      {SECTIONS.map((section) => (
+        <Panel key={section.title} title={section.title}>
+          <p className="mb-3 text-sm text-muted-foreground">{section.lead}</p>
           {permissions ? (
-            <div className="grid gap-4">
-              {SECTIONS.map((section) => (
-                <div key={section.title} className="grid gap-2">
-                  <p className="text-sm font-medium text-strong">{section.title}</p>
-                  <p className="-mt-1 text-xs text-muted-foreground">{section.lead}</p>
-                  {permissions.actions
-                    .filter((action) => section.keys.includes(action.key))
-                    .map((action) => (
-                      <PermissionRow key={action.key} action={action} canEdit={role === "owner"} />
-                    ))}
-                </div>
-              ))}
+            <div className="grid gap-3">
+              {permissions.actions
+                .filter((action) => section.keys.includes(action.key))
+                .map((action) => (
+                  <PermissionRow key={action.key} action={action} canEdit={role === "owner"} />
+                ))}
             </div>
           ) : (
             <Skeleton className="h-20 rounded-xl" />
           )}
-        </DetailSection>
-        <DetailSection kind="diagnostics" title="Ready to work" summary={notReady ? `${notReady} ${notReady === 1 ? "thing" : "things"} not set up` : "Everything Retention needs is set up"}>
-          <div className="grid gap-3">
-            <InboxConsent data={data} rules={rules} />
-            <ul className="grid gap-2">
-              {data.readiness.map((row) => (
-                <li key={row.key} className="flex items-start gap-3 rounded-xl border border-border bg-background px-3.5 py-3">
-                  {row.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
-                  <span className="text-sm">
-                    <span className="font-medium text-strong">
-                      {row.label}: {row.ok ? "ready" : "not set up"}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">{row.detail}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <NotConnected items={data.missing} />
-          </div>
-        </DetailSection>
-      </DetailedControls>
-
-      <SaveRules data={data} rules={rules} />
+        </Panel>
+      ))}
     </div>
+  );
+
+  const loading = <Skeleton className="h-64 rounded-xl" />;
+  const sections: PlaybookSection[] = [
+    { id: "policies", label: "Policies", content: data && f ? <Policies data={data} rules={rules} /> : loading, badge: data && !data.set.guarantee ? "Guarantee not set" : undefined },
+    { id: "authority", label: "What Retention may do", content: authority },
+    { id: "timing", label: "Timing", group: "detailed", content: data && f ? <Timing data={data} rules={rules} /> : loading },
+    { id: "connections", label: "Connections", group: "detailed", badge: gaps ? `${gaps} to set up` : undefined, content: data && f ? <Connections data={data} rules={rules} /> : loading },
+    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="retention" /></Panel> },
+  ];
+
+  return (
+    <>
+      <PageHeader title="Playbook" lead="How Retention looks after your customer relationships. It uses your policies as written and invents none." />
+      <div className="grid gap-5">
+        {leave}
+        <HowItWorks
+          does={["Notices relationships that need attention and opens a case", "Coordinates recovery with Dispatch, Sales, Quality or Finance", "Asks for feedback and records what happened afterward"]}
+          comesToYou={["Safety, damage, theft and staff-conduct concerns", "Anything about a cleaner’s pay or standing", "Changing a price or what a customer owes, and every refund"]}
+        />
+        <PlaybookSections sections={sections} label="Retention Playbook" />
+        {data?.canEdit && rules.draft.dirty ? <ChangeReview changes={changes} affects={["Cases and customer links from now on"]} inFlight="Open cases keep their current deadlines." communication={[]} approvals={[]} /> : null}
+        {data ? (
+          data.canEdit ? (
+            <SaveBar
+              canEdit
+              dirty={rules.draft.dirty}
+              saving={busy}
+              error={error}
+              notice={notice}
+              stale={rules.draft.stale}
+              saveLabel="Save the rules"
+              onDiscard={() => {
+                setError(null);
+                rules.draft.reset();
+              }}
+              onSave={() =>
+                void run(async () => {
+                  if (!f) return;
+                  await save({
+                    companyId,
+                    settings: { feedbackAfterFirstService: f.first, readCareInbox: f.inbox, linkDays: Number(f.linkDays), recoveryDueHours: Number(f.due), quietDays: Number(f.quiet), renewalLeadDays: Number(f.lead), selfService: f.offered as never, ...(f.guarantee.trim() ? { guarantee: { text: f.guarantee, days: Number(f.days) } } : {}), ...(f.review.trim() ? { reviewUrl: f.review } : {}) },
+                    clear: [...(f.guarantee.trim() ? [] : (["guarantee"] as const)), ...(f.review.trim() ? [] : (["reviewUrl"] as const))],
+                  });
+                  rules.draft.reset();
+                  setNotice("Saved. Retention uses these from now on.");
+                })
+              }
+            />
+          ) : (
+            <p className="text-xs text-muted-foreground">Only the Owner changes these rules.</p>
+          )
+        ) : null}
+      </div>
+    </>
   );
 }

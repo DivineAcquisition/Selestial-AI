@@ -89,6 +89,21 @@ describe("sending a booking reminder again", () => {
     expect(sent[0]).not.toMatch(/\{[a-z]+\}/);
   });
 
+  it("sends one reminder when the same click is retried, and a new one for a later click", async () => {
+    const { t, as, companyId, key } = await setup();
+    const { bookingId } = await book(as, companyId, key);
+    await settle(t);
+    clearOutboxes();
+    // The answer to the first try was lost; the retry carries the same key.
+    await as.mutation(api.bookings.resend, { companyId, bookingId, clientKey: "resend-a" });
+    await as.mutation(api.bookings.resend, { companyId, bookingId, clientKey: "resend-a" });
+    await settle(t);
+    expect(received()).toHaveLength(1);
+    await as.mutation(api.bookings.resend, { companyId, bookingId, clientKey: "resend-b" });
+    await settle(t);
+    expect(received()).toHaveLength(2);
+  });
+
   it("sends nothing for a booking with nothing to pay or sign, and says why", async () => {
     const { t, as, companyId, key } = await setup();
     const { bookingId } = await book(as, companyId, key, { payment: { policy: "after_service" } });

@@ -23,7 +23,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { Requirement } from "../../../../../convex/lib/quality/schema";
 import { Empty, Flag } from "./shared";
-import { ChangeReview, InheritedValue, SaveState } from "@/components/app/guided";
+import { ChangeReview, InheritedField } from "@/components/app/agentic";
 import { NumberField } from "@/components/ui/fields";
 import { SegmentedControl } from "@/components/ui/selection";
 import { additions, customize, freshId, layered, requirementDiff, requirementWords, restore, updateOwn, waive } from "@/lib/app/quality-standards";
@@ -92,8 +92,14 @@ function Editor({ standardId, parentId, onDone }: { standardId: Id<"qualityStand
   const addRequirement = (r: Omit<Requirement, "id">) => setDraft([...reqs, { ...r, id: freshId(r.label, taken) } as Requirement]);
   const changes = draft
     ? [
-        ...rows.filter((row) => row.state !== layered(shared, standard.requirements).find((b) => b.id === row.id)?.state || (row.own && JSON.stringify(row.own) !== JSON.stringify(standard.requirements.find((x) => x.id === row.id)))).map((row) => ({ label: row.shared.label, after: row.state === "inherited" ? "Uses the company default again" : row.state === "waived" ? `Waived: ${row.own?.waived?.reason ?? ""}` : `Customized${row.own ? `: ${requirementDiff(row.shared, row.own).join(", ") || "same as the default for now"}` : ""}` })),
-        ...(own.length !== (inherits ? additions(shared, standard.requirements) : standard.requirements).length || JSON.stringify(own) !== JSON.stringify(inherits ? additions(shared, standard.requirements) : standard.requirements) ? [{ label: inherits ? "Requirements added here" : "Requirements", before: String((inherits ? additions(shared, standard.requirements) : standard.requirements).length), after: String(own.length) }] : []),
+        ...rows
+          .filter((row) => row.state !== layered(shared, standard.requirements).find((b) => b.id === row.id)?.state || (row.own && JSON.stringify(row.own) !== JSON.stringify(standard.requirements.find((x) => x.id === row.id))))
+          .map((row) => {
+            const was = layered(shared, standard.requirements).find((b) => b.id === row.id)?.state ?? "inherited";
+            const words = (state: string) => (state === "inherited" ? "Company default" : state === "waived" ? "Waived here" : "Customized here");
+            return { key: row.id, label: row.shared.label, before: words(was), after: row.state === "inherited" ? "Company default" : row.state === "waived" ? `Waived: ${row.own?.waived?.reason ?? ""}` : `Customized${row.own ? `: ${requirementDiff(row.shared, row.own).join(", ") || "same as the default for now"}` : ""}` };
+          }),
+        ...(own.length !== (inherits ? additions(shared, standard.requirements) : standard.requirements).length || JSON.stringify(own) !== JSON.stringify(inherits ? additions(shared, standard.requirements) : standard.requirements) ? [{ key: "own", label: inherits ? "Requirements added here" : "Requirements", before: String((inherits ? additions(shared, standard.requirements) : standard.requirements).length), after: String(own.length) }] : []),
       ]
     : [];
 
@@ -102,7 +108,11 @@ function Editor({ standardId, parentId, onDone }: { standardId: Id<"qualityStand
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={editable ? "info" : "outline"} size="sm">{editable ? `Draft v${standard.version}` : `v${standard.version} · ${standard.status}`}</Badge>
         <span className="text-xs text-muted-foreground">{standard.levelWords}</span>
-        {editable ? <SaveState className="ml-auto" state={busy ? "saving" : dirty ? "unsaved" : "saved"} message={!dirty && !busy ? "Draft saved" : undefined} /> : null}
+        {editable ? (
+          <span className="ml-auto text-xs text-muted-foreground" aria-live="polite">
+            {busy ? "Saving…" : dirty ? "You have unsaved changes." : "Draft saved."}
+          </span>
+        ) : null}
       </div>
       {editable ? <Field label="Name"><TextInput value={name ?? standard.name} onChange={(e) => setName(e.target.value)} /></Field> : <p className="text-sm font-semibold text-strong">{standard.name}</p>}
 
@@ -113,12 +123,13 @@ function Editor({ standardId, parentId, onDone }: { standardId: Id<"qualityStand
             <p className="text-xs text-muted-foreground">These apply here and follow later versions of {inherits.name} v{inherits.version}, unless you customize or waive one for this standard.</p>
           </div>
           {rows.map((row) => (
-            <InheritedValue
+            <InheritedField
               key={row.id}
               label={row.shared.label}
               shared={`${row.shared.level === "required" ? "Required" : "Advisory"}${row.shared.evidence?.minPhotos ? ` · at least ${row.shared.evidence.minPhotos} photos` : ""} · ${requirementWords(row.shared)}`}
               sharedFrom={`${inherits.name} v${inherits.version}`}
-              overridden={row.state !== "inherited"}
+              origin={row.state === "inherited" ? "approved" : "custom"}
+              editing={row.state !== "inherited"}
               disabled={!editable}
               onCustomize={() => setDraft(customize(reqs, row.shared))}
               onRestore={() => setDraft(restore(reqs, row.id))}
@@ -140,7 +151,7 @@ function Editor({ standardId, parentId, onDone }: { standardId: Id<"qualityStand
                   </button>
                 )
               ) : null}
-            </InheritedValue>
+            </InheritedField>
           ))}
           {rows.length === 0 ? <p className="text-sm text-muted-foreground">The company default has no requirements yet.</p> : null}
         </section>
@@ -165,7 +176,7 @@ function Editor({ standardId, parentId, onDone }: { standardId: Id<"qualityStand
         </div>
       ) : null}
 
-      {editable && draft ? <ChangeReview changes={changes} affects={["Saving keeps this a draft. Publishing applies it to visits scheduled after that; visits already held to an earlier version keep it."]} audience="none" approval={role === "owner" ? undefined : "The Owner publishes standards."} /> : null}
+      {editable && draft ? <ChangeReview changes={changes} affects={["Saving keeps this a draft. Publishing applies it to visits scheduled after that; visits already held to an earlier version keep it"]} communication={[]} approvals={role === "owner" ? [] : ["The Owner publishes standards."]} /> : null}
 
       {editable ? (
         <div className="flex flex-wrap gap-2">

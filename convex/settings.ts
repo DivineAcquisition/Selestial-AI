@@ -13,9 +13,11 @@ import { companyQuery, ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { describeEvents } from "./lib/eventWords";
+import { historyEntry, PLAYBOOK_AGENTS, PLAYBOOK_EVENTS, settingLabel, versionChanges } from "./lib/playbookHistory";
 import { connectionList } from "./lib/settings/connections";
 import { businessSettingsOf, hoursWindowValidator, hoursKey, normalizeBusiness, revisionOf, servicesKey, serviceValidator, validTimezone } from "./lib/settings/business";
 import { text } from "./lib/text";
+import { setupOf } from "./lib/marketing/records";
 
 export const STALE = "These settings were changed somewhere else since you opened them. Reload to see the latest, then make your changes again.";
 
@@ -108,6 +110,58 @@ export const connections = companyQuery({
 });
 
 /** The company's own history, newest first, in words. The Owner only. Events hold ids and small facts, never message text. */
+/**
+ * The latest saves of one agent's Playbook, newest first: who saved, when, and each setting before and
+ * after. Saves made before versions were kept come from their events, with only who and which settings.
+ */
+export const playbookHistory = ownerQuery({
+  args: { agent: v.union(...PLAYBOOK_AGENTS.map((agent) => v.literal(agent))) },
+  handler: async (ctx, args) => {
+    const LIMIT = 12;
+    const versions = await ctx.db
+      .query("playbookVersions")
+      .withIndex("by_company_agent_at", (q) => q.eq("companyId", ctx.companyId).eq("agent", args.agent))
+      .order("desc")
+      .take(LIMIT);
+    const names = new Map<string, string>();
+    for (const version of versions) {
+      if (!version.memberId || names.has(version.memberId)) continue;
+      const member = await ctx.db.get(version.memberId);
+      names.set(version.memberId, member && member.companyId === ctx.companyId ? member.name : "A team member");
+    }
+    const kept = versions.map((version) => ({
+      id: version._id as string,
+      at: version.at,
+      who: version.memberId ? (names.get(version.memberId) ?? "A team member") : "Selestial",
+      revision: typeof version.after?.revision === "number" ? (version.after.revision as number) : null,
+      changed: [] as string[],
+      proposal: null as string | null,
+      ...versionChanges(args.agent, version),
+    }));
+    if (kept.length >= LIMIT) return kept;
+    // Older saves, from before versions were kept: only what their events recorded.
+    const oldest = kept.length ? kept[kept.length - 1].at : Infinity;
+    const types = new Set(PLAYBOOK_EVENTS[args.agent]);
+    // Marketing's saves are recorded against its setup record; every other Playbook's against the company.
+    const subjectId: string | null = args.agent === "marketing" ? ((await setupOf(ctx, ctx.companyId))?._id ?? null) : ctx.companyId;
+    if (subjectId === null) return kept;
+    const recent = await ctx.db
+      .query("events")
+      .withIndex("by_company_subject_at", (q) => q.eq("companyId", ctx.companyId).eq("subjectId", subjectId).lt("at", oldest === Infinity ? Number.MAX_SAFE_INTEGER : oldest))
+      .order("desc")
+      .take(400);
+    const saves = recent.filter((event) => types.has(event.type)).slice(0, LIMIT - kept.length);
+    const who = new Map((await describeEvents(ctx, ctx.company, saves, Date.now())).map((row) => [row.id, row.actor.label]));
+    return [
+      ...kept,
+      ...saves.map((event) => {
+        const entry = historyEntry(event);
+        return { id: event._id as string, at: event.at, who: who.get(event._id) ?? "A team member", ...entry, changed: entry.changed.map((key) => settingLabel(args.agent, key)), changes: null, more: 0 };
+      }),
+    ];
+  },
+});
+
 export const activity = ownerQuery({
   args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {

@@ -3,6 +3,7 @@
  * urgent request from Dispatch. Every number is counted from records at the moment it is asked for.
  */
 import { v } from "convex/values";
+import { keepVersion } from "./lib/playbookHistory";
 
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
@@ -150,6 +151,7 @@ export const updatePlaybook = ownerMutation({
     next.hiringFaq = optionalText(next.hiringFaq, "The Hiring FAQ", 6000);
     if (!isTimezone(ctx.company.timezone)) throw userError("Set the company's time zone first.");
     await ctx.db.patch(ctx.companyId, { recruiter: next });
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "recruiter", memberId: ctx.member._id, before: ctx.company.recruiter, after: next });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.playbook_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     return null;
   },

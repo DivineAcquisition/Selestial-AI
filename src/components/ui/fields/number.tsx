@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { Minus, Plus } from "@/components/icons";
 import { centsFrom } from "@/lib/app/format";
@@ -214,3 +214,50 @@ export function CountField({ noun, ...props }: Omit<Base, "precision"> & { noun:
   return <NumberField {...props} precision={0} stepper={props.stepper ?? true} suffix={parsed === 1 ? noun[0] : noun[1]} />;
 }
 markComposite(CountField);
+
+/**
+ * A NumberField for a form that keeps a number, not text. What is typed is kept as typed while the field
+ * has focus, so "1." or a blank field is not turned into something else under the cursor; the number is
+ * passed on whenever the text reads as one, and blank passes null. Leaving the field shows the kept number.
+ */
+export function StoredNumberField({ number, onNumber, ...props }: Omit<Base, "value" | "onChange"> & { number: number | null | undefined; onNumber: (value: number | null) => void; prefix?: React.ReactNode; suffix?: React.ReactNode }) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? (number === null || number === undefined ? "" : String(number));
+  return (
+    <NumberField
+      {...props}
+      value={shown}
+      onChange={(next) => {
+        setText(next);
+        const parsed = parseNumber(next, props.precision ?? 0);
+        if (parsed === null) onNumber(null);
+        else if (!Number.isNaN(parsed)) onNumber(parsed);
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
+markComposite(StoredNumberField);
+
+/** A MoneyField for a form that keeps cents. Blank passes null; leaving the field shows the kept amount with two decimals. */
+export function CentsField({ cents, onCents, ...props }: Omit<Base, "value" | "onChange" | "precision" | "step"> & { cents: number | null | undefined; onCents: (value: number | null) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? (cents === null || cents === undefined ? "" : (cents / 100).toFixed(2));
+  return (
+    <NumberField
+      {...props}
+      precision={2}
+      min={props.min ?? 0}
+      prefix="$"
+      value={shown}
+      onChange={(next) => {
+        setText(next);
+        if (next.trim() === "") return onCents(null);
+        const parsed = centsFrom(next);
+        if (parsed !== null) onCents(parsed);
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
+markComposite(CentsField);

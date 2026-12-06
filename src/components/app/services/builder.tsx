@@ -9,6 +9,7 @@ import { ConversationBody } from "@/components/app/chat/thread";
 import { ActionMenu } from "@/components/app/clients/menu";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { ArrowLeft, ChevronDown, Eye, RollbackIcon, RotateCcw, SendIcon, Sparkles } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -843,6 +844,7 @@ function LiveService({ view, costs }: { view: View; costs: Parameters<typeof Ser
   const router = useRouter();
   const { busy, error, run } = useRun();
   const { ask, element: confirmDialog } = useConfirm();
+  const reasons = useReasonPrompt();
   if (!view.live) {
     return (
       <Empty title="Nothing to show yet" action={<Link href={SERVICES_ROOT} className={buttonVariants({ variant: "secondary", size: "sm" })}>All services</Link>}>
@@ -854,6 +856,7 @@ function LiveService({ view, costs }: { view: View; costs: Parameters<typeof Ser
   return (
     <div className="grid grid-cols-1 gap-5">
       {confirmDialog}
+      {reasons.element}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <Link href={SERVICES_ROOT} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-strong">
@@ -874,8 +877,9 @@ function LiveService({ view, costs }: { view: View; costs: Parameters<typeof Ser
               variant="secondary"
               size="sm"
               disabled={busy}
-              onClick={() => {
-                const reason = window.prompt(view.service.status === "archived" ? "Why restore it?" : "Why stop offering it? Booked visits keep it.");
+              onClick={async () => {
+                const restoring = view.service.status === "archived";
+                const reason = await reasons.ask(restoring ? { title: "Why restore this service?", description: "This asks to offer it again. Nothing changes until the change is approved.", confirmLabel: "Ask to restore" } : { title: "Why stop offering this service?", description: "Booked visits keep it. Nothing changes until the change is approved.", confirmLabel: "Ask to archive" });
                 if (!reason) return;
                 void run(async () => {
                   const { changeId } = await archive({ companyId, serviceId: view.service.id, reason, restore: view.service.status === "archived" });

@@ -78,8 +78,11 @@ export const calendarTables = {
     createdBy: actorValidator,
     createdAt: v.number(),
     updatedAt: v.number(),
+    /** The key the creating screen sent, the same for every retry of one save, so a retry finds this event. */
+    clientKey: v.optional(v.string()),
   })
     .index("by_company_start", ["companyId", "startsAt"])
+    .index("by_company_client_key", ["companyId", "clientKey"])
     .index("by_company_kind_start", ["companyId", "kind", "startsAt"])
     .index("by_company_case", ["companyId", "qualityCaseId"]),
 

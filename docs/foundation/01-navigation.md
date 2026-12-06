@@ -46,7 +46,7 @@ that already run, so nothing is duplicated or lost (section 9).
 
 Two pairs of names are close and stay with their owners:
 
-- **Care Playbook** is Care's and is about how Care treats clients. **Hiring
+- **Care Setup** is Care's and is about how Care treats clients. **Hiring
   setup** is Recruiter's and is about cleaners.
 - **Offers & Agreements** is Recruiter's and is about hiring. **Offers &
   Coverage** is Dispatch's and is about job assignments.
@@ -100,7 +100,7 @@ Names and order are the owner's. Playbook is always last. Chat is never a tab: i
 | Retention | Needs Attention · Recovery · Continuity & Renewals · Re-engagement · Playbook (changed November 18, 2026, when Retention was built: see `docs/retention/00-architecture.md`) |
 | Dispatch | Dispatch Board · Schedule · Offers & Coverage · Live Jobs · Action Links · Playbook |
 | Quality | Reviews · Cases · Corrections · Standards · Insights · Playbook (changed November 22, 2026, when Quality was built: see `docs/quality/00-architecture.md`) |
-| Care | Overview (the agent page) · Requests · Follow-ups · Care Playbook (decided November 25, 2026; docs/care/00-architecture.md) |
+| Care | Overview (the agent page) · Requests · Follow-ups · Care Setup (decided November 25, 2026; docs/care/00-architecture.md) |
 | Recruiter | Hiring Needs · Applicants · Screening · Interviews · Offers & Agreements · Onboarding & Readiness · Playbook |
 
 ### Sales: Internal Booking, Quotes & Proposals and Booking Forms

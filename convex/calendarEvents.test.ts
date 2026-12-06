@@ -43,6 +43,19 @@ describe("Calendar events", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it("makes one event when the same save is retried, and a new one for a new save", async () => {
+    const s = await setup();
+    const meeting = { companyId: s.companyId, kind: "meeting" as const, title: "Weekly ops", startsAt: JOB_START, endsAt: JOB_START + HOUR, memberIds: [s.ids.owner], cleanerIds: [] };
+    // The answer to the first save was lost; the retry carries the same key.
+    const first = await s.as.mutation(api.calendarEvents.create, { ...meeting, clientKey: "event-a" });
+    const retry = await s.as.mutation(api.calendarEvents.create, { ...meeting, clientKey: "event-a" });
+    expect(retry).toBe(first);
+    const second = await s.as.mutation(api.calendarEvents.create, { ...meeting, clientKey: "event-b" });
+    expect(second).not.toBe(first);
+    const rows = await s.t.run((ctx) => ctx.db.query("calendarEvents").collect());
+    expect(rows.filter((row) => row.companyId === s.companyId)).toHaveLength(2);
+  });
+
   it("lets Owners and Managers make a meeting, keeps it from Office, and shows a private one as Busy to others", async () => {
     const s = await setup();
     const meeting = { companyId: s.companyId, kind: "meeting" as const, title: "Weekly ops", startsAt: JOB_START, endsAt: JOB_START + HOUR, memberIds: [s.ids.owner, s.ids.manager], cleanerIds: [] };

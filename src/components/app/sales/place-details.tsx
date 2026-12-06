@@ -13,6 +13,8 @@ import { useState } from "react";
 import { FormError, messageOf } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { StoredNumberField } from "@/components/ui/fields";
+import { Select } from "@/components/ui/selection";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -25,6 +27,12 @@ type Summary = FunctionReturnType<typeof api.sales.price>;
 type Booking = Extract<Summary, { mode: "booking" }>;
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const LAUNDRY = [
+  { value: "on_site", label: "Washer and dryer on site" },
+  { value: "off_site", label: "Taken off site" },
+  { value: "none", label: "No laundry" },
+];
+
 const NUMBER_LIMITS: Partial<Record<DetailKey, { max: number; step: number }>> = {
   bedrooms: { max: 50, step: 1 },
   bathrooms: { max: 50, step: 0.5 },
@@ -49,17 +57,7 @@ function Input({ field, value, onValue }: { field: DetailKey; value: unknown; on
   if (NUMBER_LIMITS[field]) {
     const limit = NUMBER_LIMITS[field]!;
     return (
-      <input
-        id={id}
-        type="number"
-        inputMode="decimal"
-        min={0}
-        max={limit.max}
-        step={limit.step}
-        className={fieldClass("tabular-nums")}
-        value={typeof value === "number" ? value : ""}
-        onChange={(e) => onValue(e.target.value === "" ? undefined : Number(e.target.value))}
-      />
+      <StoredNumberField id={id} min={0} max={limit.max} step={limit.step} precision={limit.step < 1 ? 1 : 0} density="compact" number={typeof value === "number" ? value : null} onNumber={(n) => onValue(n ?? undefined)} />
     );
   }
   if (field === "checkoutTime" || field === "checkinTime") return <input id={id} type="time" className={fieldClass()} value={typeof value === "string" ? value : ""} onChange={(e) => onValue(e.target.value || undefined)} />;
@@ -75,12 +73,7 @@ function Input({ field, value, onValue }: { field: DetailKey; value: unknown; on
   }
   if (field === "laundry") {
     return (
-      <select id={id} className={fieldClass()} value={typeof value === "string" ? value : ""} onChange={(e) => onValue(e.target.value || undefined)}>
-        <option value="">Not known</option>
-        <option value="on_site">Washer and dryer on site</option>
-        <option value="off_site">Taken off site</option>
-        <option value="none">No laundry</option>
-      </select>
+      <Select id={id} density="compact" value={typeof value === "string" ? value : ""} emptyLabel="Not known" options={LAUNDRY} onValueChange={(next) => onValue(next || undefined)} />
     );
   }
   if (field === "serviceDays") {

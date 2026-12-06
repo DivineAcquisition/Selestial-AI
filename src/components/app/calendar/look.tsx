@@ -9,7 +9,7 @@ import type { FunctionReturnType } from "convex/server";
 
 import { CircleDashed, Clock, Flag, Hourglass, TriangleAlert, UserCheckIcon, Users } from "@/components/icons";
 import { clock } from "@/lib/app/format";
-import type { LayerId } from "@/lib/app/calendar";
+import { LAYER_LABEL, type LayerId } from "@/lib/app/calendar";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../convex/_generated/api";
@@ -79,7 +79,7 @@ export function timeLabel(item: Pick<Item, "startsAt" | "endsAt" | "arrivalEndsA
 /** Everything a screen reader needs about an item in one sentence. */
 export function itemLabel(item: Item, timezone: string): string {
   const who = item.resources.filter((row) => row.kind === "cleaner").map((row) => `${row.name}${row.state === "offered" ? " (offered)" : ""}`);
-  return [item.title, item.detail, timeLabel(item, timezone), item.statusLabel, item.timing === "appointment" ? null : TIMING_WORDS[item.timing], who.length ? `Crew: ${who.join(", ")}` : null, item.problems.length ? `Needs attention: ${item.problems.join("; ")}` : null].filter(Boolean).join(". ");
+  return [item.title, LAYER_LABEL[item.layer], item.detail, timeLabel(item, timezone), item.statusLabel, item.timing === "appointment" ? null : TIMING_WORDS[item.timing], who.length ? `Crew: ${who.join(", ")}` : null, item.problems.length ? `Needs attention: ${item.problems.join("; ")}` : null].filter(Boolean).join(". ");
 }
 
 /** The crew line for a visit: who accepted, who has an offer, how many places. */

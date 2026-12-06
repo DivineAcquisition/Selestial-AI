@@ -14,7 +14,7 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { qualityTaskHidden } from "./lib/quality/cases";
 import { agentValidator, taskStatusValidator, waitingOnValidator, type TaskStatus } from "./lib/statuses";
-import { openTask, setTaskState, type TaskStateFields } from "./lib/taskState";
+import { liveTaskByKey, openTask, setTaskState, type TaskStateFields } from "./lib/taskState";
 import { instant, text } from "./lib/text";
 import { aboutValidator } from "./schema";
 
@@ -88,8 +88,18 @@ export const create = companyMutation({
     dueAt: v.number(),
     completionCondition: v.string(),
     about: v.optional(aboutValidator),
+    /** The same for every retry of one save, so a retry after a lost answer returns the task already opened. */
+    clientKey: v.optional(v.string()),
   },
-  handler: async (ctx, args) => openTask(ctx, { ...args, companyId: ctx.companyId, actor: byMember(ctx) }),
+  handler: async (ctx, args) => {
+    const { clientKey, ...input } = args;
+    const key = clientKey?.trim() ? `person:${clientKey.trim().slice(0, 80)}` : undefined;
+    if (key) {
+      const made = await liveTaskByKey(ctx, ctx.companyId, key);
+      if (made) return made._id;
+    }
+    return openTask(ctx, { ...input, ...(key ? { key } : {}), companyId: ctx.companyId, actor: byMember(ctx) });
+  },
 });
 
 /** Back to work, or a new next step: the next action and its deadline are both required. */

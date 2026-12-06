@@ -37,7 +37,7 @@ const STATE: Record<Item["state"], { label: string; variant: "success" | "info" 
 const LEAD = "From an accepted offer to a cleaner ready to be considered for work. Dispatch still checks every visit on its own.";
 
 /** Recruiter › Onboarding & Readiness: each new worker's checklist, who confirmed what, and the readiness approval. */
-/** `embedded`: shown inside another tab (Applicants, Hiring Playbook), without its own page heading. */
+/** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
 export function OnboardingScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { companyId } = useCompany();
   const open = useQuery(api.onboarding.queue, { companyId, status: "open" });

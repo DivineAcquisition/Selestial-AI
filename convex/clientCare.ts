@@ -7,6 +7,7 @@
  * for Owners and Managers), and invoice amounts and billing messages are the Owner's, as in Finance.
  */
 import { v } from "convex/values";
+import { keepVersion } from "./lib/playbookHistory";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
@@ -317,7 +318,7 @@ export const followUps = companyQuery({
   },
 });
 
-// ── Care Playbook ─────────────────────────────────────────────────────────────────────────────────
+// ── Care's Playbook ─────────────────────────────────────────────────────────────────────────────────
 
 export const setup = companyQuery({
   args: {},
@@ -366,7 +367,7 @@ export const saveSetup = ownerMutation({
   args: { settings: careSettingsValidator, expectedRevision: v.number() },
   handler: async (ctx, args) => {
     const current = careSettings(ctx.company);
-    if (current.revision !== args.expectedRevision) throw userError("Care Playbook changed since you opened it. Reload to see the latest, then save again.");
+    if (current.revision !== args.expectedRevision) throw userError("Care's Playbook changed since you opened it. Reload to see the latest, then save again.");
     const s = args.settings;
     const hours = (n: number | undefined, max: number, what: string) => {
       if (n === undefined) return undefined;
@@ -389,6 +390,7 @@ export const saveSetup = ownerMutation({
       revision: current.revision + 1,
     };
     await ctx.db.patch(ctx.companyId, { clientCare: next });
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "care", memberId: ctx.member._id, before: ctx.company.clientCare, after: next });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "care.setup_saved", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { revision: next.revision } });
     return { revision: next.revision };
   },

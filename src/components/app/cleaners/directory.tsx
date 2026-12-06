@@ -9,7 +9,7 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 
-import { AskAbout } from "@/components/app/guided";
+import { AskAbout } from "@/components/app/agentic";
 import { canManage, useCompany } from "@/components/app/company";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { useDetail } from "@/components/app/detail-panel";

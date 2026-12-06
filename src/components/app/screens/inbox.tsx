@@ -4,12 +4,13 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { AskAbout } from "@/components/app/guided";
+import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +102,7 @@ function Thread({ conversationId }: { conversationId: Id<"smsConversations"> }) 
   const assign = useMutation(api.smsConversations.assign);
   const back = useMutation(api.smsConversations.returnToAgents);
   const { busy, error, run } = useRun();
+  const [assignee, setAssignee] = useState<string>("");
   if (thread === undefined) return <Skeleton className="h-96 rounded-2xl" />;
   if (thread === null) return <Panel><p className="text-sm text-muted-foreground">This conversation isn’t available.</p></Panel>;
   const mine = thread.owner.kind === "member" && thread.owner.memberId === thread.me;
@@ -144,24 +146,30 @@ function Thread({ conversationId }: { conversationId: Id<"smsConversations"> }) 
             </Button>
           ) : null}
           {manager && members ? (
-            <label className="flex items-center gap-1 text-xs text-muted-foreground">
-              Assign to
-              <select
-                className="rounded-md border border-border bg-background px-2 py-1 text-xs text-strong"
-                value=""
+            <div className="flex items-center gap-1.5">
+              <Select
+                aria-label="Assign to"
+                density="compact"
+                placeholder="Assign to…"
+                value={assignee}
                 disabled={busy}
-                onChange={(event) => event.target.value && void run(() => assign({ companyId, conversationId, memberId: event.target.value as Id<"members"> }))}
+                onValueChange={(value) => setAssignee(value ?? "")}
+                options={members.filter((m) => m.status === "active").map((m) => ({ value: m.id as string, label: m.name }))}
+              />
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={!assignee || busy}
+                onClick={() =>
+                  void run(async () => {
+                    await assign({ companyId, conversationId, memberId: assignee as Id<"members"> });
+                    setAssignee("");
+                  })
+                }
               >
-                <option value="">Choose…</option>
-                {members
-                  .filter((m) => m.status === "active")
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
+                Assign
+              </Button>
+            </div>
           ) : null}
         </div>
         <FormError message={error} />
@@ -170,7 +178,8 @@ function Thread({ conversationId }: { conversationId: Id<"smsConversations"> }) 
       <CareOnRecord target={{ conversationId }} quietWhenEmpty />
 
       {thread.openTasks.length > 0 ? (
-        <ul className="grid gap-1 rounded-xl border border-warning/40 p-3 text-xs">
+        <ul className="grid gap-1 rounded-xl border border-warning/40 p-3 text-xs" aria-label="Open tasks">
+          <li className="font-medium text-warning-foreground">Open tasks</li>
           {thread.openTasks.map((task) => (
             <li key={task.taskId}>
               <span className="font-medium text-strong">{task.title}</span>
@@ -184,8 +193,12 @@ function Thread({ conversationId }: { conversationId: Id<"smsConversations"> }) 
         {thread.items.length === 0 ? <li className="text-sm text-muted-foreground">No texts yet.</li> : null}
         {thread.items.map((item) => (
           <li key={item.id} className={cn("max-w-[85%] rounded-2xl px-3 py-2 text-sm", item.direction === "incoming" ? "justify-self-start bg-muted text-strong" : "justify-self-end bg-brand-500/10 text-strong")}>
-            <p className="whitespace-pre-wrap">{item.body}</p>
+            <p className="whitespace-pre-wrap">
+              <span className="sr-only">{item.direction === "incoming" ? "Received: " : "Sent: "}</span>
+              {item.body}
+            </p>
             <p className="mt-1 text-[11px] text-muted-foreground">
+              {item.direction === "incoming" ? "Received · " : ""}
               {when(item.at)}
               {item.direction === "outgoing" ? ` · ${item.by} · ${item.statusWords}` : ""}
               {item.direction === "outgoing" && item.provider ? ` · ${item.provider === "quo" ? "Quo" : item.provider === "highlevel" ? "HighLevel" : "Selestial number"}` : ""}

@@ -3,7 +3,7 @@
 import { useQuery } from "convex/react";
 import { useState } from "react";
 
-import { AskAbout } from "@/components/app/guided";
+import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { Modal } from "@/components/app/modal";

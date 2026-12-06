@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Care Playbook: how Care works for this company. Settings that live elsewhere are shown and linked, never
+ * Care's Playbook: how Care works for this company. Settings that live elsewhere are shown and linked, never
  * copied: authority (Agent Controls' one policy), operating hours (Business & hours), the sender and quiet hours
  * (texting), each person's notifications (their own settings) and the pause (the company's agent list). Only the
  * Owner changes anything here; everyone else reads it.
@@ -10,20 +10,23 @@ import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { ChangeReview, HowItWorks, MessagePreview, OriginChip, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
+import { SaveBar } from "@/components/app/settings/save-bar";
+import { MoneyField, NumberField } from "@/components/ui/fields";
+import { changeLines, type ChangeField } from "@/lib/app/agentic";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
-import { DetailedControls, DetailSection, SaveState, ValueSource, Workflow } from "@/components/app/guided";
-import { StickyBar } from "@/components/app/layout";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { AlertTriangle, ArrowUpRight, CheckCircle2, PauseCircleIcon, Play } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckboxRow, SegmentedControl, Select, SwitchRow } from "@/components/ui/selection";
+import { CheckboxRow, Select, SwitchRow } from "@/components/ui/selection";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { compose, numbered, type Voice } from "../../../../../convex/lib/clientCare/words";
 import type { CareSetupView } from "./shared";
 
 const LEVELS = [
@@ -55,6 +58,33 @@ function draftOf(view: CareSetupView): Draft {
   };
 }
 
+/** Who acts on each kind of request when Care works it, as the workflows in convex/lib/clientCare/workflows.ts do. */
+const ROUTES: Record<string, string> = {
+  appointment: "Care answers from the schedule.",
+  preference: "Care records it on the client.",
+  access: "Care records it; Dispatch checks anything about supplies.",
+  reschedule: "Care moves it within your policy and the team’s capacity.",
+  cancellation: "Care skips or cancels within your policy.",
+  complaint: "Quality reviews the visit; Retention prepares any remedy.",
+  billing: "Care answers; Finance checks a payment. Refunds are yours.",
+  extra: "Care adds a priced extra, or asks you.",
+  new_service: "Sales gets a new inquiry.",
+  general: "Care answers or hands it to a person.",
+};
+
+const REVIEW_FIELDS: ChangeField<Draft>[] = [
+  { key: "types", label: "Requests Care handles", read: (d) => [...d.requestTypes].sort(), format: (v) => `${(v as string[]).length} kinds` },
+  { key: "notice", label: "Change notice", read: (d) => d.notice.trim() || null, format: (v) => (v ? `${v} hours` : "Every change comes to you") },
+  { key: "fee", label: "Late-change fee", read: (d) => d.fee.trim() || null, format: (v) => (v ? `$${v}` : "Not set") },
+  { key: "source", label: "Policy source", read: (d) => d.source.trim() || null },
+  { key: "tone", label: "Tone", read: (d) => d.tone },
+  { key: "signature", label: "Email signature", read: (d) => d.signature.trim() || null },
+  { key: "respond", label: "First answer within", read: (d) => d.respond, format: (v) => `${v} minutes` },
+  { key: "update", label: "Update a waiting client every", read: (d) => d.update, format: (v) => `${v} hours` },
+  { key: "escalation", label: "Escalation contacts", read: (d) => [...d.escalation].sort(), format: (v) => ((v as string[]).length ? `${(v as string[]).length} chosen` : "Every Owner and Manager") },
+  { key: "inbox", label: "Read client email", read: (d) => d.readInbox },
+];
+
 function Readiness({ ready, words }: { ready: boolean; words: string }) {
   return (
     <p className={cn("flex items-start gap-2 text-sm", ready ? "text-foreground" : "text-strong")}>
@@ -69,7 +99,7 @@ function Authority({ view }: { view: CareSetupView }) {
   const set = useMutation(api.permissions.set);
   const { busy, error, run } = useRun();
   return (
-    <div className="grid gap-3">
+    <Panel title="What Care may do" action={<Link href="/app/settings/agents" className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 hover:underline">Agent Controls <ArrowUpRight className="size-3.5" aria-hidden /></Link>}>
       <div className="grid gap-3">
         <p className="text-sm text-muted-foreground">One setting per kind of action, the same policy Agent Controls shows. Refunds, credits, contract changes and anything a policy doesn’t allow are never Care’s: they stay on their existing decision path.</p>
         <FormError message={error} />
@@ -95,14 +125,32 @@ function Authority({ view }: { view: CareSetupView }) {
             </li>
           ))}
         </ul>
-        <Link href="/app/settings/agents" className="inline-flex items-center gap-1 text-xs font-medium text-brand-300 hover:underline">All agents&rsquo; permissions <ArrowUpRight className="size-3.5" aria-hidden /></Link>
       </div>
+    </Panel>
+  );
+}
+
+/**
+ * Two messages as Care would write them in the chosen tone, through the same code the server uses
+ * (convex/lib/clientCare/words.ts). The email carries the signature exactly as the outbox appends it.
+ */
+function CarePreview({ tone, signature, companyName }: { tone: Voice["tone"]; signature: string; companyName: string }) {
+  const first: Voice = { tone, sender: companyName, clientName: "Dana Lee", first: true };
+  const options = [{ label: "Just the next visit (Friday)" }, { label: "Every visit from now on" }];
+  const text = compose(first, `Got it. Should that apply ${numbered(options)}? Reply with the number.`);
+  const handOff = compose({ ...first, first: false }, "Thanks for your message. I've passed it to the team, who'll get back to you.");
+  const email = signature.trim() ? `${handOff}\n\n${signature.trim()}` : handOff;
+  return (
+    <div className="mt-4 grid gap-3 rounded-xl border border-border bg-muted/30 p-3">
+      <p className="text-sm font-medium text-strong">How this sounds</p>
+      <MessagePreview channel="sms" body={text} note="Care's first reply on a request, asking which visit a change is for. With a sample client; it names your sender name from messaging settings if you have one." />
+      <MessagePreview channel="email" body={email} note="A request handed to your team, by email, with your signature." />
     </div>
   );
 }
 
 export function CareSetupScreen() {
-  const { companyId } = useCompany();
+  const { companyId, name: companyName } = useCompany();
   const view = useStableQuery(api.clientCare.setup, { companyId });
   const save = useMutation(api.clientCare.saveSetup);
   const pause = useMutation(api.companies.pauseAgent);
@@ -111,13 +159,14 @@ export function CareSetupScreen() {
   // Edits are kept apart from what is saved: until someone changes a field, the form shows the saved settings.
   const [edited, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState(false);
+  const [base, setBase] = useState<number | null>(null);
   const draft = edited ?? (view ? draftOf(view) : null);
 
   if (!view || !draft) {
     return (
       <>
-        <PageHeader title="Care Playbook" />
-        <div className="grid gap-5" aria-busy="true" aria-label="Loading Care Playbook">
+        <PageHeader title="Playbook" />
+        <div className="grid gap-5" aria-busy="true" aria-label="Loading Care’s Playbook">
           <Skeleton className="h-40 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />
         </div>
@@ -125,8 +174,12 @@ export function CareSetupScreen() {
     );
   }
   const edit = view.canEdit;
+  const dirty = edited !== null && JSON.stringify(edited) !== JSON.stringify(draftOf(view));
+  // Someone else saved after these edits began: the server refuses the save (expectedRevision), so say so first.
+  const stale = dirty && base !== null && base !== view.settings.revision;
   const patch = (next: Partial<Draft>) => {
     setSaved(false);
+    if (edited === null) setBase(view.settings.revision);
     setDraft({ ...draft, ...next });
   };
   const number = (value: string) => (value.trim() === "" ? undefined : Number(value));
@@ -134,7 +187,7 @@ export function CareSetupScreen() {
     run(async () => {
       await save({
         companyId,
-        expectedRevision: view.settings.revision,
+        expectedRevision: base ?? view.settings.revision,
         settings: {
           requestTypes: draft.requestTypes as never,
           policy: { changeNoticeHours: number(draft.notice), lateChangeFeeCents: draft.fee.trim() === "" ? undefined : Math.round(Number(draft.fee) * 100), source: draft.source.trim() || undefined },
@@ -147,13 +200,129 @@ export function CareSetupScreen() {
         },
       });
       setDraft(null);
+      setBase(null);
       setSaved(true);
     });
+  const changeReview = changeLines(view ? draftOf(view) : draft, draft, REVIEW_FIELDS);
+
+  const requests = (
+    <div className="grid gap-4">
+      <Panel title="Which requests Care handles">
+        <p className="mb-3 text-sm text-muted-foreground">Turned off, a request is recorded and handed to a person. Where Care works it, this is who acts.</p>
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {view.categories.map((c) => {
+            const on = draft.requestTypes.includes(c.id);
+            return (
+              <li key={c.id}>
+                <CheckboxRow checked={on} onCheckedChange={(checked) => patch({ requestTypes: checked ? [...draft.requestTypes, c.id] : draft.requestTypes.filter((id) => id !== c.id) })} title={c.words} description={on ? (ROUTES[c.id] ?? "Care answers it.") : "Goes to a person."} disabled={!edit} bordered />
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
+      <Panel title="Change policy">
+        <p className="mb-3 text-sm text-muted-foreground">A client&apos;s own agreement comes first. This applies when it says nothing.</p>
+        <div className="grid gap-4 md:grid-cols-3">
+          <Field label="Change notice" hint="Changes inside this window come to you. Empty: every change does.">
+            <NumberField value={draft.notice} onChange={(text) => patch({ notice: text })} disabled={!edit} suffix="hours" />
+          </Field>
+          <Field label="Late-change fee" hint="Shown to you on a late change. Care never applies or quotes it.">
+            <MoneyField value={draft.fee} onChange={(text) => patch({ fee: text })} disabled={!edit} placeholder="Not set" />
+          </Field>
+          <Field label="Where this rule comes from" hint="For example, Service terms section 4.">
+            <TextInput value={draft.source} onChange={(event) => patch({ source: event.target.value })} disabled={!edit} maxLength={200} />
+          </Field>
+        </div>
+      </Panel>
+    </div>
+  );
+
+  const voice = (
+    <Panel title="How Care sounds and how fast it answers">
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-1.5">
+          <span id="care-tone" className="text-sm font-medium text-strong">Tone</span>
+          <Select aria-labelledby="care-tone" value={draft.tone} disabled={!edit} onValueChange={(value) => value && patch({ tone: value as Draft["tone"] })} options={[{ value: "warm", label: "Warm" }, { value: "direct", label: "Direct" }, { value: "formal", label: "Formal" }]} />
+        </div>
+        <Field label="Email signature" hint="Never a person’s name presented as the writer.">
+          <TextArea rows={2} value={draft.signature} onChange={(event) => patch({ signature: event.target.value })} disabled={!edit} maxLength={300} />
+        </Field>
+        <Field label="First answer within">
+          <NumberField value={draft.respond} onChange={(text) => patch({ respond: text })} disabled={!edit} suffix="minutes" />
+        </Field>
+        <Field label="Update a waiting client every" hint="Only while it’s really with the team; at most four times, then it comes to you.">
+          <NumberField value={draft.update} onChange={(text) => patch({ update: text })} disabled={!edit} suffix="hours" />
+        </Field>
+      </div>
+      <CarePreview tone={draft.tone} signature={draft.signature} companyName={companyName} />
+    </Panel>
+  );
+
+  const escalation = (
+    <Panel title="Who hears about urgent requests" action={<Link href="/app/settings/notifications" className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 hover:underline">Notification settings <ArrowUpRight className="size-3.5" aria-hidden /></Link>}>
+      <p className="mb-3 text-sm text-muted-foreground">With nobody chosen, every Owner and Manager is told, under their own notification settings.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {view.escalation.map((m) => (
+          <CheckboxRow key={m.id} checked={draft.escalation.includes(m.id)} onCheckedChange={(checked) => patch({ escalation: checked ? [...draft.escalation, m.id] : draft.escalation.filter((id) => id !== m.id) })} title={m.name} description={m.role === "owner" ? "Owner" : "Manager"} disabled={!edit} bordered />
+        ))}
+      </div>
+    </Panel>
+  );
+
+  const channels = (
+    <div className="grid gap-4">
+      <Panel title="Channels">
+        <div className="grid gap-2.5">
+          <Readiness ready={view.channels.sms.ready} words={view.channels.sms.words} />
+          <Readiness ready={view.channels.email.ready} words={view.channels.email.words} />
+          <p className="text-xs text-muted-foreground">
+            Messages go as {view.channels.sender}. Sending hours, opt-outs and texting registration are checked for every message.{" "}
+            <Link href="/app/texting" className="font-medium text-brand-300 hover:underline">
+              Business texting
+            </Link>{" "}
+            ·{" "}
+            <Link href="/app/settings/integrations?tool=gmail" className="font-medium text-brand-300 hover:underline">
+              Connected inbox
+            </Link>
+          </p>
+          <SwitchRow title="Read clients' email in the Care & Retention inbox" description="Only mail from an address on exactly one client's record, only new lines, nothing from before you turn this on. Nothing is deleted or moved." checked={draft.readInbox} onChange={(checked) => patch({ readInbox: checked })} disabled={!edit} effect="on-save" />
+        </div>
+      </Panel>
+      <Panel title="Operating hours" action={<Link href="/app/settings/business" className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 hover:underline">Change for everything <ArrowUpRight className="size-3.5" aria-hidden /></Link>}>
+        <div className="grid gap-2 text-sm">
+          <OriginChip origin="company" from="Business & hours" className="justify-self-start" />
+          {view.hours.length ? (
+            <ul className="grid gap-1 sm:grid-cols-2">
+              {view.hours.map((h, i) => (
+                <li key={i}>
+                  <span className="font-medium text-strong">{DAYS[h.weekday]}</span> {clock(h.from)} to {clock(h.to)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">No operating hours are set, so Care offers times from the team’s availability alone.</p>
+          )}
+        </div>
+      </Panel>
+      <p className="text-xs text-muted-foreground">{view.readerNote}</p>
+    </div>
+  );
+
+  const off = view.categories.filter((c) => !draft.requestTypes.includes(c.id)).length;
+  const sections: PlaybookSection[] = [
+    { id: "requests", label: "Requests", content: requests, badge: off ? `${off} to a person` : undefined },
+    { id: "voice", label: "Voice & timing", content: voice },
+    { id: "permissions", label: "Permissions", group: "detailed", content: <Authority view={view} /> },
+    { id: "escalation", label: "Escalation", group: "detailed", content: escalation },
+    { id: "channels", label: "Channels & hours", group: "detailed", badge: !view.channels.sms.ready || !view.channels.email.ready ? "Needs setup" : undefined, content: channels },
+    { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="care" /></Panel> },
+  ];
+
   return (
     <>
       <PageHeader
-        title="Care Playbook"
-        lead="How Care answers client requests, keeps them updated, and hands work to whoever owns it."
+        title="Playbook"
+        lead="How Care handles your clients’ requests and keeps them informed."
         actions={
           edit ? (
             <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (view.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
@@ -165,126 +334,16 @@ export function CareSetupScreen() {
       />
       <div className="grid gap-5">
         {view.agent.reason ? <Readiness ready={false} words={view.agent.reason} /> : null}
-
-        <Panel title="How a client request is handled">
-          <div className="p-4">
-            <Workflow
-              label="How a client request is handled"
-              steps={[
-                { id: "in", kind: "trigger", title: "A client writes", summary: `By text${draft.readInbox ? " or email" : ""}. The conversation stays in your shared Inbox; Care keeps no separate history.` },
-                { id: "understand", kind: "action", title: "Care works out what they need", summary: `${draft.requestTypes.length} of ${view.categories.length} request types are Care's. Anything else is recorded and handed to a person.` },
-                { id: "answer", kind: "message", title: "A first answer", summary: draft.respond ? `Within ${draft.respond} minutes, in a ${draft.tone} tone, as ${view.channels.sender}'s assistant.` : `In a ${draft.tone} tone, as ${view.channels.sender}'s assistant.` },
-                { id: "route", kind: "action", title: "The work goes to whoever owns it", summary: "Schedule changes to Dispatch, new work to Sales, a relationship at risk to Retention, and anything outside your policy to a person.", fixed: "Refunds, credits, contract changes and anything your policy doesn't allow are never Care's. They stay on their existing decision path." },
-                { id: "update", kind: "wait", title: "Keep the client updated", summary: draft.update ? `Every ${draft.update} hours while the request is really with the team, at most four times.` : "Only when something changes." },
-                { id: "done", kind: "person", title: "Resolved, or it comes to you", summary: "Urgent requests and ones that need a person go to your escalation contacts first." },
-              ]}
-            />
-          </div>
-        </Panel>
-
-        <Panel title="Request types">
-          <div className="grid gap-2 p-4 sm:grid-cols-2">
-            {view.categories.map((c) => (
-              <CheckboxRow key={c.id} checked={draft.requestTypes.includes(c.id)} onCheckedChange={(checked) => patch({ requestTypes: checked ? [...draft.requestTypes, c.id] : draft.requestTypes.filter((id) => id !== c.id) })} title={c.words} description={draft.requestTypes.includes(c.id) ? "Care works these." : "Recorded and handed to a person."} disabled={!edit} bordered />
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title="Change policy">
-          <div className="grid gap-4 p-4 md:grid-cols-3">
-            <p className="text-sm text-muted-foreground md:col-span-3">A client&rsquo;s own agreement comes first. These apply when it doesn&rsquo;t say.</p>
-            <Field label="Change notice (hours)" hint="Moves, skips and cancellations inside this window come to you. Empty: every change comes to you.">
-              <TextInput inputMode="numeric" value={draft.notice} onChange={(event) => patch({ notice: event.target.value })} disabled={!edit} />
-            </Field>
-            <Field label="Late-change fee ($)" hint="Shown to you on a late change. Care never applies or quotes it.">
-              <TextInput inputMode="decimal" value={draft.fee} onChange={(event) => patch({ fee: event.target.value })} disabled={!edit} />
-            </Field>
-            <Field label="Where this rule comes from" hint="For example, Service terms section 4.">
-              <TextInput value={draft.source} onChange={(event) => patch({ source: event.target.value })} disabled={!edit} maxLength={200} />
-            </Field>
-          </div>
-        </Panel>
-
-        <Panel title="How Care sounds">
-          <div className="grid items-start gap-4 p-4 md:grid-cols-2">
-            <SegmentedControl label="Tone" value={draft.tone} disabled={!edit} onChange={(value) => patch({ tone: value as Draft["tone"] })} options={[{ id: "warm", label: "Warm" }, { id: "direct", label: "Direct" }, { id: "formal", label: "Formal" }]} />
-            <Field label="Email signature" hint="Added to emails. Never a person's name presented as the writer.">
-              <TextArea rows={2} value={draft.signature} onChange={(event) => patch({ signature: event.target.value })} disabled={!edit} maxLength={300} />
-            </Field>
-          </div>
-        </Panel>
-
-        <DetailedControls lead="Response times, escalation, permissions, hours and connections.">
-          <DetailSection kind="timing" title="Response times" summary={`First answer within ${draft.respond || "—"} min · updates every ${draft.update || "—"} h`}>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field label="First answer within (minutes)">
-                <TextInput inputMode="numeric" value={draft.respond} onChange={(event) => patch({ respond: event.target.value })} disabled={!edit} />
-              </Field>
-              <Field label="Update a waiting client every (hours)" hint="Only while a request is really with the team, and at most four times before it comes to you.">
-                <TextInput inputMode="numeric" value={draft.update} onChange={(event) => patch({ update: event.target.value })} disabled={!edit} />
-              </Field>
-            </div>
-          </DetailSection>
-          <DetailSection kind="conditions" title="Escalation contacts" summary={draft.escalation.length ? `${draft.escalation.length} chosen` : "Every Owner and Manager"}>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <p className="text-sm text-muted-foreground sm:col-span-2">Told first about urgent requests and requests that need a person. With nobody chosen, every Owner and Manager is told, under their own <Link href="/app/settings/notifications" className="font-medium text-brand-300 hover:underline">notification settings</Link>.</p>
-              {view.escalation.map((m) => (
-                <CheckboxRow key={m.id} checked={draft.escalation.includes(m.id)} onCheckedChange={(checked) => patch({ escalation: checked ? [...draft.escalation, m.id] : draft.escalation.filter((id) => id !== m.id) })} title={m.name} description={m.role === "owner" ? "Owner" : "Manager"} disabled={!edit} bordered />
-              ))}
-            </div>
-          </DetailSection>
-          <DetailSection kind="permissions" title="What Care may do" summary="One setting per kind of action, the same as Agent Controls">
-            <Authority view={view} />
-          </DetailSection>
-          <DetailSection kind="overrides" title="Operating hours" summary={view.hours.length ? "From your business hours" : "Not set"}>
-            <div className="grid gap-2 text-sm">
-              <ValueSource origin="company" label="From your company settings. Care uses them as they are." />
-              {view.hours.length ? (
-                <ul className="grid gap-1 sm:grid-cols-2">
-                  {view.hours.map((h, i) => (
-                    <li key={i}>
-                      <span className="font-medium text-strong">{DAYS[h.weekday]}</span> {clock(h.from)} to {clock(h.to)}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-muted-foreground">No operating hours are set, so Care offers times from the team&rsquo;s availability alone.</p>
-              )}
-              <Link href="/app/settings/business" className="inline-flex items-center gap-1 text-xs font-medium text-brand-300 hover:underline">Change business hours <ArrowUpRight className="size-3.5" aria-hidden /></Link>
-            </div>
-          </DetailSection>
-          <DetailSection kind="diagnostics" title="Channels" summary={view.channels.sms.ready && view.channels.email.ready ? "Texting and email are ready" : "Something needs setting up"}>
-            <div className="grid gap-2.5">
-              <Readiness ready={view.channels.sms.ready} words={view.channels.sms.words} />
-              <Readiness ready={view.channels.email.ready} words={view.channels.email.words} />
-              <p className="text-xs text-muted-foreground">
-                Messages go as {view.channels.sender}, and Care says it is the company&rsquo;s assistant. Sending hours, opt-outs and texting registration are checked for every message.{" "}
-                <Link href="/app/texting" className="font-medium text-brand-300 hover:underline">Business texting</Link> ·{" "}
-                <Link href="/app/settings/integrations?tool=gmail" className="font-medium text-brand-300 hover:underline">Connected inbox</Link>
-              </p>
-              <SwitchRow title="Read clients' email in the Care & Retention inbox" description="Only mail from an address on exactly one client's record is opened, only their own new lines are read, and nothing received before you turn this on is read. Nothing is deleted or moved." checked={draft.readInbox} onChange={(checked) => patch({ readInbox: checked })} disabled={!edit} effect="on-save" />
-            </div>
-          </DetailSection>
-        </DetailedControls>
-
-        <p className="text-xs text-muted-foreground">{view.readerNote}</p>
+        <HowItWorks
+          does={["Understands each request from the shared Inbox", "Moves, skips and answers visits within your change policy", "Hands work to Dispatch, Sales, Quality, Retention or Finance, and keeps the client updated"]}
+          comesToYou={["Refunds, credits, discounts and contract changes", "Changes inside your notice window", "Anything it has no workflow for, or a type you leave to people"]}
+        />
+        <PlaybookSections sections={sections} label="Care Playbook" />
+        {edit && dirty ? <ChangeReview changes={changeReview} affects={["New requests from now on"]} inFlight="Requests already open keep their promised update times." communication={[]} approvals={[]} /> : null}
         {edit ? (
-          <StickyBar className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur">
-            <Button loading={busy} disabled={!edited} onClick={submit}>
-              Save Care Playbook
-            </Button>
-            {edited ? (
-              <Button variant="ghost" onClick={() => setDraft(null)}>
-                Undo changes
-              </Button>
-            ) : null}
-            <SaveState state={busy ? "saving" : edited ? "unsaved" : "saved"} message={!edited ? (saved ? "Saved." : "No unsaved changes") : undefined} />
-            <div className="w-full empty:hidden">
-              <FormError message={error} />
-            </div>
-          </StickyBar>
+          <SaveBar canEdit dirty={dirty} saving={busy} error={error} notice={saved ? "Saved. Care uses it from its next step." : null} stale={stale} saveLabel="Save the Playbook" onSave={() => void submit()} onDiscard={() => setDraft(null)} />
         ) : (
-          <p className="text-sm text-muted-foreground">Only the Owner changes Care Playbook.</p>
+          <p className="text-sm text-muted-foreground">Only the Owner changes Care’s Playbook.</p>
         )}
       </div>
     </>

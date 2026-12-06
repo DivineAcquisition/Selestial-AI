@@ -1,6 +1,6 @@
 /**
  * How Care writes, in code. Every fact in a message comes from the record it was given; the tone is the
- * company's (Care Playbook). Care says it is the company's assistant the first time it writes on a request, and
+ * company's (Care's Playbook). Care says it is the company's assistant the first time it writes on a request, and
  * never signs as a person.
  */
 import type { Doc } from "../../_generated/dataModel";

@@ -151,7 +151,7 @@ export function ApplicationPreview({ setup, ask, goTab }: { setup: Setup; ask: (
                     </Button>
                   </div>
                 ) : editing ? (
-                  <p className="mt-1 text-xs text-muted-foreground">A question for this role. Change it in Hiring Playbook.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">A question for this role. Change it in Recruiter&apos;s Playbook.</p>
                 ) : null}
               </div>
             ))}

@@ -338,7 +338,13 @@ function ExpenseRow({ row, onOpen }: { row: Row; onOpen: () => void }) {
           ) : (
             <span className="text-xs text-muted-foreground">No category</span>
           )}
-          {row.flags.length ? <AlertTriangle className="size-4 text-warning-foreground" aria-label={row.flags.join(" ")} /> : null}
+          {row.flags.length ? (
+            <span className="inline-flex items-center gap-1 text-xs text-warning-foreground">
+              <AlertTriangle className="size-3.5" aria-hidden />
+              {row.flags[0]}
+              {row.flags.length > 1 ? <span className="sr-only"> {row.flags.slice(1).join(" ")}</span> : null}
+            </span>
+          ) : null}
         </span>
         <span className="col-start-3 row-start-1 flex justify-end sm:col-start-auto sm:row-start-auto">
           <Chip tone={row.owedBack ? "info" : STATUS_TONE[row.status]}>{row.owedBack ? "Owed back" : row.byRule && row.status === "recorded" ? "Filed by rule" : row.statusWords}</Chip>

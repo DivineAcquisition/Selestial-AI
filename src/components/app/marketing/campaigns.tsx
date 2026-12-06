@@ -173,7 +173,7 @@ export function CampaignsScreen() {
 
 function Offers({ campaigns }: { campaigns: CampaignList["campaigns"] }) {
   const withOffers = campaigns.filter((c) => c.offer);
-  if (!withOffers.length) return <Empty title="No offers yet" body="An offer is part of a campaign: a dollar amount off the first clean, a recurring-plan discount, a free add-on, or a fast quote with no discount. It is checked against the discount limits in Marketing Playbook before approval." />;
+  if (!withOffers.length) return <Empty title="No offers yet" body="An offer is part of a campaign: a dollar amount off the first clean, a recurring-plan discount, a free add-on, or a fast quote with no discount. It is checked against the discount limits in Marketing's Playbook before approval." />;
   return (
     <ul className="grid gap-3 md:grid-cols-2">
       {withOffers.map((c) => {

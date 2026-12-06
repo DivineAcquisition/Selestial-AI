@@ -263,6 +263,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("highlevelMessages", "Texts, emails and call details read from HighLevel, with HighLevel's transcriptions."),
   del("highlevelMirrors", "What Selestial last wrote into HighLevel (ids and fingerprints). The copies in HighLevel are the company's, in its own account."),
   del("highlevelContacts", "Which HighLevel contact is which customer, applicant or cleaner."),
+  del("highlevelLocationChoices", "One-hour records of an agency install's sub-accounts waiting for an Owner to choose one. No tokens."),
   // Bringing a business to Selestial (convex/migration.ts): working import data, with the uploaded files.
   del("migrations", "Imports from a previous system: the working record of what was brought in."),
   del("migrationFiles", "Files uploaded for an import, with the stored files."),
@@ -274,6 +275,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("openingBalances", "Amounts customers already owed when the company moved to Selestial: part of the record of money owed. Notes are removed.", { personal: ["notes"], counsel: true }),
   // Agent Controls (convex/lib/controls): settings and their history.
   del("controlChanges", "Changes the company made to agent settings."),
+  del("playbookVersions", "Earlier and later values of the company's Playbook settings."),
   del("allowanceDays", "Daily counts of agent work against the company's own limits."),
   del("allowanceReservations", "Holds on those daily limits for work in progress."),
   del("mailboxCredentials", "Sealed mailbox authorizations (deleted when the inbox is disconnected; any left are deleted here)."),

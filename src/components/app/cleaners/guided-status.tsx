@@ -16,6 +16,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { WORKFLOW } from "@/lib/app/agreements";
 
 const TONE = { todo: "outline", needs_changes: "warning", office_review: "info", waiting_on_office: "warning", done: "success", not_needed: "outline" } as const;
 
@@ -48,7 +49,7 @@ export function GuidedStatusCard({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
               <span className="mr-2 text-muted-foreground">{step.number}.</span>
               <span className="font-medium text-strong">{step.title}</span>
               {step.open.length ? <span className="block pl-5 text-xs text-muted-foreground">Still open: {step.open.join(", ")}</span> : null}
-              {step.type === "signature" && data.agreement ? <span className="block pl-5 text-xs text-muted-foreground">{data.agreement.title} · {data.agreement.workflow.replace(/_/g, " ")}{data.agreement.workerSignedAt ? ` · they signed ${new Date(data.agreement.workerSignedAt).toLocaleDateString()}` : ""}</span> : null}
+              {step.type === "signature" && data.agreement ? <span className="block pl-5 text-xs text-muted-foreground">{data.agreement.title} · {WORKFLOW[data.agreement.workflow]?.label ?? data.agreement.workflow.replace(/_/g, " ")}{data.agreement.workerSignedAt ? ` · they signed ${new Date(data.agreement.workerSignedAt).toLocaleDateString()}` : ""}</span> : null}
               {step.type === "checklist" && data.supplies ? <span className="block pl-5 text-xs text-muted-foreground">Has {data.supplies.have.length}; not yet: {data.supplies.missing.join(", ") || "nothing"}</span> : null}
               {step.type === "payment_setup" && data.payout ? <span className="block pl-5 text-xs text-muted-foreground">Prefers {data.payout.method}{data.payout.handle ? ` (${data.payout.handle})` : ""}{data.payout.mailingAddress ? ` · ${data.payout.mailingAddress}` : ""} · {data.payout.status === "confirmed" ? "confirmed" : "waiting for Finance to confirm"}</span> : null}
               {step.type === "payment_setup" && data.tax ? <span className="block pl-5 text-xs text-muted-foreground">Tax document: {data.tax.words}{data.tax.legalName ? ` · ${data.tax.legalName}` : ""}{data.tax.tinLast4 ? `, ending ${data.tax.tinLast4}` : ""}{data.tax.reason ? ` · ${data.tax.reason}` : ""}{data.tax.problem ? ` · ${data.tax.problem}` : ""}</span> : null}

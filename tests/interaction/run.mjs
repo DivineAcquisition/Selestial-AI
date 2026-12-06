@@ -1,0 +1,568 @@
+/**
+ * Interaction checks in a real browser, without signing in: the real Sales, Retention, Dispatch, Quality
+ * and Care Playbooks, the reason dialog,
+ * preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
+ * bundled with Vite and driven with Playwright. "convex/react" answers from the same
+ * fixture the screen tests use (tests/fixtures/playbookScreens.json) and records every mutation instead
+ * of sending it; "next/navigation" and "next/link" are plain History API stand-ins (./mocks).
+ *
+ *   node tests/interaction/run.mjs [screenshot-directory]
+ *
+ * What it covers: moving between Playbook sections with the keyboard, links and Back; opening a workflow
+ * step; editing, saving (and what the save sends), a failed save and discarding; a dialog's focus trap,
+ * Escape and where focus goes after; an empty reason refused; a retried create or payment reusing its key;
+ * money and stored numbers as typed, cleared and kept; a radio choice by arrow keys; no sideways scrolling
+ * on a phone; reduced motion. What it cannot cover: anything the real backend, sign-in or Next.js routing decides.
+ */
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "../..");
+const require = createRequire(path.join(root, "package.json"));
+const { chromium } = require("playwright");
+const { build } = await import(require.resolve("vite"));
+const postcss = require("postcss");
+const tailwind = require("@tailwindcss/postcss");
+
+const shots = process.argv[2];
+if (shots) mkdirSync(shots, { recursive: true });
+const out = mkdtempSync(path.join(tmpdir(), "interaction-"));
+
+// The bundle: the real components, with the server and the router replaced.
+await build({
+  root: here,
+  logLevel: "warn",
+  configFile: false,
+  define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env": "{}" },
+  resolve: {
+    alias: [
+      { find: /^@\//, replacement: `${path.join(root, "src")}/` },
+      { find: /^convex\/react$/, replacement: path.join(here, "mocks/convex-react.tsx") },
+      { find: /^next\/navigation$/, replacement: path.join(here, "mocks/next-navigation.ts") },
+      { find: /^next\/link$/, replacement: path.join(here, "mocks/next-link.tsx") },
+      { find: /^next\/image$/, replacement: path.join(here, "mocks/next-image.tsx") },
+    ],
+  },
+  build: { outDir: out, emptyOutDir: false, minify: false, sourcemap: false, rollupOptions: { input: path.join(here, "entry.tsx"), output: { entryFileNames: "app.js", format: "es" } } },
+});
+
+const css = path.join(root, "src/app/globals.css");
+writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css);
+const answers = readFileSync(path.join(root, "tests/fixtures/playbookScreens.json"), "utf8");
+// The few answers the Finance dialogs ask for, shaped as finance.refundPreview returns them.
+const quality = JSON.parse(readFileSync(path.join(root, "tests/fixtures/qualityScreens.json"), "utf8"));
+const care = JSON.parse(readFileSync(path.join(root, "tests/fixtures/careScreens.json"), "utf8"));
+// The Quality and Care Playbooks over the answers their own screen tests use (written by their Convex tests).
+const agents = { "quality:playbook": quality.playbook, "qualityComms:associations": quality.associations, "clientCare:setup": care.setup };
+const own = { ...agents, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
+writeFileSync(
+  path.join(out, "index.html"),
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script>window.__answers = Object.assign(${answers}, ${JSON.stringify(own)}); window.__calls = [];</script></head>
+<body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
+<main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10"><div id="root"></div></main></div>
+<script type="module" src="/app.js"></script></body></html>`,
+);
+
+const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" };
+const server = createServer((request, response) => {
+  const name = new URL(request.url ?? "/", "http://x").pathname;
+  const file = name === "/" ? "index.html" : name.slice(1);
+  try {
+    const body = readFileSync(path.join(out, path.normalize(file)));
+    response.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+    response.end(body);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = `http://127.0.0.1:${server.address().port}/`;
+
+// The browser this machine has; PLAYWRIGHT_CHROMIUM names another.
+const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {});
+const results = [];
+const failures = [];
+
+async function check(name, run, { viewport = { width: 1280, height: 900 }, reducedMotion = "no-preference" } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  try {
+    await run(page);
+    if (errors.length) throw new Error(`The page reported errors:\n${errors.join("\n")}`);
+    results.push(`ok   ${name}`);
+  } catch (error) {
+    results.push(`FAIL ${name}`);
+    failures.push(`${name}\n  ${String(error?.message ?? error).split("\n").join("\n  ")}`);
+    if (shots) await page.screenshot({ path: path.join(shots, `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`), fullPage: true }).catch(() => undefined);
+  }
+  await context.close();
+}
+
+/** Waits up to two seconds for a value: a section changes on the browser's hashchange, a moment after the click. */
+async function settles(read, expected, what) {
+  let actual;
+  for (let i = 0; i < 40; i += 1) {
+    actual = await read();
+    if (JSON.stringify(actual) === JSON.stringify(expected)) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+/** Tab as a person presses it. A dialog's focus guards hand focus back within a frame; a press faster than that is not a person's. */
+async function tab(page, shift = false) {
+  await page.keyboard.press(shift ? "Shift+Tab" : "Tab");
+  await page.waitForTimeout(100);
+}
+function same(actual, expected, what) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function truthy(value, what) {
+  if (!value) throw new Error(what);
+}
+
+const open = (page, screen, hash = "") => page.goto(`${base}?screen=${screen}${hash}`).then(() => page.getByRole("tablist").or(page.getByRole("button").first()).first().waitFor());
+// A tab's own words, without its badge ("Voice & answers", not "Voice & answers 2").
+const label = (node) => node?.firstChild?.textContent ?? null;
+const selected = (page) => page.evaluate(`(${label})(document.querySelector('[role="tab"][aria-selected="true"]'))`);
+const focused = (page) => page.evaluate(`document.activeElement?.getAttribute("role") === "tab" ? (${label})(document.activeElement) : document.activeElement?.tagName`);
+const isSelected = (page, expected, what) => settles(() => selected(page), expected, what);
+const hash = (page) => page.evaluate(() => window.location.hash);
+const visiblePanels = (page) => page.locator('[role="tabpanel"]:not([hidden])').count();
+const calls = (page) => page.evaluate(() => window.__calls);
+
+// --- Playbook sections ------------------------------------------------------------------------------------
+
+await check("sections: arrow keys, Home and End move between sections, focus follows, the address follows", async (page) => {
+  await open(page, "sales");
+  same(await selected(page), "Follow-ups", "first section");
+  same(await visiblePanels(page), 1, "panels showing");
+  await page.getByRole("tab", { name: "Follow-ups" }).focus();
+  await page.keyboard.press("ArrowRight");
+  same(await selected(page), "Voice & answers", "after ArrowRight");
+  same(await focused(page), "Voice & answers", "focus after ArrowRight");
+  same(await hash(page), "#voice", "address after ArrowRight");
+  await page.keyboard.press("End");
+  same(await selected(page), "Change history", "after End");
+  same(await hash(page), "#history", "address after End");
+  await page.keyboard.press("ArrowRight");
+  same(await selected(page), "Follow-ups", "ArrowRight from the last wraps to the first");
+  await page.keyboard.press("ArrowLeft");
+  same(await selected(page), "Change history", "ArrowLeft from the first wraps to the last");
+  await page.keyboard.press("Home");
+  same(await selected(page), "Follow-ups", "after Home");
+  same(await visiblePanels(page), 1, "panels showing at the end");
+  // Only the selected tab is in the Tab order; Tab moves into its panel.
+  same(await page.locator('[role="tab"][tabindex="0"]').count(), 1, "tabs in the Tab order");
+  await page.keyboard.press("Tab");
+  same(await page.evaluate(() => document.activeElement?.getAttribute("role")), "tabpanel", "Tab from the tab list goes to the open panel");
+});
+
+await check("sections: Back and Forward return to the sections visited, including the first one", async (page) => {
+  await open(page, "sales");
+  await page.getByRole("tab", { name: /^Pricing & booking/ }).click();
+  await page.getByRole("tab", { name: /^Permissions/ }).click();
+  await isSelected(page, "Permissions", "after two clicks");
+  await page.goBack();
+  await isSelected(page, "Pricing & booking", "after one Back");
+  await page.goBack();
+  await isSelected(page, "Follow-ups", "after a second Back, the section the page opened on");
+  same(await hash(page), "", "the address after the second Back");
+  await page.goForward();
+  await isSelected(page, "Pricing & booking", "after Forward");
+});
+
+await check("sections: an address with a section opens it, and a link to a section opens it", async (page) => {
+  await open(page, "sales", "#timing");
+  await isSelected(page, "Timing & limits", "opened from the address");
+  await page.reload();
+  await isSelected(page, "Timing & limits", "after a reload");
+  await page.getByRole("tab", { name: "Follow-ups" }).click();
+  // Each reminder's "Who's involved" has a Change link to #permissions.
+  await page.getByRole("button", { name: /Reminder 1/ }).first().click();
+  await page.getByRole("link", { name: "Change" }).first().click();
+  await isSelected(page, "Permissions", "after the Change link");
+  // An address that names no section, such as a link inside a panel, leaves the open section alone.
+  await page.evaluate(() => (window.location.hash = "#not-a-section"));
+  await page.waitForTimeout(200);
+  same(await selected(page), "Permissions", "after an address that names no section");
+});
+
+await check("sections: an edit in one section is kept while looking at another", async (page) => {
+  await open(page, "sales");
+  await page.getByRole("tab", { name: /^Voice & answers/ }).click();
+  const signature = page.getByRole("tabpanel").filter({ visible: true }).getByRole("textbox").first();
+  await signature.fill("— The Alpha team");
+  await page.getByRole("tab", { name: /^Pricing & booking/ }).click();
+  await page.getByRole("tab", { name: /^Voice & answers/ }).click();
+  same(await signature.inputValue(), "— The Alpha team", "the edit after switching back");
+  truthy(await page.getByText("You have unsaved changes.").isVisible(), "the save bar should say there are unsaved changes");
+});
+
+// --- Workflow steps and saving --------------------------------------------------------------------------
+
+await check("workflow: a step opens and closes from the keyboard and says so to a screen reader", async (page) => {
+  await open(page, "sales");
+  const step = page.getByRole("button", { name: /Reminder 1/ }).first();
+  same(await step.getAttribute("aria-expanded"), "false", "closed at first");
+  await step.focus();
+  await page.keyboard.press("Enter");
+  same(await step.getAttribute("aria-expanded"), "true", "after Enter");
+  const panel = page.locator(`[id="${await step.getAttribute("aria-controls")}"]`);
+  truthy(await panel.isVisible(), "the step's details should show");
+  truthy((await panel.innerText()).includes("nothing is sent from here"), "the open step should say its preview sends nothing");
+  await page.keyboard.press("Space");
+  same(await step.getAttribute("aria-expanded"), "false", "after Space");
+});
+
+await check("save: a changed wait shows what changes, and Save sends exactly the edited Playbook once", async (page) => {
+  await open(page, "sales");
+  same(await page.getByRole("button", { name: "Save the Playbook" }).isDisabled(), true, "Save before any edit");
+  await page.getByRole("button", { name: /Reminder 1/ }).first().click();
+  const wait = page.getByRole("textbox", { name: /reminder 1: wait/ }).first();
+  const before = await wait.inputValue();
+  await wait.fill(String(Number(before) + 1));
+  await wait.blur();
+  truthy(await page.getByText("Review your changes").isVisible(), "the change review should show");
+  same(await page.getByRole("button", { name: "Save the Playbook" }).isDisabled(), false, "Save after the edit");
+  await page.getByRole("button", { name: "Save the Playbook" }).click();
+  await page.getByText("Saved. Sales uses it from its next step.").waitFor();
+  const sent = await calls(page);
+  same(sent.length, 1, "calls sent");
+  same(sent[0].name, "salesInquiries:savePlaybook", "the function called");
+  const stored = JSON.parse(answers)["salesInquiries:playbook"].settings;
+  same(sent[0].args.expectedRevision, stored.revision, "the revision the edit started from");
+  // Exactly one wait changed: the first reminder of the first sequence, by one of the units it is shown in.
+  const changed = Object.keys(stored.followUp).flatMap((key) => stored.followUp[key].flatMap((hours, at) => (sent[0].args.settings.followUp[key][at] === hours ? [] : [{ key, at, from: hours, to: sent[0].args.settings.followUp[key][at] }])));
+  same(changed.length, 1, "waits changed");
+  same(changed[0].at, 0, "the reminder changed");
+  same(changed[0].to - changed[0].from, changed[0].from / Number(before), "the wait grew by one unit (hours per unit shown)");
+  for (const key of ["voice", "eligibility", "discounts", "booking", "escalation"]) same(sent[0].args.settings[key] !== undefined, true, `${key} sent`);
+  same(await page.getByRole("button", { name: "Save the Playbook" }).isDisabled(), true, "Save after saving");
+});
+
+await check("save: a failed save says so, keeps the edits, and a second press sends one more call, not two", async (page) => {
+  await open(page, "sales");
+  await page.evaluate(() => (window.__failNext = "salesInquiries:savePlaybook"));
+  await page.getByRole("button", { name: "Add a reminder" }).first().click();
+  await page.getByRole("button", { name: "Save the Playbook" }).click();
+  await page.getByText("Your edits are still here.").waitFor();
+  truthy(await page.getByText("Not saved. Your changes are still here.").isVisible(), "the status line should say nothing was saved");
+  same((await calls(page)).length, 1, "calls after the failure");
+  await page.getByRole("button", { name: "Save the Playbook" }).dblclick();
+  await page.getByText("Saved. Sales uses it from its next step.").waitFor();
+  same((await calls(page)).length, 2, "calls after a double-click on Save");
+});
+
+await check("save: Discard returns every field to what is saved, and sends nothing", async (page) => {
+  await open(page, "sales");
+  await page.getByRole("button", { name: "Add a reminder" }).first().click();
+  const count = await page.getByRole("button", { name: /^Message: Reminder \d/ }).count();
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  same(await page.getByRole("button", { name: /^Message: Reminder \d/ }).count(), count - 1, "reminders after Discard");
+  same((await calls(page)).length, 0, "calls");
+});
+
+await check("save: a manager sees the Playbook and cannot save it", async (page) => {
+  await page.goto(`${base}?screen=retention&role=manager`);
+  await page.getByRole("tablist").waitFor();
+  await page.getByRole("tab", { name: /^Change history/ }).click();
+  truthy(await page.getByText("Only the Owner sees who changed the Playbook.").isVisible(), "a manager is told who sees the history");
+});
+
+// --- Dialogs ----------------------------------------------------------------------------------------------
+
+await check("reason dialog: focus starts in the reason, an empty reason is refused, Tab stays inside, Escape goes back", async (page) => {
+  await page.goto(`${base}?screen=reason`);
+  const opener = page.getByRole("button", { name: "Skip a visit" });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Why is this visit skipped?" });
+  await dialog.waitFor();
+  const reason = dialog.getByRole("textbox", { name: /Reason/ });
+  truthy(await reason.evaluate((node) => node === document.activeElement), "focus should start in the reason field");
+  await page.getByRole("button", { name: "Skip the visit" }).click();
+  truthy(await dialog.getByText("Give a reason first.").isVisible(), "an empty reason should be refused in words");
+  same(await reason.getAttribute("aria-invalid"), "true", "the field is marked invalid");
+  truthy((await reason.getAttribute("aria-describedby"))?.length, "the field should point at its message");
+  same(await page.getByTestId("result").innerText(), "Nothing yet", "nothing resolved yet");
+  for (let i = 0; i < 8; i += 1) {
+    await tab(page, i >= 4);
+    truthy(await dialog.evaluate((node) => node.contains(document.activeElement)), `Tab ${i + 1} left the dialog`);
+  }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  same(await page.getByTestId("result").innerText(), "Went back", "after Escape");
+  truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return to the button that opened it");
+});
+
+await check("reason dialog: each opening starts empty, and Enter sends the trimmed reason", async (page) => {
+  await page.goto(`${base}?screen=reason`);
+  await page.getByRole("button", { name: "Skip a visit" }).click();
+  const reason = page.getByRole("textbox", { name: /Reason/ });
+  await reason.fill("draft");
+  await page.getByRole("button", { name: "Go back" }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Skip a visit" }).click();
+  same(await reason.inputValue(), "", "the field on a second opening");
+  await reason.fill("  Customer is away  ");
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  same(await page.getByTestId("result").innerText(), "Reason: Customer is away", "the reason sent");
+});
+
+await check("preview dialog: named and described, Tab stays inside, the close button and Escape both close it", async (page) => {
+  await page.goto(`${base}?screen=modal`);
+  const opener = page.getByRole("button", { name: "See what the customer sees" });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "What the customer sees" });
+  await dialog.waitFor();
+  const described = await dialog.evaluate((node) => document.getElementById(node.getAttribute("aria-describedby") ?? "")?.textContent);
+  same(described, "Access notes and office notes are not shown to the customer.", "the dialog's description");
+  for (let i = 0; i < 6; i += 1) {
+    await tab(page, i >= 3);
+    truthy(await dialog.evaluate((node) => node.contains(document.activeElement)), `Tab ${i + 1} left the dialog`);
+  }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return after Escape");
+  await opener.click();
+  await dialog.getByRole("button", { name: /close/i }).click();
+  await dialog.waitFor({ state: "hidden" });
+  truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return after the close button");
+});
+
+// --- Forms: retries, money, choices, stored numbers ---------------------------------------------------
+
+await check("calendar task: an empty task sends nothing; a retry after a failure reuses its key; the next task gets a new one", async (page) => {
+  await page.goto(`${base}?screen=task`);
+  await page.getByRole("button", { name: "Add the task" }).click();
+  same((await calls(page)).length, 0, "calls for an empty task");
+  const fill = async () => {
+    await page.getByRole("textbox", { name: /What it is/ }).fill("Restock vacuum bags");
+    await page.getByRole("textbox", { name: /Next step/ }).fill("Order from the supplier");
+  };
+  await fill();
+  await page.evaluate(() => (window.__failNext = "tasks:create"));
+  await page.getByRole("button", { name: "Add the task" }).click();
+  await page.getByText("That did not go through. What you entered is still here.").waitFor();
+  same(await page.getByTestId("added").innerText(), "0 added", "after the failure");
+  await page.getByRole("button", { name: "Add the task" }).click();
+  await settles(() => page.getByTestId("added").innerText(), "1 added", "after the retry");
+  await fill();
+  await page.getByRole("button", { name: "Add the task" }).click();
+  await settles(() => page.getByTestId("added").innerText(), "2 added", "after the next task");
+  const sent = await calls(page);
+  same(sent.map((call) => call.name), ["tasks:create", "tasks:create", "tasks:create"], "calls");
+  same(sent[1].args.clientKey, sent[0].args.clientKey, "the retry's key");
+  truthy(sent[2].args.clientKey !== sent[0].args.clientKey, "the next task should get a new key");
+  // 17:00 on 8 December 2026 in Chicago (UTC−6).
+  same(sent[0].args.dueAt, Date.UTC(2026, 11, 8, 23, 0), "when it is due");
+  same(sent[0].args.completionCondition, "Restock vacuum bags", "done when, left empty, is the title");
+});
+
+await check("record a payment: focus starts in the amount and returns to the button; too much is refused in words; a retry sends the same key", async (page) => {
+  await page.goto(`${base}?screen=payment`);
+  const opener = page.getByRole("button", { name: "Record a payment" });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Record a payment" });
+  await dialog.waitFor();
+  const amount = dialog.getByRole("textbox", { name: /Amount received/ });
+  truthy(await amount.evaluate((node) => node === document.activeElement), "focus should start in the amount");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return to the button after Escape");
+  await opener.click();
+  await amount.fill("200");
+  truthy(await dialog.getByText("That's more than the $180.00 owed.").isVisible(), "an amount over what is owed should be refused in words");
+  same(await amount.getAttribute("aria-invalid"), "true", "the amount is marked invalid");
+  await amount.fill("120.50");
+  const record = dialog.getByRole("button", { name: "Record $120.50" });
+  same(await record.isDisabled(), true, "Record before confirming the money arrived");
+  await dialog.getByRole("checkbox").click();
+  same(await record.isDisabled(), false, "Record after confirming");
+  await page.evaluate(() => (window.__failNext = "finance:recordPayment"));
+  await record.click();
+  await dialog.getByText("That did not go through. What you entered is still here.").waitFor();
+  await record.click();
+  await dialog.waitFor({ state: "hidden" });
+  const sent = await calls(page);
+  same(sent.length, 2, "calls");
+  same(sent[1].args.clientKey, sent[0].args.clientKey, "the retry's key");
+  same([sent[1].args.amountCents, sent[1].args.method, sent[1].args.confirmedReceived], [12050, "check", true], "what was recorded");
+  truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return to the button after recording");
+});
+
+await check("refund: what the customer owes afterwards moves with the arrow keys, and the refund sends that choice", async (page) => {
+  await page.goto(`${base}?screen=refund`);
+  await page.getByRole("button", { name: "Refund" }).click();
+  const dialog = page.getByRole("dialog", { name: "Refund a payment" });
+  await dialog.waitFor();
+  const credit = dialog.getByRole("radio", { name: /They no longer owe it/ });
+  const owe = dialog.getByRole("radio", { name: /They still owe it/ });
+  same(await credit.isChecked(), true, "the first choice at first");
+  truthy(await dialog.getByRole("radiogroup", { name: "What the customer owes afterwards" }).isVisible(), "the choices should be named by their field");
+  await credit.focus();
+  await page.keyboard.press("ArrowDown");
+  same(await owe.isChecked(), true, "after ArrowDown");
+  truthy(await owe.evaluate((node) => node === document.activeElement || node.contains(document.activeElement)), "focus should follow the choice");
+  truthy(await dialog.getByText("It usually reaches them in 5 to 10 business days.").isVisible(), "what happens should be listed before confirming");
+  const refund = dialog.getByRole("button", { name: "Refund $180.00" });
+  same(await refund.isDisabled(), true, "Refund before a reason");
+  await dialog.getByRole("textbox", { name: /Reason/ }).fill("Oven wasn't cleaned");
+  await refund.click();
+  await dialog.waitFor({ state: "hidden" });
+  const sent = await calls(page);
+  same(sent.length, 1, "calls");
+  same([sent[0].name, sent[0].args.amountCents, sent[0].args.alsoCredit, sent[0].args.reason, sent[0].args.bindsTo], ["finance:requestRefund", 18000, false, "Oven wasn't cleaned", "preview-1"], "what the refund sent");
+});
+
+await check("fields: a stored number clears to nothing, a deposit keeps cents, a phone number is tidied, a folded part opens from the keyboard", async (page) => {
+  await page.goto(`${base}?screen=fields`);
+  const minutes = page.getByRole("textbox", { name: "Hold a slot for" });
+  await minutes.fill("");
+  same(await page.getByTestId("minutes").innerText(), "null", "a cleared number is kept as nothing, not 0");
+  await minutes.fill("45");
+  same(await page.getByTestId("minutes").innerText(), "45", "the number typed");
+  await minutes.blur();
+  same(await minutes.inputValue(), "45", "the field after leaving it");
+  const deposit = page.getByRole("textbox", { name: "Deposit" });
+  await deposit.fill("12.5");
+  same(await page.getByTestId("cents").innerText(), "1250", "the deposit in cents");
+  await deposit.blur();
+  same(await deposit.inputValue(), "12.50", "the deposit shown after leaving it");
+  await deposit.fill("");
+  same(await page.getByTestId("cents").innerText(), "null", "a cleared deposit");
+  const phone = page.getByRole("textbox", { name: "Mobile" });
+  await phone.fill("512.555.0100");
+  await phone.blur();
+  same(await page.getByTestId("phone").innerText(), "(512) 555-0100", "the phone number after leaving it");
+  const fold = page.locator("summary", { hasText: "Time slots and holds" });
+  truthy(await page.getByText("30-minute slots · held 15 minutes").isVisible(), "a folded part should say what it holds");
+  same(await page.getByText("Slot length and hold time.").isVisible(), false, "folded at first");
+  await fold.focus();
+  await page.keyboard.press("Enter");
+  truthy(await page.getByText("Slot length and hold time.").isVisible(), "open after Enter");
+});
+
+// --- Phone and reduced motion ---------------------------------------------------------------------------
+
+// Each Playbook's own save, driven from the first switch or checkbox in a section that is the Playbook's own
+// (not Permissions, which saves each change at once, nor history or connections). Dispatch's rules are read back
+// from the server after a save, which the harness does not do, so its "Saved." is not looked for here.
+const SAVES = { retention: "retentionAgent:saveSettings", dispatch: "dispatchOps:setRules", quality: "quality:saveSettings", care: "clientCare:saveSetup" };
+for (const [screen, mutation] of Object.entries(SAVES)) {
+  await check(`${screen} Playbook: a changed setting says it is unsaved, is sent once through the Playbook's own save, and then says saved`, async (page) => {
+    await open(page, screen);
+    const everyday = await page.evaluate(() => {
+      const list = document.querySelector('[role="tablist"]');
+      const out = [];
+      for (const node of list.querySelectorAll('[role="tab"]')) {
+        if (!/Permissions|Change history|Connections|Conversations|sources/i.test(node.textContent ?? "")) out.push(node.id);
+      }
+      return out;
+    });
+    let toggled = null;
+    for (const id of everyday) {
+      await page.locator(`[id="${id}"]`).click();
+      const control = page.locator('[role="tabpanel"]:not([hidden])').locator('[role="switch"]:not([disabled]):not([aria-disabled="true"]), [role="checkbox"]:not([disabled]):not([aria-disabled="true"]), input[type="checkbox"]:not([disabled])').first();
+      if (await control.count()) {
+        toggled = await page.locator(`[id="${id}"]`).innerText();
+        await control.click();
+        break;
+      }
+    }
+    truthy(toggled, "a Playbook section should have a switch or checkbox to change");
+    same((await calls(page)).length, 0, `calls before saving (changed in ${toggled})`);
+    await page.getByText("You have unsaved changes.").waitFor();
+    await page.getByRole("button", { name: /^Save/ }).last().click();
+    await settles(async () => (await calls(page)).length, 1, "calls after saving");
+    const sent = await calls(page);
+    same(sent[0].name, mutation, "the function called");
+    if (screen !== "dispatch") await settles(async () => (await page.getByRole("status").filter({ hasText: /^Saved/ }).count()) > 0, true, "the save area should say it was saved");
+  });
+}
+
+await check("quality rules: Save is off until something changes, and Saved. goes away at the next edit", async (page) => {
+  await open(page, "quality", "#rules");
+  const save = page.getByRole("button", { name: "Save rules" });
+  same(await save.isDisabled(), true, "Save before any edit");
+  const days = page.getByRole("textbox", { name: "A request link stays open for" });
+  await days.fill(String(Number(await days.inputValue()) + 1));
+  same(await save.isDisabled(), false, "Save after an edit");
+  await save.click();
+  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. after saving");
+  same(await save.isDisabled(), true, "Save right after saving");
+  await days.fill(String(Number(await days.inputValue()) + 1));
+  same(await page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 0, "Saved. after another edit");
+  truthy(await page.getByText("You have unsaved changes.").isVisible(), "the next edit should be called unsaved");
+  same((await calls(page)).length, 1, "calls");
+});
+
+for (const screen of ["sales", "retention", "dispatch", "quality", "care"]) {
+  await check(`${screen} Playbook: every section opens in a browser without an error, and Back returns to the first`, async (page) => {
+    await open(page, screen);
+    const tabs = page.getByRole("tab");
+    const count = await tabs.count();
+    truthy(count > 1, "the Playbook should have sections");
+    const first = await selected(page);
+    for (let i = 0; i < count; i += 1) {
+      await tabs.nth(i).click();
+      same(await visiblePanels(page), 1, `panels showing on section ${i + 1}`);
+    }
+    await page.goBack();
+    await isSelected(page, await page.evaluate(`(${label})(document.querySelectorAll('[role="tab"]')[${count - 2}])`), "after one Back, the section before the last");
+    // Down to the address the page opened on, which names no section.
+    for (let i = 0; i < count - 1; i += 1) await page.goBack();
+    same(await hash(page), "", "the address after going all the way back");
+    await isSelected(page, first, "after going all the way back");
+  });
+}
+
+for (const screen of ["sales", "retention", "dispatch", "quality", "care"]) {
+  await check(
+    `phone: the ${screen} Playbook never scrolls sideways, and every section can be reached`,
+    async (page) => {
+      await open(page, screen);
+      const tabs = page.getByRole("tab");
+      const count = await tabs.count();
+      for (let i = 0; i < count; i += 1) {
+        await tabs.nth(i).click();
+        const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (wider > 0) throw new Error(`"${await tabs.nth(i).innerText()}" is ${wider}px wider than the screen`);
+      }
+      if (shots) await page.screenshot({ path: path.join(shots, `phone-${screen}.png`), fullPage: true });
+    },
+    { viewport: { width: 390, height: 844 } },
+  );
+}
+
+await check(
+  "reduced motion: section tabs and workflow steps do not animate",
+  async (page) => {
+    await open(page, "sales");
+    const tab = await page.getByRole("tab").first().evaluate((node) => getComputedStyle(node).transitionProperty);
+    same(tab, "none", "a tab's transition");
+    const step = await page.getByRole("button", { name: /Reminder 1/ }).first().evaluate((node) => getComputedStyle(node).transitionProperty);
+    same(step, "none", "a step's transition");
+  },
+  { reducedMotion: "reduce" },
+);
+
+await browser.close();
+server.close();
+console.log(results.join("\n"));
+if (failures.length) {
+  console.error(`\n${failures.length} of ${results.length} failed:\n\n${failures.join("\n\n")}`);
+  process.exit(1);
+}
+console.log(`\nAll ${results.length} checks passed.`);

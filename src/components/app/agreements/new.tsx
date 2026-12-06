@@ -13,6 +13,7 @@ import { Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agreementPath, AGREEMENTS_ROOT, CATEGORY } from "@/lib/app/agreements";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -36,9 +37,9 @@ export function NewAgreement() {
   const catalog = useQuery(api.companyAgreements.catalog, { companyId });
   return (
     <div className="grid gap-5">
-      <div role="tablist" aria-label="How to start" className="grid gap-2 sm:grid-cols-3">
+      <div role="group" aria-label="How to start" className="grid gap-2 sm:grid-cols-3">
         {MODES.map((item) => (
-          <button key={item.id} type="button" role="tab" aria-selected={mode === item.id} onClick={() => router.replace(`${AGREEMENTS_ROOT}/new?mode=${item.id}`)} className={cn("rounded-2xl border p-4 text-left transition-colors", mode === item.id ? "border-brand-500 bg-brand-500/[0.06]" : "border-border bg-card hover:border-brand-500/40")}>
+          <button key={item.id} type="button" aria-pressed={mode === item.id} onClick={() => router.replace(`${AGREEMENTS_ROOT}/new?mode=${item.id}`)} className={cn("rounded-2xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 motion-reduce:transition-none", mode === item.id ? "border-brand-500 bg-brand-500/[0.06]" : "border-border bg-card hover:border-brand-500/40")}>
             <span className="block text-sm font-semibold text-strong">{item.label}</span>
             <span className="mt-1 block text-xs text-muted-foreground">{item.blurb}</span>
           </button>
@@ -54,6 +55,7 @@ function BuildWithSelestial({ catalog }: { catalog: Catalog }) {
   const { companyId } = useCompany();
   const router = useRouter();
   const send = useMutation(api.chat.send);
+  const chatKey = useRetryKey("new-agreement");
   const { busy, error, run } = useRun();
   const [text, setText] = useState("");
   const [type, setType] = useState("");
@@ -64,7 +66,8 @@ function BuildWithSelestial({ catalog }: { catalog: Catalog }) {
     run(async () => {
       const customer = customers?.find((c) => c._id === customerId);
       const message = [text.trim() || (label ? `Build a ${label} agreement.` : "Help me build an agreement."), label ? `Use the "${label}" type (${type}).` : "", customer ? `It is for the customer ${customer.name} (customer id ${customer._id}).` : ""].filter(Boolean).join(" ");
-      const sent = await send({ companyId, text: message, clientKey: `new-agreement-${Date.now()}`, page: AGREEMENTS_ROOT, context: customer ? [{ table: "customers", id: customer._id }] : undefined });
+      const sent = await send({ companyId, text: message, clientKey: chatKey.key(message), page: AGREEMENTS_ROOT, context: customer ? [{ table: "customers", id: customer._id }] : undefined });
+      chatKey.done();
       router.push(`/app/chat/${sent.conversationId}`);
     });
   return (

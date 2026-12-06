@@ -4,12 +4,12 @@ import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { InheritedField } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { briefPath, SERVICES_ROOT } from "@/lib/app/services";
-import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Costs, Pay } from "../../../../convex/lib/services/profit";
@@ -36,6 +36,17 @@ function Unsure({ field, context, setContext }: { field: string; context: Contex
   );
 }
 
+/** Coverage in words, kept under the 500 characters setup stores: radii first, then ZIP codes, then a count of the rest. */
+function areaWords(radii: string[], zips: string[]): string {
+  const parts = [...radii, ...zips];
+  for (let shown = parts.length; shown > 0; shown--) {
+    const rest = parts.length - shown;
+    const text = parts.slice(0, shown).join(", ") + (rest ? `, and ${rest} more ZIP code${rest === 1 ? "" : "s"}` : "");
+    if (text.length <= 480) return text;
+  }
+  return "";
+}
+
 /**
  * What setup learns: where the company works, who it serves, its team, its costs and its strategy. These
  * are the Owner's internal assumptions, not prices, so they save directly. Research runs once on its own
@@ -60,13 +71,19 @@ function SetupForm({ profile }: { profile: NonNullable<ReturnType<typeof useQuer
   const [positioning, setPositioning] = useState(profile.positioning);
   const [research, setResearch] = useState(profile.researchDuringSetup);
   const [saved, setSaved] = useState(false);
+  // Where the company works is already in Business & hours. Setup follows it unless the Owner writes their own words.
+  const coverage = useQuery(api.coverage.view, { companyId });
+  const sharedAreas = coverage ? areaWords(coverage.radii.map((r) => `${r.miles} mi around ${r.label}`), coverage.serviceAreas) : "";
+  const [ownAreas, setOwnAreas] = useState<boolean | null>(null);
+  const customAreas = !sharedAreas || (ownAreas ?? (profile.context.serviceAreas.trim() !== "" && profile.context.serviceAreas.trim() !== sharedAreas));
+  const areas = customAreas ? context.serviceAreas : sharedAreas;
   const firstTime = profile.setupCompletedAt === null;
   const unsure = (f: string) => context.unsure.includes(f);
   const pay = costs.pay;
   const setPay = (next: Pay | null) => setCosts({ ...costs, pay: next });
   const submit = (complete: boolean) =>
     run(async () => {
-      const result = await save({ companyId, expectedRevision: profile.revision, context, costs, strategy, positioning, researchDuringSetup: research, completeSetup: complete });
+      const result = await save({ companyId, expectedRevision: profile.revision, context: customAreas ? context : { ...context, serviceAreas: sharedAreas, unsure: context.unsure.filter((u) => u !== "serviceAreas") }, costs, strategy, positioning, researchDuringSetup: research, completeSetup: complete });
       setSaved(true);
       if (result.research) router.push(briefPath(result.research.briefId));
       else if (complete) router.push(SERVICES_ROOT);
@@ -77,12 +94,32 @@ function SetupForm({ profile }: { profile: NonNullable<ReturnType<typeof useQuer
 
       <section className="grid grid-cols-1 gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
         <h3 className="font-heading text-base tracking-tight text-strong">Your business</h3>
-        <div className="grid grid-cols-1 gap-1">
-          <Field label="Where you work" hint="Cities, neighborhoods or postal codes.">
-            <TextInput value={context.serviceAreas} disabled={unsure("serviceAreas")} onChange={(e) => setContext({ ...context, serviceAreas: e.target.value })} placeholder="Austin and Round Rock, TX" />
-          </Field>
-          <Unsure field="serviceAreas" context={context} setContext={setContext} />
-        </div>
+        {sharedAreas ? (
+          <InheritedField
+            label="Where you work"
+            shared={sharedAreas}
+            sharedFrom="Business & hours"
+            sharedHref="/app/settings/business"
+            origin={customAreas ? "custom" : "company"}
+            editing={customAreas}
+            onCustomize={() => {
+              setOwnAreas(true);
+              if (!context.serviceAreas.trim()) setContext({ ...context, serviceAreas: sharedAreas });
+            }}
+            onRestore={() => setOwnAreas(false)}
+          >
+            <Field label="In your own words, for pricing research" hint="Cities, neighborhoods or postal codes. Bookings still follow Business & hours.">
+              <TextInput value={context.serviceAreas} onChange={(e) => setContext({ ...context, serviceAreas: e.target.value })} />
+            </Field>
+          </InheritedField>
+        ) : (
+          <div className="grid grid-cols-1 gap-1">
+            <Field label="Where you work" hint="Cities, neighborhoods or postal codes.">
+              <TextInput value={context.serviceAreas} disabled={unsure("serviceAreas")} onChange={(e) => setContext({ ...context, serviceAreas: e.target.value })} placeholder="Austin and Round Rock, TX" />
+            </Field>
+            <Unsure field="serviceAreas" context={context} setContext={setContext} />
+          </div>
+        )}
         <fieldset>
           <legend className="mb-1.5 text-sm font-medium text-strong">Who you clean for</legend>
           <ChoiceChips aria-label="Who you clean for" density="compact" options={KINDS.map((k) => ({ value: k.id, label: k.label }))} value={context.customerKinds} onValueChange={(next) => setContext({ ...context, customerKinds: next })} />
@@ -205,7 +242,7 @@ function SetupForm({ profile }: { profile: NonNullable<ReturnType<typeof useQuer
       <div className="flex flex-wrap gap-2">
         {firstTime ? (
           <Button variant="primary" loading={busy} onClick={() => void submit(true)}>
-            {research && context.serviceAreas.trim() ? "Finish setup and start research" : "Finish setup"}
+            {research && areas.trim() ? "Finish setup and start research" : "Finish setup"}
           </Button>
         ) : null}
         <Button variant={firstTime ? "secondary" : "primary"} loading={busy && !firstTime} onClick={() => void submit(false)}>

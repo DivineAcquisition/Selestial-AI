@@ -63,7 +63,7 @@ becomes a recovery case, a stated wish to cancel becomes Retention's signal).
 | Capability | State | Notes |
 | --- | --- | --- |
 | SMS intake (Telnyx and Quo webhooks) | Implemented, verified (simulated) | After STOP/HELP/START and Sales. Deduplicated by provider event id. |
-| Email intake (Care & Retention Gmail inbox) | Implemented, verified (simulated) | Off until turned on in Care Playbook (Retention's earlier switch carries over). |
+| Email intake (Care & Retention Gmail inbox) | Implemented, verified (simulated) | Off until turned on in Care Setup (Retention's earlier switch carries over). |
 | Several requests in one message | Implemented, verified | Rules split clauses. |
 | Appointment and service questions | Implemented, verified | Booked, offered, accepted, in progress, held by a migration, booking requested, awaiting payment. No arrival estimate beyond the record. |
 | Preferences: one visit, property, client | Implemented, verified | Asks when the scope is not said. Supplies requests are handed to Dispatch to confirm. |
@@ -81,7 +81,7 @@ becomes a recovery case, a stated wish to cancel becomes Retention's signal).
 | Conversation ownership and takeover | Implemented, verified | Holds the client's conversation and the text thread; queued agent messages stop. |
 | Durable runs, leases, retries, recovery | Implemented, verified | Sweep every 5 minutes; three tries, then a task for a person. |
 | Follow-through | Implemented, verified | One reminder per open question, promised updates at most four times, linked work that finishes. |
-| Workspace: Overview, Requests, Follow-ups, Care Playbook | Implemented, verified (rendered) | Not exercised in a signed-in browser against a deployment. |
+| Workspace: Overview, Requests, Follow-ups, Care Setup | Implemented, verified (rendered) | Not exercised in a signed-in browser against a deployment. |
 | Care on related records | Implemented, verified (query) | The client's profile, the visit panel and the Inbox thread list the client's Care requests and where each stands (`clientCare.forRecord`); never the client's words or access details; another company gets nothing. |
 | Owner notices | Implemented, verified | Urgent request (critical), request needs a person, message failed, and "Care did this" at Act and notify me. |
 | AI reading | Implemented, not live | `CARE_MODEL=claude`; the `care_message_reading` task has no approved price, so the rules read and nothing is charged. |
@@ -135,12 +135,12 @@ review-first rule. Refunds, credits, contract changes and anything legal stay on
    agent list). Clients need recorded operational permission; a contact with none is refused by the send policy,
    which the request shows.
 3. **Email** (optional): a Gmail inbox connected for Care & Retention, allowed to send, and reading turned on in
-   Care Playbook.
+   Care Setup.
 4. **`MAILBOX_TOKEN_KEY`** on the deployment, so new access details can be sealed and written to the property.
    Without it they are handed to a person.
 5. **AI reading** (optional): an approved `care_message_reading` price on the rate card, `CARE_MODEL=claude`
    and `ANTHROPIC_API_KEY`. Until then the rules read, at no charge.
-6. **Care Playbook**: a change-notice value (or customer agreements that state one). Without it, every move, skip
+6. **Care Setup**: a change-notice value (or customer agreements that state one). Without it, every move, skip
    and cancellation comes to the Owner.
 7. **Live verification still owed**: one text and one email to the Owner's own phone and address, a delivery
    receipt back, a reply that opens a request, and a Gmail reply joining its thread.
@@ -154,7 +154,7 @@ instead of a pilot first. What keeps that safe is the starting authority above, 
    acknowledgments on their own, and every change waiting in Approvals. Nothing a company had before changes.
 2. **Nothing new is sent without what it needs.** A company with no texting registration, no client permission
    or no messaging funds gets requests recorded and shown, with the reason, and no message.
-3. **The Owner's first week.** Set the change notice in Care Playbook; review each request daily; raise an action
+3. **The Owner's first week.** Set the change notice in Care Setup; review each request daily; raise an action
    to Act and notify me only after a week with no wrong visit or wrong scope.
 4. **Stop rules.** Any message about the wrong visit, a disclosed access code, or two agents writing the same
    client about the same thing: pause Care (one button), fix, and restart at Ask me first.
@@ -164,7 +164,7 @@ instead of a pilot first. What keeps that safe is the starting authority above, 
 ## Earlier pilot plan (superseded): Novara Cleaning
 
 
-1. **Week 0.** Enable texting checks; set the change notice in Care Playbook; leave every change at Ask me first;
+1. **Week 0.** Enable texting checks; set the change notice in Care Setup; leave every change at Ask me first;
    choose escalation contacts. Send test texts from the Owner's own phone only.
 2. **Week 1 (answers only).** Real clients. Verified answers, invoice look-ups and acknowledgments go on their
    own (the starting defaults); every change waits in Approvals. Review each request daily: wrong reads, wrong

@@ -33,7 +33,7 @@ const OFFER_STEPS: { id: Offer["status"]; label: string }[] = [
 const ENDED: Partial<Record<Offer["status"], string>> = { declined: "Declined", expired: "Expired", withdrawn: "Withdrawn" };
 
 /** Offers & Agreements: each offer's path to acceptance and its agreement. Onboarding is its own tab. */
-/** `embedded`: shown inside another tab (Applicants, Hiring Playbook), without its own page heading. */
+/** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
 export function OffersScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { companyId } = useCompany();
   const board = useQuery(api.hiringOffers.board, { companyId });
@@ -50,7 +50,7 @@ export function OffersScreen({ embedded = false }: { embedded?: boolean } = {}) 
     <>
       {embedded ? null : <PageHeader title="Offers & Agreements" lead="Offers you approve and the agreement each needs. Onboarding continues in its own tab." />}
       <div className="grid gap-5">
-        <Badge variant={board.signing ? "success" : "outline"} size="sm" className="justify-self-start">
+        <Badge variant={board.signing ? "success" : "outline"} size="sm" className="h-auto min-h-5 shrink justify-self-start whitespace-normal py-0.5 text-left sm:h-auto">
           <FileText aria-hidden /> {board.signing ? `Signing: ${board.signing}` : "No signing service connected: a person records each signed agreement"}
         </Badge>
         <Panel title={`Offers · ${board.rows.length}`}>

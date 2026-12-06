@@ -105,7 +105,7 @@ export async function advance(ctx: Ctx, company: Doc<"companies">, requestId: Id
     request = (await ctx.db.get(requestId))!;
     w.request = request;
   }
-  if (!settings.requestTypes.includes(request.category)) return handOff(ctx, w, "owner", `Care Playbook leaves ${CATEGORY_WORDS[request.category].toLowerCase()} to people.`, compose(w.voice, "Thanks for your message. I've passed it to the team, who'll get back to you."), true);
+  if (!settings.requestTypes.includes(request.category)) return handOff(ctx, w, "owner", `Care's Playbook leaves ${CATEGORY_WORDS[request.category].toLowerCase()} to people.`, compose(w.voice, "Thanks for your message. I've passed it to the team, who'll get back to you."), true);
   if (request.ask.serious) return complaint(ctx, w);
   switch (request.category) {
     case "appointment":

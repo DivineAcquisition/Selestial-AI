@@ -20,7 +20,7 @@ import { companyQuery, ownerMutation } from "./lib/builders";
 import { normalAddress } from "./lib/compliance/recipients";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { exchangeCode, highLevelApp, highLevelClient, HighLevelError, highLevelRedirect, installUrlFor, refreshTokens, type HighLevelTokens } from "./lib/highlevel/client";
+import { exchangeCode, highLevelApp, highLevelClient, HighLevelError, highLevelRedirect, installedLocations, installUrlFor, locationTokenFrom, refreshTokens, type HighLevelApp, type HighLevelTokens } from "./lib/highlevel/client";
 import { DEFAULT_SETUP, HIGHLEVEL_AGENTS, HISTORY_CHOICES, UNKNOWN_CAPABILITIES, type HighLevelCapabilities } from "./lib/highlevel/schema";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
@@ -86,14 +86,15 @@ export async function highLevelCallback(ctx: ActionCtx, params: URLSearchParams)
   } catch {
     return afterInstall("failed", taken.returnOrigin);
   }
-  // One sub-account per company. An agency-level install names no location, so nothing is connected.
-  if (!tokens.locationId) return afterInstall("choose_location", taken.returnOrigin);
+  // One sub-account per company. An agency-level or several-sub-account install names no location: the Owner chooses.
+  if (!tokens.locationId) return agencyInstall(ctx, app, tokens, { companyId: taken.companyId, memberId: taken.memberId }, taken.returnOrigin);
   const saved = await ctx.runMutation(internal.highlevel.installed, { companyId: taken.companyId, memberId: taken.memberId, locationId: tokens.locationId, scopes: tokens.scope, refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, accessExpiresAt: tokens.expiresAt });
   return afterInstall(saved, taken.returnOrigin);
 }
 
 const installArgs = { companyId: v.id("companies"), memberId: v.id("members"), locationId: v.string(), scopes: v.array(v.string()), refreshToken: v.string(), accessToken: v.string(), accessExpiresAt: v.number() };
-type InstallArgs = { companyId: Id<"companies">; memberId: Id<"members">; locationId: string; scopes: string[]; refreshToken: string; accessToken: string; accessExpiresAt: number; fromMarketplace?: boolean };
+/** A sub-account's own tokens, or (agencyId) none: its token is made from the agency's when first needed. */
+type InstallArgs = { companyId: Id<"companies">; memberId: Id<"members">; locationId: string; scopes: string[]; fromMarketplace?: boolean } & ({ refreshToken: string; accessToken: string; accessExpiresAt: number; agencyId?: undefined } | { agencyId: string });
 
 export const installed = internalMutation({
   args: installArgs,
@@ -113,12 +114,19 @@ async function saveInstall(ctx: MutationCtx, args: InstallArgs): Promise<string>
   const connectionId = mine
     ? (await ctx.db.patch(mine._id, health), mine._id)
     : await ctx.db.insert("highlevelConnections", { companyId: args.companyId, locationId: args.locationId, ...health, setup: { ...DEFAULT_SETUP, agents: [...DEFAULT_SETUP.agents] }, connectedAt: now, connectedBy: args.memberId, readFrom: now });
-  const sealedRefresh = await seal(args.refreshToken, connectionId);
-  const sealedAccess = await seal(args.accessToken, connectionId);
-  if (!sealedRefresh || !sealedAccess) return "failed";
+  let tokens: { sealedRefresh: string; sealedAccess: string; accessExpiresAt: number; agencyId: string | undefined };
+  if (args.agencyId !== undefined) {
+    // Nothing of the sub-account's own to keep: its first use makes its token from the agency's.
+    tokens = { sealedRefresh: "", sealedAccess: "", accessExpiresAt: 0, agencyId: args.agencyId };
+  } else {
+    const sealedRefresh = await seal(args.refreshToken, connectionId);
+    const sealedAccess = await seal(args.accessToken, connectionId);
+    if (!sealedRefresh || !sealedAccess) return "failed";
+    tokens = { sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, agencyId: undefined };
+  }
   const prior = await ctx.db.query("highlevelCredentials").withIndex("by_connection", (q) => q.eq("connectionId", connectionId)).first();
-  if (prior) await ctx.db.patch(prior._id, { sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: prior.generation + 1, refreshingUntil: undefined, updatedAt: now });
-  else await ctx.db.insert("highlevelCredentials", { companyId: args.companyId, connectionId, sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: 1, createdAt: now });
+  if (prior) await ctx.db.patch(prior._id, { ...tokens, generation: prior.generation + 1, refreshingUntil: undefined, updatedAt: now });
+  else await ctx.db.insert("highlevelCredentials", { companyId: args.companyId, connectionId, ...tokens, generation: 1, createdAt: now });
   await recordEvent(ctx, { companyId: args.companyId, type: mine ? "highlevel.reconnected" : "highlevel.installed", actor: args.fromMarketplace ? SYSTEM : { kind: "member", memberId: args.memberId }, subject: { table: "highlevelConnections", id: connectionId } });
   if (!mine) {
     // The same sub-account connected again after a disconnect: its conversations (tied to the old row) carry on here.
@@ -175,8 +183,8 @@ async function marketplaceInstall(ctx: ActionCtx, params: URLSearchParams): Prom
   } catch {
     return afterInstall("failed");
   }
-  // An agency-wide or bulk install names no single location. Each location is connected from its company in Selestial.
-  if (!tokens.locationId) return afterInstall("choose_location");
+  // An agency-wide or several-sub-account install names no single location: an Owner chooses theirs in Selestial.
+  if (!tokens.locationId) return agencyInstall(ctx, app, tokens, null);
   let locationName: string | undefined;
   try {
     locationName = (await highLevelClient(tokens.accessToken, app.version).location(tokens.locationId))?.name;
@@ -242,6 +250,118 @@ export const claimInstall = ownerMutation({
   },
 });
 
+// ── Installs made by an agency ───────────────────────────────────────────────────────────────────
+
+/** How long an agency install waits for Owners to choose their sub-accounts. */
+const CHOICE_LIFE = 60 * MINUTE;
+const agencyBinding = (agencyId: string) => `highlevel-agency:${agencyId}`;
+
+/**
+ * An install made at agency level, or on several sub-accounts at once, gives an agency (Company) token and the
+ * sub-accounts it covers, not one sub-account. The agency's token is kept, sealed; each company is connected to the
+ * one sub-account its Owner chooses, with a token for that sub-account only, made from the agency's when needed.
+ * Started from a company with exactly one sub-account free, that one is connected at once.
+ */
+async function agencyInstall(ctx: ActionCtx, app: HighLevelApp, tokens: HighLevelTokens, target: { companyId: Id<"companies">; memberId: Id<"members"> } | null, origin?: string | null): Promise<string> {
+  const agencyId = tokens.companyId;
+  if (!agencyId || agencyId.length > 100) return afterInstall("choose_location", origin);
+  const named = await installedLocations(app, tokens.accessToken, agencyId);
+  const names = new Map(named.map((location) => [location.id, location.name]));
+  const ids = [...new Set(tokens.approvedLocations?.length ? tokens.approvedLocations : named.map((location) => location.id))].slice(0, 500);
+  if (ids.length === 0) return afterInstall("choose_location", origin);
+  const locations = ids.map((id) => {
+    const name = names.get(id);
+    return name ? { id, name } : { id };
+  });
+  const claim = await randomToken();
+  const outcome = await ctx.runMutation(internal.highlevel.agencyInstalled, { agencyId, scopes: tokens.scope, refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, accessExpiresAt: tokens.expiresAt, locations, claimHash: await hashToken(claim), ...(target ?? {}) });
+  if (outcome !== "choose") return afterInstall(outcome, origin);
+  return `${afterInstall("choose", origin)}&claim=${encodeURIComponent(claim)}`;
+}
+
+async function liveAt(ctx: { db: QueryCtx["db"] }, locationId: string): Promise<Connection | null> {
+  return (await ctx.db.query("highlevelConnections").withIndex("by_location", (q) => q.eq("locationId", locationId)).take(10)).find((c) => c.status !== "disconnected") ?? null;
+}
+
+export const agencyInstalled = internalMutation({
+  args: {
+    agencyId: v.string(),
+    scopes: v.array(v.string()),
+    refreshToken: v.string(),
+    accessToken: v.string(),
+    accessExpiresAt: v.number(),
+    locations: v.array(v.object({ id: v.string(), name: v.optional(v.string()) })),
+    claimHash: v.string(),
+    companyId: v.optional(v.id("companies")),
+    memberId: v.optional(v.id("members")),
+  },
+  handler: async (ctx, args): Promise<string> => {
+    const now = Date.now();
+    const sealedRefresh = await seal(args.refreshToken, agencyBinding(args.agencyId));
+    const sealedAccess = await seal(args.accessToken, agencyBinding(args.agencyId));
+    if (!sealedRefresh || !sealedAccess) return "failed";
+    // The newest install's token replaces the agency's earlier one; sub-accounts already connected through it carry on.
+    const tokens = { scopes: args.scopes.slice(0, 60), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, refreshingUntil: undefined };
+    const prior = await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", args.agencyId)).first();
+    if (prior) await ctx.db.patch(prior._id, { ...tokens, generation: prior.generation + 1, updatedAt: now });
+    else await ctx.db.insert("highlevelAgencies", { agencyId: args.agencyId, ...tokens, generation: 1, createdAt: now });
+    for (const old of await ctx.db.query("highlevelLocationChoices").withIndex("by_expires", (q) => q.lt("expiresAt", now)).take(20)) await ctx.db.delete(old._id);
+
+    const free: typeof args.locations = [];
+    for (const location of args.locations) if (!(await liveAt(ctx, location.id))) free.push(location);
+    if (args.companyId && args.memberId) {
+      const mine = await liveConnection(ctx, args.companyId);
+      // Reconnecting: the company's sub-account is among those installed.
+      if (mine && args.locations.some((l) => l.id === mine.locationId)) return saveInstall(ctx, { companyId: args.companyId, memberId: args.memberId, locationId: mine.locationId, scopes: args.scopes, agencyId: args.agencyId });
+      if (mine) return "different_location";
+      if (free.length === 1) return saveInstall(ctx, { companyId: args.companyId, memberId: args.memberId, locationId: free[0].id, scopes: args.scopes, agencyId: args.agencyId });
+      if (free.length === 0) return "location_in_use";
+    }
+    if (free.length === 0) return "agency_renewed";
+    await ctx.db.insert("highlevelLocationChoices", { claimHash: args.claimHash, agencyId: args.agencyId, ...(args.companyId ? { companyId: args.companyId } : {}), locations: free, expiresAt: now + CHOICE_LIFE, createdAt: now });
+    return "choose";
+  },
+});
+
+async function choiceFor(ctx: { db: QueryCtx["db"] }, claim: string): Promise<Doc<"highlevelLocationChoices"> | null> {
+  if (!claim || claim.length > 200) return null;
+  const claimHash = await hashToken(claim);
+  const row = await ctx.db.query("highlevelLocationChoices").withIndex("by_claim", (q) => q.eq("claimHash", claimHash)).unique();
+  return row && row.expiresAt > Date.now() ? row : null;
+}
+
+/** The sub-accounts an agency install covers that no company uses yet, by name where HighLevel gave one. Never tokens. */
+export const locationChoices = companyQuery({
+  args: { claim: v.string() },
+  handler: async (ctx, args) => {
+    const row = await choiceFor(ctx, args.claim);
+    if (!row) return null;
+    const locations: { id: string; name: string | null }[] = [];
+    for (const location of row.locations) if (!(await liveAt(ctx, location.id))) locations.push({ id: location.id, name: location.name ?? null });
+    return { locations, forThisCompany: row.companyId === undefined || row.companyId === ctx.companyId, canChoose: ctx.role === "owner", alreadyConnected: (await liveConnection(ctx, ctx.companyId)) !== null };
+  },
+});
+
+/** The Owner chooses their company's sub-account from an agency install. The others stay for their own companies. */
+export const chooseLocation = ownerMutation({
+  args: { claim: v.string(), locationId: v.string() },
+  handler: async (ctx, args): Promise<string> => {
+    const row = await choiceFor(ctx, args.claim);
+    if (!row) return "expired";
+    if (row.companyId !== undefined && row.companyId !== ctx.companyId) return "other_company";
+    if (!row.locations.some((l) => l.id === args.locationId)) return "failed";
+    const agency = await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", row.agencyId)).first();
+    if (!agency) return "expired";
+    const outcome = await saveInstall(ctx, { companyId: ctx.companyId, memberId: ctx.member._id, locationId: args.locationId, scopes: agency.scopes, agencyId: row.agencyId });
+    if (outcome === "installed" || outcome === "reconnected") {
+      const rest = row.locations.filter((l) => l.id !== args.locationId);
+      if (rest.length === 0 || row.companyId !== undefined) await ctx.db.delete(row._id);
+      else await ctx.db.patch(row._id, { locations: rest });
+    }
+    return outcome;
+  },
+});
+
 // ── Tokens: one refresh at a time ────────────────────────────────────────────────────────────────
 
 /**
@@ -256,22 +376,26 @@ export const claimToken = internalMutation({
     const credential = await ctx.db.query("highlevelCredentials").withIndex("by_connection", (q) => q.eq("connectionId", args.connectionId)).first();
     if (!credential) return { kind: "gone" as const };
     const now = Date.now();
-    if (credential.accessExpiresAt > now + MINUTE) return { kind: "access" as const, sealed: credential.sealedAccess, locationId: connection.locationId };
+    if (credential.accessExpiresAt > now + MINUTE && credential.sealedAccess) return { kind: "access" as const, sealed: credential.sealedAccess, locationId: connection.locationId };
     if (credential.refreshingUntil !== undefined && credential.refreshingUntil > now) return { kind: "wait" as const };
     await ctx.db.patch(credential._id, { refreshingUntil: now + REFRESH_LEASE });
+    if (credential.agencyId !== undefined) return { kind: "mint" as const, agencyId: credential.agencyId, generation: credential.generation, locationId: connection.locationId };
     return { kind: "refresh" as const, sealed: credential.sealedRefresh, generation: credential.generation, locationId: connection.locationId };
   },
 });
 
-/** Stores rotated tokens over the generation the refresh started from; a stale refresh changes nothing. */
+/**
+ * Stores rotated tokens over the generation the refresh started from; a stale refresh changes nothing. A token made
+ * from the agency's has no refresh token: the empty one stays.
+ */
 export const storeRotated = internalMutation({
-  args: { connectionId: v.id("highlevelConnections"), generation: v.number(), refreshToken: v.string(), accessToken: v.string(), accessExpiresAt: v.number() },
+  args: { connectionId: v.id("highlevelConnections"), generation: v.number(), refreshToken: v.optional(v.string()), accessToken: v.string(), accessExpiresAt: v.number() },
   handler: async (ctx, args) => {
     const credential = await ctx.db.query("highlevelCredentials").withIndex("by_connection", (q) => q.eq("connectionId", args.connectionId)).first();
     if (!credential || credential.generation !== args.generation) return false;
-    const sealedRefresh = await seal(args.refreshToken, args.connectionId);
+    const sealedRefresh = args.refreshToken === undefined ? credential.sealedRefresh : await seal(args.refreshToken, args.connectionId);
     const sealedAccess = await seal(args.accessToken, args.connectionId);
-    if (!sealedRefresh || !sealedAccess) return false;
+    if (sealedRefresh === null || !sealedAccess) return false;
     await ctx.db.patch(credential._id, { sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: credential.generation + 1, refreshingUntil: undefined, updatedAt: Date.now() });
     return true;
   },
@@ -308,6 +432,22 @@ export async function highLevelAccess(ctx: ActionCtx, connectionId: Id<"highleve
       if (!token) throw new HighLevelError("unauthorized", "The stored HighLevel authorization could not be read. Reconnect HighLevel.");
       return { token, locationId: claim.locationId };
     }
+    if (claim.kind === "mint") {
+      // Installed by an agency: a token for this sub-account only, made from the agency's.
+      let minted: { accessToken: string; expiresAt: number };
+      try {
+        const agency = await agencyAccess(ctx, app, redirect, claim.agencyId);
+        if (agency === null) throw new HighLevelError("unauthorized", "HighLevel ended the agency's access. Install Selestial's app again.");
+        minted = await locationTokenFrom(agency, claim.agencyId, claim.locationId);
+      } catch (error) {
+        const refused = error instanceof HighLevelError && error.kind === "unauthorized";
+        await ctx.runMutation(internal.highlevel.refreshFailed, { connectionId, generation: claim.generation, refused });
+        throw error;
+      }
+      const stored = await ctx.runMutation(internal.highlevel.storeRotated, { connectionId, generation: claim.generation, accessToken: minted.accessToken, accessExpiresAt: minted.expiresAt });
+      if (stored) return { token: minted.accessToken, locationId: claim.locationId };
+      continue;
+    }
     const refresh = await unseal(claim.sealed, connectionId);
     if (!refresh) {
       await ctx.runMutation(internal.highlevel.refreshFailed, { connectionId, generation: claim.generation, refused: true });
@@ -315,7 +455,7 @@ export async function highLevelAccess(ctx: ActionCtx, connectionId: Id<"highleve
     }
     let tokens: HighLevelTokens;
     try {
-      tokens = await refreshTokens(app, refresh, redirect);
+      tokens = await refreshTokens(app, refresh, redirect, "Location");
     } catch (error) {
       const refused = error instanceof HighLevelError && error.kind === "unauthorized";
       await ctx.runMutation(internal.highlevel.refreshFailed, { connectionId, generation: claim.generation, refused });
@@ -324,6 +464,93 @@ export async function highLevelAccess(ctx: ActionCtx, connectionId: Id<"highleve
     // The new refresh token is stored before the access token is used: the old one no longer works.
     const stored = await ctx.runMutation(internal.highlevel.storeRotated, { connectionId, generation: claim.generation, refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, accessExpiresAt: tokens.expiresAt });
     if (stored) return { token: tokens.accessToken, locationId: claim.locationId };
+  }
+  throw new HighLevelError("unavailable", "HighLevel's authorization is being renewed. Reading resumes on the next sync.");
+}
+
+// ── An agency's token: one refresh at a time, shared by its sub-accounts' connections ───────────
+
+export const claimAgencyToken = internalMutation({
+  args: { agencyId: v.string() },
+  handler: async (ctx, args) => {
+    const agency = await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", args.agencyId)).first();
+    if (!agency) return { kind: "gone" as const };
+    const now = Date.now();
+    if (agency.accessExpiresAt > now + MINUTE) return { kind: "access" as const, sealed: agency.sealedAccess };
+    if (agency.refreshingUntil !== undefined && agency.refreshingUntil > now) return { kind: "wait" as const };
+    await ctx.db.patch(agency._id, { refreshingUntil: now + REFRESH_LEASE });
+    return { kind: "refresh" as const, sealed: agency.sealedRefresh, generation: agency.generation };
+  },
+});
+
+export const storeAgencyRotated = internalMutation({
+  args: { agencyId: v.string(), generation: v.number(), refreshToken: v.string(), accessToken: v.string(), accessExpiresAt: v.number() },
+  handler: async (ctx, args) => {
+    const agency = await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", args.agencyId)).first();
+    if (!agency || agency.generation !== args.generation) return false;
+    const sealedRefresh = await seal(args.refreshToken, agencyBinding(args.agencyId));
+    const sealedAccess = await seal(args.accessToken, agencyBinding(args.agencyId));
+    if (!sealedRefresh || !sealedAccess) return false;
+    await ctx.db.patch(agency._id, { sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, generation: agency.generation + 1, refreshingUntil: undefined, updatedAt: Date.now() });
+    return true;
+  },
+});
+
+/** HighLevel refusing the agency's token ends every connection made through it until the app is installed again. */
+export const agencyRefreshFailed = internalMutation({
+  args: { agencyId: v.string(), generation: v.number(), refused: v.boolean() },
+  handler: async (ctx, args) => {
+    const agency = await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", args.agencyId)).first();
+    if (!agency || agency.generation !== args.generation) return null;
+    if (!args.refused) {
+      await ctx.db.patch(agency._id, { refreshingUntil: undefined });
+      return null;
+    }
+    await forgetAgency(ctx, args.agencyId, async (connection) => markReconnect(ctx, connection._id, "HighLevel ended Selestial's access. Install Selestial's app again to keep agents informed."));
+    return null;
+  },
+});
+
+/** Forgets an agency's token and its waiting choices; each connection made through it is handed to `end`. */
+export async function forgetAgency(ctx: MutationCtx, agencyId: string, end: (connection: Connection) => Promise<void>) {
+  for (const credential of await ctx.db.query("highlevelCredentials").withIndex("by_agency", (q) => q.eq("agencyId", agencyId)).take(200)) {
+    const connection = await ctx.db.get(credential.connectionId);
+    if (connection && connection.status !== "disconnected") await end(connection);
+  }
+  for (const row of await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", agencyId)).take(5)) await ctx.db.delete(row._id);
+  for (const row of await ctx.db.query("highlevelLocationChoices").withIndex("by_agency", (q) => q.eq("agencyId", agencyId)).take(50)) await ctx.db.delete(row._id);
+}
+
+/** A usable access token for the agency, or null when it is gone. Throws HighLevelError on refusal. */
+async function agencyAccess(ctx: ActionCtx, app: HighLevelApp, redirect: string, agencyId: string): Promise<string | null> {
+  const binding = agencyBinding(agencyId);
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const claim = await ctx.runMutation(internal.highlevel.claimAgencyToken, { agencyId });
+    if (claim.kind === "gone") return null;
+    if (claim.kind === "wait") {
+      await pause(750);
+      continue;
+    }
+    if (claim.kind === "access") {
+      const token = await unseal(claim.sealed, binding);
+      if (!token) throw new HighLevelError("unauthorized", "The stored HighLevel authorization could not be read. Install Selestial's app again.");
+      return token;
+    }
+    const refresh = await unseal(claim.sealed, binding);
+    if (!refresh) {
+      await ctx.runMutation(internal.highlevel.agencyRefreshFailed, { agencyId, generation: claim.generation, refused: true });
+      throw new HighLevelError("unauthorized", "The stored HighLevel authorization could not be read. Install Selestial's app again.");
+    }
+    let tokens: HighLevelTokens;
+    try {
+      tokens = await refreshTokens(app, refresh, redirect, "Company");
+    } catch (error) {
+      const refused = error instanceof HighLevelError && error.kind === "unauthorized";
+      await ctx.runMutation(internal.highlevel.agencyRefreshFailed, { agencyId, generation: claim.generation, refused });
+      throw error;
+    }
+    const stored = await ctx.runMutation(internal.highlevel.storeAgencyRotated, { agencyId, generation: claim.generation, refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, accessExpiresAt: tokens.expiresAt });
+    if (stored) return tokens.accessToken;
   }
   throw new HighLevelError("unavailable", "HighLevel's authorization is being renewed. Reading resumes on the next sync.");
 }
@@ -510,7 +737,17 @@ export const activate = ownerMutation({
 /** Ends the connection: the tokens are forgotten at once, so no background work can use them afterwards. */
 export async function endConnection(ctx: MutationCtx, connection: Connection, actor: Parameters<typeof recordEvent>[1]["actor"], type: string, status: "disconnected" | "reconnect_required", problem?: string) {
   await ctx.db.patch(connection._id, { status, problem, leaseUntil: undefined, ...(status === "disconnected" ? { disconnectedAt: Date.now() } : {}) });
-  for (const row of await ctx.db.query("highlevelCredentials").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).take(5)) await ctx.db.delete(row._id);
+  const agencies = new Set<string>();
+  for (const row of await ctx.db.query("highlevelCredentials").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).take(5)) {
+    if (row.agencyId !== undefined) agencies.add(row.agencyId);
+    await ctx.db.delete(row._id);
+  }
+  // An agency's token goes too once no sub-account uses it and no Owner is still choosing one.
+  for (const agencyId of agencies) {
+    const used = await ctx.db.query("highlevelCredentials").withIndex("by_agency", (q) => q.eq("agencyId", agencyId)).first();
+    const waiting = (await ctx.db.query("highlevelLocationChoices").withIndex("by_agency", (q) => q.eq("agencyId", agencyId)).take(20)).some((c) => c.expiresAt > Date.now());
+    if (!used && !waiting) for (const row of await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", agencyId)).take(5)) await ctx.db.delete(row._id);
+  }
   await recordEvent(ctx, { companyId: connection.companyId, type, actor, subject: { table: "highlevelConnections", id: connection._id } });
   await mirrorToQuality(ctx, connection._id);
 }
@@ -608,7 +845,7 @@ export const overview = companyQuery({
         history: connection.history ? { state: connection.history.state, read: connection.history.read } : null,
         contactsToReview: review.length,
         /** An install moved from Quality's own read-only one: writing needs the app installed again. */
-        readOnlyGrant: !connection.scopes.some((scope) => scope.endsWith(".write")),
+        readOnlyGrant: !connection.scopes.some((scope) => scope.endsWith(".write") && !scope.startsWith("oauth.")),
       },
     };
   },

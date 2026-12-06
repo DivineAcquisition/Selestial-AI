@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import { CaseWorkspace } from "./case-workspace";
-import { CaseCardView, Empty, OpenLink, plural, QUALITY_PATH, RunTrace, Stat, useParam, type Overview } from "./shared";
+import { CaseCardView, Empty, OpenLink, plural, QUALITY_PATH, RunSummary, Stat, useParam, type Overview } from "./shared";
 
 const LEAD = "Makes your service promise measurable, finds where delivery fell short, and helps the business improve with every completed job.";
 
@@ -204,7 +204,7 @@ export function QualityOverviewScreen() {
                       <details className="mt-2">
                         <summary className="cursor-pointer text-xs font-medium text-brand-300">What I checked, found and will do next</summary>
                         <div className="mt-2">
-                          <RunTrace checked={r.checked} found={r.found} next={r.next} now={now} timezone={timezone} blockedReason={r.blockedReason} />
+                          <RunSummary checked={r.checked} found={r.found} next={r.next} now={now} timezone={timezone} blockedReason={r.blockedReason} />
                         </div>
                       </details>
                     ) : null}

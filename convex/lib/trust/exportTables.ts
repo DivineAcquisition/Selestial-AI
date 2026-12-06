@@ -40,6 +40,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "approvalRules", index: "by_company_created" },
   // Agent Controls (convex/lib/controls/schema.ts): every settings change with the policy before and after, and the daily allowance ledger.
   { table: "controlChanges", index: "by_company_revision" },
+  // Each Playbook save, with the settings before and after it (convex/lib/playbookHistory.ts).
+  { table: "playbookVersions", index: "by_company_agent_at" },
   { table: "allowanceDays", index: "by_company_action_day" },
   { table: "allowanceReservations", index: "by_company_action_day" },
   { table: "messages", index: "by_company_queued" },
@@ -364,6 +366,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   highlevelMirrors: "Selestial's bookkeeping of what it last wrote into the company's HighLevel (ids and fingerprints); the records themselves are exported, and HighLevel holds the copies.",
   highlevelCredentials: "Sealed tokens for the company's HighLevel sub-account; they open that account, so a copy must never leave. The connection itself is exported.",
   quoSecrets: "The company's sealed Quo API key and webhook secret; they open the Quo account, so a copy must never leave. The connection itself is exported.",
+  highlevelLocationChoices: "One-hour records of an agency install's sub-accounts waiting for an Owner to choose one; nothing in them is about the business.",
   connectorStates: "Ten-minute, single-use records of a Jobber sign-in in progress; nothing in them is about the business.",
   quickbooksCredentials: "Sealed tokens for the company's QuickBooks Online company; they open its books, so a copy must never leave. The connection itself is exported.",
   quickbooksStates: "Ten-minute, single-use records of a QuickBooks sign-in in progress; nothing in them is about the business.",

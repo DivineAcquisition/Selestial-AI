@@ -1,6 +1,6 @@
 /**
  * The change rules that apply to one client's visit, and where each came from: the client's own signed
- * agreement first, then Care Playbook (the Owner's decision of November 25, 2026). With neither, nothing is
+ * agreement first, then Care's Playbook (the Owner's decision of November 25, 2026). With neither, nothing is
  * assumed: a change inside an unknown notice window is prepared for the Owner, and no fee is ever applied
  * or quoted by Care (care.apply_fee is a person's decision in every case).
  */
@@ -17,7 +17,7 @@ const HOUR = 3_600_000;
 export type ChangeRules = {
   noticeHours: number | null;
   feeCents: number | null;
-  /** Where the rule came from, in words: "Your service agreement" or "Care Playbook". Null: nothing says. */
+  /** Where the rule came from, in words: "Your service agreement" or "Care's Playbook". Null: nothing says. */
   source: string | null;
   agreementId: Id<"agreements"> | null;
 };
@@ -42,7 +42,7 @@ export async function changeRules(ctx: Ctx, company: Doc<"companies">, customerI
     return { noticeHours: notice, feeCents: numberTerm(row.terms.lateCancelFeeCents), source: `${row.title} (signed agreement)`, agreementId: row._id };
   }
   const settings = careSettings(company);
-  if (settings.policy.changeNoticeHours !== null) return { noticeHours: settings.policy.changeNoticeHours, feeCents: settings.policy.lateChangeFeeCents, source: settings.policy.source ? `Care Playbook: ${settings.policy.source}` : "Care Playbook", agreementId: null };
+  if (settings.policy.changeNoticeHours !== null) return { noticeHours: settings.policy.changeNoticeHours, feeCents: settings.policy.lateChangeFeeCents, source: settings.policy.source ? `Care's Playbook: ${settings.policy.source}` : "Care's Playbook", agreementId: null };
   return { noticeHours: null, feeCents: null, source: null, agreementId: null };
 }
 
@@ -50,7 +50,7 @@ export type Timing = { ok: true; words: string } | { ok: false; late: boolean; w
 
 /** Whether a change to a visit starting at `startsAt` is inside the notice the rules give, asked now. */
 export function timing(rules: ChangeRules, startsAt: number, now = Date.now()): Timing {
-  if (rules.noticeHours === null) return { ok: false, late: false, words: "No change notice is set in the client's agreement or in Care Playbook, so the Owner decides this change." };
+  if (rules.noticeHours === null) return { ok: false, late: false, words: "No change notice is set in the client's agreement or in Care's Playbook, so the Owner decides this change." };
   const hours = (startsAt - now) / HOUR;
   if (hours >= rules.noticeHours) return { ok: true, words: `More than ${rules.noticeHours} hours before the visit (${rules.source}).` };
   const fee = rules.feeCents ? ` ${rules.source} sets a late-change fee of ${money(rules.feeCents)}; only the Owner decides whether it applies.` : "";

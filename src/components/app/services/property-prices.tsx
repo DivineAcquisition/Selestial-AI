@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { Select } from "@/components/ui/selection";
 import { Home, Plus } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -95,6 +96,7 @@ function ActiveRow({ row, per, canPropose, canEnd, onChange }: { row: Data["acti
   const { companyId } = useCompany();
   const end = useMutation(api.propertyPrices.end);
   const { busy, error, run } = useRun();
+  const reasons = useReasonPrompt();
   return (
     <li className="rounded-xl border border-border px-3 py-2.5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -156,9 +158,9 @@ function ActiveRow({ row, per, canPropose, canEnd, onChange }: { row: Data["acti
                   variant="ghost"
                   disabled={busy}
                   aria-label={`End the price for ${row.property}`}
-                  onClick={() => {
-                    const reason = window.prompt(`End ${row.property}'s own price now? Its next visits pay the service's price; booked visits keep theirs. Why?`);
-                    if (!reason?.trim()) return;
+                  onClick={async () => {
+                    const reason = await reasons.ask({ title: `End ${row.property}'s own price now?`, description: "Its next visits pay the service's price; booked visits keep theirs.", label: "Why", confirmLabel: "End this price" });
+                    if (!reason) return;
                     void run(async () => end({ companyId, priceId: row.id, reason }));
                   }}
                 >
@@ -170,6 +172,7 @@ function ActiveRow({ row, per, canPropose, canEnd, onChange }: { row: Data["acti
         </div>
       </div>
       <FormError message={error} />
+      {reasons.element}
     </li>
   );
 }

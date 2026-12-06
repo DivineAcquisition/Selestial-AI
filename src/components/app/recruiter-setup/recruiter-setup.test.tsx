@@ -112,6 +112,9 @@ describe("setup workspace previews", () => {
     expect(place).toContain("You&#x27;ll need this before you can publish.");
     const who = wrap(<GuidedQuestion step="headcount" setup={setupFixture()} known={known} skip={noop} owner />);
     expect(who).toContain("Help me decide");
+    // Engagement is two choice cards that say how each is paid, not a bare dropdown.
+    expect(who).toContain("Paid a share of each job");
+    expect(who).not.toContain("<select");
     const pay = wrap(<GuidedQuestion step="pay" setup={setupFixture()} known={known} skip={noop} owner />);
     expect(pay).toContain("Choose contractor or employee first");
     expect(pay).toContain("No offer can go out until you approve pay");

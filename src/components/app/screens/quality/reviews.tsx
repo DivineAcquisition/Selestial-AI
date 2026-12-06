@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { EvidenceSections, Empty, Flag, OpenLink, QUALITY_PATH, RunTrace, useParam, type ReviewDetail } from "./shared";
+import { EvidenceSections, Empty, Flag, OpenLink, QUALITY_PATH, RunSummary, useParam, type ReviewDetail } from "./shared";
 
 const OUTCOME_LOOK: Record<string, { icon: typeof CheckCircle2; tone: string; words: string }> = {
   met: { icon: CheckCircle2, tone: "text-success-foreground", words: "Met" },
@@ -95,7 +95,7 @@ export function ReviewBody({ reviewId }: { reviewId: Id<"qualityReviews"> }) {
         {review.reopened ? <p className="text-sm text-warning-foreground">{review.reopened.reason} The visit still happened; its quality question is open again.</p> : null}
         <p className="text-xs text-muted-foreground">The visit: {review.job?.operational ?? "unknown"}. Quality&rsquo;s review is separate and closes nothing.</p>
       </header>
-      <RunTrace checked={review.checked} found={review.found} next={review.next} now={now} timezone={timezone} />
+      <RunSummary checked={review.checked} found={review.found} next={review.next} now={now} timezone={timezone} />
       <section className="grid gap-2">
         <h3 className="text-sm font-semibold text-strong">The standard that applied</h3>
         <p className="text-xs text-muted-foreground">{review.standard.baseline ? "No Quality standard was published: the checklist and Dispatch's photo rules on record were used." : review.standard.sources.map((s) => `${s.levelWords}: ${s.name} v${s.version}`).join(" → ")}. Held as of {whenLabel(review.standard.asOf, now, timezone)}; later edits do not change it.</p>

@@ -257,7 +257,7 @@ export function OfferStage(props: StageProps) {
   const v = s.value;
   return (
     <StageShell {...props} dirty={s.dirty} busy={s.busy} error={s.error} saved={s.saved} onSave={() => void s.submit()}>
-      <Field label="Offer" hint="Checked against the discount limits in Marketing Playbook before approval.">
+      <Field label="Offer" hint="Checked against the discount limits in Marketing's Playbook before approval.">
         <Select value={v.kind ?? null} onValueChange={(kind) => s.set({ kind: kind ?? undefined })} options={OFFER_KINDS.map((k) => ({ value: k, label: OFFER_WORDS[k] }))} placeholder="Choose an offer" />
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
@@ -286,7 +286,7 @@ export function OfferStage(props: StageProps) {
           <TextArea value={v.promise} onChange={(event) => s.set({ promise: event.target.value })} maxLength={400} />
         </Field>
       </div>
-      <LinesField label="Proof" hint="Only confirmed facts: claims you confirmed in Marketing Playbook, real numbers from your records. Never a made-up review." value={v.proof} onChange={(proof) => s.set({ proof })} max={6} chars={160} rows={3} />
+      <LinesField label="Proof" hint="Only confirmed facts: claims you confirmed in Marketing's Playbook, real numbers from your records. Never a made-up review." value={v.proof} onChange={(proof) => s.set({ proof })} max={6} chars={160} rows={3} />
       <Field label="Call to action">
         <TextInput value={v.callToAction} onChange={(event) => s.set({ callToAction: event.target.value })} maxLength={80} />
       </Field>

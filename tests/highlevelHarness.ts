@@ -25,6 +25,7 @@ export async function highLevelEnv(): Promise<{ pair: CryptoKeyPair; undo: () =>
     undo: () => {
       mockHighLevel.api = null;
       mockHighLevel.tokens = null;
+      mockHighLevel.installed = null;
       highLevelKeyOverride.spkiBase64 = null;
       for (const key of ["HIGHLEVEL_CLIENT_ID", "HIGHLEVEL_CLIENT_SECRET", "HIGHLEVEL_INSTALL_URL", "MAILBOX_TOKEN_KEY", "CONVEX_SITE_URL"]) delete process.env[key];
     },
@@ -43,6 +44,12 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     contacts: new Map<string, { phones: string[]; emails: string[]; name?: string }>(),
     asked: [] as string[],
     refreshes: 0,
+    /** An agency install ("agency-code"): the sub-accounts it covers, their names, and the sub-account tokens made. */
+    agencyLocations: [options.locationId ?? "LOC1"] as string[],
+    agencyNames: { [options.locationId ?? "LOC1"]: options.locationName ?? "Sparkle Cleaning" } as Record<string, string>,
+    listApproved: true,
+    minted: [] as string[],
+    agencyRefreshes: 0,
     down: false,
     refuse: false,
     /** The token works, but HighLevel won't open the location by its id. */
@@ -179,15 +186,33 @@ export function fakeHighLevel(options: { locationId?: string; locationName?: str
     },
     async location(locationId) {
       guard();
+      if (locationId !== state.locationId && state.agencyLocations.includes(locationId)) return { id: locationId, name: state.agencyNames[locationId] ?? locationId };
       return locationId === state.locationId && !state.hideLocation ? { id: locationId, name: state.locationName, ...(state.locationPhone ? { phone: state.locationPhone } : {}) } : null;
     },
   };
   mockHighLevel.api = fake;
-  mockHighLevel.tokens = (grant, value): HighLevelTokens => {
+  mockHighLevel.tokens = (grant, value, userType): HighLevelTokens => {
     if (state.refuse) throw new HighLevelError("unauthorized", "HighLevel refused the refresh token.");
+    if (grant === "location_token") {
+      state.minted.push(value);
+      if (!state.agencyLocations.includes(value)) throw new HighLevelError("unauthorized", "HighLevel no longer lets Selestial open this sub-account.");
+      return { accessToken: `access-location-${value}-${state.minted.length}`, refreshToken: "", expiresAt: Date.now() + DAY, locationId: value, companyId: "AGENCY1", userType: "Location", scope: options.scopes ?? HIGHLEVEL_SCOPES };
+    }
     if (grant === "refresh_token") state.refreshes += 1;
-    return { accessToken: `access-${grant}-${state.refreshes}`, refreshToken: `refresh-${state.refreshes}`, expiresAt: Date.now() + DAY, locationId: value === "agency-code" ? null : state.locationId, companyId: "AGENCY1", userType: "Location", scope: options.scopes ?? HIGHLEVEL_SCOPES };
+    const agency = value === "agency-code" || (grant === "refresh_token" && userType === "Company");
+    if (agency) state.agencyRefreshes += grant === "refresh_token" ? 1 : 0;
+    return {
+      accessToken: `access-${grant}-${state.refreshes}`,
+      refreshToken: `refresh-${state.refreshes}`,
+      expiresAt: Date.now() + DAY,
+      locationId: agency ? null : state.locationId,
+      companyId: "AGENCY1",
+      userType: agency ? "Company" : "Location",
+      scope: [...(options.scopes ?? HIGHLEVEL_SCOPES), ...(agency ? ["oauth.readonly", "oauth.write"] : [])],
+      ...(agency && state.listApproved ? { approvedLocations: [...state.agencyLocations] } : {}),
+    };
   };
+  mockHighLevel.installed = () => state.agencyLocations.map((id) => ({ id, name: state.agencyNames[id] }));
   return state;
 }
 

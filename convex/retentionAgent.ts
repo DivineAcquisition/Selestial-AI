@@ -24,6 +24,7 @@ import { readProfile } from "./lib/compliance/profile";
 import { money } from "./lib/dispatch/pay";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { keepVersion } from "./lib/playbookHistory";
 import { emailProvider } from "./lib/messaging/email";
 import { senderGaps } from "./lib/messaging/policy";
 import { actionDef } from "./lib/permissionCatalog";
@@ -852,6 +853,7 @@ export const saveSettings = ownerMutation({
     const next = { ...(ctx.company.retention ?? {}), ...checkedSettings(args.settings) };
     for (const key of args.clear ?? []) delete next[key];
     await ctx.db.patch(ctx.companyId, { retention: next });
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "retention", memberId: ctx.member._id, before: ctx.company.retention, after: next });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "retention.settings_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { changed: [...Object.keys(args.settings), ...(args.clear ?? [])].join(", ") } });
     return null;
   },

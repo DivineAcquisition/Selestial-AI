@@ -383,7 +383,7 @@ export type AgentNav = {
   workflow: "built" | "planned";
   /** The page the agent's name opens. */
   overview: Destination;
-  /** The nested work tabs, in order. The agent's Playbook (its rules) is always last, named the same for every agent. Chat is never a tab. */
+  /** The nested work tabs, in order. The agent's rules are always last and always labelled "Playbook" (December 5, 2026), whatever its address. Chat is never a tab. */
   tabs: readonly WorkTab[];
 };
 
@@ -411,8 +411,9 @@ function agent(spec: { id: AgentId; label: string; department: DepartmentId; res
  * person ready for work; Dispatch decides whether they can take a specific visit and coordinates it; the
  * Cleaners workspace holds the shared record. Its old pages lead to Recruiter and Dispatch.
  *
- * Two pairs of names are close on purpose and must stay distinct:
- * - Care Playbook (Care) is how Care works for clients. Hiring Playbook (Recruiter) is about cleaners.
+ * Names that are close on purpose and must stay distinct:
+ * - Every agent's rules tab reads "Playbook" (standardized December 5, 2026); the addresses stay
+ *   care-setup, hiring-setup and setup so old links keep working. The page heading names the agent.
  * - Offers & Agreements (Recruiter) is about hiring. Offers & Coverage (Dispatch) is about job assignments.
  */
 export const AGENTS: readonly AgentNav[] = [
@@ -426,8 +427,8 @@ export const AGENTS: readonly AgentNav[] = [
     workflow: "built",
     overview: LIVE,
     // Released December 5, 2026 (docs/marketing/00-architecture.md): Overview, Campaigns, Creative Studio, Results and
-    // Marketing Playbook. Promotions are a campaign's offer, Lead Sources and Performance are Results, and the Playbook is
-    // in Marketing Playbook. Old addresses redirect. Creative Studio keeps the content-creative address.
+    // Playbook (address: setup). Promotions are a campaign's offer, Lead Sources and Performance are Results, and the
+    // playbook is the Playbook tab. Old addresses redirect. Creative Studio keeps the content-creative address.
     tabs: [
       ["campaigns", "Campaigns", LIVE],
       ["content-creative", "Creative Studio", LIVE],
@@ -537,8 +538,8 @@ export const AGENTS: readonly AgentNav[] = [
     backendAgent: "recruiter",
     workflow: "built",
     overview: LIVE,
-    // Five tabs (November 26, 2026): Overview, Applicants, Interviews, Application forms, Hiring Playbook.
-    // Screening, offers and onboarding are views of Applicants; roles and the Playbook are in Hiring Playbook.
+    // Five tabs (November 26, 2026): Overview, Applicants, Interviews, Application forms, Playbook (address: hiring-setup).
+    // Screening, offers and onboarding are views of Applicants; roles and the hiring rules are in the Playbook.
     // Old addresses redirect.
     tabs: [
       ["applicants", "Applicants", LIVE],
@@ -563,18 +564,18 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/schedule`, today: "Redirects to Dispatch › Schedule.", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/services`, today: "Redirects to Services (moved out of Settings on November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/integrations`, today: "Redirects to Settings › Integrations (moved November 16, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/recruiter/hiring-needs`, today: "Redirects to Recruiter › Hiring Playbook, roles (November 23, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/recruiter/playbook`, today: "Redirects to Recruiter › Hiring Playbook (November 23, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/recruiter/hiring-needs`, today: "Redirects to Recruiter › Playbook (hiring-setup), roles (November 23, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/recruiter/playbook`, today: "Redirects to Recruiter › Playbook (hiring-setup) (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/screening`, today: "Redirects to Recruiter › Applicants, the decisions view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/offers-agreements`, today: "Redirects to Recruiter › Applicants, the offers view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/recruiter/onboarding-readiness`, today: "Redirects to Recruiter › Applicants, the onboarding view (November 23, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/dispatch`, today: "Redirects to Dispatch › Playbook, the one editor of Dispatch's rules (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/settings/recruiting`, today: "Redirects to Recruiter › Hiring Playbook, keeping its query so a Gmail connection begun before the move finishes (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/settings/recruiting`, today: "Redirects to Recruiter › Playbook (hiring-setup), keeping its query so a Gmail connection begun before the move finishes (Settings reorganized November 24, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/settings/connections`, today: "Redirects to Settings › Integrations (Connections was folded in on November 16, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/promotions`, today: "Redirects to Marketing › Campaigns, the offers view: a promotion is a campaign's offer (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Marketing Playbook, where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
+  { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (setup), where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/insights`, today: "The week's measures.", becomes: "Reports, at /app/reports, with a redirect from here." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,

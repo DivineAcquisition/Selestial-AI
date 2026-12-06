@@ -64,7 +64,7 @@ describe("Recruiter setup workspace", () => {
     // The role's wording is a suggestion awaiting acceptance, not saved text.
     expect(part("responsibilities")).toMatchObject({ state: "suggested" });
     expect(setup.role!.parts.find((row) => row.key === "title")).toMatchObject({ state: "supplied" });
-    // It is the real record: Hiring Playbook's own list shows the draft.
+    // It is the real record: the Playbook's own list shows the draft.
     const list = await w.as.query(api.hiringNeeds.list, { companyId: w.companyId, status: "draft" });
     expect(list.map((row) => row.title)).toEqual(["Residential Cleaner"]);
     expect(list[0].compensation).toBeUndefined();
@@ -102,7 +102,7 @@ describe("Recruiter setup workspace", () => {
     const w = await owner();
     await filledRole(w);
     const open = (await workspace(w)).role!;
-    // The owner edits in Hiring Playbook (revision moves).
+    // The owner edits in Recruiter's Playbook (revision moves).
     const need = await w.as.query(api.hiringNeeds.get, { companyId: w.companyId, needId: open.needId });
     await w.as.mutation(api.hiringNeeds.update, { companyId: w.companyId, needId: open.needId, title: "House Cleaner (edited)", responsibilities: need.responsibilities, location: need.location, requiredAvailability: need.requiredAvailability, engagement: need.engagement, openings: need.openings, coverageAreas: need.coverageAreas, serviceTypes: need.serviceTypes, requiredSkills: need.requiredSkills, questions: need.questions, criteria: need.criteria, titleAliases: need.titleAliases });
     // A stale screen tries to save.

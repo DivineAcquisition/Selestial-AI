@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, Select } from "@/components/ui/selection";
-import { EmailInput, PhoneInput } from "@/components/ui/fields";
+import { EmailInput, NumberField, PhoneInput } from "@/components/ui/fields";
 
 /**
  * The parts of trust and compliance, each shown where an owner looks for it: legal identity in
@@ -300,7 +300,7 @@ function MessagingForm({ profile }: { profile: Profile }) {
           await update({
             companyId: company.companyId,
             senderName: form.senderName,
-            smsNumber: form.smsNumber,
+            smsNumber: internationalNumber(form.smsNumber),
             emailFromAddress: form.emailFromAddress,
             quietHours: form.quiet ? { start: form.start, end: form.end, appliesToOperational: form.operational } : null,
             frequency: { marketingPerWeek: Number(form.marketing), recruitingPerWeek: Number(form.recruiting) },
@@ -312,8 +312,8 @@ function MessagingForm({ profile }: { profile: Profile }) {
       <Field label="Sender name" hint="Every text names your business.">
         <TextInput value={form.senderName} onChange={set("senderName")} disabled={!owner} maxLength={60} />
       </Field>
-      <Field label="Texting number" hint="Your number with the texting provider. Changing it means registering again.">
-        <TextInput type="tel" value={form.smsNumber} onChange={set("smsNumber")} disabled={!owner} placeholder="+15125550100" />
+      <Field label="Texting number" hint="Your US number with the texting provider. Changing it means registering again.">
+        <PhoneInput value={form.smsNumber} onChange={(text) => (setSaved(false), setForm((current) => ({ ...current, smsNumber: text })))} disabled={!owner} />
       </Field>
       <Field label="Emails are sent from" className="@lg:col-span-2">
         <EmailInput value={form.emailFromAddress} onChange={(text) => set("emailFromAddress")({ target: { type: "text", value: text } } as unknown as React.ChangeEvent<HTMLInputElement>)} disabled={!owner} />
@@ -324,7 +324,7 @@ function MessagingForm({ profile }: { profile: Profile }) {
           <Checkbox checked={form.quiet} onCheckedChange={(checked) => set("quiet")({ target: { type: "checkbox", checked } } as unknown as React.ChangeEvent<HTMLInputElement>)} disabled={!owner} />
           Hold marketing and recruiting texts during quiet hours
         </label>
-        <p className="-mt-1 text-xs text-muted-foreground @lg:col-span-2">These hours apply to every agent. Recruiter also has its own sending hours in Hiring Playbook; a recruiting text goes out only when both allow it.</p>
+        <p className="-mt-1 text-xs text-muted-foreground @lg:col-span-2">These hours apply to every agent. Recruiter also has its own sending hours in Recruiter&apos;s Playbook; a recruiting text goes out only when both allow it.</p>
         {form.quiet ? (
           <>
             <Field label="From" hint={`On your company clock (${company.timezone}).`}>
@@ -344,10 +344,10 @@ function MessagingForm({ profile }: { profile: Profile }) {
         ) : null}
       </fieldset>
       <Field label="Marketing texts per person per week" hint="The most anyone receives. 0 sends none.">
-        <TextInput type="number" min={0} max={14} value={form.marketing} onChange={set("marketing")} disabled={!owner} />
+        <NumberField min={0} max={14} stepper suffix="per week" value={form.marketing} onChange={(text) => (setSaved(false), setForm((current) => ({ ...current, marketing: text })))} disabled={!owner} />
       </Field>
       <Field label="Recruiting texts per person per week">
-        <TextInput type="number" min={0} max={14} value={form.recruiting} onChange={set("recruiting")} disabled={!owner} />
+        <NumberField min={0} max={14} stepper suffix="per week" value={form.recruiting} onChange={(text) => (setSaved(false), setForm((current) => ({ ...current, recruiting: text })))} disabled={!owner} />
       </Field>
       <div className="grid gap-2 @lg:col-span-2">
         <FormError message={error} />
@@ -771,4 +771,12 @@ export function ComplianceLink() {
       <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
     </Link>
   );
+}
+
+/** A US number as typed, in the international form the texting provider stores ("+15125550100"). Anything else is sent as typed, for the server to explain. */
+export function internationalNumber(text: string): string {
+  const digits = text.replace(/\D/g, "");
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  return text.trim();
 }

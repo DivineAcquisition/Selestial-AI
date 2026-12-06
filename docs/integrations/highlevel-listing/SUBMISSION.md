@@ -112,6 +112,7 @@ Don't set up HighLevel billing meters: Selestial records each send once on its o
 | `locations.readonly` | Confirm the installed location and show its name and number to the Owner. |
 | `opportunities.readonly` / `opportunities.write` | Only if the Owner turns on opportunities: list pipelines for the Owner to choose, and keep Sales' deals in step there. |
 | `calendars.readonly`, `calendars/events.readonly` / `calendars/events.write` | Only if the Owner turns on appointments: list calendars, find what was already written, and show upcoming visits there with automations off. Selestial stays the schedule of record; nothing is deleted. |
+| `oauth.readonly` / `oauth.write` | Only for an install made at agency level or on several sub-accounts: list the sub-accounts the app is installed on so the Owner can choose theirs by name, and get a token for that one sub-account from the agency's token (`POST /oauth/locationToken`). Nothing else is read with the agency's token. |
 
 Every scope is now used: notes, tags, opportunities and appointments are built (`convex/highlevelMirror.ts`). Reviewers check that every scope is used, so show each one in the scope video (APP-REVIEW.md).
 

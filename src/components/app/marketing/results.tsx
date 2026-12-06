@@ -82,7 +82,7 @@ function Targets({ targets }: { targets: ResultsView["targets"] }) {
     <p className="text-sm text-muted-foreground">
       Your targets: {targets.costPerQualifiedCents !== null ? <strong className="text-strong">{dollars(targets.costPerQualifiedCents)} per qualified lead</strong> : null}
       {targets.costPerQualifiedCents !== null && targets.costPerBookedCents !== null ? ", " : null}
-      {targets.costPerBookedCents !== null ? <strong className="text-strong">{dollars(targets.costPerBookedCents)} per booked job</strong> : null}. From Marketing Playbook.
+      {targets.costPerBookedCents !== null ? <strong className="text-strong">{dollars(targets.costPerBookedCents)} per booked job</strong> : null}. From Marketing&apos;s Playbook.
     </p>
   );
 }

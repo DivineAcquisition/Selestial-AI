@@ -694,7 +694,8 @@ export const statementPreview = ownerQuery({
 
 /** Sends the cleaner their link, exactly as previewed, after the Owner approves it. */
 export const sendStatement = ownerMutation({
-  args: { cleanerId: v.id("cleaners"), channel: v.union(v.literal("sms"), v.literal("email")), bindsTo: v.string() },
+  /** clientKey: the same for every retry of one approval, so a retry after a lost answer sends nothing new. */
+  args: { cleanerId: v.id("cleaners"), channel: v.union(v.literal("sms"), v.literal("email")), bindsTo: v.string(), clientKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
     requireFinance(ctx, "send");
     const cleaner = await owned(ctx, args.cleanerId);
@@ -703,7 +704,7 @@ export const sendStatement = ownerMutation({
     if (!statementLinksConfigured()) throw userError("Private links aren't switched on for this deployment yet.");
     const link = (await liveStatementLink(ctx, ctx.companyId, cleaner._id)) ?? (await issueStatementLink(ctx, { companyId: ctx.companyId, cleanerId: cleaner._id, by: ctx.member._id }));
     const words = statementText(ctx.company.name, cleaner.name, args.channel);
-    const message = await queueCleanerStatement(ctx, { company: ctx.company, cleaner, channel: args.channel, subject: words.subject, body: words.body, replyTo: ctx.member.email, dedupeKey: `statement:${link._id}:${args.channel}:${Date.now()}`, actor: byMember(ctx) });
+    const message = await queueCleanerStatement(ctx, { company: ctx.company, cleaner, channel: args.channel, subject: words.subject, body: words.body, replyTo: ctx.member.email, dedupeKey: `statement:${link._id}:${args.channel}:${args.clientKey ? args.clientKey.slice(0, 80) : Date.now()}`, actor: byMember(ctx) });
     return { status: message.status, problem: message.problem ?? null };
   },
 });

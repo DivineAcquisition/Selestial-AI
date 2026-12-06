@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
+import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { CalendarIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,6 +34,7 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
   const resume = useMutation(api.plans.resume);
   const changeFuture = useMutation(api.plans.changeFuture);
   const end = useMutation(api.plans.end);
+  const reasons = useReasonPrompt();
   const [panel, setPanel] = useState<OpenPanel>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -86,6 +88,7 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
           </>
         }
       />
+      {reasons.element}
       {done ? (
         <p role="status" className="mb-3 rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">
           {done}
@@ -210,8 +213,8 @@ export function PlanDetail({ planId }: { planId: Id<"recurringPlans"> }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => {
-                        const reason = window.prompt("Why is this visit skipped?");
+                      onClick={async () => {
+                        const reason = await reasons.ask({ title: "Why is this visit skipped?", description: "The plan keeps its next visits. This one is marked skipped, with your reason.", confirmLabel: "Skip the visit" });
                         if (reason) run(async () => (await skip({ companyId, visitId: visit._id, reason })).effect);
                       }}
                     >

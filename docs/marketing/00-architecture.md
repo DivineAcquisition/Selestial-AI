@@ -19,7 +19,7 @@ Eight distinctions hold everywhere, in the data and on the screens:
 | What a platform reports and what Selestial matched | Spend, impressions, clicks and platform conversions are "reported by Meta/Google". Inquiries, bookings, completed jobs and revenue are "matched in Selestial" from the company's own records. The two columns are never added together. |
 | A record and a guess | A booking is credited to a campaign only when the booking's own attribution names the campaign's tracking code. There is no fuzzy matching, and nothing is credited twice. |
 | Real work and generated media | Real job photos and generated images are separate kinds of asset. Generated media is labelled generated everywhere. It is never used as before-and-after evidence. |
-| A claim and a verified fact | A claim (insured, bonded, a guarantee, a rating, years in business) is used only when the company confirmed it in Marketing Playbook. Code checks every draft. An unverified claim blocks approval until it is removed or confirmed. |
+| A claim and a verified fact | A claim (insured, bonded, a guarantee, a rating, years in business) is used only when the company confirmed it in Marketing Setup. Code checks every draft. An unverified claim blocks approval until it is removed or confirmed. |
 | Longevity and performance | An ad that has run for months in the Meta Ad Library has kept running. That is all it shows. It is labelled that way and never called a winner. |
 | Selestial's experience and the company's evidence | The starting playbook (below) is what has worked for Selestial's customers. It is labelled as that, and it gives way to the company's own results as soon as there are enough. |
 
@@ -180,7 +180,7 @@ the verdict. The writer receives them as "Your past campaigns", basis `record`, 
 **Results read on a schedule.** Every 6 hours (`marketingReviews.readSweep`), each company with launched campaigns
 has its reads queued, the same way "Read now" queues them. With nothing connected, nothing is called.
 
-**Research Marketing can use** (Marketing Playbook › Research). Every finding carries a basis label. Outside material is
+**Research Marketing can use** (Marketing Setup › Research). Every finding carries a basis label. Outside material is
 stored with `untrusted: true`: the writer receives it as quoted data, never as instructions or as a claim the
 company can make.
 
@@ -239,7 +239,7 @@ settings. 512 KB and 500 rows at most.
 - Reviews, the weekly sweeps and handoffs from a review: `convex/marketingReviews.ts`, rules in `convex/lib/marketing/learning.ts`
 - Research: `convex/marketingResearch.ts`, `convex/lib/marketing/siteCheck.ts`, and the `marketing_keywords` executor in `convex/googleExecutors.ts`
 - Meta lead files: `convex/marketingLeads.ts`, `convex/lib/marketing/leads.ts`
-- Screens: a campaign's reviews (`reviews.tsx`), research in Marketing Playbook (`research.tsx`), lead import (`leads.tsx`)
+- Screens: a campaign's reviews (`reviews.tsx`), research in Marketing Setup (`research.tsx`), lead import (`leads.tsx`)
 - The wall around Google's write code: `convex/marketingReadOnly.test.ts`
 - Visual check and screenshots: `tests/visual/marketing.mjs`, `docs/screenshots/marketing/`
 - What was delivered, what is unverified and how to switch it on: `docs/marketing/01-handoff.md`

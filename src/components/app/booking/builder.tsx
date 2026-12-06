@@ -266,13 +266,17 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
       {!canEdit ? <Notice tone="info" title="View only">Managers and the Owner change booking experiences. You can look around.</Notice> : null}
 
       {/* Small screens: switch between editing and the preview. */}
-      <div role="tablist" aria-label="Builder" className="flex gap-1 rounded-lg border border-border p-0.5 @5xl/main:hidden">
-        {(["edit", "preview"] as const).map((p) => (
-          <button key={p} type="button" role="tab" aria-selected={pane === p} onClick={() => setPane(p)} className={cn("h-9 flex-1 rounded-md text-sm font-medium", pane === p ? "bg-brand-500/10 text-strong" : "text-muted-foreground")}>
-            {p === "edit" ? "Edit" : "Preview"}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Builder view"
+        hideLabel
+        className="@5xl/main:hidden"
+        value={pane}
+        options={[
+          { id: "edit", label: "Edit" },
+          { id: "preview", label: "Preview" },
+        ]}
+        onChange={(next) => setPane(next as typeof pane)}
+      />
 
       <div className="grid gap-3 @5xl/main:grid-cols-[240px_minmax(0,1fr)_340px] @7xl/main:grid-cols-[260px_minmax(0,1fr)_360px]">
         {/* Left rail */}
@@ -334,7 +338,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
             {selected === "checklist" ? (
               <Checklist items={data.items} />
             ) : selected === "share" ? (
-              <Share url={data.url} handle={data.settings.handle} status={data.experience.status} />
+              <Share url={data.url} handle={data.settings.handle} status={data.experience.status} brandColor={data.settings.profile.brandColor} />
             ) : selected === "results" ? (
               <Results experienceId={experienceId} />
             ) : (
@@ -387,7 +391,7 @@ function RailItem({ active, onClick, icon, label, hint }: { active: boolean; onC
 function SaveStatus({ save, savedBy, savedAt }: { save: SaveState; savedBy: string; savedAt: number }) {
   const words = save.kind === "saving" ? "Saving…" : save.kind === "unsaved" ? "Unsaved changes" : save.kind === "conflict" ? "Not saved" : save.kind === "error" ? "Not saved" : `Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`;
   return (
-    <span role="status" aria-live="polite" className={cn("hidden max-w-[220px] truncate px-1 text-xs md:inline", save.kind === "conflict" || save.kind === "error" ? "text-destructive-foreground" : "text-muted-foreground")}>
+    <span role="status" aria-live="polite" className={cn("inline max-w-[9rem] truncate px-1 text-xs md:max-w-[220px]", save.kind === "conflict" || save.kind === "error" ? "text-destructive-foreground" : "text-muted-foreground")}>
       {words}
     </span>
   );
@@ -458,7 +462,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-function Share({ url, handle, status }: { url: string | null; handle: string | null; status: string }) {
+function Share({ url, handle, status, brandColor }: { url: string | null; handle: string | null; status: string; brandColor?: string | null }) {
   if (!handle || !url) {
     return (
       <section className="space-y-3">
@@ -470,7 +474,9 @@ function Share({ url, handle, status }: { url: string | null; handle: string | n
       </section>
     );
   }
-  const button = `<a href="${url}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#6838ef;color:#fff;font:600 15px system-ui,sans-serif;text-decoration:none">Book online</a>`;
+  // The company's own brand colour, as set in the booking rules.
+  const color = brandColor && /^#[0-9a-f]{6}$/i.test(brandColor) ? brandColor : "#6838ef";
+  const button = `<a href="${url}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 20px;border-radius:10px;background:${color};color:#fff;font:600 15px system-ui,sans-serif;text-decoration:none">Book online</a>`;
   const frame = `<iframe src="${url}/embed" title="Book online" style="width:100%;max-width:440px;height:260px;border:0" loading="lazy"></iframe>`;
   return (
     <section className="space-y-4">

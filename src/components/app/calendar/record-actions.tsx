@@ -260,17 +260,20 @@ function InspectionResult({ event, started, timezone }: { event: Visible; starte
       }}
     >
       <h3 className={heading}>Record the result</h3>
-      <Select
-        aria-label="Result"
-        value={result}
-        onValueChange={(value) => setResult((value ?? "") as typeof result)}
-        options={[
-          { value: "no_issues", label: "No issues found" },
-          { value: "issues_found", label: "Issues found" },
-          { value: "not_done", label: "Not done" },
-        ]}
-      />
-      <TextArea aria-label="What was found" value={note} onChange={(changed) => setNote(changed.target.value)} rows={3} placeholder={result === "no_issues" ? "Anything worth noting (optional)" : "What was found, or why it was not done"} />
+      <Field label="Result">
+        <Select
+          value={result}
+          onValueChange={(value) => setResult((value ?? "") as typeof result)}
+          options={[
+            { value: "no_issues", label: "No issues found" },
+            { value: "issues_found", label: "Issues found" },
+            { value: "not_done", label: "Not done" },
+          ]}
+        />
+      </Field>
+      <Field label="What was found">
+        <TextArea value={note} onChange={(changed) => setNote(changed.target.value)} rows={3} placeholder={result === "no_issues" ? "Anything worth noting (optional)" : "What was found, or why it was not done"} />
+      </Field>
       <FormError message={error} />
       <div>
         <SubmitButton pending={busy} size="sm" disabled={!result}>

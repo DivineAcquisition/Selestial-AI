@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Breadcrumbs, useBottomBar, useStickyToolbar } from "@/components/app/layout";
+import { Modal } from "@/components/app/modal";
 import { useDeclareNavOwner } from "@/components/app/nav-owner";
 import { FormError, messageOf } from "@/components/app/form";
 import { ArrowLeft, ChatIcon, Check, ChevronDown, Eye, RefreshCw, Save, Sparkles } from "@/components/icons";
@@ -29,6 +30,7 @@ import { ServiceSection } from "./service-section";
 import { BookingSummary } from "./summary";
 import { useDraft, type SaveState, type Segment, type Working } from "./use-draft";
 import { SegmentedControl, Select } from "@/components/ui/selection";
+import { useRetryKey } from "@/lib/app/retry-key";
 
 const SEGMENTS: { id: Segment; label: string }[] = [
   { id: "residential", label: "Residential" },
@@ -120,59 +122,44 @@ function SectionNav({ done }: { done: (section: string) => boolean }) {
 }
 
 /** The customer's view of what they will receive, without anything internal. */
-function CustomerPreview({ working, data, onClose }: { working: Working; data: NonNullable<ReturnType<typeof useDraft>["data"]>; onClose: () => void }) {
+function CustomerPreview({ working, data }: { working: Working; data: NonNullable<ReturnType<typeof useDraft>["data"]> }) {
   const { companyId } = useCompany();
   const summary = useQuery(api.sales.price, { companyId, draftId: data.draft._id });
   const booking = summary?.mode === "booking" ? summary : null;
-  return (
-    <div role="dialog" aria-modal="true" aria-labelledby="preview-title" className="fixed inset-0 z-modal grid place-items-center bg-black/40 p-4" onClick={onClose}>
-      <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-card p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
-          <h2 id="preview-title" className="font-heading text-lg text-strong">
-            What the customer sees
-          </h2>
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-        {booking?.visit ? (
-          <div className="mt-4 grid gap-3 text-sm">
-            <p className="font-medium text-strong">{booking.first ? `${booking.first.name}, then ${booking.visit.name}` : booking.visit.name}</p>
-            {booking.cadence ? <p className="text-muted-foreground">{booking.cadence}</p> : null}
-            <ul className="grid gap-1 text-strong">
-              {booking.visit.includedScope.slice(0, 12).map((item) => (
-                <li key={item}>✓ {item}</li>
-              ))}
-            </ul>
-            <dl className="grid gap-1 border-t border-border pt-3">
-              {booking.firstCents !== null ? (
-                <div className="flex justify-between">
-                  <dt>{working.bookingKind === "recurring" ? "First visit" : "Price"}</dt>
-                  <dd className="font-semibold tabular-nums">{money(booking.firstCents)}</dd>
-                </div>
-              ) : null}
-              {booking.ongoingCents !== null ? (
-                <div className="flex justify-between">
-                  <dt>Each visit after</dt>
-                  <dd className="font-semibold tabular-nums">{money(booking.ongoingCents)}</dd>
-                </div>
-              ) : null}
-              {booking.dueNowCents ? (
-                <div className="flex justify-between">
-                  <dt>Due now</dt>
-                  <dd className="tabular-nums">{money(booking.dueNowCents)}</dd>
-                </div>
-              ) : null}
-            </dl>
-            {working.body.notes?.customer ? <p className="rounded-lg bg-muted/40 p-3 text-strong">{working.body.notes.customer}</p> : null}
-            {working.body.agreement?.required && !booking.agreement?.covering ? <p className="text-xs text-muted-foreground">You’ll be asked to review and sign a service agreement.</p> : null}
-            <p className="text-xs text-muted-foreground">Access notes and office notes are not shown to the customer.</p>
+  return booking?.visit ? (
+    <div className="grid gap-3 text-sm">
+      <p className="font-medium text-strong">{booking.first ? `${booking.first.name}, then ${booking.visit.name}` : booking.visit.name}</p>
+      {booking.cadence ? <p className="text-muted-foreground">{booking.cadence}</p> : null}
+      <ul className="grid gap-1 text-strong">
+        {booking.visit.includedScope.slice(0, 12).map((item) => (
+          <li key={item}>✓ {item}</li>
+        ))}
+      </ul>
+      <dl className="grid gap-1 border-t border-border pt-3">
+        {booking.firstCents !== null ? (
+          <div className="flex justify-between">
+            <dt>{working.bookingKind === "recurring" ? "First visit" : "Price"}</dt>
+            <dd className="font-semibold tabular-nums">{money(booking.firstCents)}</dd>
           </div>
-        ) : (
-          <p className="mt-4 text-sm text-muted-foreground">Choose a service to preview it.</p>
-        )}
-      </div>
+        ) : null}
+        {booking.ongoingCents !== null ? (
+          <div className="flex justify-between">
+            <dt>Each visit after</dt>
+            <dd className="font-semibold tabular-nums">{money(booking.ongoingCents)}</dd>
+          </div>
+        ) : null}
+        {booking.dueNowCents ? (
+          <div className="flex justify-between">
+            <dt>Due now</dt>
+            <dd className="tabular-nums">{money(booking.dueNowCents)}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {working.body.notes?.customer ? <p className="rounded-lg bg-muted/40 p-3 text-strong">{working.body.notes.customer}</p> : null}
+      {working.body.agreement?.required && !booking.agreement?.covering ? <p className="text-xs text-muted-foreground">You’ll be asked to review and sign a service agreement.</p> : null}
     </div>
+  ) : (
+    <p className="text-sm text-muted-foreground">Choose a service to preview it.</p>
   );
 }
 
@@ -193,6 +180,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
   }, [title]);
   const summary = useQuery(api.sales.price, { companyId, draftId });
   const sendChat = useMutation(api.chat.send);
+  const chatKey = useRetryKey("sales-draft");
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState("");
   const [preview, setPreview] = useState(false);
@@ -215,8 +203,9 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
     const text = question.trim();
     if (!text) return;
     void flush()
-      .then(() => sendChat({ companyId, text, clientKey: `sales-${draftId}-${Date.now()}`, origin: { kind: "sales_draft", draftId }, page: window.location.pathname }))
+      .then(() => sendChat({ companyId, text, clientKey: chatKey.key(text), origin: { kind: "sales_draft", draftId }, page: window.location.pathname }))
       .then((result) => {
+        chatKey.done();
         setAsking(false);
         setQuestion("");
         window.open(`/app/chat/${result.conversationId}`, "_blank", "noopener");
@@ -326,7 +315,9 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
           <BookingSummary data={data} working={working} summary={summary} saving={state.kind !== "saved"} />
         </MobileBookingBar>
       ) : null}
-      {preview ? <CustomerPreview working={working} data={data} onClose={() => setPreview(false)} /> : null}
+      <Modal open={preview} onClose={() => setPreview(false)} title="What the customer sees" description="Access notes and office notes are not shown to the customer.">
+        <CustomerPreview working={working} data={data} />
+      </Modal>
     </div>
   );
 }

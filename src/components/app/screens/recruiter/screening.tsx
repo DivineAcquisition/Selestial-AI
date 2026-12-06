@@ -22,7 +22,7 @@ import { CriteriaList, RECOMMENDATION, STAGE_WORDS, type Screening } from "./sha
  * Screening: each submitted application with Recruiter's reading against the role's criteria. Recruiter
  * suggests; a person decides. There is no score, and no protected characteristic is ever a criterion.
  */
-/** `embedded`: shown inside another tab (Applicants, Hiring Playbook), without its own page heading. */
+/** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
 export function ScreeningScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const { companyId } = useCompany();
   const queue = useQuery(api.applications.screeningQueue, { companyId });

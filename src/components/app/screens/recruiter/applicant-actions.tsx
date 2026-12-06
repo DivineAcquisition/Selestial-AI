@@ -79,7 +79,7 @@ export function ContactFix({ detail }: { detail: Detail }) {
         role === "owner" ? (
           <div className="grid gap-1.5 border-t border-warning/30 pt-2.5">
             <p className="text-xs text-muted-foreground">
-              Or, if you&apos;ve checked that {board}&apos;s forwarding address reaches your applicants, confirm it once. Recruiter then writes through it for this applicant and every other {board} applicant waiting on the same thing. You can take it back in Hiring Playbook.
+              Or, if you&apos;ve checked that {board}&apos;s forwarding address reaches your applicants, confirm it once. Recruiter then writes through it for this applicant and every other {board} applicant waiting on the same thing. You can take it back in Recruiter&apos;s Playbook.
             </p>
             <Button size="sm" variant="outline" className="justify-self-start" loading={busy} onClick={() => void run(async () => { const result = await confirmRelay({ companyId, source: detail.source as "indeed", confirmed: true }); setDone(`${board} forwarding confirmed. ${result.updated} application${result.updated === 1 ? "" : "s"} can go ahead.`); })}>
               {board}&apos;s forwarding reaches applicants
@@ -122,7 +122,7 @@ export function RoleFix({ detail }: { detail: Detail }) {
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">There are no roles yet. Add one in Hiring Playbook, then match this application.</p>
+        <p className="text-xs text-muted-foreground">There are no roles yet. Add one in Recruiter&apos;s Playbook, then match this application.</p>
       )}
       <FormError message={error} />
     </section>

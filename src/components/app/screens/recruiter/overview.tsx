@@ -153,7 +153,7 @@ export function RecruiterOverviewScreen() {
                   <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />
                   {broken ? `${broken.address} can't be read right now. ${broken.problem ?? ""}` : "No hiring inbox is connected, so Recruiter can't see new applications."}
                   <Button size="xs" variant="outline" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />}>
-                    {broken ? "Fix it in Hiring Playbook" : "Connect one in Hiring Playbook"}
+                    {broken ? "Fix it in Recruiter's Playbook" : "Connect one in Recruiter's Playbook"}
                   </Button>
                 </p>
               ) : null}

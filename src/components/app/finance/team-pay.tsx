@@ -13,6 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, todayKey, usd } from "@/lib/app/finance";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -20,7 +21,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { FinanceNav } from "./finance-screen";
 import { Chip, Empty, Notice, eyebrow } from "./kit";
 import { Checkbox, RadioButtonGroup, SegmentedControl, Select } from "@/components/ui/selection";
-import { MoneyField, PercentField } from "@/components/ui/fields";
+import { MoneyField, PercentField, NumberField } from "@/components/ui/fields";
 
 /**
  * Finance › Team Pay. Each cleaner's earnings per completed job, worked out by Selestial from their pay
@@ -495,10 +496,10 @@ function HoursDialog({ open, onClose, earningId, current, corrected }: { open: b
       <form className="grid gap-4" onSubmit={(event) => (event.preventDefault(), void run(async () => (await correct({ companyId, earningId, minutes, reason }), onClose())))}>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Hours">
-            <TextInput type="number" min={0} max={16} value={h} onChange={(e) => setH(e.target.value)} />
+            <NumberField min={0} max={16} suffix="hours" value={h} onChange={setH} />
           </Field>
           <Field label="Minutes">
-            <TextInput type="number" min={0} max={59} value={m} onChange={(e) => setM(e.target.value)} />
+            <NumberField min={0} max={59} suffix="minutes" value={m} onChange={setM} />
           </Field>
         </div>
         <Field label="Why">
@@ -997,6 +998,7 @@ function SendStatementDialog({ cleanerId, channel, onClose }: { cleanerId: Id<"c
   const { companyId } = useCompany();
   const preview = useQuery(api.teamPay.statementPreview, { companyId, cleanerId, channel });
   const send = useMutation(api.teamPay.sendStatement);
+  const sendKey = useRetryKey("statement");
   const { busy, error, run } = useRun();
   const [result, setResult] = useState<{ status: string; problem: string | null } | null>(null);
   return (
@@ -1025,7 +1027,12 @@ function SendStatementDialog({ cleanerId, channel, onClose }: { cleanerId: Id<"c
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="default" disabled={busy || !preview.canSend.ok} onClick={() => run(async () => setResult(await send({ companyId, cleanerId, channel, bindsTo: preview.bindsTo })))}>
+            <Button variant="default" disabled={busy || !preview.canSend.ok} onClick={() =>
+                run(async () => {
+                  setResult(await send({ companyId, cleanerId, channel, bindsTo: preview.bindsTo, clientKey: sendKey.key(`${cleanerId}:${channel}:${preview.bindsTo}`) }));
+                  sendKey.done();
+                })
+              }>
               Approve and send
             </Button>
           </div>

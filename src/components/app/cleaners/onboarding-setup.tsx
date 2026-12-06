@@ -20,7 +20,8 @@ import { GuidedOnboarding, type GuidedView } from "@/components/cleaner/guided-o
 import { ArrowLeft, Eye, Plus, Trash2 } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/selection";
+import { Checkbox, Select } from "@/components/ui/selection";
+import { Disclosure } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,24 @@ type Setup = FunctionReturnType<typeof api.onboardingSetup.get>;
 type Content = Setup["published"]["content"];
 type StepRule = Setup["template"]["steps"][number];
 
-const nativeSelect = "block min-h-10 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong";
+const SUPPLY_RULES = [
+  { value: "advisory", label: "Dispatch is told; they can still be offered visits" },
+  { value: "required_for_visit", label: "Don't offer visits that need what they are missing" },
+] as const;
+const SUPPLY_CATEGORIES = [
+  { value: "solutions", label: "Solutions" },
+  { value: "tools", label: "Tools" },
+  { value: "safety", label: "Safety" },
+  { value: "specialty", label: "Specialty" },
+] as const;
+const SUPPLY_PROVIDERS = [
+  { value: "cleaner", label: "Cleaner brings" },
+  { value: "company", label: "We provide" },
+] as const;
+const LESSON_KINDS = [
+  { value: "guide", label: "Guide with questions" },
+  { value: "video", label: "Video" },
+] as const;
 
 export function OnboardingSetupScreen() {
   const { companyId, role, name } = useCompany();
@@ -121,14 +139,7 @@ export function OnboardingSetupScreen() {
           <div className="grid gap-3 sm:grid-cols-2">
             {(["contractor", "employee"] as const).map((engagement) => (
               <Field key={engagement} label={engagement === "contractor" ? "Independent contractors sign" : "Employees sign"}>
-                <select className={nativeSelect} disabled={!owner} value={content.agreementTypes[engagement] ?? ""} onChange={(event) => set("agreementTypes", { ...content.agreementTypes, [engagement]: event.target.value || undefined })}>
-                  <option value="">Any working agreement</option>
-                  {data.agreementTypes.map((type) => (
-                    <option key={type.key} value={type.key}>
-                      {type.label}
-                    </option>
-                  ))}
-                </select>
+                <Select disabled={!owner} value={content.agreementTypes[engagement] ?? ""} emptyLabel="Any working agreement" placeholder="Any working agreement" options={data.agreementTypes.map((type) => ({ value: type.key, label: type.label }))} onValueChange={(next) => set("agreementTypes", { ...content.agreementTypes, [engagement]: next ?? undefined })} />
               </Field>
             ))}
           </div>
@@ -136,45 +147,38 @@ export function OnboardingSetupScreen() {
 
         <Section title="3. Supplies" description="What cleaners bring, what you provide, and specialty equipment for particular services. A truthful checklist completes the step whatever is missing.">
           <Field label="When someone is missing a required supply">
-            <select className={nativeSelect} disabled={!owner} value={content.supplies.rule} onChange={(event) => set("supplies", { ...content.supplies, rule: event.target.value as Content["supplies"]["rule"] })}>
-              <option value="advisory">Dispatch is told; they can still be offered visits</option>
-              <option value="required_for_visit">Don&apos;t offer visits that need what they are missing</option>
-            </select>
+            <Select disabled={!owner} value={content.supplies.rule} options={SUPPLY_RULES} onValueChange={(next) => (next ? set("supplies", { ...content.supplies, rule: next }) : undefined)} />
           </Field>
-          <ul className="grid gap-2">
-            {content.supplies.items.map((item, index) => {
-              const update = (patch: Partial<typeof item>) => set("supplies", { ...content.supplies, items: content.supplies.items.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
-              return (
-                <li key={`${item.id}-${index}`} className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto_auto] sm:items-center">
-                  <TextInput aria-label="Item" value={item.label} disabled={!owner} onChange={(event) => update({ label: event.target.value })} />
-                  <select aria-label="Category" className={nativeSelect} disabled={!owner} value={item.category} onChange={(event) => update({ category: event.target.value as typeof item.category })}>
-                    <option value="solutions">Solutions</option>
-                    <option value="tools">Tools</option>
-                    <option value="safety">Safety</option>
-                    <option value="specialty">Specialty</option>
-                  </select>
-                  <select aria-label="Who provides it" className={nativeSelect} disabled={!owner} value={item.provider} onChange={(event) => update({ provider: event.target.value as typeof item.provider })}>
-                    <option value="cleaner">Cleaner brings</option>
-                    <option value="company">We provide</option>
-                  </select>
-                  <TextInput aria-label="Only for services" placeholder="Every job" value={item.forServices.join(", ")} disabled={!owner} onChange={(event) => update({ forServices: event.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
-                  <label className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={item.required} disabled={!owner} onCheckedChange={(next) => update({ required: next })} /> Required
-                  </label>
-                  {owner ? (
-                    <Button variant="ghost" size="xs" aria-label={`Remove ${item.label}`} onClick={() => set("supplies", { ...content.supplies, items: content.supplies.items.filter((_, i) => i !== index) })}>
-                      <Trash2 aria-hidden />
-                    </Button>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          {owner ? (
-            <Button variant="outline" size="sm" onClick={() => set("supplies", { ...content.supplies, items: [...content.supplies.items, { id: "", label: "New item", category: "tools", provider: "cleaner", forServices: [], required: false }] })}>
-              <Plus aria-hidden /> Add an item
-            </Button>
-          ) : null}
+          <Disclosure title="Checklist items" summary={supplySummary(content.supplies.items)} defaultOpen={content.supplies.items.length === 0}>
+            <div className="grid gap-3">
+              <ul className="grid gap-2">
+                {content.supplies.items.map((item, index) => {
+                  const update = (patch: Partial<typeof item>) => set("supplies", { ...content.supplies, items: content.supplies.items.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
+                  return (
+                    <li key={`${item.id}-${index}`} className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto_auto] sm:items-center">
+                      <TextInput aria-label="Item" value={item.label} disabled={!owner} onChange={(event) => update({ label: event.target.value })} />
+                      <Select aria-label="Category" disabled={!owner} value={item.category} options={SUPPLY_CATEGORIES} onValueChange={(next) => (next ? update({ category: next }) : undefined)} />
+                      <Select aria-label="Who provides it" disabled={!owner} value={item.provider} options={SUPPLY_PROVIDERS} onValueChange={(next) => (next ? update({ provider: next }) : undefined)} />
+                      <TextInput aria-label="Only for services" placeholder="Every job" value={item.forServices.join(", ")} disabled={!owner} onChange={(event) => update({ forServices: event.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
+                      <label className="flex items-center gap-2 text-sm">
+                        <Checkbox checked={item.required} disabled={!owner} onCheckedChange={(next) => update({ required: next })} /> Required
+                      </label>
+                      {owner ? (
+                        <Button variant="ghost" size="xs" aria-label={`Remove ${item.label}`} onClick={() => set("supplies", { ...content.supplies, items: content.supplies.items.filter((_, i) => i !== index) })}>
+                          <Trash2 aria-hidden />
+                        </Button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              {owner ? (
+                <Button variant="outline" size="sm" onClick={() => set("supplies", { ...content.supplies, items: [...content.supplies.items, { id: "", label: "New item", category: "tools", provider: "cleaner", forServices: [], required: false }] })}>
+                  <Plus aria-hidden /> Add an item
+                </Button>
+              ) : null}
+            </div>
+          </Disclosure>
         </Section>
 
         <GuideEditor title="4. How your jobs work" description="Your job-day procedure, offer to earnings. Cleaners must tick to confirm; opening it does not count." guide={content.jobGuide} owner={owner} onChange={(guide) => set("jobGuide", guide)} />
@@ -340,6 +344,21 @@ function GuideEditor({ title, description, guide, owner, onChange }: { title: st
   );
 }
 
+/** "8 items · 3 required · 2 you provide": what the folded checklist holds. */
+function supplySummary(items: Content["supplies"]["items"]): string {
+  if (!items.length) return "No items yet";
+  const required = items.filter((item) => item.required).length;
+  const provided = items.filter((item) => item.provider === "company").length;
+  return [`${items.length} item${items.length === 1 ? "" : "s"}`, `${required} required`, `${provided} you provide`].join(" · ");
+}
+
+function lessonSummary(lesson: Content["training"]["modules"][number]): string {
+  if (lesson.kind === "video") return lesson.videoUrl ? "Video address set" : "No video address yet";
+  const sections = lesson.sections ?? [];
+  const questions = sections.filter((section) => section.check).length;
+  return `${sections.length} section${sections.length === 1 ? "" : "s"}${questions ? ` · ${questions} with a question` : ""}`;
+}
+
 function TrainingEditor({ content, owner, onChange }: { content: Content; owner: boolean; onChange: (training: Content["training"]) => void }) {
   const modules = content.training.modules;
   const update = (index: number, patch: Partial<(typeof modules)[number]>) => onChange({ modules: modules.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
@@ -350,10 +369,7 @@ function TrainingEditor({ content, owner, onChange }: { content: Content; owner:
           <li key={`${lesson.key}-${index}`} className="grid gap-2 rounded-xl border border-border p-3">
             <div className="grid gap-2 sm:grid-cols-[2fr_1fr_auto_auto] sm:items-center">
               <TextInput aria-label="Module title" value={lesson.title} disabled={!owner} onChange={(event) => update(index, { title: event.target.value })} />
-              <select aria-label="Kind" className={nativeSelect} disabled={!owner} value={lesson.kind} onChange={(event) => update(index, { kind: event.target.value as "video" | "guide", sections: event.target.value === "guide" ? (lesson.sections ?? [{ title: "Section 1", body: "" }]) : undefined })}>
-                <option value="guide">Guide with questions</option>
-                <option value="video">Video</option>
-              </select>
+              <Select aria-label="Kind" disabled={!owner} value={lesson.kind} options={LESSON_KINDS} onValueChange={(kind) => (kind ? update(index, { kind, sections: kind === "guide" ? (lesson.sections ?? [{ title: "Section 1", body: "" }]) : undefined }) : undefined)} />
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={lesson.required} disabled={!owner} onCheckedChange={(next) => update(index, { required: next })} /> Required
               </label>
@@ -363,26 +379,28 @@ function TrainingEditor({ content, owner, onChange }: { content: Content; owner:
                 </Button>
               ) : null}
             </div>
-            {lesson.kind === "video" ? (
-              <Field label="Video file address (https, .mp4 or .webm)">
-                <TextInput value={lesson.videoUrl ?? ""} disabled={!owner} onChange={(event) => update(index, { videoUrl: event.target.value })} />
-              </Field>
-            ) : (
-              <ol className="grid gap-2">
-                {(lesson.sections ?? []).map((section, s) => (
-                  <li key={s} className="grid gap-1.5 rounded-lg bg-muted/40 p-2">
-                    <TextInput aria-label="Section title" value={section.title} disabled={!owner} onChange={(event) => update(index, { sections: lesson.sections!.map((row, i) => (i === s ? { ...row, title: event.target.value } : row)) })} />
-                    <TextArea aria-label="Section text" value={section.body} disabled={!owner} onChange={(event) => update(index, { sections: lesson.sections!.map((row, i) => (i === s ? { ...row, body: event.target.value } : row)) })} />
-                    {section.check ? <p className="text-xs text-muted-foreground">Question: {section.check.question}</p> : null}
-                  </li>
-                ))}
-                {owner ? (
-                  <Button variant="ghost" size="xs" onClick={() => update(index, { sections: [...(lesson.sections ?? []), { title: "New section", body: "" }] })}>
-                    <Plus aria-hidden /> Add a section
-                  </Button>
-                ) : null}
-              </ol>
-            )}
+            <Disclosure variant="plain" title={lesson.kind === "video" ? "Video" : "Sections and questions"} summary={lessonSummary(lesson)} defaultOpen={lesson.kind === "video" ? !lesson.videoUrl : !(lesson.sections ?? []).length}>
+              {lesson.kind === "video" ? (
+                <Field label="Video file address (https, .mp4 or .webm)">
+                  <TextInput value={lesson.videoUrl ?? ""} disabled={!owner} onChange={(event) => update(index, { videoUrl: event.target.value })} />
+                </Field>
+              ) : (
+                <ol className="grid gap-2">
+                  {(lesson.sections ?? []).map((section, s) => (
+                    <li key={s} className="grid gap-1.5 rounded-lg bg-muted/40 p-2">
+                      <TextInput aria-label="Section title" value={section.title} disabled={!owner} onChange={(event) => update(index, { sections: lesson.sections!.map((row, i) => (i === s ? { ...row, title: event.target.value } : row)) })} />
+                      <TextArea aria-label="Section text" value={section.body} disabled={!owner} onChange={(event) => update(index, { sections: lesson.sections!.map((row, i) => (i === s ? { ...row, body: event.target.value } : row)) })} />
+                      {section.check ? <p className="text-xs text-muted-foreground">Question: {section.check.question}</p> : null}
+                    </li>
+                  ))}
+                  {owner ? (
+                    <Button variant="ghost" size="xs" onClick={() => update(index, { sections: [...(lesson.sections ?? []), { title: "New section", body: "" }] })}>
+                      <Plus aria-hidden /> Add a section
+                    </Button>
+                  ) : null}
+                </ol>
+              )}
+            </Disclosure>
           </li>
         ))}
       </ul>
@@ -482,7 +500,7 @@ export function previewView(content: Content, data: Setup, company: string): Gui
     journey: { state: "in_progress", steps: journeySteps, finished: 1, total: journeySteps.length, next: journeySteps[1]?.id ?? null, actionable: [] },
     readiness: { state: "onboarding", summary: "" },
     verified: true,
-    agreement: { title: "Independent Contractor Agreement", workflow: "partially_signed", role: "Independent contractor", pay: "45% of each job's price", markdown: "", version: 1, hash: "", hosted: true, canSign: false, signedAt: Date.now(), typedName: "Maria Lopez", others: [{ name: company, role: "company", signed: false }], expiresAt: null, consent: "" },
+    agreement: { title: "Independent Contractor Agreement", workflow: "partially_signed", role: "Independent contractor", pay: "Your pay terms, from your agreement", markdown: "", version: 1, hash: "", hosted: true, canSign: false, signedAt: Date.now(), typedName: "Maria Lopez", others: [{ name: company, role: "company", signed: false }], expiresAt: null, consent: "" },
     contact: { phone: "+1 512 555 0142", email: "maria@example.com", phoneVerifiedAt: null, textsWording: `${company} work texts`, windows: [], areas: [], asksHours: true, asksAreas: true },
     supplies: { key: "equipment", items: content.supplies.items, answers: {}, submittedAt: null, rule: content.supplies.rule },
     guides: [

@@ -5,9 +5,10 @@ import { useEffect, useState } from "react";
 
 import { AddressField } from "@/components/app/address-field";
 import { CoverageStatus } from "@/components/app/coverage-status";
-import { FormError, messageOf } from "@/components/app/form";
+import { Field, FormError, messageOf, TextInput } from "@/components/app/form";
 import { MapPin, Plus, Search, TriangleAlert, User, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { EmailInput, PhoneInput } from "@/components/ui/fields";
 import { money } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
@@ -103,18 +104,15 @@ function FindOrAdd({ companyId, draftId, onPick }: { companyId: Id<"companies">;
           </Button>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium text-strong">Name</span>
-            <input className={fieldClass()} value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} autoComplete="name" />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium text-strong">Email</span>
-            <input className={fieldClass()} type="email" value={person.email} onChange={(e) => setPerson({ ...person, email: e.target.value })} autoComplete="email" />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium text-strong">Mobile</span>
-            <input className={fieldClass()} type="tel" value={person.phone} onChange={(e) => setPerson({ ...person, phone: e.target.value })} autoComplete="tel" />
-          </label>
+          <Field label="Name">
+            <TextInput value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} autoComplete="name" />
+          </Field>
+          <Field label="Email">
+            <EmailInput value={person.email} onChange={(email) => setPerson({ ...person, email })} />
+          </Field>
+          <Field label="Mobile">
+            <PhoneInput value={person.phone} onChange={(phone) => setPerson({ ...person, phone })} />
+          </Field>
         </div>
         {possible && possible.length ? (
           <div role="status" className="rounded-lg border border-warning/30 bg-warning/8 p-3 text-sm">
@@ -213,6 +211,9 @@ function NewAddressCoverage({ config, address, canOverride }: { config: Coverage
   );
 }
 
+/** A visit's state in words. */
+const VISIT_WORDS: Record<string, string> = { scheduled: "Scheduled", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
+
 export function CustomerSection({ n, data, working, update, setBody, done, companyId, booking }: { n: number; data: DraftData; working: Working; update: (change: Partial<Working>) => void; setBody: (change: (body: DraftBody) => DraftBody) => void; done: boolean; companyId: Id<"companies">; booking?: PlaceBooking | null }) {
   const draftId = data.draft._id;
   const customer = data.customer && data.customer._id === working.customerId ? data.customer : null;
@@ -262,7 +263,7 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
                       {visit.service} · {new Date(visit.startsAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                     </span>
                     <span className="text-muted-foreground tabular-nums">
-                      {visit.priceCents !== null ? money(visit.priceCents) : ""} {visit.status}
+                      {visit.priceCents !== null ? money(visit.priceCents) : ""} {VISIT_WORDS[visit.status] ?? visit.status}
                     </span>
                   </li>
                 ))}
@@ -335,13 +336,13 @@ export function CustomerSection({ n, data, working, update, setBody, done, compa
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <fieldset className="grid gap-2">
                 <legend className="text-xs font-medium text-muted-foreground">Billing contact (if not the customer)</legend>
-                <input className={fieldClass()} placeholder="Name" value={contacts.billing?.name ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, billing: { ...b.contacts?.billing, name: e.target.value } } }))} />
-                <input className={fieldClass()} placeholder="Email" type="email" value={contacts.billing?.email ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, billing: { ...b.contacts?.billing, email: e.target.value } } }))} />
+                <input className={fieldClass()} aria-label="Billing contact name" placeholder="Name" value={contacts.billing?.name ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, billing: { ...b.contacts?.billing, name: e.target.value } } }))} />
+                <EmailInput aria-label="Billing contact email" value={contacts.billing?.email ?? ""} onChange={(email) => setBody((b) => ({ ...b, contacts: { ...b.contacts, billing: { ...b.contacts?.billing, email } } }))} />
               </fieldset>
               <fieldset className="grid gap-2">
                 <legend className="text-xs font-medium text-muted-foreground">Site contact (who lets the crew in)</legend>
-                <input className={fieldClass()} placeholder="Name" value={contacts.site?.name ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, site: { ...b.contacts?.site, name: e.target.value } } }))} />
-                <input className={fieldClass()} placeholder="Phone" type="tel" value={contacts.site?.phone ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, site: { ...b.contacts?.site, phone: e.target.value } } }))} />
+                <input className={fieldClass()} aria-label="Site contact name" placeholder="Name" value={contacts.site?.name ?? ""} onChange={(e) => setBody((b) => ({ ...b, contacts: { ...b.contacts, site: { ...b.contacts?.site, name: e.target.value } } }))} />
+                <PhoneInput aria-label="Site contact phone" value={contacts.site?.phone ?? ""} onChange={(phone) => setBody((b) => ({ ...b, contacts: { ...b.contacts, site: { ...b.contacts?.site, phone } } }))} />
               </fieldset>
             </div>
           </details>

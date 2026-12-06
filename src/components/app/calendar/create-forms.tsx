@@ -12,6 +12,7 @@ import { zonedInstant } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { useRetryKey } from "@/lib/app/retry-key";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -78,6 +79,7 @@ export function InterviewForm({ day, onDone }: { day: string | null; onDone: () 
 export function TaskForm({ day, onDone }: { day: string | null; onDone: () => void }) {
   const { companyId, timezone, role } = useCompany();
   const create = useMutation(api.tasks.create);
+  const createKey = useRetryKey("create");
   const { busy, error, run, setError } = useRun();
   const manager = role === "owner" || role === "manager";
   const agents = [
@@ -101,7 +103,9 @@ export function TaskForm({ day, onDone }: { day: string | null; onDone: () => vo
         const dueAt = zonedInstant(form.date, form.time, timezone);
         if (dueAt === null) return setError("Choose when it is due.");
         void run(async () => {
-          await create({ companyId, agent: form.agent as "dispatch", title: form.title, nextAction: form.nextAction, dueAt, completionCondition: form.done || form.title });
+          const task = { agent: form.agent as "dispatch", title: form.title, nextAction: form.nextAction, dueAt, completionCondition: form.done || form.title };
+          await create({ companyId, ...task, clientKey: createKey.key(JSON.stringify(task)) });
+          createKey.done();
           onDone();
         });
       }}

@@ -194,7 +194,7 @@ export function CareOverviewScreen() {
                 ))}
               </ol>
             ) : (
-              <Empty title="No work yet" body="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care Playbook." />
+              <Empty title="No work yet" body="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
             )}
           </div>
         </Panel>

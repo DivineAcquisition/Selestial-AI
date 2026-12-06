@@ -24,28 +24,16 @@ import { salesSettings } from "./settings";
 type Ctx = QueryCtx | MutationCtx;
 const HOUR = 60 * 60_000;
 
-export const PURPOSE_WORDS: Record<FollowUpPurpose, string> = {
-  missing_info: "Missing details",
-  quote: "Quote follow-up",
-  requested_date: "Customer asked to be contacted",
-  agreement: "Agreement reminder",
-  deposit: "Deposit reminder",
-  deferred: "Deferred opportunity",
-};
+export { PURPOSE_WORDS, STOP_CONDITIONS } from "./followUpWords";
 
-/** What ends each kind of reminder early, for the screens. The code that enforces them is `dueProblem`. */
-export const STOP_CONDITIONS: Record<FollowUpPurpose, string[]> = {
-  missing_info: ["The customer replies", "The customer declines or opts out", "A person takes over", "The details arrive another way"],
-  quote: ["The customer replies, accepts or declines", "The quote is revised, withdrawn or expires", "The customer opts out", "A person takes over"],
-  requested_date: ["The customer replies first", "The customer opts out", "A person takes over", "The opportunity is closed"],
-  agreement: ["The agreement is signed", "The customer replies", "The booking is confirmed or the opportunity closed", "A person takes over"],
-  deposit: ["The deposit is paid", "The customer replies", "The booking is confirmed or the opportunity closed", "A person takes over"],
-  deferred: ["The customer replies first", "The customer opts out", "A person takes over", "The opportunity is closed"],
-};
-
-export function sequenceHours(company: Doc<"companies">, purpose: FollowUpPurpose): number[] {
+/**
+ * The Owner's waits for a sequence. Booking details asked for after a quote was accepted are a
+ * `missing_info` reminder that names the quote; they follow the Playbook's "after a quote is accepted"
+ * timing (`bookingHours`), which is what the Playbook has always said they do.
+ */
+export function sequenceHours(company: Doc<"companies">, purpose: FollowUpPurpose, options: { quoteId?: unknown } = {}): number[] {
   const settings = salesSettings(company).followUp;
-  if (purpose === "missing_info") return settings.missingInfoHours;
+  if (purpose === "missing_info") return options.quoteId !== undefined ? settings.bookingHours : settings.missingInfoHours;
   if (purpose === "quote") return settings.quoteHours;
   if (purpose === "agreement" || purpose === "deposit") return settings.bookingHours;
   return [];
@@ -69,7 +57,7 @@ export async function planFollowUp(
   opportunity: Opp,
   input: { purpose: FollowUpPurpose; attempt: number; reason: string; preview: string; quoteId?: Id<"salesQuotes">; at?: number; actor: Actor },
 ): Promise<Doc<"salesFollowUps"> | null> {
-  const hours = sequenceHours(company, input.purpose);
+  const hours = sequenceHours(company, input.purpose, { quoteId: input.quoteId });
   const now = Date.now();
   // A date the customer named is its own single reminder; the others follow the Owner's timing.
   const dated = input.purpose === "requested_date" || input.purpose === "deferred";
