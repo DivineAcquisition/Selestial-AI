@@ -13,6 +13,7 @@ import { HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type Pla
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
@@ -56,10 +57,16 @@ function Rules({ data }: { data: Playbook }) {
   const [preserve, setPreserve] = useState(s.preserveDays === null ? "" : String(s.preserveDays));
   const [readPhone, setReadPhone] = useState(s.readPhonePlatform);
   const [reader, setReader] = useState(s.reader);
-  const [saved, setSaved] = useState(false);
   const num = (text: string) => Number(text.replace(/[^\d]/g, ""));
+  const values = { linkDays: num(linkDays), cleanerAnswerHours: num(answerHours), combineMinutes: num(combine), maxRequestsPerVisit: num(maxRequests), patternMinimum: num(pattern), preserveDays: preserve.trim() ? num(preserve) : undefined, readPhonePlatform: readPhone, reader };
+  const stored = JSON.stringify({ linkDays: s.linkDays, cleanerAnswerHours: s.cleanerAnswerHours, combineMinutes: s.combineMinutes, maxRequestsPerVisit: s.maxRequestsPerVisit, patternMinimum: s.patternMinimum, preserveDays: s.preserveDays ?? undefined, readPhonePlatform: s.readPhonePlatform, reader: s.reader });
+  // What was last saved from here, until the stored settings say otherwise; "Saved." only while nothing has changed since.
+  const [savedAs, setSavedAs] = useState<string | null>(null);
+  const changed = JSON.stringify(values) !== (savedAs ?? stored);
+  const leave = useUnsavedWarning(edit && changed, undefined, "Quality's rules");
   return (
     <div className="grid gap-4">
+      {leave}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="A request link stays open for"><NumberField disabled={!edit} value={linkDays} onChange={setLinkDays} suffix="days" stepper /></Field>
         <Field label="Time the crew has to answer"><NumberField disabled={!edit} value={answerHours} onChange={setAnswerHours} suffix="hours" stepper /></Field>
@@ -93,8 +100,8 @@ function Rules({ data }: { data: Playbook }) {
       </label>
       {edit ? (
         <div className="flex items-center gap-3">
-          <Button size="sm" loading={busy} onClick={() => run(async () => { await save({ companyId, settings: { linkDays: num(linkDays), cleanerAnswerHours: num(answerHours), combineMinutes: num(combine), maxRequestsPerVisit: num(maxRequests), patternMinimum: num(pattern), preserveDays: preserve.trim() ? num(preserve) : undefined, readPhonePlatform: readPhone, reader } }); setSaved(true); })}>Save rules</Button>
-          {saved && !busy ? <span className="text-xs text-muted-foreground" role="status">Saved.</span> : null}
+          <Button size="sm" loading={busy} disabled={!changed} onClick={() => run(async () => { await save({ companyId, settings: values }); setSavedAs(JSON.stringify(values)); })}>Save rules</Button>
+          <span className="text-xs text-muted-foreground" role="status" aria-live="polite">{busy ? "Saving…" : changed ? "You have unsaved changes." : savedAs ? "Saved." : ""}</span>
         </div>
       ) : <p className="text-xs text-muted-foreground">Only the Owner changes these.</p>}
       <FormError message={error} />

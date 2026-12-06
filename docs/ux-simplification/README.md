@@ -230,6 +230,21 @@ would add a library and licence review for no gain.
   the address the page opened on and its first section; nothing scrolls sideways on a 390px screen.
   27 checks, all passing. Nothing new was found broken.
 
+**Ninth round: saving every Playbook in the browser, and two save areas fixed**
+- The browser checks now change a setting and save it on every Playbook, not only Sales. Before
+  saving, each must say the change is unsaved; the save must send one call to the Playbook's own
+  function; afterwards it must say it was saved.
+- **Two problems it found, now fixed**
+  - **Quality's "Your rules" said "Saved." after later edits.** Once saved, the words stayed while
+    the rules were changed again, and Save sent a call even when nothing had changed. Save is now
+    off until something changes, the line says "You have unsaved changes." or "Saved." from what was
+    last saved, and leaving the page with unsaved rules asks first.
+  - **Dispatch's rule sections and field settings never said an edit was unsaved.** Only the Save
+    button turning on showed it, and leaving the page lost the edit without a word. Each now says
+    "You have unsaved changes." beside its Save and asks before leaving. Dispatch keeps one Save per
+    section, each saved on its own; it was not merged into one save bar.
+- 32 checks, all passing. With the two screens undone, the two save checks fail.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -355,7 +370,7 @@ would add a library and licence review for no gain.
     in a real browser over fixtures (sixth round). The save is recorded there, not sent.
   - Not checked: that the live backend accepts the save, the signed-in shell, and screens other than the
     five agent Playbooks, the reason and preview dialogs, Calendar's task form, and Finance's payment
-    and refund dialogs. Editing and saving were driven in the browser on Sales only.
+    and refund dialogs.
   - `tests/e2e/internal-booking.mjs` already drives Internal Booking signed in. It needs a development
     Clerk secret key and creates, then removes, a test sign-in. It was not run from here.
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**

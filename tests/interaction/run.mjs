@@ -456,6 +456,58 @@ await check("fields: a stored number clears to nothing, a deposit keeps cents, a
 
 // --- Phone and reduced motion ---------------------------------------------------------------------------
 
+// Each Playbook's own save, driven from the first switch or checkbox in a section that is the Playbook's own
+// (not Permissions, which saves each change at once, nor history or connections). Dispatch's rules are read back
+// from the server after a save, which the harness does not do, so its "Saved." is not looked for here.
+const SAVES = { retention: "retentionAgent:saveSettings", dispatch: "dispatchOps:setRules", quality: "quality:saveSettings", care: "clientCare:saveSetup" };
+for (const [screen, mutation] of Object.entries(SAVES)) {
+  await check(`${screen} Playbook: a changed setting says it is unsaved, is sent once through the Playbook's own save, and then says saved`, async (page) => {
+    await open(page, screen);
+    const everyday = await page.evaluate(() => {
+      const list = document.querySelector('[role="tablist"]');
+      const out = [];
+      for (const node of list.querySelectorAll('[role="tab"]')) {
+        if (!/Permissions|Change history|Connections|Conversations|sources/i.test(node.textContent ?? "")) out.push(node.id);
+      }
+      return out;
+    });
+    let toggled = null;
+    for (const id of everyday) {
+      await page.locator(`[id="${id}"]`).click();
+      const control = page.locator('[role="tabpanel"]:not([hidden])').locator('[role="switch"]:not([disabled]):not([aria-disabled="true"]), [role="checkbox"]:not([disabled]):not([aria-disabled="true"]), input[type="checkbox"]:not([disabled])').first();
+      if (await control.count()) {
+        toggled = await page.locator(`[id="${id}"]`).innerText();
+        await control.click();
+        break;
+      }
+    }
+    truthy(toggled, "a Playbook section should have a switch or checkbox to change");
+    same((await calls(page)).length, 0, `calls before saving (changed in ${toggled})`);
+    await page.getByText("You have unsaved changes.").waitFor();
+    await page.getByRole("button", { name: /^Save/ }).last().click();
+    await settles(async () => (await calls(page)).length, 1, "calls after saving");
+    const sent = await calls(page);
+    same(sent[0].name, mutation, "the function called");
+    if (screen !== "dispatch") await settles(async () => (await page.getByRole("status").filter({ hasText: /^Saved/ }).count()) > 0, true, "the save area should say it was saved");
+  });
+}
+
+await check("quality rules: Save is off until something changes, and Saved. goes away at the next edit", async (page) => {
+  await open(page, "quality", "#rules");
+  const save = page.getByRole("button", { name: "Save rules" });
+  same(await save.isDisabled(), true, "Save before any edit");
+  const days = page.getByRole("textbox", { name: "A request link stays open for" });
+  await days.fill(String(Number(await days.inputValue()) + 1));
+  same(await save.isDisabled(), false, "Save after an edit");
+  await save.click();
+  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. after saving");
+  same(await save.isDisabled(), true, "Save right after saving");
+  await days.fill(String(Number(await days.inputValue()) + 1));
+  same(await page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 0, "Saved. after another edit");
+  truthy(await page.getByText("You have unsaved changes.").isVisible(), "the next edit should be called unsaved");
+  same((await calls(page)).length, 1, "calls");
+});
+
 for (const screen of ["sales", "retention", "dispatch", "quality", "care"]) {
   await check(`${screen} Playbook: every section opens in a browser without an error, and Back returns to the first`, async (page) => {
     await open(page, screen);
