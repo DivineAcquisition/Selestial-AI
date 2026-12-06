@@ -5,13 +5,17 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import { TaskForm } from "@/components/app/calendar/create-forms";
 import { CompanyProvider } from "@/components/app/company";
+import { RecordPaymentDialog, RefundDialog } from "@/components/app/finance/actions";
+import { Field } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/screens/dispatch/playbook";
 import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
 import { Button } from "@/components/ui/button";
+import { CentsField, Disclosure, PhoneInput, StoredNumberField } from "@/components/ui/fields";
 
 /** A button that asks for a reason the way the real screens do, and shows what came back. */
 function ReasonDemo() {
@@ -49,7 +53,65 @@ function ModalDemo() {
   );
 }
 
+/** Calendar's "Add a task", reopened after each one is added, as the Calendar does. */
+function TaskDemo() {
+  const [added, setAdded] = useState(0);
+  return (
+    <div className="grid gap-3">
+      <output data-testid="added">{added} added</output>
+      <TaskForm key={added} day="2026-12-08" onDone={() => setAdded((count) => count + 1)} />
+    </div>
+  );
+}
+
+/** A Finance dialog opened from a button, as the invoice and payment pages open them. */
+function FinanceDemo({ kind }: { kind: "payment" | "refund" }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid gap-3">
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        {kind === "payment" ? "Record a payment" : "Refund"}
+      </Button>
+      {kind === "payment" ? (
+        <RecordPaymentDialog invoiceId={"inv" as never} number="INV-1042" owedCents={18000} open={open} onClose={() => setOpen(false)} />
+      ) : (
+        <RefundDialog paymentId={"pay" as never} refundableCents={18000} open={open} onClose={() => setOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+/** The stored-number fields as the Booking Forms rules use them: what is kept is shown beside each. */
+function FieldsDemo() {
+  const [minutes, setMinutes] = useState<number | null>(30);
+  const [cents, setCents] = useState<number | null>(2500);
+  const [phone, setPhone] = useState("");
+  return (
+    <div className="grid max-w-md gap-4">
+      <Field label="Hold a slot for">
+        <StoredNumberField number={minutes} onNumber={setMinutes} min={0} suffix="minutes" />
+      </Field>
+      <output data-testid="minutes">{JSON.stringify(minutes)}</output>
+      <Field label="Deposit">
+        <CentsField cents={cents} onCents={setCents} />
+      </Field>
+      <output data-testid="cents">{JSON.stringify(cents)}</output>
+      <Field label="Mobile">
+        <PhoneInput value={phone} onChange={setPhone} />
+      </Field>
+      <output data-testid="phone">{phone}</output>
+      <Disclosure title="Time slots and holds" summary="30-minute slots · held 15 minutes">
+        <p>Slot length and hold time.</p>
+      </Disclosure>
+    </div>
+  );
+}
+
 const SCREENS: Record<string, () => React.ReactNode> = {
+  task: () => <TaskDemo />,
+  payment: () => <FinanceDemo kind="payment" />,
+  refund: () => <FinanceDemo kind="refund" />,
+  fields: () => <FieldsDemo />,
   sales: () => <SalesPlaybookScreen />,
   retention: () => <RetentionPlaybookScreen />,
   dispatch: () => <DispatchPlaybookScreen />,

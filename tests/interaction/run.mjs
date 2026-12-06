@@ -1,6 +1,7 @@
 /**
- * Interaction checks in a real browser, without signing in: the real Playbook screens, reason dialog and
- * preview dialog, bundled with Vite and driven with Playwright. "convex/react" answers from the same
+ * Interaction checks in a real browser, without signing in: the real Playbook screens, reason dialog,
+ * preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
+ * bundled with Vite and driven with Playwright. "convex/react" answers from the same
  * fixture the screen tests use (tests/fixtures/playbookScreens.json) and records every mutation instead
  * of sending it; "next/navigation" and "next/link" are plain History API stand-ins (./mocks).
  *
@@ -8,8 +9,9 @@
  *
  * What it covers: moving between Playbook sections with the keyboard, links and Back; opening a workflow
  * step; editing, saving (and what the save sends), a failed save and discarding; a dialog's focus trap,
- * Escape and where focus goes after; an empty reason refused; no sideways scrolling on a phone; reduced
- * motion. What it cannot cover: anything the real backend, sign-in or Next.js routing decides.
+ * Escape and where focus goes after; an empty reason refused; a retried create or payment reusing its key;
+ * money and stored numbers as typed, cleared and kept; a radio choice by arrow keys; no sideways scrolling
+ * on a phone; reduced motion. What it cannot cover: anything the real backend, sign-in or Next.js routing decides.
  */
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -51,10 +53,12 @@ await build({
 const css = path.join(root, "src/app/globals.css");
 writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css);
 const answers = readFileSync(path.join(root, "tests/fixtures/playbookScreens.json"), "utf8");
+// The few answers the Finance dialogs ask for, shaped as finance.refundPreview returns them.
+const own = { "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script>window.__answers = ${answers}; window.__calls = [];</script></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script>window.__answers = Object.assign(${answers}, ${JSON.stringify(own)}); window.__calls = [];</script></head>
 <body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
 <main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10"><div id="root"></div></main></div>
 <script type="module" src="/app.js"></script></body></html>`,
@@ -330,6 +334,119 @@ await check("preview dialog: named and described, Tab stays inside, the close bu
   await dialog.getByRole("button", { name: /close/i }).click();
   await dialog.waitFor({ state: "hidden" });
   truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return after the close button");
+});
+
+// --- Forms: retries, money, choices, stored numbers ---------------------------------------------------
+
+await check("calendar task: an empty task sends nothing; a retry after a failure reuses its key; the next task gets a new one", async (page) => {
+  await page.goto(`${base}?screen=task`);
+  await page.getByRole("button", { name: "Add the task" }).click();
+  same((await calls(page)).length, 0, "calls for an empty task");
+  const fill = async () => {
+    await page.getByRole("textbox", { name: /What it is/ }).fill("Restock vacuum bags");
+    await page.getByRole("textbox", { name: /Next step/ }).fill("Order from the supplier");
+  };
+  await fill();
+  await page.evaluate(() => (window.__failNext = "tasks:create"));
+  await page.getByRole("button", { name: "Add the task" }).click();
+  await page.getByText("That did not go through. What you entered is still here.").waitFor();
+  same(await page.getByTestId("added").innerText(), "0 added", "after the failure");
+  await page.getByRole("button", { name: "Add the task" }).click();
+  await settles(() => page.getByTestId("added").innerText(), "1 added", "after the retry");
+  await fill();
+  await page.getByRole("button", { name: "Add the task" }).click();
+  await settles(() => page.getByTestId("added").innerText(), "2 added", "after the next task");
+  const sent = await calls(page);
+  same(sent.map((call) => call.name), ["tasks:create", "tasks:create", "tasks:create"], "calls");
+  same(sent[1].args.clientKey, sent[0].args.clientKey, "the retry's key");
+  truthy(sent[2].args.clientKey !== sent[0].args.clientKey, "the next task should get a new key");
+  // 17:00 on 8 December 2026 in Chicago (UTC−6).
+  same(sent[0].args.dueAt, Date.UTC(2026, 11, 8, 23, 0), "when it is due");
+  same(sent[0].args.completionCondition, "Restock vacuum bags", "done when, left empty, is the title");
+});
+
+await check("record a payment: focus starts in the amount and returns to the button; too much is refused in words; a retry sends the same key", async (page) => {
+  await page.goto(`${base}?screen=payment`);
+  const opener = page.getByRole("button", { name: "Record a payment" });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Record a payment" });
+  await dialog.waitFor();
+  const amount = dialog.getByRole("textbox", { name: /Amount received/ });
+  truthy(await amount.evaluate((node) => node === document.activeElement), "focus should start in the amount");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return to the button after Escape");
+  await opener.click();
+  await amount.fill("200");
+  truthy(await dialog.getByText("That's more than the $180.00 owed.").isVisible(), "an amount over what is owed should be refused in words");
+  same(await amount.getAttribute("aria-invalid"), "true", "the amount is marked invalid");
+  await amount.fill("120.50");
+  const record = dialog.getByRole("button", { name: "Record $120.50" });
+  same(await record.isDisabled(), true, "Record before confirming the money arrived");
+  await dialog.getByRole("checkbox").click();
+  same(await record.isDisabled(), false, "Record after confirming");
+  await page.evaluate(() => (window.__failNext = "finance:recordPayment"));
+  await record.click();
+  await dialog.getByText("That did not go through. What you entered is still here.").waitFor();
+  await record.click();
+  await dialog.waitFor({ state: "hidden" });
+  const sent = await calls(page);
+  same(sent.length, 2, "calls");
+  same(sent[1].args.clientKey, sent[0].args.clientKey, "the retry's key");
+  same([sent[1].args.amountCents, sent[1].args.method, sent[1].args.confirmedReceived], [12050, "check", true], "what was recorded");
+  truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return to the button after recording");
+});
+
+await check("refund: what the customer owes afterwards moves with the arrow keys, and the refund sends that choice", async (page) => {
+  await page.goto(`${base}?screen=refund`);
+  await page.getByRole("button", { name: "Refund" }).click();
+  const dialog = page.getByRole("dialog", { name: "Refund a payment" });
+  await dialog.waitFor();
+  const credit = dialog.getByRole("radio", { name: /They no longer owe it/ });
+  const owe = dialog.getByRole("radio", { name: /They still owe it/ });
+  same(await credit.isChecked(), true, "the first choice at first");
+  truthy(await dialog.getByRole("radiogroup", { name: "What the customer owes afterwards" }).isVisible(), "the choices should be named by their field");
+  await credit.focus();
+  await page.keyboard.press("ArrowDown");
+  same(await owe.isChecked(), true, "after ArrowDown");
+  truthy(await owe.evaluate((node) => node === document.activeElement || node.contains(document.activeElement)), "focus should follow the choice");
+  truthy(await dialog.getByText("It usually reaches them in 5 to 10 business days.").isVisible(), "what happens should be listed before confirming");
+  const refund = dialog.getByRole("button", { name: "Refund $180.00" });
+  same(await refund.isDisabled(), true, "Refund before a reason");
+  await dialog.getByRole("textbox", { name: /Reason/ }).fill("Oven wasn't cleaned");
+  await refund.click();
+  await dialog.waitFor({ state: "hidden" });
+  const sent = await calls(page);
+  same(sent.length, 1, "calls");
+  same([sent[0].name, sent[0].args.amountCents, sent[0].args.alsoCredit, sent[0].args.reason, sent[0].args.bindsTo], ["finance:requestRefund", 18000, false, "Oven wasn't cleaned", "preview-1"], "what the refund sent");
+});
+
+await check("fields: a stored number clears to nothing, a deposit keeps cents, a phone number is tidied, a folded part opens from the keyboard", async (page) => {
+  await page.goto(`${base}?screen=fields`);
+  const minutes = page.getByRole("textbox", { name: "Hold a slot for" });
+  await minutes.fill("");
+  same(await page.getByTestId("minutes").innerText(), "null", "a cleared number is kept as nothing, not 0");
+  await minutes.fill("45");
+  same(await page.getByTestId("minutes").innerText(), "45", "the number typed");
+  await minutes.blur();
+  same(await minutes.inputValue(), "45", "the field after leaving it");
+  const deposit = page.getByRole("textbox", { name: "Deposit" });
+  await deposit.fill("12.5");
+  same(await page.getByTestId("cents").innerText(), "1250", "the deposit in cents");
+  await deposit.blur();
+  same(await deposit.inputValue(), "12.50", "the deposit shown after leaving it");
+  await deposit.fill("");
+  same(await page.getByTestId("cents").innerText(), "null", "a cleared deposit");
+  const phone = page.getByRole("textbox", { name: "Mobile" });
+  await phone.fill("512.555.0100");
+  await phone.blur();
+  same(await page.getByTestId("phone").innerText(), "(512) 555-0100", "the phone number after leaving it");
+  const fold = page.locator("summary", { hasText: "Time slots and holds" });
+  truthy(await page.getByText("30-minute slots · held 15 minutes").isVisible(), "a folded part should say what it holds");
+  same(await page.getByText("Slot length and hold time.").isVisible(), false, "folded at first");
+  await fold.focus();
+  await page.keyboard.press("Enter");
+  truthy(await page.getByText("Slot length and hold time.").isVisible(), "open after Enter");
 });
 
 // --- Phone and reduced motion ---------------------------------------------------------------------------

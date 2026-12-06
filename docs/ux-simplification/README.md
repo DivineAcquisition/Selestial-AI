@@ -216,6 +216,13 @@ would add a library and licence review for no gain.
     instead, because the field is marked required. The reason dialog now shows its own message, linked
     to the field.
 
+**Seventh round: the browser checks reach forms that take money and retries**
+- The harness now also drives Calendar's "Add a task", Finance's "Record a payment" and "Refund a payment"
+  dialogs, and the stored-number, money and phone fields. Four checks were added; nothing new was found
+  broken.
+- With the `Modal` change from the sixth round undone, the reason-dialog and payment checks fail on
+  focus return, so the checks would catch that problem coming back.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -318,13 +325,30 @@ would add a library and licence review for no gain.
   - With reduced motion, tabs and steps have no transition.
   - Not covered: anything decided by the real backend, sign-in or Next.js routing.
 
+- **Seventh round: in a browser** (20 checks, all passing)
+  - Calendar task: an empty task sends nothing; after a failed add, the retry sends the same
+    `clientKey`; the next task gets a new one; 17:00 on the chosen day in Chicago is sent as 23:00 UTC;
+    "Done when" left empty is the title.
+  - Record a payment: focus starts in the amount and returns to the opening button after Escape and
+    after recording; $200 against $180 owed is refused in words and marks the field invalid; Record
+    stays off until "I received this money" is ticked; a retry after a failure sends the same key and
+    12050 cents for "120.50".
+  - Refund: the "What the customer owes afterwards" choices are a named radio group; ArrowDown moves the
+    choice and focus; what happens is listed before confirming; Refund stays off until there is a
+    reason; the refund sends the choice, the amount, the reason and the preview it was confirmed
+    against.
+  - Fields: a cleared stored number is kept as nothing, not 0; "12.5" is kept as 1250 cents and shown
+    as 12.50; "512.555.0100" becomes "(512) 555-0100"; a folded part says what it holds and opens with
+    Enter.
+
 ## Not verified, or still open
 
 - **Not tested in a signed-in browser against a live backend.** That needs a deployment and auth.
   - Keyboard movement and Back between sections, opening a step, saving and the dialogs are now checked
     in a real browser over fixtures (sixth round). The save is recorded there, not sent.
   - Not checked: that the live backend accepts the save, the signed-in shell, and screens other than the
-    three Playbooks and the two dialogs.
+    three Playbooks, the reason and preview dialogs, Calendar's task form, and Finance's payment and
+    refund dialogs.
   - `tests/e2e/internal-booking.mjs` already drives Internal Booking signed in. It needs a development
     Clerk secret key and creates, then removes, a test sign-in. It was not run from here.
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**
@@ -343,5 +367,10 @@ would add a library and licence review for no gain.
   - There is deliberately no one-click restore. Going back means setting the earlier value and
     saving, so the usual review and stale-save protection still apply.
   - Saves from before versions were kept show no before and after.
+- **Required fields:** a field marked required also gets the browser's own `required`. Where a form
+  checks the same field itself (for example "Choose when it is due."), an empty field shows the
+  browser's bubble instead of the form's words. Nothing goes through empty either way. Each form was
+  left as it is, because taking `required` off the shared field would let forms that rely on it submit
+  empty values. The reason dialog, whose own message was hidden, was fixed in the sixth round.
 - **Signed-in browser check:** the preview deployment sits behind Vercel's login, and signing in needs
   a test account in the company's Clerk instance. Neither was set up from here.
