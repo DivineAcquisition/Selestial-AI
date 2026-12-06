@@ -335,10 +335,12 @@ would add a library and licence review for no gain.
     - the note is still there after a reload.
   - Leaving with an unsaved change asks first, and staying keeps the typing.
   - A new expense category saved twice is one category after a reload.
-- **Found while writing it, not fixed:** in expense categories, typing in the short moment while a save
-  is running is replaced by the saved list when the save finishes. The fields stay usable during a
-  save. Locking them would move keyboard focus, and keeping the typing could save a new category twice.
-  So it was left. It needs typing within a fraction of a second of pressing Save.
+- **Found while writing it, then fixed:** in expense categories, typing in the short moment while a save
+  was running was replaced by the saved list when the save finished.
+  - Now a category gets its id when it is added, in the form the server keeps. Typing during a save is
+    kept and shows as unsaved, and saving it again updates the same category instead of adding a second.
+  - The browser check holds the first save open, types, and checks both of those. It fails without the
+    fix. The signed-in run against the backend still passes.
 
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`

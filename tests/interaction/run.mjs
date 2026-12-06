@@ -671,14 +671,12 @@ await check("payments setup: a save button is off until its form changes, and sa
   same(await save.isDisabled(), true, "Save right after saving");
 });
 
-await check("expense categories: a new category saved twice is kept as one, with the id the server gave it", async (page) => {
+await check("expense categories: a new category saved twice is kept as one, and typing during a save is kept", async (page) => {
   await page.addInitScript(() => {
     window.__afterCall = {
       "expenses:saveCategories": (answers, args) => {
         const settings = answers["finance:settings"];
-        let n = 0;
-        const categories = args.categories.map((c) => ({ ...c, id: c.id || `cat-new${(n += 1)}` }));
-        answers["finance:settings"] = { ...settings, settings: { ...settings.settings, expenseCategories: categories } };
+        answers["finance:settings"] = { ...settings, settings: { ...settings.settings, expenseCategories: args.categories } };
       },
     };
   });
@@ -687,15 +685,25 @@ await check("expense categories: a new category saved twice is kept as one, with
   const save = page.getByRole("button", { name: "Save categories" });
   same(await save.isDisabled(), true, "Save before any edit");
   await page.getByRole("button", { name: "Add a category" }).click();
-  await page.getByRole("textbox", { name: "Category name" }).last().fill("Gas");
+  const names = page.getByRole("textbox", { name: "Category name" });
+  await names.last().fill("Gas");
+  // The first save is held, and the name changes while it runs.
+  await page.evaluate(() => (window.__holdNext = "expenses:saveCategories"));
   await save.click();
   await settles(async () => (await calls(page)).length, 1, "calls after the first save");
-  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. after the first save");
-  await page.getByRole("textbox", { name: "Category name" }).last().fill("Gas and tolls");
+  await names.last().fill("Gas and tolls");
+  await page.evaluate(() => window.__release());
+  await page.getByText("You have unsaved changes.").waitFor();
+  same(await names.last().inputValue(), "Gas and tolls", "the name typed during the save");
+  same(await save.isDisabled(), false, "Save after typing during the save");
   await save.click();
   await settles(async () => (await calls(page)).length, 2, "calls after the second save");
-  const second = (await calls(page))[1].args.categories;
-  same(second.filter((c) => /^Gas/.test(c.name)).map((c) => c.id), ["cat-new1"], "the new category's id on the second save");
+  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. after the second save");
+  const [first, second] = (await calls(page)).map((c) => c.args.categories.filter((c) => /^Gas/.test(c.name)));
+  same(first.length, 1, "new categories in the first save");
+  same(second.map((c) => c.name), ["Gas and tolls"], "new categories in the second save");
+  same(second[0].id, first[0].id, "the new category's id on the second save");
+  same(/^cat-[a-z0-9-]{2,36}$/.test(first[0].id), true, `the id is in the server's form (${first[0].id})`);
 });
 
 await check("quality standards: a draft's Save is off until it changes, says unsaved then saved, and Discard asks first", async (page) => {
