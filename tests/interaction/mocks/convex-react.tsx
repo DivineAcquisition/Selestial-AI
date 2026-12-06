@@ -3,15 +3,15 @@
  * given (window.__answers, keyed by function name); mutations and actions answer nothing and are recorded
  * in window.__calls, so a check can read exactly what a save would have sent. window.__failNext names a
  * function whose next call fails, to see how a screen reports a failed save. window.__afterCall can name,
- * per function, how a call changes the answers (a save starting a new revision, say); queries then answer
- * afresh, as Convex's do once a mutation's writes are in.
+ * per function, how a call changes the answers (a save starting a new revision, say) and what it returns;
+ * queries then answer afresh, as Convex's do once a mutation's writes are in.
  */
 import { getFunctionName } from "convex/server";
 import { useSyncExternalStore } from "react";
 
 type Ref = Parameters<typeof getFunctionName>[0];
 type Call = { name: string; args: unknown };
-type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: Call[]; __failNext?: string | null; __unanswered?: string[]; __afterCall?: Record<string, (answers: Record<string, unknown>, args: unknown) => void> };
+type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: Call[]; __failNext?: string | null; __unanswered?: string[]; __afterCall?: Record<string, (answers: Record<string, unknown>, args: unknown) => unknown> };
 
 const harness = () => window as HarnessWindow;
 /** A query the fixture has no answer for is noted in window.__unanswered: its screen part stays loading. */
@@ -41,8 +41,9 @@ const call = (ref: Ref) => async (args: unknown) => {
   }
   const after = w.__afterCall?.[name];
   if (after && w.__answers) {
-    after(w.__answers, args);
+    const value = after(w.__answers, args);
     for (const listener of listeners) listener();
+    return value ?? null;
   }
   return null;
 };

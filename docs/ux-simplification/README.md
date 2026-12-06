@@ -269,6 +269,49 @@ would add a library and licence review for no gain.
     The line beside it says "You have unsaved changes." or "Saved.", and leaving asks first.
 - 40 checks, all passing. With the three screens undone, the four new checks fail.
 
+**Eleventh round: the same save rules outside the Playbooks**
+- The Playbooks' save rules now also apply to the other places an Owner edits and saves:
+  - Save stays off until something changes.
+  - The words beside Save say "You have unsaved changes.", "Saving…", "Not saved. Your changes are
+    still here." or "Saved.". These are words, not a colour.
+  - Leaving by an in-app link with unsaved edits asks first.
+  - Small forms share one `SaveLine` for those words (`settings/save-bar.tsx`).
+- **Where**
+  - **Service coverage** (Business & hours). It had a review of the changes but no unsaved words, and
+    leaving lost the changes without a word.
+  - **Payments setup**: reminders, invoice settings, team pay and expense categories.
+    - Before, each Save was always on.
+    - "Saved" disappeared after 2.5 seconds, so it could not be read at leisure or by a screen reader
+      that was busy.
+    - Nothing warned before leaving.
+  - **An agreement's key terms** now say unsaved, then "Saved as version N.".
+  - **Agreement templates** now say unsaved, then "Saved as version N.". The form restarts on each new
+    version, so the notice is kept above it. Before, the "‹ Templates" link dropped unsaved clause edits
+    without a word.
+  - **Quality's standards editor.**
+    - "Save draft" was always on and said nothing; it now follows the same rules.
+    - "Discard draft" deleted the draft at once. It now asks first, saying that the published version
+      stays.
+- **A duplicate, found in the code and fixed.**
+  - A new expense category kept its empty id after a save. A second save then made a new copy and hid
+    the first one, with any expenses already filed under it.
+  - The categories now come back from the server after each save, so the second save keeps the same
+    one.
+- **Read-only should still be readable.** In the Booking Forms and Recruiter application-form builders,
+  someone who cannot edit could not copy the booking or careers link, or change the period on Results.
+  The lock covered the whole side panel. Only the editing panels are locked now. Sending stays behind
+  its own permission.
+- Browser checks were added for:
+  - coverage: unsaved words, leaving asks, one save;
+  - payments setup: Save off until changed, unsaved, then saved;
+  - expense categories: saved twice keeps one category with the server's id;
+  - Quality's standards editor: Save off until changed, saved words, Discard asks.
+- With the three screens undone, the four new checks fail. 44 checks, all passing.
+- In the browser checks, a save can now return what the server would. Logos and icons are served from
+  `public/`.
+- **Not checked in a browser:** agreement terms and templates, and the two builders' read-only side
+  panels. These were checked by type-checking and the unit tests only.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.

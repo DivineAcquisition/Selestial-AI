@@ -1,6 +1,7 @@
 /**
  * Interaction checks in a real browser, without signing in: the real Sales, Retention, Dispatch, Quality,
- * Care, Marketing and Recruiter Playbooks, pricing setup, the reason dialog, preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
+ * Care, Marketing and Recruiter Playbooks, pricing setup, service coverage, payments setup, Quality's
+ * standards editor, the reason dialog, preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
  * bundled with Vite and driven with Playwright. "convex/react" answers from the same
  * fixture the screen tests use (tests/fixtures/playbookScreens.json) and records every mutation instead
  * of sending it; "next/navigation" and "next/link" are plain History API stand-ins (./mocks).
@@ -13,7 +14,7 @@
  * money and stored numbers as typed, cleared and kept; a radio choice by arrow keys; no sideways scrolling
  * on a phone; reduced motion. What it cannot cover: anything the real backend, sign-in or Next.js routing decides.
  */
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -72,12 +73,14 @@ writeFileSync(
 <script type="module" src="/app.js"></script></body></html>`,
 );
 
-const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" };
+const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png" };
 const server = createServer((request, response) => {
   const name = new URL(request.url ?? "/", "http://x").pathname;
   const file = name === "/" ? "index.html" : name.slice(1);
   try {
-    const body = readFileSync(path.join(out, path.normalize(file)));
+    // The bundle first, then the app's own public files (logos, icons).
+    const built = path.join(out, path.normalize(file));
+    const body = readFileSync(existsSync(built) ? built : path.join(root, "public", path.normalize(file)));
     response.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
     response.end(body);
   } catch {
@@ -612,6 +615,111 @@ await check("pricing setup: an answer says it is unsaved, Save sends it once, an
   same(await sells.inputValue(), "Standard clean from $150", "the answer after saving");
   await sells.fill("Standard clean from $160");
   await page.getByText("You have unsaved changes.").waitFor();
+});
+
+// --- Beyond the Playbooks: settings and editors with their own Save -------------------------------------
+
+/** An in-app link, as the sidebar has, to see what leaving with unsaved edits does. */
+async function leaveByLink(page) {
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "/app/elsewhere";
+    link.textContent = "Somewhere else";
+    document.body.prepend(link);
+  });
+  await page.getByRole("link", { name: "Somewhere else" }).click();
+}
+
+await check("coverage: added ZIP codes say they are unsaved, leaving asks first, and Save sends them once", async (page) => {
+  await page.addInitScript(() => {
+    window.__afterCall = {
+      "coverage:save": (answers, args) => {
+        const view = answers["coverage:view"];
+        answers["coverage:view"] = { ...view, revision: view.revision + 1, serviceAreas: args.serviceAreas, excludedAreas: args.excludedAreas, radii: args.radii };
+        return { changed: true };
+      },
+    };
+  });
+  await page.goto(`${base}?screen=coverage`);
+  await page.getByRole("textbox", { name: /ZIP codes/ }).first().fill("78701, 78702");
+  await page.getByRole("button", { name: /^Review/ }).click();
+  await page.getByRole("button", { name: "Add 2 ZIP codes" }).click();
+  await page.getByText("You have unsaved changes.").waitFor();
+  await leaveByLink(page);
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).waitFor();
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  same(await page.evaluate(() => window.location.pathname), "/", "the address after keeping the edits");
+  await page.getByRole("button", { name: "Save coverage" }).click();
+  await page.getByText(/^Coverage saved\./).waitFor();
+  const sent = await calls(page);
+  same(sent.map((c) => c.name), ["coverage:save"], "calls");
+  same(sent[0].args.serviceAreas, ["78701", "78702"], "the ZIP codes sent");
+  same(await page.getByText("You have unsaved changes.").count(), 0, "unsaved words after saving");
+});
+
+await check("payments setup: a save button is off until its form changes, and says unsaved, then saved", async (page) => {
+  await page.goto(`${base}?screen=payments-setup`);
+  const save = page.getByRole("button", { name: "Save invoice settings" });
+  await save.waitFor();
+  same(await save.isDisabled(), true, "Save before any edit");
+  await page.getByRole("textbox", { name: "Note on every invoice" }).fill("Checks to Alpha Cleaning.");
+  same(await save.isDisabled(), false, "Save after an edit");
+  await page.getByText("You have unsaved changes.").waitFor();
+  await save.click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["finance:saveSettings"], "calls");
+  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. after saving");
+  same(await save.isDisabled(), true, "Save right after saving");
+});
+
+await check("expense categories: a new category saved twice is kept as one, with the id the server gave it", async (page) => {
+  await page.addInitScript(() => {
+    window.__afterCall = {
+      "expenses:saveCategories": (answers, args) => {
+        const settings = answers["finance:settings"];
+        let n = 0;
+        const categories = args.categories.map((c) => ({ ...c, id: c.id || `cat-new${(n += 1)}` }));
+        answers["finance:settings"] = { ...settings, settings: { ...settings.settings, expenseCategories: categories } };
+      },
+    };
+  });
+  await page.goto(`${base}?screen=payments-setup`);
+  await page.locator("summary").filter({ hasText: "More options" }).click();
+  const save = page.getByRole("button", { name: "Save categories" });
+  same(await save.isDisabled(), true, "Save before any edit");
+  await page.getByRole("button", { name: "Add a category" }).click();
+  await page.getByRole("textbox", { name: "Category name" }).last().fill("Gas");
+  await save.click();
+  await settles(async () => (await calls(page)).length, 1, "calls after the first save");
+  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. after the first save");
+  await page.getByRole("textbox", { name: "Category name" }).last().fill("Gas and tolls");
+  await save.click();
+  await settles(async () => (await calls(page)).length, 2, "calls after the second save");
+  const second = (await calls(page))[1].args.categories;
+  same(second.filter((c) => /^Gas/.test(c.name)).map((c) => c.id), ["cat-new1"], "the new category's id on the second save");
+});
+
+await check("quality standards: a draft's Save is off until it changes, says unsaved then saved, and Discard asks first", async (page) => {
+  await page.addInitScript(() => {
+    window.__afterCall = {
+      "quality:saveDraft": (answers, args) => {
+        answers["quality:standard"] = { ...answers["quality:standard"], name: args.name, requirements: args.requirements };
+      },
+    };
+  });
+  await page.goto(`${base}?screen=standards`);
+  await page.getByRole("button", { name: /^Edit draft v1/ }).click();
+  const save = page.getByRole("button", { name: "Save draft" });
+  same(await save.isDisabled(), true, "Save draft before any edit");
+  await page.getByRole("textbox", { name: "Requirement" }).first().fill("Every checklist item done");
+  await page.getByText("You have unsaved changes.").waitFor();
+  await save.click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["quality:saveDraft"], "calls");
+  await page.getByText("Draft saved. Publish it to use it on visits.").waitFor();
+  same(await save.isDisabled(), true, "Save draft right after saving");
+  await page.getByRole("button", { name: "Discard draft" }).click();
+  await page.getByRole("alertdialog", { name: "Discard this draft?" }).waitFor();
+  await page.getByRole("button", { name: "Keep the draft" }).click();
+  same((await calls(page)).length, 1, "calls after keeping the draft");
 });
 
 const PLAYBOOKS = ["sales", "retention", "dispatch", "quality", "care", "marketing", "recruiter"];

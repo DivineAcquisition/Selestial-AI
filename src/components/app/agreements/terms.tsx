@@ -16,6 +16,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, cleanerOption, customerOption, propertyOption, SearchableSelect, Select } from "@/components/ui/selection";
 import { EmailInput } from "@/components/ui/fields";
 import { StickyBar } from "@/components/app/layout";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 
 type Section = { group: string; label: string; answered: number; total: number; questions: Q[] };
 
@@ -28,6 +29,7 @@ export function KeyTerms({ detail, editable }: { detail: Detail; editable: boole
   const { busy, error, run } = useRun();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [held, setHeld] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [assumption, setAssumption] = useState("");
   const [seenVersion, setSeenVersion] = useState(detail.currentVersion);
   if (seenVersion !== detail.currentVersion) {
@@ -39,6 +41,7 @@ export function KeyTerms({ detail, editable }: { detail: Detail; editable: boole
     const q = sections.flatMap((s) => s.questions).find((x) => x.key === key);
     return q && value !== shown(q);
   });
+  const leave = useUnsavedWarning(editable && changed.length > 0, undefined, "the agreement's terms");
   const save = (regenerate = false) =>
     run(async () => {
       const answers = Object.fromEntries(changed.map(([key, value]) => [key, value]).filter(([, value]) => String(value).trim() !== ""));
@@ -47,7 +50,10 @@ export function KeyTerms({ detail, editable }: { detail: Detail; editable: boole
       if (!result.ok) {
         if (result.reason === "edited") setHeld(result.message);
         else throw Object.assign(new Error(), { data: { message: result.message } });
-      } else setHeld(null);
+      } else {
+        setHeld(null);
+        setSaved(true);
+      }
     });
 
   if (detail.origin === "upload" && sections.length === 0) return <Notice>This is an uploaded document, so it has no structured terms of its own. Its text is the document. Set its dates under Review &amp; Signatures.</Notice>;
@@ -58,7 +64,7 @@ export function KeyTerms({ detail, editable }: { detail: Detail; editable: boole
           <div className="grid gap-4 sm:grid-cols-2">
             {section.questions.map((q) => (
               <div key={q.key} className={q.type === "longtext" || q.type === "list" ? "sm:col-span-2" : undefined}>
-                <QuestionField q={q} draft={drafts[q.key] ?? shown(q)} disabled={!editable} onChange={(value) => setDrafts((current) => ({ ...current, [q.key]: value }))} />
+                <QuestionField q={q} draft={drafts[q.key] ?? shown(q)} disabled={!editable} onChange={(value) => (setSaved(false), setDrafts((current) => ({ ...current, [q.key]: value })))} />
                 {editable ? (
                   <button type="button" className="mt-1 text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => void run(() => skip({ companyId, agreementId: detail.id as Id<"agreements">, key: q.key, skipped: !q.skipped }))}>
                     {q.skipped ? "Marked for review. Undo" : "Not decided yet: leave for review"}
@@ -86,8 +92,12 @@ export function KeyTerms({ detail, editable }: { detail: Detail; editable: boole
             <Button variant="primary" size="sm" loading={busy} disabled={changed.length === 0} onClick={() => void save()}>
               Save {changed.length || ""} change{changed.length === 1 ? "" : "s"}
             </Button>
+            <span role="status" aria-live="polite" className="text-xs font-medium text-strong">
+              {busy ? "Saving…" : error && changed.length ? "Not saved. Your changes are still here." : changed.length ? "You have unsaved changes." : saved ? `Saved as version ${detail.currentVersion}.` : ""}
+            </span>
             <span className="text-xs text-muted-foreground">Each save is a new version. Earlier versions are kept and can be compared.</span>
           </div>
+          {leave}
         </StickyBar>
       ) : null}
       <Panel title="Assumptions you confirmed">

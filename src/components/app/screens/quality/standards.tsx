@@ -16,6 +16,8 @@ import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useConfirm } from "@/components/ui/fields/confirm";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 
@@ -35,9 +37,14 @@ function Editor({ standardId, onDone }: { standardId: Id<"qualityStandards">; on
   const { busy, error, run } = useRun();
   const [draft, setDraft] = useState<Requirement[] | null>(null);
   const [name, setName] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const changed = Boolean(standard && standard.status === "draft" && ((draft !== null && JSON.stringify(draft) !== JSON.stringify(standard.requirements)) || (name !== null && name !== standard.name)));
+  const leave = useUnsavedWarning(changed, undefined, "this standard's draft");
+  const { ask, element: confirming } = useConfirm();
   if (!standard) return <Skeleton className="h-40 rounded-xl" />;
   const reqs = draft ?? standard.requirements;
-  const set = (i: number, patch: Partial<Requirement>) => setDraft(reqs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const edit = (next: Requirement[]) => (setSaved(false), setDraft(next));
+  const set = (i: number, patch: Partial<Requirement>) => edit(reqs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const editable = standard.status === "draft";
   return (
     <div className="grid gap-3 rounded-2xl border border-border bg-background p-4">
@@ -45,7 +52,7 @@ function Editor({ standardId, onDone }: { standardId: Id<"qualityStandards">; on
         <Badge variant={editable ? "info" : "outline"} size="sm">{editable ? `Draft v${standard.version}` : `v${standard.version} · ${standard.status}`}</Badge>
         <span className="text-xs text-muted-foreground">{standard.levelWords}</span>
       </div>
-      {editable ? <Field label="Name"><TextInput value={name ?? standard.name} onChange={(e) => setName(e.target.value)} /></Field> : <p className="text-sm font-semibold text-strong">{standard.name}</p>}
+      {editable ? <Field label="Name"><TextInput value={name ?? standard.name} onChange={(e) => (setSaved(false), setName(e.target.value))} /></Field> : <p className="text-sm font-semibold text-strong">{standard.name}</p>}
       <ul className="grid gap-2">
         {reqs.map((r, i) => (
           <li key={r.id} className="grid gap-2 rounded-xl border border-border p-3">
@@ -62,7 +69,7 @@ function Editor({ standardId, onDone }: { standardId: Id<"qualityStandards">; on
                   <option value="required">Required</option>
                   <option value="advisory">Advisory</option>
                 </select>
-                <Button size="sm" variant="ghost" onClick={() => setDraft(reqs.filter((_, j) => j !== i))}>Remove</Button>
+                <Button size="sm" variant="ghost" onClick={() => edit(reqs.filter((_, j) => j !== i))}>Remove</Button>
               </div>
             ) : (
               <p className="text-sm text-foreground">{r.label}</p>
@@ -76,14 +83,19 @@ function Editor({ standardId, onDone }: { standardId: Id<"qualityStandards">; on
       </ul>
       {editable ? (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setDraft([...reqs, { id: `after-photos-${reqs.length + 1}`, kind: "required_evidence", label: "At least 2 after photos", level: "required", responsible: "crew", phase: "completion", evidence: { photoKind: "after", minPhotos: 2 } }])}>Add a photo requirement</Button>
-          <Button size="sm" variant="outline" onClick={() => setDraft([...reqs, { id: `inspection-${reqs.length + 1}`, kind: "inspection", label: "A manager looks over the record", level: "advisory", responsible: "office", phase: "after" }])}>Add an inspection</Button>
-          <Button size="sm" loading={busy} onClick={() => run(async () => { await save({ companyId, standardId, name: name ?? standard.name, requirements: reqs }); setDraft(null); })}>Save draft</Button>
+          <Button size="sm" variant="outline" onClick={() => edit([...reqs, { id: `after-photos-${reqs.length + 1}`, kind: "required_evidence", label: "At least 2 after photos", level: "required", responsible: "crew", phase: "completion", evidence: { photoKind: "after", minPhotos: 2 } }])}>Add a photo requirement</Button>
+          <Button size="sm" variant="outline" onClick={() => edit([...reqs, { id: `inspection-${reqs.length + 1}`, kind: "inspection", label: "A manager looks over the record", level: "advisory", responsible: "office", phase: "after" }])}>Add an inspection</Button>
+          <Button size="sm" loading={busy} disabled={!changed} onClick={() => run(async () => { await save({ companyId, standardId, name: name ?? standard.name, requirements: reqs }); setDraft(null); setName(null); setSaved(true); })}>Save draft</Button>
           {role === "owner" ? <Button size="sm" variant="secondary" loading={busy} onClick={() => run(async () => { await save({ companyId, standardId, name: name ?? standard.name, requirements: reqs }); await publish({ companyId, standardId }); onDone(); })}>Publish</Button> : <span className="self-center text-xs text-muted-foreground">The Owner publishes.</span>}
-          <Button size="sm" variant="ghost" loading={busy} onClick={() => run(async () => { await discard({ companyId, standardId }); onDone(); })}>Discard draft</Button>
+          <Button size="sm" variant="ghost" loading={busy} onClick={() => void ask({ title: "Discard this draft?", body: `Draft v${standard.version} of ${standard.name} is deleted, with its changes. The published version, if there is one, stays as it is.`, confirmLabel: "Discard draft", cancelLabel: "Keep the draft", tone: "danger", action: async () => { await discard({ companyId, standardId }); onDone(); } })}>Discard draft</Button>
+          <span role="status" aria-live="polite" className="self-center text-xs text-muted-foreground">
+            {busy ? "Saving…" : error && changed ? "Not saved. Your changes are still here." : changed ? "You have unsaved changes." : saved ? "Draft saved. Publish it to use it on visits." : ""}
+          </span>
         </div>
       ) : null}
       <FormError message={error} />
+      {leave}
+      {confirming}
     </div>
   );
 }

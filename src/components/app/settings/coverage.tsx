@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/selection";
 import { StoredNumberField } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -273,6 +274,7 @@ export function CoverageSection() {
 
   const current: Coverage | null = draft ?? (saved ? { serviceAreas: saved.serviceAreas, excludedAreas: saved.excludedAreas, radii: saved.radii } : null);
   const changes = useMemo(() => (saved && draft ? coverageChanges(saved, draft) : []), [saved, draft]);
+  const leave = useUnsavedWarning(Boolean(saved?.canEdit && changes.length), undefined, "the coverage changes");
   if (saved === undefined || !current) return <Skeleton className="h-72 rounded-2xl" />;
   const canEdit = saved.canEdit;
   const stale = Boolean(draft && draft.revision !== saved.revision);
@@ -404,6 +406,9 @@ export function CoverageSection() {
               <Button type="button" variant="ghost" onClick={() => setDraft(null)} disabled={saving}>
                 Discard changes
               </Button>
+              <span role="status" aria-live="polite" className="self-center text-xs text-muted-foreground">
+                {saving ? "Saving…" : error ? "Not saved. Your changes are still here." : "You have unsaved changes."}
+              </span>
             </div>
           </div>
         ) : null}
@@ -412,6 +417,7 @@ export function CoverageSection() {
             {notice}
           </p>
         ) : null}
+        {leave}
       </div>
     </Panel>
   );

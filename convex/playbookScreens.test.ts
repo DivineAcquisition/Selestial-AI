@@ -34,6 +34,9 @@ describe("the Playbooks' sample company", () => {
       ],
     });
 
+    // A draft company standard, so Quality's standards editor has one to open.
+    const standard = await as.mutation(api.quality.createDraft, { companyId, level: "company", template: "residential_recurring", name: "Recurring home standard" });
+
     // One saved change, so the Playbooks' change history has something to show.
     await as.mutation(api.retentionAgent.saveSettings, { companyId, settings: { feedbackAfterFirstService: true } });
 
@@ -61,6 +64,10 @@ describe("the Playbooks' sample company", () => {
       // Services' pricing setup.
       "services:profile": await as.query(api.services.profile, { companyId }),
       "coverage:view": await as.query(api.coverage.view, { companyId }),
+      // Payments setup, and Quality's standards with one draft open in the editor.
+      "finance:settings": await as.query(api.finance.settings, { companyId }),
+      "quality:standards": await as.query(api.quality.standards, { companyId }),
+      "quality:standard": await as.query(api.quality.standard, { companyId, standardId: standard.standardId }),
     };
 
     // The stored follow-up waits are what the Sales Playbook draws its sequences from.

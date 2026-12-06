@@ -16,6 +16,7 @@ import { agreementPath, CATEGORY, READINESS, templatePath, when } from "@/lib/ap
 
 import { api } from "../../../../convex/_generated/api";
 import { StickyBar } from "@/components/app/layout";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 
 const STATUS: Record<string, { label: string; tone: "neutral" | "info" | "success" }> = { draft: { label: "Draft", tone: "neutral" }, in_review: { label: "In review", tone: "info" }, approved: { label: "Approved", tone: "success" }, archived: { label: "Archived", tone: "neutral" } };
 
@@ -122,14 +123,16 @@ type Extra = { key: string; label: string; type: "text" | "longtext" | "money" |
 export function TemplateEditor({ templateId }: { templateId: string }) {
   const { companyId } = useCompany();
   const template = useQuery(api.agreementTemplates.get, { companyId, templateId });
+  // The version saved from this form, kept above it: the new version restarts the form.
+  const [savedVersion, setSavedVersion] = useState<number | null>(null);
   if (!template) return <Skeleton className="h-64 rounded-2xl" />;
   // Re-keyed on the version, so a new saved version replaces the form instead of being copied into it by an effect.
-  return <TemplateForm key={`${template.id}:${template.currentVersion}`} template={template} templateId={templateId} />;
+  return <TemplateForm key={`${template.id}:${template.currentVersion}`} template={template} templateId={templateId} savedHere={savedVersion === template.currentVersion} onSaved={setSavedVersion} />;
 }
 
 type TemplateData = NonNullable<ReturnType<typeof useQuery<typeof api.agreementTemplates.get>>>;
 
-function TemplateForm({ template, templateId }: { template: TemplateData; templateId: string }) {
+function TemplateForm({ template, templateId, savedHere, onSaved }: { template: TemplateData; templateId: string; savedHere: boolean; onSaved: (version: number) => void }) {
   const { companyId, timezone } = useCompany();
   const save = useMutation(api.agreementTemplates.save);
   const approve = useMutation(api.agreementTemplates.approve);
@@ -145,8 +148,10 @@ function TemplateForm({ template, templateId }: { template: TemplateData; templa
   const editable = template.canEdit && template.status !== "archived";
   const dirty = JSON.stringify(clauses) !== JSON.stringify(template.shown.clauses.map((c) => ({ ...c, flags: c.flags ?? undefined }))) || JSON.stringify(extra) !== JSON.stringify(template.shown.extra);
   const edit = (index: number, patch: Partial<Clause>) => setClauses((current) => current.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+  const leave = useUnsavedWarning(editable && dirty, undefined, "the template's clauses");
   return (
     <div className="grid gap-4">
+      {leave}
       <div>
         <Link href="/app/agreements/templates" className="text-xs text-muted-foreground hover:underline">‹ Templates</Link>
         <h2 className="mt-1 font-heading text-xl tracking-tight text-strong">{template.title}</h2>
@@ -196,9 +201,12 @@ function TemplateForm({ template, templateId }: { template: TemplateData; templa
         <StickyBar className="grid gap-2 rounded-2xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur">
           <Field label="What changed (optional)"><TextInput value={note} onChange={(event) => setNote(event.target.value)} /></Field>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="primary" loading={busy} disabled={!dirty} onClick={() => void run(async () => { await save({ companyId, templateId, baseVersion: template.currentVersion, clauses: clauses as never, extra: extra as never, note: note || undefined }); setNote(""); })}>Save as version {template.currentVersion + 1}</Button>
+            <Button size="sm" variant="primary" loading={busy} disabled={!dirty} onClick={() => void run(async () => { await save({ companyId, templateId, baseVersion: template.currentVersion, clauses: clauses as never, extra: extra as never, note: note || undefined }); setNote(""); onSaved(template.currentVersion + 1); })}>Save as version {template.currentVersion + 1}</Button>
             {!dirty && template.status !== "approved" ? <Button size="sm" variant="secondary" loading={busy} onClick={() => void run(() => approve({ companyId, templateId, version: template.currentVersion }))}>Approve version {template.currentVersion} for use</Button> : null}
             <Button size="sm" variant="ghost" onClick={() => void run(() => archive({ companyId, templateId, archived: true }))}>Archive</Button>
+            <span role="status" aria-live="polite" className="self-center text-xs text-muted-foreground">
+              {busy ? "Saving…" : error && dirty ? "Not saved. Your changes are still here." : dirty ? "You have unsaved changes." : savedHere ? `Saved as version ${template.currentVersion}.` : ""}
+            </span>
           </div>
         </StickyBar>
       ) : template.status === "archived" && template.canEdit ? (

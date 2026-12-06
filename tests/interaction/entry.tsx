@@ -8,7 +8,9 @@ import { createRoot } from "react-dom/client";
 import { TaskForm } from "@/components/app/calendar/create-forms";
 import { CompanyProvider } from "@/components/app/company";
 import { RecordPaymentDialog, RefundDialog } from "@/components/app/finance/actions";
+import { PaymentsSetup } from "@/components/app/finance/setup";
 import { PricingSetup } from "@/components/app/services/setup";
+import { CoverageSection } from "@/components/app/settings/coverage";
 import { Field } from "@/components/app/form";
 import { MarketingSetupScreen } from "@/components/app/marketing/setup";
 import { Modal } from "@/components/app/modal";
@@ -16,6 +18,7 @@ import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { CareSetupScreen } from "@/components/app/screens/care/setup";
 import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/screens/dispatch/playbook";
 import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook";
+import { QualityStandardsScreen } from "@/components/app/screens/quality/standards";
 import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
 import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
@@ -125,6 +128,9 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   marketing: () => <MarketingSetupScreen />,
   recruiter: () => <HiringSetupScreen />,
   pricing: () => <PricingSetup />,
+  coverage: () => <CoverageSection />,
+  "payments-setup": () => <PaymentsSetup />,
+  standards: () => <QualityStandardsScreen />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
 };
