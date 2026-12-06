@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "convex/react";
 
+import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { PageHeader, PageTabs } from "@/components/app/layout";
 import { Sparkles } from "@/components/icons";
@@ -30,6 +31,7 @@ export function AgreementsLayout({ children }: { children: React.ReactNode }) {
         actions={
           canDraft ? (
             <>
+              <AskAbout prompt="Help me prepare an agreement for a client. Don't send it." />
               <Link href={`${AGREEMENTS_ROOT}/new?mode=template`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 Use a Template
               </Link>

@@ -270,7 +270,7 @@ function Templates({ canEdit }: { canEdit: boolean }) {
   const retire = useMutation(api.dispatchOps.retireChecklistTemplate);
   const { busy, error, run } = useRun();
   // Rooms and tasks, edited as rows; stored as the same `{ label, section?, requiresPhoto }[]` as before.
-  const [editing, setEditing] = useState<{ serviceType: string; sections: ChecklistSection[]; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ serviceType: string; sections: ChecklistSection[]; isNew: boolean; version?: number } | null>(null);
   const problems = editing ? [...(editing.serviceType.trim() ? [] : ["Name the service this checklist is for."]), ...checklistProblems(editing.sections)] : [];
   return (
     <div className="grid gap-3">
@@ -301,7 +301,7 @@ function Templates({ canEdit }: { canEdit: boolean }) {
                   </p>
                   {canEdit ? (
                     <div className="flex gap-2">
-                      <Button variant="outline" size="xs" onClick={() => setEditing({ serviceType: template.serviceType, sections: groupChecklist(template.items), isNew: false })}>
+                      <Button variant="outline" size="xs" onClick={() => setEditing({ serviceType: template.serviceType, sections: groupChecklist(template.items), isNew: false, version: template.version })}>
                         {template.retired ? "Use again, edited" : "Edit checklist"}
                       </Button>
                       {!template.retired ? (
@@ -331,7 +331,8 @@ function Templates({ canEdit }: { canEdit: boolean }) {
             event.preventDefault();
             if (problems.length) return;
             void run(async () => {
-              await save({ companyId, serviceType: editing.serviceType.trim(), items: flattenChecklist(editing.sections) });
+              // An edit names the version it started from, so a save made over someone else's newer version is refused.
+              await save({ companyId, serviceType: editing.serviceType.trim(), items: flattenChecklist(editing.sections), ...(editing.version !== undefined ? { expectedVersion: editing.version } : {}) });
               setEditing(null);
             });
           }}

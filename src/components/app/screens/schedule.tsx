@@ -3,6 +3,7 @@
 import { useQuery } from "convex/react";
 import { useState } from "react";
 
+import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { Modal } from "@/components/app/modal";
@@ -57,7 +58,7 @@ export function ScheduleBoard({ initial = "today" }: { initial?: ScheduleView })
 export function ScheduleScreen() {
   return (
     <>
-      <PageHeader title="Schedule" lead="Every visit, who is on it, and whether they accepted. Tomorrow is one switch away, so a gap can be fixed before the morning." />
+      <PageHeader title="Schedule" lead="Every visit, who is on it, and whether they accepted. Tomorrow is one switch away, so a gap can be fixed before the morning." actions={<AskAbout prompt="Are there gaps or unaccepted visits on the schedule for today or tomorrow?" />} />
       <ScheduleBoard />
     </>
   );
