@@ -38,7 +38,7 @@ import { measures } from "./lib/retention/measures";
 import { conversationOwner, deliveryWords, MESSAGING_BALANCE } from "./lib/retention/outbox";
 import { CHANGE_WORDS, loadPlan, openBilling, previewPlanChange } from "./lib/retention/planChanges";
 import { MISSING_DATA } from "./lib/retention/reconcile";
-import { customerAnswered, openRecovery, originalVisit, planRecovery } from "./lib/retention/recovery";
+import { customerAnswered, openRecovery, originalVisit, planRecovery, GUIDANCE } from "./lib/retention/recovery";
 import { prepareRenewal, prepareReturn, reactivationCandidates, relationshipSummary, renewalRow, serviceReview } from "./lib/retention/relationships";
 import { ACTION_KINDS, DIAGNOSES, OUTCOMES, PLAN_CHANGES, planRefValidator, retentionSettingsValidator, type CaseStatus } from "./lib/retention/schema";
 import { checkedSettings, retentionSettings } from "./lib/retention/settings";
@@ -252,7 +252,9 @@ export const caseDetail = companyQuery({
     // P2-076, as P4-031 did for Quality's corrections). So is the crew's pay itself, and the entry that recorded the
     // amount the Owner set says only that it was set (platform review P2-088).
     const owner = isOwner(ctx.role);
-    const shown = (text: string) => (!owner && text.startsWith(PAY_SET_ENTRY) ? `${PAY_SET_ENTRY}.` : text);
+    // The company guidance written on a case may quote managers-only knowledge, so it is for Owners and Managers.
+    const manager = isManager(ctx.role);
+    const shown = (text: string) => (!owner && text.startsWith(PAY_SET_ENTRY) ? `${PAY_SET_ENTRY}.` : !manager && text.startsWith(GUIDANCE) ? "Company guidance for the Owner and Managers is on this case." : text);
     const timeline = [];
     for (const entry of entries) timeline.push({ id: entry._id, at: entry.at, kind: entry.kind, basis: entry.basis ?? null, text: shown(entry.text), quote: entry.quote ?? null, source: entry.source ?? null, by: await who(entry.actor) });
     const actions = [];

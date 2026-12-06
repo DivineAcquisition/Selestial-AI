@@ -6,7 +6,7 @@
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { companyMutation, companyQuery, managerMutation } from "./lib/builders";
 import { notAllowed, notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -180,12 +180,16 @@ export const entry = companyQuery({
     const latest = versions.find((x) => x.version === entry.latestVersion) ?? null;
     const working = latest && (latest.state === "draft" || latest.state === "in_review") ? latest : null;
     const source = entry.sourceId ? await ctx.db.get(entry.sourceId) : null;
-    const reviews = (await ctx.db.query("knowledgeReviews").withIndex("by_company_entry", (q) => q.eq("companyId", ctx.companyId).eq("entryId", entry._id)).take(50)).filter((r) => r.status === "open");
+    const open = (await ctx.db.query("knowledgeReviews").withIndex("by_company_entry", (q) => q.eq("companyId", ctx.companyId).eq("entryId", entry._id)).take(50)).filter((r) => r.status === "open");
+    // A review can be stricter than its entry ("Remember this" keeps Selestial's original answer to the Owner), so
+    // each one is shown only to who may read it, and the draft's quote is held back while one is hidden.
+    const reviews = open.filter((r) => canRead(ctx.role, r.access));
+    const quoteHidden = reviews.length !== open.length;
     const uses = await ctx.db.query("knowledgeUses").withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(400);
     const cited = uses.filter((u) => u.cited.some((c) => c.entryId === entry._id));
     const memberName = async (id: Id<"members"> | undefined) => (id ? ((await ctx.db.get(id))?.name ?? "A former member") : null);
     const author = async (a: Doc<"knowledgeVersions">["author"]) => (a.kind === "member" ? await memberName(a.memberId) : a.kind === "selestial" ? "Selestial" : a.kind === "cleaner" ? "A cleaner's suggestion" : "From its source");
-    const shape = async (x: Doc<"knowledgeVersions">) => ({ version: x.version, title: x.title, summary: x.summary, body: x.body, state: x.state, revision: x.revision, author: await author(x.author), notes: x.notes ?? null, note: x.note ?? null, decidedBy: await memberName(x.decidedBy), decidedAt: x.decidedAt ?? null, createdAt: x.createdAt, provenance: x.provenance ? { revision: x.provenance.revision ?? null, quote: x.provenance.quote ?? null, record: x.provenance.record ?? null } : null });
+    const shape = async (x: Doc<"knowledgeVersions">) => ({ version: x.version, title: x.title, summary: x.summary, body: x.body, state: x.state, revision: x.revision, author: await author(x.author), notes: x.notes ?? null, note: x.note ?? null, decidedBy: await memberName(x.decidedBy), decidedAt: x.decidedAt ?? null, createdAt: x.createdAt, provenance: x.provenance ? { revision: x.provenance.revision ?? null, quote: quoteHidden ? null : (x.provenance.quote ?? null), record: x.provenance.record ?? null } : null });
     const mayApprove = canApprove(ctx.role, entry.access);
     return {
       ...(await row(ctx, entry, names)),
@@ -447,21 +451,30 @@ async function approvable(ctx: Ctx & { member: Doc<"members"> }, entryId: string
   return entry;
 }
 
+/** Refused when the version's words changed after the person deciding last saw them (`revision`). */
+async function sameWords(ctx: MutationCtx, entry: Doc<"knowledgeEntries">, version: number, revision: number | undefined) {
+  if (revision === undefined) return;
+  const row = await ctx.db.query("knowledgeVersions").withIndex("by_company_entry_version", (q) => q.eq("companyId", entry.companyId).eq("entryId", entry._id).eq("version", version)).first();
+  if (row && row.revision !== revision) throw userError("These words changed since you opened them. Your screen now shows the newest version; read it again before deciding.", "invalid");
+}
+
 export const approve = companyMutation({
-  args: { entryId: v.string(), version: v.number(), note: v.optional(v.string()) },
+  args: { entryId: v.string(), version: v.number(), revision: v.optional(v.number()), note: v.optional(v.string()) },
   fullPlan: true,
   handler: async (ctx, args) => {
     const entry = await approvable(ctx, args.entryId);
+    await sameWords(ctx, entry, args.version, args.revision);
     await approveVersion(ctx, entry, args.version, { decidedBy: ctx.member._id, actor: byMember(ctx), note: args.note?.slice(0, 600) });
     return null;
   },
 });
 
 export const reject = companyMutation({
-  args: { entryId: v.string(), version: v.number(), note: v.optional(v.string()) },
+  args: { entryId: v.string(), version: v.number(), revision: v.optional(v.number()), note: v.optional(v.string()) },
   fullPlan: true,
   handler: async (ctx, args) => {
     const entry = await approvable(ctx, args.entryId);
+    await sameWords(ctx, entry, args.version, args.revision);
     await rejectVersion(ctx, entry, args.version, { memberId: ctx.member._id, note: args.note });
     return null;
   },

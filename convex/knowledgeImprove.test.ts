@@ -118,6 +118,18 @@ describe("Remember this for next time", () => {
     expect(await refusal(s.officeAs.mutation(api.knowledgeImprove.correct, { companyId: s.companyId, messageId: mine, corrected: "   " }))).toMatch(/Write what Selestial should say/);
   });
 
+  it("never shows Office the Owner's original answer through the corrected entry", async () => {
+    const s = await setup();
+    const ownerId = await s.memberId("owner");
+    const messageId = await chatAnswer(s, ownerId, "OWNER ONLY: our margin on deep cleans is 41%.");
+    const { entryId } = await s.as.mutation(api.knowledgeImprove.correct, { companyId: s.companyId, messageId, corrected: "Deep cleans are priced by the home's size.", collection: "communication" });
+    const officeEntry = await s.officeAs.query(api.knowledgeBase.entry, { companyId: s.companyId, entryId });
+    expect(JSON.stringify(officeEntry)).not.toContain("OWNER ONLY");
+    expect(JSON.stringify(officeEntry)).toContain("priced by the home's size");
+    // The Owner still sees what Selestial said beside the correction.
+    expect(JSON.stringify(await s.as.query(api.knowledgeBase.entry, { companyId: s.companyId, entryId }))).toContain("OWNER ONLY");
+  });
+
   it("keeps a Manager's correction from Office's eyes, since the answer may hold manager-only knowledge", async () => {
     const s = await setup();
     const managerId = await s.memberId("manager");
