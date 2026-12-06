@@ -10,7 +10,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type ActionCtx } from "./_generated/server";
-import { endConnection, highLevelAccess, mirrorToQuality } from "./highlevel";
+import { endConnection, forgetAgency, highLevelAccess, mirrorToQuality } from "./highlevel";
 import { highLevelApp, highLevelClient, HighLevelError, parseHighLevelMessage, type HighLevelApi, type HighLevelMessage } from "./lib/highlevel/client";
 import { applyTranscript, recordMessage } from "./lib/highlevel/ingest";
 import { applyHighLevelTranscription, markUnavailable } from "./lib/quality/comms/ingest";
@@ -60,8 +60,18 @@ export const webhook = internalMutation({
       return "unreadable";
     }
     const locationId = typeof payload.locationId === "string" ? payload.locationId : null;
-    if (!locationId) return "no location";
     const type = String(payload.type ?? "unknown").slice(0, 60);
+    if (!locationId && type === "UNINSTALL" && typeof payload.companyId === "string") {
+      // Removed at agency level: the agency's token and every sub-account connected through it end.
+      const agencyId = payload.companyId;
+      let ended = 0;
+      await forgetAgency(ctx, agencyId, async (connection) => {
+        ended += 1;
+        await endConnection(ctx, connection, SYSTEM, "highlevel.uninstalled", "reconnect_required", "The Selestial app was removed in HighLevel. Install it again to keep agents informed.");
+      });
+      return ended ? "uninstalled" : "not a connected agency";
+    }
+    if (!locationId) return "no location";
     let dropped = 0;
     if (type === "UNINSTALL") {
       // An install still waiting for the Owner's confirmation goes too, with its tokens: HighLevel has revoked them,
