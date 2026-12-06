@@ -11,6 +11,8 @@
  *   highlevelContacts      a HighLevel contact and the Selestial record it is, once known; unknown ones wait for review.
  *   highlevelMirrors       what Selestial last wrote into HighLevel for one record (a deal, a visit, a contact's tags),
  *                          so only changes are written, and a write with no answer is looked for before it is made again.
+ *   highlevelAgencies      an agency's own token, when the app was installed at agency level or on several sub-accounts.
+ *   highlevelLocationChoices  after such an install, the sub-accounts it covers, until an Owner chooses theirs.
  *   highlevelPendingInstalls  an install started from HighLevel's Marketplace (no Selestial state), held until an Owner
  *                          signed in to Selestial confirms which company it is for. Sealed tokens, one hour, one use.
  */
@@ -135,7 +137,7 @@ export const highlevelTables = {
   highlevelCredentials: defineTable({
     companyId: v.id("companies"),
     connectionId: v.id("highlevelConnections"),
-    /** The refresh token. It rotates on every use and the old one stops working. */
+    /** The refresh token. It rotates on every use and the old one stops working. Empty when `agencyId` is set. */
     sealedRefresh: v.string(),
     sealedAccess: v.string(),
     accessExpiresAt: v.number(),
@@ -143,9 +145,51 @@ export const highlevelTables = {
     generation: v.number(),
     /** One refresh at a time: another worker waits for this one's tokens instead of spending the refresh token. */
     refreshingUntil: v.optional(v.number()),
+    /**
+     * Installed by an agency (a Company token): the sub-account's access token is made from the agency's token
+     * (highlevelAgencies) whenever it expires. There is no refresh token of the sub-account's own.
+     */
+    agencyId: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
-  }).index("by_connection", ["connectionId"]),
+  })
+    .index("by_connection", ["connectionId"])
+    .index("by_agency", ["agencyId"]),
+
+  /**
+   * An agency's own HighLevel token, from an install made at agency level or on several sub-accounts at once. Shared by
+   * the connections of the agency's sub-accounts, each in its own company: one refresh token, rotated once for all.
+   * Selestial never reads anything with it except the sub-accounts' own tokens and the sub-accounts' names.
+   */
+  highlevelAgencies: defineTable({
+    /** HighLevel's companyId for the agency. */
+    agencyId: v.string(),
+    scopes: v.array(v.string()),
+    sealedRefresh: v.string(),
+    sealedAccess: v.string(),
+    accessExpiresAt: v.number(),
+    generation: v.number(),
+    refreshingUntil: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+  }).index("by_agency", ["agencyId"]),
+
+  /**
+   * After an agency install: the sub-accounts it covers, waiting for an Owner to choose the one their company uses.
+   * No tokens here (they are in highlevelAgencies). One hour, one use.
+   */
+  highlevelLocationChoices: defineTable({
+    claimHash: v.string(),
+    agencyId: v.string(),
+    /** Set when the install started from this company in Selestial: only its Owner may choose. */
+    companyId: v.optional(v.id("companies")),
+    locations: v.array(v.object({ id: v.string(), name: v.optional(v.string()) })),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_claim", ["claimHash"])
+    .index("by_agency", ["agencyId"])
+    .index("by_expires", ["expiresAt"]),
 
   highlevelDeliveries: defineTable({
     connectionId: v.id("highlevelConnections"),

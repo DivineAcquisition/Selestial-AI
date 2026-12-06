@@ -70,7 +70,7 @@ describe("1. a HighLevel request that never answers", () => {
   // and HighLevel refusing the spent one ended the connection ("reconnect"). Now every request gives up well inside
   // the hold, as a failure that is tried again, never as a refusal.
   it("a token refresh gives up inside the 30-second hold, as a failure to retry rather than a refusal", async () => {
-    const outcome = await after(20_000, refreshTokens(APP as never, "refresh-1", "https://example.convex.site/oauth/highlevel/callback", never));
+    const outcome = await after(20_000, refreshTokens(APP as never, "refresh-1", "https://example.convex.site/oauth/highlevel/callback", "Location", never));
     expect(outcome.settled).toBe(true);
     const error = (outcome as { error?: unknown }).error;
     expect(error).toBeInstanceOf(HighLevelError);

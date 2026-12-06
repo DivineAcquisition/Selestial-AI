@@ -35,6 +35,10 @@ export const HL_SCOPES = [
   "calendars.readonly",
   "calendars/events.readonly",
   "calendars/events.write",
+  // An agency (Company) install: open the one sub-account this company chose with a token for that location only,
+  // and list the agency's sub-accounts where the app is installed so the Owner can pick one by name.
+  "oauth.readonly",
+  "oauth.write",
 ] as const;
 
 /** HighLevel versions its API per family; one value per path. */
@@ -81,7 +85,17 @@ export class HighLevelError extends Error {
   }
 }
 
-export type HighLevelTokens = { accessToken: string; refreshToken: string; expiresAt: number; locationId: string | null; companyId: string | null; userType: string; scope: string[] };
+export type HighLevelTokens = {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  locationId: string | null;
+  companyId: string | null;
+  userType: string;
+  scope: string[];
+  /** A Company (agency) token: the sub-accounts the app was installed on, when HighLevel lists them. */
+  approvedLocations?: string[];
+};
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -136,6 +150,7 @@ function tokensFrom(raw: Record<string, unknown>, now: number): HighLevelTokens 
     companyId: typeof raw.companyId === "string" ? raw.companyId : null,
     userType: typeof raw.userType === "string" ? raw.userType : "Location",
     scope: typeof raw.scope === "string" ? raw.scope.split(/\s+/).filter(Boolean) : [],
+    ...(Array.isArray(raw.approvedLocations) ? { approvedLocations: raw.approvedLocations.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 100).slice(0, 500) } : {}),
   };
 }
 
@@ -146,17 +161,76 @@ async function tokenRequest(fetcher: Fetch, fields: Record<string, string>): Pro
   return tokensFrom((await response.json()) as Record<string, unknown>, Date.now());
 }
 
-export const mockHighLevel: { api: HighLevelApi | null; tokens: ((grant: "authorization_code" | "refresh_token", value: string) => HighLevelTokens) | null } = { api: null, tokens: null };
+export type TokenGrant = "authorization_code" | "refresh_token" | "location_token";
+export type UserType = "Location" | "Company";
+
+export const mockHighLevel: {
+  api: HighLevelApi | null;
+  /** For "location_token", value is the location id and the answer's refresh token is unused. */
+  tokens: ((grant: TokenGrant, value: string, userType: UserType) => HighLevelTokens) | null;
+  /** The agency's sub-accounts where the app is installed (GET /oauth/installedLocations). */
+  installed: ((agencyId: string) => { id: string; name?: string }[]) | null;
+} = { api: null, tokens: null, installed: null };
 
 export async function exchangeCode(app: HighLevelApp, code: string, redirect: string, fetcher: Fetch = fetch): Promise<HighLevelTokens> {
-  if (mockHighLevel.tokens) return mockHighLevel.tokens("authorization_code", code);
+  if (mockHighLevel.tokens) return mockHighLevel.tokens("authorization_code", code, "Location");
   return tokenRequest(fetcher, { client_id: app.clientId, client_secret: app.clientSecret, grant_type: "authorization_code", code, user_type: "Location", redirect_uri: redirect });
 }
 
-/** Refresh tokens rotate: the caller must store the new one before using the access token. */
-export async function refreshTokens(app: HighLevelApp, refreshToken: string, redirect: string, fetcher: Fetch = fetch): Promise<HighLevelTokens> {
-  if (mockHighLevel.tokens) return mockHighLevel.tokens("refresh_token", refreshToken);
-  return tokenRequest(fetcher, { client_id: app.clientId, client_secret: app.clientSecret, grant_type: "refresh_token", refresh_token: refreshToken, user_type: "Location", redirect_uri: redirect });
+/**
+ * Refresh tokens rotate: the caller must store the new one before using the access token. An agency's token is
+ * refreshed as a Company token, a sub-account's as a Location token.
+ */
+export async function refreshTokens(app: HighLevelApp, refreshToken: string, redirect: string, userType: UserType = "Location", fetcher: Fetch = fetch): Promise<HighLevelTokens> {
+  if (mockHighLevel.tokens) return mockHighLevel.tokens("refresh_token", refreshToken, userType);
+  return tokenRequest(fetcher, { client_id: app.clientId, client_secret: app.clientSecret, grant_type: "refresh_token", refresh_token: refreshToken, user_type: userType, redirect_uri: redirect });
+}
+
+/**
+ * A token for one sub-account, made from the agency's token (POST /oauth/locationToken, scope oauth.write). Used for
+ * that sub-account only, exactly as a sub-account install's token is; a new one is made when it expires.
+ */
+export async function locationTokenFrom(agencyAccess: string, agencyId: string, locationId: string, fetcher: Fetch = fetch): Promise<{ accessToken: string; expiresAt: number }> {
+  if (mockHighLevel.tokens) {
+    const minted = mockHighLevel.tokens("location_token", locationId, "Company");
+    return { accessToken: minted.accessToken, expiresAt: minted.expiresAt };
+  }
+  const response = await timed(fetcher, `${HL_BASE}/oauth/locationToken`, { method: "POST", headers: { Authorization: `Bearer ${agencyAccess}`, Version: "2021-07-28", "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ companyId: agencyId, locationId }).toString() });
+  if (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 404) throw new HighLevelError("unauthorized", "HighLevel no longer lets Selestial open this sub-account. Install the app on it again.");
+  if (!response.ok) throw new HighLevelError("unavailable", `HighLevel answered ${response.status}. Try again in a few minutes.`);
+  const raw = (await response.json()) as Record<string, unknown>;
+  const access = typeof raw.access_token === "string" ? raw.access_token : null;
+  if (!access) throw new HighLevelError("invalid", "HighLevel did not return a token for the sub-account.");
+  const expires = typeof raw.expires_in === "number" ? raw.expires_in : Number(raw.expires_in) || 86_000;
+  return { accessToken: access, expiresAt: Date.now() + Math.max(60, expires - 120) * 1000 };
+}
+
+/** The app's id in HighLevel: HIGHLEVEL_APP_ID, else the part of the client id before its first hyphen. */
+export function highLevelAppId(app: HighLevelApp): string {
+  return process.env.HIGHLEVEL_APP_ID?.trim() || app.clientId.split("-")[0];
+}
+
+/**
+ * The agency's sub-accounts where the app is installed, with their names (GET /oauth/installedLocations, scope
+ * oauth.readonly). Only for showing names to the Owner: an empty list when HighLevel doesn't answer.
+ */
+export async function installedLocations(app: HighLevelApp, agencyAccess: string, agencyId: string, fetcher: Fetch = fetch): Promise<{ id: string; name?: string }[]> {
+  if (mockHighLevel.installed) return mockHighLevel.installed(agencyId);
+  if (mockHighLevel.tokens) return [];
+  try {
+    const query = new URLSearchParams({ companyId: agencyId, appId: highLevelAppId(app), isInstalled: "true", limit: "500" });
+    const response = await timed(fetcher, `${HL_BASE}/oauth/installedLocations?${query}`, { headers: { Authorization: `Bearer ${agencyAccess}`, Version: "2021-07-28", Accept: "application/json" } });
+    if (!response.ok) return [];
+    const raw = (await response.json()) as { locations?: unknown };
+    if (!Array.isArray(raw.locations)) return [];
+    return raw.locations
+      .map((row) => row as Record<string, unknown>)
+      .map((row) => ({ id: typeof row._id === "string" ? row._id : typeof row.id === "string" ? row.id : "", name: typeof row.name === "string" ? row.name.trim().slice(0, 120) : undefined }))
+      .filter((row) => row.id.length > 0 && row.id.length <= 100)
+      .slice(0, 500);
+  } catch {
+    return [];
+  }
 }
 
 // ── Messages ─────────────────────────────────────────────────────────────────────────────────────

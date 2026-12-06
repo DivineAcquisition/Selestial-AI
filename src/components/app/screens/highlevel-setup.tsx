@@ -24,7 +24,10 @@ export const RESULT_WORDS: Record<string, { tone: "ok" | "bad"; words: string }>
   reconnected: { tone: "ok", words: "HighLevel is reconnected. Selestial is checking your sub-account again." },
   declined: { tone: "bad", words: "Nothing was installed because access wasn't allowed in HighLevel." },
   expired: { tone: "bad", words: "That install took too long or was already used. Start again." },
-  choose_location: { tone: "bad", words: "HighLevel didn't name a sub-account. Install again and choose the one sub-account this company uses." },
+  choose_location: { tone: "bad", words: "HighLevel didn't name any sub-account for this install. Install again and include the sub-account this company uses." },
+  choose: { tone: "ok", words: "Selestial's app is installed for your agency. Choose the one sub-account this company uses." },
+  agency_renewed: { tone: "ok", words: "HighLevel access is renewed. Every sub-account in this install is already connected to a Selestial company." },
+  other_company: { tone: "bad", words: "That install was started from a different Selestial company. Switch to it to choose its sub-account." },
   location_in_use: { tone: "bad", words: "That sub-account is already connected to another Selestial company. Each sub-account belongs to one company." },
   different_location: { tone: "bad", words: "This company is already connected to a different sub-account. Disconnect it first to use another." },
   failed: { tone: "bad", words: `HighLevel couldn't be connected. Nothing was changed. Try again, and email ${FACTS.supportEmail} if it keeps happening.` },
@@ -76,6 +79,7 @@ export function HighLevelSetupScreen() {
   const params = useSearchParams();
   const result = params.get("highlevel");
   const claim = result === "confirm" ? params.get("claim") : null;
+  const choiceClaim = result === "choose" ? params.get("claim") : null;
   const shown = result ? RESULT_WORDS[result] : undefined;
   const start = useMutation(api.highlevel.start);
   const { busy, error, run } = useRun();
@@ -100,6 +104,7 @@ export function HighLevelSetupScreen() {
       ) : null}
 
       {claim ? <ConfirmInstall claim={claim} /> : null}
+      {choiceClaim ? <ChooseLocation claim={choiceClaim} /> : null}
 
       {view === undefined ? (
         <Skeleton className="h-48 rounded-2xl" />
@@ -187,6 +192,70 @@ function ConfirmInstall({ claim }: { claim: string }) {
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">Only the Owner can confirm a HighLevel install.</p>
+        )}
+        <FormError message={error} />
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * An install made at agency level, or on several sub-accounts: HighLevel names the sub-accounts it covers, and the
+ * Owner chooses the one this company uses. The others stay for their own companies' Owners within the hour.
+ */
+function ChooseLocation({ claim }: { claim: string }) {
+  const { companyId, name } = useCompany();
+  const choices = useQuery(api.highlevel.locationChoices, { companyId, claim });
+  const choose = useMutation(api.highlevel.chooseLocation);
+  const router = useRouter();
+  const { busy, error, run } = useRun();
+  const [picked, setPicked] = useState<string>("");
+  if (choices === undefined) return <Skeleton className="h-32 rounded-2xl" />;
+  if (choices === null || choices.locations.length === 0) {
+    return (
+      <Panel title="Choose the sub-account">
+        <p className="text-sm text-muted-foreground">This install link has expired, was already used, or every sub-account in it is already connected. Install Selestial&apos;s app again from HighLevel or with Connect HighLevel below. Nothing was connected.</p>
+      </Panel>
+    );
+  }
+  const selected = picked || (choices.locations.length === 1 ? choices.locations[0].id : "");
+  return (
+    <Panel title="Choose the sub-account">
+      <div className="grid gap-3 text-sm">
+        <p>
+          Selestial&apos;s app was installed for your HighLevel agency. Choose the one sub-account <strong className="text-strong">{name}</strong> uses. Selestial only opens that sub-account for this company.
+        </p>
+        {!choices.forThisCompany ? <p className="text-muted-foreground">This install was started from a different Selestial company. Switch to that company to choose its sub-account.</p> : null}
+        {choices.alreadyConnected ? <p className="text-muted-foreground">This company already has a HighLevel sub-account. Choosing only works for that same sub-account; to use another, disconnect the current one first.</p> : null}
+        <SelectionCards
+          type="single"
+          aria-label="HighLevel sub-account"
+          name="highlevel-location"
+          value={selected || null}
+          onValueChange={setPicked}
+          disabled={!choices.canChoose || !choices.forThisCompany || busy}
+          options={choices.locations.map((location) => ({ value: location.id, label: location.name ?? `Sub-account ${location.id}`, description: location.name ? `ID ${location.id}` : "HighLevel didn't give its name." }))}
+        />
+        <p className="text-muted-foreground">Nothing is read and no agent acts until you choose the setup and turn it on. The choice waits for an hour.</p>
+        {choices.canChoose && choices.forThisCompany ? (
+          <div>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={busy}
+              disabled={!selected}
+              onClick={() =>
+                void run(async () => {
+                  const outcome = await choose({ companyId, claim, locationId: selected });
+                  router.replace(`/app/settings/integrations/highlevel?highlevel=${encodeURIComponent(outcome)}`);
+                })
+              }
+            >
+              Connect to {name}
+            </Button>
+          </div>
+        ) : choices.canChoose ? null : (
+          <p className="text-xs text-muted-foreground">Only the Owner can choose the HighLevel sub-account.</p>
         )}
         <FormError message={error} />
       </div>

@@ -74,9 +74,10 @@ describe("Connecting HighLevel", () => {
     expect(connection.problem).toMatch(/didn't let Selestial open/);
   });
 
-  it("is not available until the app is configured; an agency install connects nothing; one location, one company", async () => {
+  it("is not available until the app is configured; an agency install naming no sub-account connects nothing; one location, one company", async () => {
     const s = await qualitySetup();
-    fakeHighLevel();
+    const fake = fakeHighLevel();
+    fake.agencyLocations = [];
     const { back } = await install(s, "agency-code");
     expect(back.headers.get("location")).toContain("highlevel=choose_location");
     expect(await connections(s)).toEqual([]);
@@ -138,9 +139,10 @@ describe("Installs started from HighLevel's Marketplace", () => {
     expect(await s.as.mutation(api.highlevel.claimInstall, { companyId: s.companyId, claim })).toBe("expired");
   });
 
-  it("says plainly when access was declined or no single sub-account was named, and holds nothing", async () => {
+  it("says plainly when access was declined or no sub-account was named, and holds nothing", async () => {
     const s = await qualitySetup();
-    fakeHighLevel();
+    const fake = fakeHighLevel();
+    fake.agencyLocations = [];
     expect(await fromMarketplace(s, "error=access_denied")).toContain("highlevel=declined");
     expect(await fromMarketplace(s, "code=agency-code")).toContain("highlevel=choose_location");
     expect(await fromMarketplace(s, "")).toContain("highlevel=failed");
