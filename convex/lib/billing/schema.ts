@@ -133,8 +133,8 @@ export const billingTables = {
     env: envValidator,
     /** One per piece of work, so asking twice opens one execution. */
     key: v.string(),
-    /** The agent whose work it is; "chat" for Company Chat's answers, "studio" for Creative Studio, "services" for Services research. */
-    agent: v.union(literals(STORED_AGENT_IDS), v.literal("chat"), v.literal("studio"), v.literal("services")),
+    /** The agent whose work it is; "chat" for Company Chat's answers, "studio" for Creative Studio, "services" for Services research, "knowledge" for the Company Knowledge Base. */
+    agent: v.union(literals(STORED_AGENT_IDS), v.literal("chat"), v.literal("studio"), v.literal("services"), v.literal("knowledge")),
     /** A plan feature the work also needs, such as Creative Studio. */
     feature: v.optional(v.string()),
     task: literals(TASK_IDS),

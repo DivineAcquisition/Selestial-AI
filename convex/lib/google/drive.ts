@@ -14,9 +14,11 @@ export const FOLDER = "application/vnd.google-apps.folder";
 export const GOOGLE_DOC = "application/vnd.google-apps.document";
 export const GOOGLE_SHEET = "application/vnd.google-apps.spreadsheet";
 
-export type DriveFile = { id: string; name: string; mimeType: string; trashed?: boolean; webViewLink?: string; modifiedTime?: string; size?: string; capabilities?: { canEdit?: boolean; canAddChildren?: boolean; canDownload?: boolean } };
+export type DriveFile = { id: string; name: string; mimeType: string; trashed?: boolean; webViewLink?: string; modifiedTime?: string; version?: string; md5Checksum?: string; size?: string; capabilities?: { canEdit?: boolean; canAddChildren?: boolean; canDownload?: boolean } };
+export const GOOGLE_SLIDES = "application/vnd.google-apps.presentation";
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-const FIELDS = "id,name,mimeType,trashed,webViewLink,modifiedTime,size,capabilities(canEdit,canAddChildren,canDownload)";
+const FIELDS = "id,name,mimeType,trashed,webViewLink,modifiedTime,version,md5Checksum,size,capabilities(canEdit,canAddChildren,canDownload)";
 export const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export async function getFile(token: string, id: string, fetcher?: Fetch): Promise<DriveFile> {
@@ -40,9 +42,9 @@ export async function listChildren(token: string, folderId: string, fetcher?: Fe
 /** A file's text: Google Docs as plain text, Sheets as CSV, text files as they are. Anything else is not read. */
 export async function readText(token: string, file: DriveFile, fetcher?: Fetch, maxChars = 200_000): Promise<string | null> {
   let url: string | null = null;
-  if (file.mimeType === GOOGLE_DOC) url = `${API}/files/${encodeURIComponent(file.id)}/export?mimeType=text/plain`;
-  else if (file.mimeType === GOOGLE_SHEET) url = `${API}/files/${encodeURIComponent(file.id)}/export?mimeType=text/csv`;
-  else if (file.mimeType.startsWith("text/") || file.mimeType === "application/json") url = `${API}/files/${encodeURIComponent(file.id)}?alt=media`;
+  if (file.mimeType === GOOGLE_DOC) url = `${API}/files/${encodeURIComponent(file.id)}/export?mimeType=text/plain&supportsAllDrives=true`;
+  else if (file.mimeType === GOOGLE_SHEET) url = `${API}/files/${encodeURIComponent(file.id)}/export?mimeType=text/csv&supportsAllDrives=true`;
+  else if (file.mimeType.startsWith("text/") || file.mimeType === "application/json") url = `${API}/files/${encodeURIComponent(file.id)}?alt=media&supportsAllDrives=true`;
   if (!url) return null;
   const response = await (fetcher ?? fetch)(url, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
   if (!response) throw new GoogleError("server", "Google did not answer.");
@@ -50,6 +52,66 @@ export async function readText(token: string, file: DriveFile, fetcher?: Fetch, 
   if (response.status === 403 || response.status === 404) throw new GoogleError(response.status === 404 ? "not_found" : "forbidden", "Selestial cannot read this file.", response.status);
   if (!response.ok) throw new GoogleError("server", `HTTP ${response.status}`, response.status);
   return (await response.text()).slice(0, maxChars);
+}
+
+/** A Drive file's revision as Selestial compares it: unchanged means nothing to read again. */
+export function revisionOf(file: DriveFile): string {
+  return [file.version ?? "", file.modifiedTime ?? "", file.md5Checksum ?? ""].join(":");
+}
+
+/**
+ * The bytes Selestial reads for Company knowledge. Google Docs come as Markdown (headings and lists kept;
+ * plain text where Google can't make Markdown), Sheets as .xlsx (every sheet, not only the first as CSV
+ * would), Slides as plain text, and anything else as the file itself, within the size limit.
+ */
+export async function downloadForKnowledge(token: string, file: DriveFile, maxBytes: number, fetcher?: Fetch): Promise<{ ok: true; bytes: Uint8Array; as: "google_doc" | "google_sheet" | "google_slides" | "file"; mimeType: string } | { ok: false; reason: string }> {
+  const TOO_LARGE = "too_large";
+  const get = async (url: string, isExport = false) => {
+    const response = await (fetcher ?? fetch)(url, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+    if (!response) throw new GoogleError("server", "Google did not answer.");
+    if (response.status === 401) throw new GoogleError("auth", "Not authorized.", 401);
+    if (response.status === 404) throw new GoogleError("not_found", "The file is gone.", 404);
+    if (response.status === 403) {
+      // Google refuses to export a very large Doc or Sheet with 403 exportSizeLimitExceeded; that is not lost access.
+      const body = isExport ? await response.text().catch(() => "") : "";
+      if (/exportSizeLimitExceeded/i.test(body)) return new Response(TOO_LARGE, { status: 413 });
+      throw new GoogleError("forbidden", "Selestial cannot read this file.", 403);
+    }
+    return response;
+  };
+  const id = encodeURIComponent(file.id);
+  const exported = async (mimeType: string) => get(`${API}/files/${id}/export?mimeType=${encodeURIComponent(mimeType)}&supportsAllDrives=true`, true);
+  let response: Response;
+  let as: "google_doc" | "google_sheet" | "google_slides" | "file" = "file";
+  let mimeType = file.mimeType;
+  if (file.mimeType === GOOGLE_DOC) {
+    as = "google_doc";
+    response = await exported("text/markdown");
+    mimeType = "text/markdown";
+    if (response.status === 400 || response.status === 415) {
+      response = await exported("text/plain");
+      mimeType = "text/plain";
+    }
+  } else if (file.mimeType === GOOGLE_SHEET) {
+    as = "google_sheet";
+    response = await exported(XLSX);
+    mimeType = XLSX;
+  } else if (file.mimeType === GOOGLE_SLIDES) {
+    as = "google_slides";
+    response = await exported("text/plain");
+    mimeType = "text/plain";
+  } else if (file.mimeType.startsWith("application/vnd.google-apps.")) {
+    return { ok: false, reason: "This kind of Google file (forms, drawings, sites) can't be read. Use a Doc, Sheet or Slides file." };
+  } else {
+    if (file.size && Number(file.size) > maxBytes) return { ok: false, reason: `This file is ${(Number(file.size) / 1048576).toFixed(1)} MB. Files up to ${Math.round(maxBytes / 1048576)} MB can be read.` };
+    if (file.capabilities?.canDownload === false) return { ok: false, reason: "Its owner doesn't allow downloads, so Selestial can't read it." };
+    response = await get(`${API}/files/${id}?alt=media&supportsAllDrives=true`);
+  }
+  if (response.status === 413) return { ok: false, reason: "Google wouldn't export this file because it is too large. Split it into smaller files." };
+  if (!response.ok) throw new GoogleError("server", `HTTP ${response.status}`, response.status);
+  const buffer = new Uint8Array(await response.arrayBuffer());
+  if (buffer.length > maxBytes) return { ok: false, reason: `This file is over ${Math.round(maxBytes / 1048576)} MB once exported. Split it into smaller files.` };
+  return { ok: true, bytes: buffer, as, mimeType };
 }
 
 /**
