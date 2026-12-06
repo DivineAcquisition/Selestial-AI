@@ -8,8 +8,11 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { byMember, recordEvent } from "./lib/events";
+
+/** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { managerMutation, managerQuery } = areaBuilders("admin");
 
 type OfferProposal = Extract<NonNullable<Doc<"approvals">["proposal"]>, { kind: "offer_assignment" }>;
 

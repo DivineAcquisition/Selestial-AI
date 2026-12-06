@@ -26,6 +26,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
 import { optionalText } from "./lib/text";
+import { fileUrl } from "./lib/files/intake";
 
 async function configRows(ctx: { db: Parameters<Parameters<typeof companyQuery>[0]["handler"]>[0]["db"]; companyId: Doc<"companies">["_id"] }) {
   return ctx.db
@@ -202,7 +203,7 @@ export const taxDocument = ownerMutation({
     const cleaner = await owned(ctx, args.cleanerId);
     const doc = (await ctx.db.query("taxDocuments").withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id)).take(1))[0];
     if (!doc?.documentId || doc.status !== "completed") throw userError("The document is not ready.");
-    const url = await ctx.storage.getUrl(doc.documentId);
+    const url = await fileUrl(ctx, doc.documentId);
     if (!url) throw userError("The document is no longer available.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.tax_document_downloaded", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id } });
     return { url };

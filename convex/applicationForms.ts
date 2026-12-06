@@ -16,7 +16,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { sha256 } from "./lib/agreements/hash";
 import { bookingSettingsOf } from "./lib/booking/settings";
-import { companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { siteOrigin } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -25,6 +25,10 @@ import { companyForms, versionOf } from "./lib/recruiter/forms";
 import { FORM_TEMPLATES, formTemplateKeys, type FormTemplateKey } from "./lib/recruiter/formTemplates";
 import { literals } from "./lib/statuses";
 import { canonical } from "./lib/services/store";
+import { fileUrl } from "./lib/files/intake";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, managerMutation, ownerMutation } = areaBuilders("recruiting");
 
 export const STALE_FORM = "Someone else saved this form after you opened it.";
 const MAX_FORMS = 30;
@@ -130,7 +134,7 @@ export const get = companyQuery({
       roles: usedBy.map((role) => ({ id: role._id, title: role.title, status: role.status, publicApply: role.publicApply === true, url: base && role.slug ? `${base}/${role.slug}` : null })),
       // The preview draws the form for a real role when there is one, so its areas and questions show.
       sample: sample ? { title: sample.title, coverageAreas: sample.coverageAreas, questions: sample.questions } : { title: "Cleaner", coverageAreas: [], questions: [] },
-      brand: { companyName: settings.profile.displayName || ctx.company.name, brandColor: settings.profile.brandColor, logoUrl: settings.profile.logo ? await ctx.storage.getUrl(settings.profile.logo) : null },
+      brand: { companyName: settings.profile.displayName || ctx.company.name, brandColor: settings.profile.brandColor, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },
       catalog: {
         builtins: Object.entries(BUILTINS).map(([id, builtin]) => ({ id, name: builtin.name, kind: builtin.kind, label: builtin.label, help: builtin.help ?? "", locked: [...(builtin.locked ?? [])] })),
         kinds: CUSTOM_KINDS.map((kind) => ({ kind, label: FIELD_KIND_LABELS[kind] })),

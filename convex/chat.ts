@@ -29,6 +29,7 @@ import { allow } from "./lib/rateLimit";
 import { isOwner } from "./lib/roles";
 import { text as requiredText } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
+import { requireAdmitted } from "./lib/files/intake";
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 
@@ -529,6 +530,7 @@ export const registerUpload = companyMutation({
       await ctx.storage.delete(args.storageId);
       throw userError("The file is larger than 10 MB.");
     }
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: "any_attachment", source: "chat.upload", companyId: ctx.companyId, fromLink: false });
     await ctx.db.insert("chatUploads", { companyId: ctx.companyId, memberId: ctx.member._id, storageId: args.storageId, createdAt: Date.now() });
     return null;
   },

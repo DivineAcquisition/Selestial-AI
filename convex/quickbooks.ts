@@ -23,13 +23,16 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { companyName, realWait, withRetry, type Wait } from "./lib/quickbooks/api";
 import { authorizeUrl, DEFAULT_ENDPOINTS, DISCOVERY_LIFE, endpoints, exchange, quickbooksApp, quickbooksRedirect, QuickBooksError, refresh, revoke, type Fetcher, type Tokens } from "./lib/quickbooks/oauth";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
+
+/** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, ownerMutation } = areaBuilders("finance");
 
 const STATE_LIFE = 10 * 60 * 1000;
 /** An access token is refreshed when it has less than this long left. */

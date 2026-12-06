@@ -15,7 +15,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { owned } from "./lib/access";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
-import { managerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { automate, draftable, startDraft } from "./lib/recruiter/act";
 import { firstName } from "./lib/recruiter/applications";
@@ -26,6 +26,9 @@ import { recruiterSettings } from "./lib/recruiter/settings";
 import { partsFor, replyEmail } from "./lib/recruiter/words";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { managerMutation } = areaBuilders("recruiting");
 
 
 /** A person asks Recruiter to draft the reply. Charged only if a usable draft comes back. */

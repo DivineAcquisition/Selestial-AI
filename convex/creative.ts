@@ -15,6 +15,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
 import { text } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
+import { requireAdmitted, fileUrl } from "./lib/files/intake";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
@@ -49,7 +50,7 @@ export const library = companyQuery({
         realWork: await isRealWork(ctx, asset),
         label: asset.label,
         contentType: asset.contentType,
-        url: await ctx.storage.getUrl(asset.storageId),
+        url: await fileUrl(ctx, asset.storageId),
         jobId: asset.jobId ?? null,
         marketingPermission: asset.marketingPermission ? { at: asset.marketingPermission.at, note: asset.marketingPermission.note } : null,
         generation: asset.generation ? { model: asset.generation.model, provider: asset.generation.provider, prompt: asset.generation.prompt, provenance: asset.generation.provenance, jobId: asset.generation.jobId } : null,
@@ -123,6 +124,7 @@ export const register = companyMutation({
       await ctx.storage.delete(args.storageId);
       throw userError(isVideo ? "A video must be MP4, MOV or WebM." : "An image must be JPEG, PNG or WebP.");
     }
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: "marketing_media", source: "creative.media", companyId: ctx.companyId, fromLink: false });
     if (meta.size > (isVideo ? VIDEO_MAX : IMAGE_MAX)) {
       await ctx.storage.delete(args.storageId);
       throw userError(isVideo ? "A video can be at most 200 MB." : "An image can be at most 20 MB.");

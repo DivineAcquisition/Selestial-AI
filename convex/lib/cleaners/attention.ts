@@ -48,7 +48,16 @@ export type AttentionItem = {
   at?: number;
 };
 
-export type Commitment = { jobId: string; assignmentId: string; startsAt: number; endsAt: number; label: string; status: "offered" | "accepted" };
+export type Commitment = {
+  jobId: string;
+  assignmentId: string;
+  startsAt: number;
+  endsAt: number;
+  label: string;
+  status: "offered" | "accepted";
+  /** Set when the label was made without the customer's name, to be named later where it is shown (schedule.ts nameCommitments). */
+  unnamed?: { customerId: string; serviceType: string };
+};
 export type Absence = { kind: "time_off" | "exception"; span: Span; note?: string };
 
 /** Accepted work that clashes with what the cleaner said about their time, or with other accepted work. */

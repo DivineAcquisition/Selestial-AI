@@ -26,6 +26,7 @@ export type ExportTable = {
 
 export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "members", index: "by_company" },
+  { table: "fileChecks", index: "by_company_created" },
   { table: "invitations", index: "by_company", omit: ["publicId"], why: "Half of an invitation link." },
   { table: "customers", index: "by_company_status" },
   { table: "properties", index: "by_company_customer" },

@@ -24,6 +24,7 @@ import { contentHash } from "./lib/agreements/compose";
 import { classify, checkFile, MAX_TEXT, supportingAccess } from "./lib/agreements/upload";
 import { createAgreement, load, prefill } from "./lib/agreements/store";
 import { freshUpload } from "./lib/uploads";
+import { requireAdmitted, fileUrl } from "./lib/files/intake";
 
 const linkInput = v.object({ table: v.union(v.literal("customers"), v.literal("properties"), v.literal("cleaners"), v.literal("jobs"), v.literal("applications")), id: v.string() });
 const supportingKeys = SUPPORTING_KINDS.map((k) => k.key) as string[];
@@ -55,6 +56,7 @@ export const register = companyMutation({
       await ctx.storage.delete(args.storageId);
       throw userError(early.why);
     }
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: "document", source: "agreements.file", companyId: ctx.companyId, fromLink: false });
     const id = await ctx.db.insert("agreementFiles", { companyId: ctx.companyId, storageId: args.storageId, name, contentType: meta.contentType ?? "application/octet-stream", size: meta.size, sha256: meta.sha256, classification: "unclassified", access: "restricted", extraction: { state: "pending" }, scan: "not_scanned", uploadedBy: ctx.member._id, createdAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.agreementFiles.inspect, { fileId: id });
     return id;
@@ -197,7 +199,7 @@ export const downloadUrl = companyMutation({
     const file = await ctx.db.get(args.fileId);
     if (!file || file.companyId !== ctx.companyId || file.classification === "unclassified" || !mayRead(ctx.role, file.access)) throw userError("Not found.", "not_found");
     if (file.agreementId) await load(ctx, file.agreementId);
-    const url = await ctx.storage.getUrl(file.storageId);
+    const url = await fileUrl(ctx, file.storageId);
     if (!url) throw userError("The file is no longer available.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "agreement_file.downloaded", actor: byMember(ctx), subject: { table: "agreementFiles", id: file._id } });
     return { url, name: file.name, contentType: file.contentType };

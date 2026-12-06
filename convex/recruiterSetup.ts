@@ -12,7 +12,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { owned } from "./lib/access";
 import { agentVerdict } from "./lib/billing/access";
-import { companyQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { authorityFor } from "./lib/authority";
 import { capabilityOf } from "./lib/controls/capabilities";
@@ -23,6 +23,9 @@ import { criteriaConflicts, conflictWords, LEVEL_NAMES, payWords, ROLE_KIND_KEYS
 import { activeOf, ensureSetup, messagePreviews, publicLink, publishSetup, readiness, saveApplication, savePreferences, saveRole, saveTemplate, setRoleOpen, undoChange, workspaceRevision, type SetupCtx } from "./lib/recruiter/setupWork";
 import { recruiterSettings } from "./lib/recruiter/settings";
 import { literals } from "./lib/statuses";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, ownerMutation } = areaBuilders("recruiting");
 
 const asSetup = (ctx: MemberAccess): SetupCtx => ctx as unknown as SetupCtx;
 const VIA = { via: "controls" as const };

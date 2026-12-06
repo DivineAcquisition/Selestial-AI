@@ -35,7 +35,7 @@ on a backend that is not production by name, so it sends to nobody:
 - staff factor evidence is accepted only from a verified token of the same session;
 - unsigned webhooks get a 4xx.
 
-Last local run: 12 of 12 passed on December 6, 2026, against a self-hosted backend on the session machine.
+Last local run: 13 of 13 passed on December 6, 2026, against a self-hosted backend on the session machine.
 
 Provider behaviour (duplicates, out-of-order events, 429s, timeouts) is covered with simulated providers in
 the convex-test suite. That is not a provider sandbox: sandbox acceptance runs are listed under "Before the

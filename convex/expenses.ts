@@ -13,7 +13,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { categoryById, type ExpenseCategory } from "./lib/finance/categories";
@@ -25,6 +25,10 @@ import { companyServices } from "./lib/finance/services";
 import { localDateKey, periodRange, periodValidator, settingsOf, settingsRow } from "./lib/finance/settings";
 import { allow } from "./lib/rateLimit";
 import { freshUpload } from "./lib/uploads";
+import { admitFile, fileUrl } from "./lib/files/intake";
+
+/** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerMutation, ownerQuery } = areaBuilders("finance");
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 const DAY = 86_400_000;
@@ -196,7 +200,7 @@ export const expense = ownerQuery({
       jobSuggestion: e.jobSuggestion && !e.link ? { jobId: e.jobSuggestion.jobId, why: e.jobSuggestion.why, label: await linkLabel(ctx, { kind: "job", jobId: e.jobSuggestion.jobId }, tz, services) } : null,
       receipt: receipt
         ? {
-            url: await ctx.storage.getUrl(receipt.storageId),
+            url: await fileUrl(ctx, receipt.storageId),
             name: receipt.name,
             contentType: receipt.contentType,
             reading: receipt.reading.state,
@@ -290,6 +294,12 @@ export const addReceipts = ownerMutation({
       if (!RECEIPT_TYPES.includes(type)) {
         await ctx.storage.delete(file.storageId);
         results.push({ name, expenseId: null, problem: "Only photos (JPEG, PNG, WebP) and PDFs can be added as receipts." });
+        continue;
+      }
+      const admitted = await admitFile(ctx, { storageId: file.storageId, policy: "document", source: "expenses.receipt", companyId: ctx.companyId, fromLink: false });
+      if ("refused" in admitted) {
+        await ctx.storage.delete(file.storageId);
+        results.push({ name, expenseId: null, problem: admitted.refused });
         continue;
       }
       if (meta.size <= 0 || meta.size > MAX_RECEIPT_BYTES) {

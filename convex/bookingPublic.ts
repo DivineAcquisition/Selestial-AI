@@ -25,6 +25,7 @@ import { textConsentFor } from "./lib/texting/pages";
 import type { QueryCtx } from "./_generated/server";
 import { verifiedPlan } from "./lib/billing/access";
 import { isFullPlan } from "./lib/billing/catalog";
+import { fileUrl } from "./lib/files/intake";
 
 async function published(ctx: QueryCtx, handle: string, slug: string) {
   const settings = await ctx.db
@@ -61,13 +62,13 @@ export const page = publicQuery({
         phone: settings.profile.phone ?? null,
         email: settings.profile.email ?? null,
         website: settings.profile.website ?? null,
-        logoUrl: settings.profile.logo ? await ctx.storage.getUrl(settings.profile.logo) : null,
+        logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null,
         brandColor: settings.profile.brandColor,
         accentColor: settings.profile.accentColor,
         texting: await textConsentFor(ctx, company._id, settings.handle),
       },
       definition: def,
-      heroUrl: def.theme.heroImage ? await ctx.storage.getUrl(def.theme.heroImage) : null,
+      heroUrl: def.theme.heroImage ? await fileUrl(ctx, def.theme.heroImage) : null,
     };
   },
 });

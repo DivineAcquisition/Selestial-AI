@@ -9,10 +9,13 @@ import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import { PLANNED_AGENT_IDS, type PlannedAgentId } from "./lib/agentAccess/schema";
-import { companyMutation, companyQuery, staffMutation, staffQuery } from "./lib/builders";
+import { areaBuilders, staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
+
+/** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyMutation, companyQuery } = areaBuilders("admin");
 
 const HOUR = 60 * 60 * 1000;
 

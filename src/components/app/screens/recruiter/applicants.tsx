@@ -24,6 +24,7 @@ import { OffersScreen } from "./offers";
 import { OnboardingScreen } from "./onboarding";
 import { ScreeningScreen } from "./screening";
 import { CLOSURE_WORDS, CriteriaList, EvidenceTrace, JourneyTimeline, PipelineFlow, RECOMMENDATION, SOURCE_WORDS, STAGE_WORDS, STEPS, stepOf, WhoActs, type ApplicationDetail, type ApplicationRow, type TraceStep } from "./shared";
+import { FileCheckNote } from "@/components/app/file-check";
 import { ContactFix, FileLink, MoreActions, RoleFix } from "./applicant-actions";
 import { EmailInput } from "@/components/ui/fields";
 import { SendApplicationDialog } from "@/components/app/recruiter-forms/send-dialog";
@@ -418,7 +419,8 @@ function ApplicantDetail({ applicationId, now, timezone, onClose }: { applicatio
             <ul className="grid gap-1 text-sm">
               {detail.attachments.map((file) => (
                 <li key={file.attachmentId} className="flex min-w-0 items-center gap-2">
-                  {manager ? <FileLink attachmentId={file.attachmentId} fileName={file.fileName} /> : <><Paperclip className="size-4 text-muted-foreground" aria-hidden /> {file.fileName}</>} <span className="text-xs text-muted-foreground">· {file.kind} · not verified</span>
+                  {manager && file.check?.usable !== false ? <FileLink attachmentId={file.attachmentId} fileName={file.fileName} /> : <><Paperclip className="size-4 text-muted-foreground" aria-hidden /> {file.fileName}</>} <span className="text-xs text-muted-foreground">· {file.kind} · not verified</span>
+                  <FileCheckNote check={file.check} />
                 </li>
               ))}
             </ul>

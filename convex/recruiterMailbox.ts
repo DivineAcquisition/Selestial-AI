@@ -21,7 +21,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { byMember, recordEvent } from "./lib/events";
@@ -34,6 +34,9 @@ import { notifyMembers } from "./lib/notify/route";
 import { DAY } from "./lib/recruiter/settings";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 import { optionalText } from "./lib/text";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, ownerMutation } = areaBuilders("recruiting");
 
 const STATE_LIFE = 10 * 60 * 1000;
 /** How long a mailbox Google answered for waits to be confirmed in the app before it is thrown away. */

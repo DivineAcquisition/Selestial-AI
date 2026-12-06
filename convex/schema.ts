@@ -59,6 +59,7 @@ import { tutorialTables } from "./lib/tutorials/schema";
 import { noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
 import { notifyTables } from "./lib/notify/schema";
 import { quoTables } from "./lib/quo/schema";
+import { areaValidator } from "./lib/areas";
 import {
   agentValidator,
   approvalStatusValidator,
@@ -243,6 +244,32 @@ export default defineSchema({
     requestedBy: v.id("members"),
     requestedAt: v.number(),
   }).index("by_company_integration", ["companyId", "integrationId"]),
+
+  /**
+   * The intake record of every uploaded file kept since December 6, 2026 (convex/lib/files/intake.ts):
+   * declared type, the inspection's verdict, and whether a scanner ran. Files stored earlier have none.
+   */
+  fileChecks: defineTable({
+    storageId: v.id("_storage"),
+    companyId: v.optional(v.id("companies")),
+    source: v.string(),
+    policy: v.string(),
+    fromLink: v.boolean(),
+    declaredType: v.string(),
+    size: v.number(),
+    sha256: v.string(),
+    status: v.union(v.literal("checking"), v.literal("not_scanned"), v.literal("clean"), v.literal("scan_failed"), v.literal("rejected"), v.literal("infected"), v.literal("missing")),
+    detected: v.optional(v.string()),
+    scanner: v.optional(v.string()),
+    reason: v.optional(v.string()),
+    checkedAt: v.optional(v.number()),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_storage", ["storageId"])
+    .index("by_status_updated", ["status", "updatedAt"])
+    .index("by_company_created", ["companyId", "createdAt"]),
 
   /**
    * When each sign-in session last confirmed its first and second factor (convex/lib/signInFactors.ts).
@@ -444,6 +471,11 @@ export default defineSchema({
      * the sign-in service's own: small companies never see or set this.
      */
     security: v.optional(v.object({ requireTwoStep: v.boolean(), changedAt: v.number(), changedBy: v.id("members") })),
+    /**
+     * An Owner's offer to hand the company to a Manager (members.offerOwnership). The Manager accepts it
+     * themselves; until then nothing changes. Expires after OWNERSHIP_OFFER_HOURS.
+     */
+    ownershipOffer: v.optional(v.object({ to: v.id("members"), by: v.id("members"), at: v.number(), expiresAt: v.number() })),
     createdAt: v.number(),
   }).index("by_creator_setupKey", ["createdBy", "setupKey"]),
 
@@ -461,6 +493,11 @@ export default defineSchema({
     name: v.string(),
     role: roleValidator,
     status: memberStatusValidator,
+    /**
+     * The functional areas this member works in (convex/lib/areas.ts). Absent: every area their role reaches,
+     * as before areas existed. Owners are never limited.
+     */
+    areas: v.optional(v.array(areaValidator)),
     createdAt: v.number(),
   })
     .index("by_company_user", ["companyId", "userId"])
@@ -791,6 +828,8 @@ export default defineSchema({
     .index("by_company_cleaner_status", ["companyId", "cleanerId", "status"])
     /** A cleaner's offers and visits around a time, however long their history (platform review P2-040). */
     .index("by_company_cleaner_status_start", ["companyId", "cleanerId", "status", "jobStartsAt"])
+    /** The company's live offers and visits around a time, in one read (docs/launch/capacity.md). */
+    .index("by_company_status_start", ["companyId", "status", "jobStartsAt"])
     // When a cleaner answered and when the crew reported: read in order by the Impact collector.
     .index("by_company_responded", ["companyId", "respondedAt"])
     .index("by_company_reported", ["companyId", "completion.submittedAt"])

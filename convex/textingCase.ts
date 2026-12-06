@@ -32,6 +32,7 @@ import { numberRequest, OFFBOARDING_ROUTES, openOffboarding, OWNER_WORDS, PORT_O
 import { checkEvidenceFile, EVIDENCE_ACCEPTED, EVIDENCE_MAX_BYTES, REVIEW_COPY_WORDING, reviewToken, signedEvidenceUrl } from "./lib/texting/evidence";
 import { PERMISSION_PLACES } from "./lib/texting/schema";
 import { freshUpload } from "./lib/uploads";
+import { requireAdmitted } from "./lib/files/intake";
 
 const HOUR = 3_600_000;
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
@@ -291,6 +292,7 @@ export const addEvidence = companyMutation({
         await ctx.storage.delete(args.storageId);
         throw userError(early.why);
       }
+      await requireAdmitted(ctx, { storageId: args.storageId, policy: "document", source: "texting.evidence", companyId: ctx.companyId, fromLink: false });
       file = { storageId: args.storageId, name, contentType: meta.contentType ?? "application/octet-stream", size: meta.size, sha256: meta.sha256 };
     }
     let key = `ev-${setup._id.slice(-6)}-${Date.now().toString(36)}`;

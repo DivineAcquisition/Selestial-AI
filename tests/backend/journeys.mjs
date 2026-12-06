@@ -193,6 +193,17 @@ async function main() {
     expect(/not allowed|not found/i.test(await refused(as(office).query("approvalRules:list", { companyId }))), "a demoted member kept Manager access");
   });
 
+  await check("an area limit set by the Owner takes effect on the very next call, and lifting it restores access", async () => {
+    const officeRow = (await as(owner).query("members:list", { companyId })).find((row) => row.email === office.email);
+    await as(office).query("applications:list", { companyId });
+    await as(owner).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: ["operations"] });
+    expect(/doesn't include Recruiting/.test(await refused(as(office).query("applications:list", { companyId }))), "a member limited to Operations still read applications");
+    await as(office).query("jobs:list", { companyId, from: 0, to: Date.now() });
+    expect(/not allowed/i.test(await refused(as(office).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: null }))), "a member changed their own areas");
+    await as(owner).mutation("members:setAreas", { companyId, memberId: officeRow.id, areas: null });
+    await as(office).query("applications:list", { companyId });
+  });
+
   await check("a removed member loses access immediately, with their session still signed in", async () => {
     await as(manager).query("companies:get", { companyId });
     const row = (await as(owner).query("members:list", { companyId })).find((member) => member.email === manager.email);

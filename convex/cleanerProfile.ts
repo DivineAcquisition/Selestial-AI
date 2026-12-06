@@ -22,6 +22,8 @@ import { byMember, recordEvent } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
 import { optionalEmail, optionalText, tags, text } from "./lib/text";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
+import { requireAdmitted, fileUrl } from "./lib/files/intake";
+import { freshUpload } from "./lib/uploads";
 
 export const profile = companyQuery({
   args: { cleanerId: v.id("cleaners"), asOf: v.number() },
@@ -147,7 +149,7 @@ export const profile = companyQuery({
       cleanerId: cleaner._id,
       name: cleaner.name,
       initials: initialsOf(cleaner.name),
-      photoUrl: cleaner.photoStorageId ? await ctx.storage.getUrl(cleaner.photoStorageId) : null,
+      photoUrl: cleaner.photoStorageId ? await fileUrl(ctx, cleaner.photoStorageId) : null,
       email: cleaner.email ?? null,
       phone: cleaner.phone ?? null,
       engagement: cleaner.engagement,
@@ -344,13 +346,16 @@ export const setPhoto = managerMutation({
   args: { cleanerId: v.id("cleaners"), storageId: v.union(v.id("_storage"), v.null()) },
   handler: async (ctx, args) => {
     const cleaner = await owned(ctx, args.cleanerId);
-    if (args.storageId) {
-      const meta = await ctx.db.system.get(args.storageId);
+    if (args.storageId && args.storageId !== cleaner.photoStorageId) {
+      // Only a file just uploaded and kept by no record: never another record's file taken by its id (and
+      // deleted when this photo is next replaced).
+      const meta = await freshUpload(ctx, args.storageId);
       if (!meta) throw userError("The photo did not upload. Please try again.");
       if (!meta.contentType?.startsWith("image/") || meta.size > 5 * 1024 * 1024) {
         await ctx.storage.delete(args.storageId);
         throw userError("Use a photo (JPEG, PNG or WebP) under 5 MB.");
       }
+      await requireAdmitted(ctx, { storageId: args.storageId, policy: "web_image", source: "cleaner.photo", companyId: ctx.companyId, fromLink: false });
     }
     const old = cleaner.photoStorageId;
     await ctx.db.patch(cleaner._id, { photoStorageId: args.storageId ?? undefined, updatedAt: Date.now() });

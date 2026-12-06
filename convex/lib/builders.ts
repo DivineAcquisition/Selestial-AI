@@ -26,6 +26,7 @@ import { movedTo } from "./environment";
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
+import { memberMayUse, outsideAreaWords, type Area } from "./areas";
 import { publicIdFor, type LinkKind } from "./sales/links";
 import { withFactorEvidence } from "./signInFactors";
 import { manageBasisHolds, recordSupportChange, redactingDb, requireStaffSecondFactor, requireSupport, type StaffVerification, type SupportContext, type SupportUse } from "./support/access";
@@ -56,6 +57,8 @@ type QueryDef<V extends AnyValidators, R> = {
   whileLocked?: boolean;
   /** Still answers while the company is being deleted (convex/companyDeletion.ts): the Owner's status only. Default: refused. */
   whileClosing?: boolean;
+  /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
+  area?: Area;
   handler: (ctx: QueryCtx & MemberAccess, args: ObjectType<V>) => R;
 };
 type MutationDef<V extends AnyValidators, R> = {
@@ -73,6 +76,8 @@ type MutationDef<V extends AnyValidators, R> = {
    * A company with no plan yet is not refused here (its agents' own plan checks still apply).
    */
   fullPlan?: boolean;
+  /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
+  area?: Area;
   handler: (ctx: MutationCtx & MemberAccess, args: ObjectType<V>) => R;
 };
 
@@ -96,6 +101,11 @@ function refuseWhileLocked(company: Doc<"companies">, whileLocked: boolean | und
   if (company.billingLockedAt !== undefined && !whileLocked) {
     throw userError("This account is locked because the Selestial plan is unpaid. The Owner can pay to reopen it.", "billing_locked");
   }
+}
+
+/** A member whose areas leave this one out. Support sessions are held to their preview role instead. */
+function refuseOutsideArea(member: Doc<"members">, role: Role, area: Area | undefined) {
+  if (!memberMayUse(member, role, area)) throw userError(outsideAreaWords(area!), "not_allowed");
 }
 
 /** A company Selestial staff are deleting, or have deleted (convex/companyDeletion.ts). */
@@ -135,6 +145,7 @@ export function companyQuery<V extends AnyValidators, R>(def: QueryDef<V, R>): R
       const access = await requireMember(ctx, companyId);
       refuseWhileClosing(access.company, def.whileClosing);
       refuseWhileLocked(access.company, def.whileLocked);
+      refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
       return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredQuery<"public", CompanyArgs<V>, R>;
@@ -164,6 +175,7 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
       refuseWhileClosing(access.company, false);
       refuseWhileLocked(access.company, def.whileLocked);
       refuseOutsidePlan(access.company, def.fullPlan);
+      refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
       return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
@@ -175,6 +187,7 @@ export function managerQuery<V extends AnyValidators, R>(def: QueryDef<V, R>) {
     args: def.args,
     whileLocked: def.whileLocked,
     whileClosing: def.whileClosing,
+    area: def.area,
     handler: async (ctx, args) => {
       if (!isManager(ctx.role)) notAllowed();
       return def.handler(ctx, args);
@@ -188,6 +201,7 @@ export function managerMutation<V extends AnyValidators, R>(def: MutationDef<V, 
     support: def.support,
     whileLocked: def.whileLocked,
     fullPlan: def.fullPlan,
+    area: def.area,
     handler: async (ctx, args) => {
       if (!isManager(ctx.role)) notAllowed();
       return def.handler(ctx, args);
@@ -201,6 +215,7 @@ export function ownerQuery<V extends AnyValidators, R>(def: QueryDef<V, R>) {
     args: def.args,
     whileLocked: def.whileLocked,
     whileClosing: def.whileClosing,
+    area: def.area,
     handler: async (ctx, args) => {
       if (!isOwner(ctx.role)) notAllowed();
       return def.handler(ctx, args);
@@ -215,12 +230,30 @@ export function ownerMutation<V extends AnyValidators, R>(def: MutationDef<V, R>
     support: def.support,
     whileLocked: def.whileLocked,
     fullPlan: def.fullPlan,
+    area: def.area,
     handler: async (ctx, args) => {
       // A support session reaches here only for a change opened to it by name (companyMutation checked it).
       if (!isOwner(ctx.role) && !ctx.support) notAllowed();
       return def.handler(ctx, args);
     },
   });
+}
+
+/**
+ * The company builders for a module in one functional area (convex/lib/areas.ts). A module outside Operations
+ * takes its builders from here, once, so every function it registers carries the area:
+ *
+ *   const { managerQuery, managerMutation } = areaBuilders("finance");
+ */
+export function areaBuilders(area: Area) {
+  return {
+    companyQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => companyQuery({ ...def, area }),
+    companyMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => companyMutation({ ...def, area }),
+    managerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => managerQuery({ ...def, area }),
+    managerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => managerMutation({ ...def, area }),
+    ownerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => ownerQuery({ ...def, area }),
+    ownerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => ownerMutation({ ...def, area }),
+  };
 }
 
 export type SignedIn = { userId: string; issuer: string; email: string; emailVerified: boolean; name: string };
