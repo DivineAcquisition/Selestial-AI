@@ -215,22 +215,55 @@ describe("the link host", () => {
 
 describe("hosts that are not built", () => {
   it("show neither the public site nor the workspace", () => {
-    for (const path of ["/", "/app", "/staff", "/sign-in", "/c/offer/abc", "/anything"]) {
-      expect(get("docs.example.test", path)).toEqual({ kind: "not_found", message: "Not available yet." });
+    for (const path of ["/", "/app", "/staff", "/sign-in", "/c/offer/abc", "/anything", "/using-selestial"]) {
       expect(get("status.example.test", path)).toEqual({ kind: "not_found", message: "Not available yet." });
     }
   });
 
   it("still answer crawlers, and tell them to stay out", () => {
     expect(get("admin.example.test", "/robots.txt")).toEqual(serves(true));
-    for (const host of ["admin.example.test", "docs.example.test", "status.example.test"]) expect(indexable(host, FULL)).toBe(false);
+    for (const host of ["admin.example.test", "status.example.test"]) expect(indexable(host, FULL)).toBe(false);
+  });
+});
+
+describe("the docs host", () => {
+  it("serves the documentation, indexable", () => {
+    for (const path of ["/using-selestial", "/using-selestial/recruiter-agent", "/developers", "/developers/overview", "/walkthroughs", "/changelog", "/llms.txt", "/using-selestial/approvals.md", "/docs-export/product/approvals"]) {
+      expect(get("docs.example.test", path), path).toEqual(serves(false));
+    }
+    expect(indexable("docs.example.test", FULL)).toBe(true);
+  });
+
+  it("opens Using Selestial at its root", () => {
+    expect(get("docs.example.test", "/")).toEqual(goesTo("https://docs.example.test/using-selestial"));
+  });
+
+  it("sends the workspace, sign-in and the public site to their own hosts", () => {
+    expect(get("docs.example.test", "/app/settings/agents")).toEqual(goesTo("https://app.example.test/app/settings/agents"));
+    expect(get("docs.example.test", "/login", FULL, "?next=/app")).toEqual(goesTo("https://app.example.test/login?next=/app"));
+    expect(get("docs.example.test", "/security")).toEqual(goesTo("https://www.example.test/security"));
+  });
+
+  it("is where the other hosts send documentation", () => {
+    expect(get("www.example.test", "/using-selestial/approvals")).toEqual(goesTo("https://docs.example.test/using-selestial/approvals"));
+    expect(get("app.example.test", "/developers")).toEqual(goesTo("https://docs.example.test/developers"));
+  });
+
+  it("plays the published tutorial videos", () => {
+    expect(get("docs.example.test", "/tutorials/setup-company/v1/tutorial.mp4")).toEqual(serves(false));
+  });
+
+  it("serves documentation on any host before DOCS_ORIGIN is set", () => {
+    const rest: HostMap = { ...FULL };
+    delete rest.docs;
+    expect(get("www.example.test", "/using-selestial", rest)).toEqual(serves(false));
   });
 });
 
 describe("one page, one host", () => {
   it("never serves the same path on two configured hosts", () => {
     const hosts = ["www.example.test", "app.example.test", "link.example.test", "admin.example.test", "docs.example.test", "status.example.test"];
-    for (const path of ["/", "/legal/privacy", "/sitemap.xml", "/app", "/app/schedule", "/sign-in", "/sign-up", "/c/offer/abc", "/staff", "/staff/operations"]) {
+    for (const path of ["/", "/legal/privacy", "/sitemap.xml", "/app", "/app/schedule", "/sign-in", "/sign-up", "/c/offer/abc", "/staff", "/staff/operations", "/using-selestial", "/developers/overview"]) {
       const served = hosts.filter((host) => get(host, path).kind === "next");
       expect(served, path).toHaveLength(1);
     }

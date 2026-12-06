@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { AUDIENCE_INFO } from "../../../../convex/lib/docs/model";
+import { PRODUCT_PAGES } from "../../../../convex/lib/docs/product";
 import type { Card } from "../../../../convex/lib/support/assistantSchema";
 import { AREAS, AREA_INFO, type Area } from "../../../../convex/lib/support/requestCatalog";
 import { useOptionalTutorials } from "../tutorials/host";
@@ -470,6 +472,20 @@ export function AnswerCard({ companyId, card, compact = false, onTeam, onHealth,
   // Offered by the assistant; previewed live and applied only on the person's own Confirm.
   if (card.kind === "fix") return <FixCard companyId={companyId} target={card.target} via="assistant" requestId={requestId} defaultOpen />;
   if (card.kind === "guide") {
+    // A Using Selestial page opens in the documentation, in a new tab so the conversation stays where it is.
+    const page = card.id.startsWith("docs-") ? PRODUCT_PAGES.find((row) => row.id === card.id) : undefined;
+    if (page) {
+      return (
+        <a href={`${AUDIENCE_INFO.product.path}/${page.slug}`} target="_blank" rel="noopener" className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+          <BookOpen className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />
+          <span className="grid gap-0.5">
+            <span className="text-xs font-medium text-muted-foreground">Guide · opens in a new tab</span>
+            <span className="text-sm font-medium text-strong">{card.title}</span>
+            <span className="line-clamp-2 text-xs text-muted-foreground">{card.purpose}</span>
+          </span>
+        </a>
+      );
+    }
     return (
       <button type="button" onClick={() => tutorials?.open(card.id, "help")} disabled={!tutorials} className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
         <BookOpen className="mt-0.5 size-4 shrink-0 text-brand-300" aria-hidden />

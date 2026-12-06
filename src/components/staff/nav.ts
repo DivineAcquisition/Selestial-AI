@@ -91,6 +91,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     items: [
       { href: "/staff/trust", label: "Trust records", hint: "What the public pages say about Selestial", icon: ShieldCheck, keywords: "claims providers subprocessors documents legal" },
       { href: "/staff/tutorials", label: "Tutorials", hint: "Videos and guides shown in the workspace", icon: BookOpen, keywords: "help videos guides" },
+      { href: "/staff/docs", label: "Documentation", hint: "Public guides, coverage and what readers searched for", icon: BookOpen, keywords: "docs documentation developers publish withdraw retire coverage" },
     ],
   },
   {

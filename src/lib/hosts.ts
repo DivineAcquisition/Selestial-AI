@@ -33,13 +33,23 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
 };
 
 /** Hosts that are attached to the project but have nothing built behind them yet. */
-export const UNBUILT_ROLES: readonly HostRole[] = ["docs", "status"];
+export const UNBUILT_ROLES: readonly HostRole[] = ["status"];
 
 /** What a person sees on a host that is not built. */
 const UNBUILT_MESSAGE: Record<string, string> = {
-  docs: "Not available yet.",
   status: "Not available yet.",
 };
+
+/**
+ * The documentation (docs/docs-hub/00-architecture.md): Using Selestial, Developers, Walkthroughs, What's new,
+ * the Markdown copies and llms.txt. Served on the docs host once DOCS_ORIGIN is set, and on any host before.
+ */
+export const DOCS_PREFIXES = ["/using-selestial", "/developers", "/walkthroughs", "/changelog", "/docs-export"] as const;
+export const DOCS_HOME = "/using-selestial";
+
+export function isDocsPath(pathname: string): boolean {
+  return pathname === "/llms.txt" || DOCS_PREFIXES.some((base) => under(pathname, base));
+}
 
 /** The page the founding host shows at its root (the address bar keeps "/"). */
 export const FOUNDING_PATH = "/founding";
@@ -122,7 +132,7 @@ export function roleOfHost(host: string, map: HostMap): HostRole | null {
 }
 
 /** Which host a path belongs to. "shared" paths are served on every host. */
-export type PathRole = "public" | "app" | "link" | "admin" | "founding" | "shared";
+export type PathRole = "public" | "app" | "link" | "admin" | "founding" | "docs" | "shared";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -133,11 +143,14 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, "/.well-known") || under(path, "/__clerk")) return "shared";
   // Address search from the server (src/app/api/address/route.ts): the workspace and the link pages both use it.
   if (path === "/api/address") return "shared";
+  // Published tutorial videos, posters and captions: the docs host plays the same files the workspace does.
+  if (under(path, "/tutorials")) return "shared";
   // Google's and QuickBooks' return after an Owner allows access, passed straight through to the backend (next.config.ts).
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its
   // live status (the claim itself continues on the workspace host).
   if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
+  if (isDocsPath(path)) return "docs";
   // The Selestial staff console. Sign-in stays on the workspace host, which staff share with everyone.
   if (under(path, "/staff")) return "admin";
   // My Work (/work): a cleaner signed in to their own assignments. Signed-in pages live on the workspace host.
@@ -166,8 +179,8 @@ export function decide(request: HostRequest, map: HostMap): Decision {
   if (role === null) return { kind: "next", noindex: false };
 
   const path = roleOfPath(request.pathname);
-  // The founding page is a public marketing page: indexable on its own host.
-  const noindex = role !== "public" && role !== "founding";
+  // The founding page is a public marketing page, and the documentation is public reading: both indexable on their own host.
+  const noindex = role !== "public" && role !== "founding" && role !== "docs";
   // The access host never takes a sign-in return: those belong to the workspace host.
   if (role === "founding" && under(request.pathname, "/oauth")) return { kind: "not_found", message: "Not found." };
   if (path === "shared") return { kind: "next", noindex };
@@ -203,6 +216,14 @@ export function decide(request: HostRequest, map: HostMap): Decision {
 
   if (role === "public") {
     if (path === "public") return { kind: "next", noindex };
+    return send(path, request.pathname);
+  }
+
+  if (role === "docs") {
+    if (path === "docs") return { kind: "next", noindex };
+    // The docs host's root opens Using Selestial.
+    if (request.pathname === "/" || request.pathname === "") return safe ? { kind: "redirect", to: `${map.docs}${DOCS_HOME}` } : { kind: "not_found", message: "Not found." };
+    // Sign-in, the workspace and the public site each go to their own host, keeping the path and query.
     return send(path, request.pathname);
   }
 
@@ -242,7 +263,7 @@ function accessAddress(pathname: string): string {
 export function indexable(host: string, map: HostMap): boolean {
   if (!map.public) return true;
   const role = roleOfHost(host, map);
-  return role === "public" || role === "founding";
+  return role === "public" || role === "founding" || role === "docs";
 }
 
 /**

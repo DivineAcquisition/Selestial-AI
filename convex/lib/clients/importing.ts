@@ -78,7 +78,7 @@ export const FIELD_LABELS: Record<ImportField, string> = {
 };
 
 /** Common header names, including those seen in Jobber, Housecall Pro and BookingKoala exports. Matching is a suggestion the owner confirms. */
-const GUESSES: Record<ImportField, string[]> = {
+export const GUESSES: Record<ImportField, string[]> = {
   name: ["name", "client name", "customer name", "display name", "full name", "client"],
   firstName: ["first name", "first", "given name"],
   lastName: ["last name", "last", "surname", "family name"],
