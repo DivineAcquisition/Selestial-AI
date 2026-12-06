@@ -5,9 +5,9 @@
  */
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { installFirewall } from "./lib/presenter/identity";
+import { inNextServer, installFirewall } from "./lib/presenter/identity";
 
 const ROOT = path.join(process.cwd(), "convex");
 const TARGET = path.join(ROOT, "lib/presenter/identity.ts");
@@ -88,6 +88,31 @@ describe("the presenter firewall", () => {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
+    }
+  });
+
+  it("stays out of the site's own Next.js server, so a demo setting copied onto the site can't cut off its requests", async () => {
+    expect(inNextServer({ NEXT_RUNTIME: "nodejs" })).toBe(true);
+    expect(inNextServer({ NEXT_RUNTIME: "edge" })).toBe(true);
+    expect(inNextServer({})).toBe(false);
+    const saved = { fetch: globalThis.fetch, runtime: process.env.NEXT_RUNTIME };
+    const plain = (async () => new Response("ok")) as typeof fetch;
+    try {
+      globalThis.fetch = plain;
+      process.env.NEXT_RUNTIME = "nodejs";
+      vi.resetModules();
+      await import("./lib/presenter/identity");
+      expect(globalThis.fetch).toBe(plain);
+      // The backend (no NEXT_RUNTIME) still installs it on load.
+      delete process.env.NEXT_RUNTIME;
+      vi.resetModules();
+      await import("./lib/presenter/identity");
+      expect(globalThis.fetch).not.toBe(plain);
+    } finally {
+      globalThis.fetch = saved.fetch;
+      if (saved.runtime === undefined) delete process.env.NEXT_RUNTIME;
+      else process.env.NEXT_RUNTIME = saved.runtime;
+      vi.resetModules();
     }
   });
 });

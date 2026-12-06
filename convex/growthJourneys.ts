@@ -121,6 +121,10 @@ export const runStep = internalMutation({
       await ctx.db.patch(e._id, { state: "failed", exitReason: "The journey or its version no longer exists", lease: undefined, updatedAt: now });
       return "failed";
     }
+    // The mode a step runs in now: the enrollment's, held back to a dry run when the journey or Growth automation
+    // has since been switched to dry run. A switch can only make an enrollment safer, never make it live.
+    const settings = await growthSettings(ctx);
+    const mode: "live" | "dry_run" = e.mode === "live" && journey.mode === "live" && settings.automation === "live" ? "live" : "dry_run";
     const steps = version.steps;
     const step = steps[e.stepIndex];
     if (!step || step.kind === "end") {
@@ -143,7 +147,7 @@ export const runStep = internalMutation({
       return "already_ran";
     }
     if (!run) {
-      const id = await ctx.db.insert("growthStepRuns", { enrollmentId: e._id, journeyId: journey._id, prospectId: p._id, stepId: step.id, stepIndex: e.stepIndex, mode: e.mode, key, state: "claimed", attempts: 0, checks: [], createdAt: now, updatedAt: now });
+      const id = await ctx.db.insert("growthStepRuns", { enrollmentId: e._id, journeyId: journey._id, prospectId: p._id, stepId: step.id, stepIndex: e.stepIndex, mode, key, state: "claimed", attempts: 0, checks: [], createdAt: now, updatedAt: now });
       run = (await ctx.db.get(id))!;
     }
     await ctx.db.patch(run._id, { attempts: run.attempts + 1, updatedAt: now });
@@ -176,7 +180,7 @@ export const runStep = internalMutation({
       return "waited";
     }
     if (step.kind === "task") {
-      if (e.mode === "dry_run") await finishRun("dry_run", `Would open a task: ${step.title}`, { preview: step.title });
+      if (mode === "dry_run") await finishRun("dry_run", `Would open a task: ${step.title}`, { preview: step.title });
       else {
         await openTask(ctx, p._id, step.title, "journey", { detail: `From the journey “${journey.name}”` });
         await finishRun("done", `Task opened: ${step.title}`);
@@ -193,7 +197,7 @@ export const runStep = internalMutation({
     if (missing.length) {
       // Never sent with a gap. A person sees why.
       await finishRun("escalated", `Missing ${missing.map((m) => MERGE_FIELDS[m] ?? m).join(", ")}`, { preview: body.text.slice(0, 500) });
-      if (e.mode === "live") await openTask(ctx, p._id, `Journey message held: missing ${missing.map((m) => MERGE_FIELDS[m] ?? m).join(", ")}`, "journey", { detail: `“${step.title}” in ${journey.name}` });
+      if (mode === "live") await openTask(ctx, p._id, `Journey message held: missing ${missing.map((m) => MERGE_FIELDS[m] ?? m).join(", ")}`, "journey", { detail: `“${step.title}” in ${journey.name}` });
       await advance(ctx, e, steps, e.stepIndex);
       return "escalated";
     }
@@ -204,7 +208,7 @@ export const runStep = internalMutation({
       return "waiting";
     }
     // A dry run records the check result even when it would block, so it can be read later.
-    if (e.mode === "dry_run") {
+    if (mode === "dry_run") {
       const conversation = await ensureConversation(ctx, p._id);
       const messageId = await ctx.db.insert("growthMessages", { conversationId: conversation._id, prospectId: p._id, direction: "outbound", channel, author: { kind: "journey", stepRunId: run._id }, body: body.text, status: "dry_run", attempts: 0, checks: verdict.checks, createdAt: now, stepRunId: run._id, problem: verdict.kind === "block" ? `Would not send: ${verdict.why}` : "Dry run: would send", ...(subject ? { subject: subject.text } : {}) });
       await finishRun("dry_run", verdict.kind === "block" ? `Would not send: ${verdict.why}` : "Would send", { checks: verdict.checks, preview: body.text.slice(0, 500), messageId });

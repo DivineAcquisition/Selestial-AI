@@ -317,7 +317,7 @@ export const claim = internalMutation({
       from = sender.from;
     }
     const attempt = m.attempts + 1;
-    await ctx.db.patch(m._id, { status: "sending", attempts: attempt, checks: verdict.checks, to, from, problem: undefined });
+    await ctx.db.patch(m._id, { status: "sending", sendingAt: Date.now(), attempts: attempt, checks: verdict.checks, to, from, problem: undefined });
     return { channel: m.channel, to, body: m.body, subject: m.subject ?? null, idempotencyKey: m.idempotencyKey ?? `growth-${m._id}`, attempt, from, profileId, replyTo };
   },
 });
@@ -422,7 +422,9 @@ export const sweep = internalMutation({
       .withIndex("by_status_due", (q) => q.eq("status", "sending"))
       .take(100);
     for (const m of sending) {
-      if (m.createdAt > now - SENDING_STALE_MS && (m.dueAt ?? m.createdAt) > now - SENDING_STALE_MS) continue;
+      // Judged from when this try started, not when the message was made: a message that waited for the sending
+      // window, or is on a retry, is old by then but may still be in the provider's hands.
+      if ((m.sendingAt ?? Math.max(m.createdAt, m.dueAt ?? 0)) > now - SENDING_STALE_MS) continue;
       await ctx.db.patch(m._id, { status: "unconfirmed", problem: "No answer from the provider. It may or may not have been sent." });
       if (m.stepRunId) await ctx.db.patch(m.stepRunId, { state: "uncertain", detail: "No answer from the provider", updatedAt: now });
     }
