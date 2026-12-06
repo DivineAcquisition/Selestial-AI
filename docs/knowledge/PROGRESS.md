@@ -171,6 +171,24 @@ entries), `knowledgeWeb.test.ts` (a throwing reader, a stuck read released), `re
 
 Open, for the Owner to decide: how long `knowledgeUses` rows are kept (they are kept indefinitely now).
 
+## Second review fixes (December 6, 2026)
+
+From the release-verification review of #233:
+- Erasure: every call source with the erased client is stopped, in pages, however many sources the
+  company has (it was the oldest 2,000). The job is a `knowledgeErasures` row; steps carry only its id;
+  an hourly pass resumes a job whose step failed and logs it (ids only) after 3 restarts.
+- Drive stopping: 20 sources per step, every step scheduled, so a disconnect never carries the work.
+- PDF counting: object streams are counted one at a time with a 6 MB unpacking limit; an indirect
+  `/Length` is no longer read as a number.
+- Stuck sources: a paid read is released through the same path as any failure (attempt counted,
+  transcription metered as uncertain); calls go back to ready; sources stuck "queued" are released too.
+- Held words for a longer recording are deleted when it fails for good.
+- The `<knowledge>` fence escapes its title, kind and scope attributes.
+
+Verified by tests: `knowledgeVoice.test.ts` (44 calls behind 2,100 other sources, the name absent from
+the scheduler, a stalled job resumed, a stuck transcription released, a stuck call back to ready),
+`extract.test.ts` (indirect `/Length`), `retrieve.test.ts` (scope escaped), `knowledgeDrive.test.ts`.
+
 ## How to resume
 
 1. `npm ci`, then `npx vitest run convex/knowledge*.test.ts src/components/app/knowledge`.

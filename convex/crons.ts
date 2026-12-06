@@ -173,6 +173,8 @@ crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.j
 crons.interval("knowledge test answers expire", { hours: 6 }, internal.knowledgePreview.purgeOld, {});
 // Company Knowledge: review dates that passed open "Due for review"; expired entries leave the index (convex/knowledgeMaintenance.ts).
 crons.interval("knowledge review dates and expiry", { hours: 24 }, internal.knowledgeMaintenance.sweep, {});
+// Company Knowledge: an erasure of a client or cleaner whose step failed starts again from its last page (convex/knowledgeErasure.ts).
+crons.interval("knowledge erasure resume", { hours: 1 }, internal.knowledgeErasure.resume, {});
 // The Selestial API: statuses that changed without an event are caught up, lost webhook attempts are retried
 // (every 30 minutes), and the request log, kept answers and old webhook events are deleted (daily).
 crons.interval("api records and webhook deliveries catch up", { minutes: 30 }, internal.developerWebhooks.sweep, {});

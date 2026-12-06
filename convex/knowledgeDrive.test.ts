@@ -4,7 +4,7 @@
 /**
  * Company Knowledge, Phase 3: the whole Google Drive journey. Connect → Select (a folder with a Google Doc, a Google
  * Sheet and a PDF) → Process → Review → Activate → Sync now (unchanged: nothing read again; changed: a new version
- * waits while the approved words keep working) → deleted, unshared, deselected and disconnected: text purged at once,
+ * waits while the approved words keep working) → deleted, unshared, deselected and disconnected: text purged within seconds,
  * entries paused until a person keeps or archives them → shared again: used again. Every Google call is faked.
  */
 import { strToU8, zipSync } from "fflate";
@@ -306,6 +306,7 @@ describe("Google Drive as a knowledge source", () => {
     expect(await s.t.run(async (ctx) => (await ctx.db.query("knowledgeExtractions").collect()).filter((x) => x.sourceId === sheet.id && x.text !== undefined))).toEqual([]);
     // Removing the folder in Settings stops the rest.
     await s.owner.as.mutation(api.google.removeResource, { companyId: s.owner.companyId, resourceId: s.resourceId });
+    await settle(s.t);
     expect((await sources(s)).length).toBe(0);
   });
 

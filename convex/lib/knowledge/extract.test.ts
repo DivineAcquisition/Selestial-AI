@@ -107,6 +107,15 @@ describe("reading files", () => {
     expect(pdfPageCount(strToU8("%PDF-1.7 << /Type /Pages /Count 1 >> << /Type /P#61ge >> << /Type /P#61ge >>"))).toBeNull();
     // A stream that unpacks past the budget is refused rather than unpacked whole.
     expect(pdfPageCount(pdf("/Type /ObjStm /N 1 /First 10 /Filter /FlateDecode", zlibSync(new Uint8Array(30 * 1024 * 1024))))).toBeNull();
+    // A /Length that refers to another object ("12 0 R") is not read as the number 1: the stream runs to endstream.
+    const packed = zlibSync(pages);
+    const head = strToU8(`%PDF-1.7\n<< /Type /Pages /Count 1 >>\n5 0 obj << /Type /ObjStm /N 34 /First 10 /Filter /FlateDecode /Length 12 0 R >> stream\n`);
+    const tail = strToU8("\nendstream endobj\n%%EOF");
+    const indirect = new Uint8Array(head.length + packed.length + tail.length);
+    indirect.set(head);
+    indirect.set(packed, head.length);
+    indirect.set(tail, head.length + packed.length);
+    expect(pdfPageCount(indirect)).toBe(34);
   });
 
   it("prices model reading in blocks of ten pages", () => {

@@ -164,6 +164,26 @@ describe("transcribing a recording", () => {
     expect(usage.map((u) => u.outcome)).toEqual(["uncertain", "uncertain", "uncertain"]);
   });
 
+  it("releases a transcription whose worker stopped part way: hold released, cost metered, counted as an attempt", async () => {
+    const s = await setup();
+    const added = await recording(s, 20 * 60);
+    await s.as.mutation(api.knowledgeSources.confirmReading, { companyId: s.companyId, sourceId: added.sourceId });
+    // The worker never finishes (it crashed after sending the recording).
+    await s.t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+    });
+    expect((await view(s, added.sourceId)).status).toBe("processing");
+    vi.setSystemTime(NOW + 7 * 60 * 60 * 1000);
+    await s.t.mutation(internal.knowledgeMaintenance.company, { companyId: s.companyId });
+    const v = await view(s, added.sourceId);
+    expect(v).toMatchObject({ status: "awaiting_confirmation", statusNote: expect.stringMatching(/stopped before it finished.*Nothing was charged/) });
+    const extraction = await s.t.run(async (ctx) => (await ctx.db.query("knowledgeExtractions").collect()).find((x) => x.sourceId === added.sourceId)!);
+    expect(extraction.attempts).toBe(1);
+    expect((await executions(s)).map((e) => [e.state, e.charged ?? 0])).toEqual([["failed", 0]]);
+    const usage = await s.t.run(async (ctx) => (await ctx.db.query("aiUsage").collect()).filter((u) => u.capability === "transcribe"));
+    expect(usage.map((u) => u.outcome)).toEqual(["uncertain"]);
+  });
+
   it("holds 3 hours when the browser couldn't tell the length, and charges nothing when no one spoke", async () => {
     const s = await setup();
     const added = await recording(s);
@@ -288,19 +308,73 @@ describe("calls HighLevel or Quo already transcribed", () => {
     expect(v.statusNote).toMatch(/no longer in Selestial/);
   });
 
+  it("puts a call stuck part way back to ready, so the daily pass reads it again", async () => {
+    const s = await setup();
+    const commId = await quoCall(s, {});
+    const { sourceId } = await s.as.mutation(api.knowledgeCalls.add, { companyId: s.companyId, table: "qualityComms", id: commId });
+    expect((await view(s, sourceId)).status).toBe("ready");
+    await s.t.run((ctx) => ctx.db.patch(sourceId, { status: "processing", updatedAt: NOW }));
+    vi.setSystemTime(NOW + 7 * 60 * 60 * 1000);
+    await s.t.mutation(internal.knowledgeMaintenance.company, { companyId: s.companyId });
+    expect(await view(s, sourceId)).toMatchObject({ status: "ready", statusNote: expect.stringMatching(/read again tomorrow/) });
+  });
+
   it("stops a call's source and deletes its transcript when the client on it is erased", async () => {
     const s = await setup();
     const customerId = await s.t.run(async (ctx) => ctx.db.insert("customers", { companyId: s.companyId, name: "Dana Whitfield", kind: "home", status: "active", createdAt: 0 }));
     const commId = await quoCall(s, { customerId });
     const { sourceId } = await s.as.mutation(api.knowledgeCalls.add, { companyId: s.companyId, table: "qualityComms", id: commId });
+    // Thousands of other sources, older than the call, and more calls with her than one step stops.
+    const copies = await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...call } = (await ctx.db.get(sourceId))!;
+      void _id;
+      void _creationTime;
+      for (let i = 0; i < 2100; i += 1) await ctx.db.insert("knowledgeSources", { ...call, kind: "upload", call: undefined, key: `upload:${i}`, label: `Upload ${i}`, updatedAt: 0, createdAt: 0 });
+      const ids = [];
+      for (let i = 0; i < 44; i += 1) ids.push(await ctx.db.insert("knowledgeSources", { ...call, key: `call:copy:${i}` }));
+      return ids;
+    });
     await s.t.run(async (ctx) => {
       await eraseCustomerRecords(Object.assign(ctx, { companyId: s.companyId }), (await ctx.db.get(customerId))!);
     });
-    const source = await s.t.run(async (ctx) => ctx.db.get(sourceId));
-    expect(source).toMatchObject({ status: "removed" });
-    expect(source?.label).not.toMatch(/Dana/);
+    // The erased name never waits in the scheduler's arguments: only the job's id does.
+    const scheduled = await s.t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.startsWith("knowledgeErasure")));
+    expect(JSON.stringify(scheduled.map((f) => f.args))).not.toMatch(/Dana/);
+    await settle(s.t);
+    for (const id of [sourceId, ...copies]) {
+      const source = await s.t.run(async (ctx) => ctx.db.get(id));
+      expect(source).toMatchObject({ status: "removed" });
+      expect(source?.label).not.toMatch(/Dana/);
+    }
     const texts = await s.t.run(async (ctx) => (await ctx.db.query("knowledgeExtractions").collect()).filter((x) => x.sourceId === sourceId).map((x) => x.text ?? ""));
     expect(texts.join("")).toBe("");
+    expect(await s.t.run(async (ctx) => ctx.db.query("knowledgeErasures").collect())).toEqual([]);
+  });
+
+  it("finishes an erasure scheduled before erasures had a job row", async () => {
+    const s = await setup();
+    const customerId = await s.t.run(async (ctx) => ctx.db.insert("customers", { companyId: s.companyId, name: "Dana Whitfield", kind: "home", status: "active", createdAt: 0 }));
+    const commId = await quoCall(s, { customerId });
+    const { sourceId } = await s.as.mutation(api.knowledgeCalls.add, { companyId: s.companyId, table: "qualityComms", id: commId });
+    await s.t.mutation(internal.knowledgeErasure.step, { companyId: s.companyId, name: "Dana Whitfield", replacement: "(erased client)", records: [customerId], ownWords: true, phase: "uses", cursor: null, erasedGaps: [] });
+    await settle(s.t);
+    expect(await s.t.run(async (ctx) => ctx.db.get(sourceId))).toMatchObject({ status: "removed" });
+    expect(await s.t.run(async (ctx) => ctx.db.query("knowledgeErasures").collect())).toEqual([]);
+  });
+
+  it("starts an erasure again from its last page when a step failed", async () => {
+    const s = await setup();
+    const customerId = await s.t.run(async (ctx) => ctx.db.insert("customers", { companyId: s.companyId, name: "Dana Whitfield", kind: "home", status: "active", createdAt: 0 }));
+    const commId = await quoCall(s, { customerId });
+    const { sourceId } = await s.as.mutation(api.knowledgeCalls.add, { companyId: s.companyId, table: "qualityComms", id: commId });
+    // A job whose step never ran (it failed, and the scheduler doesn't retry mutations that throw).
+    await s.t.run(async (ctx) => ctx.db.insert("knowledgeErasures", { companyId: s.companyId, name: "Dana Whitfield", replacement: "(erased client)", records: [customerId], ownWords: true, phase: "calls", cursor: null, erasedGaps: [], resumed: 0, startedAt: NOW, updatedAt: NOW }));
+    expect(await s.t.mutation(internal.knowledgeErasure.resume, {})).toBe(0);
+    vi.setSystemTime(NOW + 20 * 60_000);
+    expect(await s.t.mutation(internal.knowledgeErasure.resume, {})).toBe(1);
+    await settle(s.t);
+    expect(await s.t.run(async (ctx) => ctx.db.get(sourceId))).toMatchObject({ status: "removed" });
+    expect(await s.t.run(async (ctx) => ctx.db.query("knowledgeErasures").collect())).toEqual([]);
   });
 
   it("erases the client's name from every usage record, not only the newest, page by page", async () => {

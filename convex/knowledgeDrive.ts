@@ -31,8 +31,11 @@ export const syncKey = (resourceId: Id<"googleResources">, at = Date.now(), buck
 
 const methodValidator = v.union(...EXTRACTION_METHODS.map((m) => v.literal(m)));
 
-/** Sources stopped per step; more continue in a scheduled step, so a large folder never exceeds a mutation's limits. */
-const STOP_PAGE = 200;
+/**
+ * Sources stopped per step. Stopping one purges its extractions (up to 400k characters each) and holds its entries,
+ * so each step takes few; every step, the first included, is scheduled, so a person's disconnect never carries it.
+ */
+const STOP_PAGE = 20;
 
 type StopHow = { status: "removed" | "deleted" | "access_lost" | "disconnected"; note?: string };
 type StopWhich = { resourceId: Id<"googleResources"> } | { connectionId: Id<"googleConnections"> };
@@ -70,7 +73,7 @@ export const stopMore = internalMutation({
     connectionId: v.optional(v.id("googleConnections")),
     status: v.union(v.literal("removed"), v.literal("deleted"), v.literal("access_lost"), v.literal("disconnected")),
     note: v.optional(v.string()),
-    cursor: v.string(),
+    cursor: v.union(v.string(), v.null()),
   },
   handler: async (ctx, args) => {
     const which: StopWhich | null = args.resourceId ? { resourceId: args.resourceId } : args.connectionId ? { connectionId: args.connectionId } : null;
@@ -79,14 +82,17 @@ export const stopMore = internalMutation({
   },
 });
 
-/** Stops every knowledge source a Drive choice brought in. Used when the choice is removed, deleted, unshared or disconnected. */
-export async function stopDriveChoice(ctx: MutationCtx, resource: Pick<Doc<"googleResources">, "_id" | "companyId">, status: StopHow["status"], note?: string): Promise<number> {
-  return stopPage(ctx, { resourceId: resource._id }, { status, note }, null);
+/**
+ * Stops every knowledge source a Drive choice brought in. Used when the choice is removed, deleted, unshared or
+ * disconnected. Starts straight away, in scheduled steps of a few sources each.
+ */
+export async function stopDriveChoice(ctx: MutationCtx, resource: Pick<Doc<"googleResources">, "_id" | "companyId">, status: StopHow["status"], note?: string): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.knowledgeDrive.stopMore, { resourceId: resource._id, status, ...(note ? { note } : {}), cursor: null });
 }
 
-/** Google was disconnected: every Drive source of that connection stops, and its text is purged. */
-export async function stopDriveConnection(ctx: MutationCtx, connection: Pick<Doc<"googleConnections">, "_id" | "companyId">): Promise<number> {
-  return stopPage(ctx, { connectionId: connection._id }, { status: "disconnected", note: "Google Drive was disconnected. Reconnect it and pick the file again to use it." }, null);
+/** Google was disconnected: every Drive source of that connection stops, and its text is purged, in scheduled steps. */
+export async function stopDriveConnection(ctx: MutationCtx, connection: Pick<Doc<"googleConnections">, "_id" | "companyId">): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.knowledgeDrive.stopMore, { connectionId: connection._id, status: "disconnected", note: "Google Drive was disconnected. Reconnect it and pick the file again to use it.", cursor: null });
 }
 
 // ── For the Drive worker (googleExecutors.knowledgeImport) ─────────────────────────────────────────

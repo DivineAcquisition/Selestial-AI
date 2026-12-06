@@ -474,8 +474,11 @@ export function extractLocal(method: ExtractionMethod, bytes: Uint8Array, title?
 
 // ── PDF pages ──────────────────────────────────────────────────────────────────────────────────
 
-/** How much compressed object data is unpacked to count pages, in all. A larger PDF is held at the maximum. */
-const OBJECT_STREAM_BUDGET = 24 * 1024 * 1024;
+/**
+ * How much compressed object data is unpacked to count pages, in all. Each stream is counted and let go before the
+ * next, so this plus the file itself stays well inside an action's memory. A larger PDF is held at the maximum.
+ */
+const OBJECT_STREAM_BUDGET = 6 * 1024 * 1024;
 
 function latin1(bytes: Uint8Array): string {
   // Latin-1 keeps one character per byte, so the structure can be searched as text.
@@ -514,13 +517,24 @@ function boundedInflate(data: Uint8Array, limit: number): Uint8Array | null {
   return attempt(true) ?? attempt(false);
 }
 
+/** A name spelled with # escapes (/P#61ge is /Page) could hide pages from the count. */
+const ESCAPED_NAME = /\/[A-Za-z]*#[0-9A-Fa-f]{2}/;
+
+/** The page tree's largest /Count and the page objects in one piece of PDF structure. */
+function tally(text: string): { count: number; objects: number } {
+  let count = 0;
+  const countRe = /\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages\b/g;
+  for (let m = countRe.exec(text); m; m = countRe.exec(text)) count = Math.max(count, Number(m[1] ?? m[2]));
+  return { count, objects: (text.match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length };
+}
+
 /**
- * The text of a PDF's compressed object streams (PDF 1.5+ keeps page objects there), unpacked so their page
- * objects can be counted. Null when one can't be unpacked (another filter, damaged, or too large): the pages
- * could be hidden there, so the count can't be trusted.
+ * The page counts inside a PDF's compressed object streams (PDF 1.5+ keeps page objects there), each stream
+ * unpacked, counted and let go. Null when one can't be unpacked (another filter, damaged, or too large) or uses
+ * escaped names: the pages could be hidden there, so the count can't be trusted.
  */
-function objectStreams(text: string, bytes: Uint8Array): string | null {
-  let out = "";
+function objectStreams(text: string, bytes: Uint8Array): { count: number; objects: number } | null {
+  const total = { count: 0, objects: 0 };
   let budget = OBJECT_STREAM_BUDGET;
   let unpacked = 0;
   const re = /<<((?:(?!>>)[\s\S])*?\/Type\s*\/ObjStm(?:(?!>>)[\s\S])*?)>>\s*stream\r?\n/g;
@@ -529,8 +543,9 @@ function objectStreams(text: string, bytes: Uint8Array): string | null {
     const start = m.index + m[0].length;
     const marked = text.indexOf("endstream", start);
     if (marked < 0) return null;
-    // The stream's own /Length when it is a plain number; otherwise up to "endstream", less the line break.
-    const length = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict);
+    // The stream's own /Length when it is a plain number (not "12 0 R", a reference); otherwise up to
+    // "endstream", less the line break.
+    const length = /\/Length\s+(\d+)\b(?!\s+\d+\s+R)/.exec(dict);
     let end = length ? Math.min(marked, start + Number(length[1])) : marked;
     while (!length && end > start && (bytes[end - 1] === 10 || bytes[end - 1] === 13)) end -= 1;
     if (!/\/Filter\s*\/FlateDecode\b/.test(dict) || /\/DecodeParms/.test(dict)) return null;
@@ -538,10 +553,14 @@ function objectStreams(text: string, bytes: Uint8Array): string | null {
     const inflated = boundedInflate(bytes.subarray(start, end), budget);
     if (!inflated) return null;
     budget -= inflated.length;
-    out += latin1(inflated);
+    const inner = latin1(inflated);
+    if (ESCAPED_NAME.test(inner)) return null;
+    const found = tally(inner);
+    total.count = Math.max(total.count, found.count);
+    total.objects += found.objects;
   }
   // Every object stream must have been unpacked, or pages could hide in one this didn't recognise.
-  return unpacked === (text.match(/\/Type\s*\/ObjStm\b/g) ?? []).length ? out : null;
+  return unpacked === (text.match(/\/Type\s*\/ObjStm\b/g) ?? []).length ? total : null;
 }
 
 /**
@@ -552,16 +571,11 @@ function objectStreams(text: string, bytes: Uint8Array): string | null {
  */
 export function pdfPageCount(bytes: Uint8Array): number | null {
   const text = latin1(bytes);
-  // A name spelled with # escapes (/P#61ge is /Page) could hide pages from the count.
-  if (/\/[A-Za-z]*#[0-9A-Fa-f]{2}/.test(text)) return null;
-  const packed = /\/Type\s*\/ObjStm\b/.test(text) ? objectStreams(text, bytes) : "";
-  if (packed === null || /\/[A-Za-z]*#[0-9A-Fa-f]{2}/.test(packed)) return null;
-  const all = text + "\n" + packed;
-  let largestCount = 0;
-  const countRe = /\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages\b/g;
-  for (let m = countRe.exec(all); m; m = countRe.exec(all)) largestCount = Math.max(largestCount, Number(m[1] ?? m[2]));
-  const pageObjects = (all.match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
-  const pages = Math.max(largestCount, pageObjects);
+  if (ESCAPED_NAME.test(text)) return null;
+  const packed = /\/Type\s*\/ObjStm\b/.test(text) ? objectStreams(text, bytes) : { count: 0, objects: 0 };
+  if (packed === null) return null;
+  const plain = tally(text);
+  const pages = Math.max(plain.count, packed.count, plain.objects + packed.objects);
   return pages > 0 ? pages : null;
 }
 

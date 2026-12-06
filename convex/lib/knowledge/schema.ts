@@ -250,11 +250,34 @@ export const knowledgeTables = {
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_company_status", ["companyId", "status"])
     .index("by_storage", ["storageId"])
-    /** Every source a Drive choice or connection brought in, however old, for stopping them all. */
-    /** Web pages and calls due a daily re-read, oldest read first. */
+    /** Web pages and calls due a daily re-read, oldest read first; every call source, for erasing a client. */
     .index("by_company_kind_status_synced", ["companyId", "kind", "status", "syncedAt"])
+    /** Every source a Drive choice or connection brought in, however old, for stopping them all. */
     .index("by_drive_resource", ["drive.resourceId"])
     .index("by_drive_connection", ["drive.connectionId"]),
+
+  /**
+   * Erasing a client or cleaner from Company Knowledge, while it runs (lib/knowledge/erase.ts). The scheduled steps
+   * carry only this row's id, so the name never sits in the scheduler's arguments; the row is deleted when the last
+   * page is done. A step that failed leaves the row as it was, and an hourly pass resumes it.
+   */
+  knowledgeErasures: defineTable({
+    companyId: v.id("companies"),
+    name: v.string(),
+    replacement: v.string(),
+    records: v.array(v.string()),
+    ownWords: v.boolean(),
+    phase: v.union(v.literal("calls"), v.literal("gaps"), v.literal("replies"), v.literal("uses"), v.literal("versions"), v.literal("previews")),
+    cursor: v.union(v.string(), v.null()),
+    /** Gap ids blanked in the gaps phase, to find the reply suggestions made from them. */
+    erasedGaps: v.array(v.string()),
+    /** How many times the hourly pass had to resume it. */
+    resumed: v.number(),
+    startedAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_updated", ["updatedAt"]),
 
   knowledgeExtractions: defineTable({
     companyId: v.id("companies"),
