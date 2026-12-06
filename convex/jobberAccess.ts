@@ -8,6 +8,8 @@
  * connection's refresh lease may refresh; the others wait for its result. The new refresh token is stored
  * before the access token is used for anything.
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";

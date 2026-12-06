@@ -62,7 +62,7 @@ export const dispatchScenario: Scenario = {
       title: "Dispatch offers the visit to the best-fit cleaner",
       who: "agent",
       explain: "Dispatch picks an eligible cleaner (skills, area, hours, no clash) and texts her an offer.",
-      open: (refs) => (refs.jobId ? `/app/jobs/${refs.jobId}` : null),
+      open: () => "/app/agents/dispatch/offers-coverage",
       done: async (kit) => (await crew(kit)).some((row) => row.status === "offered" || row.status === "accepted"),
     },
     {
@@ -88,7 +88,7 @@ export const dispatchScenario: Scenario = {
       title: "Dispatch opens coverage and texts a backup offer",
       who: "agent",
       explain: "Dispatch records why the place opened and offers the visit to the next eligible cleaner with a short answer window.",
-      open: () => "/app/dispatch",
+      open: () => "/app/agents/dispatch/offers-coverage",
       done: async (kit) => (await crew(kit)).some((row) => row.offerKind === "backup"),
     },
     {
@@ -103,7 +103,7 @@ export const dispatchScenario: Scenario = {
       title: "The visit is fully staffed again",
       who: "agent",
       explain: "The client keeps their time; the coverage request shows as filled, with the reason kept.",
-      open: (refs) => (refs.jobId ? `/app/jobs/${refs.jobId}` : null),
+      open: () => "/app/agents/dispatch/offers-coverage",
       done: async (kit) => (await crew(kit)).some((row) => row.status === "accepted" && row.offerKind === "backup"),
     },
   ],

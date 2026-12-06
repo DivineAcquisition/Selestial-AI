@@ -3,6 +3,8 @@
  * done are kept for three years after they close, then deleted. Opt-outs are never deleted here, and
  * company records follow the company's own deletion request (convex/dataRights.ts).
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { internalMutation } from "./_generated/server";
 
 export const RETENTION_YEARS = 3;

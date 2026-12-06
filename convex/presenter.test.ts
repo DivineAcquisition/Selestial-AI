@@ -155,3 +155,31 @@ describe("the Dispatch scenario", () => {
     void internal;
   });
 });
+
+describe("outside services on the demo", () => {
+  it("are simulations whatever the provider settings say, and unchanged on production", async () => {
+    const { messagingProvider } = await import("./lib/messaging/provider");
+    const { emailProvider } = await import("./lib/messaging/email");
+    const { autumnConfig } = await import("./lib/billing/autumn");
+    const { modelChoice } = await import("./lib/presenter/identity");
+    const before = { ...process.env };
+    try {
+      // Real-looking settings, even an allowlisted test recipient: still nothing leaves the demo.
+      Object.assign(process.env, { MESSAGING_PROVIDER: "telnyx", TELNYX_API_KEY: "KEY_not_real", EMAIL_PROVIDER: "resend", RESEND_API_KEY: "re_not_real", AUTUMN_SECRET_KEY: "am_sk_live_not_real", SALES_MODEL: "claude", TEST_RECIPIENTS: "+15125550110" });
+      expect(messagingProvider()?.name).toBe("presenter-demo");
+      expect(emailProvider()?.name).toBe("presenter-demo");
+      expect(autumnConfig()).toEqual({ secretKey: "am_sk_test_presenter_demo", env: "sandbox" });
+      expect(modelChoice("SALES_MODEL")).toBe("mock");
+      const sent = await messagingProvider()!.send({ to: "+15125550110", body: "hello", idempotencyKey: "k" } as never);
+      expect(sent).toMatchObject({ ok: false, retryable: false });
+      await expect(fetch("https://api.telnyx.com/v2/messages")).rejects.toThrow();
+      // The same settings on production keep production's own providers.
+      Object.assign(process.env, { CONVEX_CLOUD_URL: "https://stoic-gazelle-731.convex.cloud", DEMO_DEPLOYMENT: "stoic-gazelle-731" });
+      expect(messagingProvider()?.name).not.toBe("presenter-demo");
+      expect(modelChoice("SALES_MODEL")).toBe("claude");
+    } finally {
+      for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key];
+      Object.assign(process.env, before);
+    }
+  });
+});

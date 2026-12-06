@@ -3,6 +3,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 
 import { AFTER_SIGN_IN, AUTH, isAuthPath, NEXT_PARAM, safeNext, SIGNED_OUT_ONLY, withNext } from "@/lib/auth/routes";
 import { decide, hostMap } from "@/lib/hosts";
+import { presenterDemoBuild, presenterDemoServes } from "@/lib/app/presenter-demo";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -35,6 +36,15 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
   // First, which host is this and does the page belong on it (src/lib/hosts.ts). With no host
   // settings, and on any host no setting names, this lets everything through.
   const { pathname } = request.nextUrl;
+  // A presenter demo build (src/lib/app/presenter-demo.ts) serves the private workspace and its link pages only,
+  // never the public site, and nothing it serves is for search engines. Sign-in is still required for the
+  // workspace below, and the backend admits presenters only: this is not the access control, only tidiness.
+  const demoBuild = presenterDemoBuild();
+  if (demoBuild && !presenterDemoServes(pathname)) {
+    const redirect = NextResponse.redirect(new URL("/app", request.url), 307);
+    redirect.headers.set("x-robots-tag", NOINDEX);
+    return redirect;
+  }
   const decision = decide({ host: request.headers.get("host") ?? request.nextUrl.host, pathname, search: request.nextUrl.search, method: request.method }, hostMap(process.env));
   if (decision.kind === "redirect") return NextResponse.redirect(decision.to, 307);
   if (decision.kind === "not_found") {
@@ -50,8 +60,8 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
   // The founding host's root shows the founding page. It holds no session, so Clerk is not consulted.
   if (decision.kind === "rewrite") return NextResponse.rewrite(new URL(decision.to, request.url));
   const response = (connected ? await withSession(request, event) : null) ?? NextResponse.next();
-  // Only the public site is for search engines.
-  if (decision.noindex) response.headers.set("x-robots-tag", NOINDEX);
+  // Only the public site is for search engines, and never on the presenter demo.
+  if (decision.noindex || demoBuild) response.headers.set("x-robots-tag", NOINDEX);
   // Signed-in pages and sign-in pages are never kept by a shared cache or shown from history after sign-out.
   if (under(pathname, "/app") || under(pathname, "/work") || under(pathname, "/staff") || isAuthPath(pathname)) {
     response.headers.set("cache-control", "private, no-store");

@@ -9,6 +9,8 @@
  *
  *   npx convex run teamCoordinatorRetirement:run '{"dryRun": true}'
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internalMutation } from "./_generated/server";

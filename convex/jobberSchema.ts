@@ -10,6 +10,8 @@
  * record types, enums and webhook topics. No business record is read and no token is returned or logged.
  * It is an internal action, so no browser or signed-in member can call it.
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";

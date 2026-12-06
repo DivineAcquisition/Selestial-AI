@@ -76,6 +76,9 @@ export async function readinessChecks(ctx: QueryCtx, input: { presenter: { email
   const secret = (process.env.ACTION_LINK_SECRET ?? "").length >= 32;
   add("linkSecret", "Link signing secret", secret, secret ? "Set (its value is never shown)." : "ACTION_LINK_SECRET is missing or shorter than 32 characters, so no link can be made.", "Set ACTION_LINK_SECRET on the demo backend to a new random value used nowhere else.");
 
+  const formSecret = (process.env.PUBLIC_FORM_SECRET ?? "").length >= 16;
+  add("formSecret", "Application form secret", formSecret, formSecret ? "Set (its value is never shown)." : "PUBLIC_FORM_SECRET is missing, so the public application page (Recruiter scenario) cannot open.", "Set PUBLIC_FORM_SECRET on the demo backend to a new random value used nowhere else.");
+
   // 7. Nothing left over from earlier runs.
   const retired = await ctx.db
     .query("presenterRuns")

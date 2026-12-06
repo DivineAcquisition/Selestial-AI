@@ -132,7 +132,7 @@ export const readiness = presenterQuery({
  */
 export const reset = presenterAction({
   args: { confirm: v.literal("RESET") },
-  handler: async (ctx, _args): Promise<{ runId: Id<"presenterRuns">; companyId: Id<"companies">; counts: Record<string, number> }> => {
+  handler: async (ctx): Promise<{ runId: Id<"presenterRuns">; companyId: Id<"companies">; counts: Record<string, number> }> => {
     const begun = await ctx.runMutation(internal.presenter.beginRun, { presenter: ctx.userId, presenterEmail: ctx.email });
     let companyId: Id<"companies"> | null = null;
     try {
