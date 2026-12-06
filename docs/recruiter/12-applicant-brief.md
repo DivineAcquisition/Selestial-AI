@@ -42,8 +42,10 @@ versions.
 1. **Validate** (`applicantBriefs.registerUpload`): a fresh upload only, at most 10 MB, recorded once per
    `clientKey`. The type is decided from the file's own bytes, never the browser's word: PDF, DOCX, plain
    text, JPG, PNG. Anything else is kept as "Not a supported file" and never sent anywhere.
-2. **Read** (`applicantReading.read`, a Node action, one file at a time):
-   - TXT is decoded locally; DOCX is unzipped locally (size-capped) and its paragraphs read from
+2. **Read** (`applicantReading.read`, an action in Convex's default runtime, one file at a time, scheduled
+   1.5 s apart; never started by the browser):
+   - TXT is decoded locally; DOCX is unzipped locally by Selestial's own size-capped inflate
+     (`lib/recruiter/inflate.ts`, RFC 1951; a zip bomb is refused) and its paragraphs read from
      `word/document.xml`. An encrypted or legacy Office file, an encrypted PDF, an empty file and an image
      too large to send are refused with plain words, before any model or charge.
    - PDFs (text or scanned) and photos are transcribed by Claude page by page; text files are given to
@@ -55,12 +57,21 @@ versions.
    the text that was read. A fact whose quote is not found is dropped. The passage's position (character
    range, and page where the reading has pages) is computed by Selestial from that text, never taken from
    the model. Protected characteristics and unrelated personal details are refused by field.
+   - An identical file (same SHA-256) already read in this company is not read again: its reading is copied,
+     with nothing sent and nothing charged. A credit is held before the model is called and charged only
+     when the file was read; a failure, a refusal, a sensitive file or an empty one is not charged, and a retry
+     is a new attempt with its own key, so nothing is charged twice.
 4. **Organize** (code): people across files are joined only on the same email or phone. The same name alone
    never joins or merges anyone: it is shown as "may be the same person". Existing applicants are matched
    the same way, with the evidence shown. One file can describe several people, and several files one.
 5. **Brief** (code, `lib/recruiter/brief.ts`): items by section, each with its sources; conflicts kept with
    both sources; owner corrections and confirmations never replaced (a new upload that disagrees becomes a
    proposed update to accept or reject); questions and next actions derived from the role and the stage.
+
+Each file is linked to each applicant it describes (`applicantDocumentLinks`, one row per person in the
+file), so a file with two people feeds two briefs with only that person's facts. A newer version of a file
+(same name, or "Newer version" on the profile) replaces the older one in the brief; the older stays in the
+history and the two readings can be compared.
 
 States a person sees: Uploading · Ready to read · Reading document · Organizing details · Ready to review ·
 Needs attention · Couldn't read this file. A stored file is never described as read.
@@ -88,15 +99,55 @@ Needs attention · Couldn't read this file. A stored file is never described as 
 |---|---|
 | Create applicant | From the import review, after the owner confirms the grouping. Stage `received`, contact `missing` with the addresses found as evidence. Nothing is sent. |
 | Update applicant | Applies the reviewed additions; confirmed values change only when the owner accepts. |
-| Confirm how to reach them | The owner confirms an address from the applicant's own document; recorded like an address entered by hand, then the existing routing applies the owner's permissions. Finding an address is never permission by itself. |
+| Confirm how to reach them | `applicantBriefs.confirmContact`: only an address the applicant wrote in their own file. It becomes the application's address (`resolveContactTo`, the same code as a hand-entered address). Permission to email them about recruiting is recorded only when the person also ticks "They applied or asked about work, and gave this address for it", with their name as the evidence. Finding an address is never permission by itself, and every send still passes the existing consent, sending-hours and opt-out checks. |
 | Prepare follow-up | Drafts the clarification questions as an editable message. Sending is `askApplicant`. |
 | Send application link | `applications.move` → the existing invitation send. |
 | Prepare interview questions | From the role and the documented experience; protected topics excluded. Nothing is sent. |
 | Invite to interview | `applications.decide` → the existing interview workflow (a person's decision). |
 | Create follow-up task | A Recruiter task about the application with a due date, keyed so a retry opens one. |
-| Prepare onboarding | After the human hiring decision: confirmed details are carried into the application's facts, which the existing handoff copies. |
 
 No offer, decline or hiring decision is ever triggered by uploading or reading.
+
+## Where it is in the product
+
+- **Applicants directory**: "Import applicants" opens the uploader above the list (`?import=new`, then
+  `?import=<batch>` so a batch can be come back to). After reading, each person found is shown with the files
+  and passages they came from, how they were matched and why; the owner chooses New applicant, Add to existing
+  or Decide later, joins two people the same name alone kept apart, or separates a file that is someone else.
+  "Apply" creates and adds only what was decided. Batches in progress are listed above the list.
+- **Applicant profile**: Overview (the existing sections, with a short brief card), Documents (files and the
+  brief side by side on a wide screen; Brief / Files on a phone) and Activity (how Recruiter got here, the
+  messages, and every change to the brief). `?open=<id>&tab=documents` addresses it; no new navigation. Office
+  staff see no Documents tab and no brief.
+- **Recruiter Chat**: `read_applicant_brief`, `correct_applicant_brief` (the person approves the exact change)
+  and `prepare_applicant_brief` (the person approves the attached files and their price). The profile offers the
+  five starter questions, which open Chat with the applicant attached and the question ready to send. The tools
+  refuse in Sales, Marketing, Services and Research conversations and are not offered to Office staff.
+- **Uploader**: real upload progress from the browser, per-file remove, retry and cancel, client checks of
+  format and size before sending (the server checks the bytes again), the price before reading, a confirmation
+  before reading ten or more files. Leaving the page cancels uploads still in flight; files already uploaded
+  stay in the batch and reading continues on the server.
+
+## Not built, on purpose
+
+- **Google Drive and email attachments.** Drive needs a file picker and a server-side download of the chosen
+  file under the company's Google connection; the connection here reads Calendar and Gmail only. Email
+  attachments already arrive on applications and can be read into the brief from the profile ("Read into the
+  brief" uses the same pipeline). No button is shown for Drive.
+- **Virus scanning.** Files are not scanned and nothing says they are. Files are never executed or rendered by
+  Selestial; PDFs open in the browser's viewer from a private, signed address, photos in an image tag, and
+  everything else downloads.
+- **Chat attachments in Word format.** Chat itself accepts PDF, images and text, so .docx is added on the
+  profile. A file read from Chat stays in that conversation's storage: deleting the chat deletes the file.
+
+## Deployment requirements (not verifiable in tests)
+
+- `ANTHROPIC_API_KEY`: without it, files are kept and marked "Reading files isn't available right now", with
+  nothing charged. The tests replace the model with `setDocumentReaderForTests`.
+- `BILLING_RATE_CARD=2026-12b`: the earlier cards have no price for reading a file, so reading is refused
+  with the rate card's words rather than run at an invented price.
+- `ACTION_LINK_SECRET` and `CONVEX_SITE_URL`: the signed 40-minute addresses for opening originals. Without
+  them the brief still works and says the original can't be opened here.
 
 ## Acceptance criteria (tested in `convex/applicantBrief.test.ts`)
 

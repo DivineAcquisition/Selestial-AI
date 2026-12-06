@@ -222,7 +222,9 @@ export const applicantBriefTables = {
     unclear: v.array(v.string()),
     dropped: v.number(),
     readAt: v.number(),
-  }).index("by_document", ["documentId"]),
+  })
+    .index("by_document", ["documentId"])
+    .index("by_company", ["companyId", "readAt"]),
 
   /**
    * Which file feeds which applicant's brief, and which person in it is them. A file can describe several

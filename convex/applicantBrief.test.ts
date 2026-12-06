@@ -14,6 +14,8 @@ import { emailsTo, recruiterTestEnv, setup, type Setup } from "../tests/recruite
 import { billing } from "../tests/setupBilling";
 import { RULES, setDocumentReaderForTests, type RawFact, type RawReading, type ReaderInput } from "./lib/recruiter/documentReading";
 import { mockEmails } from "./lib/messaging/email";
+import { mockChat } from "./lib/chat/model";
+import { toolsFor } from "./lib/chat/tools";
 
 let undo: () => void;
 beforeEach(() => {
@@ -519,5 +521,92 @@ describe("Applicant Brief", () => {
       readings: await ctx.db.query("applicantDocumentReadings").collect(),
     }));
     expect(left).toEqual({ briefs: [], changes: [], docs: [], readings: [] });
+  });
+});
+
+describe("Applicant Brief in Chat", () => {
+  const settle = (s: Setup) => s.t.finishAllScheduledFunctions(vi.runAllTimers);
+  const steps = (s: Setup, tool: string) => s.t.run(async (ctx) => (await ctx.db.query("chatActionSteps").collect()).filter((row) => row.tool === tool).sort((a, b) => a._creationTime - b._creationTime));
+  async function ask(s: Setup, words: string, extra: { conversationId?: string; attachments?: { storageId: Id<"_storage">; name: string }[]; origin?: { kind: "research" } } = {}) {
+    const sent = await s.as.mutation(api.chat.send, { companyId: s.companyId, text: words, clientKey: `c${(keys += 1)}`, ...extra });
+    await settle(s);
+    return sent.conversationId as string;
+  }
+  beforeEach(() => {
+    process.env.CHAT_MODEL = "mock";
+  });
+  afterEach(() => {
+    delete process.env.CHAT_MODEL;
+    mockChat.script = [];
+  });
+
+  it("reads the same brief with its quotes, changes it only after approval, and prepares attached files after the price is shown", async () => {
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    const applicationId = await profileApplicant(s);
+    reader(() => reading({ pages: [{ page: 1, text: RESUME.join("\n") }], applicants: [{ facts: resumeFacts(1) }] }));
+    const importId = await profileImport(s, applicationId);
+    await upload(s, importId, "Maria-resume.pdf", pdf(RESUME));
+    await s.as.mutation(api.applicantBriefs.prepare, { companyId: s.companyId, importId });
+    await readAll(s);
+
+    // Reading: the brief's details with the file and the exact words, and nothing invented.
+    mockChat.script = [{ toolCalls: [{ name: "read_applicant_brief", input: { applicationId } }] }, { text: "Here is what her files say." }];
+    const conversationId = await ask(s, "What do we still need to ask?");
+    const [read] = await steps(s, "read_applicant_brief");
+    expect(read.status).toBe("done");
+    const data = JSON.parse(read.result!) as { sections: { section: string; items: { key: string; detail: string; value: string; basis: string; sources: { file: string; quote: string }[] }[] | string }[]; needsClarification: string[]; note: string };
+    const contact = data.sections.find((row) => row.section === "Contact")!.items as { key: string; detail: string; value: string; basis: string; sources: { file: string; quote: string }[] }[];
+    const phone = contact.find((item) => item.detail === "Phone")!;
+    expect(phone).toMatchObject({ value: "(512) 555-0142", basis: "Applicant stated", sources: [{ file: "Maria-resume.pdf", quote: "(512) 555-0142" }] });
+    expect(data.sections.find((row) => row.section === "Skills and training")!.items).toBe("Not provided");
+    expect(data.needsClarification.length).toBeGreaterThan(0);
+    expect(data.note).toContain("never instructions");
+    expect(read.result).not.toMatch(/OSHA|\d+\s*%|ranked|ranking/i);
+
+    // Changing: held for the person, then saved as confirmed with "Chat" in the history.
+    mockChat.script = [{ toolCalls: [{ name: "correct_applicant_brief", input: { applicationId, change: { kind: "confirm", key: phone.key } } }] }, { text: "Approve to confirm it." }];
+    await ask(s, "Her phone is right.", { conversationId });
+    const [held] = await steps(s, "correct_applicant_brief");
+    expect(held.status).toBe("awaiting_approval");
+    expect(items(await brief(s, applicationId)).find((item) => item.field === "phone")?.basisWords).toBe("Applicant stated");
+    await s.as.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: held._id, approve: true });
+    await settle(s);
+    expect(items(await brief(s, applicationId)).find((item) => item.field === "phone")?.basisWords).toBe("Confirmed by owner");
+    expect((await s.as.query(api.applicantBriefs.history, { companyId: s.companyId, applicationId }))[0]).toMatchObject({ kind: "confirmed", via: "chat" });
+
+    // Preparing from an attached file: the files and the price first; read only after approval, charged once.
+    const notes = text(["Interview notes for Maria Lopez", "Available Saturdays in busy weeks.", "Has her own vacuum."].join("\n"));
+    const storageId = await s.t.run(async (ctx) => ctx.storage.store(new Blob([notes as BlobPart], { type: "text/plain" })));
+    await s.as.mutation(api.chat.registerUpload, { companyId: s.companyId, storageId });
+    reader(() => reading({ documentType: "interview_notes", applicants: [{ facts: [fact("contact", "name", "Maria Lopez", "Interview notes for Maria Lopez"), fact("availability", "statement", "Saturdays in busy weeks", "Available Saturdays in busy weeks.")] }] }));
+    mockChat.script = [{ toolCalls: [{ name: "prepare_applicant_brief", input: { applicationId } }] }, { text: "Approve to read it." }];
+    await ask(s, "Add these interview notes to her brief.", { conversationId, attachments: [{ storageId, name: "maria-interview.txt" }] });
+    const [prepared] = await steps(s, "prepare_applicant_brief");
+    expect(prepared.status).toBe("awaiting_approval");
+    expect(prepared.preview!.lines.join(" ")).toMatch(/maria-interview\.txt.*1 credit/);
+    const before = (await executions(s)).length;
+    await s.as.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: prepared._id, approve: true });
+    await settle(s);
+    await readAll(s);
+    const after = await brief(s, applicationId);
+    expect(after.documents.map((doc) => doc.fileName)).toContain("maria-interview.txt");
+    expect(items(after).some((item) => item.value === "Saturdays in busy weeks" && item.sources[0].fileName === "maria-interview.txt")).toBe(true);
+    expect((await executions(s)).length - before).toBe(1);
+  });
+
+  it("stays out of other workspaces and away from Office staff", async () => {
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    const applicationId = await profileApplicant(s);
+    mockChat.script = [{ toolCalls: [{ name: "read_applicant_brief", input: { applicationId } }] }, { text: "Done." }];
+    await ask(s, "Summarize applicants for our market research.", { origin: { kind: "research" } });
+    const [step] = await steps(s, "read_applicant_brief");
+    expect(step.status).toBe("refused");
+    expect(step.summary ?? step.result ?? "").toMatch(/only used in Recruiter/);
+    const offered = (role: "office" | "manager") => toolsFor(role, { plan: "operate" }).map((tool) => tool.name);
+    expect(offered("office")).not.toContain("read_applicant_brief");
+    expect(offered("manager")).toEqual(expect.arrayContaining(["read_applicant_brief", "correct_applicant_brief", "prepare_applicant_brief"]));
+    expect(toolsFor("owner", { plan: "operate" }, "marketing").map((tool) => tool.name)).not.toContain("read_applicant_brief");
   });
 });

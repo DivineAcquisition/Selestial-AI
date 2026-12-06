@@ -209,7 +209,81 @@ function fill() {
         summary: "Still needed before work: background check recorded, service areas.",
       },
     },
-  ];
+  ];  fillBrief();
+}
+
+/** One applicant's brief and an import waiting for review, as the server returns them. */
+function fillBrief() {
+  const doc = (id: string, fileName: string, status: string, statusWords: string, extra: Record<string, unknown> = {}) => ({ _id: id, importId: "imp0", fileName, size: 182_000, status, statusWords, note: null, docType: status === "read" ? "Resume" : null, format: "pdf", sensitive: null, legibility: "clear", version: 1, current: true, replaces: null, duplicate: false, origin: "upload", canOpen: true, canRetry: false, canRemove: true, people: status === "read" ? 1 : null, dropped: 0, unclear: [], createdAt: T - DAY, readAt: T - DAY, ...extra });
+  const src = (fileName: string, quote: string, version = 1) => ({ documentId: "d1", version, fileName, quote, page: null, start: 0, end: quote.length, segment: 0, readBy: "text", gone: false });
+  const item = (section: string, field: string, fieldLabel: string, value: string, basisWords: string, sources: unknown[], extra: Record<string, unknown> = {}) => ({ key: `${section}.${field}.${value}`, section, field, label: value, fieldLabel, value, detail: null, basis: basisWords === "Confirmed by owner" ? "owner_confirmed" : basisWords === "Recorded in interview notes" ? "interview_recorded" : "applicant_stated", basisWords, state: "current", alternatives: [], original: null, sources, at: T - DAY, note: null, ...extra });
+  data["applicantBriefs:forApplication"] = {
+    application: { _id: "a2", stage: "screening", contactStatus: "missing", contactUsable: false, contactAddress: null, role: { _id: "n1", title: "House Cleaner" }, redacted: false },
+    applicant: { name: "Dana Cole" },
+    isOwner: false,
+    documents: [
+      doc("d1", "Dana-Cole-resume.pdf", "read", "Read", { version: 2, replaces: "d0" }),
+      doc("d2", "interview-notes.txt", "unreadable", "Couldn't read this file", { note: "This PDF is password-protected or locked. Save an unlocked copy and add it again." }),
+      doc("d3", "Restricted file", "sensitive", "Kept for the Owner · not read", { canOpen: false, canRemove: false, note: "Kept for the Owner. Only the Owner can open it." }),
+    ],
+    pending: 0,
+    brief: {
+      revision: 4,
+      updatedAt: T - DAY,
+      sections: [
+        { section: "contact", label: "Contact", items: [item("contact", "email", "Email", "dana@example.test", "Applicant stated", [src("Dana-Cole-resume.pdf", "dana@example.test", 2)]), item("contact", "phone", "Phone", "(512) 555-0142", "Confirmed by owner", [src("Dana-Cole-resume.pdf", "(512) 555-0142", 2)]), item("contact", "location", "Location", "", "Needs clarification", [], { state: "conflict", alternatives: [{ value: "Austin, TX", sources: [src("Dana-Cole-resume.pdf", "Austin, TX", 2)] }, { value: "Round Rock, TX", sources: [src("application.pdf", "Round Rock, TX")] }] })] },
+        { section: "experience", label: "Experience", items: [item("experience", "role", "Role", "Housekeeper at Bright Homes, Jan 2021 – Present", "Applicant stated", [src("Dana-Cole-resume.pdf", "Housekeeper, Bright Homes, Jan 2021 – Present", 2)])] },
+        { section: "cleaning", label: "Cleaning experience", items: [item("cleaning", "commercial", "Commercial cleaning", "Office buildings after hours", "Recorded in interview notes", [src("interview-notes.txt", "cleaned office buildings after hours")])] },
+        { section: "skills", label: "Skills and training", items: [] },
+        { section: "availability", label: "Availability", items: [item("availability", "statement", "Availability", "Weekdays", "Applicant stated", [src("Dana-Cole-resume.pdf", "Available weekdays", 2)])] },
+        { section: "service_area", label: "Service area", items: [] },
+      ],
+      dismissed: [],
+      proposals: [{ key: "p1", itemKey: "contact.phone", label: "Phone", value: "512.555.0177", replaces: "(512) 555-0142", sources: [src("Dana-Cole-resume.pdf", "512.555.0177", 2)], at: T - DAY }],
+    },
+    summary: "Dana Cole. 1 listed role. Cleaning experience listed: commercial. Availability stated: Weekdays. From 1 file; 2 questions to ask.",
+    experience: { calculated: false, words: "Not calculated: a role is missing a start and end month." },
+    review: [
+      { key: "availability", requirement: "Availability: At least two weekdays, and Saturdays in busy weeks.", state: "needs_clarification", stateWords: "Needs clarification", note: "Weekdays stated; Saturdays not mentioned.", itemKeys: [] },
+      { key: "skill.deep-cleaning", requirement: "Skill: Deep cleaning", state: "evidence_provided", stateWords: "Evidence provided", note: "“cleaned office buildings after hours”", itemKeys: [] },
+      { key: "equipment", requirement: "Equipment: Own vacuum", state: "not_stated", stateWords: "Not stated", note: "", itemKeys: [] },
+    ],
+    questions: [
+      { key: "q.availability", text: "Which days and hours can you work?", why: "Saturdays aren't mentioned." },
+      { key: "q.location", text: "Where do you live: Austin or Round Rock?", why: "The files differ." },
+    ],
+    nextActions: [
+      { kind: "review_conflicts", label: "Review details that disagree", why: "Two files say different things." },
+      { kind: "confirm_contact", label: "Confirm how to reach them", why: "An email is in their file. Finding it isn't permission to message them; confirm it first." },
+      { kind: "prepare_interview_questions", label: "Prepare interview questions", why: "Questions from the role and their history." },
+      { kind: "create_follow_up_task", label: "Create follow-up task", why: "A reminder about this applicant, with a due date." },
+    ],
+    followUp: null,
+    interviewQuestions: [{ text: "Walk me through how you clean a kitchen from start to finish.", why: "Standard work question." }],
+    foundEmails: ["dana@example.test"],
+    others: [{ role: "reference", name: "Sam Ortiz", fileName: "Dana-Cole-resume.pdf" }],
+    price: { ok: true, perFile: 1, credits: 1, words: "1 credit per file read. Files that can't be read, sensitive files and duplicates are not charged." },
+    supported: "PDF, Word (.docx), plain text (.txt), JPG and PNG, up to 10 MB each",
+  };
+  data["applicantBriefs:history"] = [{ _id: "h1", label: "Phone", before: "(512) 555-0142", after: "512.555.0177", kind: "accepted_update", via: "screen", who: "Owner A", fileName: null, at: T - DAY / 2 }];
+  data["applicantBriefs:openImports"] = [];
+  const group = (key: string, name: string, kind: string, extra: Record<string, unknown> = {}) => ({ key, units: [{ documentId: `f-${key}`, person: 0 }], identity: { name, email: `${key}@example.test` }, match: { kind, evidence: kind === "existing" ? ["Same email as an applicant already here."] : kind === "possible" ? ["Same name as Maria Lopez, who applied in October. Not joined on a name alone."] : ["No applicant here shares this email or phone."] }, decision: kind === "existing" ? "attach" : kind === "possible" ? "hold" : "create", attachTo: kind === "existing" ? "a1" : undefined, pieces: [{ documentId: `f-${key}`, person: 0, fileName: `${key}.pdf`, facts: 9, roles: ["Housekeeper at Bright Homes"], others: 1 }], target: kind === "existing" ? { applicationId: "a1", name: "Maria Lopez" } : null, ...extra });
+  data["applicantBriefs:importDetail"] = {
+    _id: "imp1",
+    origin: "directory",
+    status: "review",
+    applicationId: null,
+    role: { _id: "n1", title: "House Cleaner" },
+    files: [doc("f-g1", "g1.pdf", "read", "Read"), doc("f-g2", "g2.pdf", "read", "Read"), doc("f-g3", "batch-of-two.pdf", "read", "Read", { people: 2 })],
+    groups: [
+      group("g1", "Maria Lopez", "existing"),
+      group("g2", "Maria Lopez", "possible", { sameNameAs: ["g1"] }),
+      group("g3", "Lee Wong", "new", { pieces: [{ documentId: "f-g3", person: 1, fileName: "batch-of-two.pdf", facts: 6, roles: [], others: 2 }] }),
+    ],
+    unread: 0,
+    reading: 0,
+    price: { ok: true, perFile: 1, credits: 0, words: "1 credit per file read. Files that can't be read, sensitive files and duplicates are not charged." },
+  };
 }
 
 const html = (node: React.ReactNode) =>
@@ -258,8 +332,92 @@ describe("Recruiter's screens", () => {
     const page = html(<ApplicantsScreen />);
     keep("applicants", page);
     search = "";
-    for (const text of ["Dana Cole", "Dana Cole finished the House Cleaner application", "How Recruiter got here", "Found in the hiring inbox (Indeed)", "Application: “New application for House Cleaner”", "Recruiter suggests an interview", "Dana-Cole-resume.pdf", "not verified", "Application link · delivered", "Hand back to Recruiter", "A person decides every decline.", "Needs a decision", "Any role"]) expect(page, text).toContain(text);
+    for (const text of ["Dana Cole", "Dana Cole finished the House Cleaner application", "Overview", "Documents", "Activity", "Applicant brief", "Add files", "Dana-Cole-resume.pdf", "not verified", "Hand back to Recruiter", "A person decides every decline.", "Needs a decision", "Any role"]) expect(page, text).toContain(text);
     for (const text of ["Read by the AI reader", "by rule", "application_invitation"]) expect(page, text).not.toContain(text);
+    // How Recruiter got here and the messages are under Activity, with the brief's history.
+    search = "open=a2&tab=activity";
+    const activity = html(<ApplicantsScreen />);
+    search = "";
+    for (const text of ["How Recruiter got here", "Found in the hiring inbox (Indeed)", "Application: “New application for House Cleaner”", "Recruiter suggests an interview", "Application link · delivered", "Changes to the brief", "Phone: “(512) 555-0142” → “512.555.0177”", "Owner A · on screen"]) expect(activity, text).toContain(text);
+  });
+
+  it("an applicant's documents: the brief with its sources and bases, the role without a score, and next steps a person takes", () => {
+    fill();
+    search = "open=a2&tab=documents";
+    const page = html(<ApplicantsScreen />);
+    keep("applicant-brief", page);
+    search = "";
+    for (const text of [
+      "Brief",
+      "Files · 3",
+      "Add more files",
+      "Dana-Cole-resume.pdf",
+      "Ready to review",
+      "interview-notes.txt",
+      "Couldn&#x27;t read this file",
+      "This PDF is password-protected or locked.",
+      "Restricted file",
+      "Summary",
+      "Applicant stated",
+      "Recorded in interview notes",
+      "Confirmed by owner",
+      "Files disagree",
+      "This one is right",
+      "A newer file says something different",
+      "Use the new value",
+      "Cleaning experience",
+      "Commercial cleaning",
+      "Not provided.",
+      "Against the role: House Cleaner",
+      "Needs clarification",
+      "Evidence provided",
+      "There is no score; you decide.",
+      "Which days and hours can you work?",
+      "Next actions",
+      "Confirm how to reach them",
+      "Nothing is sent because a file was read.",
+      "Other people named in the files",
+      "never contacted by Recruiter",
+      "Files they sent with their application",
+      "Read into the brief",
+    ])
+      expect(page, text).toContain(text);
+    // Sources open the file; no score, ranking or "fit" anywhere.
+    expect(page).toContain("Dana-Cole-resume.pdf v2");
+    expect(page).not.toMatch(/\d+\s*%\s*fit|fit score|score:|ranked|ranking/i);
+  });
+
+  it("Import applicants: files, what each costs, and people put together only on an email or phone, for a person to decide", () => {
+    fill();
+    search = "import=imp1";
+    const page = html(<ApplicantsScreen />);
+    keep("applicant-import", page);
+    search = "";
+    for (const text of [
+      "Import applicants",
+      "Add more files",
+      "PDF, Word (.docx), plain text (.txt), JPG and PNG",
+      "3 people found",
+      "Maria Lopez",
+      "Already an applicant",
+      "Possibly someone already here",
+      "New applicant",
+      "Same name as Maria Lopez, with no shared email or phone. Kept apart.",
+      "They are the same person",
+      "person 2 of 2 in this file",
+      "Add to existing",
+      "Decide later",
+      "Apply 2 decisions",
+      "Nothing is sent from an import.",
+    ])
+      expect(page, text).toContain(text);
+    // Before the first file: the uploader, with the formats, limits and what reading costs; no Drive button that goes nowhere.
+    search = "import=new";
+    const fresh = html(<ApplicantsScreen />);
+    keep("applicant-import-new", fresh);
+    search = "";
+    for (const text of ["Let Recruiter read the paperwork", "Add resumes, applications, or interview notes. Recruiter will organize the information and identify what still needs clarification.", "Choose files", "or drag and drop them here", "Up to 50 files at a time.", "Role they applied for"]) expect(fresh, text).toContain(text);
+    expect(fresh).not.toMatch(/Google Drive|scanned for viruses/i);
   });
 
   it("screening shows each criterion with the applicant's words, and a person decides", () => {
