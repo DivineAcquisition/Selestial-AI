@@ -42,7 +42,9 @@ export const POLICIES: Record<FilePolicy, { types: string[]; maxBytes: number; w
   document: { types: [...PDF, ...OFFICE, ...TEXT, ...RASTER], maxBytes: 25 * MB, words: "a PDF, Word, Excel, text file or photo up to 25 MB" },
   case_file: { types: [...RASTER, ...PDF, ...VIDEO], maxBytes: 25 * MB, words: "a photo, a PDF or a short video up to 25 MB" },
   data_import: { types: [...TEXT, "application/vnd.ms-excel", "application/octet-stream", ""], maxBytes: 5 * MB, words: "a CSV file up to 5 MB" },
-  any_attachment: { types: [...RASTER, ...PDF, ...OFFICE, ...TEXT, ...VIDEO, "application/zip"], maxBytes: 25 * MB, words: "a photo, PDF, Office document, text file, short video or zip up to 25 MB" },
+  // Browsers label some Office files "application/octet-stream"; such a file is admitted only if its own bytes
+  // are a kind this list takes (signatureMatches), and it is always downloaded, never shown in place.
+  any_attachment: { types: [...RASTER, ...PDF, ...OFFICE, ...TEXT, ...VIDEO, "application/zip", "application/octet-stream"], maxBytes: 25 * MB, words: "a photo, PDF, Office document, text file, short video or zip up to 25 MB" },
 };
 
 /** Types a browser can run or render as a page. Refused on every path, whatever the policy says. */
@@ -189,7 +191,8 @@ export function signatureMatches(declared: string, sniffed: Sniffed): boolean {
   if (type.includes("openxmlformats") || type === "application/zip") return sniffed === "zip";
   if (type === "application/msword") return sniffed === "ole";
   if (type === "application/vnd.ms-excel") return sniffed === "ole" || sniffed === "text";
-  if (type.startsWith("text/") || type === "" || type === "application/octet-stream") return sniffed === "text";
+  if (type === "application/octet-stream") return ["text", "zip", "ole", "application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "video/mp4", "video/webm"].includes(sniffed);
+  if (type.startsWith("text/") || type === "") return sniffed === "text";
   return false;
 }
 

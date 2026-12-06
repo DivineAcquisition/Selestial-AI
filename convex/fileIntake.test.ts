@@ -121,6 +121,16 @@ describe("inspection", () => {
     }
   });
 
+  it("takes a generic type only for chat attachments, and only when the bytes are a known kind", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    expect(declaredProblem("document", "application/octet-stream", 10)).toMatch(/^Use /);
+    expect(declaredProblem("any_attachment", "application/octet-stream", 10)).toBeNull();
+    expect((await admitted(t, await stored(t, new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]), "application/octet-stream"), "any_attachment")).row).toMatchObject({ status: "not_scanned", detected: "zip" });
+    expect((await admitted(t, await stored(t, SVG, "application/octet-stream"), "any_attachment")).row).toMatchObject({ status: "rejected" });
+    expect((await admitted(t, await stored(t, new Uint8Array([0x4d, 0x5a, 0, 0, 0x90, 0]), "application/octet-stream"), "any_attachment")).row).toMatchObject({ status: "rejected" });
+  });
+
   it("refuses on intake a declared type the path doesn't take, before anything is recorded", async () => {
     const t = start();
     const storageId = await stored(t, SVG, "image/svg+xml");

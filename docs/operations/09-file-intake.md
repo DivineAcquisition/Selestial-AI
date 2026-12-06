@@ -54,7 +54,7 @@ Tests: `convex/fileIntake.test.ts`.
 | Marketing research files | document | no |
 | Agreement files | document | no |
 | Expense receipts | document | no |
-| Chat uploads | any_attachment | no |
+| Chat uploads (a generic `application/octet-stream` type is taken here only, and only if the bytes are a known kind) | any_attachment | no |
 | Help & Support attachments | any_attachment | no |
 | Texting evidence | document | no |
 | Data migration files | data_import | no |
