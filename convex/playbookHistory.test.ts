@@ -48,6 +48,16 @@ describe("Playbook change history", () => {
     expect(rows.filter((row) => row.changes !== null)).toHaveLength(1);
   });
 
+  it("keeps Recruiter's automation switches in its history, in the switch's own words", async () => {
+    const { as, companyId } = await agentSetup();
+    await as.mutation(api.recruiterAutomation.set, { companyId, key: "reminders", on: true });
+    await as.mutation(api.recruiterAutomation.set, { companyId, key: "reminders", on: true });
+    const rows = await as.query(api.settings.playbookHistory, { companyId, agent: "recruiter" });
+    // Switching on twice is one change: the second changed nothing.
+    expect(rows.filter((row) => row.changes !== null)).toHaveLength(1);
+    expect(rows[0].changes).toEqual([{ key: "automations.reminders", label: "Remind applicants who haven't finished", before: "Off", after: "On" }]);
+  });
+
   it("compares field by field, ignores bookkeeping, and puts values in words", () => {
     expect(settingChanges({ policy: { a: 1, b: 2 }, revision: 3 }, { policy: { a: 1, b: 5 }, revision: 4 })).toEqual(["policy.b"]);
     expect(settingChanges(undefined, {})).toEqual([]);

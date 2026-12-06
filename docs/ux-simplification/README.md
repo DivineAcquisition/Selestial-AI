@@ -186,6 +186,20 @@ would add a library and licence review for no gain.
     "More options" with a summary; the rules page folds slot and hold minutes into "Time slots and
     holds", with the current values in the summary.
 
+**Fifth round: change history everywhere, and the last plain radios**
+- **Recruiter's automation switches** now appear in its Change history, named as on the screen
+  ("Remind applicants who haven't finished: Off → On"). A switch is a permission, not a Playbook
+  field, so `recruiterAutomation.set` keeps the version itself.
+- **Marketing** has a Change history section. Its saves keep before and after like the other
+  Playbooks; older saves are read from their events, which Marketing records against its setup record.
+- **Radio lists** moved to the design-system `RadioGroup`:
+  - the refund's "What the customer owes afterwards" (Finance)
+  - a client's relationship
+  - a cleaner's one-day availability change
+  - how a migration's files write dates
+- **Compliance's texting number** uses the shared phone field. A US number typed any usual way is sent
+  in the `+1…` form the server requires.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -263,6 +277,11 @@ would add a library and licence review for no gain.
     event or task; a new key makes a new one.
   - `src/components/app/reason-prompt.test.tsx`: the reason dialog's field is labelled and required, and
     both ways out are named.
+- **Fifth round**
+  - `convex/playbookHistory.test.ts`: an automation switch is kept in Recruiter's history in its own
+    words; switching on twice is one change.
+  - `convex/marketing.test.ts`: Marketing's saves keep before and after.
+  - `src/components/app/screens/compliance-number.test.ts`: the texting number is sent as `+1…`.
 
 ## Not verified, or still open
 
@@ -275,18 +294,18 @@ would add a library and licence review for no gain.
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**
   audited, the rule-breaking findings fixed (see "Audit fixes"), and the open items from that audit
   done in the fourth round. Still open:
-  - Native radios remain in Internal Booking (workspace, customer section, kit), Finance actions and
-    the Recruiter controls preview, and on public and cleaner pages. Each sits inside its label; they
-    were not moved to the design-system radio group in this round.
-  - Compliance's texting number keeps its plain field: it expects the international `+1…` form,
-    which the shared phone field would rewrite.
+  - Some native radios remain, each inside its label:
+    - Card-style choices with a hidden radio: Internal Booking's booking kind and kit, the client
+      directory filter, the Recruiter controls preview and campaign permissions.
+    - Radios in a list of rows: a crew's lead, a message's channel, business hours mode, Recruiter
+      hiring setup, and the public quote, proposal and cleaner pages.
+    - These are accessible as they are. They were left because the shared radio group would drop
+      their layouts.
   - Nothing here was tried in a signed-in browser (see above).
-- **Version history:** before and after values are kept from now on, but there is no one-click restore.
-  Going back means setting the earlier value and saving, through the usual review and stale-save
-  protection. Also:
-  - Saves from before this change show no before and after.
-  - Recruiter's automation switches are separate settings, so they don't appear in its history.
-- **Marketing** has no change history section: its saves are recorded against the setup record, not
-  the company.
+- **Version history:** before and after values are kept from now on, for every Playbook including
+  Marketing and Recruiter's automation switches.
+  - There is deliberately no one-click restore. Going back means setting the earlier value and
+    saving, so the usual review and stale-save protection still apply.
+  - Saves from before versions were kept show no before and after.
 - **Signed-in browser check:** the preview deployment sits behind Vercel's login, and signing in needs
   a test account in the company's Clerk instance. Neither was set up from here.

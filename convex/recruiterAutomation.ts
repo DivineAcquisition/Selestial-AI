@@ -15,6 +15,7 @@ import { activeRateCard } from "./lib/billing/rateCards";
 import { companyQuery, ownerMutation } from "./lib/builders";
 import { applyPolicy, LEVEL_WORDS, policyOf } from "./lib/controls/policy";
 import { actionDef } from "./lib/permissionCatalog";
+import { keepVersion } from "./lib/playbookHistory";
 import { replyDrafter } from "./lib/recruiter/drafting";
 import { recruiterSettings } from "./lib/recruiter/settings";
 
@@ -96,7 +97,11 @@ export const set = ownerMutation({
     const level = args.on ? "execute" : "propose";
     await applyPolicy(ctx, ctx.company, { kind: "permission", summary: `${def.label}: ${LEVEL_WORDS[current.level]} → ${LEVEL_WORDS[level]}`, permissions: [{ ...current, level, until: undefined }], by: ctx.member._id, actor: byMember(ctx) });
     // Application links also follow the Playbook's invitation mode, which the switch keeps in step.
+    const before = recruiterSettings(ctx.company);
+    const wasOn = ON.has(current.level) && (item.key !== "application_links" || before.invitationMode === "auto");
     if (item.key === "application_links") await ctx.db.patch(ctx.companyId, { recruiter: { ...(ctx.company.recruiter ?? {}), invitationMode: args.on ? "auto" : "review" } });
+    // The switch is a permission, not a Playbook field, so its history is kept here in the Playbook's words.
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "recruiter", memberId: ctx.member._id, before: { automations: { [item.key]: wasOn } }, after: { automations: { [item.key]: args.on } } });
     return null;
   },
 });

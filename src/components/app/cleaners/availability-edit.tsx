@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Checkbox } from "@/components/ui/selection";
+import { Checkbox, RadioGroup } from "@/components/ui/selection";
 
 type Window = { weekday: number; startMinute: number; endMinute: number };
 type Change = Omit<FunctionArgs<typeof api.availability.preview>, "companyId" | "cleanerId">;
@@ -270,17 +270,16 @@ export function ExceptionDialog({ cleanerId, firstName, onClose }: { cleanerId: 
             void run(async () => setSaved((await add({ companyId, cleanerId: cleanerId as Id<"cleaners">, exception, note: form.note || undefined })).clashes));
           }}
         >
-          <div role="radiogroup" aria-label="What changes on that date" className="grid gap-1.5 sm:grid-cols-2">
-            {(["unavailable", "available"] as const).map((kind) => (
-              <label key={kind} className={cn("flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm", form.kind === kind ? "border-brand-500 bg-brand-500/5" : "border-border")}>
-                <input type="radio" name="kind" className="mt-0.5 accent-[#6838ef]" checked={form.kind === kind} onChange={() => setForm({ ...form, kind })} />
-                <span>
-                  <span className="block font-medium text-strong">{kind === "unavailable" ? "Cannot work" : "Can work"}</span>
-                  <span className="block text-xs text-muted-foreground">{kind === "unavailable" ? "Not offered work then, even inside their weekly hours." : "Can be offered work then, even outside their weekly hours."}</span>
-                </span>
-              </label>
-            ))}
-          </div>
+          <RadioGroup
+            aria-label="What changes on that date"
+            columns={2}
+            value={form.kind}
+            onValueChange={(kind) => setForm({ ...form, kind })}
+            options={[
+              { value: "unavailable", label: "Cannot work", description: "Not offered work then, even inside their weekly hours." },
+              { value: "available", label: "Can work", description: "Can be offered work then, even outside their weekly hours." },
+            ]}
+          />
           <Field label="Date">
             <TextInput type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value })} required />
           </Field>

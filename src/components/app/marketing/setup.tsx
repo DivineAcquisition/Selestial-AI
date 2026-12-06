@@ -9,7 +9,7 @@
 import { useMutation } from "convex/react";
 import { useState } from "react";
 
-import { HowItWorks, PlaybookSections } from "@/components/app/agentic";
+import { HowItWorks, PlaybookHistory, PlaybookSections } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { SaveBar, useUnsavedWarning } from "@/components/app/settings/save-bar";
@@ -275,6 +275,16 @@ function SetupForm({ view }: { view: SetupView }) {
                 ),
               },
               { id: "limits", label: "Limits & targets", group: "detailed", content: panels.limits },
+              {
+                id: "history",
+                label: "Change history",
+                group: "detailed",
+                content: (
+                  <Panel title="Change history">
+                    <PlaybookHistory agent="marketing" />
+                  </Panel>
+                ),
+              },
             ]}
           />
         </fieldset>

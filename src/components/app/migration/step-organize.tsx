@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 
 import { Check, Sparkles } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/selection";
+import { RadioGroup, Select } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
@@ -135,12 +135,17 @@ function DatesAndTime() {
       <div className="grid gap-4 sm:grid-cols-2">
         <fieldset className="grid gap-2 rounded-xl border border-border p-3" disabled={locked}>
           <legend className="px-1 text-xs font-semibold text-strong">How your files write dates</legend>
-          {(["mdy", "dmy"] as const).map((value) => (
-            <label key={value} className="flex items-center gap-2 text-sm text-strong">
-              <input type="radio" name="date-order" checked={order === value} onChange={() => void save({ dateOrder: value })} />
-              {value === "mdy" ? "Month / day / year (03/04/2027 is March 4)" : "Day / month / year (03/04/2027 is April 3)"}
-            </label>
-          ))}
+          <RadioGroup
+            aria-label="How your files write dates"
+            density="compact"
+            disabled={locked}
+            value={order ?? null}
+            onValueChange={(value) => void save({ dateOrder: value })}
+            options={[
+              { value: "mdy", label: "Month / day / year (03/04/2027 is March 4)" },
+              { value: "dmy", label: "Day / month / year (03/04/2027 is April 3)" },
+            ]}
+          />
           <p className="text-[11px] text-muted-foreground">
             {view.migration.dateOrder
               ? "You chose this."

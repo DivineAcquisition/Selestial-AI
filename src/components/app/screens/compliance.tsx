@@ -300,7 +300,7 @@ function MessagingForm({ profile }: { profile: Profile }) {
           await update({
             companyId: company.companyId,
             senderName: form.senderName,
-            smsNumber: form.smsNumber,
+            smsNumber: internationalNumber(form.smsNumber),
             emailFromAddress: form.emailFromAddress,
             quietHours: form.quiet ? { start: form.start, end: form.end, appliesToOperational: form.operational } : null,
             frequency: { marketingPerWeek: Number(form.marketing), recruitingPerWeek: Number(form.recruiting) },
@@ -312,8 +312,8 @@ function MessagingForm({ profile }: { profile: Profile }) {
       <Field label="Sender name" hint="Every text names your business.">
         <TextInput value={form.senderName} onChange={set("senderName")} disabled={!owner} maxLength={60} />
       </Field>
-      <Field label="Texting number" hint="Your number with the texting provider. Changing it means registering again.">
-        <TextInput type="tel" value={form.smsNumber} onChange={set("smsNumber")} disabled={!owner} placeholder="+15125550100" />
+      <Field label="Texting number" hint="Your US number with the texting provider. Changing it means registering again.">
+        <PhoneInput value={form.smsNumber} onChange={(text) => (setSaved(false), setForm((current) => ({ ...current, smsNumber: text })))} disabled={!owner} />
       </Field>
       <Field label="Emails are sent from" className="@lg:col-span-2">
         <EmailInput value={form.emailFromAddress} onChange={(text) => set("emailFromAddress")({ target: { type: "text", value: text } } as unknown as React.ChangeEvent<HTMLInputElement>)} disabled={!owner} />
@@ -771,4 +771,12 @@ export function ComplianceLink() {
       <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
     </Link>
   );
+}
+
+/** A US number as typed, in the international form the texting provider stores ("+15125550100"). Anything else is sent as typed, for the server to explain. */
+export function internationalNumber(text: string): string {
+  const digits = text.replace(/\D/g, "");
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  return text.trim();
 }

@@ -47,6 +47,7 @@ import {
   type Stage,
   type Stages,
 } from "./lib/marketing/spec";
+import { keepVersion } from "./lib/playbookHistory";
 import { isManager } from "./lib/roles";
 import { salesSettings } from "./lib/sales/settings";
 import { businessSettingsOf } from "./lib/settings/business";
@@ -208,6 +209,9 @@ export const saveSetup = managerMutation({
       id = await ctx.db.insert("marketingSetups", { companyId: ctx.companyId, ...stripUndefined(fields), claims: [], confirmedBy: ctx.member._id, confirmedAt: now, revision: 1, createdAt: now, updatedAt: now });
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: existing ? "marketing.setup_changed" : "marketing.setup_confirmed", actor: byMember(ctx), subject: { table: "marketingSetups", id } });
+    const keys = Object.keys(fields) as (keyof typeof fields)[];
+    const before = existing ? Object.fromEntries(keys.map((key) => [key, existing[key]])) : {};
+    await keepVersion(ctx, { companyId: ctx.companyId, agent: "marketing", memberId: ctx.member._id, before, after: { ...stripUndefined(fields), revision: (existing?.revision ?? 0) + 1 } });
     return { revision: (existing?.revision ?? 0) + 1 };
   },
 });

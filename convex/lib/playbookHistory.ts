@@ -6,10 +6,10 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
-export const PLAYBOOK_AGENTS = ["sales", "retention", "quality", "care", "dispatch", "recruiter"] as const;
+export const PLAYBOOK_AGENTS = ["sales", "retention", "quality", "care", "dispatch", "recruiter", "marketing"] as const;
 export type PlaybookAgent = (typeof PLAYBOOK_AGENTS)[number];
 
-/** Each Playbook's save events. Every one has the company as its subject. */
+/** Each Playbook's save events. Their subject is the company, except Marketing's, whose subject is its setup record. */
 export const PLAYBOOK_EVENTS: Record<PlaybookAgent, readonly string[]> = {
   sales: ["sales.playbook_changed"],
   retention: ["retention.settings_changed"],
@@ -17,6 +17,7 @@ export const PLAYBOOK_EVENTS: Record<PlaybookAgent, readonly string[]> = {
   care: ["care.setup_saved"],
   dispatch: ["company.dispatch_policy_changed", "company.dispatch_settings_changed"],
   recruiter: ["recruiter.playbook_changed"],
+  marketing: ["marketing.setup_confirmed", "marketing.setup_changed"],
 };
 
 /** `changed`: the settings the save sent. */
@@ -194,7 +195,30 @@ export const SETTING_LABELS: Record<PlaybookAgent, Record<string, string>> = {
     "policy.leadPremiumPercent": "Lead cleaner premium (%)",
     "policy.sendBeforePhotoLink": "Send the before-photo link",
   },
+  marketing: {
+    goals: "Goals",
+    serviceKinds: "Kinds of work to promote",
+    focusServiceKeys: "Services to focus on",
+    postalCodes: "ZIP codes",
+    cities: "Cities",
+    channels: "Channels",
+    monthlyBudgetCents: "Monthly budget",
+    voice: "Voice",
+    avoid: "Words and topics to avoid",
+    maxDollarOffCents: "Largest dollar discount",
+    maxPercentOff: "Largest percent discount (%)",
+    speedToLeadMinutes: "First reply within (minutes)",
+    targetCostPerBookedCents: "Target cost per booked job",
+    targetCostPerQualifiedCents: "Target cost per qualified lead",
+    website: "Website",
+    prefilled: "Taken from your records",
+  },
   recruiter: {
+    "automations.application_links": "Send application links to new applicants",
+    "automations.inquiry_replies": "Reply to people asking about work",
+    "automations.reminders": "Remind applicants who haven't finished",
+    "automations.interview_reminders": "Remind applicants of booked interviews",
+    "automations.routine_answers": "Answer routine questions",
     invitationMode: "How applicants are invited",
     followUpHours: "Reminders to applicants (hours)",
     maxFollowUps: "Most reminders",

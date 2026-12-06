@@ -17,6 +17,7 @@ import { historyEntry, PLAYBOOK_AGENTS, PLAYBOOK_EVENTS, settingLabel, versionCh
 import { connectionList } from "./lib/settings/connections";
 import { businessSettingsOf, hoursWindowValidator, hoursKey, normalizeBusiness, revisionOf, servicesKey, serviceValidator, validTimezone } from "./lib/settings/business";
 import { text } from "./lib/text";
+import { setupOf } from "./lib/marketing/records";
 
 export const STALE = "These settings were changed somewhere else since you opened them. Reload to see the latest, then make your changes again.";
 
@@ -141,9 +142,12 @@ export const playbookHistory = ownerQuery({
     // Older saves, from before versions were kept: only what their events recorded.
     const oldest = kept.length ? kept[kept.length - 1].at : Infinity;
     const types = new Set(PLAYBOOK_EVENTS[args.agent]);
+    // Marketing's saves are recorded against its setup record; every other Playbook's against the company.
+    const subjectId: string | null = args.agent === "marketing" ? ((await setupOf(ctx, ctx.companyId))?._id ?? null) : ctx.companyId;
+    if (subjectId === null) return kept;
     const recent = await ctx.db
       .query("events")
-      .withIndex("by_company_subject_at", (q) => q.eq("companyId", ctx.companyId).eq("subjectId", ctx.companyId).lt("at", oldest === Infinity ? Number.MAX_SAFE_INTEGER : oldest))
+      .withIndex("by_company_subject_at", (q) => q.eq("companyId", ctx.companyId).eq("subjectId", subjectId).lt("at", oldest === Infinity ? Number.MAX_SAFE_INTEGER : oldest))
       .order("desc")
       .take(400);
     const saves = recent.filter((event) => types.has(event.type)).slice(0, LIMIT - kept.length);
