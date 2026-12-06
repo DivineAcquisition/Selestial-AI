@@ -284,6 +284,7 @@ function fillBrief() {
     reading: 0,
     price: { ok: true, perFile: 1, credits: 0, words: "1 credit per file read. Files that can't be read, sensitive files and duplicates are not charged." },
     fromDrive: [],
+    unplaced: 0,
   };
 }
 
@@ -433,6 +434,19 @@ describe("Recruiter's screens", () => {
     search = "";
     vi.unstubAllEnvs();
     for (const text of ["From Google Drive", "Sign in as owner@alpha.test", "Getting it from Google Drive · not read yet", "Couldn&#x27;t get this file from Google Drive", "Pick it while signed in to that Google account."]) expect(withDrive, text).toContain(text);
+    // Everyone was added, but a file with nobody in it is still here: the import says so instead of finishing.
+    const detail = data["applicantBriefs:importDetail"] as { groups: Record<string, unknown>[]; unplaced: number; fromDrive: unknown[] };
+    detail.groups = detail.groups.map((g) => ({ ...g, appliedTo: "a1" }));
+    detail.unplaced = 1;
+    detail.fromDrive = [];
+    data["applicantBriefs:openImports"] = [{ _id: "imp1", status: "review", files: 3, reading: 0, people: 3, waiting: 0, unplaced: 1, updatedAt: T }];
+    search = "import=imp1";
+    const loose = html(<ApplicantsScreen />);
+    search = "";
+    expect(loose).toContain("1 file here has nobody in it, so it wasn&#x27;t added to anyone. Remove it above, or discard the rest of this import.");
+    const list = html(<ApplicantsScreen />);
+    expect(list).toContain("1 file with nobody in it");
+    expect(list).not.toContain("0 people to review");
   });
 
   it("screening shows each criterion with the applicant's words, and a person decides", () => {

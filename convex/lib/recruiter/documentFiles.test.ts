@@ -3,7 +3,7 @@ import { deflateRawSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
 
 import { docx, jpeg, lockedOffice, pdf, png, text, zip } from "../../../tests/applicantFiles";
-import { cleanText, docxText, pdfEncrypted, pdfTruncated, sniff } from "./documentFiles";
+import { cleanText, docxText, pdfEncrypted, pdfTruncated, sniff, wordXmlText } from "./documentFiles";
 import { inflateRaw } from "./inflate";
 
 describe("inflateRaw", () => {
@@ -51,6 +51,19 @@ describe("docxText", () => {
   test("a damaged or locked Word file is refused", () => {
     expect(docxText(zip({ "word/other.xml": "x" }), inflateRaw)).toMatchObject({ ok: false });
     expect(docxText(zip({ "word/document.xml": "<w:document/>", EncryptedPackage: "x" }), inflateRaw)).toMatchObject({ ok: false, why: expect.stringContaining("password-protected") });
+  });
+  test("keeps visible text, tabs and breaks, and leaves out deleted text and field codes", () => {
+    const xml = '<w:p><w:r><w:t xml:space="preserve">Maria </w:t><w:delText>Old Name</w:delText><w:t>Lopez &amp; Co</w:t><w:tab/><w:t>2021</w:t><w:br w:type="page"/><w:instrText xml:space="preserve"> HYPERLINK </w:instrText><w:t>Next</w:t></w:r></w:p><w:tbl><w:tc><w:p><w:t>A</w:t></w:p></w:tc></w:tbl>';
+    expect(wordXmlText(xml)).toBe("Maria Lopez & Co\t2021\nNext\nA");
+  });
+  test("a file crafted with thousands of unclosed tags is read in linear time", () => {
+    // 8 MB of opening tags with nothing closing them took minutes with patterns that crossed tags.
+    for (const tag of ["<w:delText>", "<w:t>", "<w:instrText", "<w:br "]) {
+      const xml = tag.repeat(Math.floor(8_000_000 / tag.length));
+      const started = performance.now();
+      wordXmlText(xml);
+      expect(performance.now() - started).toBeLessThan(1500);
+    }
   });
   test("control and invisible characters are removed from text", () => {
     expect(cleanText("a\u0000b​c\r\nd")).toBe("abc\nd");

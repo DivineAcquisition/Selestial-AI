@@ -77,6 +77,10 @@ versions.
 4. **Organize** (code): people across files are joined only on the same email or phone. The same name alone
    never joins or merges anyone: it is shown as "may be the same person". Existing applicants are matched
    the same way, with the evidence shown. One file can describe several people, and several files one.
+   In a batch for one applicant, a file with nobody in it (sensitive, unreadable, unsupported) stays with
+   that applicant. In a batch that made several, it belongs to no one: the batch stays open, saying so,
+   until someone removes those files or discards the rest, and a batch left for 30 days is discarded with
+   them. No file is kept where no screen reaches it.
 5. **Brief** (code, `lib/recruiter/brief.ts`): items by section, each with its sources; conflicts kept with
    both sources; owner corrections and confirmations never replaced (a new upload that disagrees becomes a
    proposed update to accept or reject); questions and next actions derived from the role and the stage.
@@ -85,6 +89,10 @@ Each file is linked to each applicant it describes (`applicantDocumentLinks`, on
 file), so a file with two people feeds two briefs with only that person's facts. A newer version of a file
 (same name, or "Newer version" on the profile) replaces the older one in the brief; the older stays in the
 history and the two readings can be compared.
+
+A sensitive file's name is shown only to the Owner. When it is removed, the name and the kind of document
+are deleted with the bytes, so the removed row and the brief's history (both seen by Managers) say only
+"Restricted file".
 
 States a person sees: Uploading · Ready to read · Reading document · Organizing details · Ready to review ·
 Needs attention · Couldn't read this file. A stored file is never described as read.

@@ -421,6 +421,15 @@ describe("Applicant Brief", () => {
     expect(await refusal(manager.mutation(api.applicantBriefs.removeDocument, { companyId: s.companyId, documentId }))).toBe("Only the Owner can remove this file.");
     const opened = await s.as.query(api.applicantBriefs.documentView, { companyId: s.companyId, documentId });
     expect(opened.segments).toEqual([]);
+    // Once the Owner removes it, the row and the history are seen by Managers: its name and kind leave with it.
+    await s.as.mutation(api.applicantBriefs.removeDocument, { companyId: s.companyId, documentId });
+    const afterRemoval = await brief(s, applicationId, manager);
+    expect(afterRemoval.documents[0]).toMatchObject({ status: "removed", fileName: "Restricted file", docType: null });
+    const history = await manager.query(api.applicantBriefs.history, { companyId: s.companyId, applicationId });
+    expect(history.find((row) => row.kind === "source_removed")).toMatchObject({ before: "Restricted file", fileName: "Restricted file" });
+    expect(JSON.stringify([afterRemoval, history])).not.toContain("W4-Maria");
+    const removed = (await s.t.run(async (ctx) => ctx.db.get(documentId)))!;
+    expect([removed.fileName, removed.storageId, removed.docType]).toEqual(["Restricted file", undefined, undefined]);
   });
 
   it("refuses Office staff and other companies, and checks permission again when reading starts", async () => {
@@ -446,6 +455,63 @@ describe("Applicant Brief", () => {
     await readAll(s);
     expect(seen).toHaveLength(0);
     expect((await brief(s, applicationId)).documents[0]).toMatchObject({ status: "needs_attention", note: expect.stringContaining("no longer has access") });
+  });
+
+  it("a batch with several applicants keeps a file with nobody in it to review, and discarding deletes it", async () => {
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    reader((input) => {
+      if (input.fileName === "blank.txt") return "refuse";
+      const own = input.fileName === "a.txt" ? "ana@one.test" : "ben@two.test";
+      return reading({ applicants: [{ facts: [fact("contact", "email", own, own)] }] });
+    });
+    const importId = await s.as.mutation(api.applicantBriefs.startImport, { companyId: s.companyId, origin: "directory", clientKey: "dir-loose" });
+    await upload(s, importId, "a.txt", text("Ana\nana@one.test"));
+    await upload(s, importId, "b.txt", text("Ben\nben@two.test"));
+    const { documentId } = await upload(s, importId, "blank.txt", text("Nothing about anyone here."));
+    await s.as.mutation(api.applicantBriefs.prepare, { companyId: s.companyId, importId });
+    await readAll(s);
+    expect(await s.as.mutation(api.applicantBriefs.apply, { companyId: s.companyId, importId })).toMatchObject([{ outcome: "created" }, { outcome: "created" }]);
+    expect(await s.applications()).toHaveLength(2);
+    // Nobody to keep it with: it isn't quietly kept out of reach. The batch stays open, saying why.
+    const detail = await s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId });
+    expect(detail).toMatchObject({ status: "review", unplaced: 1 });
+    expect(detail.files.find((file) => file._id === documentId)).toMatchObject({ status: "unreadable", canRemove: true });
+    expect(await s.as.query(api.applicantBriefs.openImports, { companyId: s.companyId })).toMatchObject([{ _id: importId, waiting: 0, unplaced: 1 }]);
+    const storageId = (await s.t.run(async (ctx) => ctx.db.get(documentId)))!.storageId!;
+    await s.as.mutation(api.applicantBriefs.discardImport, { companyId: s.companyId, importId });
+    const dropped = (await s.t.run(async (ctx) => ctx.db.get(documentId)))!;
+    expect([dropped.status, dropped.storageId]).toEqual(["cancelled", undefined]);
+    expect(await s.t.run(async (ctx) => ctx.storage.getUrl(storageId))).toBeNull();
+    // The applicants it made stay, with their files.
+    expect(await s.applications()).toHaveLength(2);
+    // Removing the file instead finishes the batch.
+    const second = await s.as.mutation(api.applicantBriefs.startImport, { companyId: s.companyId, origin: "directory", clientKey: "dir-loose-2" });
+    await upload(s, second, "a.txt", text("Ana\nana@one.test\nagain"));
+    await upload(s, second, "b.txt", text("Ben\nben@two.test\nagain"));
+    const blank = await upload(s, second, "blank.txt", text("Still nobody."));
+    await s.as.mutation(api.applicantBriefs.prepare, { companyId: s.companyId, importId: second });
+    await readAll(s);
+    await s.as.mutation(api.applicantBriefs.apply, { companyId: s.companyId, importId: second });
+    expect((await s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId: second })).status).toBe("review");
+    await s.as.mutation(api.applicantBriefs.removeDocument, { companyId: s.companyId, documentId: blank.documentId });
+    await s.as.mutation(api.applicantBriefs.apply, { companyId: s.companyId, importId: second });
+    expect((await s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId: second })).status).toBe("applied");
+  });
+
+  it("a Chat batch can't be started from the screen, and a discarded batch isn't opened again by a retry", async () => {
+    const s = await setup();
+    await expect(s.as.mutation(api.applicantBriefs.startImport, { companyId: s.companyId, origin: "chat" as "directory", clientKey: "chat-1" })).rejects.toThrow();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    reader(() => "fail");
+    const importId = await s.as.mutation(api.applicantBriefs.startImport, { companyId: s.companyId, origin: "directory", clientKey: "dir-retry" });
+    const { documentId } = await upload(s, importId, "resume.txt", text(RESUME.join("\n")));
+    await s.as.mutation(api.applicantBriefs.prepare, { companyId: s.companyId, importId });
+    await readAll(s);
+    expect((await s.t.run(async (ctx) => ctx.db.get(documentId)))!.status).toBe("needs_attention");
+    await s.t.run(async (ctx) => ctx.db.patch(importId, { status: "discarded" }));
+    expect(await refusal(s.as.mutation(api.applicantBriefs.retry, { companyId: s.companyId, documentId }))).toBe("This import was discarded. Add the file again.");
+    expect((await s.t.run(async (ctx) => ctx.db.get(importId)))!.status).toBe("discarded");
   });
 
   it("removing a file takes its details out of the brief but keeps a person's confirmation, marked", async () => {

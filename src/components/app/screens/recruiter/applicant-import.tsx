@@ -290,6 +290,11 @@ function GroupReview({ batch, rows, onOpenApplicant }: { batch: Batch; rows: App
           </li>
         ))}
       </ul>
+      {waiting.length === 0 && batch.unplaced > 0 ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {batch.unplaced === 1 ? "1 file here has nobody in it, so it wasn't added to anyone." : `${batch.unplaced} files here have nobody in them, so they weren't added to anyone.`} Remove {batch.unplaced === 1 ? "it" : "them"} above, or discard the rest of this import. An import left for 30 days is discarded with them.
+        </p>
+      ) : null}
       {outcome ? (
         <p className="text-sm text-success-foreground" role="status">
           {outcome}
@@ -341,7 +346,7 @@ export function OpenImports({ onOpen }: { onOpen: (id: Id<"applicantImports">) =
           <span className="text-strong">
             Import · {row.files} file{row.files === 1 ? "" : "s"}
             <span className="text-muted-foreground">
-              {row.reading ? ` · reading ${row.reading}` : row.status === "review" ? ` · ${row.waiting} ${row.waiting === 1 ? "person" : "people"} to review` : row.status === "open" ? " · not read yet" : ""}
+              {row.reading ? ` · reading ${row.reading}` : row.status === "review" ? (row.waiting ? ` · ${row.waiting} ${row.waiting === 1 ? "person" : "people"} to review` : row.unplaced ? ` · ${row.unplaced} file${row.unplaced === 1 ? "" : "s"} with nobody in ${row.unplaced === 1 ? "it" : "them"}` : "") : row.status === "open" ? " · not read yet" : ""}
             </span>
           </span>
           <Button size="xs" variant="outline" onClick={() => onOpen(row._id)}>

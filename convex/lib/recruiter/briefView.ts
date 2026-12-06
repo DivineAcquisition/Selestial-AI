@@ -7,7 +7,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { pricing } from "../billing/access";
 import { BASIS_LABELS, experienceTotal, fieldLabel, followUpDraft, interviewQuestions, labelOf, monthsWords, nextActions, openQuestions, REVIEW_LABELS, roleReview, SECTION_LABELS, summaryOf, type BriefItem, type RoleNeed } from "./brief";
-import { briefOf, linksOf, readingOf } from "./briefRecords";
+import { briefOf, linksOf, readingOf, RESTRICTED_NAME } from "./briefRecords";
 import { SECTIONS, type DocumentStatus } from "./briefSchema";
 import { SUPPORTED_WORDS } from "./documentFiles";
 import { USABLE_CONTACT } from "./schema";
@@ -43,7 +43,7 @@ export function documentRow(doc: Doc<"applicantDocuments">, isOwner: boolean, ex
   return {
     _id: doc._id,
     importId: doc.importId,
-    fileName: hidden ? "Restricted file" : doc.fileName,
+    fileName: hidden ? RESTRICTED_NAME : doc.fileName,
     size: doc.size,
     status: doc.status,
     statusWords: STATUS_WORDS[doc.status],

@@ -10,7 +10,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { managerMutation, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
@@ -27,7 +27,7 @@ import { freshUpload } from "./lib/uploads";
 import { isActive } from "./lib/recruiter/applications";
 import { compareVersions, identityOf, joinUnits, mismatchWith, nameKey, type Identity } from "./lib/recruiter/brief";
 import { changeBriefFor, MAX_FILES_PER_IMPORT, queueReads, readBefore } from "./lib/recruiter/briefActions";
-import { forgetFile, linkDocument, linksOf, readingOf, rebuildBrief, writeChanges } from "./lib/recruiter/briefRecords";
+import { forgetFile, linkDocument, linksOf, readingOf, rebuildBrief, RESTRICTED_NAME, writeChanges } from "./lib/recruiter/briefRecords";
 import { DOCUMENT_TYPES, FORMATS, groupValidator, OTHER_ROLES, readFactValidator, SECTIONS, SENSITIVE_KINDS } from "./lib/recruiter/briefSchema";
 import { briefView, documentRow, readingPrice } from "./lib/recruiter/briefView";
 import { driveFileKind, MAX_FILE_BYTES, safeFileName } from "./lib/recruiter/documentFiles";
@@ -56,7 +56,8 @@ const clientKey = (value: string) => text(value, "The upload key", 80);
  * clientKey returns the same batch.
  */
 export const startImport = managerMutation({
-  args: { origin: v.union(v.literal("directory"), v.literal("profile"), v.literal("chat")), applicationId: v.optional(v.id("applications")), needId: v.optional(v.id("hiringNeeds")), clientKey: v.string(), conversationId: v.optional(v.id("conversations")) },
+  // Chat's batches start only from Chat's own tool (chatImport), whose files belong to the conversation.
+  args: { origin: v.union(v.literal("directory"), v.literal("profile")), applicationId: v.optional(v.id("applications")), needId: v.optional(v.id("hiringNeeds")), clientKey: v.string() },
   handler: async (ctx, args) => {
     const key = clientKey(args.clientKey);
     const existing = await ctx.db.query("applicantImports").withIndex("by_company_clientKey", (q) => q.eq("companyId", ctx.companyId).eq("clientKey", key)).first();
@@ -65,9 +66,8 @@ export const startImport = managerMutation({
     const application = args.applicationId ? await owned(ctx, args.applicationId) : null;
     if (application?.redactedAt) throw userError("This applicant's details were removed. Files can't be added.");
     if (args.needId) await owned(ctx, args.needId);
-    if (args.conversationId) await owned(ctx, args.conversationId);
     const now = Date.now();
-    return ctx.db.insert("applicantImports", { companyId: ctx.companyId, createdBy: ctx.member._id, origin: args.origin, applicationId: application?._id, needId: args.needId ?? application?.needId, status: "open", groups: [], clientKey: key, conversationId: args.conversationId, createdAt: now, updatedAt: now });
+    return ctx.db.insert("applicantImports", { companyId: ctx.companyId, createdBy: ctx.member._id, origin: args.origin, applicationId: application?._id, needId: args.needId ?? application?.needId, status: "open", groups: [], clientKey: key, createdAt: now, updatedAt: now });
   },
 });
 
@@ -337,9 +337,12 @@ export const retry = managerMutation({
     const doc = await owned(ctx, args.documentId);
     if (doc.status !== "needs_attention" || !doc.storageId) throw userError("This file can't be tried again. Remove it, or add it again.");
     if (await readingOf(ctx, doc._id)) throw userError("This file was read. Check the details it left out in the brief, or add a clearer copy.");
+    const batch = await ctx.db.get(doc.importId);
+    if (!batch || batch.status === "discarded") throw userError("This import was discarded. Add the file again.");
     const attempt = doc.attempts + 1;
     await ctx.db.patch(doc._id, { status: "queued", attempts: attempt, note: undefined, readingSince: Date.now() });
-    await ctx.db.patch(doc.importId, { status: "reading", updatedAt: Date.now() });
+    // An applied batch opens again, so the file is placed when its reading arrives; a discarded one never does.
+    await ctx.db.patch(batch._id, { status: "reading", updatedAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.applicantReading.read, { documentId: doc._id, attempt });
     return null;
   },
@@ -369,7 +372,9 @@ export const removeDocument = managerMutation({
     for (const applicationId of applications) {
       const application = await ctx.db.get(applicationId);
       if (!application) continue;
-      await writeChanges(ctx, application, [{ itemKey: "file", label: "File removed", before: doc.status === "sensitive" && !isOwner(ctx.role) ? "Restricted file" : doc.fileName, kind: "source_removed", fileName: doc.fileName }], "screen", ctx.member._id);
+      // Managers read the history, so a sensitive file is never named in it.
+      const name = doc.status === "sensitive" ? RESTRICTED_NAME : doc.fileName;
+      await writeChanges(ctx, application, [{ itemKey: "file", label: "File removed", before: name, kind: "source_removed", fileName: name }], "screen", ctx.member._id);
       await rebuildBrief(ctx, application, "screen", ctx.member._id);
     }
     await settleImport(ctx, doc.importId);
@@ -772,9 +777,24 @@ async function applyGroups(ctx: MutationCtx, batch: Doc<"applicantImports">, by:
     if (application) await rebuildBrief(ctx, application, "upload", by);
   }
   const waiting = groups.some((g) => !g.appliedTo);
-  const loose = !single && docs.some((doc) => doc.status === "sensitive" && !groups.some((g) => g.units.some((u) => u.documentId === doc._id)));
+  // With several applicants, a file nobody is in (sensitive, unreadable, unsupported, not read) belongs to no
+  // one. The batch stays to review, with those files listed, until someone removes them or discards the rest;
+  // a batch left for 30 days is discarded, its unplaced files with it. Nothing is kept out of reach.
+  const loose = !single && (await unplacedFiles(ctx, docs, groups)).length > 0;
   await ctx.db.patch(batch._id, { groups, status: waiting || loose ? "review" : "applied", updatedAt: Date.now() });
   return results;
+}
+
+/** Files in a batch that are in no group and on no applicant. */
+async function unplacedFiles(ctx: QueryCtx, docs: Doc<"applicantDocuments">[], groups: Group[]): Promise<Doc<"applicantDocuments">[]> {
+  const out = [];
+  for (const doc of docs) {
+    if (doc.status === "cancelled" || doc.status === "removed") continue;
+    if (groups.some((g) => g.units.some((u) => u.documentId === doc._id))) continue;
+    if (await ctx.db.query("applicantDocumentLinks").withIndex("by_document", (q) => q.eq("documentId", doc._id)).first()) continue;
+    out.push(doc);
+  }
+  return out;
 }
 
 async function createApplicant(ctx: MutationCtx, batch: Doc<"applicantImports">, group: Group, by: Id<"members">): Promise<Doc<"applications">> {
@@ -867,7 +887,7 @@ export const openImports = managerQuery({
       const docs = await ctx.db.query("applicantDocuments").withIndex("by_import", (q) => q.eq("importId", row._id)).take(MAX_FILES_PER_IMPORT + 5);
       const live = docs.filter((doc) => doc.status !== "cancelled");
       if (live.length === 0) continue;
-      out.push({ _id: row._id, status: row.status, files: live.length, reading: live.filter((doc) => PENDING.includes(doc.status)).length, people: row.groups.length, waiting: row.groups.filter((g) => !g.appliedTo).length, updatedAt: row.updatedAt });
+      out.push({ _id: row._id, status: row.status, files: live.length, reading: live.filter((doc) => PENDING.includes(doc.status)).length, people: row.groups.length, waiting: row.groups.filter((g) => !g.appliedTo).length, unplaced: (await unplacedFiles(ctx, docs, row.groups)).length, updatedAt: row.updatedAt });
     }
     return out.slice(0, 10);
   },
@@ -920,6 +940,7 @@ export const importDetail = managerQuery({
       reading: docs.filter((doc) => doc.status === "queued" || doc.status === "reading").length,
       price: readingPrice(unread),
       fromDrive,
+      unplaced: batch.applicationId ? 0 : (await unplacedFiles(ctx, docs, batch.groups)).length,
     };
   },
 });

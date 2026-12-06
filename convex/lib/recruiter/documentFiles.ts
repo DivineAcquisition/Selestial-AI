@@ -153,8 +153,10 @@ function decodeEntities(text: string): string {
 /** The visible text of a Word document's XML: runs of text, tabs, breaks, one line per paragraph and table cell. */
 export function wordXmlText(xml: string): string {
   const out: string[] = [];
-  const body = xml.replace(/<w:(?:instrText|delText)[^>]*>[\s\S]*?<\/w:(?:instrText|delText)>/g, "");
-  const token = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br[^>]*\/>|<w:cr\/>|<\/w:p>|<\/w:tc>/g;
+  // Text in these elements never holds a raw "<", so no pattern crosses a tag: each stays linear in the size
+  // of the file, even one crafted with thousands of opening tags and no closing ones.
+  const body = xml.replace(/<w:(?:instrText|delText)(?:\s[^<>]*)?>[^<]*<\/w:(?:instrText|delText)>/g, "");
+  const token = /<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br(?:\s[^<>]*)?\/>|<w:cr\/>|<\/w:p>|<\/w:tc>/g;
   let line = "";
   for (let match = token.exec(body); match; match = token.exec(body)) {
     const tag = match[0];

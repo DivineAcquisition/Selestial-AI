@@ -135,8 +135,12 @@ export async function forgetFile(ctx: MutationCtx, doc: Doc<"applicantDocuments"
   }
   const reading = await readingOf(ctx, doc._id);
   if (reading) await ctx.db.delete(reading._id);
-  await ctx.db.patch(doc._id, { storageId: undefined });
+  // A sensitive file's name was only ever shown to the Owner. Once the file is gone, its row is seen by
+  // Managers too (removed, in the history), so the name and kind of document go with the bytes.
+  await ctx.db.patch(doc._id, doc.status === "sensitive" ? { storageId: undefined, fileName: RESTRICTED_NAME, docType: undefined } : { storageId: undefined });
 }
+
+export const RESTRICTED_NAME = "Restricted file";
 
 /**
  * Removes everything Applicant Brief holds about one application: its brief, the brief's history, and every
