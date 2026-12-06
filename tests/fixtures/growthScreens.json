@@ -1,0 +1,2888 @@
+{
+ "now": 1796320800000,
+ "ids": {
+  "lena": "00000000000000000010015prospects",
+  "ana": "00000000000000000010038prospects",
+  "kai": "00000000000000000010056prospects",
+  "dana": "00000000000000000010079prospects",
+  "journey": "000000000000010004growthJourneys",
+  "importId": "0000000000000010104growthImports"
+ },
+ "answers": {
+  "growth:overview": {
+   "automation": "dry_run",
+   "canFinance": true,
+   "counts": {
+    "noNextStep": 3,
+    "noNextStepScanned": 6
+   },
+   "items": [
+    {
+     "at": 1796320800000,
+     "detail": "“Yes please. Does it work with Housecall Pro? We just switched.”",
+     "href": "/staff/growth/inbox?thread=0000000010044growthConversations",
+     "kind": "reply",
+     "prospectId": "00000000000000000010038prospects",
+     "title": "Reyes Clean Team",
+     "tone": "danger"
+    },
+    {
+     "at": 1796320800003,
+     "detail": "AI handed this to you: AI isn't configured on this deployment, so a person answers",
+     "href": "/staff/growth/contacts/00000000000000000010038prospects",
+     "kind": "escalation",
+     "prospectId": "00000000000000000010038prospects",
+     "title": "Reyes Clean Team",
+     "tone": "danger"
+    },
+    {
+     "at": 1796320800001,
+     "detail": "Checkout shared today, not paid yet",
+     "href": "/staff/growth/contacts/00000000000000000010056prospects",
+     "kind": "checkout",
+     "prospectId": "00000000000000000010056prospects",
+     "title": "Morgan Home Services",
+     "tone": "brand"
+    },
+    {
+     "at": 1796320800001,
+     "detail": "Checkout Sent · nothing planned",
+     "href": "/staff/growth/contacts/00000000000000000010056prospects",
+     "kind": "no_next_step",
+     "prospectId": "00000000000000000010056prospects",
+     "title": "Morgan Home Services",
+     "tone": "neutral"
+    },
+    {
+     "at": 1796320800002,
+     "detail": "New Inquiry · nothing planned",
+     "href": "/staff/growth/contacts/00000000000000000010128prospects",
+     "kind": "no_next_step",
+     "prospectId": "00000000000000000010128prospects",
+     "title": "Hart Clean",
+     "tone": "neutral"
+    },
+    {
+     "at": 1796320800002,
+     "detail": "New Inquiry · nothing planned",
+     "href": "/staff/growth/contacts/00000000000000000010125prospects",
+     "kind": "no_next_step",
+     "prospectId": "00000000000000000010125prospects",
+     "title": "Diaz Maids",
+     "tone": "neutral"
+    }
+   ],
+   "now": 1796320800003,
+   "stopped": null
+  },
+  "growth:summary": {
+   "callToPaid": null,
+   "captured": {
+    "capped": false,
+    "count": 6
+   },
+   "held": 0,
+   "noShow": 0,
+   "paid": {
+    "capped": false,
+    "count": 1
+   },
+   "since": 1793728800003,
+   "unrecorded": 0
+  },
+  "growth:contacts": [
+   {
+    "accountCompanyId": null,
+    "appointmentAt": null,
+    "appointmentZone": null,
+    "company": "Hart Clean",
+    "consent": {
+     "email": "unknown",
+     "sms": "unknown"
+    },
+    "email": "tom@example.com",
+    "id": "00000000000000000010128prospects",
+    "implementation": "none",
+    "lastMessageAt": null,
+    "name": "Tom Hart",
+    "nextAction": null,
+    "nextActionDueAt": null,
+    "owner": "Malik",
+    "paused": false,
+    "phone": "+15125550185",
+    "scheduling": "none",
+    "score": null,
+    "source": "Direct outreach · Austin owners meetup, Nov",
+    "stage": "new_inquiry",
+    "stageName": "New Inquiry",
+    "tags": [],
+    "takeover": false,
+    "tier": null,
+    "title": "Hart Clean",
+    "triage": {
+     "complexity": "unknown",
+     "fit": "high",
+     "missing": 7,
+     "need": "unknown",
+     "readiness": "unknown"
+    },
+    "unread": 0,
+    "updatedAt": 1796320800002
+   },
+   {
+    "accountCompanyId": null,
+    "appointmentAt": null,
+    "appointmentZone": null,
+    "company": "Diaz Maids",
+    "consent": {
+     "email": "unknown",
+     "sms": "unknown"
+    },
+    "email": "rosa@example.com",
+    "id": "00000000000000000010125prospects",
+    "implementation": "none",
+    "lastMessageAt": null,
+    "name": "Rosa Diaz",
+    "nextAction": null,
+    "nextActionDueAt": null,
+    "owner": "Malik",
+    "paused": false,
+    "phone": null,
+    "scheduling": "none",
+    "score": null,
+    "source": "Direct outreach · Austin owners meetup, Nov",
+    "stage": "new_inquiry",
+    "stageName": "New Inquiry",
+    "tags": [],
+    "takeover": false,
+    "tier": null,
+    "title": "Diaz Maids",
+    "triage": {
+     "complexity": "unknown",
+     "fit": "high",
+     "missing": 7,
+     "need": "unknown",
+     "readiness": "unknown"
+    },
+    "unread": 0,
+    "updatedAt": 1796320800002
+   },
+   {
+    "accountCompanyId": "00000000000000000010083companies",
+    "appointmentAt": null,
+    "appointmentZone": null,
+    "company": "Bright Homes",
+    "consent": {
+     "email": "unknown",
+     "sms": "unknown"
+    },
+    "email": "dana@example.com",
+    "id": "00000000000000000010079prospects",
+    "implementation": "onboarding",
+    "lastMessageAt": null,
+    "name": "Dana Lee",
+    "nextAction": null,
+    "nextActionDueAt": null,
+    "owner": "Malik",
+    "paused": false,
+    "phone": null,
+    "scheduling": "none",
+    "score": null,
+    "source": "Loom outreach · Loom: quality checks",
+    "stage": "customer_paid",
+    "stageName": "Customer — Paid",
+    "tags": [],
+    "takeover": false,
+    "tier": null,
+    "title": "Bright Homes",
+    "triage": {
+     "complexity": "unknown",
+     "fit": "unknown",
+     "missing": 8,
+     "need": "unknown",
+     "readiness": "unknown"
+    },
+    "unread": 0,
+    "updatedAt": 1796320800001
+   },
+   {
+    "accountCompanyId": null,
+    "appointmentAt": null,
+    "appointmentZone": null,
+    "company": "Morgan Home Services",
+    "consent": {
+     "email": "granted",
+     "sms": "unknown"
+    },
+    "email": "kai@example.com",
+    "id": "00000000000000000010056prospects",
+    "implementation": "scope_agreed",
+    "lastMessageAt": null,
+    "name": "Kai Morgan",
+    "nextAction": null,
+    "nextActionDueAt": null,
+    "owner": "Malik",
+    "paused": false,
+    "phone": "+15125550190",
+    "scheduling": "none",
+    "score": null,
+    "source": "Referral",
+    "stage": "checkout_sent",
+    "stageName": "Checkout Sent",
+    "tags": [],
+    "takeover": false,
+    "tier": null,
+    "title": "Morgan Home Services",
+    "triage": {
+     "complexity": "medium",
+     "fit": "high",
+     "missing": 2,
+     "need": "high",
+     "readiness": "high"
+    },
+    "unread": 0,
+    "updatedAt": 1796320800001
+   },
+   {
+    "accountCompanyId": null,
+    "appointmentAt": null,
+    "appointmentZone": null,
+    "company": "Reyes Clean Team",
+    "consent": {
+     "email": "unknown",
+     "sms": "granted"
+    },
+    "email": null,
+    "id": "00000000000000000010038prospects",
+    "implementation": "none",
+    "lastMessageAt": 1796320800000,
+    "name": "Ana Reyes",
+    "nextAction": null,
+    "nextActionDueAt": null,
+    "owner": "Malik",
+    "paused": false,
+    "phone": "+15125550177",
+    "scheduling": "none",
+    "score": null,
+    "source": "Facebook group · Cleaning Business Owners USA",
+    "stage": "new_inquiry",
+    "stageName": "New Inquiry",
+    "tags": [],
+    "takeover": false,
+    "tier": null,
+    "title": "Reyes Clean Team",
+    "triage": {
+     "complexity": "unknown",
+     "fit": "unknown",
+     "missing": 8,
+     "need": "unknown",
+     "readiness": "unknown"
+    },
+    "unread": 1,
+    "updatedAt": 1796317200001
+   },
+   {
+    "accountCompanyId": null,
+    "appointmentAt": null,
+    "appointmentZone": "America/Chicago",
+    "company": "Sparkle & Co Cleaning",
+    "consent": {
+     "email": "granted",
+     "sms": "granted"
+    },
+    "email": "lena@example.com",
+    "id": "00000000000000000010015prospects",
+    "implementation": "none",
+    "lastMessageAt": 1796317200002,
+    "name": "Lena Ortiz",
+    "nextAction": "Demo with real schedule",
+    "nextActionDueAt": 1796490000000,
+    "owner": "Malik",
+    "paused": false,
+    "phone": "+15125550141",
+    "scheduling": "none",
+    "score": null,
+    "source": "Meta ads · Spring scheduling ad",
+    "stage": "call_booked",
+    "stageName": "Call Booked",
+    "tags": [
+     "jobber",
+     "scheduling"
+    ],
+    "takeover": false,
+    "tier": null,
+    "title": "Sparkle & Co Cleaning",
+    "triage": {
+     "complexity": "medium",
+     "fit": "high",
+     "missing": 2,
+     "need": "high",
+     "readiness": "medium"
+    },
+    "unread": 0,
+    "updatedAt": 1796317200001
+   }
+  ],
+  "growth:search": [],
+  "growth:pipeline": {
+   "closed": [
+    {
+     "capped": false,
+     "count": 0,
+     "key": "nurture_later",
+     "name": "Nurture — Later"
+    },
+    {
+     "capped": false,
+     "count": 0,
+     "key": "closed_lost",
+     "name": "Closed Lost"
+    }
+   ],
+   "columns": [
+    {
+     "cards": [
+      {
+       "accountCompanyId": null,
+       "appointmentAt": null,
+       "appointmentZone": null,
+       "company": "Hart Clean",
+       "consent": {
+        "email": "unknown",
+        "sms": "unknown"
+       },
+       "email": "tom@example.com",
+       "id": "00000000000000000010128prospects",
+       "implementation": "none",
+       "lastMessageAt": null,
+       "name": "Tom Hart",
+       "nextAction": null,
+       "nextActionDueAt": null,
+       "owner": "Malik",
+       "paused": false,
+       "phone": "+15125550185",
+       "scheduling": "none",
+       "score": null,
+       "source": "Direct outreach · Austin owners meetup, Nov",
+       "stage": "new_inquiry",
+       "stageName": "New Inquiry",
+       "tags": [],
+       "takeover": false,
+       "tier": null,
+       "title": "Hart Clean",
+       "triage": {
+        "complexity": "unknown",
+        "fit": "high",
+        "missing": 7,
+        "need": "unknown",
+        "readiness": "unknown"
+       },
+       "unread": 0,
+       "updatedAt": 1796320800002
+      },
+      {
+       "accountCompanyId": null,
+       "appointmentAt": null,
+       "appointmentZone": null,
+       "company": "Diaz Maids",
+       "consent": {
+        "email": "unknown",
+        "sms": "unknown"
+       },
+       "email": "rosa@example.com",
+       "id": "00000000000000000010125prospects",
+       "implementation": "none",
+       "lastMessageAt": null,
+       "name": "Rosa Diaz",
+       "nextAction": null,
+       "nextActionDueAt": null,
+       "owner": "Malik",
+       "paused": false,
+       "phone": null,
+       "scheduling": "none",
+       "score": null,
+       "source": "Direct outreach · Austin owners meetup, Nov",
+       "stage": "new_inquiry",
+       "stageName": "New Inquiry",
+       "tags": [],
+       "takeover": false,
+       "tier": null,
+       "title": "Diaz Maids",
+       "triage": {
+        "complexity": "unknown",
+        "fit": "high",
+        "missing": 7,
+        "need": "unknown",
+        "readiness": "unknown"
+       },
+       "unread": 0,
+       "updatedAt": 1796320800002
+      },
+      {
+       "accountCompanyId": null,
+       "appointmentAt": null,
+       "appointmentZone": null,
+       "company": "Reyes Clean Team",
+       "consent": {
+        "email": "unknown",
+        "sms": "granted"
+       },
+       "email": null,
+       "id": "00000000000000000010038prospects",
+       "implementation": "none",
+       "lastMessageAt": 1796320800000,
+       "name": "Ana Reyes",
+       "nextAction": null,
+       "nextActionDueAt": null,
+       "owner": "Malik",
+       "paused": false,
+       "phone": "+15125550177",
+       "scheduling": "none",
+       "score": null,
+       "source": "Facebook group · Cleaning Business Owners USA",
+       "stage": "new_inquiry",
+       "stageName": "New Inquiry",
+       "tags": [],
+       "takeover": false,
+       "tier": null,
+       "title": "Reyes Clean Team",
+       "triage": {
+        "complexity": "unknown",
+        "fit": "unknown",
+        "missing": 8,
+        "need": "unknown",
+        "readiness": "unknown"
+       },
+       "unread": 1,
+       "updatedAt": 1796317200001
+      }
+     ],
+     "droppable": true,
+     "hint": "Record attribution and current booking status",
+     "key": "new_inquiry",
+     "more": false,
+     "name": "New Inquiry"
+    },
+    {
+     "cards": [],
+     "droppable": true,
+     "hint": "Send an eligible booking reminder",
+     "key": "booking_incomplete",
+     "more": false,
+     "name": "Booking Incomplete"
+    },
+    {
+     "cards": [
+      {
+       "accountCompanyId": null,
+       "appointmentAt": null,
+       "appointmentZone": "America/Chicago",
+       "company": "Sparkle & Co Cleaning",
+       "consent": {
+        "email": "granted",
+        "sms": "granted"
+       },
+       "email": "lena@example.com",
+       "id": "00000000000000000010015prospects",
+       "implementation": "none",
+       "lastMessageAt": 1796317200002,
+       "name": "Lena Ortiz",
+       "nextAction": "Demo with real schedule",
+       "nextActionDueAt": 1796490000000,
+       "owner": "Malik",
+       "paused": false,
+       "phone": "+15125550141",
+       "scheduling": "none",
+       "score": null,
+       "source": "Meta ads · Spring scheduling ad",
+       "stage": "call_booked",
+       "stageName": "Call Booked",
+       "tags": [
+        "jobber",
+        "scheduling"
+       ],
+       "takeover": false,
+       "tier": null,
+       "title": "Sparkle & Co Cleaning",
+       "triage": {
+        "complexity": "medium",
+        "fit": "high",
+        "missing": 2,
+        "need": "high",
+        "readiness": "medium"
+       },
+       "unread": 0,
+       "updatedAt": 1796317200001
+      }
+     ],
+     "droppable": true,
+     "hint": "Prepare the prospect brief and pre-call experience",
+     "key": "call_booked",
+     "more": false,
+     "name": "Call Booked"
+    },
+    {
+     "cards": [],
+     "droppable": true,
+     "hint": "Replace reminders and update appointment details",
+     "key": "call_rescheduled",
+     "more": false,
+     "name": "Call Rescheduled"
+    },
+    {
+     "cards": [],
+     "droppable": true,
+     "hint": "Offer a relevant rebooking path",
+     "key": "call_cancelled",
+     "more": false,
+     "name": "Call Cancelled"
+    },
+    {
+     "cards": [],
+     "droppable": true,
+     "hint": "Start an eligible recovery sequence",
+     "key": "no_show_rebook",
+     "more": false,
+     "name": "No-Show — Rebook"
+    },
+    {
+     "cards": [],
+     "droppable": true,
+     "hint": "Save outcome, objections, and agreed next step",
+     "key": "decision_pending",
+     "more": false,
+     "name": "Call Completed — Decision Pending"
+    },
+    {
+     "cards": [],
+     "droppable": true,
+     "hint": "Assign the owner and next-action date",
+     "key": "follow_up_scheduled",
+     "more": false,
+     "name": "Follow-Up Scheduled"
+    },
+    {
+     "cards": [
+      {
+       "accountCompanyId": null,
+       "appointmentAt": null,
+       "appointmentZone": null,
+       "company": "Morgan Home Services",
+       "consent": {
+        "email": "granted",
+        "sms": "unknown"
+       },
+       "email": "kai@example.com",
+       "id": "00000000000000000010056prospects",
+       "implementation": "scope_agreed",
+       "lastMessageAt": null,
+       "name": "Kai Morgan",
+       "nextAction": null,
+       "nextActionDueAt": null,
+       "owner": "Malik",
+       "paused": false,
+       "phone": "+15125550190",
+       "scheduling": "none",
+       "score": null,
+       "source": "Referral",
+       "stage": "checkout_sent",
+       "stageName": "Checkout Sent",
+       "tags": [],
+       "takeover": false,
+       "tier": null,
+       "title": "Morgan Home Services",
+       "triage": {
+        "complexity": "medium",
+        "fit": "high",
+        "missing": 2,
+        "need": "high",
+        "readiness": "high"
+       },
+       "unread": 0,
+       "updatedAt": 1796320800001
+      }
+     ],
+     "droppable": true,
+     "hint": "Track purchase completion and permitted follow-up",
+     "key": "checkout_sent",
+     "more": false,
+     "name": "Checkout Sent"
+    },
+    {
+     "cards": [
+      {
+       "accountCompanyId": "00000000000000000010083companies",
+       "appointmentAt": null,
+       "appointmentZone": null,
+       "company": "Bright Homes",
+       "consent": {
+        "email": "unknown",
+        "sms": "unknown"
+       },
+       "email": "dana@example.com",
+       "id": "00000000000000000010079prospects",
+       "implementation": "onboarding",
+       "lastMessageAt": null,
+       "name": "Dana Lee",
+       "nextAction": null,
+       "nextActionDueAt": null,
+       "owner": "Malik",
+       "paused": false,
+       "phone": null,
+       "scheduling": "none",
+       "score": null,
+       "source": "Loom outreach · Loom: quality checks",
+       "stage": "customer_paid",
+       "stageName": "Customer — Paid",
+       "tags": [],
+       "takeover": false,
+       "tier": null,
+       "title": "Bright Homes",
+       "triage": {
+        "complexity": "unknown",
+        "fit": "unknown",
+        "missing": 8,
+        "need": "unknown",
+        "readiness": "unknown"
+       },
+       "unread": 0,
+       "updatedAt": 1796320800001
+      }
+     ],
+     "droppable": false,
+     "hint": "Stop prospect sequences and begin onboarding",
+     "key": "customer_paid",
+     "more": false,
+     "name": "Customer — Paid"
+    }
+   ]
+  },
+  "growth:workspace": {
+   "account": null,
+   "aiRuns": [],
+   "appointments": [],
+   "approvedLinks": [],
+   "automation": {
+    "globalMode": "dry_run",
+    "paused": false,
+    "reason": null,
+    "stopped": false,
+    "takeover": null
+   },
+   "bookingUrl": "https://app.iclosed.io/e/selestial/demo",
+   "brief": null,
+   "can": {
+    "edit": true,
+    "export": true,
+    "publish": true,
+    "send": true
+   },
+   "commercial": {
+    "callOutcome": null,
+    "checkoutRef": null,
+    "objections": null,
+    "paidAt": null,
+    "subscription": null
+   },
+   "consent": {
+    "email": "granted",
+    "sms": "granted"
+   },
+   "consentEvents": [
+    {
+     "at": 1796317200001,
+     "by": "Malik",
+     "channel": "email",
+     "id": "0000000010021growthConsentEvents",
+     "note": "Ticked the text and email box on the ad's form.",
+     "source": "form_opt_in",
+     "state": "granted"
+    },
+    {
+     "at": 1796317200001,
+     "by": "Malik",
+     "channel": "sms",
+     "id": "0000000010019growthConsentEvents",
+     "note": "Ticked the text and email box on the ad's form.",
+     "source": "form_opt_in",
+     "state": "granted"
+    }
+   ],
+   "contact": {
+    "company": "Sparkle & Co Cleaning",
+    "email": "lena@example.com",
+    "name": "Lena Ortiz",
+    "phone": "+15125550141",
+    "timeZone": "America/Chicago",
+    "website": null
+   },
+   "conversationId": "0000000010029growthConversations",
+   "enrollments": [
+    {
+     "id": "000000000010115growthEnrollments",
+     "journey": "Booked call preparation",
+     "journeyId": "000000000000010004growthJourneys",
+     "mode": "dry_run",
+     "nextRunAt": 1796321700002,
+     "nextStep": "What we'll cover",
+     "reason": null,
+     "runs": [
+      {
+       "at": 1796320800002,
+       "checks": [],
+       "detail": "Would open a task: Generate the call brief and review triage",
+       "id": "000000000000010131growthStepRuns",
+       "preview": "Generate the call brief and review triage",
+       "state": "dry_run",
+       "step": "Generate the call brief and review triage"
+      }
+     ],
+     "state": "active",
+     "version": 1
+    }
+   ],
+   "id": "00000000000000000010015prospects",
+   "implementation": "none",
+   "lost": null,
+   "merged": null,
+   "nextAction": {
+    "dueAt": 1796490000000,
+    "what": "Demo with real schedule"
+   },
+   "now": 1796320800003,
+   "owner": {
+    "id": "000000000000000000000010000staff",
+    "name": "Malik"
+   },
+   "pending": [],
+   "profile": {
+    "bottleneck": "Rescheduling eats two hours every morning",
+    "currentSoftware": "Jobber",
+    "decisionMaker": "yes",
+    "services": [
+     "Recurring residential",
+     "Move-out"
+    ],
+    "teamSize": 14,
+    "timeline": "30_days"
+   },
+   "qualification": null,
+   "recentMessages": [
+    {
+     "at": 1796317200001,
+     "author": "staff",
+     "body": "Hi Lena, it's Malik. Thanks for the call. Here's the 3-minute Loom of Dispatch handling a sick call on a 14-cleaner week.",
+     "channel": "sms",
+     "direction": "outbound",
+     "id": "000000000000010030growthMessages",
+     "status": "delivered"
+    }
+   ],
+   "recommendation": {
+    "action": "ask",
+    "basis": [
+     {
+      "id": "00000000000000000010015prospects",
+      "label": "Triage",
+      "table": "prospects"
+     }
+    ],
+    "title": "Learn their required integrations and migration needs",
+    "why": "Triage can't read 2 of 8 answers yet."
+   },
+   "salesAllowed": true,
+   "scheduling": "none",
+   "scope": null,
+   "source": {
+    "first": {
+     "at": 1796317200001,
+     "campaignId": "00000000000010013growthCampaigns",
+     "channel": "meta",
+     "detail": "Spring scheduling ad",
+     "words": "Meta ads"
+    },
+    "firstTouch": null,
+    "label": "Meta ads · Spring scheduling ad",
+    "last": {
+     "at": 1796317200001,
+     "campaignId": "00000000000010013growthCampaigns",
+     "channel": "meta",
+     "detail": "Spring scheduling ad",
+     "words": "Meta ads"
+    },
+    "lastTouch": null
+   },
+   "staff": [
+    {
+     "id": "000000000000000000000010000staff",
+     "name": "Malik"
+    }
+   ],
+   "stage": "call_booked",
+   "stageName": "Call Booked",
+   "stages": [
+    {
+     "key": "new_inquiry",
+     "name": "New Inquiry"
+    },
+    {
+     "key": "booking_incomplete",
+     "name": "Booking Incomplete"
+    },
+    {
+     "key": "call_booked",
+     "name": "Call Booked"
+    },
+    {
+     "key": "call_rescheduled",
+     "name": "Call Rescheduled"
+    },
+    {
+     "key": "call_cancelled",
+     "name": "Call Cancelled"
+    },
+    {
+     "key": "no_show_rebook",
+     "name": "No-Show — Rebook"
+    },
+    {
+     "key": "decision_pending",
+     "name": "Call Completed — Decision Pending"
+    },
+    {
+     "key": "follow_up_scheduled",
+     "name": "Follow-Up Scheduled"
+    },
+    {
+     "key": "checkout_sent",
+     "name": "Checkout Sent"
+    },
+    {
+     "key": "nurture_later",
+     "name": "Nurture — Later"
+    },
+    {
+     "key": "closed_lost",
+     "name": "Closed Lost"
+    }
+   ],
+   "stakeholders": [],
+   "status": "open",
+   "suggestedAccount": null,
+   "tags": [
+    "jobber",
+    "scheduling"
+   ],
+   "tasks": [
+    {
+     "assignee": "Malik",
+     "detail": null,
+     "dueAt": 1796490000000,
+     "id": "0000000000000010028prospectTasks",
+     "origin": "staff",
+     "status": "open",
+     "title": "Demo with real schedule"
+    }
+   ],
+   "timeline": [
+    {
+     "at": 1796317200001,
+     "body": null,
+     "by": "staff",
+     "key": "a-00000000010032prospectActivities",
+     "kind": "stage",
+     "ref": null,
+     "title": "Stage: call booked (set by staff)"
+    },
+    {
+     "at": 1796317200001,
+     "body": null,
+     "by": "staff",
+     "key": "a-00000000010025prospectActivities",
+     "kind": "call",
+     "ref": null,
+     "title": "Call: Spoke with them — Two schedulers, both drowning in reschedules. Wants to see Dispatch on a real week."
+    },
+    {
+     "at": 1796317200001,
+     "body": null,
+     "by": "staff",
+     "key": "a-00000000010023prospectActivities",
+     "kind": "triage",
+     "ref": null,
+     "title": "Triage updated (2 unknown)"
+    },
+    {
+     "at": 1796317200001,
+     "body": null,
+     "by": "staff",
+     "key": "a-00000000010022prospectActivities",
+     "kind": "consent",
+     "ref": null,
+     "title": "Email consent granted (form opt in)"
+    },
+    {
+     "at": 1796317200001,
+     "body": null,
+     "by": "staff",
+     "key": "a-00000000010020prospectActivities",
+     "kind": "consent",
+     "ref": null,
+     "title": "Text consent granted (form opt in)"
+    },
+    {
+     "at": 1796317200001,
+     "body": null,
+     "by": "staff",
+     "key": "a-00000000010016prospectActivities",
+     "kind": "captured",
+     "ref": null,
+     "title": "Contact captured"
+    },
+    {
+     "at": 1796317200001,
+     "body": "Call (Spoke with them): Two schedulers, both drowning in reschedules. Wants to see Dispatch on a real week.",
+     "by": "staff",
+     "key": "n-0000000000000010026prospectNotes",
+     "kind": "note",
+     "ref": null,
+     "title": "Note"
+    },
+    {
+     "at": 1796317200001,
+     "body": "Hi Lena, it's Malik. Thanks for the call. Here's the 3-minute Loom of Dispatch handling a sick call on a 14-cleaner week.",
+     "by": "staff",
+     "key": "m-000000000000010030growthMessages",
+     "kind": "message_outbound",
+     "ref": {
+      "id": "000000000000010030growthMessages",
+      "table": "growthMessages"
+     },
+     "title": "Sent text · delivered"
+    }
+   ],
+   "title": "Sparkle & Co Cleaning",
+   "triage": {
+    "at": 1796317200001,
+    "complexity": {
+     "level": "medium",
+     "reasons": [
+      "Moving from Jobber (a known import path)"
+     ]
+    },
+    "fit": {
+     "level": "high",
+     "reasons": [
+      "14 on the team"
+     ]
+    },
+    "focus": "Dispatch agent: scheduling and coverage",
+    "missing": [
+     "Required integrations",
+     "Migration needs"
+    ],
+    "need": {
+     "level": "high",
+     "reasons": [
+      "Bottleneck: Rescheduling eats two hours every morning"
+     ]
+    },
+    "readiness": {
+     "level": "medium",
+     "reasons": [
+      "Timeline: Within 30 days",
+      "Decision-maker"
+     ]
+    },
+    "version": "growth-triage.v1"
+   }
+  },
+  "growth:duplicates": [],
+  "growth:auditLog": [
+   {
+    "at": 1796320800001,
+    "by": "Malik",
+    "detail": "meta: 420.00 USD",
+    "id": "000000000000000010118growthAudit",
+    "kind": "spend_added",
+    "prospectId": null
+   },
+   {
+    "at": 1796320800001,
+    "by": "Malik",
+    "detail": "Booked call preparation: off → dry_run",
+    "id": "000000000000000010114growthAudit",
+    "kind": "journey_mode",
+    "prospectId": null
+   },
+   {
+    "at": 1796320800001,
+    "by": "Malik",
+    "detail": "Booked call preparation v1 (finish_on_old)",
+    "id": "000000000000000010113growthAudit",
+    "kind": "journey_published",
+    "prospectId": null
+   },
+   {
+    "at": 1796320800001,
+    "by": "Malik",
+    "detail": "Inquiry to booked call v1 (finish_on_old)",
+    "id": "000000000000000010111growthAudit",
+    "kind": "journey_published",
+    "prospectId": null
+   },
+   {
+    "at": 1796320800001,
+    "by": "Malik",
+    "detail": "Austin owners meetup: 2 new, 0 duplicates (skip)",
+    "id": "000000000000000010109growthAudit",
+    "kind": "import_committed",
+    "prospectId": null
+   },
+   {
+    "at": 1796320800001,
+    "by": "Malik",
+    "detail": "decision_pending → checkout_sent",
+    "id": "000000000000000010078growthAudit",
+    "kind": "stage_override",
+    "prospectId": "00000000000000000010056prospects"
+   },
+   {
+    "at": 1796320800001,
+    "by": "Malik",
+    "detail": "v1: 3 record types, 3 exclusions",
+    "id": "000000000000000010074growthAudit",
+    "kind": "scope_agreed",
+    "prospectId": "00000000000000000010056prospects"
+   },
+   {
+    "at": 1796320800001,
+    "by": "Malik",
+    "detail": "new_inquiry → decision_pending",
+    "id": "000000000000000010069growthAudit",
+    "kind": "stage_override",
+    "prospectId": "00000000000000000010056prospects"
+   },
+   {
+    "at": 1796317200001,
+    "by": "Malik",
+    "detail": "new_inquiry → call_booked",
+    "id": "000000000000000010037growthAudit",
+    "kind": "stage_override",
+    "prospectId": "00000000000000000010015prospects"
+   },
+   {
+    "at": 1796317200001,
+    "by": "Malik",
+    "detail": "Spring scheduling ad (meta)",
+    "id": "000000000000000010014growthAudit",
+    "kind": "campaign_created",
+    "prospectId": null
+   },
+   {
+    "at": 1796317200000,
+    "by": "Malik",
+    "detail": "Window 9–19, 8/contact, cap 150/day, AI on, booking set",
+    "id": "000000000000000010002growthAudit",
+    "kind": "rules_changed",
+    "prospectId": null
+   }
+  ],
+  "growthInbox:threads": [
+   {
+    "at": 1796320800000,
+    "id": "0000000010044growthConversations",
+    "lastDirection": "inbound",
+    "needsReply": true,
+    "owner": "Malik",
+    "person": "Ana Reyes",
+    "preview": "Yes please. Does it work with Housecall Pro? We just switched.",
+    "prospectId": "00000000000000000010038prospects",
+    "stage": "new_inquiry",
+    "takeover": null,
+    "title": "Reyes Clean Team",
+    "unread": 1
+   }
+  ],
+  "growthInbox:thread": {
+   "aiRuns": [
+    {
+     "at": 1796320800000,
+     "costMicros": null,
+     "decision": "escalate",
+     "draft": null,
+     "error": null,
+     "escalation": "AI isn't configured on this deployment, so a person answers",
+     "id": "00000000000000010054growthAiRuns",
+     "model": null,
+     "references": [
+      {
+       "id": "000000000000010051growthMessages",
+       "label": "Their message",
+       "table": "growthMessages"
+      }
+     ],
+     "rules": [
+      {
+       "ok": true,
+       "rule": "inbound",
+       "why": "Nothing in their message needs a person by rule"
+      },
+      {
+       "ok": true,
+       "rule": "budget",
+       "why": "Within today's AI budget"
+      },
+      {
+       "ok": false,
+       "rule": "model",
+       "why": "AI isn't configured on this deployment"
+      }
+     ],
+     "state": "done",
+     "summary": null,
+     "trigger": "reply"
+    }
+   ],
+   "can": {
+    "edit": true,
+    "email": {
+     "ok": false,
+     "why": "No email address on record"
+    },
+    "send": true,
+    "sms": {
+     "ok": true
+    }
+   },
+   "conversationId": "0000000010044growthConversations",
+   "messages": [
+    {
+     "aiRunId": null,
+     "at": 1796317200001,
+     "attachments": [],
+     "author": "staff",
+     "authorName": "Malik",
+     "body": "Hi Ana, Malik from Selestial. You mentioned hiring is the hard part. Want the 2-minute Loom of Recruiter screening applicants?",
+     "channel": "sms",
+     "checks": [
+      {
+       "ok": true,
+       "rule": "global_stop",
+       "why": "Growth sending is not stopped"
+      },
+      {
+       "ok": true,
+       "rule": "address",
+       "why": "Address on record"
+      },
+      {
+       "ok": true,
+       "rule": "suppression",
+       "why": "Not suppressed"
+      },
+      {
+       "ok": true,
+       "rule": "consent",
+       "why": "Text consent on record"
+      }
+     ],
+     "cost": null,
+     "deliveredAt": 1796317200002,
+     "direction": "outbound",
+     "dueAt": 1796317200001,
+     "id": "000000000000010045growthMessages",
+     "problem": null,
+     "sentAt": 1796317200002,
+     "status": "delivered",
+     "stepRunId": null,
+     "subject": null,
+     "unverified": false
+    },
+    {
+     "aiRunId": null,
+     "at": 1796320800000,
+     "attachments": [],
+     "author": "contact",
+     "authorName": "Ana Reyes",
+     "body": "Yes please. Does it work with Housecall Pro? We just switched.",
+     "channel": "sms",
+     "checks": [],
+     "cost": null,
+     "deliveredAt": null,
+     "direction": "inbound",
+     "dueAt": null,
+     "id": "000000000000010051growthMessages",
+     "problem": null,
+     "sentAt": null,
+     "status": "received",
+     "stepRunId": null,
+     "subject": null,
+     "unverified": false
+    }
+   ],
+   "owner": "Malik",
+   "prospect": {
+    "consent": {
+     "email": "unknown",
+     "sms": "granted"
+    },
+    "email": null,
+    "id": "00000000000000000010038prospects",
+    "name": "Ana Reyes",
+    "paused": false,
+    "phone": "+15125550177",
+    "stage": "new_inquiry",
+    "title": "Reyes Clean Team"
+   },
+   "stopped": false,
+   "takeover": null
+  },
+  "growthJourneys:list": {
+   "automation": "dry_run",
+   "journeys": [
+    {
+     "active": 0,
+     "capped": false,
+     "customer": false,
+     "description": "A new inquiry gets a personal note and the booking link until a call is booked.",
+     "id": "000000000000010003growthJourneys",
+     "key": "inquiry_to_booked",
+     "mode": "off",
+     "name": "Inquiry to booked call",
+     "paused": 0,
+     "published": 1,
+     "steps": 4,
+     "trigger": "captured",
+     "triggerWords": "A new prospect is captured",
+     "unpublishedChanges": false
+    },
+    {
+     "active": 1,
+     "capped": false,
+     "customer": false,
+     "description": "Prepares the prospect and the host. iClosed still sends its own confirmation and reminders.",
+     "id": "000000000000010004growthJourneys",
+     "key": "booked_prep",
+     "mode": "dry_run",
+     "name": "Booked call preparation",
+     "paused": 0,
+     "published": 1,
+     "steps": 3,
+     "trigger": "booked",
+     "triggerWords": "A call is booked (iClosed confirms it)",
+     "unpublishedChanges": false
+    },
+    {
+     "active": 0,
+     "capped": false,
+     "customer": false,
+     "description": "Offers a new time after a cancellation without a replacement.",
+     "id": "000000000000010005growthJourneys",
+     "key": "cancellation_recovery",
+     "mode": "off",
+     "name": "Cancellation recovery",
+     "paused": 0,
+     "published": null,
+     "steps": 3,
+     "trigger": "cancelled",
+     "triggerWords": "The call is cancelled without a replacement",
+     "unpublishedChanges": true
+    },
+    {
+     "active": 0,
+     "capped": false,
+     "customer": false,
+     "description": "Runs only after the host confirmed a no-show. Never inferred from the clock.",
+     "id": "000000000000010006growthJourneys",
+     "key": "no_show_recovery",
+     "mode": "off",
+     "name": "No-show recovery",
+     "paused": 0,
+     "published": null,
+     "steps": 3,
+     "trigger": "no_show",
+     "triggerWords": "The host records a no-show",
+     "unpublishedChanges": true
+    },
+    {
+     "active": 0,
+     "capped": false,
+     "customer": false,
+     "description": "Recaps the agreed next step and follows up until a decision.",
+     "id": "000000000000010007growthJourneys",
+     "key": "post_call",
+     "mode": "off",
+     "name": "Post-call decision follow-up",
+     "paused": 0,
+     "published": null,
+     "steps": 4,
+     "trigger": "call_completed",
+     "triggerWords": "The call is recorded as held",
+     "unpublishedChanges": true
+    },
+    {
+     "active": 0,
+     "capped": false,
+     "customer": false,
+     "description": "Reminds about the approved checkout until billing verifies payment.",
+     "id": "000000000000010008growthJourneys",
+     "key": "checkout_follow_up",
+     "mode": "off",
+     "name": "Checkout follow-up",
+     "paused": 0,
+     "published": null,
+     "steps": 4,
+     "trigger": "checkout_sent",
+     "triggerWords": "An approved checkout is shared",
+     "unpublishedChanges": true
+    },
+    {
+     "active": 0,
+     "capped": false,
+     "customer": true,
+     "description": "Welcomes a new customer into their own onboarding. Turns nothing on for them.",
+     "id": "000000000000010009growthJourneys",
+     "key": "paid_setup",
+     "mode": "off",
+     "name": "Paid customer setup",
+     "paused": 0,
+     "published": null,
+     "steps": 3,
+     "trigger": "paid",
+     "triggerWords": "Billing verifies the first payment",
+     "unpublishedChanges": true
+    },
+    {
+     "active": 0,
+     "capped": false,
+     "customer": true,
+     "description": "A paid account without a useful result gets a person's attention first.",
+     "id": "000000000000010010growthJourneys",
+     "key": "stalled_activation",
+     "mode": "off",
+     "name": "Stalled activation recovery",
+     "paused": 0,
+     "published": null,
+     "steps": 3,
+     "trigger": "activation_stalled",
+     "triggerWords": "A paid account has no useful result after 7 days",
+     "unpublishedChanges": true
+    },
+    {
+     "active": 0,
+     "capped": false,
+     "customer": true,
+     "description": "A check-in a month after the first useful result.",
+     "id": "000000000000010011growthJourneys",
+     "key": "retention",
+     "mode": "off",
+     "name": "Customer retention",
+     "paused": 0,
+     "published": null,
+     "steps": 3,
+     "trigger": "retention_check",
+     "triggerWords": "30 days after the first useful result",
+     "unpublishedChanges": true
+    },
+    {
+     "active": 0,
+     "capped": false,
+     "customer": true,
+     "description": "Suggests the next agent only when the account's own records show the need.",
+     "id": "000000000000010012growthJourneys",
+     "key": "expansion",
+     "mode": "off",
+     "name": "Relevant expansion",
+     "paused": 0,
+     "published": null,
+     "steps": 2,
+     "trigger": "expansion_signal",
+     "triggerWords": "An active account could use another agent",
+     "unpublishedChanges": true
+    }
+   ],
+   "stopped": false,
+   "templatesAvailable": []
+  },
+  "growthJourneys:detail": {
+   "changed": false,
+   "conditions": [
+    {
+     "key": "no_upcoming_call",
+     "words": "No call is booked"
+    },
+    {
+     "key": "has_upcoming_call",
+     "words": "A call is still booked"
+    },
+    {
+     "key": "has_checkout",
+     "words": "An approved checkout link is on record"
+    },
+    {
+     "key": "has_booking_link",
+     "words": "A booking link is set in Growth settings"
+    },
+    {
+     "key": "no_reply_since_enrolled",
+     "words": "They haven't replied since this started"
+    },
+    {
+     "key": "not_activated",
+     "words": "No useful result yet in their account"
+    }
+   ],
+   "customer": false,
+   "description": "Prepares the prospect and the host. iClosed still sends its own confirmation and reminders.",
+   "draft": [
+    {
+     "conditions": [],
+     "delayMinutes": 0,
+     "id": "brief",
+     "kind": "task",
+     "stages": [
+      "call_booked",
+      "call_rescheduled"
+     ],
+     "title": "Generate the call brief and review triage"
+    },
+    {
+     "body": "Hi {{first_name}}, looking forward to our call. To make it useful, think about the part of the week that takes most of your time. We'll look at how Selestial's agents would take it on, what setup involves, and what the subscription includes.\n\n{{sender_name}}",
+     "channel": "email",
+     "compose": "template",
+     "conditions": [
+      "has_upcoming_call"
+     ],
+     "delayMinutes": 15,
+     "id": "prep",
+     "kind": "message",
+     "stages": [
+      "call_booked",
+      "call_rescheduled"
+     ],
+     "subject": "Before our call",
+     "title": "What we'll cover"
+    },
+    {
+     "conditions": [],
+     "delayMinutes": 0,
+     "id": "end",
+     "kind": "end",
+     "stages": [],
+     "title": "Ends"
+    }
+   ],
+   "enrollments": [
+    {
+     "enrolledAt": 1796320800001,
+     "id": "000000000010115growthEnrollments",
+     "mode": "dry_run",
+     "nextRunAt": 1796321700002,
+     "prospectId": "00000000000000000010015prospects",
+     "reason": null,
+     "state": "active",
+     "stepIndex": 1,
+     "title": "Sparkle & Co Cleaning",
+     "version": 1
+    }
+   ],
+   "failures": [],
+   "id": "000000000000010004growthJourneys",
+   "key": "booked_prep",
+   "mergeFields": [
+    {
+     "key": "first_name",
+     "words": "First name"
+    },
+    {
+     "key": "company",
+     "words": "Company"
+    },
+    {
+     "key": "booking_link",
+     "words": "Booking link (Growth settings)"
+    },
+    {
+     "key": "checkout_link",
+     "words": "Approved checkout link"
+    },
+    {
+     "key": "agreed_next_step",
+     "words": "Agreed next step"
+    },
+    {
+     "key": "focus",
+     "words": "Recommended first focus"
+    },
+    {
+     "key": "call_time",
+     "words": "Booked call time"
+    },
+    {
+     "key": "sender_name",
+     "words": "Sender name"
+    },
+    {
+     "key": "app_link",
+     "words": "Selestial app link"
+    }
+   ],
+   "mode": "dry_run",
+   "name": "Booked call preparation",
+   "onPublish": "finish_on_old",
+   "problems": [],
+   "published": 1,
+   "sampleProspectId": "00000000000000000010128prospects",
+   "stages": [
+    "new_inquiry",
+    "booking_incomplete",
+    "call_booked",
+    "call_rescheduled",
+    "call_cancelled",
+    "no_show_rebook",
+    "decision_pending",
+    "follow_up_scheduled",
+    "checkout_sent",
+    "customer_paid",
+    "nurture_later",
+    "closed_lost"
+   ],
+   "trigger": "booked",
+   "triggerWords": "A call is booked (iClosed confirms it)",
+   "versions": [
+    {
+     "at": 1796320800001,
+     "note": "First version",
+     "steps": 3,
+     "version": 1
+    }
+   ]
+  },
+  "growthCampaigns:overview": {
+   "bySource": {
+    "direct_outreach": {
+     "activated": 0,
+     "booked": 0,
+     "captured": 2,
+     "held": 0,
+     "paid": 0
+    },
+    "facebook_group": {
+     "activated": 0,
+     "booked": 0,
+     "captured": 1,
+     "held": 0,
+     "paid": 0
+    },
+    "loom": {
+     "activated": 0,
+     "booked": 0,
+     "captured": 1,
+     "held": 0,
+     "paid": 1
+    },
+    "meta": {
+     "activated": 0,
+     "booked": 0,
+     "captured": 1,
+     "held": 0,
+     "paid": 0
+    },
+    "referral": {
+     "activated": 0,
+     "booked": 0,
+     "captured": 1,
+     "held": 0,
+     "paid": 0
+    }
+   },
+   "campaigns": [
+    {
+     "audienceNotes": "Owners of 5 to 30 person cleaning companies",
+     "channel": "meta",
+     "creativeRefs": [
+      "Loom: the double-booked Tuesday"
+     ],
+     "destination": "https://www.selestial.io/ai-team",
+     "funnel": {
+      "activated": 0,
+      "booked": 0,
+      "captured": 1,
+      "held": 0,
+      "paid": 0
+     },
+     "id": "00000000000010013growthCampaigns",
+     "metaCampaignIds": [],
+     "name": "Spring scheduling ad",
+     "offer": "Operate: your scheduling, rescheduling and reminders handled",
+     "status": "active",
+     "updatedAt": 1796317200001,
+     "utmCampaigns": [
+      "spring-scheduling"
+     ]
+    }
+   ],
+   "can": {
+    "edit": true,
+    "finance": true
+   },
+   "capped": false,
+   "meta": {
+    "conversionsApi": "Meta's Conversions API isn't configured on this deployment",
+    "leadForms": "Not connected: Meta lead-form leads aren't read. Add them by hand or by import.",
+    "spend": "Not connected: enter spend by hand on Revenue."
+   },
+   "since": 1793728800003
+  },
+  "growthCampaigns:options": [
+   {
+    "channel": "meta",
+    "id": "00000000000010013growthCampaigns",
+    "name": "Spring scheduling ad"
+   }
+  ],
+  "growthRevenue:summary": {
+   "cash": {
+    "cancellations": 0,
+    "collected": {
+     "USD": 32400
+    },
+    "oneTime": {},
+    "refunds": {},
+    "subscription": {
+     "USD": 29900
+    },
+    "variable": {
+     "USD": 2500
+    }
+   },
+   "costs": {
+    "basis": "Known provider costs only: AI and messaging for serving customers (monthly economics) and Selestial's own Growth messages and AI. Payment processing, hosting and people are not included.",
+    "contributionCents": null,
+    "growthAiCents": 0,
+    "growthMessagingCents": 0,
+    "servingCents": null,
+    "uncostedMessages": 2
+   },
+   "env": "production",
+   "freshness": {
+    "computedAt": 1796320800003
+   },
+   "movements": {
+    "baseline": {
+     "cents": 0,
+     "count": 0
+    },
+    "churn": {
+     "cents": 0,
+     "count": 0
+    },
+    "contraction": {
+     "cents": 0,
+     "count": 0
+    },
+    "expansion": {
+     "cents": 0,
+     "count": 0
+    },
+    "ledgerSince": 1796058000000,
+    "new": {
+     "cents": 29900,
+     "count": 1
+    },
+    "reactivation": {
+     "cents": 0,
+     "count": 0
+    }
+   },
+   "mrr": {
+    "basis": "Recurring plan price of each active subscription (coupons not included). Monthly plans only.",
+    "byPlan": {
+     "operate": {
+      "cents": 29900,
+      "count": 1
+     }
+    },
+    "cents": 29900,
+    "ending": 0,
+    "pastDue": 0,
+    "paying": 1
+   },
+   "newCustomers": 1,
+   "notes": [
+    "No monthly economics rows for this window yet: serving costs show as unavailable."
+   ],
+   "spend": {
+    "cac": {
+     "cents": 42000,
+     "why": null
+    },
+    "cents": 42000,
+    "entries": 1
+   },
+   "window": {
+    "from": 1793725200000,
+    "to": 1796320800000
+   }
+  },
+  "growthRevenue:spend": [
+   {
+    "amountCents": 42000,
+    "campaign": "Spring scheduling ad",
+    "channel": "meta",
+    "currency": "USD",
+    "id": "000000000000000010117growthSpend",
+    "note": "Ads Manager, week of 11/26",
+    "periodEnd": 1796317200000,
+    "periodStart": 1795712400000,
+    "source": "manual"
+   }
+  ],
+  "growthSettings:get": {
+   "aiReplies": true,
+   "automation": "dry_run",
+   "bookingUrl": "https://app.iclosed.io/e/selestial/demo",
+   "can": {
+    "edit": true,
+    "publish": true,
+    "senders": true
+   },
+   "channels": {
+    "email": true,
+    "sms": true
+   },
+   "defaultTimeZone": "America/Chicago",
+   "escalation": {
+    "complaints": true,
+    "contract": true,
+    "dates": true,
+    "migration": true,
+    "pricing": true,
+    "unsupported": true
+   },
+   "ghl": {
+    "legacyScheduled": 0,
+    "mode": "sync",
+    "queuedSync": 0,
+    "retiredAt": null
+   },
+   "knowledge": [],
+   "limits": {
+    "dailyAiBudgetCents": 500,
+    "dailyAutomatedCap": 150,
+    "maxAutomatedPerContact": 8,
+    "minSpacingMinutes": 720
+   },
+   "senderName": "Malik at Selestial",
+   "senders": {
+    "email": {
+     "from": "\"Malik at Selestial\" <growth@mail.selestial.test>",
+     "ready": true,
+     "replies": "Replies come back to the Growth inbox"
+    },
+    "mock": {
+     "email": true,
+     "sms": true
+    },
+    "sms": {
+     "from": "+15550109000",
+     "ready": true
+    }
+   },
+   "signature": "Malik\nSelestial",
+   "stopped": null,
+   "tone": "Warm, direct and brief. Plain words. One question at a time. No hype.",
+   "window": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "endHour": 19,
+    "startHour": 9
+   }
+  },
+  "growthSettings:status": {
+   "automation": "dry_run",
+   "can": {
+    "finance": true,
+    "resume": true,
+    "settings": true,
+    "stop": true
+   },
+   "stopped": null
+  },
+  "growthScope:get": {
+   "current": {
+    "access": [],
+    "agreedAt": 1796320800001,
+    "completionCriteria": [
+     "The listed records are in Selestial and reviewed by the owner",
+     "The focus agent has produced its first useful result"
+    ],
+    "configuration": [],
+    "currentPlatform": "ZenMaid",
+    "draftedBy": "staff",
+    "exclusions": [
+     "Historical invoices and payments older than the current year",
+     "Custom reports from the old system",
+     "Anything not listed above"
+    ],
+    "exports": [
+     "Customer and schedule export from ZenMaid"
+    ],
+    "handedOffAt": null,
+    "history": [
+     {
+      "action": "Started from the recorded profile",
+      "at": 1796320800001,
+      "by": "Malik",
+      "staffId": "000000000000000000000010000staff"
+     },
+     {
+      "action": "Sent for review",
+      "at": 1796320800001,
+      "by": "Malik",
+      "staffId": "000000000000000000000010000staff"
+     },
+     {
+      "action": "Agreed",
+      "at": 1796320800001,
+      "by": "Malik",
+      "note": "Walked through it on the call 12/2; Kai and his ops lead agreed.",
+      "staffId": "000000000000000000000010000staff"
+     }
+    ],
+    "id": "00000000000000010070growthScopes",
+    "milestones": [
+     {
+      "title": "Exports received",
+      "weeksAfterStart": 1
+     },
+     {
+      "title": "Records imported and reviewed",
+      "weeksAfterStart": 2
+     },
+     {
+      "title": "First agent working on the focus area",
+      "weeksAfterStart": 3
+     }
+    ],
+    "ownerResponsibilities": [
+     "Provide the exports listed above",
+     "Review imported records before agents use them",
+     "Approve what agents may send on the business's behalf"
+    ],
+    "priorityAgents": [
+     "Quality agent: inspections, complaints and re-cleans"
+    ],
+    "records": [
+     "Customers and their service addresses",
+     "Upcoming scheduled visits",
+     "Recurring service plans"
+    ],
+    "state": "agreed",
+    "version": 1,
+    "workflows": [
+     "Quality complaints and re-cleans"
+    ]
+   },
+   "prospect": {
+    "focus": "Quality agent: inspections, complaints and re-cleans",
+    "id": "00000000000000000010056prospects",
+    "implementation": "scope_agreed",
+    "profile": {
+     "bottleneck": "Quality complaints and re-cleans",
+     "currentSoftware": "ZenMaid",
+     "decisionMaker": "shared",
+     "migrationNeeds": "Customers, recurring schedules, notes",
+     "teamSize": 22,
+     "timeline": "now"
+    },
+    "stage": "checkout_sent",
+    "title": "Morgan Home Services"
+   },
+   "versions": [
+    {
+     "id": "00000000000000010070growthScopes",
+     "state": "agreed",
+     "updatedAt": 1796320800001,
+     "version": 1
+    }
+   ]
+  },
+  "growthImports:list": [
+   {
+    "committedAt": 1796320800001,
+    "counts": {
+     "created": 2,
+     "duplicates": 0,
+     "invalid": 1,
+     "rows": 3,
+     "skipped": 0,
+     "updated": 0,
+     "valid": 2
+    },
+    "createdAt": 1796320800001,
+    "id": "0000000000000010104growthImports",
+    "name": "Austin owners meetup",
+    "state": "committed"
+   }
+  ],
+  "growthImports:get": {
+   "committedAt": 1796320800001,
+   "counts": {
+    "created": 2,
+    "duplicates": 0,
+    "invalid": 1,
+    "rows": 3,
+    "skipped": 0,
+    "updated": 0,
+    "valid": 2
+   },
+   "createdAt": 1796320800001,
+   "duplicatePolicy": "skip",
+   "fields": [
+    {
+     "key": "name",
+     "words": "Name"
+    },
+    {
+     "key": "email",
+     "words": "Email"
+    },
+    {
+     "key": "phone",
+     "words": "Phone"
+    },
+    {
+     "key": "company",
+     "words": "Company"
+    },
+    {
+     "key": "website",
+     "words": "Website"
+    },
+    {
+     "key": "role",
+     "words": "Role"
+    },
+    {
+     "key": "timeZone",
+     "words": "Time zone"
+    },
+    {
+     "key": "currentSoftware",
+     "words": "Current software"
+    },
+    {
+     "key": "teamSize",
+     "words": "Team size"
+    },
+    {
+     "key": "services",
+     "words": "Services"
+    },
+    {
+     "key": "bottleneck",
+     "words": "Primary bottleneck"
+    },
+    {
+     "key": "tags",
+     "words": "Tags"
+    },
+    {
+     "key": "notes",
+     "words": "Note"
+    },
+    {
+     "key": "smsConsent",
+     "words": "Text consent (yes/no)"
+    },
+    {
+     "key": "emailConsent",
+     "words": "Email consent (yes/no)"
+    }
+   ],
+   "headers": [
+    "Name",
+    "Email",
+    "Phone",
+    "Company",
+    "Team size"
+   ],
+   "id": "0000000000000010104growthImports",
+   "mapping": {
+    "Company": "company",
+    "Email": "email",
+    "Name": "name",
+    "Phone": "phone",
+    "Team size": "teamSize"
+   },
+   "name": "Austin owners meetup",
+   "rows": [
+    {
+     "index": 0,
+     "issues": [],
+     "match": null,
+     "prospectId": "00000000000000000010125prospects",
+     "status": "created",
+     "values": {
+      "Company": "Diaz Maids",
+      "Email": "rosa@example.com",
+      "Name": "Rosa Diaz",
+      "Team size": "6"
+     }
+    },
+    {
+     "index": 1,
+     "issues": [],
+     "match": null,
+     "prospectId": "00000000000000000010128prospects",
+     "status": "created",
+     "values": {
+      "Company": "Hart Clean",
+      "Email": "tom@example.com",
+      "Name": "Tom Hart",
+      "Phone": "(512) 555-0185",
+      "Team size": "9"
+     }
+    },
+    {
+     "index": 2,
+     "issues": [
+      "Needs an email or a phone"
+     ],
+     "match": null,
+     "prospectId": null,
+     "status": "invalid",
+     "values": {
+      "Company": "Ghost Co",
+      "Name": "No contact"
+     }
+    }
+   ],
+   "shown": 3,
+   "source": {
+    "at": 1796320800001,
+    "channel": "direct_outreach",
+    "detail": "Austin owners meetup, Nov"
+   },
+   "state": "committed"
+  },
+  "acquisitionWorkspace:settings": {
+   "canEdit": true,
+   "messagesLive": false,
+   "senders": [
+    {
+     "key": "scheduling_provider",
+     "words": "The calendar that took the booking (iClosed or GHL)"
+    },
+    {
+     "key": "ghl",
+     "words": "GoHighLevel workflow"
+    },
+    {
+     "key": "selestial_resend",
+     "words": "Selestial (Resend email)"
+    },
+    {
+     "key": "selestial_telnyx",
+     "words": "Selestial (Telnyx text)"
+    },
+    {
+     "key": "none",
+     "words": "Not sent"
+    }
+   ],
+   "webhook": null,
+   "workflows": [
+    {
+     "body": "Hi {{first_name}}, you started booking a call to see how Selestial could work in your cleaning business. Pick a time here: {{booking_link}}",
+     "channel": "email",
+     "delayMinutes": 0,
+     "enabled": false,
+     "key": "booking_reminder",
+     "name": "Booking completion reminder",
+     "sender": "ghl",
+     "senderWords": "GoHighLevel workflow",
+     "stopWhen": "A call is booked, the prospect opts out, or the opportunity closes",
+     "subject": "Your Selestial call isn’t booked yet",
+     "trigger": "Stage becomes Booking Incomplete",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    },
+    {
+     "body": "The calendar’s own confirmation, with its manage links. Selestial and GHL don’t send a second one.",
+     "channel": "email",
+     "delayMinutes": 0,
+     "enabled": false,
+     "key": "appointment_confirmation",
+     "name": "Appointment confirmation",
+     "sender": "scheduling_provider",
+     "senderWords": "The calendar that took the booking (iClosed or GHL)",
+     "stopWhen": "Sent once per booking by the calendar itself",
+     "subject": "(Sent by the calendar)",
+     "trigger": "The calendar confirms a booking",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    },
+    {
+     "body": "Hi {{first_name}}, here’s a short video and what we’ll cover on your call: {{pre_call_link}}",
+     "channel": "email",
+     "delayMinutes": 10,
+     "enabled": false,
+     "key": "pre_call_preparation",
+     "name": "Pre-call preparation",
+     "sender": "ghl",
+     "senderWords": "GoHighLevel workflow",
+     "stopWhen": "The call is cancelled, missed, completed, or the prospect opts out",
+     "subject": "Before your call with Selestial",
+     "trigger": "Stage becomes Call Booked or Call Rescheduled",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    },
+    {
+     "body": "The calendar’s own reminders. GHL and Selestial send none, so a reschedule can’t leave a stale reminder.",
+     "channel": "email",
+     "delayMinutes": 0,
+     "enabled": false,
+     "key": "appointment_reminder",
+     "name": "Appointment reminders",
+     "sender": "scheduling_provider",
+     "senderWords": "The calendar that took the booking (iClosed or GHL)",
+     "stopWhen": "The calendar cancels or replaces its own reminders on cancel and reschedule",
+     "subject": "(Sent by the calendar)",
+     "trigger": "Before the appointment time",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    },
+    {
+     "body": "Hi {{first_name}}, your call was cancelled. If you’d still like to see how Selestial could work in your business, choose a new time: {{booking_link}}",
+     "channel": "email",
+     "delayMinutes": 60,
+     "enabled": false,
+     "key": "cancellation_recovery",
+     "name": "Cancellation recovery",
+     "sender": "ghl",
+     "senderWords": "GoHighLevel workflow",
+     "stopWhen": "A new call is booked, the prospect opts out, or the opportunity closes",
+     "subject": "Want to pick another time?",
+     "trigger": "Stage becomes Call Cancelled",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    },
+    {
+     "body": "Hi {{first_name}}, we missed you on the call. If you’d like a new time: {{booking_link}}",
+     "channel": "email",
+     "delayMinutes": 30,
+     "enabled": false,
+     "key": "no_show_recovery",
+     "name": "No-show recovery",
+     "sender": "ghl",
+     "senderWords": "GoHighLevel workflow",
+     "stopWhen": "A new call is booked, the prospect opts out, or the opportunity closes",
+     "subject": "Sorry we missed you",
+     "trigger": "Stage becomes No-Show — Rebook (set only from a host-confirmed no-show)",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    },
+    {
+     "body": "Hi {{first_name}}, thanks for your time today. {{agreed_next_step}}",
+     "channel": "email",
+     "delayMinutes": 120,
+     "enabled": false,
+     "key": "post_call_follow_up",
+     "name": "Post-call follow-up",
+     "sender": "ghl",
+     "senderWords": "GoHighLevel workflow",
+     "stopWhen": "Checkout is sent, payment is confirmed, the prospect opts out, or the opportunity closes",
+     "subject": "Following up on our call",
+     "trigger": "Stage becomes Decision Pending or Follow-Up Scheduled",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    },
+    {
+     "body": "Hi {{first_name}}, your checkout link is still open if you’d like to continue: {{checkout_link}}",
+     "channel": "email",
+     "delayMinutes": 1440,
+     "enabled": false,
+     "key": "checkout_follow_up",
+     "name": "Checkout follow-up",
+     "sender": "ghl",
+     "senderWords": "GoHighLevel workflow",
+     "stopWhen": "Payment is confirmed by billing, the prospect opts out, or the opportunity closes",
+     "subject": "Your Selestial checkout",
+     "trigger": "Stage becomes Checkout Sent",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    },
+    {
+     "body": "Hi {{first_name}}, welcome. Open Selestial to review the business details you shared before your call and choose where your agents start: {{app_link}}",
+     "channel": "email",
+     "delayMinutes": 0,
+     "enabled": false,
+     "key": "paid_onboarding",
+     "name": "Paid-customer onboarding",
+     "sender": "selestial_resend",
+     "senderWords": "Selestial (Resend email)",
+     "stopWhen": "Sent once",
+     "subject": "Welcome to Selestial: review what we know about your business",
+     "trigger": "Billing confirms the first payment",
+     "verified": {
+      "content": false,
+      "permissions": false,
+      "sender": false
+     }
+    }
+   ]
+  },
+  "acquisitionWorkspace:issues": {
+   "configured": {
+    "ghl": false,
+    "iclosedKey": false,
+    "iclosedWebhookSecret": false
+   },
+   "ghlCheckedAt": null,
+   "ghlMissing": null,
+   "health": {
+    "ghl": {
+     "lastError": "GoHighLevel isn't connected: set GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID on the Convex backend.",
+     "lastErrorAt": 1796320800002
+    },
+    "iclosed": {}
+   },
+   "inbox": [],
+   "jobs": [
+    {
+     "attempts": 1,
+     "error": "GoHighLevel isn't connected: set GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID on the Convex backend.",
+     "id": "0000000010035acquisitionSyncJobs",
+     "prospect": {
+      "appointmentAt": null,
+      "appointmentZone": "America/Chicago",
+      "company": "Sparkle & Co Cleaning",
+      "email": "lena@example.com",
+      "id": "00000000000000000010015prospects",
+      "name": "Lena Ortiz",
+      "nextActionDueAt": 1796490000000,
+      "provider": null,
+      "qualification": null,
+      "scheduling": "none",
+      "source": null,
+      "stage": "call_booked",
+      "status": "open",
+      "syncState": "needs_attention",
+      "updatedAt": 1796317200001
+     },
+     "state": "needs_attention",
+     "updatedAt": 1796317200002
+    },
+    {
+     "attempts": 1,
+     "error": "GoHighLevel isn't connected: set GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID on the Convex backend.",
+     "id": "0000000010067acquisitionSyncJobs",
+     "prospect": {
+      "appointmentAt": null,
+      "appointmentZone": null,
+      "company": "Morgan Home Services",
+      "email": "kai@example.com",
+      "id": "00000000000000000010056prospects",
+      "name": "Kai Morgan",
+      "nextActionDueAt": null,
+      "provider": null,
+      "qualification": null,
+      "scheduling": "none",
+      "source": null,
+      "stage": "checkout_sent",
+      "status": "open",
+      "syncState": "needs_attention",
+      "updatedAt": 1796320800001
+     },
+     "state": "needs_attention",
+     "updatedAt": 1796320800002
+    },
+    {
+     "attempts": 1,
+     "error": "GoHighLevel isn't connected: set GHL_PRIVATE_INTEGRATION_TOKEN and GHL_LOCATION_ID on the Convex backend.",
+     "id": "0000000010092acquisitionSyncJobs",
+     "prospect": {
+      "appointmentAt": null,
+      "appointmentZone": null,
+      "company": "Bright Homes",
+      "email": "dana@example.com",
+      "id": "00000000000000000010079prospects",
+      "name": "Dana Lee",
+      "nextActionDueAt": null,
+      "provider": null,
+      "qualification": null,
+      "scheduling": "none",
+      "source": null,
+      "stage": "customer_paid",
+      "status": "won",
+      "syncState": "needs_attention",
+      "updatedAt": 1796320800001
+     },
+     "state": "needs_attention",
+     "updatedAt": 1796320800002
+    }
+   ],
+   "suggested": []
+  },
+  "acquisitionWorkspace:findAccounts": []
+ },
+ "variants": {
+  "implementation": {
+   "growth:pipeline": {
+    "closed": [],
+    "columns": [
+     {
+      "cards": [],
+      "droppable": false,
+      "hint": "Draft the setup and migration plan",
+      "key": "scoping",
+      "more": false,
+      "name": "Scoping"
+     },
+     {
+      "cards": [],
+      "droppable": false,
+      "hint": "Staff review before it's presented",
+      "key": "scope_review",
+      "more": false,
+      "name": "Scope review"
+     },
+     {
+      "cards": [
+       {
+        "accountCompanyId": null,
+        "appointmentAt": null,
+        "appointmentZone": null,
+        "company": "Morgan Home Services",
+        "consent": {
+         "email": "granted",
+         "sms": "unknown"
+        },
+        "email": "kai@example.com",
+        "id": "00000000000000000010056prospects",
+        "implementation": "scope_agreed",
+        "lastMessageAt": null,
+        "name": "Kai Morgan",
+        "nextAction": null,
+        "nextActionDueAt": null,
+        "owner": "Malik",
+        "paused": false,
+        "phone": "+15125550190",
+        "scheduling": "none",
+        "score": null,
+        "source": "Referral",
+        "stage": "checkout_sent",
+        "stageName": "Checkout Sent",
+        "tags": [],
+        "takeover": false,
+        "tier": null,
+        "title": "Morgan Home Services",
+        "triage": {
+         "complexity": "medium",
+         "fit": "high",
+         "missing": 2,
+         "need": "high",
+         "readiness": "high"
+        },
+        "unread": 0,
+        "updatedAt": 1796320800001
+       }
+      ],
+      "droppable": false,
+      "hint": "Share the approved checkout",
+      "key": "scope_agreed",
+      "more": false,
+      "name": "Scope agreed"
+     },
+     {
+      "cards": [
+       {
+        "accountCompanyId": "00000000000000000010083companies",
+        "appointmentAt": null,
+        "appointmentZone": null,
+        "company": "Bright Homes",
+        "consent": {
+         "email": "unknown",
+         "sms": "unknown"
+        },
+        "email": "dana@example.com",
+        "id": "00000000000000000010079prospects",
+        "implementation": "onboarding",
+        "lastMessageAt": null,
+        "name": "Dana Lee",
+        "nextAction": null,
+        "nextActionDueAt": null,
+        "owner": "Malik",
+        "paused": false,
+        "phone": null,
+        "scheduling": "none",
+        "score": null,
+        "source": "Loom outreach · Loom: quality checks",
+        "stage": "customer_paid",
+        "stageName": "Customer — Paid",
+        "tags": [],
+        "takeover": false,
+        "tier": null,
+        "title": "Bright Homes",
+        "triage": {
+         "complexity": "unknown",
+         "fit": "unknown",
+         "missing": 8,
+         "need": "unknown",
+         "readiness": "unknown"
+        },
+        "unread": 0,
+        "updatedAt": 1796320800001
+       }
+      ],
+      "droppable": false,
+      "hint": "Paid: the owner reviews their intake",
+      "key": "onboarding",
+      "more": false,
+      "name": "Onboarding"
+     },
+     {
+      "cards": [],
+      "droppable": false,
+      "hint": "Importing and verifying their records",
+      "key": "migrating",
+      "more": false,
+      "name": "Migrating"
+     },
+     {
+      "cards": [],
+      "droppable": false,
+      "hint": "Agents starting on the owner's focus",
+      "key": "activating",
+      "more": false,
+      "name": "Activating"
+     },
+     {
+      "cards": [],
+      "droppable": false,
+      "hint": "A useful result is on record",
+      "key": "active",
+      "more": false,
+      "name": "Active"
+     },
+     {
+      "cards": [],
+      "droppable": false,
+      "hint": "Needs a person to unblock",
+      "key": "blocked",
+      "more": false,
+      "name": "Blocked"
+     }
+    ]
+   }
+  },
+  "kai": {
+   "growth:workspace": {
+    "account": null,
+    "aiRuns": [],
+    "appointments": [],
+    "approvedLinks": [],
+    "automation": {
+     "globalMode": "dry_run",
+     "paused": false,
+     "reason": null,
+     "stopped": false,
+     "takeover": null
+    },
+    "bookingUrl": "https://app.iclosed.io/e/selestial/demo",
+    "brief": null,
+    "can": {
+     "edit": true,
+     "export": true,
+     "publish": true,
+     "send": true
+    },
+    "commercial": {
+     "callOutcome": null,
+     "checkoutRef": null,
+     "objections": null,
+     "paidAt": null,
+     "subscription": null
+    },
+    "consent": {
+     "email": "granted",
+     "sms": "unknown"
+    },
+    "consentEvents": [
+     {
+      "at": 1796320800000,
+      "by": "Malik",
+      "channel": "email",
+      "id": "0000000010060growthConsentEvents",
+      "note": "Said email is best, on the call.",
+      "source": "verbal",
+      "state": "granted"
+     }
+    ],
+    "contact": {
+     "company": "Morgan Home Services",
+     "email": "kai@example.com",
+     "name": "Kai Morgan",
+     "phone": "+15125550190",
+     "timeZone": null,
+     "website": null
+    },
+    "conversationId": null,
+    "enrollments": [],
+    "id": "00000000000000000010056prospects",
+    "implementation": "scope_agreed",
+    "lost": null,
+    "merged": null,
+    "nextAction": {
+     "dueAt": null,
+     "what": null
+    },
+    "now": 1796320800003,
+    "owner": {
+     "id": "000000000000000000000010000staff",
+     "name": "Malik"
+    },
+    "pending": [],
+    "profile": {
+     "bottleneck": "Quality complaints and re-cleans",
+     "currentSoftware": "ZenMaid",
+     "decisionMaker": "shared",
+     "migrationNeeds": "Customers, recurring schedules, notes",
+     "teamSize": 22,
+     "timeline": "now"
+    },
+    "qualification": null,
+    "recentMessages": [],
+    "recommendation": {
+     "action": "next_step",
+     "basis": [
+      {
+       "id": "00000000000000000010056prospects",
+       "label": "The opportunity",
+       "table": "prospects"
+      }
+     ],
+     "title": "Record the next step",
+     "why": "Nothing is planned for this opportunity."
+    },
+    "salesAllowed": true,
+    "scheduling": "none",
+    "scope": {
+     "id": "00000000000000010070growthScopes",
+     "state": "agreed",
+     "updatedAt": 1796320800001,
+     "version": 1
+    },
+    "source": {
+     "first": {
+      "at": 1796320800000,
+      "channel": "referral",
+      "referrer": "Dana at Bright Homes",
+      "words": "Referral"
+     },
+     "firstTouch": null,
+     "label": "Referral",
+     "last": {
+      "at": 1796320800000,
+      "channel": "referral",
+      "referrer": "Dana at Bright Homes",
+      "words": "Referral"
+     },
+     "lastTouch": null
+    },
+    "staff": [
+     {
+      "id": "000000000000000000000010000staff",
+      "name": "Malik"
+     }
+    ],
+    "stage": "checkout_sent",
+    "stageName": "Checkout Sent",
+    "stages": [
+     {
+      "key": "new_inquiry",
+      "name": "New Inquiry"
+     },
+     {
+      "key": "booking_incomplete",
+      "name": "Booking Incomplete"
+     },
+     {
+      "key": "call_booked",
+      "name": "Call Booked"
+     },
+     {
+      "key": "call_rescheduled",
+      "name": "Call Rescheduled"
+     },
+     {
+      "key": "call_cancelled",
+      "name": "Call Cancelled"
+     },
+     {
+      "key": "no_show_rebook",
+      "name": "No-Show — Rebook"
+     },
+     {
+      "key": "decision_pending",
+      "name": "Call Completed — Decision Pending"
+     },
+     {
+      "key": "follow_up_scheduled",
+      "name": "Follow-Up Scheduled"
+     },
+     {
+      "key": "checkout_sent",
+      "name": "Checkout Sent"
+     },
+     {
+      "key": "nurture_later",
+      "name": "Nurture — Later"
+     },
+     {
+      "key": "closed_lost",
+      "name": "Closed Lost"
+     }
+    ],
+    "stakeholders": [],
+    "status": "open",
+    "suggestedAccount": null,
+    "tags": [],
+    "tasks": [],
+    "timeline": [
+     {
+      "at": 1796320800001,
+      "body": null,
+      "by": "staff",
+      "key": "a-00000000010075prospectActivities",
+      "kind": "stage",
+      "ref": null,
+      "title": "Stage: checkout sent (set by staff)"
+     },
+     {
+      "at": 1796320800001,
+      "body": null,
+      "by": "staff",
+      "key": "a-00000000010073prospectActivities",
+      "kind": "scope",
+      "ref": null,
+      "title": "Setup & Migration Plan v1 agreed"
+     },
+     {
+      "at": 1796320800001,
+      "body": null,
+      "by": "staff",
+      "key": "a-00000000010064prospectActivities",
+      "kind": "stage",
+      "ref": null,
+      "title": "Stage: decision pending (set by staff)"
+     },
+     {
+      "at": 1796320800001,
+      "body": null,
+      "by": "staff",
+      "key": "a-00000000010062prospectActivities",
+      "kind": "triage",
+      "ref": null,
+      "title": "Triage updated (2 unknown)"
+     },
+     {
+      "at": 1796320800000,
+      "body": null,
+      "by": "staff",
+      "key": "a-00000000010061prospectActivities",
+      "kind": "consent",
+      "ref": null,
+      "title": "Email consent granted (verbal)"
+     },
+     {
+      "at": 1796320800000,
+      "body": null,
+      "by": "staff",
+      "key": "a-00000000010057prospectActivities",
+      "kind": "captured",
+      "ref": null,
+      "title": "Contact captured"
+     }
+    ],
+    "title": "Morgan Home Services",
+    "triage": {
+     "at": 1796320800001,
+     "complexity": {
+      "level": "medium",
+      "reasons": [
+       "Moving from ZenMaid (a known import path)",
+       "Migration needs described"
+      ]
+     },
+     "fit": {
+      "level": "high",
+      "reasons": [
+       "22 on the team"
+      ]
+     },
+     "focus": "Quality agent: inspections, complaints and re-cleans",
+     "missing": [
+      "Services",
+      "Required integrations"
+     ],
+     "need": {
+      "level": "high",
+      "reasons": [
+       "Bottleneck: Quality complaints and re-cleans"
+      ]
+     },
+     "readiness": {
+      "level": "high",
+      "reasons": [
+       "Timeline: Ready now",
+       "Shares the decision"
+      ]
+     },
+     "version": "growth-triage.v1"
+    }
+   },
+   "growthInbox:thread": {
+    "aiRuns": [],
+    "can": {
+     "edit": true,
+     "email": {
+      "ok": true
+     },
+     "send": true,
+     "sms": {
+      "ok": false,
+      "why": "No text consent on record, and they haven't texted in the last 30 days"
+     }
+    },
+    "conversationId": null,
+    "messages": [],
+    "owner": null,
+    "prospect": {
+     "consent": {
+      "email": "granted",
+      "sms": "unknown"
+     },
+     "email": "kai@example.com",
+     "id": "00000000000000000010056prospects",
+     "name": "Kai Morgan",
+     "paused": false,
+     "phone": "+15125550190",
+     "stage": "checkout_sent",
+     "title": "Morgan Home Services"
+    },
+    "stopped": false,
+    "takeover": null
+   }
+  },
+  "lena": {
+   "growthInbox:thread": {
+    "aiRuns": [],
+    "can": {
+     "edit": true,
+     "email": {
+      "ok": true
+     },
+     "send": true,
+     "sms": {
+      "ok": true
+     }
+    },
+    "conversationId": "0000000010029growthConversations",
+    "messages": [
+     {
+      "aiRunId": null,
+      "at": 1796317200001,
+      "attachments": [],
+      "author": "staff",
+      "authorName": "Malik",
+      "body": "Hi Lena, it's Malik. Thanks for the call. Here's the 3-minute Loom of Dispatch handling a sick call on a 14-cleaner week.",
+      "channel": "sms",
+      "checks": [
+       {
+        "ok": true,
+        "rule": "global_stop",
+        "why": "Growth sending is not stopped"
+       },
+       {
+        "ok": true,
+        "rule": "address",
+        "why": "Address on record"
+       },
+       {
+        "ok": true,
+        "rule": "suppression",
+        "why": "Not suppressed"
+       },
+       {
+        "ok": true,
+        "rule": "consent",
+        "why": "Text consent on record"
+       }
+      ],
+      "cost": null,
+      "deliveredAt": 1796317200002,
+      "direction": "outbound",
+      "dueAt": 1796317200001,
+      "id": "000000000000010030growthMessages",
+      "problem": null,
+      "sentAt": 1796317200002,
+      "status": "delivered",
+      "stepRunId": null,
+      "subject": null,
+      "unverified": false
+     }
+    ],
+    "owner": "Malik",
+    "prospect": {
+     "consent": {
+      "email": "granted",
+      "sms": "granted"
+     },
+     "email": "lena@example.com",
+     "id": "00000000000000000010015prospects",
+     "name": "Lena Ortiz",
+     "paused": false,
+     "phone": "+15125550141",
+     "stage": "call_booked",
+     "title": "Sparkle & Co Cleaning"
+    },
+    "stopped": false,
+    "takeover": null
+   }
+  }
+ }
+}

@@ -42,7 +42,7 @@ const mock = () => env("EMAIL_PROVIDER")?.toLowerCase() === "mock";
 /** The domains this deployment sends from: the domains of its own configured sender addresses. */
 export function verifiedDomains(): string[] {
   const domains = new Set<string>();
-  for (const name of ["EMAIL_FROM", "NOTIFY_EMAIL_FROM", "COMPANY_EMAIL_FROM", "RECRUITER_EMAIL_FROM"]) {
+  for (const name of ["EMAIL_FROM", "NOTIFY_EMAIL_FROM", "COMPANY_EMAIL_FROM", "RECRUITER_EMAIL_FROM", "GROWTH_EMAIL_FROM"]) {
     const address = addressOf(env(name));
     if (address) domains.add(domainOf(address));
   }

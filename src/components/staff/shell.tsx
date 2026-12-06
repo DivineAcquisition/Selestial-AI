@@ -15,10 +15,10 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
 
-export type StaffRole = "admin" | "support" | "reviewer";
+export type StaffRole = "admin" | "support" | "reviewer" | "growth";
 export type StaffMe = { role: StaffRole; name: string; email: string; capabilities: string[] };
 
-const ROLE_LABEL: Record<StaffRole, string> = { admin: "Admin", support: "Support", reviewer: "Reviewer" };
+const ROLE_LABEL: Record<StaffRole, string> = { admin: "Admin", support: "Support", reviewer: "Reviewer", growth: "Growth" };
 const OPEN_REQUEST = new Set(["received", "verifying", "in_progress", "waiting_on_requester", "routed_to_business"]);
 
 /**
@@ -26,14 +26,15 @@ const OPEN_REQUEST = new Set(["received", "verifying", "in_progress", "waiting_o
  * Convex shares one subscription per query however many places show the number. Undefined while loading:
  * no badge is shown, never a guessed one.
  */
-export function useStaffCounts(): Partial<Record<CountKey, number>> {
-  const overview = useQuery(api.operations.overview, {});
-  const requests = useQuery(api.requests.queue, {});
-  const texting = useQuery(api.texting.queue, {});
-  const messaging = useQuery(api.messagingFunds.attention, {});
-  const unpaid = useQuery(api.billingLock.lockedAccounts, {});
-  const agents = useQuery(api.agentAccess.requests, {});
-  const support = useQuery(api.supportDesk.counts, {});
+export function useStaffCounts(enabled = true): Partial<Record<CountKey, number>> {
+  const args = enabled ? {} : ("skip" as const);
+  const overview = useQuery(api.operations.overview, args);
+  const requests = useQuery(api.requests.queue, args);
+  const texting = useQuery(api.texting.queue, args);
+  const messaging = useQuery(api.messagingFunds.attention, args);
+  const unpaid = useQuery(api.billingLock.lockedAccounts, args);
+  const agents = useQuery(api.agentAccess.requests, args);
+  const support = useQuery(api.supportDesk.counts, args);
   return {
     incidents: overview ? (overview.byState.needs_staff ?? 0) : undefined,
     // Null for staff without the support role: no badge.
@@ -46,12 +47,22 @@ export function useStaffCounts(): Partial<Record<CountKey, number>> {
   };
 }
 
+/** The growth role works only in Selestial's own Growth workspace; the server refuses everything else to it. */
+const growthOnly = (me: StaffMe) => me.role === "growth";
+const GROWTH_NAV = STAFF_NAV.map((group) => ({ ...group, items: group.items.filter((item) => item.href.startsWith("/staff/growth")) })).filter((group) => group.items.length);
+
 /** The frame every staff page sits in: a grouped sidebar (a drawer on a phone), a top bar, and the jump menu. */
 export function StaffShell({ me, children }: { me: StaffMe; children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [drawer, setDrawer] = useState(false);
   const [jump, setJump] = useState(false);
-  const counts = useStaffCounts();
+  const confined = growthOnly(me);
+  const counts = useStaffCounts(!confined);
+  const outside = confined && !pathname.startsWith("/staff/growth");
+  useEffect(() => {
+    if (outside) router.replace("/staff/growth");
+  }, [outside, router]);
   const item = activeStaffItem(pathname);
   const group = item ? groupOf(item) : undefined;
 
@@ -110,15 +121,15 @@ export function StaffShell({ me, children }: { me: StaffMe; children: React.Reac
               <span className="hidden flex-1 text-left sm:inline">Jump to…</span>
               <kbd className="hidden rounded border border-border bg-muted px-1.5 font-sans text-[11px] text-muted-foreground sm:inline">⌘K</kbd>
             </button>
-            <SystemPill />
+            {confined ? null : <SystemPill />}
             <span className={cn("hidden rounded-md px-2 py-1 text-xs font-semibold md:inline", me.role === "admin" ? "bg-brand-950 text-brand-300" : "bg-muted text-muted-foreground")}>{ROLE_LABEL[me.role]}</span>
             <UserMenu />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-3 pt-6 pb-16 sm:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-3 pt-6 pb-16 sm:px-6 lg:px-8">{outside ? null : children}</main>
       </div>
 
-      <JumpMenu open={jump} onClose={() => setJump(false)} counts={counts} />
+      <JumpMenu open={jump} onClose={() => setJump(false)} counts={counts} confined={confined} />
     </div>
   );
 }
@@ -156,7 +167,7 @@ function StaffSidebar({ me, counts, pathname, onNavigate }: { me: StaffMe; count
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4">
-        <Link href="/staff" onClick={onNavigate} className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-brand-500">
+        <Link href={growthOnly(me) ? "/staff/growth" : "/staff"} onClick={onNavigate} className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-brand-500">
           <LogoMark className="size-7" />
           <span className="min-w-0">
             <span className="block font-heading text-[0.9375rem] leading-tight text-strong">Selestial</span>
@@ -166,7 +177,7 @@ function StaffSidebar({ me, counts, pathname, onNavigate }: { me: StaffMe; count
       </div>
       <nav aria-label="Staff" className="min-h-0 flex-1">
         <div ref={scroller} className="flex h-full flex-col gap-5 overflow-y-auto overscroll-contain px-3 py-4">
-          {STAFF_NAV.map((group) => (
+          {(growthOnly(me) ? GROWTH_NAV : STAFF_NAV).map((group) => (
             <section key={group.id} aria-label={group.label} className="grid gap-1">
               {group.id !== "home" ? <h2 className="px-2 pb-0.5 text-[10.5px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{group.label}</h2> : null}
               <ul className="grid gap-0.5">
@@ -221,28 +232,28 @@ function matches(query: string, ...texts: (string | null | undefined)[]) {
  * Pages, requests by reference or email, and companies by name, from one box. Companies are looked up only
  * once two letters are typed (the same search the Companies page uses).
  */
-function JumpMenu({ open, onClose, counts }: { open: boolean; onClose: () => void; counts: Partial<Record<CountKey, number>> }) {
+function JumpMenu({ open, onClose, counts, confined }: { open: boolean; onClose: () => void; counts: Partial<Record<CountKey, number>>; confined: boolean }) {
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogPopup className="max-w-xl gap-0 overflow-hidden bg-card p-0 sm:mt-[12vh] sm:self-start" showCloseButton={false} bottomStickOnMobile={false}>
         <DialogTitle className="sr-only">Jump to</DialogTitle>
-        {open ? <JumpBody onClose={onClose} counts={counts} /> : null}
+        {open ? <JumpBody onClose={onClose} counts={counts} confined={confined} /> : null}
       </DialogPopup>
     </Dialog>
   );
 }
 
-function JumpBody({ onClose, counts }: { onClose: () => void; counts: Partial<Record<CountKey, number>> }) {
+function JumpBody({ onClose, counts, confined }: { onClose: () => void; counts: Partial<Record<CountKey, number>>; confined: boolean }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const listId = useId();
   const trimmed = query.trim();
-  const requests = useQuery(api.requests.queue, {});
-  const companies = useQuery(api.requests.findCompanies, trimmed.length >= 2 ? { search: trimmed } : "skip");
+  const requests = useQuery(api.requests.queue, confined ? "skip" : {});
+  const companies = useQuery(api.requests.findCompanies, !confined && trimmed.length >= 2 ? { search: trimmed } : "skip");
 
   const results = useMemo<Result[]>(() => {
-    const pages: Result[] = STAFF_NAV_ITEMS.filter((item: StaffNavItem) => !trimmed || matches(trimmed, item.label, item.hint, item.keywords, groupOf(item)?.label)).map((item) => ({
+    const pages: Result[] = STAFF_NAV_ITEMS.filter((item: StaffNavItem) => !confined || item.href.startsWith("/staff/growth")).filter((item: StaffNavItem) => !trimmed || matches(trimmed, item.label, item.hint, item.keywords, groupOf(item)?.label)).map((item) => ({
       key: `page:${item.href}`,
       group: "Pages",
       label: item.label,
@@ -265,7 +276,7 @@ function JumpBody({ onClose, counts }: { onClose: () => void; counts: Partial<Re
       icon: Building2,
     }));
     return [...pages, ...requestRows, ...companyRows];
-  }, [trimmed, requests, companies, counts]);
+  }, [trimmed, requests, companies, counts, confined]);
 
   const at = Math.min(cursor, Math.max(0, results.length - 1));
   const go = (result: Result | undefined) => {

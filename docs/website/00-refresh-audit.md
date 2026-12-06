@@ -17,7 +17,7 @@ Get help page publicly.
 | Documentation routes exist but are hard to find | Yes: only "Developer API" in the footer | `src/lib/hosts.ts` `DOCS_PREFIXES` |
 | Footer says "in development" while agents are described as working | Yes (`FOOTER.note`) | |
 | Demo quote has a fixed expiry date | Yes: `VALID_UNTIL` = December 2, 2026, now in the past | `live-demo.tsx` |
-| "Get early access" buttons open the booked-call page | Yes (`/book-a-call`, GoHighLevel calendar) | `BOOK_CALL_PATH`, `BOOK_CALL_GHL` |
+| "Get early access" buttons open the booked-call page | Yes (`/book-a-call`; the iClosed scheduler since December 6, 2026, previously a GoHighLevel calendar) | `BOOK_CALL_PATH`, `ICLOSED.scheduler`, `book-call-calendar.tsx` |
 
 Also stale: `/agents` metadata ("Marketing, Quality and Care are coming"), the `/agents` index line
 "Included in the Selestial plan" under Quality, the mobile menu's "One plan with four working agents",

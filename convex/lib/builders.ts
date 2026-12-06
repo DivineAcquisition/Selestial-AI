@@ -362,8 +362,22 @@ async function requireStaff(ctx: MutationCtx | QueryCtx, who: SignedIn, writable
   return (await ctx.db.get(id))!;
 }
 
+/**
+ * The growth role is confined to Selestial's own Growth workspace: it holds no company, queue or platform function,
+ * whatever else the staff console offers (docs/growth/00-architecture.md, "Access"). Every Growth function names a
+ * growth.* capability, so anything without one is refused for this role.
+ */
+function confineGrowthRole(staff: { role: string }, capability: Capability | undefined) {
+  if (staff.role === "growth" && !capability?.startsWith("growth.")) notAllowed();
+}
+
 /** For Selestial staff only. Anyone else, signed in or not, gets "Not found.", as if the function did not exist. */
-export function staffQuery<V extends AnyValidators, R>(def: { args: V; handler: (ctx: QueryCtx & StaffAccess, args: ObjectType<V>) => R }): RegisteredQuery<"public", ObjectType<V>, R> {
+export function staffQuery<V extends AnyValidators, R>(def: {
+  args: V;
+  /** A staff capability the caller must hold to read this (convex/lib/support/catalog.ts), beyond being staff. */
+  capability?: Capability;
+  handler: (ctx: QueryCtx & StaffAccess, args: ObjectType<V>) => R;
+}): RegisteredQuery<"public", ObjectType<V>, R> {
   return query({
     args: def.args,
     handler: async (ctx: QueryCtx, args: ObjectType<V>) => {
@@ -372,6 +386,8 @@ export function staffQuery<V extends AnyValidators, R>(def: { args: V; handler: 
       const staff = await requireStaff(ctx, who, false);
       // Staff only from here, so a non-staff caller still sees "Not found." rather than a two-step prompt.
       requireStaffSecondFactor(await withFactorEvidence(ctx, identity), "session");
+      confineGrowthRole(staff, def.capability);
+      if (def.capability && !capabilitiesOf(staff).has(def.capability)) notAllowed();
       return def.handler({ ...ctx, ...who, staff }, args);
     },
   } as any);
@@ -403,6 +419,7 @@ export function staffMutation<V extends AnyValidators, R>(def: {
       requireStaffSecondFactor(await withFactorEvidence(ctx, identity), level);
       const staff = await requireStaff(ctx, who, true);
       if (def.adminOnly && staff.role !== "admin") notAllowed();
+      confineGrowthRole(staff, def.capability);
       if (def.capability && !capabilitiesOf(staff).has(def.capability)) notAllowed();
       return def.handler({ ...ctx, ...who, staff }, args);
     },

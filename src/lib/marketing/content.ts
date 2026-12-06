@@ -496,18 +496,6 @@ export const BOOK_CALL_PAGE = {
 } as const;
 
 /**
- * The booking calendar on the Book a call page: Selestial's GoHighLevel calendar, from its embed code
- * (December 1, 2026). `frameId` is the iframe id GHL's embed code gave; form_embed.js sizes the frame by it.
- * After a booking, the calendar's own redirect opens /demo/confirmed?ghl_contact={{contact.id}}
- * (docs/sales/demo-confirmed.md, "GoHighLevel setup").
- */
-export const BOOK_CALL_GHL = {
-  widgetUrl: "https://link.msgsndr.divineacquisition.io/widget/booking/HKdn400WQeg3Kxa7oSfW",
-  script: "https://link.msgsndr.divineacquisition.io/js/form_embed.js",
-  frameId: "HKdn400WQeg3Kxa7oSfW_1796149652553",
-} as const;
-
-/**
  * The operations assessment. Each option is [stored answer, the words shown]; the stored answers are the
  * lists in convex/lib/assessment.ts, and a test keeps the two in step.
  */

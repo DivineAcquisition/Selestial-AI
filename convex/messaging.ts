@@ -54,6 +54,7 @@ import { addSuppression } from "./lib/compliance/permissions";
 import { normalAddress } from "./lib/compliance/recipients";
 import { fingerprint } from "./lib/messaging/fingerprint";
 import { applyPlatformReceipt } from "./platformSms";
+import { applyGrowthReceipt } from "./lib/growth/inbound";
 import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
 
@@ -718,6 +719,8 @@ export async function applyReceipt(ctx: MutationCtx, args: { provider: string; e
     .query("messages")
     .withIndex("by_provider_message", (q) => q.eq("provider", args.provider).eq("providerMessageId", args.providerMessageId))
     .first();
+  // One of Selestial's own acquisition messages (Growth): its own record and cost, never a company's.
+  if (!message && (await applyGrowthReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, problem: args.problem, providerCost: args.providerCost }))) return "growth" as const;
   // One of Selestial's own texts (a sign-in code, a notice): it has its own record and never touches a company's.
   if (!message && (await applyPlatformReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, providerCost: args.providerCost }))) return "platform" as const;
   if (!message) {

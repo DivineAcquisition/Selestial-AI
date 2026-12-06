@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { permanentRedirect } from "next/navigation";
 
-import { AcquisitionSettings } from "@/components/staff/acquisition/settings";
-
-export const metadata: Metadata = { title: "Acquisition settings" };
-
+/** Acquisition settings moved under Growth settings › Bookings. */
 export default function Page() {
-  return <AcquisitionSettings />;
+  permanentRedirect("/staff/growth/settings/booking");
 }

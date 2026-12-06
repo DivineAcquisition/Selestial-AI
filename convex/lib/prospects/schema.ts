@@ -7,6 +7,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { touchValidator } from "../acquisition/schema";
+import { IMPLEMENTATION_STATUSES, profileValidator, sourceValidator, triageValidator } from "../growth/schema";
 import { literals } from "../statuses";
 import { SENDERS, WORKFLOW_KEYS } from "./followUp";
 import { LOST_REASONS, OPPORTUNITY_STATUSES, STAGE_KEYS } from "./pipeline";
@@ -77,10 +78,31 @@ export const prospectTables = {
     lastSyncedAt: v.optional(v.number()),
     syncState: v.optional(literals(JOB_STATES)),
     syncError: v.optional(v.string()),
+    // ── Growth (docs/growth/00-architecture.md). All optional, so every row written before Growth stays valid. ──
+    /** First and latest channel-level source, kept apart (the UTM touches above stay as they were). */
+    firstSource: v.optional(sourceValidator),
+    lastSource: v.optional(sourceValidator),
+    tags: v.optional(v.array(v.string())),
+    /** What staff learned about the business. Missing answers stay missing. */
+    profile: v.optional(profileValidator),
+    /** Four separate readings (fit, need, complexity, readiness), each with its reasons. Unknown when not known. */
+    triage: v.optional(triageValidator),
+    /** Implementation status, kept apart from the commercial stage, scheduling and consent. */
+    implementation: v.optional(literals(IMPLEMENTATION_STATUSES)),
+    /** Automated Growth messages paused for this prospect (a person's choice; replies and takeovers pause too). */
+    automationPausedAt: v.optional(v.number()),
+    automationPausedReason: v.optional(v.string()),
+    /** The record this one was merged into. A merged record is kept for its history and never messaged. */
+    mergedInto: v.optional(v.id("prospects")),
+    importId: v.optional(v.id("growthImports")),
+    /** Normalized +E.164 phone, for matching inbound texts. */
+    phoneKey: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_email", ["email"])
+    .index("by_phone_key", ["phoneKey"])
+    .index("by_implementation", ["implementation", "updatedAt"])
     .index("by_iclosed_contact", ["iclosedContactId"])
     .index("by_ghl_contact", ["ghlContactId"])
     .index("by_stage", ["stage", "updatedAt"])
@@ -139,9 +161,13 @@ export const prospectTables = {
     dueAt: v.number(),
     assigneeStaffId: v.optional(v.id("staff")),
     status: v.union(v.literal("open"), v.literal("done")),
-    createdBy: v.id("staff"),
+    createdBy: v.optional(v.id("staff")),
     createdAt: v.number(),
     doneAt: v.optional(v.number()),
+    /** Growth: why the task exists when the system made it (an AI escalation, a reply to read). */
+    origin: v.optional(v.union(v.literal("staff"), v.literal("ai_escalation"), v.literal("reply"), v.literal("journey"), v.literal("system"))),
+    detail: v.optional(v.string()),
+    messageId: v.optional(v.id("growthMessages")),
   })
     .index("by_prospect", ["prospectId", "dueAt"])
     .index("by_status_due", ["status", "dueAt"]),
@@ -243,6 +269,8 @@ export const prospectTables = {
     cleaners: v.optional(v.string()),
     platform: v.optional(v.string()),
     priorities: v.array(v.string()),
+    /** The Setup & Migration Plan staff and the customer agreed before purchase (growthScopes). Context, never a switch. */
+    scopeId: v.optional(v.id("growthScopes")),
     state: v.union(v.literal("to_review"), v.literal("confirmed")),
     confirmedAt: v.optional(v.number()),
     createdAt: v.number(),

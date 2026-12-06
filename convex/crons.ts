@@ -75,6 +75,11 @@ crons.interval("highlevel: read connected sub-accounts", { minutes: 10 }, intern
 crons.daily("highlevel: check connected sub-accounts", { hourUTC: 11, minuteUTC: 7 }, internal.highlevel.checkSweep, {});
 crons.interval("acquisition: GoHighLevel sync retries", { minutes: 5 }, internal.prospects.syncSweep, {});
 crons.interval("acquisition: Selestial-sent prospect messages", { minutes: 5 }, internal.prospects.messageSweep, {});
+// Growth (docs/growth/00-architecture.md): Selestial's own acquisition messages, journeys, lifecycle and MRR ledger.
+crons.interval("growth: deliver due messages and settle stuck sends", { minutes: 5 }, internal.growthInbox.sweep, {});
+crons.interval("growth: run due journey steps", { minutes: 5 }, internal.growthJourneys.kick, {});
+crons.interval("growth: observe paid accounts' onboarding, migration and activation", { hours: 1 }, internal.growthLifecycle.sweep, {});
+crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteUTC: 17 }, internal.growthRevenue.mrrSweepAll, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
 // It recommends; it never pauses, edits or changes the budget of anything in an ad account.

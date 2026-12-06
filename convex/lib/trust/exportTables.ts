@@ -364,6 +364,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   impactDaily: "Per-day totals of the Impact work, rebuilt from impactWork, which is exported.",
+  growthEvents: "Selestial's own growth analytics about the company as Selestial's customer (milestones pointing at records that are exported); not the company's data.",
+  growthMrrChanges: "Selestial's internal subscription revenue ledger, derived from billingAccounts, which is exported.",
   economicsMonthly: "Selestial's internal account economics (its own provider costs and margins), derived from records listed here; not the company's data.",
   impactCoverage: "How far Selestial's Impact collector has read each record; nothing of the company's own.",
   jobberInvites: "Selestial's own record of which companies it invited to keep Jobber in sync; the company's Jobber connection and records are exported.",
