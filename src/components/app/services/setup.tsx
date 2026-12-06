@@ -7,6 +7,7 @@ import { useState } from "react";
 import { InheritedField } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { briefPath, SERVICES_ROOT } from "@/lib/app/services";
@@ -55,12 +56,14 @@ function areaWords(radii: string[], zips: string[]): string {
 export function PricingSetup() {
   const { companyId } = useCompany();
   const profile = useQuery(api.services.profile, { companyId });
+  // A save starts a new revision, which starts the form afresh; whether it was saved here is kept above it.
+  const [savedHere, setSavedHere] = useState(false);
   if (!profile) return <Skeleton className="h-96 rounded-2xl" />;
   if (!profile.canEdit) return <Notice>The Owner sets the company&apos;s costs and pricing strategy, like pay. You can read services and their prices.</Notice>;
-  return <SetupForm key={profile.revision} profile={profile as typeof profile & { costs: Costs }} />;
+  return <SetupForm key={profile.revision} profile={profile as typeof profile & { costs: Costs }} savedHere={savedHere} onSaved={() => setSavedHere(true)} />;
 }
 
-function SetupForm({ profile }: { profile: NonNullable<ReturnType<typeof useQuery<typeof api.services.profile>>> & { costs: Costs } }) {
+function SetupForm({ profile, savedHere, onSaved }: { profile: NonNullable<ReturnType<typeof useQuery<typeof api.services.profile>>> & { costs: Costs }; savedHere: boolean; onSaved: () => void }) {
   const { companyId } = useCompany();
   const router = useRouter();
   const save = useMutation(api.services.saveProfile);
@@ -70,13 +73,14 @@ function SetupForm({ profile }: { profile: NonNullable<ReturnType<typeof useQuer
   const [strategy, setStrategy] = useState(profile.strategy);
   const [positioning, setPositioning] = useState(profile.positioning);
   const [research, setResearch] = useState(profile.researchDuringSetup);
-  const [saved, setSaved] = useState(false);
   // Where the company works is already in Business & hours. Setup follows it unless the Owner writes their own words.
   const coverage = useQuery(api.coverage.view, { companyId });
   const sharedAreas = coverage ? areaWords(coverage.radii.map((r) => `${r.miles} mi around ${r.label}`), coverage.serviceAreas) : "";
   const [ownAreas, setOwnAreas] = useState<boolean | null>(null);
   const customAreas = !sharedAreas || (ownAreas ?? (profile.context.serviceAreas.trim() !== "" && profile.context.serviceAreas.trim() !== sharedAreas));
   const areas = customAreas ? context.serviceAreas : sharedAreas;
+  const dirty = ownAreas !== null || JSON.stringify({ context, costs, strategy, positioning, research }) !== JSON.stringify({ context: profile.context, costs: profile.costs, strategy: profile.strategy, positioning: profile.positioning, research: profile.researchDuringSetup });
+  const leave = useUnsavedWarning(dirty, undefined, "pricing setup");
   const firstTime = profile.setupCompletedAt === null;
   const unsure = (f: string) => context.unsure.includes(f);
   const pay = costs.pay;
@@ -84,7 +88,7 @@ function SetupForm({ profile }: { profile: NonNullable<ReturnType<typeof useQuer
   const submit = (complete: boolean) =>
     run(async () => {
       const result = await save({ companyId, expectedRevision: profile.revision, context: customAreas ? context : { ...context, serviceAreas: sharedAreas, unsure: context.unsure.filter((u) => u !== "serviceAreas") }, costs, strategy, positioning, researchDuringSetup: research, completeSetup: complete });
-      setSaved(true);
+      onSaved();
       if (result.research) router.push(briefPath(result.research.briefId));
       else if (complete) router.push(SERVICES_ROOT);
     });
@@ -238,8 +242,8 @@ function SetupForm({ profile }: { profile: NonNullable<ReturnType<typeof useQuer
         </Notice>
       ) : null}
       <FormError message={error} />
-      {saved && !busy ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}
-      <div className="flex flex-wrap gap-2">
+      {leave}
+      <div className="flex flex-wrap items-center gap-2">
         {firstTime ? (
           <Button variant="primary" loading={busy} onClick={() => void submit(true)}>
             {research && areas.trim() ? "Finish setup and start research" : "Finish setup"}
@@ -248,6 +252,9 @@ function SetupForm({ profile }: { profile: NonNullable<ReturnType<typeof useQuer
         <Button variant={firstTime ? "secondary" : "primary"} loading={busy && !firstTime} onClick={() => void submit(false)}>
           Save
         </Button>
+        <span className="text-xs text-muted-foreground" role="status" aria-live="polite">
+          {busy ? "Saving…" : error && dirty ? "Not saved. Your answers are still here." : dirty ? "You have unsaved changes." : savedHere ? "Saved." : ""}
+        </span>
       </div>
     </div>
   );

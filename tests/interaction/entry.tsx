@@ -8,12 +8,15 @@ import { createRoot } from "react-dom/client";
 import { TaskForm } from "@/components/app/calendar/create-forms";
 import { CompanyProvider } from "@/components/app/company";
 import { RecordPaymentDialog, RefundDialog } from "@/components/app/finance/actions";
+import { PricingSetup } from "@/components/app/services/setup";
 import { Field } from "@/components/app/form";
+import { MarketingSetupScreen } from "@/components/app/marketing/setup";
 import { Modal } from "@/components/app/modal";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { CareSetupScreen } from "@/components/app/screens/care/setup";
 import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/screens/dispatch/playbook";
 import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook";
+import { HiringSetupScreen } from "@/components/app/screens/recruiter/hiring-setup";
 import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
 import { Button } from "@/components/ui/button";
@@ -119,6 +122,9 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   dispatch: () => <DispatchPlaybookScreen />,
   quality: () => <QualityPlaybookScreen />,
   care: () => <CareSetupScreen />,
+  marketing: () => <MarketingSetupScreen />,
+  recruiter: () => <HiringSetupScreen />,
+  pricing: () => <PricingSetup />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
 };

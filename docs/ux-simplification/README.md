@@ -245,6 +245,30 @@ would add a library and licence review for no gain.
     section, each saved on its own; it was not merged into one save bar.
 - 32 checks, all passing. With the two screens undone, the two save checks fail.
 
+**Tenth round: Marketing's and Recruiter's Playbooks and pricing setup in the browser, four fixes**
+- Marketing's and Recruiter's Playbooks and Services' pricing setup joined the browser checks. Their
+  answers come from the same sample company, built through the real backend
+  (`convex/playbookScreens.test.ts`). `INTERACTION_PROBE=<screen>` lists any query a new screen
+  needs that has no answer yet.
+- A save can now change the sample answers the way the real save would, for example by starting a new
+  revision. The screens then update, as Convex queries do once a save is in.
+- For all seven Playbooks: every section opens; Back returns to the first section; nothing scrolls
+  sideways on a 390px screen.
+- **Four problems it found, now fixed**
+  - **Without a plan, Marketing's Playbook could not be read past its first section.** The whole
+    Playbook sat inside one locked form, which also locked its section tabs. This affected companies
+    without a plan, where the notice promises the Playbook stays readable. Only the Playbook's own
+    answers are locked now. The tabs, Research and the change history stay open.
+  - **Marketing's "Saved." never showed.** A save starts a new revision, which restarted the form and
+    dropped its "Saved." notice. The notice is now kept above the form, so it survives the restart.
+  - **Pricing setup's "Saved." never showed, and it never said an edit was unsaved.** It had the same
+    restart. It now says "You have unsaved changes.", then "Saved.", and asks before leaving with
+    unsaved answers.
+  - **Recruiter's hiring answers never said they were unsaved.** Save was on even with nothing
+    changed, and leaving lost the edit without a word. Save now stays off until the answers change.
+    The line beside it says "You have unsaved changes." or "Saved.", and leaving asks first.
+- 40 checks, all passing. With the three screens undone, the four new checks fail.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -368,9 +392,13 @@ would add a library and licence review for no gain.
 - **Not tested in a signed-in browser against a live backend.** That needs a deployment and auth.
   - Keyboard movement and Back between sections, opening a step, saving and the dialogs are now checked
     in a real browser over fixtures (sixth round). The save is recorded there, not sent.
-  - Not checked: that the live backend accepts the save, the signed-in shell, and screens other than the
-    five agent Playbooks, the reason and preview dialogs, Calendar's task form, and Finance's payment
-    and refund dialogs.
+  - Not checked: that the live backend accepts the save, and the signed-in shell. Also not checked:
+    screens other than these:
+    - the seven Playbooks (Sales, Retention, Dispatch, Quality, Care, Marketing, Recruiter);
+    - pricing setup;
+    - the reason and preview dialogs;
+    - Calendar's task form;
+    - Finance's payment and refund dialogs.
   - `tests/e2e/internal-booking.mjs` already drives Internal Booking signed in. It needs a development
     Clerk secret key and creates, then removes, a test sign-in. It was not run from here.
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**

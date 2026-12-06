@@ -49,6 +49,18 @@ describe("the Playbooks' sample company", () => {
       "fieldOps:settings": await as.query(api.fieldOps.settings, { companyId }),
       "compliance:readiness": await as.query(api.compliance.readiness, { companyId }),
       "settings:playbookHistory": await as.query(api.settings.playbookHistory, { companyId, agent: "retention" }),
+      // Marketing's and Recruiter's Playbooks, for the browser checks (tests/interaction).
+      "marketing:setup": await as.query(api.marketing.setup, { companyId }),
+      "hiringNeeds:list": await as.query(api.hiringNeeds.list, { companyId }),
+      "recruiterAutomation:list": await as.query(api.recruiterAutomation.list, { companyId }),
+      "recruiter:playbook": await as.query(api.recruiter.playbook, { companyId }),
+      "recruiter:overview": await as.query(api.recruiter.overview, { companyId }),
+      "inboxes:list": await as.query(api.inboxes.list, { companyId }),
+      "recruiter:inboxRuns": await as.query(api.recruiter.inboxRuns, { companyId }),
+      "marketingResearch:list": await as.query(api.marketingResearch.list, { companyId }),
+      // Services' pricing setup.
+      "services:profile": await as.query(api.services.profile, { companyId }),
+      "coverage:view": await as.query(api.coverage.view, { companyId }),
     };
 
     // The stored follow-up waits are what the Sales Playbook draws its sequences from.

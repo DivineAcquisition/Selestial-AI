@@ -72,6 +72,8 @@ function formFrom(view: SetupView): Form {
 export function MarketingSetupScreen() {
   const { companyId } = useCompany();
   const view = useStableQuery(api.marketing.setup, { companyId });
+  // A save starts a new revision, which starts the form afresh; whether it was saved here is kept above it.
+  const [savedHere, setSavedHere] = useState(false);
   if (!view) {
     return (
       <>
@@ -83,19 +85,15 @@ export function MarketingSetupScreen() {
       </>
     );
   }
-  return <SetupForm key={view.setup?.revision ?? "new"} view={view} />;
+  return <SetupForm key={view.setup?.revision ?? "new"} view={view} savedHere={savedHere} onSaved={() => setSavedHere(true)} />;
 }
 
-function SetupForm({ view }: { view: SetupView }) {
+function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: boolean; onSaved: () => void }) {
   const { companyId, timezone } = useCompany();
   const save = useMutation(api.marketing.saveSetup);
   const { busy, error, run } = useRun();
   const [form, setForm] = useState<Form>(() => formFrom(view));
-  const [saved, setSaved] = useState(false);
-  const set = (patch: Partial<Form>) => {
-    setSaved(false);
-    setForm((before) => ({ ...before, ...patch }));
-  };
+  const set = (patch: Partial<Form>) => setForm((before) => ({ ...before, ...patch }));
   const canEdit = view.canEdit && view.access.ok;
   const g = view.suggested;
   const fromRecords = !view.setup;
@@ -138,7 +136,7 @@ function SetupForm({ view }: { view: SetupView }) {
         ...(form.website.trim() ? { website: form.website.trim() } : {}),
         prefilled,
       });
-      setSaved(true);
+      onSaved();
     });
 
   const changed = JSON.stringify(form) !== JSON.stringify(formFrom(view));
@@ -249,52 +247,50 @@ function SetupForm({ view }: { view: SetupView }) {
           </p>
         )}
 
-        <fieldset disabled={!canEdit} className="min-w-0">
-          <PlaybookSections
-            label="Marketing's Playbook"
-            sections={[
-              { id: "goals", label: "Goals & focus", badge: form.goals.length ? undefined : "Needs a goal", content: <div className="grid gap-4">{panels.want}{panels.where}</div> },
-              { id: "voice", label: "Voice & claims", content: <div className="grid gap-4">{panels.voice}<Claims view={view} canEdit={canEdit} /></div> },
-              {
-                id: "research",
-                label: "Research",
-                content: (
-                  <div className="grid gap-4">
-                    <MarketingResearch />
-                    <Panel title="What has worked for companies like yours">
-                      <div className="grid gap-2 p-4">
-                        <p className="text-xs text-muted-foreground">From your answers when Marketing was set up. Drafts lean on it; it is not evidence from your records, and it never becomes a claim in an ad.</p>
-                        <ul className="grid list-disc gap-1 pl-5 text-sm text-foreground">
-                          {view.playbook.map((line) => (
-                            <li key={line}>{line}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </Panel>
-                  </div>
-                ),
-              },
-              { id: "limits", label: "Limits & targets", group: "detailed", content: panels.limits },
-              {
-                id: "history",
-                label: "Change history",
-                group: "detailed",
-                content: (
-                  <Panel title="Change history">
-                    <PlaybookHistory agent="marketing" />
+        <PlaybookSections
+          label="Marketing's Playbook"
+          sections={[
+            { id: "goals", label: "Goals & focus", badge: form.goals.length ? undefined : "Needs a goal", content: <Editable canEdit={canEdit}>{panels.want}{panels.where}</Editable> },
+            { id: "voice", label: "Voice & claims", content: <Editable canEdit={canEdit}>{panels.voice}<Claims view={view} canEdit={canEdit} /></Editable> },
+            {
+              id: "research",
+              label: "Research",
+              content: (
+                <div className="grid gap-4">
+                  <MarketingResearch />
+                  <Panel title="What has worked for companies like yours">
+                    <div className="grid gap-2 p-4">
+                      <p className="text-xs text-muted-foreground">From your answers when Marketing was set up. Drafts lean on it; it is not evidence from your records, and it never becomes a claim in an ad.</p>
+                      <ul className="grid list-disc gap-1 pl-5 text-sm text-foreground">
+                        {view.playbook.map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                    </div>
                   </Panel>
-                ),
-              },
-            ]}
-          />
-        </fieldset>
+                </div>
+              ),
+            },
+            { id: "limits", label: "Limits & targets", group: "detailed", content: <Editable canEdit={canEdit}>{panels.limits}</Editable> },
+            {
+              id: "history",
+              label: "Change history",
+              group: "detailed",
+              content: (
+                <Panel title="Change history">
+                  <PlaybookHistory agent="marketing" />
+                </Panel>
+              ),
+            },
+          ]}
+        />
         {canEdit ? (
           <SaveBar
             canEdit
             dirty={dirty}
             saving={busy}
             error={error}
-            notice={saved ? "Saved." : null}
+            notice={savedHere ? "Saved." : null}
             problems={problems}
             saveLabel={view.setup ? "Save changes" : "Confirm Playbook"}
             onSave={() => void submit()}
@@ -306,6 +302,18 @@ function SetupForm({ view }: { view: SetupView }) {
         {unsaved}
       </div>
     </>
+  );
+}
+
+/**
+ * The Playbook's own answers, locked when they can't be changed. Only these: the section tabs, research
+ * (which says what can still be added without a plan) and the change history stay usable for reading.
+ */
+function Editable({ canEdit, children }: { canEdit: boolean; children: React.ReactNode }) {
+  return (
+    <fieldset disabled={!canEdit} className="grid min-w-0 gap-4">
+      {children}
+    </fieldset>
   );
 }
 
