@@ -7,7 +7,7 @@ import { actionDef, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
 import { AGENT_PAGE_IDS, AGENT_PAGES } from "./agent-pages";
 import { ALL_AGENTS, availabilityOf, BONUS_AGENTS, DEPARTMENT_VIEWS, INCLUDED_AGENTS, planLine } from "./catalog";
 import * as content from "./content";
-import { AGENT_SUMMARY, CONTROL, COORDINATION, DEPARTMENTS_SECTION, FOOTER, HERO, HOME_SCREEN, LEVEL_WORDS, PRICING } from "./content";
+import { AGENT_SUMMARY, ANNOUNCEMENT, CONTROL, COORDINATION, DEPARTMENTS_SECTION, FOOTER, HERO, HOME_SCREEN, LEVEL_WORDS, PRICING } from "./content";
 
 const dollars = (cents: number) => `$${cents / 100}`;
 const onSale = PLANS_ON_SALE[0];
@@ -121,5 +121,32 @@ describe("control", () => {
 
   it("lists the person-only decisions as the catalog words them", () => {
     expect(CONTROL.personOnly).toEqual(PERSON_ONLY.map((item) => item.label));
+  });
+});
+
+describe("the announcement and the hero label", () => {
+  it("state the approved early offer from the catalog, with no counter or deadline", () => {
+    expect(ANNOUNCEMENT.text).toContain(dollars(EARLY_OFFER.monthlyCents));
+    expect(ANNOUNCEMENT.text).toContain(`first ${EARLY_OFFER.months} months`);
+    expect(ANNOUNCEMENT.text).toContain(`first ${EARLY_OFFER.places} companies`);
+    expect(ANNOUNCEMENT.short).toContain(dollars(EARLY_OFFER.monthlyCents));
+    expect(`${ANNOUNCEMENT.text} ${ANNOUNCEMENT.short}`).not.toMatch(/left|ends|hurry|today only|\d+ of \d+/i);
+    expect(ANNOUNCEMENT.link.href).toBe(`/#${PRICING.id}`);
+    // The id follows the offer, so a changed offer is shown again to people who closed the old one.
+    expect(ANNOUNCEMENT.id).toContain(dollars(EARLY_OFFER.monthlyCents));
+  });
+
+  it("names the early-user bonus agent and links to its page", () => {
+    expect(BONUS_AGENTS.length).toBeGreaterThan(0);
+    expect(HERO.badge.href).toBe(`/agents/${BONUS_AGENTS[0]}`);
+    expect(HERO.badge.text).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
+    expect(HERO.badge.short).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
+    expect(availabilityOf(BONUS_AGENTS[0]).kind).toBe("early_bonus");
+  });
+
+  it("approves only the option the decision record offers, inside the discount band", () => {
+    const decision = HOME_SCREEN.records.find((record) => record.state === "decision")!;
+    expect("options" in decision && decision.options[0]).toBe("Offer 10%");
+    expect(HOME_SCREEN.approved.detail).toContain("10%");
   });
 });

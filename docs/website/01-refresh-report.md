@@ -31,6 +31,21 @@ leverage through AI agents that carry work forward within the standards they set
    the first 25 companies (no counter, no countdown), included agents, Quality as the early-user bonus.
 9. Trust section, owner FAQ (`#faq`), final CTA.
 
+## Premium pass (banner, hero, dark section)
+
+- Announcement bar above the header on every public page: the approved early-user price from the billing
+  catalog, a link to pricing and a close button. Closing it is remembered in the browser; an inline script
+  hides it before the first paint, so it never flashes back. No counter, no deadline.
+- Hero label above the headline: the early-user bonus agent (Quality), linking to its page.
+- Hero picture: the "Needs you" record plays once when in view (the owner picks "Offer 10%", the record
+  shows what Sales did), with a Replay control; it stays still under reduced motion and reads without
+  JavaScript.
+- "Works with" strip: live integrations with their own logos, by name. Not presented as customers.
+- A faint dot grid and a soft brand glow behind the hero; the final call to action is the page's one dark
+  section, in Deep Plum, with the brand button unchanged.
+- Considered and left out: testimonials or "trusted by" logos (none exist yet), live counters, marquee
+  banners, glass effects throughout.
+
 ## Source of truth
 
 - Agent availability and plan lines: `src/lib/marketing/catalog.ts`, from `convex/lib/billing/catalog.ts`.

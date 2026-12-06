@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { ConsentControls } from "@/components/consent/banner";
 import { Trackers } from "@/components/consent/trackers";
+import { AnnouncementBar } from "@/components/marketing/announcement-bar";
 import { SiteFooter, SiteHeader, SkipToContent } from "@/components/marketing/chrome";
 import { trackingTools } from "@/lib/consent/tools";
 import type { PublicTrust } from "@/lib/trust/public";
@@ -20,6 +21,7 @@ export function PublicPage({ trust, onHome = false, offer, children }: { trust: 
   return (
     <>
       <SkipToContent />
+      <AnnouncementBar />
       <SiteHeader onHome={onHome} />
       <main id="content">{children}</main>
       <SiteFooter entity={footerEntity(trust)} />

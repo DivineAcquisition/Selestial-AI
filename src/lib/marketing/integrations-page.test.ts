@@ -7,7 +7,7 @@ import { BUILT } from "../../../convex/lib/integrations";
 import { logoFile } from "@/components/app/integration-mark";
 import { featuredIntegrations } from "@/components/marketing/integration-explorer";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
-import { INTEGRATIONS as HOME } from "./content";
+import { HERO, INTEGRATIONS as HOME } from "./content";
 import { integrationsByCategory } from "./integrations-page";
 
 // Selestial's own number has no logo of its own. Quo's official mark isn't in the repository yet (its developer terms
@@ -66,4 +66,15 @@ describe("the home page's featured integrations", () => {
     expect(limit("housecall-pro")).toMatch(/MAX plan/);
   });
 
+});
+
+describe("the hero's Works with strip", () => {
+  it("names only live integrations, each with its own logo", () => {
+    expect(HERO.worksWith.ids.length).toBeGreaterThanOrEqual(4);
+    for (const id of HERO.worksWith.ids) {
+      expect(CATALOG.some((item) => item.id === id), id).toBe(true);
+      expect(built(id), id).toBe(true);
+      expect(logoExists(id), id).toBe(true);
+    }
+  });
 });

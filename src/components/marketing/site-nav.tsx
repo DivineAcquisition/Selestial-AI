@@ -180,7 +180,7 @@ function MobileMenu({ onClose }: { onClose: () => void }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-40 overflow-y-auto bg-background/97 px-4 pt-24 pb-10 backdrop-blur-xl lg:hidden"
+      className="fixed inset-0 z-40 overflow-y-auto bg-background/97 px-4 pt-36 pb-10 backdrop-blur-xl lg:hidden"
     >
       <nav aria-label="Menu" className="mx-auto grid max-w-md gap-7">
         {SITE_NAV.menus.map((menu) => (

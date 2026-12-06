@@ -62,6 +62,28 @@ export const HERO = {
   primaryNote: PRIMARY_CTA.note,
   secondaryCta: "Watch the agents work",
   trust: `${capitalized(numberWord(ALL_AGENTS.length))} agents across Growth, Operations and Team. Each acts only within the permissions you set.`,
+  /** The small label above the headline: the early-user bonus agent, from the billing catalog. */
+  badge: {
+    label: "Early-user bonus",
+    text: `${agentDisplayName(BONUS_AGENTS[0])} reviews each finished visit’s checklist and photos`,
+    short: `${agentDisplayName(BONUS_AGENTS[0])} reviews visit evidence`,
+    href: `/agents/${BONUS_AGENTS[0]}`,
+  },
+  /** Live integrations with their own logo (checked by content.test.ts). Names and logos belong to their owners. */
+  worksWith: { label: "Works with", ids: ["gmail", "google-calendar", "square", "stripe", "jobber", "housecall-pro", "highlevel"] },
+} as const;
+
+/**
+ * The strip above the header. One message, written from the billing catalog, with no counter or deadline.
+ * The id changes with the offer, so a visitor who closed an older message sees a new one.
+ */
+export const ANNOUNCEMENT = {
+  id: `early-offer-${PLAN_FACTS.early.price}-${PLAN_FACTS.early.months}`,
+  label: "Early access",
+  text: `Early-user price: ${PLAN_FACTS.early.price} a month for your first ${PLAN_FACTS.early.months} months, for the first ${PLAN_FACTS.early.places} companies.`,
+  short: `${PLAN_FACTS.early.price}/month for your first ${PLAN_FACTS.early.months} months.`,
+  link: { href: "/#pricing", label: "See pricing" },
+  dismiss: "Dismiss announcement",
 } as const;
 
 /** The hero picture: three records an owner might open to. Every name, time and price is made up. */
@@ -95,6 +117,14 @@ export const HOME_SCREEN = {
       options: ["Offer 10%", "Keep standard price"],
     },
   ],
+  /** What the decision record shows once the owner picks the first option in the hero's short animation. */
+  approved: {
+    label: "Approved",
+    detail: "You chose 10%. Sales sent Maria the recurring offer and recorded who decided.",
+    meta: "Decided by you",
+    replay: "Replay",
+    live: "Owner approved: offer 10%.",
+  },
 } as const;
 
 /** The scripted scenarios live in scenarios.ts; this is the section around them. */
