@@ -8,6 +8,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   const map = hostMap(process.env);
   const host = (await headers()).get("host") ?? "";
   if (!indexable(host, map)) return { rules: { userAgent: "*", disallow: "/" } };
+  // Every indexable host, the docs host included, names the one sitemap; it lists the guides at the docs address.
   const origin = publicOrigin(map);
   return { rules: { userAgent: "*", allow: "/", disallow: ["/app", "/staff", "/login", "/signup", "/auth", "/forgot-password", "/reset-password", "/invite", "/c"] }, ...(origin ? { sitemap: `${origin}/sitemap.xml` } : {}) };
 }

@@ -174,7 +174,9 @@ Staff can override the first four per company (`developerStaff.setLimits`).
     the Google lead-form webhook address shown to Owners onto the same domain; that route answers there too.
   - If the domain is ever reassigned in the Convex dashboard, the docs' address stops working: keep it on the
     HTTP-routes side.
-- **The public site** serves `/developers` and `/developers/openapi.json` (public host role).
+- **The documentation** serves `/developers` (the API reference, inside the docs hub's Developers view) and
+  `/developers/openapi.json`: on the docs host once `DOCS_ORIGIN` is set, on any host before that
+  (docs/docs-hub/00-architecture.md).
 - **Help & Support email** settings, as already configured, are used for the access-request acknowledgement and
   staff alerts.
 - **Staff** need an admin staff record to grant access and approve partners.
