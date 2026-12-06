@@ -1,5 +1,6 @@
 /**
- * Interaction checks in a real browser, without signing in: the real Playbook screens, reason dialog,
+ * Interaction checks in a real browser, without signing in: the real Sales, Retention, Dispatch, Quality
+ * and Care Playbooks, the reason dialog,
  * preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
  * bundled with Vite and driven with Playwright. "convex/react" answers from the same
  * fixture the screen tests use (tests/fixtures/playbookScreens.json) and records every mutation instead
@@ -54,7 +55,11 @@ const css = path.join(root, "src/app/globals.css");
 writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css);
 const answers = readFileSync(path.join(root, "tests/fixtures/playbookScreens.json"), "utf8");
 // The few answers the Finance dialogs ask for, shaped as finance.refundPreview returns them.
-const own = { "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
+const quality = JSON.parse(readFileSync(path.join(root, "tests/fixtures/qualityScreens.json"), "utf8"));
+const care = JSON.parse(readFileSync(path.join(root, "tests/fixtures/careScreens.json"), "utf8"));
+// The Quality and Care Playbooks over the answers their own screen tests use (written by their Convex tests).
+const agents = { "quality:playbook": quality.playbook, "qualityComms:associations": quality.associations, "clientCare:setup": care.setup };
+const own = { ...agents, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -451,7 +456,79 @@ await check("fields: a stored number clears to nothing, a deposit keeps cents, a
 
 // --- Phone and reduced motion ---------------------------------------------------------------------------
 
-for (const screen of ["sales", "retention", "dispatch"]) {
+// Each Playbook's own save, driven from the first switch or checkbox in a section that is the Playbook's own
+// (not Permissions, which saves each change at once, nor history or connections). Dispatch's rules are read back
+// from the server after a save, which the harness does not do, so its "Saved." is not looked for here.
+const SAVES = { retention: "retentionAgent:saveSettings", dispatch: "dispatchOps:setRules", quality: "quality:saveSettings", care: "clientCare:saveSetup" };
+for (const [screen, mutation] of Object.entries(SAVES)) {
+  await check(`${screen} Playbook: a changed setting says it is unsaved, is sent once through the Playbook's own save, and then says saved`, async (page) => {
+    await open(page, screen);
+    const everyday = await page.evaluate(() => {
+      const list = document.querySelector('[role="tablist"]');
+      const out = [];
+      for (const node of list.querySelectorAll('[role="tab"]')) {
+        if (!/Permissions|Change history|Connections|Conversations|sources/i.test(node.textContent ?? "")) out.push(node.id);
+      }
+      return out;
+    });
+    let toggled = null;
+    for (const id of everyday) {
+      await page.locator(`[id="${id}"]`).click();
+      const control = page.locator('[role="tabpanel"]:not([hidden])').locator('[role="switch"]:not([disabled]):not([aria-disabled="true"]), [role="checkbox"]:not([disabled]):not([aria-disabled="true"]), input[type="checkbox"]:not([disabled])').first();
+      if (await control.count()) {
+        toggled = await page.locator(`[id="${id}"]`).innerText();
+        await control.click();
+        break;
+      }
+    }
+    truthy(toggled, "a Playbook section should have a switch or checkbox to change");
+    same((await calls(page)).length, 0, `calls before saving (changed in ${toggled})`);
+    await page.getByText("You have unsaved changes.").waitFor();
+    await page.getByRole("button", { name: /^Save/ }).last().click();
+    await settles(async () => (await calls(page)).length, 1, "calls after saving");
+    const sent = await calls(page);
+    same(sent[0].name, mutation, "the function called");
+    if (screen !== "dispatch") await settles(async () => (await page.getByRole("status").filter({ hasText: /^Saved/ }).count()) > 0, true, "the save area should say it was saved");
+  });
+}
+
+await check("quality rules: Save is off until something changes, and Saved. goes away at the next edit", async (page) => {
+  await open(page, "quality", "#rules");
+  const save = page.getByRole("button", { name: "Save rules" });
+  same(await save.isDisabled(), true, "Save before any edit");
+  const days = page.getByRole("textbox", { name: "A request link stays open for" });
+  await days.fill(String(Number(await days.inputValue()) + 1));
+  same(await save.isDisabled(), false, "Save after an edit");
+  await save.click();
+  await settles(() => page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 1, "Saved. after saving");
+  same(await save.isDisabled(), true, "Save right after saving");
+  await days.fill(String(Number(await days.inputValue()) + 1));
+  same(await page.getByRole("status").filter({ hasText: /^Saved\.$/ }).count(), 0, "Saved. after another edit");
+  truthy(await page.getByText("You have unsaved changes.").isVisible(), "the next edit should be called unsaved");
+  same((await calls(page)).length, 1, "calls");
+});
+
+for (const screen of ["sales", "retention", "dispatch", "quality", "care"]) {
+  await check(`${screen} Playbook: every section opens in a browser without an error, and Back returns to the first`, async (page) => {
+    await open(page, screen);
+    const tabs = page.getByRole("tab");
+    const count = await tabs.count();
+    truthy(count > 1, "the Playbook should have sections");
+    const first = await selected(page);
+    for (let i = 0; i < count; i += 1) {
+      await tabs.nth(i).click();
+      same(await visiblePanels(page), 1, `panels showing on section ${i + 1}`);
+    }
+    await page.goBack();
+    await isSelected(page, await page.evaluate(`(${label})(document.querySelectorAll('[role="tab"]')[${count - 2}])`), "after one Back, the section before the last");
+    // Down to the address the page opened on, which names no section.
+    for (let i = 0; i < count - 1; i += 1) await page.goBack();
+    same(await hash(page), "", "the address after going all the way back");
+    await isSelected(page, first, "after going all the way back");
+  });
+}
+
+for (const screen of ["sales", "retention", "dispatch", "quality", "care"]) {
   await check(
     `phone: the ${screen} Playbook never scrolls sideways, and every section can be reached`,
     async (page) => {

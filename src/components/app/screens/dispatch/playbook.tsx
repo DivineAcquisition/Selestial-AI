@@ -10,6 +10,7 @@ import { checklistProblems, checklistSummary, flattenChecklist, groupChecklist, 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { PermissionRow, type Action } from "@/components/app/screens/agent-permissions";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -127,6 +128,7 @@ function NumbersForm({ section, policy, settings, canEdit }: { section: Exclude<
   const [toggles, setToggles] = useState({ broadcastEnabled: policy.broadcastEnabled, sendBeforePhotoLink: policy.sendBeforePhotoLink, crewPayMode: policy.crewPayMode });
   const [saved, setSaved] = useState(false);
   const changed = rows.some((row) => form[row.key] !== current(row.key)) || toggles.broadcastEnabled !== policy.broadcastEnabled || toggles.sendBeforePhotoLink !== policy.sendBeforePhotoLink || toggles.crewPayMode !== policy.crewPayMode;
+  const leave = useUnsavedWarning(canEdit && changed, undefined, "Dispatch's rules");
   return (
     <form
       className="@container grid gap-4"
@@ -153,6 +155,7 @@ function NumbersForm({ section, policy, settings, canEdit }: { section: Exclude<
         });
       }}
     >
+      {leave}
       {section === "assignment" ? (
         <Field label="How a crew is paid" hint="For cleaners paid a share of the job. Hourly cleaners are paid for their own hours either way. Every offer states the exact amount, and a person offering by hand can enter any pay.">
           <Select value={toggles.crewPayMode} onValueChange={(next) => setToggles((current) => ({ ...current, crewPayMode: (next ?? "") as Policy["crewPayMode"] }))} options={[{ value: "share_of_whole", label: "Each cleaner gets their share of the whole price" }, { value: "split_by_crew", label: "Their share is split across the cleaners the visit needs" }]} disabled={!canEdit} />
@@ -197,7 +200,9 @@ function NumbersForm({ section, policy, settings, canEdit }: { section: Exclude<
           <Button type="submit" variant="primary" size="sm" loading={busy} disabled={!changed}>
             Save
           </Button>
-          {saved && !changed ? <span className="text-xs text-success-foreground">Saved. It applies from now on; offers already out keep what they said.</span> : null}
+          <span role="status" aria-live="polite" className={saved && !changed ? "text-xs text-success-foreground" : "text-xs text-muted-foreground"}>
+            {busy ? "Saving…" : changed ? "You have unsaved changes." : saved ? "Saved. It applies from now on; offers already out keep what they said." : ""}
+          </span>
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">Only the Owner changes these.</p>
@@ -373,6 +378,7 @@ function FieldSettings({ canEdit }: { canEdit: boolean }) {
   const { busy, error, run } = useRun();
   const [draft, setDraft] = useState<{ safetyPhone: string; emergencyGuidance: string; customerPrep: string; checkoutGraceHours: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  const leave = useUnsavedWarning(canEdit && draft !== null, undefined, "the field settings");
   if (!current) return <Skeleton className="h-40 rounded-xl" />;
   const form = draft ?? { safetyPhone: current.safetyPhone ?? "", emergencyGuidance: current.emergencyGuidance ?? "", customerPrep: current.customerPrep ?? "", checkoutGraceHours: String(current.checkoutGraceHours) };
   const set = (key: keyof typeof form, value: string) => {
@@ -391,6 +397,7 @@ function FieldSettings({ canEdit }: { canEdit: boolean }) {
         });
       }}
     >
+      {leave}
       <div>
         <p className="text-sm font-medium text-strong">In the field</p>
         <p className="text-xs text-muted-foreground">Shown to cleaners on their visit and to customers on their visit link.</p>
@@ -413,7 +420,9 @@ function FieldSettings({ canEdit }: { canEdit: boolean }) {
           <Button type="submit" size="sm" loading={busy} disabled={!draft}>
             Save
           </Button>
-          {saved ? <span className="text-xs text-muted-foreground">Saved.</span> : null}
+          <span role="status" aria-live="polite" className="text-xs text-muted-foreground">
+            {busy ? "Saving…" : draft ? "You have unsaved changes." : saved ? "Saved." : ""}
+          </span>
         </div>
       ) : null}
     </form>
