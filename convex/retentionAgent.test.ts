@@ -979,3 +979,21 @@ describe("a recurring plan offered after a good first service", () => {
     expect(await ask.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((t) => t.agent === "sales"))).toEqual([]);
   });
 });
+
+describe("Retention and company knowledge", () => {
+  it("writes the approved recovery guidance and this client's own exception on the case, once, for the person deciding", async () => {
+    const s = await retentionSetup();
+    const { teach } = await import("../tests/knowledgeHarness");
+    await teach(s.as, s.companyId, { collection: "policies", title: "Missed-area recovery", body: "When an area was missed, offer a free return visit to the missed area within 48 hours." });
+    await teach(s.as, s.companyId, { collection: "policies", title: "This client's shower", body: "This client prefers no bleach in the shower.", kind: "exception", appliesTo: { customerIds: [s.place.customerId] } });
+    const jobId = await s.completed({ scope: SCOPE, checklist: CHECKLIST });
+    const caseId = await report(s, jobId, "The shower was missed.");
+    const guidance = (await s.detail(caseId)).timeline.filter((e) => e.text.startsWith("Company guidance that applies"));
+    expect(guidance).toHaveLength(1);
+    expect(guidance[0].text).toContain("free return visit to the missed area");
+    expect(guidance[0].text).toContain("no bleach in the shower");
+    // Guidance for the person: Retention sends none of it to the customer on its own.
+    expect(textsTo().join(" ")).not.toContain("bleach");
+    expect((await s.t.run((ctx) => ctx.db.query("knowledgeUses").collect())).filter((u) => u.reader === "retention")).toHaveLength(1);
+  });
+});

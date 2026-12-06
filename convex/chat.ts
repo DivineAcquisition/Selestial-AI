@@ -10,7 +10,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { owned } from "./lib/access";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { companyMutation, companyQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { companyMutation, companyQuery, type MemberAccess } from "./lib/builders";
 import { mayRead } from "./lib/agreements/access";
 import { verifiedPlan } from "./lib/billing/access";
 import { openExecution } from "./lib/billing/executions";
@@ -24,9 +24,7 @@ import { decideStep as decide } from "./lib/chat/steps";
 import { searchTextFor, titleFrom } from "./lib/chat/titles";
 import { describeRecord, type RecordTable } from "./lib/chat/tools";
 import { notFound, userError } from "./lib/errors";
-import { recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
-import { isOwner } from "./lib/roles";
 import { text as requiredText } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
 import { WORD_TYPE } from "./lib/recruiter/documentFiles";
@@ -578,39 +576,5 @@ export const usage = companyQuery({
   },
 });
 
-// ── Company knowledge ────────────────────────────────────────────────────────────────────────────
-
-export const knowledge = companyQuery({
-  args: {},
-  handler: async (ctx) => {
-    const confirmed = await ctx.db
-      .query("companyKnowledge")
-      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "confirmed"))
-      .order("desc")
-      .take(100);
-    const proposed = (
-      await ctx.db
-        .query("companyKnowledge")
-        .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "proposed"))
-        .order("desc")
-        .take(100)
-    ).filter((row) => isOwner(ctx.role) || row.proposedBy === ctx.member._id);
-    const row = (entry: Doc<"companyKnowledge">) => ({ knowledgeId: entry._id, text: entry.text, status: entry.status, mine: entry.proposedBy === ctx.member._id, createdAt: entry.createdAt });
-    return { canDecide: isOwner(ctx.role), confirmed: confirmed.map(row), proposed: proposed.map(row) };
-  },
-});
-
-/** Only the Owner turns a proposal into company knowledge, or takes knowledge back. */
-export const decideKnowledge = ownerMutation({
-  args: { knowledgeId: v.id("companyKnowledge"), status: v.union(v.literal("confirmed"), v.literal("rejected")), text: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const entry = await ctx.db.get(args.knowledgeId);
-    if (!entry || entry.companyId !== ctx.companyId) notFound();
-    await ctx.db.patch(entry._id, { status: args.status, text: args.text === undefined ? entry.text : requiredText(args.text, "The knowledge", 500), decidedBy: ctx.member._id, decidedAt: Date.now() });
-    // The search index follows: confirmed knowledge becomes findable, anything else stops being.
-    if (args.status === "confirmed") await ctx.scheduler.runAfter(0, internal.knowledge.index, { kind: "knowledge", id: entry._id });
-    else await ctx.scheduler.runAfter(0, internal.knowledge.remove, { companyId: ctx.companyId, sourceKey: `knowledge:${entry._id}` });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: `company_knowledge.${args.status}`, actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companyKnowledge", id: entry._id } });
-    return null;
-  },
-});
+// Company knowledge moved to its own workspace (convex/knowledgeBase.ts): Chat drafts entries with
+// propose_company_knowledge and reads approved ones with search_company_knowledge.

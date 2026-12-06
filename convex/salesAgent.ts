@@ -41,6 +41,7 @@ import { acceptWording } from "./lib/sales/words";
 import { publishedCatalog } from "./lib/services/store";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
+import { agentConsult, workContext } from "./lib/knowledge/use";
 
 const MINUTE = 60_000;
 const MAX_ATTEMPTS = 3;
@@ -115,11 +116,19 @@ export const begin = internalMutation({
       else if (!opened.ok) billingNote = opened.message;
       if (executionId) await ctx.db.patch(run._id, { executionId });
     }
+    // Company knowledge for the reply, only what may be said to a customer and applies to this customer, property
+    // and service. Used when a model words the reply; its words still pass the same checks as the templates' facts.
+    let knowledge: string | null = null;
+    if (read && salesModel().name !== "rules") {
+      const context = await workContext(ctx, company._id, { customerId: opportunity.customerId, propertyId: opportunity.propertyId ?? null, serviceKeys: opportunity.serviceKey ? [opportunity.serviceKey] : [] });
+      const found = await agentConsult(ctx, { companyId: company._id, agent: "sales", audience: "external", query: read.text, context, purpose: "Reply to an inquiry", recordGap: false, record: { table: "salesOpportunities", id: opportunity._id, label: customer?.name ?? "Inquiry" } });
+      knowledge = found.passages.length ? found.block : null;
+    }
     return {
       read,
       executionId,
       billingNote,
-      wording: { tone: settings.voice.tone, channel: opportunity.agent.channel, companyName: company.name, approvedAnswers: settings.answers.map((row) => ({ question: row.question, answer: row.answer })), customerMessage: message?.direction === "in" ? message.body : null, customerName: customer?.name ?? "" },
+      wording: { tone: settings.voice.tone, channel: opportunity.agent.channel, companyName: company.name, approvedAnswers: settings.answers.map((row) => ({ question: row.question, answer: row.answer })), knowledge, customerMessage: message?.direction === "in" ? message.body : null, customerName: customer?.name ?? "" },
     };
   },
 });
@@ -233,7 +242,7 @@ export const run = internalAction({
       for (const draft of applied?.drafts ?? []) {
         let text: string | null = null;
         try {
-          const input: WordingInput = { draft: draft.draft, customerMessage: started.wording.customerMessage, tone: started.wording.tone, channel: draft.channel, companyName: started.wording.companyName, approvedAnswers: started.wording.approvedAnswers };
+          const input: WordingInput = { draft: draft.draft, customerMessage: started.wording.customerMessage, tone: started.wording.tone, channel: draft.channel, companyName: started.wording.companyName, approvedAnswers: started.wording.approvedAnswers, knowledge: started.wording.knowledge };
           text = await model.word(input);
         } catch {
           text = null;

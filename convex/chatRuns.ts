@@ -29,6 +29,7 @@ import { addPart, currentMember, monthOf, setState, stateAfter, usageRow } from 
 import { finishDeferred, stepFromModel } from "./lib/chat/steps";
 import { capabilityOf, performWork, workAllowance } from "./lib/chat/work";
 import { describeRecord, toolSpecs, type RecordTable } from "./lib/chat/tools";
+import { canRead, isLive } from "./lib/knowledge/store";
 import { cleanText, docxText, sniff, WORD_TYPE } from "./lib/recruiter/documentFiles";
 import { inflateRaw } from "./lib/recruiter/inflate";
 
@@ -90,11 +91,10 @@ export const load = internalQuery({
     const userMessage = await ctx.db.get(run.userMessageId);
     const conversation = await ctx.db.get(run.conversationId);
     if (!company || !now || !userMessage) return null;
-    const knowledge = await ctx.db
-      .query("companyKnowledge")
-      .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "confirmed"))
-      .order("desc")
-      .take(60);
+    // Titles only: the words are read with search_company_knowledge, which checks access, holds and scope again.
+    const knowledge = (await ctx.db.query("knowledgeEntries").withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "approved")).order("desc").take(300))
+      .filter((entry) => isLive(entry) && entry.agents.includes("chat") && canRead(now.role, entry.access))
+      .slice(0, 60);
     const window = (
       await ctx.db
         .query("chatMessages")
@@ -141,7 +141,7 @@ export const load = internalQuery({
         company,
         member: now.member,
         role: now.role,
-        knowledge: knowledge.map((row) => row.text),
+        knowledge: knowledge.map((entry) => entry.title),
         now: Date.now(),
         business: await businessContext(ctx, company, now.role),
         person: personContext(now.member, now.role, company.timezone),

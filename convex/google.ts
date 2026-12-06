@@ -37,6 +37,7 @@ import { consentUrl, googleApp, redirectUri, refresh, revoke } from "./lib/googl
 import { featureValidator, resourceKindValidator } from "./lib/google/schema";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
+import { stopDriveChoice, stopDriveConnection } from "./knowledgeDrive";
 
 const STATE_LIFE = 10 * 60 * 1000;
 
@@ -304,6 +305,8 @@ async function stopConnection(ctx: MutationCtx, connection: Doc<"googleConnectio
   }
   for (const watch of await db.query("googleWatches").withIndex("by_company", (q) => q.eq("companyId", connection.companyId)).take(100)) if (watch.connectionId === connection._id) await db.delete(watch._id);
   for (const resource of await db.query("googleResources").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).take(500)) await db.delete(resource._id);
+  // Company knowledge read from this Drive stops now: its text is purged and entries from it wait for a person.
+  await stopDriveConnection(ctx, connection);
 }
 
 export const disconnect = ownerMutation({
@@ -457,6 +460,8 @@ export const removeResource = ownerMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.resourceId);
     if (!row || row.companyId !== ctx.companyId) notFound();
+    // A Drive file or folder no longer chosen as knowledge: what was read from it is purged now.
+    if (row.kind === "drive_source") await stopDriveChoice(ctx, row, "removed", "It is no longer chosen in Google Drive settings.");
     await ctx.db.delete(row._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "google.resource_removed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { kind: row.kind } });
     return null;

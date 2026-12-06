@@ -1,80 +1,40 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { useChat } from "@/components/app/chat/chat-context";
 import { SessionActions, SessionSwitcher, StateBadge, type SessionRow } from "@/components/app/chat/sessions";
 import { ChatThread } from "@/components/app/chat/thread";
 import { DocumentWorkspace } from "@/components/app/chat/workspace";
 import { useCompany } from "@/components/app/company";
-import { messageOf } from "@/components/app/form";
-import { Brain, Check, Plus, Search, X } from "@/components/icons";
+import { Brain, Plus, Search } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 
-/** What the company has confirmed, and what chats proposed for the Owner to confirm. */
+/** Where company knowledge lives now: Chat reads only approved entries, and what it is taught waits for approval there. */
 function CompanyKnowledge() {
   const { companyId } = useCompany();
-  const knowledge = useQuery(api.chat.knowledge, { companyId });
-  const decide = useMutation(api.chat.decideKnowledge);
-  const [error, setError] = useState<string | null>(null);
-  if (!knowledge || (knowledge.confirmed.length === 0 && knowledge.proposed.length === 0)) return null;
-  const answer = (knowledgeId: string, status: "confirmed" | "rejected") => {
-    setError(null);
-    decide({ companyId, knowledgeId: knowledgeId as never, status }).catch((caught: unknown) => setError(messageOf(caught)));
-  };
+  const workspace = useQuery(api.knowledgeBase.workspace, { companyId });
+  if (!workspace) return null;
   return (
-    <section aria-label="Company knowledge" className="rounded-2xl border border-border bg-card p-4">
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-strong">
-        <Brain className="size-4 text-brand-300" aria-hidden /> Company knowledge
-      </h2>
-      <p className="mt-1 text-xs text-muted-foreground">Chat uses only what the Owner confirmed. It is knowledge for answers, not an operating rule.</p>
-      {knowledge.proposed.length ? (
-        <ul className="mt-3 grid gap-1.5">
-          {knowledge.proposed.map((row) => (
-            <li key={row.knowledgeId} className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-warning/50 bg-warning/5 px-3 py-2 text-sm">
-              <span className="min-w-0 flex-1 text-strong">{row.text}</span>
-              {knowledge.canDecide ? (
-                <span className="flex gap-1">
-                  <Button size="xs" variant="secondary" onClick={() => answer(row.knowledgeId, "confirmed")}>
-                    <Check className="size-3" aria-hidden /> Confirm
-                  </Button>
-                  <Button size="xs" variant="ghost" onClick={() => answer(row.knowledgeId, "rejected")}>
-                    <X className="size-3" aria-hidden /> Not this
-                  </Button>
-                </span>
-              ) : (
-                <span className="text-[11px] text-warning-foreground">Waiting for the Owner</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {knowledge.confirmed.length ? (
-        <ul className="mt-3 grid gap-1 text-sm text-strong">
-          {knowledge.confirmed.slice(0, 12).map((row) => (
-            <li key={row.knowledgeId} className="flex items-start gap-2">
-              <Check className="mt-1 size-3.5 shrink-0 text-success" aria-hidden />
-              <span className="min-w-0 flex-1">{row.text}</span>
-              {knowledge.canDecide ? (
-                <button type="button" onClick={() => answer(row.knowledgeId, "rejected")} className="text-[11px] text-muted-foreground hover:text-strong">
-                  Remove
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {error ? (
-        <p role="alert" className="mt-2 text-xs text-destructive-foreground">
-          {error}
+    <section aria-label="Company knowledge" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-strong">
+          <Brain className="size-4 text-brand-500" aria-hidden /> Company knowledge
+        </h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Chat answers from approved entries and cites them. Say &ldquo;remember this for the company&rdquo; to draft a new one; it is used once an Owner or Manager approves it.
+          {workspace.started ? ` ${workspace.approved} approved${workspace.needsReview ? `, ${workspace.needsReview} waiting for review` : ""}.` : ""}
         </p>
-      ) : null}
+      </div>
+      <Link href="/app/knowledge" className="shrink-0 text-sm font-medium text-brand-600 hover:underline">
+        Open Company knowledge
+      </Link>
     </section>
   );
 }
