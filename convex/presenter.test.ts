@@ -131,6 +131,25 @@ describe("reset", () => {
     expect((await as.query(api.companies.mine, {})).map((row) => row.companyId)).toEqual([second.companyId]);
   });
 
+  it("empties a failed reset's half-built company at once, not at the next reset", async () => {
+    const t = start();
+    await resetAs(t);
+    const as = t.withIdentity(presenter);
+    const halfId = await as.mutation(api.companies.create, { name: "Juniper (half built)", timezone: "America/Chicago" });
+    const runId = await t.run(async (ctx) => {
+      const ready = (await ctx.db.query("presenterRuns").collect()).find((row) => row.status === "ready")!;
+      const { _id, _creationTime, readyAt, counts, ...rest } = ready;
+      void _id; void _creationTime; void readyAt; void counts;
+      return ctx.db.insert("presenterRuns", { ...rest, status: "seeding", companyId: halfId, createdAt: Date.now() });
+    });
+    await t.mutation(internal.presenter.failRun, { runId, problem: "The seed stopped halfway" });
+    await settle(t);
+    await t.run(async (ctx) => {
+      expect(await ctx.db.get(halfId)).toBeNull();
+      expect((await ctx.db.get(runId))!).toMatchObject({ status: "failed", problem: "The seed stopped halfway", purgedAt: expect.any(Number) });
+    });
+  });
+
   it("keeps each presenter's run apart", async () => {
     const t = start();
     const mine = await resetAs(t, presenter);

@@ -17,6 +17,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import type { GhlEvent } from "./lib/demo/ghl";
 import { answerLabel, type QuestionId } from "./lib/prospects/scoring";
 import { messagesLive, sendVerdict, WORKFLOW_DEFAULTS } from "./lib/prospects/followUp";
+import { journeysSending } from "./lib/growth/records";
 import type { IclosedCall, IclosedContact } from "./lib/prospects/iclosed";
 import { activity, applyAnswers, applyAppointments, applyTouch, findProspect, markPaid, noteHealth, queueSync, transition, upsertProspect, touchFromUtm, type AppointmentInput } from "./lib/prospects/records";
 
@@ -273,9 +274,9 @@ export const messageMaterial = internalQuery({
       .first();
     if (!prospect) return null;
     const current = prospect.currentAppointmentId ? await ctx.db.get(prospect.currentAppointmentId) : null;
-    // Growth journeys (convex/growthJourneys.ts) replace these legacy workflows once any journey is published and on.
-    const journeys = await ctx.db.query("growthJourneys").take(50);
-    const superseded = journeys.some((j) => j.publishedVersion !== undefined && j.mode !== "off");
+    // Growth journeys (convex/growthJourneys.ts) replace these legacy workflows once they are really sending: the
+    // paid welcome by a live "paid" journey, anything else by any live journey, in both cases with automation live.
+    const superseded = await journeysSending(ctx, message.workflow === "paid_onboarding" ? "paid" : undefined);
     return { message, prospect, workflow, current, superseded };
   },
 });

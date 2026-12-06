@@ -11,7 +11,7 @@ import { WORKFLOW_DEFAULTS, type WorkflowKey } from "./followUp";
 import { decide, salesSequencesAllowed, type PipelineEvent } from "./pipeline";
 import { mergeAnswers, recommendedAgents, scoreAnswers, type Answer, type QuestionId } from "./scoring";
 import { normalPhone } from "../growth/policy";
-import { growthSettings, onCaptured, onStageChanged } from "../growth/records";
+import { growthSettings, journeysSending, onCaptured, onStageChanged } from "../growth/records";
 
 export type Actor = Doc<"prospectActivities">["actor"];
 export const SYSTEM: Actor = { kind: "system" };
@@ -173,17 +173,11 @@ export async function cancelMessages(ctx: MutationCtx, prospectId: Id<"prospects
 
 /**
  * Plans a Selestial-sent message, once, for an enabled legacy workflow whose sender is Selestial.
- * Legacy: Growth journeys (convex/growthJourneys.ts) replaced these. Once a Growth journey is published for the same
- * trigger, nothing new is planned here, so the two can never both send.
+ * Legacy: Growth journeys (convex/growthJourneys.ts) replaced these. Once a live Growth journey for the same trigger
+ * is sending (automation live too), nothing new is planned here, so the two can never both send.
  */
 export async function planMessage(ctx: MutationCtx, prospectId: Id<"prospects">, workflow: WorkflowKey, extra: { appointmentId?: Id<"prospectAppointments">; plannedStart?: number } = {}) {
-  if (workflow === "paid_onboarding") {
-    const replaced = await ctx.db
-      .query("growthJourneys")
-      .withIndex("by_trigger", (q) => q.eq("trigger.kind", "paid"))
-      .first();
-    if (replaced && replaced.publishedVersion !== undefined && replaced.mode !== "off") return;
-  }
+  if (workflow === "paid_onboarding" && (await journeysSending(ctx, "paid"))) return;
   const row = await ctx.db
     .query("acquisitionWorkflows")
     .withIndex("by_key", (q) => q.eq("key", workflow))

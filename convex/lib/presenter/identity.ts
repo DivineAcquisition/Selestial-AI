@@ -147,7 +147,17 @@ export function installFirewall(target: { fetch?: typeof fetch } = globalThis): 
   target.fetch = guarded;
 }
 
-installFirewall();
+/**
+ * True inside the site's own Next.js server, which also loads this file (src/lib/app/server-backend.ts reads the
+ * deployment lists in convex/lib/environment.ts). The firewall is the backend's: the site's requests (server actions
+ * calling the backend, address lookups) are not its business, and the site can't tell production from the demo by
+ * CONVEX_CLOUD_URL, so a demo setting copied onto a Vercel project by mistake would otherwise refuse all of them.
+ */
+export function inNextServer(env: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(env.NEXT_RUNTIME);
+}
+
+if (!inNextServer()) installFirewall();
 
 /**
  * Which model an agent uses, from its switch (SALES_MODEL, CARE_MODEL, ...). On the presenter demo every agent

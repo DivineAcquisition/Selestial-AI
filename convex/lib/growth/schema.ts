@@ -203,6 +203,8 @@ export const growthTables = {
     attempts: v.number(),
     /** When a queued message may go: a reply waits for the sending window. */
     dueAt: v.optional(v.number()),
+    /** When the current try was handed to the provider. A send still "sending" long after this is unconfirmed. */
+    sendingAt: v.optional(v.number()),
     problem: v.optional(v.string()),
     /** Selestial's own provider cost, in units of $0.0001, as the provider reported it. Never a company's balance. */
     providerCost: v.optional(v.number()),

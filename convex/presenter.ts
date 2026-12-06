@@ -336,7 +336,8 @@ export const purge = internalMutation({
   args: { runId: v.id("presenterRuns") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
-    if (!run || run.status !== "retired" || !run.purge || run.purgedAt) return null;
+    // A failed reset is retired the same way (failRun), then marked failed: its half-built company is emptied too.
+    if (!run || (run.status !== "retired" && run.status !== "failed") || !run.purge || run.purgedAt) return null;
     const companyId = run.companyId;
     if (!companyId) {
       await ctx.db.patch(run._id, { purgedAt: Date.now(), purge: undefined });

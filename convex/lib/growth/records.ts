@@ -20,6 +20,23 @@ export async function growthSettings(ctx: Ctx): Promise<GrowthSettings> {
   return row ?? { key: "main", ...DEFAULT_SETTINGS, updatedAt: 0 };
 }
 
+/**
+ * Whether Growth journeys are really sending: automation is live and a published journey is live (for one trigger,
+ * or any). The legacy Selestial-sent messages (convex/prospects.ts) stand aside only then, so a journey left in dry
+ * run, or automation held to a dry run, never silently stops them.
+ */
+export async function journeysSending(ctx: Ctx, trigger?: TriggerKind): Promise<boolean> {
+  const settings = await growthSettings(ctx);
+  if (settings.automation !== "live") return false;
+  const journeys = trigger
+    ? await ctx.db
+        .query("growthJourneys")
+        .withIndex("by_trigger", (q) => q.eq("trigger.kind", trigger))
+        .take(20)
+    : await ctx.db.query("growthJourneys").take(50);
+  return journeys.some((j) => j.publishedVersion !== undefined && j.mode === "live");
+}
+
 export async function ensureGrowthSettings(ctx: MutationCtx): Promise<Doc<"growthSettings">> {
   const row = await ctx.db
     .query("growthSettings")
