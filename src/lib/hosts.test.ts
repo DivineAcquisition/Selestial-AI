@@ -123,6 +123,25 @@ describe("hosts no setting names", () => {
     }
   });
 
+  it("send the documentation to the docs host once it is set", () => {
+    for (const host of ["beta.example.test", "project-team.vercel.app"]) {
+      expect(get(host, "/using-selestial")).toEqual(goesTo("https://docs.example.test/using-selestial"));
+      expect(get(host, "/developers/openapi.json")).toEqual(goesTo("https://docs.example.test/developers/openapi.json"));
+      expect(get(host, "/using-selestial/approvals.md")).toEqual(goesTo("https://docs.example.test/using-selestial/approvals.md"));
+      expect(get(host, "/changelog", FULL, "?audience=developers")).toEqual(goesTo("https://docs.example.test/changelog?audience=developers"));
+      expect(get(host, "/llms.txt")).toEqual(goesTo("https://docs.example.test/llms.txt"));
+    }
+    // A form post is left alone rather than replayed elsewhere.
+    expect(decide({ host: "beta.example.test", pathname: "/using-selestial/approvals", method: "POST" }, FULL)).toEqual(serves(false));
+  });
+
+  it("serve the documentation themselves until the docs host is set", () => {
+    const rest: HostMap = { ...FULL };
+    delete rest.docs;
+    expect(get("project-git-branch-team.vercel.app", "/using-selestial", rest)).toEqual(serves(false));
+    expect(get("localhost:3000", "/developers", {})).toEqual(serves(false));
+  });
+
   it("are not offered to search engines once the public site is set", () => {
     expect(indexable("project-git-branch-team.vercel.app", FULL)).toBe(false);
   });

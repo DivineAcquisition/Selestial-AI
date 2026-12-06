@@ -13,8 +13,9 @@ signing in. In-app Help & Support (`/app/help`) stays where it is and shows the 
 
 ## Hosts
 
-With `DOCS_ORIGIN` set, the docs paths are served on the docs host and other hosts redirect there; the docs
-host's root opens `/using-selestial`. Without it, the same paths work on any host, including localhost
+With `DOCS_ORIGIN` set (in production, `https://docs.selestial.io`), the docs paths are served on the docs
+host only: every other host, including hosts no setting names such as `beta.selestial.io`, redirects there,
+and the docs host's root opens `/using-selestial`. Without it, the same paths work on any host, including localhost
 (docs/foundation/02-hosts.md, `src/lib/hosts.ts`). "Open in Selestial" links go to `/app/...`; signed out,
 the proxy sends the reader to `/login?next=...` and back to the same place after sign-in.
 

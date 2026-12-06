@@ -175,8 +175,15 @@ export type HostRequest = { host: string; pathname: string; search?: string; met
  */
 export function decide(request: HostRequest, map: HostMap): Decision {
   const role = roleOfHost(request.host, map);
-  // A host no setting names: local development, previews. Everything stays reachable.
-  if (role === null) return { kind: "next", noindex: false };
+  if (role === null) {
+    // The documentation has one address: once the docs host is set, a docs page asked for on a host no setting
+    // names (beta.selestial.io, a production *.vercel.app address) opens on the docs host. Previews have no
+    // DOCS_ORIGIN, so they still serve it themselves.
+    const safe = request.method === undefined || request.method === "GET" || request.method === "HEAD";
+    if (map.docs && safe && isDocsPath(request.pathname)) return { kind: "redirect", to: `${map.docs}${request.pathname}${request.search ?? ""}` };
+    // A host no setting names: local development, previews. Everything else stays reachable.
+    return { kind: "next", noindex: false };
+  }
 
   const path = roleOfPath(request.pathname);
   // The founding page is a public marketing page, and the documentation is public reading: both indexable on their own host.

@@ -28,8 +28,11 @@ code.
      the session kept in the query and then in that tab only (docs/operations/03-support-sessions.md).
 2. **Nothing is enforced for a host until its setting exists.** With no settings, no response
    changes. With only some set, a page whose own host is not set yet is served where it is.
-3. **A host no setting names can reach every route.** That covers localhost, preview deployments
-   and old domains such as `app.renuvo.io` and `renuvo.vercel.app`.
+3. **A host no setting names can reach every route,** except the documentation once `DOCS_ORIGIN` is
+   set: a docs page asked for there opens on the docs host, so the docs have one address. That covers
+   localhost, preview deployments, `beta.selestial.io`, production `*.vercel.app` addresses and old
+   domains such as `app.renuvo.io` and `renuvo.vercel.app`. Previews have no `DOCS_ORIGIN`, so they
+   still serve the docs themselves.
 4. **Only page loads are redirected.** A form post to the wrong host is refused, not replayed.
    Redirects are temporary (307) so a mistake in a setting is not remembered by browsers.
 5. **Search engines:** `robots.txt` allows the public host and the docs host and disallows every other
