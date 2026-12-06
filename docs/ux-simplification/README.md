@@ -245,6 +245,103 @@ would add a library and licence review for no gain.
     section, each saved on its own; it was not merged into one save bar.
 - 32 checks, all passing. With the two screens undone, the two save checks fail.
 
+**Tenth round: Marketing's and Recruiter's Playbooks and pricing setup in the browser, four fixes**
+- Marketing's and Recruiter's Playbooks and Services' pricing setup joined the browser checks. Their
+  answers come from the same sample company, built through the real backend
+  (`convex/playbookScreens.test.ts`). `INTERACTION_PROBE=<screen>` lists any query a new screen
+  needs that has no answer yet.
+- A save can now change the sample answers the way the real save would, for example by starting a new
+  revision. The screens then update, as Convex queries do once a save is in.
+- For all seven Playbooks: every section opens; Back returns to the first section; nothing scrolls
+  sideways on a 390px screen.
+- **Four problems it found, now fixed**
+  - **Without a plan, Marketing's Playbook could not be read past its first section.** The whole
+    Playbook sat inside one locked form, which also locked its section tabs. This affected companies
+    without a plan, where the notice promises the Playbook stays readable. Only the Playbook's own
+    answers are locked now. The tabs, Research and the change history stay open.
+  - **Marketing's "Saved." never showed.** A save starts a new revision, which restarted the form and
+    dropped its "Saved." notice. The notice is now kept above the form, so it survives the restart.
+  - **Pricing setup's "Saved." never showed, and it never said an edit was unsaved.** It had the same
+    restart. It now says "You have unsaved changes.", then "Saved.", and asks before leaving with
+    unsaved answers.
+  - **Recruiter's hiring answers never said they were unsaved.** Save was on even with nothing
+    changed, and leaving lost the edit without a word. Save now stays off until the answers change.
+    The line beside it says "You have unsaved changes." or "Saved.", and leaving asks first.
+- 40 checks, all passing. With the three screens undone, the four new checks fail.
+
+**Eleventh round: the same save rules outside the Playbooks**
+- The Playbooks' save rules now also apply to the other places an Owner edits and saves:
+  - Save stays off until something changes.
+  - The words beside Save say "You have unsaved changes.", "Saving…", "Not saved. Your changes are
+    still here." or "Saved.". These are words, not a colour.
+  - Leaving by an in-app link with unsaved edits asks first.
+  - Small forms share one `SaveLine` for those words (`settings/save-bar.tsx`).
+- **Where**
+  - **Service coverage** (Business & hours). It had a review of the changes but no unsaved words, and
+    leaving lost the changes without a word.
+  - **Payments setup**: reminders, invoice settings, team pay and expense categories.
+    - Before, each Save was always on.
+    - "Saved" disappeared after 2.5 seconds, so it could not be read at leisure or by a screen reader
+      that was busy.
+    - Nothing warned before leaving.
+  - **An agreement's key terms** now say unsaved, then "Saved as version N.".
+  - **Agreement templates** now say unsaved, then "Saved as version N.". The form restarts on each new
+    version, so the notice is kept above it. Before, the "‹ Templates" link dropped unsaved clause edits
+    without a word.
+  - **Quality's standards editor.**
+    - "Save draft" was always on and said nothing; it now follows the same rules.
+    - "Discard draft" deleted the draft at once. It now asks first, saying that the published version
+      stays.
+- **A duplicate, found in the code and fixed.**
+  - A new expense category kept its empty id after a save. A second save then made a new copy and hid
+    the first one, with any expenses already filed under it.
+  - The categories now come back from the server after each save, so the second save keeps the same
+    one.
+- **Read-only should still be readable.** In the Booking Forms and Recruiter application-form builders,
+  someone who cannot edit could not copy the booking or careers link, or change the period on Results.
+  The lock covered the whole side panel. Only the editing panels are locked now. Sending stays behind
+  its own permission.
+- Browser checks were added for:
+  - coverage: unsaved words, leaving asks, one save;
+  - payments setup: Save off until changed, unsaved, then saved;
+  - expense categories: saved twice keeps one category with the server's id;
+  - Quality's standards editor: Save off until changed, saved words, Discard asks.
+- With the three screens undone, the four new checks fail. 44 checks, all passing.
+- In the browser checks, a save can now return what the server would. Logos and icons are served from
+  `public/`.
+- **Not checked in a browser:** agreement terms and templates, and the two builders' read-only side
+  panels. These were checked by type-checking and the unit tests only.
+
+**Twelfth round: signed in, against a backend running this code**
+- **Set-up (measured, December 6):** the app ran locally with `next dev`. Sign-in used the development
+  Clerk instance (`first-opossum-325`). The backend was a local Convex backend running this branch's
+  code, not `terrific-avocet-835`, because that one runs whatever was last deployed to it.
+  - Each run makes one `+clerk_test@example.com` person and removes them at the end. Afterwards no
+    such person was left in the instance. The companies stay in the local backend only.
+  - Locally, the browser had to be given the proxy as raw Chromium flags so that `localhost` skipped it.
+    The test files were not changed for that.
+- **`tests/e2e/internal-booking.mjs`:** 10 checks, all passing. Two steps were out of date with the app
+  and were fixed:
+  - the time zone is now a search box, so the test picks the match from the list;
+  - "Save and exit" now asks first, so the test confirms "Save and open my workspace".
+- **New `tests/e2e/ux-screens.mjs`:** 18 checks, all passing.
+  - 14 screens open signed in, each with its heading and no page error:
+    - the Sales, Retention, Dispatch, Quality, Marketing and Recruiter Playbooks;
+    - Care setup, Marketing setup, hiring setup and Quality standards;
+    - pricing setup, payments setup, agreement templates and business settings.
+  - Payments setup against the backend:
+    - Save is off until something changes;
+    - it says "You have unsaved changes.", then "Saved.";
+    - the note is still there after a reload.
+  - Leaving with an unsaved change asks first, and staying keeps the typing.
+  - A new expense category saved twice is one category after a reload.
+- **Found while writing it, then fixed:** in expense categories, typing in the short moment while a save
+  was running was replaced by the saved list when the save finished.
+  - Now a category gets its id when it is added, in the form the server keeps. Typing during a save is
+    kept and shows as unsaved, and saving it again updates the same category instead of adding a second.
+  - The browser check holds the first save open, types, and checks both of those. It fails without the
+    fix. The signed-in run against the backend still passes.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -365,14 +462,18 @@ would add a library and licence review for no gain.
 
 ## Not verified, or still open
 
-- **Not tested in a signed-in browser against a live backend.** That needs a deployment and auth.
-  - Keyboard movement and Back between sections, opening a step, saving and the dialogs are now checked
-    in a real browser over fixtures (sixth round). The save is recorded there, not sent.
-  - Not checked: that the live backend accepts the save, the signed-in shell, and screens other than the
-    five agent Playbooks, the reason and preview dialogs, Calendar's task form, and Finance's payment
-    and refund dialogs.
-  - `tests/e2e/internal-booking.mjs` already drives Internal Booking signed in. It needs a development
-    Clerk secret key and creates, then removes, a test sign-in. It was not run from here.
+- **Signed in, partly.** The twelfth round ran signed in against a local backend running this code (see
+  above). Every Playbook screen opened there, and payments setup and expense categories saved there.
+  - Still not checked signed in:
+    - saving the seven Playbooks (Sales, Retention, Dispatch, Quality, Care, Marketing, Recruiter);
+    - saving pricing setup;
+    - the reason and preview dialogs;
+    - Calendar's task form;
+    - Finance's payment and refund dialogs.
+  - These saves are checked over fixtures in a browser (sixth to eleventh rounds), where the save is
+    recorded, not sent.
+  - Not checked against production or the preview deployment. Both need sign-in; the preview also sits
+    behind Vercel's login.
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**
   audited, the rule-breaking findings fixed (see "Audit fixes"), and the open items from that audit
   done in the fourth round. Still open:
@@ -394,5 +495,6 @@ would add a library and licence review for no gain.
   browser's bubble instead of the form's words. Nothing goes through empty either way. Each form was
   left as it is, because taking `required` off the shared field would let forms that rely on it submit
   empty values. The reason dialog, whose own message was hidden, was fixed in the sixth round.
-- **Signed-in browser check:** the preview deployment sits behind Vercel's login, and signing in needs
-  a test account in the company's Clerk instance. Neither was set up from here.
+  - Decided with the owner on December 6: keep the browser's bubble. Forms are not changed one by one.
+- **Signed-in browser check:** run locally in the twelfth round, against the development sign-in instance
+  and a local backend. The preview deployment still sits behind Vercel's login, so it was not used.

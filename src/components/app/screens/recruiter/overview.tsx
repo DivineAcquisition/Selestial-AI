@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { ShowMore } from "@/components/app/agentic/more";
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
@@ -183,7 +184,9 @@ export function RecruiterOverviewScreen() {
             ) : (
               <ul className="grid gap-2">
                 {scheduled.map((row) => (
-                  <CompactRow key={row.findingId} row={row} />
+                  <li key={row.findingId}>
+                    <CompactRow row={row} />
+                  </li>
                 ))}
               </ul>
             )}
@@ -192,11 +195,7 @@ export function RecruiterOverviewScreen() {
             {findings.outcomes.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nothing has been sent or dismissed this week.</p>
             ) : (
-              <ul className="grid gap-2">
-                {findings.outcomes.slice(0, 12).map((row) => (
-                  <CompactRow key={row.findingId} row={row} showOutcome />
-                ))}
-              </ul>
+              <ShowMore as="ul" className="grid gap-2" first={4} noun="outcomes" items={findings.outcomes.slice(0, 12)} itemKey={(row) => row.findingId} render={(row) => <CompactRow row={row} showOutcome />} />
             )}
           </Panel>
         </div>
@@ -257,7 +256,6 @@ function Cards({ rows }: { rows: FindingView[] }) {
 
 function CompactRow({ row, showOutcome = false }: { row: FindingView; showOutcome?: boolean }) {
   return (
-    <li>
       <Link href={`/app/agents/recruiter/applicants?open=${row.applicationId}`} className="grid gap-0.5 rounded-xl border border-border bg-background px-3 py-2 text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
         <span className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-medium text-strong">{row.headline}</span>
@@ -265,7 +263,6 @@ function CompactRow({ row, showOutcome = false }: { row: FindingView; showOutcom
         </span>
         {showOutcome && row.outcome ? <span className="text-xs text-muted-foreground">{row.outcome}</span> : <span className="text-xs text-muted-foreground">{row.next}</span>}
       </Link>
-    </li>
   );
 }
 

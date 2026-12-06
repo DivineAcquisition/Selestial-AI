@@ -5,6 +5,7 @@
  * Search, filters, sort and paging happen on the server; the view, filters and an open quick view live in
  * the address, and coming back from a profile returns to the same place on the page.
  */
+import { AskAbout } from "@/components/app/agentic";
 import { MIGRATION_PATH } from "@/components/app/migration/entry";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -77,6 +78,7 @@ export function ClientsScreen() {
         lead="Every client, their properties and the services they have. Sales, Dispatch, Retention, Agreements and Finance all read these same records."
         actions={
           <>
+          <AskAbout prompt="Which clients need my attention this week, and why?" />
           <ActionMenu
             label="Create a booking or proposal"
             className="h-9 rounded-lg border border-border bg-card px-3 text-sm font-medium text-strong hover:bg-muted"

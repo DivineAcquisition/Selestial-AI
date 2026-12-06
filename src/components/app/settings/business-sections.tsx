@@ -170,7 +170,7 @@ function BookingHours() {
                   <div className="grid gap-2">
                     {day.map((window, position) => (
                       <div key={window.index} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                        <span className="flex items-center gap-1.5">
+                        <span className="flex flex-wrap items-center gap-1.5">
                           <TimeField label={`${WEEKDAYS[weekday]} opens`} minute={window.startMinute} disabled={false} onChange={(minute) => setWindow(window.index, { startMinute: minute })} />
                           <span className="text-muted-foreground">to</span>
                           <TimeField label={`${WEEKDAYS[weekday]} closes`} minute={window.endMinute} disabled={false} onChange={(minute) => setWindow(window.index, { endMinute: minute })} />

@@ -179,6 +179,7 @@ function ConfirmInstall({ claim }: { claim: string }) {
             <Button
               variant="primary"
               size="sm"
+              className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
               loading={busy}
               onClick={() =>
                 void run(async () => {

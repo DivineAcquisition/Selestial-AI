@@ -2,16 +2,35 @@
  * Stands in for "convex/react" in the interaction harness. Queries answer from the fixture the page was
  * given (window.__answers, keyed by function name); mutations and actions answer nothing and are recorded
  * in window.__calls, so a check can read exactly what a save would have sent. window.__failNext names a
- * function whose next call fails, to see how a screen reports a failed save.
+ * function whose next call fails, to see how a screen reports a failed save. window.__afterCall can name,
+ * per function, how a call changes the answers (a save starting a new revision, say) and what it returns;
+ * queries then answer afresh, as Convex's do once a mutation's writes are in. window.__holdNext names a
+ * function whose next call waits until window.__release() is called, to see what typing during a save does.
  */
 import { getFunctionName } from "convex/server";
+import { useSyncExternalStore } from "react";
 
 type Ref = Parameters<typeof getFunctionName>[0];
 type Call = { name: string; args: unknown };
-type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: Call[]; __failNext?: string | null };
+type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: Call[]; __failNext?: string | null; __unanswered?: string[]; __afterCall?: Record<string, (answers: Record<string, unknown>, args: unknown) => unknown>; __holdNext?: string | null; __release?: () => void };
 
 const harness = () => window as HarnessWindow;
-const answer = (ref: Ref) => harness().__answers?.[getFunctionName(ref)];
+/** A query the fixture has no answer for is noted in window.__unanswered: its screen part stays loading. */
+const answer = (ref: Ref) => {
+  const name = getFunctionName(ref);
+  const w = harness();
+  if (!w.__answers || !(name in w.__answers)) {
+    const asked = (w.__unanswered ??= []);
+    if (!asked.includes(name)) asked.push(name);
+  }
+  return w.__answers?.[name];
+};
+
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
 
 const call = (ref: Ref) => async (args: unknown) => {
   const name = getFunctionName(ref);
@@ -21,11 +40,22 @@ const call = (ref: Ref) => async (args: unknown) => {
     w.__failNext = null;
     throw new Error("The connection dropped. Try again.");
   }
+  if (w.__holdNext === name) {
+    w.__holdNext = null;
+    await new Promise<void>((resolve) => (w.__release = resolve));
+  }
+  const after = w.__afterCall?.[name];
+  if (after && w.__answers) {
+    const value = after(w.__answers, args);
+    for (const listener of listeners) listener();
+    return value ?? null;
+  }
   return null;
 };
 
 export function useQuery(ref: Ref, args?: unknown) {
-  return args === "skip" ? undefined : answer(ref);
+  const skip = args === "skip";
+  return useSyncExternalStore(subscribe, () => (skip ? undefined : answer(ref)));
 }
 export function useMutation(ref: Ref) {
   return call(ref);

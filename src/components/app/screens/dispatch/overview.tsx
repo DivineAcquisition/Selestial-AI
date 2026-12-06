@@ -256,7 +256,7 @@ export function DispatchOverviewScreen() {
           </Panel>
         </div>
 
-        <Panel title="What Dispatch did">
+        <Panel title="What Dispatch has been doing">
           {did === undefined ? <Skeleton className="h-24" /> : <ActivityFeed events={did} now={now} timezone={timezone} onOpen={open} empty="Dispatch has done nothing in the company’s latest activity." />}
           <p className="mt-3 text-xs text-muted-foreground">Taken from the company’s 60 most recent events. A visit’s full history is on the visit.</p>
         </Panel>

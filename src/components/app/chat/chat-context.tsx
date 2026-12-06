@@ -28,9 +28,19 @@ type ChatStore = {
   describe: (detail: { path: string; label: string } | null) => void;
   /** The button that opened the panel, so focus can go back to it. */
   launcher: React.RefObject<HTMLButtonElement | null>;
+  /**
+   * Opens a new chat in the panel with `text` waiting in the composer. The person reads it and sends it
+   * themselves. Nothing is sent on their behalf.
+   */
+  ask: (text: string) => void;
+  /** The text `ask` left for a new chat's composer, numbered per ask. Cleared once a chat starts or the panel closes. */
+  prompt: { text: string; n: number } | null;
+  clearPrompt: () => void;
 };
 
 const ChatContext = createContext<ChatStore | null>(null);
+/** For components that work with or without the workspace (they check for null). */
+export const ChatContextValue = ChatContext;
 
 function read(key: string) {
   try {
@@ -51,6 +61,8 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
   const [artifactId, setArtifactId] = useState<string | null>(null);
   const [offers, setOffers] = useState<{ id: number; records: OfferedRecord[] }[]>([]);
   const [detail, describe] = useState<{ path: string; label: string } | null>(null);
+  // A message prepared elsewhere ("Ask Selestial"), numbered so asking twice with the same words still fills the box.
+  const [prompt, setPrompt] = useState<{ text: string; n: number } | null>(null);
   const counter = useRef(0);
   const launcher = useRef<HTMLButtonElement | null>(null);
   const pathname = usePathname();
@@ -67,6 +79,7 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
   const openPanel = useCallback((conversationId?: string | null) => setStored((before) => ({ conversationId: conversationId === undefined ? before.conversationId : conversationId, panelOpen: true })), []);
   const closePanel = useCallback(() => {
     setStored((before) => ({ ...before, panelOpen: false }));
+    setPrompt(null);
     requestAnimationFrame(() => launcher.current?.focus());
   }, []);
   const offer = useCallback((records: OfferedRecord[]) => {
@@ -74,6 +87,12 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
     setOffers((before) => [...before, { id, records }]);
     return () => setOffers((before) => before.filter((entry) => entry.id !== id));
   }, []);
+
+  const ask = useCallback((text: string) => {
+    setPrompt((before) => ({ text, n: (before?.n ?? 0) + 1 }));
+    setStored((before) => ({ ...before, conversationId: null, panelOpen: true }));
+  }, []);
+  const clearPrompt = useCallback(() => setPrompt(null), []);
 
   const owner = useNavOwner();
   const crumbs = breadcrumbsFor(pathname, owner);
@@ -86,10 +105,10 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
   }, [offers]);
 
   const value = useMemo<ChatStore>(
-    () => ({ conversationId: stored.conversationId, setConversationId, panelOpen: stored.panelOpen, openPanel, closePanel, artifactId, openArtifact: setArtifactId, page, offered, offer, describe, launcher }),
+    () => ({ conversationId: stored.conversationId, setConversationId, panelOpen: stored.panelOpen, openPanel, closePanel, artifactId, openArtifact: setArtifactId, page, offered, offer, describe, launcher, ask, prompt, clearPrompt }),
     // `page` is derived from the path and the page's own description.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stored, setConversationId, openPanel, closePanel, artifactId, pathname, owner, detail, offered, offer],
+    [stored, setConversationId, openPanel, closePanel, artifactId, pathname, owner, detail, offered, offer, ask, prompt, clearPrompt],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

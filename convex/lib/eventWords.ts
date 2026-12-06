@@ -16,7 +16,8 @@ export type Described = {
   id: Id<"events">;
   at: number;
   type: string;
-  actor: { kind: "member" | "agent" | "system"; label: string; agent: Agent | null };
+  /** "integration": a connection to the Selestial API acted, named as the Owner named it. */
+  actor: { kind: "member" | "agent" | "system" | "integration"; label: string; agent: Agent | null };
   /** What happened, without the actor: "offered the visit to Rosa". */
   text: string;
   /** False when there are no words for this event yet, and `text` is only a neutral "made a change". */
@@ -78,7 +79,12 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
     else if (event.actor.kind === "customer") actor = { kind: "system", label: `${(await doc(event.actor.customerId))?.name ?? "A customer"} (by link)`, agent: null };
     else if (event.actor.kind === "cleaner") actor = { kind: "system", label: `${await cleanerName(event.actor.cleanerId)} (by link)`, agent: null };
     else if (event.actor.kind === "cleaner_account") actor = { kind: "system", label: `${await cleanerName(event.actor.cleanerId)} (My Work)`, agent: null };
-    else actor = { kind: "system", label: "Selestial", agent: null };
+    // An integration the Owner connected to the API (convex/lib/developer/schema.ts), by the name they gave it.
+    else if (event.actor.kind === "integration") {
+      const connectionId = event.actor.connectionId;
+      const connection = (await get(connectionId, () => ctx.db.get(connectionId))) as Doc<"integrationConnections"> | null;
+      actor = { kind: "integration", label: `${connection && connection.companyId === company._id ? connection.name : "An integration"} (integration)`, agent: null };
+    } else actor = { kind: "system", label: "Selestial", agent: null };
 
     let text: string | null = null;
     let ref: EventRef | null = null;
@@ -232,7 +238,7 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
       const stage = (value: unknown) => String(value ?? "").replace(/_/g, " ");
       text =
         {
-          created: `received an inquiry from ${name}${data.source ? ` (${stage(data.source)})` : ""}`,
+          created: event.actor.kind === "integration" ? `submitted a new inquiry from ${name}` : `received an inquiry from ${name}${data.source ? ` (${stage(data.source)})` : ""}`,
           updated: `updated ${name}'s deal`,
           stage_changed: data.to === "closed_lost" ? `closed ${name}'s opportunity${data.reason ? `: ${stage(data.reason)}` : ""}` : `moved ${name}'s opportunity from ${stage(data.from)} to ${stage(data.to)}`,
           reply_received: `received a reply from ${name}`,
@@ -264,6 +270,18 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
     } else if (subject.table === "permissions") {
       const def = typeof data.action === "string" ? actionDef(data.action) : undefined;
       text = def ? `set "${def.label}" to ${LEVEL_WORDS[String(data.to)] ?? String(data.to)}` : "changed a permission";
+    } else if (subject.table === "applications" && event.actor.kind === "integration" && what === "received") {
+      text = "submitted a new job application";
+    } else if (subject.table === "developerAccess") {
+      text = { requested: "asked Selestial for developer access", granted: "Selestial turned developer access on", declined: "Selestial declined the developer access request", suspended: "Selestial paused developer access", revoked: "Selestial revoked developer access", limits_set: "Selestial changed the API limits" }[what] ?? null;
+    } else if (subject.table === "integrationConnections") {
+      text = { authorized: data.kind === "partner" ? "authorized a partner integration" : "connected an integration", updated: "changed what an integration can access", revoked: "revoked an integration's access", partner_suspended: "Selestial paused a partner integration", partner_reinstated: "Selestial resumed a partner integration" }[what] ?? null;
+    } else if (subject.table === "apiKeys") {
+      text = { created: `created ${data.mode === "test" ? "a test" : "an"} API key`, rotated: "rotated an API key", revoked: "revoked an API key" }[what] ?? null;
+    } else if (subject.table === "webhookEndpoints") {
+      text = { created: "added a webhook endpoint", updated: "changed a webhook endpoint's events", enabled: "turned a webhook endpoint on", disabled: data.reason === "failures" ? "turned a webhook endpoint off after repeated failed deliveries" : "turned a webhook endpoint off", deleted: "removed a webhook endpoint", secret_rotated: "rotated a webhook signing secret" }[what] ?? null;
+    } else if (subject.table === "webhookDeliveries") {
+      text = event.type === "webhook.redelivered" ? "sent a webhook event again" : event.type === "webhook_endpoint.test_sent" ? "sent a test webhook event" : null;
     } else if (subject.table === "companies") {
       text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", field_saved: "changed the field settings", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
     }

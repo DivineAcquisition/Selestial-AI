@@ -9,6 +9,7 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 
+import { AskAbout } from "@/components/app/agentic";
 import { canManage, useCompany } from "@/components/app/company";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { useDetail } from "@/components/app/detail-panel";
@@ -437,6 +438,7 @@ export function CleanersScreen() {
         lead="Who is ready to work, who is free for a job, who needs attention and why. Dispatch, Recruiter and Chat read these same records."
         actions={
           <>
+            <AskAbout prompt="Who is free and ready to work this week, and who needs attention?" />
             <Button variant="ghost" size="sm" render={<Link href={`${CLEANERS_PATH}/crews`} />}>
               <Users aria-hidden />
               Crews

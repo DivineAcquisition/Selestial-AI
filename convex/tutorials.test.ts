@@ -206,7 +206,7 @@ describe("The help library", () => {
     delete process.env.STAFF_BOOTSTRAP_EMAIL;
   });
 
-  it("has the eleven guides, each with an audience, an area, working links and a review date", () => {
+  it("has the thirteen guides, each with an audience, an area, working links and a review date", () => {
     expect(LIBRARY_IDS).toEqual([
       "help-activate-first-agent",
       "help-share-application-link",
@@ -219,6 +219,8 @@ describe("The help library", () => {
       "help-credits-charges",
       "help-manage-subscription",
       "help-connection-problems",
+      "help-connect-integration",
+      "help-revoke-integration",
     ]);
     for (const guide of LIBRARY) {
       expect(guide.library!.audience.length, guide.id).toBeGreaterThan(0);

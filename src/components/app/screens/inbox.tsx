@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -43,7 +44,7 @@ export function ConversationsScreen() {
   if (rows === undefined) {
     return (
       <>
-        <PageHeader title="Inbox" lead={lead} />
+        <PageHeader title="Inbox" lead={lead} actions={<AskAbout prompt="Which conversations are waiting on us, and what should I reply first?" />} />
         <Skeleton className="h-96 rounded-2xl" />
       </>
     );
@@ -51,7 +52,7 @@ export function ConversationsScreen() {
   const current = open ?? rows[0]?.conversationId ?? null;
   return (
     <>
-      <PageHeader title="Inbox" lead={lead} />
+      <PageHeader title="Inbox" lead={lead} actions={<AskAbout prompt="Which conversations are waiting on us, and what should I reply first?" />} />
       {rows.length === 0 ? (
         <Panel>
           <p className="text-sm text-muted-foreground">No text conversations yet. They appear here as soon as a text is sent or received, from your Selestial number or a connected Quo number.</p>

@@ -3216,3 +3216,15 @@ textarea.bk-input {
 :fullscreen .tutorial-video::cue {
   font-size: clamp(20px, 2.6vw, 40px);
 }
+
+/*
+ * A sideways-scrolling area (a table, a board, a tab strip) contains its own absolutely positioned content, such as
+ * screen-reader text and corner badges. Without a positioned ancestor that content escapes the scroller and widens
+ * the whole page on a phone. In the base layer, so an explicit position utility (absolute, sticky…) still wins.
+ */
+@layer base {
+  .overflow-x-auto,
+  .overflow-x-scroll {
+    position: relative;
+  }
+}

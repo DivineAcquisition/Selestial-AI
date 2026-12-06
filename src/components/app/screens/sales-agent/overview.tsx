@@ -9,6 +9,7 @@
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 
+import { ShowMore } from "@/components/app/agentic/more";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -256,15 +257,11 @@ export function SalesOverviewScreen() {
           </Panel>
         </div>
 
-        <Panel title="What Sales did">
+        <Panel title="What Sales has been doing">
           {overview.recentActions.length === 0 ? (
             <p className="text-sm text-muted-foreground">Sales has not prepared or sent anything yet.</p>
           ) : (
-            <div className="grid gap-2.5 lg:grid-cols-2">
-              {overview.recentActions.slice(0, 8).map((action) => (
-                <ActionCard key={action.actionId} action={action} now={now} timezone={timezone} onOpen={open} />
-              ))}
-            </div>
+            <ShowMore as="ul" className="grid gap-2.5 lg:grid-cols-2" first={4} noun="actions" items={overview.recentActions.slice(0, 8)} itemKey={(action) => action.actionId} render={(action) => <ActionCard action={action} now={now} timezone={timezone} onOpen={open} />} />
           )}
         </Panel>
 

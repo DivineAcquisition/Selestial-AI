@@ -96,6 +96,7 @@ export const AREA_HEALTH: Record<Area, HealthKey[]> = {
   finance: ["apps"],
   billing_plan: ["billing"],
   team_access: [],
+  developer_access: ["billing"],
   other: [],
 };
 

@@ -13,6 +13,7 @@ import { HowItWorks, PlaybookHistory, PlaybookSections, SectionIntro, StepFact, 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { HiringInboxPanel, RecruitingRules } from "@/components/app/settings/recruiting";
+import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
@@ -370,19 +371,25 @@ function HiringFaq() {
   const { busy, error, run } = useRun();
   const [text, setText] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const stored = playbook?.settings.hiringFaq ?? "";
+  const changed = text !== null && text !== stored;
+  const leave = useUnsavedWarning(role === "owner" && changed, undefined, "the hiring answers");
   if (!playbook) return <Skeleton className="h-40 rounded-2xl" />;
-  const value = text ?? playbook.settings.hiringFaq ?? "";
+  const value = text ?? stored;
   return (
     <Panel>
+      {leave}
       <Field label="Answers Recruiter may give applicants" hint="For example: whether you provide supplies, whether a car is needed, typical hours, how long hiring takes. Recruiter's drafted replies say nothing that isn't here or on the role.">
         <TextArea rows={8} value={value} disabled={role !== "owner"} onChange={(event) => (setText(event.target.value), setSaved(false))} placeholder={"Supplies: we provide all supplies and equipment.\nTransport: you need your own car.\nHours: most visits are weekdays between 8am and 4pm."} />
       </Field>
       {role === "owner" ? (
         <div className="mt-3 flex items-center gap-2">
-          <Button size="sm" variant="primary" loading={busy} disabled={text === null} onClick={() => void run(async () => (await update({ companyId, settings: { hiringFaq: value } }), setText(null), setSaved(true)))}>
+          <Button size="sm" variant="primary" loading={busy} disabled={!changed} onClick={() => void run(async () => (await update({ companyId, settings: { hiringFaq: value } }), setText(null), setSaved(true)))}>
             Save
           </Button>
-          {saved ? <span className="text-xs text-muted-foreground">Saved.</span> : null}
+          <span className="text-xs text-muted-foreground" role="status" aria-live="polite">
+            {busy ? "Saving…" : changed ? "You have unsaved changes." : saved ? "Saved." : ""}
+          </span>
         </div>
       ) : null}
       <FormError message={error} />

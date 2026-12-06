@@ -282,6 +282,13 @@ export const KNOWLEDGE_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/knowledge/[id]`, label: "Entry", purpose: "One entry: its approved words, the draft being worked on, who uses it, where it applies, its source and its versions." },
 ];
 
+/** The views inside Settings › Developer access beyond its Overview, reached from its tabs. */
+export const DEVELOPER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/settings/developers/keys`, label: "API keys", purpose: "Create, rotate and revoke the keys each connection uses, and see when each was last used." },
+  { path: `${APP_ROOT}/settings/developers/webhooks`, label: "Webhooks", purpose: "Endpoints that hear about records a connection sent: their events, signing secrets, test events and delivery history." },
+  { path: `${APP_ROOT}/settings/developers/usage`, label: "Usage & logs", purpose: "API requests in the last seven days, why any were refused, and the records the API created." },
+];
+
 /** Pages inside Agreements. The first six are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
 export const AGREEMENT_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agreements/all`, label: "All Agreements", purpose: "Every agreement the person may read, searchable and filterable." },
