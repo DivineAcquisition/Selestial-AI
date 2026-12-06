@@ -79,8 +79,8 @@ export async function performWork(ctx: ActionCtx, input: { companyId: Id<"compan
     if (!found.ok) return { ok: false, why: found.why, kind: "not_configured" };
     return {
       ok: true,
-      summary: found.passages.length ? `Found ${found.passages.length} passage${found.passages.length === 1 ? "" : "s"} in company knowledge and your drafts` : "Nothing in company knowledge or your drafts matched",
-      data: { passages: found.passages, note: "Only confirmed company knowledge and your own drafts are searched. Live records are read with the other tools." },
+      summary: found.passages.length ? `Found ${found.passages.length} passage${found.passages.length === 1 ? "" : "s"} in your drafts` : "Nothing in your drafts matched",
+      data: { passages: found.passages, note: "Only your own drafts are searched. Company policies and procedures come from search_company_knowledge; live records from the other tools." },
       usage: { feature: "document_search", capability: "embed", provider: found.model.provider, model: found.model.model, inputTokens: found.inputTokens },
     };
   } catch (error) {

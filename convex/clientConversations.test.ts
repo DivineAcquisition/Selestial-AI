@@ -153,3 +153,64 @@ describe("Client conversations", () => {
     expect(await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => m.body.includes("5pm")).length)).toBe(0);
   });
 });
+
+describe("A reply to a client, as company knowledge", () => {
+  let undo = () => {};
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+    vi.setSystemTime(MORNING);
+  });
+  afterEach(() => undo());
+
+  it("offers a person's reply to approvers beside the client's unanswered question, and uses it only once approved", async () => {
+    const s = await setup();
+    const { customerId } = await client(s);
+    await s.as.mutation(api.knowledgeBase.start, { companyId: s.companyId });
+    await s.t.mutation(internal.knowledgeAgents.gap, { companyId: s.companyId, agent: "customer-care", question: "Do you clean inside the fridge?", record: { table: "customers", id: customerId, label: "Dana" }, blocking: true });
+
+    // A person writes to the client the question came from.
+    await text(s, customerId, "Yes, inside the fridge is an add-on: $35, and we need it emptied first.");
+    const items = await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId });
+    const suggestion = items.find((i) => i.kind === "suggestion")!;
+    expect(suggestion).toMatchObject({ priority: "low", entry: null, can: { resolve: true, approve: true }, detail: { kind: "suggestion", text: expect.stringContaining("inside the fridge is an add-on") } });
+
+    // Office never sees it: it was written to one client.
+    const officeAs = await addMember(s.t, s.as, s.companyId, "office-r", "office");
+    expect((await officeAs.query(api.knowledgeBase.reviews, { companyId: s.companyId })).some((i) => i.kind === "suggestion")).toBe(false);
+
+    const ws = await s.as.query(api.knowledgeBase.workspace, { companyId: s.companyId });
+    const { entryId } = await s.as.mutation(api.knowledgeImprove.useSuggestion, { companyId: s.companyId, reviewId: suggestion.id, collectionId: ws.collections.find((c) => c.starter === "communication")!.id });
+    const after = await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId });
+    expect(after.find((i) => i.kind === "gap")).toBeUndefined();
+    expect(after.find((i) => i.kind === "proposal")).toMatchObject({ entry: { id: entryId } });
+    const entry = await s.as.query(api.knowledgeBase.entry, { companyId: s.companyId, entryId });
+    expect(entry).toMatchObject({ origin: "suggestion", title: "Do you clean inside the fridge" });
+    await flush(s.t);
+  });
+
+  it("erasing the client blanks and closes the question and the reply suggestion made from their words", async () => {
+    const s = await setup();
+    const { customerId } = await client(s);
+    await s.as.mutation(api.knowledgeBase.start, { companyId: s.companyId });
+    const name = (await s.t.run(async (ctx) => ctx.db.get(customerId)))!.name;
+    await s.t.mutation(internal.knowledgeAgents.gap, { companyId: s.companyId, agent: "customer-care", question: `${name} asks: do you clean inside the fridge?`, record: { table: "customers", id: customerId, label: name }, blocking: true });
+    await text(s, customerId, "Yes, inside the fridge is an add-on: $35, and we need it emptied first.");
+    expect((await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId })).map((i) => i.kind).sort()).toEqual(["gap", "suggestion"]);
+
+    await s.t.run(async (ctx) => {
+      for (const job of await ctx.db.query("jobs").collect()) if (job.customerId === customerId) await ctx.db.patch(job._id, { status: "cancelled" });
+    });
+    const erased = await s.as.mutation(api.dataRights.eraseCustomer, { companyId: s.companyId, customerId, confirm: "ERASE" });
+    expect(erased.steps.find((step) => step.step === "Company Knowledge")).toMatchObject({ detail: expect.stringMatching(/^2 unanswered/) });
+
+    expect(await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId })).toHaveLength(0);
+    const rows = await s.t.run(async (ctx) => ctx.db.query("knowledgeReviews").collect());
+    const words = JSON.stringify(rows.map((r) => r.detail));
+    expect(words).not.toContain(name);
+    expect(words).not.toContain("inside the fridge");
+    expect(rows.every((r) => r.status === "dismissed")).toBe(true);
+    const uses = JSON.stringify(await s.t.run(async (ctx) => ctx.db.query("knowledgeUses").collect()));
+    expect(uses).not.toContain(name);
+    await flush(s.t);
+  });
+});

@@ -191,6 +191,25 @@ describe("Sales agent: what must not go wrong", () => {
       expect(await s.t.run(async (ctx) => ctx.db.query("bookings").collect())).toHaveLength(0);
     });
 
+    it("gives the wording only approved knowledge meant for customers, and still refuses any figure it adds", async () => {
+      const s = await withReader();
+      const { teach } = await import("../tests/knowledgeHarness");
+      await teach(s.as, s.companyId, { collection: "communication", title: "Supplies", body: "We bring all our own cleaning supplies and equipment." });
+      await teach(s.as, s.companyId, { collection: "policies", title: "Supplies margin", body: "INTERNAL: supplies cost us 9 dollars a clean." });
+      let seen: string | null | undefined;
+      mockSalesModel.word = (input) => {
+        seen = input.knowledge;
+        return `${input.draft} We bring all our own supplies, a $9 value!`;
+      };
+      await s.text(PROSPECT.phone, "3 bed 2 bath in 78701 with cleaning supplies, how much?", "evt-1");
+      await flush(s.t);
+      expect(seen).toContain("We bring all our own cleaning supplies");
+      expect(seen).not.toContain("INTERNAL");
+      expect(s.textsTo(PROSPECT.phone).at(-1)).not.toContain("$9");
+      const uses = await s.t.run((ctx) => ctx.db.query("knowledgeUses").collect());
+      expect(uses.map((u) => [u.reader, u.outcome])).toContainEqual(["sales", "supported"]);
+    });
+
     it("keeps a rewording that adds nothing, and says who wrote it", async () => {
       const s = await withReader();
       mockSalesModel.word = (input) => input.draft.replace("Any questions, just reply.", "Reply here with any questions.");

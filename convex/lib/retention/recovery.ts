@@ -21,6 +21,7 @@ import { recordEvent, type Actor } from "../events";
 import { offerRecurring } from "./growth";
 import { firstFeedbackMessage } from "./messages";
 import { ACTION_WORDS, actionsOf, careChannel, correctionCost, correctionSlots, prepareAction, submitAction, whenWords } from "./actions";
+import { agentConsult, workContext } from "../knowledge/use";
 import { addEntry, areasIn, caseByKey, cleanAreas, closeCase, DAY, entriesOf, HOUR, moveCase, openCase, propertyName, RETENTION, seriousReason, sharedAreas, SYSTEM } from "./cases";
 import { DIAGNOSIS_WORDS, diagnoseByRule, retentionModel } from "./diagnose";
 import { gatherEvidence, statements, type Evidence } from "./evidence";
@@ -185,6 +186,21 @@ export function targetedMinutes(durationMinutes: number | undefined): number {
 }
 
 /**
+ * The company's approved recovery guidance and this client's own exceptions, written once on the case for the person
+ * who decides (Owners and Managers). It is guidance for them: it never sends, credits or books anything.
+ */
+async function noteGuidance(ctx: MutationCtx, company: Doc<"companies">, row: Case, query: string): Promise<void> {
+  const already = (await entriesOf(ctx, row)).some((entry) => entry.kind === "agent" && entry.text.startsWith(GUIDANCE));
+  if (already) return;
+  const context = await workContext(ctx, company._id, { customerId: row.customerId, propertyId: row.propertyId ?? null, jobId: row.jobId ?? null });
+  const found = await agentConsult(ctx, { companyId: company._id, agent: "retention", audience: "managers", query, context, purpose: "Plan a recovery", recordGap: false, record: { table: "retentionCases", id: row._id, label: "Retention case" } });
+  if (!found.passages.length) return;
+  const lines = found.passages.map((p) => `${p.title}${p.scope === "Whole company" ? "" : ` (${p.scope})`}: ${p.text.replace(/\s+/g, " ").slice(0, 280)}`);
+  await addEntry(ctx, row, { kind: "agent", text: `${GUIDANCE} ${lines.join(" · ")}${found.conflicts.length ? " Some of these disagree; a person decides." : ""}`.slice(0, 2000), actor: RETENTION });
+}
+const GUIDANCE = "Company guidance that applies (approved knowledge):";
+
+/**
  * The first step for a case, chosen from the diagnosis. It is prepared and routed by the Owner's
  * authority; nothing here books, credits or sends on its own word.
  */
@@ -196,6 +212,7 @@ export async function planRecovery(ctx: MutationCtx, company: Doc<"companies">, 
   const tz = company.timezone;
   const category = row.diagnosis.category;
   const what = row.areas.join(", ") || "the reported work";
+  await noteGuidance(ctx, company, row, `${row.customerWords ?? ""} ${what} ${category.replace(/_/g, " ")} recovery`);
   const channel = await careChannel(ctx, customer);
   let needs: string | undefined;
   let doing = row.doing;

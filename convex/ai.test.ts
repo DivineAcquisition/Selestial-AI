@@ -80,7 +80,7 @@ describe("the AI layer", () => {
   describe("registry and honest states", () => {
     it("says what is not connected or not built, and never calls a provider without its key", () => {
       expect(resolve("image_generate")).toMatchObject({ ready: false, reason: "not_configured" });
-      expect(resolve("transcribe")).toMatchObject({ ready: false, reason: "not_implemented" });
+      expect(resolve("transcribe")).toMatchObject({ ready: false, reason: "not_configured" });
       expect(resolve("reasoning")).toMatchObject({ ready: false, reason: "disabled" });
       process.env.OPENAI_API_KEY = "test";
       expect(resolve("image_generate")).toMatchObject({ ready: true, model: { provider: "openai", model: "gpt-image-2.6-sunburst" } });
@@ -412,8 +412,7 @@ describe("the AI layer", () => {
   });
 
   describe("knowledge search", () => {
-    it("finds only confirmed knowledge of this company and the asker's own drafts", async () => {
-      const { t, as, companyId } = await setup();
+    const embedEverything = () => {
       process.env.OPENAI_API_KEY = "test";
       // Embeddings that put every text on the same axis, so everything allowed is a match.
       respond = (call) => {
@@ -421,56 +420,55 @@ describe("the AI layer", () => {
         const input = JSON.parse(call.body).input as string[];
         return json(200, { data: input.map((_, index) => ({ index, embedding: Array.from({ length: 1536 }, (__, i) => (i === 0 ? 1 : 0)) })), usage: { prompt_tokens: 12 } });
       };
+    };
+    /** Chat's old confirmed knowledge, indexed the way it was before Company Knowledge. */
+    const legacy = async (t: T, companyId: Id<"companies">, text: string) => {
+      const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId && row.role === "owner")!);
+      const knowledgeId = await t.run((ctx) => ctx.db.insert("companyKnowledge", { companyId, text, status: "confirmed", proposedBy: owner._id, createdAt: NOW }));
+      await t.action(internal.knowledge.index, { kind: "knowledge", id: knowledgeId });
+      return owner;
+    };
+
+    it("finds only the asker's own drafts: never another member's, another company's, or Chat's old knowledge copies", async () => {
+      const { t, as, companyId } = await setup();
+      embedEverything();
       const office = await addMember(t, as, companyId, "office-a", "office");
       const beta = await company(t, "owner-b", "Beta Cleaning");
-      for (const [who, id, words] of [
-        [as, companyId, "Move-out cleans need 48 hours notice."],
-        [beta.as, beta.companyId, "BETA SECRET: we never clean on Sundays."],
-      ] as const) {
-        const proposed = await t.run((ctx) => ctx.db.query("members").collect());
-        const member = proposed.find((row) => row.companyId === id && row.role === "owner")!;
-        const knowledgeId = await t.run((ctx) => ctx.db.insert("companyKnowledge", { companyId: id, text: words, status: "proposed", proposedBy: member._id, createdAt: NOW }));
-        await who.mutation(api.chat.decideKnowledge, { companyId: id, knowledgeId, status: "confirmed" });
-      }
+      await legacy(t, companyId, "OLD COPY: move-out cleans need 48 hours notice.");
+      await legacy(t, beta.companyId, "BETA SECRET: we never clean on Sundays.");
+      await as.mutation(api.chatArtifacts.create, { companyId, title: "Move-out notes", kind: "other", content: "MINE: move-out checklist idea." });
       await office.mutation(api.chatArtifacts.create, { companyId, title: "Office's private notes", kind: "other", content: "OFFICE ONLY: draft rota idea." });
       await settle(t);
-      expect(await t.run((ctx) => ctx.db.query("knowledgeChunks").collect())).toHaveLength(3);
+      expect(await t.run((ctx) => ctx.db.query("knowledgeChunks").collect())).toHaveLength(4);
 
-      mockChat.script = [{ toolCalls: [{ name: "search_company_documents", input: { query: "notice for move-out" } }] }, { text: "Move-outs need 48 hours." }];
+      mockChat.script = [{ toolCalls: [{ name: "search_company_documents", input: { query: "notice for move-out" } }] }, { text: "Here." }];
       const sent = await as.mutation(api.chat.send, { companyId, text: "What notice do move-outs need?", clientKey: key() });
       await settle(t);
       const view = await as.query(api.chat.thread, { companyId, conversationId: sent.conversationId });
       expect(Object.values(view.steps)[0]).toMatchObject({ tool: "search_company_documents", status: "done" });
       const shown = JSON.stringify(mockChat.seen.at(-1)!.messages.at(-1));
-      expect(shown).toContain("48 hours notice");
+      expect(shown).toContain("MINE: move-out checklist");
+      expect(shown).not.toContain("OLD COPY");
       expect(shown).not.toContain("BETA SECRET");
       expect(shown).not.toContain("OFFICE ONLY");
     });
 
-    // Platform review P4-082: the Owner changed confirmed knowledge, and indexing the new words failed. The old
-    // passage stayed in the index and was still given out as "Confirmed company knowledge". Before the repair: Chat
-    // was handed "48 hours notice" after the Owner had changed it to 72.
-    it("never gives out words of confirmed knowledge the Owner has since changed", async () => {
+    // Chat's old confirmed knowledge moves into Company Knowledge, where approval, access and holds apply; its old search
+    // copies are deleted, so archiving or restricting the moved entry can't be bypassed through document search.
+    it("moves Chat's old knowledge into Company Knowledge and deletes its old search copies", async () => {
       const { t, as, companyId } = await setup();
-      process.env.OPENAI_API_KEY = "test";
-      let embeddings = true;
-      respond = (call) => {
-        if (call.url !== "https://api.openai.com/v1/embeddings") return json(404, {});
-        if (!embeddings) return json(400, { error: { message: "Bad request" } });
-        const input = JSON.parse(call.body).input as string[];
-        return json(200, { data: input.map((_, index) => ({ index, embedding: Array.from({ length: 1536 }, (__, i) => (i === 0 ? 1 : 0)) })), usage: { prompt_tokens: 12 } });
-      };
-      const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId && row.role === "owner")!);
-      const knowledgeId = await t.run((ctx) => ctx.db.insert("companyKnowledge", { companyId, text: "Move-out cleans need 48 hours notice.", status: "proposed", proposedBy: owner._id, createdAt: NOW }));
-      await as.mutation(api.chat.decideKnowledge, { companyId, knowledgeId, status: "confirmed" });
+      embedEverything();
+      const beta = await company(t, "owner-b", "Beta Cleaning");
+      await legacy(t, companyId, "Move-out cleans need 48 hours notice.");
+      await legacy(t, beta.companyId, "Beta keeps its own.");
+      await as.mutation(api.knowledgeBase.start, { companyId });
       await settle(t);
-      const chunkIds = async () => (await t.run((ctx) => ctx.db.query("knowledgeChunks").collect())).map((row) => row._id);
-      expect(await t.query(internal.knowledge.passages, { ids: await chunkIds(), companyId, memberId: owner._id })).toMatchObject([{ text: "Move-out cleans need 48 hours notice." }]);
-      embeddings = false;
-      await as.mutation(api.chat.decideKnowledge, { companyId, knowledgeId, status: "confirmed", text: "Move-out cleans need 72 hours notice." });
+      const left = await t.run((ctx) => ctx.db.query("knowledgeChunks").collect());
+      expect(left.map((row) => row.text)).toEqual(["Beta keeps its own."]);
+      expect(await t.run((ctx) => ctx.db.query("knowledgeEntries").collect())).toEqual([expect.objectContaining({ status: "approved", origin: "legacy" })]);
+      await t.mutation(internal.knowledge.purgeLegacyChunks, {});
       await settle(t);
-      const found = await t.query(internal.knowledge.passages, { ids: await chunkIds(), companyId, memberId: owner._id });
-      expect(JSON.stringify(found)).not.toContain("48 hours");
+      expect(await t.run((ctx) => ctx.db.query("knowledgeChunks").collect())).toEqual([]);
     });
   });
 

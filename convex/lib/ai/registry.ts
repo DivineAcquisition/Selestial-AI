@@ -11,7 +11,7 @@
  * only for estimates. A null rate is unknown and shown as unknown, never as zero.
  */
 
-export const PROVIDERS = ["anthropic", "openai", "google", "openrouter"] as const;
+export const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "elevenlabs"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 /** The environment variable that holds each provider's key, on the Convex deployment only. */
@@ -20,9 +20,10 @@ export const PROVIDER_KEYS: Record<Provider, string> = {
   openai: "OPENAI_API_KEY",
   google: "GEMINI_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
+  elevenlabs: "ELEVENLABS_API_KEY",
 };
 
-export const PROVIDER_NAMES: Record<Provider, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", openrouter: "OpenRouter" };
+export const PROVIDER_NAMES: Record<Provider, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", openrouter: "OpenRouter", elevenlabs: "ElevenLabs" };
 
 /** The only hosts the AI layer may call. Output downloads are limited to the same list. */
 export const PROVIDER_HOSTS: Record<Provider, readonly string[]> = {
@@ -30,6 +31,7 @@ export const PROVIDER_HOSTS: Record<Provider, readonly string[]> = {
   openai: ["api.openai.com"],
   google: ["generativelanguage.googleapis.com"],
   openrouter: ["openrouter.ai"],
+  elevenlabs: ["api.elevenlabs.io"],
 };
 
 export const CAPABILITIES = [
@@ -51,7 +53,7 @@ export const CAPABILITIES = [
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-export type Rates = { inputPerMTok: number | null; outputPerMTok: number | null; cacheReadPerMTok?: number | null; perImage?: number | null; perVideoSecond?: number | null };
+export type Rates = { inputPerMTok: number | null; outputPerMTok: number | null; cacheReadPerMTok?: number | null; perImage?: number | null; perVideoSecond?: number | null; perAudioHour?: number | null };
 
 export type ModelEntry = {
   provider: Provider;
@@ -257,7 +259,19 @@ export const REGISTRY: Record<Capability, CapabilityEntry> = {
   },
   // ── Optional extensions: contracts only, off by default, never shown as connected ──
   video_edit: optionalEntry("video_edit", "Editing existing video", { provider: "google", model: "gemini-omni-1.2-flash" }, "Runway Aleph 2.0 or Gemini Omni edit mode. No adapter yet."),
-  transcribe: optionalEntry("transcribe", "Recorded-audio transcription", { provider: "openai", model: "unset" }, "ElevenLabs scribe_v3 candidate. No adapter yet."),
+  transcribe: {
+    capability: "transcribe",
+    label: "Recorded-audio transcription",
+    optional: false,
+    implemented: true,
+    // Chosen by the owner on December 6, 2026 for voice notes and training recordings in Company Knowledge.
+    primary: { provider: "elevenlabs", model: "scribe_v3", verification: { state: "verified", on: "2026-12-06", how: "ElevenLabs models overview and POST /v1/speech-to-text reference; API pricing page" }, rates: { inputPerMTok: null, outputPerMTok: null, perAudioHour: 0.2 }, timeoutMs: 540_000 },
+    fallbacks: [],
+    inputs: ["audio", "video"],
+    outputs: ["text with speakers and timestamps"],
+    cancellation: "provider_finishes_and_bills",
+    dataNote: "ElevenLabs. The recording is sent once, by a short-lived link, and the words come back; Selestial keeps the words and deletes the recording unless the person chose to keep it.",
+  },
   speech: optionalEntry("speech", "Narration", { provider: "openai", model: "unset" }, "ElevenLabs eleven_v4 candidate. No adapter yet."),
   document_ocr: optionalEntry("document_ocr", "Scanned-document OCR", { provider: "openai", model: "unset" }, "Mistral OCR 4.1 candidate. PDFs with a text layer are read by Claude without OCR. No adapter yet."),
   rerank: optionalEntry("rerank", "Search reranking", { provider: "openai", model: "unset" }, "Voyage rerank-3-lite candidate. Would reorder only already-authorized results. No adapter yet."),

@@ -41,6 +41,7 @@ export function agentOfUsage(row: Pick<UsageRow, "agent" | "feature">): string {
   if (row.feature === "recruiter_mail") return "recruiter";
   if (row.feature === "receipt_read") return "finance";
   if (row.feature === "setup_read") return "setup";
+  if (row.feature === "knowledge_read") return "knowledge";
   return "other";
 }
 

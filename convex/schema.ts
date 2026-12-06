@@ -11,6 +11,7 @@ import { calendarTables } from "./lib/calendar/schema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
 import { aiTables } from "./lib/ai/schema";
+import { knowledgeTables } from "./lib/knowledge/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
 import { demoTables } from "./lib/demo/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
@@ -1336,6 +1337,9 @@ export default defineSchema({
 
   // ── The AI layer: usage, model settings, Creative Studio, generation allowances, search index ──
   ...aiTables,
+
+  // ── Company Knowledge (docs/knowledge/00-architecture.md) ─────────────────────────────────────
+  ...knowledgeTables,
   ...billingTables,
   ...cancellationTables,
   ...demoTables,

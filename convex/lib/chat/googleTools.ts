@@ -61,21 +61,6 @@ export const GOOGLE_TOOLS: ChatTool[] = [
     },
   },
   {
-    name: "read_drive_knowledge",
-    label: "Reading the company's Google Drive documents",
-    description: "The text of the Drive files the Owner chose as knowledge sources, as Selestial last read them. Use to answer from the company's own price sheets, policies and scripts. Only files the Owner authorized are here.",
-    kind: "read",
-    minimumRole: "office",
-    input: { type: "object", properties: { contains: { type: "string", optional: true, max: 80, description: "Only files whose name contains this." } } },
-    run: async (ctx, args) => {
-      const texts = await ctx.db.query("googleDriveTexts").withIndex("by_company_resource", (q) => q.eq("companyId", ctx.company._id)).take(60);
-      const filter = typeof args.contains === "string" ? args.contains.toLowerCase() : "";
-      const rows = texts.filter((t) => !filter || t.name.toLowerCase().includes(filter)).slice(0, 8);
-      if (rows.length === 0) return { status: "done", summary: "No Drive documents have been read", data: { files: [], note: "The Owner chooses knowledge sources under Settings › Integrations (each Google card)." }, link: SETTINGS };
-      return { status: "done", summary: `${rows.length} Drive document${rows.length === 1 ? "" : "s"}`, data: { files: rows.map((t) => ({ name: t.name, readAt: when(t.fetchedAt, ctx.company.timezone), text: t.text.slice(0, 6000) })) } };
-    },
-  },
-  {
     name: "export_agreement_to_google_doc",
     label: "Exporting an agreement to Google Docs",
     description: "Queue a Google Doc copy of an agreement version in the agreements folder the Owner chose. It is a copy for reading: it never sends, approves or signs, and the agreement's status does not change. Returns the queued job; the link appears once Google confirms.",
