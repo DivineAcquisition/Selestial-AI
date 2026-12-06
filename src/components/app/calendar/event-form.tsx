@@ -12,6 +12,7 @@ import { localDate, localTime, zonedInstant } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { useRetryKey } from "@/lib/app/retry-key";
 
 export type EventKind = "meeting" | "appointment" | "unavailable" | "training" | "inspection";
 
@@ -99,6 +100,7 @@ export function EventForm({ kind, existing, day, moveTo, onDone }: { kind: Event
   const { companyId, timezone } = useCompany();
   const options = useQuery(api.calendarEvents.options, { companyId });
   const create = useMutation(api.calendarEvents.create);
+  const createKey = useRetryKey("create");
   const update = useMutation(api.calendarEvents.update);
   const { busy, error, run, setError } = useRun();
   const [form, setForm] = useState<Form>(() => initialForm(kind, existing, undefined, timezone, day ?? null, moveTo));
@@ -160,7 +162,8 @@ export function EventForm({ kind, existing, day, moveTo, onDone }: { kind: Event
         void run(async () => {
           const extra = hard.length > 0 ? { overrideReason: form.override } : {};
           if (existing) await update({ companyId, ...input, ...extra, eventId: existing.eventId, expectedRevision: existing.revision });
-          else await create({ companyId, ...input, ...extra });
+          else await create({ companyId, ...input, ...extra, clientKey: createKey.key(JSON.stringify(input)) });
+          createKey.done();
           onDone();
         });
       }}

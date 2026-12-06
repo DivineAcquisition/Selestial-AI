@@ -36,6 +36,7 @@ import {
 } from "../../../../convex/lib/booking/definition";
 import { contrast } from "@/components/booking/theme";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
+import { Disclosure, StoredNumberField } from "@/components/ui/fields";
 
 export type BuilderData = {
   kind: ExperienceKind;
@@ -478,8 +479,8 @@ function SizesPanel({ def, change, data }: Props) {
       })}
       <Text label="Larger-than title" value={def.sizes.customQuoteTitle} max={LIMITS.title} onChange={(v) => change((d) => void (d.sizes.customQuoteTitle = v))} />
       <Text label="Larger-than button" value={def.sizes.customQuoteButton} max={LIMITS.button} onChange={(v) => change((d) => void (d.sizes.customQuoteButton = v))} />
-      <Field label="Send larger properties to a custom quote at (sq ft)" hint="Leave empty to let the services decide.">
-        <TextInput inputMode="numeric" value={def.behavior.customQuoteAboveArea ?? ""} onChange={(e) => change((d) => void (d.behavior.customQuoteAboveArea = e.target.value ? Number(e.target.value.replace(/\D/g, "")) || null : null))} />
+      <Field label="Send larger properties to a custom quote at" hint="Leave empty to let the services decide.">
+        <StoredNumberField min={1} suffix="sq ft" number={def.behavior.customQuoteAboveArea} onNumber={(n) => change((d) => void (d.behavior.customQuoteAboveArea = n || null))} />
       </Field>
     </Panel>
   );
@@ -546,8 +547,8 @@ function QuestionEditor({ q, index, count, earlier, change }: { q: CustomQuestio
           </Field>
         ) : null}
         {q.type === "short_text" || q.type === "long_text" || q.type === "number" ? (
-          <Field label={q.type === "number" ? "Highest number" : "Longest answer (characters)"}>
-            <TextInput inputMode="numeric" value={q.max || ""} onChange={(e) => set((x) => void (x.max = Number(e.target.value.replace(/\D/g, "")) || 0))} />
+          <Field label={q.type === "number" ? "Highest number" : "Longest answer"}>
+            <StoredNumberField min={0} suffix={q.type === "number" ? undefined : "characters"} number={q.max || null} onNumber={(n) => set((x) => void (x.max = n ?? 0))} />
           </Field>
         ) : null}
         <Toggle label="Required" checked={q.required} onChange={(v) => set((x) => void (x.required = v))} />
@@ -563,6 +564,16 @@ function QuestionEditor({ q, index, count, earlier, change }: { q: CustomQuestio
       </div>
     </details>
   );
+}
+
+/** What the folded options hold now, so a set campaign or footer is never out of sight without a word. */
+function moreWords(b: Props["def"]["behavior"], def: Props["def"]): string {
+  return [
+    `Office told of requests: ${b.notifyOfficeOnRequest ? "on" : "off"}`,
+    `recovery reminders: ${b.offerRecovery ? "on" : "off"}`,
+    def.attribution.source || def.attribution.campaign ? `campaign: ${[def.attribution.source, def.attribution.campaign].filter(Boolean).join(" / ")}` : "no campaign",
+    def.content.footerNote ? "footer note set" : "no footer note",
+  ].join(" · ");
 }
 
 function BehaviorPanel({ def, change, data }: Props) {
@@ -604,15 +615,19 @@ function BehaviorPanel({ def, change, data }: Props) {
       <Inherited title="Hours, notice, horizon and holds" href={RULES} label="Open booking rules">
         {data.inherited.hours.length ? `${data.inherited.hours.length} booking windows set in Company profile.` : "No booking hours set: Monday to Saturday, 8 AM to 6 PM."} Notice {data.settings.scheduling.noticeHours}h · up to {data.settings.scheduling.horizonDays} days ahead · held {data.settings.scheduling.holdMinutes} min.
       </Inherited>
-      <Toggle label="Tell the office about each request" checked={b.notifyOfficeOnRequest} onChange={(v) => change((d) => void (d.behavior.notifyOfficeOnRequest = v))} />
-      <Toggle label="Allow recovery reminders" description="A person can send a customer who stopped part-way a link to finish. Nothing is sent automatically." checked={b.offerRecovery} onChange={(v) => change((d) => void (d.behavior.offerRecovery = v))} />
-      <Field label="Campaign source" hint="Added to every booking this page starts, for attribution. No personal information.">
-        <TextInput value={def.attribution.source} maxLength={60} onChange={(e) => change((d) => void (d.attribution.source = e.target.value))} />
-      </Field>
-      <Field label="Campaign name">
-        <TextInput value={def.attribution.campaign} maxLength={80} onChange={(e) => change((d) => void (d.attribution.campaign = e.target.value))} />
-      </Field>
-      <Text label="Footer note" value={def.content.footerNote} max={LIMITS.footer} area onChange={(v) => change((d) => void (d.content.footerNote = v))} />
+      <Disclosure title="More options" summary={moreWords(b, def)}>
+        <div className="grid gap-4">
+          <Toggle label="Tell the office about each request" checked={b.notifyOfficeOnRequest} onChange={(v) => change((d) => void (d.behavior.notifyOfficeOnRequest = v))} />
+          <Toggle label="Allow recovery reminders" description="A person can send a customer who stopped part-way a link to finish. Nothing is sent automatically." checked={b.offerRecovery} onChange={(v) => change((d) => void (d.behavior.offerRecovery = v))} />
+          <Field label="Campaign source" hint="Added to every booking this page starts, for attribution. No personal information.">
+            <TextInput value={def.attribution.source} maxLength={60} onChange={(e) => change((d) => void (d.attribution.source = e.target.value))} />
+          </Field>
+          <Field label="Campaign name">
+            <TextInput value={def.attribution.campaign} maxLength={80} onChange={(e) => change((d) => void (d.attribution.campaign = e.target.value))} />
+          </Field>
+          <Text label="Footer note" value={def.content.footerNote} max={LIMITS.footer} area onChange={(v) => change((d) => void (d.content.footerNote = v))} />
+        </div>
+      </Disclosure>
     </Panel>
   );
 }

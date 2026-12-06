@@ -19,6 +19,7 @@ import { Panel } from "@/components/app/shell";
 import { CheckCircle2, MapPin, Plus, Search, Target, Trash2, TriangleAlert, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/selection";
+import { StoredNumberField } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -221,7 +222,7 @@ function RadiusCard({ radius, canEdit, onChange, onRemove }: { radius: Radius; c
         <Field label={`Distance: ${radius.miles} mi`} hint="Straight-line distance from the center, not driving distance.">
           <div className="flex items-center gap-3">
             <input type="range" min={1} max={60} step={0.5} value={Math.min(60, radius.miles)} disabled={!canEdit} onChange={(e) => onChange({ ...radius, miles: Number(e.target.value) })} className="flex-1 accent-brand-500" aria-label="Distance in miles" />
-            <TextInput type="number" min={0.5} max={150} step={0.5} value={radius.miles} disabled={!canEdit} onChange={(e) => onChange({ ...radius, miles: Number(e.target.value) })} className="w-24" aria-label="Distance in miles, typed" />
+            <StoredNumberField min={0.5} max={150} step={0.5} precision={1} suffix="mi" number={radius.miles} disabled={!canEdit} onNumber={(miles) => (miles !== null ? onChange({ ...radius, miles }) : undefined)} className="w-32" aria-label="Distance in miles, typed" />
           </div>
         </Field>
       </div>

@@ -345,13 +345,22 @@ export const memberHours = managerQuery({
 // ── Writes ──────────────────────────────────────────────────────────────────────────────────────────
 
 export const create = managerMutation({
-  args: { ...eventInput, overrideReason: v.optional(v.string()) },
+  /** clientKey: the same for every retry of one save, so a retry after a lost answer returns the event already made. */
+  args: { ...eventInput, overrideReason: v.optional(v.string()), clientKey: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const { overrideReason, ...input } = args;
+    const { overrideReason, clientKey: rawKey, ...input } = args;
+    const clientKey = rawKey?.trim().slice(0, 80) || undefined;
+    if (clientKey) {
+      const made = await ctx.db
+        .query("calendarEvents")
+        .withIndex("by_company_client_key", (q) => q.eq("companyId", ctx.companyId).eq("clientKey", clientKey))
+        .first();
+      if (made) return made._id;
+    }
     const event = await normalize(ctx, input);
     const override = settle(ctx, await checkEvent(ctx, event, event, { kind: event.kind }), overrideReason);
     const now = Date.now();
-    const eventId = await ctx.db.insert("calendarEvents", { companyId: ctx.companyId, ...event, status: "scheduled", ...(override ? { override } : {}), revision: 1, createdBy: byMember(ctx), createdAt: now, updatedAt: now });
+    const eventId = await ctx.db.insert("calendarEvents", { companyId: ctx.companyId, ...event, status: "scheduled", ...(override ? { override } : {}), ...(clientKey ? { clientKey } : {}), revision: 1, createdBy: byMember(ctx), createdAt: now, updatedAt: now });
     await recordEvent(ctx, {
       companyId: ctx.companyId,
       type: "calendar_event.created",

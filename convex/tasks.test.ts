@@ -29,6 +29,18 @@ describe("tasks", () => {
     expect(await as.query(api.tasks.get, { companyId, taskId })).toMatchObject({ status: "open", agent: "dispatch", nextAction: "Offer the visit to Rosa", dueAt: NOW + HOUR, about: { table: "jobs", id: jobId } });
   });
 
+  it("makes one task when the same request is retried, and a new one for a new request", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const base = { companyId, agent: "sales" as const, title: "Call Dana", nextAction: "Call Dana back", dueAt: NOW + HOUR, completionCondition: "Dana was called" };
+    const first = await as.mutation(api.tasks.create, { ...base, clientKey: "task-a" });
+    expect(await as.mutation(api.tasks.create, { ...base, clientKey: "task-a" })).toBe(first);
+    const second = await as.mutation(api.tasks.create, { ...base, clientKey: "task-b" });
+    expect(second).not.toBe(first);
+    const rows = await t.run((ctx) => ctx.db.query("tasks").collect());
+    expect(rows.filter((row) => row.companyId === companyId && row.title === "Call Dana")).toHaveLength(2);
+  });
+
   it("makes waiting an explicit state with a follow-up time, and surfaces what is late", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");

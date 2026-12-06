@@ -29,6 +29,8 @@ All of these live in `src/components/app/agentic`, with their pure logic in `src
 | `FocusedQuestion` | One question, with "Decide later" only when it is optional, saying what an unanswered question prevents. | |
 | `PlaybookHistory` | A Playbook's "Change history": the latest saves, who made each, and each setting before and after it, in words. Owner only. | It changes nothing: to go back, the owner sets the earlier value and saves through the usual review. |
 | `ChecklistEditor` | A checklist as rooms and tasks, with a "Require photo" switch on each task. Rooms can be reordered, and a list can be pasted in. | Saves the same stored shape (`{label, section?, requiresPhoto}`), within the server's limits. |
+| `useReasonPrompt` (`src/components/app/reason-prompt.tsx`) | The branded replacement for `window.prompt` when an action needs a reason: a dialog with one labelled field, a named action and "Go back". | An empty reason cannot be sent; backing out changes nothing. |
+| `StoredNumberField`, `CentsField` (`src/components/ui/fields/number.tsx`) | The design-system number and money fields for a form that keeps a number or cents rather than text. | What is typed stays as typed while the field has focus; blank is passed as "not set", never turned into 0 under the cursor. |
 | `useRetryKey` (`src/lib/app/retry-key.ts`) | Reuses the same `clientKey` across retries of the same request. | A send that reached the server before the connection dropped is found again, not repeated. |
 
 **Dependencies.** Nothing was added. The vertical workflow is built in-house on the existing design
@@ -149,6 +151,41 @@ would add a library and licence review for no gain.
   - Integration abilities are no longer drawn as code.
 - **Phones:** the Booking Forms builder shows its save status on small screens.
 
+**Fourth round: the open items from the audit**
+- **Safe retries for Calendar.** Creating an event or a task in Calendar sends a client key. The server
+  stores it (`calendarEvents.clientKey`, index `by_company_client_key`; tasks reuse their existing
+  `key` and `by_company_key` index), so a retry after a lost answer returns the first event or task
+  instead of making a second one. Tested in `convex/calendarEvents.test.ts` and `convex/tasks.test.ts`.
+- **Internal Booking**
+  - "What the customer sees" now opens in the shared `Modal`: focus is trapped inside it, Escape closes
+    it, and focus returns to the button.
+  - "Cancel booking" asks for the reason inline, in a labelled field, with "Cancel the booking" and
+    "Keep it". It says what happens to the invoice, from what the server does.
+- **No more `window.prompt`.** Losing a deal (Pipeline), skipping a visit (recurring plan), asking to
+  archive or restore a service, ending a property's own price, and recording marketing permission for
+  a photo now ask in the `useReasonPrompt` dialog.
+- **Design-system fields**
+  - Numbers and money: Booking Forms rules (notice, horizon, arrival window, slot and hold minutes,
+    deposit percent and amount, standing answers), the Booking Forms custom-quote size and answer
+    limits, property details in Internal Booking, Calendar's move length, Finance payment terms, the
+    hours correction in Team pay, Compliance's weekly text limits and the coverage distance.
+  - A standing answer that is cleared is now "Not answered", no longer stored as 0.
+  - Contacts: Internal Booking's customer name, email and mobile, billing email and site phone, and the
+    Quo test-text number use the shared email and phone fields.
+  - Choices: cleaner onboarding setup (agreement, supply rule, category, provider, lesson kind),
+    property laundry, and Jobber's "assign a visit" use the shared `Select`.
+  - Jobber's "link to a cleaner" no longer links when a name is picked from the list: it takes a
+    "Link" button, so arrowing through the list changes nothing.
+  - Calendar's "Record the result" fields are wrapped in labelled `Field`s.
+- **Long pages folded**
+  - Finance setup: Team pay and Expense categories sit under "More options", whose summary says what
+    they hold now (pay tiers, tips on or off, categories in use).
+  - Cleaner onboarding setup: the supplies checklist and each training module's content fold, each with
+    a summary. Empty ones start open.
+  - Booking Forms: the behaviour panel's office notice, recovery reminders, campaign and footer sit under
+    "More options" with a summary; the rules page folds slot and hold minutes into "Time slots and
+    holds", with the current values in the summary.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -180,13 +217,17 @@ would add a library and licence review for no gain.
 
 | Playbook | Height on open, desktop | Height on open, phone | Visible controls on open |
 |---|---|---|---|
-| Sales | 4168 → 1024 px (−75%) | 6459 → 2107 px (−67%) | 65 → 25 |
-| Recruiter | 4461 → 900 px (−80%) | 6499 → 1591 px (−76%) | 73 → 17 |
-| Retention | 3209 → 900 px (−72%) | 4807 → 1303 px (−73%) | 63 → 25 |
-| Care | 3113 → 1161 px (−63%) | 5247 → 2030 px (−61%) | 61 → 31 |
-| Quality | 4022 → 1919 px (−52%) | 6594 → 3125 px (−53%) | 54 → 29 |
-| Dispatch | 983 → 1079 px (+10%) | 1714 → 1850 px (+8%) | 20 → 20 |
+| Sales | 4168 → 1024 px (−75%) | 6459 → 2107 px (−67%) | 65 → 26 |
+| Recruiter | 4461 → 900 px (−80%) | 6499 → 1591 px (−76%) | 73 → 18 |
+| Retention | 3209 → 1038 px (−68%) | 4807 → 1492 px (−69%) | 63 → 26 |
+| Care | 3113 → 1161 px (−63%) | 5247 → 2030 px (−61%) | 61 → 32 |
+| Quality | 4022 → 1919 px (−52%) | 6594 → 3125 px (−53%) | 54 → 30 |
+| Dispatch | 983 → 1079 px (+10%) | 1714 → 1850 px (+8%) | 20 → 21 |
 
+- Re-measured on the fourth round, with the message previews and the "Change history" section in
+  place. Each Playbook gained one visible control: the "Change history" entry in its section list.
+  Retention grew by about 140 px on desktop and 190 px on phones, because its first-feedback preview
+  shows on open while that policy is on. The other previews sit in sections that are closed on open.
 - Dispatch already showed one section at a time. Its change is the checklist editor, the explained
   no-check-in ladder, and deep links; the small height increase comes from those explanations.
 - No page scrolls sideways at 390 px.
@@ -217,6 +258,11 @@ would add a library and licence review for no gain.
     nothing; values and labels in words.
   - `convex/bookingResend.test.ts`: a retried reminder is sent once.
   - The Settings overview test checks that unchecked messaging and agents aren't shown as ready.
+- **Fourth round**
+  - `convex/calendarEvents.test.ts` and `convex/tasks.test.ts`: the same client key returns the first
+    event or task; a new key makes a new one.
+  - `src/components/app/reason-prompt.test.tsx`: the reason dialog's field is labelled and required, and
+    both ways out are named.
 
 ## Not verified, or still open
 
@@ -227,15 +273,14 @@ would add a library and licence review for no gain.
   - opening a step
   - saving
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**
-  audited and the rule-breaking findings fixed (see "Audit fixes" above). Not restructured. Still open:
-  - Many hand-rolled number, money, email and phone inputs, and native selects and radios, still need
-    to move to the design-system fields.
-  - Calendar event and task creation take no client key, so a retry after a lost answer can create a
-    duplicate. That needs a stored key and an index.
-  - Internal Booking's customer preview is a hand-made dialog with no focus trap, and its cancel
-    reason uses `window.prompt`.
-  - Long single pages (Finance setup, cleaner onboarding setup, the Booking Forms behaviour panel)
-    could fold their advanced parts away.
+  audited, the rule-breaking findings fixed (see "Audit fixes"), and the open items from that audit
+  done in the fourth round. Still open:
+  - Native radios remain in Internal Booking (workspace, customer section, kit), Finance actions and
+    the Recruiter controls preview, and on public and cleaner pages. Each sits inside its label; they
+    were not moved to the design-system radio group in this round.
+  - Compliance's texting number keeps its plain field: it expects the international `+1…` form,
+    which the shared phone field would rewrite.
+  - Nothing here was tried in a signed-in browser (see above).
 - **Version history:** before and after values are kept from now on, but there is no one-click restore.
   Going back means setting the earlier value and saving, through the usual review and stale-save
   protection. Also:
@@ -243,6 +288,5 @@ would add a library and licence review for no gain.
   - Recruiter's automation switches are separate settings, so they don't appear in its history.
 - **Marketing** has no change history section: its saves are recorded against the setup record, not
   the company.
-- **Heights not re-measured:** the table above predates the previews and the Change history tab.
 - **Signed-in browser check:** the preview deployment sits behind Vercel's login, and signing in needs
   a test account in the company's Clerk instance. Neither was set up from here.

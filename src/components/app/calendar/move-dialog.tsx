@@ -8,6 +8,7 @@ import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { ArrowRight, CircleAlertIcon, Info } from "@/components/icons";
 import { Button, SubmitButton } from "@/components/ui/button";
 import { CheckboxRow, RadioGroup } from "@/components/ui/selection";
+import { DurationField } from "@/components/ui/fields";
 import { clock, dayName, durationLabel, localDate, localTime, zonedInstant } from "@/lib/app/format";
 
 import { api } from "../../../../convex/_generated/api";
@@ -115,8 +116,8 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
         <Field label="Starts">
           <TextInput type="time" value={from} onChange={(event) => setFrom(event.target.value)} />
         </Field>
-        <Field label="Minutes">
-          <TextInput type="number" min={15} max={1440} step={15} value={minutes} onChange={(event) => setMinutes(event.target.value)} />
+        <Field label="Length">
+          <DurationField min={15} max={1440} step={15} stepper value={minutes} onChange={setMinutes} />
         </Field>
       </div>
 

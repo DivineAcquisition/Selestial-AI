@@ -11,6 +11,7 @@ import { CheckCircle2, CircleDashed } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/selection";
+import { PhoneInput } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -210,7 +211,7 @@ function Manage({ view }: { view: Connected }) {
             }}
           >
             <Field label="Your mobile number">
-              <TextInput inputMode="tel" value={testTo} onChange={(event) => setTestTo(event.target.value)} placeholder="(512) 555-0142" />
+              <PhoneInput value={testTo} onChange={setTestTo} placeholder="(512) 555-0142" />
             </Field>
             <label className="flex items-center gap-2 text-xs text-strong">
               <Checkbox checked={owned} onCheckedChange={(checked) => setOwned(checked)} />

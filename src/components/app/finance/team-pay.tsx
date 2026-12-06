@@ -21,7 +21,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { FinanceNav } from "./finance-screen";
 import { Chip, Empty, Notice, eyebrow } from "./kit";
 import { Checkbox, RadioButtonGroup, SegmentedControl, Select } from "@/components/ui/selection";
-import { MoneyField, PercentField } from "@/components/ui/fields";
+import { MoneyField, PercentField, NumberField } from "@/components/ui/fields";
 
 /**
  * Finance › Team Pay. Each cleaner's earnings per completed job, worked out by Selestial from their pay
@@ -496,10 +496,10 @@ function HoursDialog({ open, onClose, earningId, current, corrected }: { open: b
       <form className="grid gap-4" onSubmit={(event) => (event.preventDefault(), void run(async () => (await correct({ companyId, earningId, minutes, reason }), onClose())))}>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Hours">
-            <TextInput type="number" min={0} max={16} value={h} onChange={(e) => setH(e.target.value)} />
+            <NumberField min={0} max={16} suffix="hours" value={h} onChange={setH} />
           </Field>
           <Field label="Minutes">
-            <TextInput type="number" min={0} max={59} value={m} onChange={(e) => setM(e.target.value)} />
+            <NumberField min={0} max={59} suffix="minutes" value={m} onChange={setM} />
           </Field>
         </div>
         <Field label="Why">

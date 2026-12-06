@@ -8,6 +8,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { PageHeader } from "@/components/app/shell";
+import { useReasonPrompt } from "@/components/app/reason-prompt";
 import { Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,6 +40,7 @@ export function PipelineScreen() {
   const create = useMutation(api.pipeline.create);
   const update = useMutation(api.pipeline.update);
   const takeOver = useMutation(api.pipeline.takeOver);
+  const reasons = useReasonPrompt();
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ title: "", segment: "residential" as keyof typeof SEGMENTS, source: "" });
   const [error, setError] = useState<string | null>(null);
@@ -49,8 +51,8 @@ export function PipelineScreen() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   /** Moves a deal by the menu or by dragging. Losing a deal asks why first. */
-  const moveTo = (opportunityId: string, next: (typeof STAGES)[number]["id"]) => {
-    const closedReason = next === "lost" ? (window.prompt("Why was the deal lost?") ?? "") : undefined;
+  const moveTo = async (opportunityId: string, next: (typeof STAGES)[number]["id"]) => {
+    const closedReason = next === "lost" ? ((await reasons.ask({ title: "Why was the deal lost?", hint: "Kept with the deal, for your win and loss reasons.", confirmLabel: "Mark as lost" })) ?? "") : undefined;
     if (next === "lost" && !closedReason) return;
     run(() => update({ companyId, opportunityId: opportunityId as Id<"salesOpportunities">, stage: next, ...(closedReason ? { closedReason } : {}) }));
   };
@@ -58,6 +60,7 @@ export function PipelineScreen() {
   const stats = data.last30;
   return (
     <div className="min-w-0">
+      {reasons.element}
       <PageHeader
         title="Pipeline"
         lead="Every deal, where it is, who has it, and what happens next. Reminders go to your team; nothing is sent to customers on its own."
@@ -133,7 +136,7 @@ export function PipelineScreen() {
                 setOver(null);
                 const row = data.opportunities.find((o) => o._id === id);
                 // The server checks the stage's condition whoever moves the card; a refusal is shown above.
-                if (row && row.stage !== stage.id) moveTo(row._id, stage.id);
+                if (row && row.stage !== stage.id) void moveTo(row._id, stage.id);
               }}
               className={cn("flex min-w-64 flex-col gap-2 rounded-2xl border p-2.5 transition-colors", over === stage.id ? "border-brand-500 bg-brand-500/5" : "border-border bg-muted/30")}
             >
@@ -206,7 +209,7 @@ export function PipelineScreen() {
                         </label>
                         <Select value={String("")} onValueChange={(picked) => {
                             const next = (picked ?? "") as (typeof STAGES)[number]["id"];
-                            if (next) moveTo(row._id, next);
+                            if (next) void moveTo(row._id, next);
                           }} options={STAGES.filter((s) => s.id !== stage.id).map((s) => ({ value: s.id, label: s.label }))} emptyLabel="Move…" placeholder="Move…" id={`stage-of-${row._id}`} searchable="auto" density="compact" />
                       </div>
                     ) : null}

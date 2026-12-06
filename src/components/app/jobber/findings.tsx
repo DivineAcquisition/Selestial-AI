@@ -15,6 +15,7 @@ import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
 import { ArrowRight, CheckCircle2, CircleHelp, Eye, Info, Sparkles, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AgentId } from "@/lib/app/navigation";
 import { cn } from "@/lib/utils";
@@ -69,10 +70,7 @@ function ActionLine({ action, offers, canPrepare, findingKey, onError }: { actio
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="text-xs text-muted-foreground" htmlFor={`assign-${findingKey}`}>Team member</label>
-        <select id={`assign-${findingKey}`} value={userId} onChange={(e) => setUserId(e.target.value)} className="h-8 rounded-lg border border-border bg-card px-2 text-sm">
-          <option value="">Choose…</option>
-          {linked.map((m) => <option key={m.recordId} value={m.jobberId}>{m.name}</option>)}
-        </select>
+        <Select id={`assign-${findingKey}`} density="compact" className="min-w-40" value={userId} onValueChange={(next) => setUserId(next ?? "")} options={linked.map((m) => ({ value: m.jobberId, label: m.name }))} />
         <Button size="xs" variant="outline" disabled={!userId} onClick={() => go({ userIds: [userId] })}>{PREPARE_WORDS.assign_visit}</Button>
       </div>
     );

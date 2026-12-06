@@ -13,6 +13,7 @@ import { messageOf } from "@/components/app/form";
 import { CheckCircle2, RefreshCw as Repeat, UserCheckIcon, Users } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -205,26 +206,15 @@ export function ReviewPanel() {
                       Confirm
                     </Button>
                   ) : null}
-                  <label className="sr-only" htmlFor={`link-${member.recordId}`}>
-                    Link {member.name} to a cleaner
-                  </label>
-                  <select
+                  <LinkPicker
                     id={`link-${member.recordId}`}
-                    defaultValue=""
+                    label={`Link ${member.name} to a cleaner`}
+                    placeholder={member.suggested ? "Someone else…" : "Choose a cleaner…"}
+                    cleaners={data.cleaners}
+                    busy={busy === member.recordId}
                     disabled={busy !== null}
-                    onChange={(event) => {
-                      const cleanerId = event.target.value;
-                      if (cleanerId) void act(member.recordId, () => link({ companyId, recordId: member.recordId as Id<"jobberRecords">, cleanerId: cleanerId as Id<"cleaners"> }));
-                    }}
-                    className="h-8 rounded-lg border border-border bg-card px-2 text-xs text-strong"
-                  >
-                    <option value="">{member.suggested ? "Someone else…" : "Choose a cleaner…"}</option>
-                    {data.cleaners.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    onLink={(cleanerId) => void act(member.recordId, () => link({ companyId, recordId: member.recordId as Id<"jobberRecords">, cleanerId: cleanerId as Id<"cleaners"> }))}
+                  />
                 </div>
               ) : null}
             </li>
@@ -249,5 +239,18 @@ export function ReviewPanel() {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** Choosing a cleaner does nothing on its own: the link is made when "Link" is pressed. */
+function LinkPicker({ id, label, placeholder, cleaners, busy, disabled, onLink }: { id: string; label: string; placeholder: string; cleaners: readonly { id: string; name: string }[]; busy: boolean; disabled: boolean; onLink: (cleanerId: string) => void }) {
+  const [chosen, setChosen] = useState("");
+  return (
+    <>
+      <Select id={id} aria-label={label} density="compact" className="min-w-40" placeholder={placeholder} value={chosen} onValueChange={(next) => setChosen(next ?? "")} options={cleaners.map((c) => ({ value: c.id, label: c.name }))} disabled={disabled} />
+      <Button variant="outline" size="xs" loading={busy} disabled={disabled || !chosen} onClick={() => onLink(chosen)}>
+        Link
+      </Button>
+    </>
   );
 }

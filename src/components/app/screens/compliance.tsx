@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, Select } from "@/components/ui/selection";
-import { EmailInput, PhoneInput } from "@/components/ui/fields";
+import { EmailInput, NumberField, PhoneInput } from "@/components/ui/fields";
 
 /**
  * The parts of trust and compliance, each shown where an owner looks for it: legal identity in
@@ -344,10 +344,10 @@ function MessagingForm({ profile }: { profile: Profile }) {
         ) : null}
       </fieldset>
       <Field label="Marketing texts per person per week" hint="The most anyone receives. 0 sends none.">
-        <TextInput type="number" min={0} max={14} value={form.marketing} onChange={set("marketing")} disabled={!owner} />
+        <NumberField min={0} max={14} stepper suffix="per week" value={form.marketing} onChange={(text) => (setSaved(false), setForm((current) => ({ ...current, marketing: text })))} disabled={!owner} />
       </Field>
       <Field label="Recruiting texts per person per week">
-        <TextInput type="number" min={0} max={14} value={form.recruiting} onChange={set("recruiting")} disabled={!owner} />
+        <NumberField min={0} max={14} stepper suffix="per week" value={form.recruiting} onChange={(text) => (setSaved(false), setForm((current) => ({ ...current, recruiting: text })))} disabled={!owner} />
       </Field>
       <div className="grid gap-2 @lg:col-span-2">
         <FormError message={error} />

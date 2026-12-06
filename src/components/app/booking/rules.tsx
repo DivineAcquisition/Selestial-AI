@@ -20,7 +20,7 @@ import { Consequence, Select, type Option } from "@/components/ui/selection";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { EmailInput, PhoneInput } from "@/components/ui/fields";
+import { CentsField, Disclosure, EmailInput, PhoneInput, StoredNumberField } from "@/components/ui/fields";
 
 type Policy = { id: string; label: string; kind: "none" | "deposit_percent" | "deposit_fixed" | "full"; percent?: number; cents?: number; balanceTerms: string };
 type Agreement = { id: string; label: string; templateId: Id<"agreementTemplates">; standing: Record<string, string | number | boolean> };
@@ -38,6 +38,16 @@ const YES_NO: Option<"true" | "false">[] = [
 ];
 
 /** Sets or clears one standing answer. `undefined` removes it, so an unanswered question is never stored as "No". */
+const SCHEDULING_MAIN = [
+  ["noticeHours", "Notice", "hours"],
+  ["horizonDays", "Up to", "days ahead"],
+  ["defaultWindowMinutes", "Arrival window", "minutes"],
+] as const;
+const SCHEDULING_MORE = [
+  ["slotMinutes", "Offer a time every", "minutes", "How far apart the start times customers see are."],
+  ["holdMinutes", "Hold a chosen time for", "minutes", "How long a time stays theirs while they finish booking."],
+] as const;
+
 function answer(standing: Agreement["standing"], key: string, value: string | number | boolean | undefined): Agreement["standing"] {
   const next = { ...standing };
   if (value === undefined) delete next[key];
@@ -172,20 +182,21 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
           <h3 className="pt-2 font-medium text-strong">Scheduling</h3>
           <Segmented label="Times customers pick" value={state.scheduling.mode} options={[{ id: "capacity", label: "Open times, held for them" }, { id: "request", label: "Preferred times, you confirm" }]} onChange={(mode) => set({ scheduling: { ...state.scheduling, mode } })} />
           <div className="grid gap-3 sm:grid-cols-3">
-            {(
-              [
-                ["noticeHours", "Notice (hours)"],
-                ["horizonDays", "Up to (days ahead)"],
-                ["slotMinutes", "Every (minutes)"],
-                ["holdMinutes", "Hold a time (minutes)"],
-                ["defaultWindowMinutes", "Arrival window (minutes)"],
-              ] as const
-            ).map(([k, label]) => (
+            {SCHEDULING_MAIN.map(([k, label, unit]) => (
               <Field key={k} label={label}>
-                <TextInput inputMode="numeric" value={state.scheduling[k]} onChange={(e) => set({ scheduling: { ...state.scheduling, [k]: Number(e.target.value.replace(/\D/g, "")) || 0 } })} />
+                <StoredNumberField min={0} suffix={unit} number={state.scheduling[k]} onNumber={(n) => set({ scheduling: { ...state.scheduling, [k]: n ?? 0 } })} />
               </Field>
             ))}
           </div>
+          <Disclosure title="Time slots and holds" summary={`Times every ${state.scheduling.slotMinutes} minutes · a chosen time is held ${state.scheduling.holdMinutes} minutes`}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {SCHEDULING_MORE.map(([k, label, unit, hint]) => (
+                <Field key={k} label={label} hint={hint}>
+                  <StoredNumberField min={0} suffix={unit} number={state.scheduling[k]} onNumber={(n) => set({ scheduling: { ...state.scheduling, [k]: n ?? 0 } })} />
+                </Field>
+              ))}
+            </div>
+          </Disclosure>
           <p className="text-xs text-muted-foreground">Booking hours and ZIP codes come from Company profile. The arrival window is when the team arrives, not how long the visit takes; a service&apos;s own window is used when it has one.</p>
         </div>
 
@@ -208,12 +219,12 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
                   <Select value={p.kind} options={PAY_KINDS} onValueChange={(kind) => (kind ? set({ policies: state.policies.map((x, j) => (j === i ? { ...x, kind } : x)) }) : undefined)} />
                 </Field>
                 {p.kind === "deposit_percent" ? (
-                  <Field label="Percent">
-                    <TextInput inputMode="numeric" value={p.percent ?? ""} onChange={(e) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, percent: Number(e.target.value.replace(/\D/g, "")) || undefined } : x)) })} />
+                  <Field label="Deposit" hint="1 to 99 percent of the visit price.">
+                    <StoredNumberField min={1} max={99} suffix="%" number={p.percent} onNumber={(n) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, percent: n ?? undefined } : x)) })} />
                   </Field>
                 ) : p.kind === "deposit_fixed" ? (
-                  <Field label="Amount ($)">
-                    <TextInput inputMode="decimal" value={p.cents !== undefined ? (p.cents / 100).toString() : ""} onChange={(e) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, cents: Math.round(Number(e.target.value) * 100) || undefined } : x)) })} />
+                  <Field label="Deposit amount">
+                    <CentsField cents={p.cents} onCents={(cents) => set({ policies: state.policies.map((x, j) => (j === i ? { ...x, cents: cents || undefined } : x)) })} />
                   </Field>
                 ) : null}
               </div>
@@ -305,12 +316,12 @@ function AgreementRule({ rule, templates, onChange, onRemove }: { rule: Agreemen
                   <Select value={rule.standing[n.key] === undefined ? "" : String(rule.standing[n.key]) as "true" | "false"} options={YES_NO} emptyLabel="Not answered" onValueChange={(next) => onChange({ ...rule, standing: answer(rule.standing, n.key, next === null ? undefined : next === "true") })} />
                 ) : n.choices.length ? (
                   <Select value={String(rule.standing[n.key] ?? "")} options={n.choices.map((c) => ({ value: c, label: c }))} emptyLabel="Not answered" onValueChange={(next) => onChange({ ...rule, standing: answer(rule.standing, n.key, next ?? undefined) })} />
+                ) : n.type === "money" ? (
+                  <CentsField cents={typeof rule.standing[n.key] === "number" ? (rule.standing[n.key] as number) : null} onCents={(cents) => onChange({ ...rule, standing: answer(rule.standing, n.key, cents ?? undefined) })} />
+                ) : n.type === "int" ? (
+                  <StoredNumberField min={0} number={typeof rule.standing[n.key] === "number" ? (rule.standing[n.key] as number) : null} onNumber={(value) => onChange({ ...rule, standing: answer(rule.standing, n.key, value ?? undefined) })} />
                 ) : (
-                  <TextInput
-                    inputMode={n.type === "int" || n.type === "money" ? "decimal" : undefined}
-                    value={n.type === "money" && typeof rule.standing[n.key] === "number" ? String((rule.standing[n.key] as number) / 100) : String(rule.standing[n.key] ?? "")}
-                    onChange={(e) => onChange({ ...rule, standing: { ...rule.standing, [n.key]: n.type === "int" ? Number(e.target.value) || 0 : n.type === "money" ? Math.round(Number(e.target.value) * 100) || 0 : e.target.value } })}
-                  />
+                  <TextInput value={String(rule.standing[n.key] ?? "")} onChange={(e) => onChange({ ...rule, standing: { ...rule.standing, [n.key]: e.target.value } })} />
                 )}
               </Field>
             ))}

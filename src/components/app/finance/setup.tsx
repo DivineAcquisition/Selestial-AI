@@ -20,7 +20,7 @@ import type { FunctionReturnType } from "convex/server";
 import { Notice, Section } from "./kit";
 import { ProviderChoice, SquareCard } from "./square-setup";
 import { Checkbox, Select } from "@/components/ui/selection";
-import { EmailInput, PercentField } from "@/components/ui/fields";
+import { Disclosure, EmailInput, PercentField, NumberField } from "@/components/ui/fields";
 
 type Settings = FunctionReturnType<typeof api.finance.settings>;
 
@@ -76,15 +76,24 @@ function Setup() {
           </div>
           <InvoiceSettings data={data} />
           <div className="@3xl/main:col-span-2">
-            <TeamPaySettings data={data} />
-          </div>
-          <div className="@3xl/main:col-span-2">
-            <ExpenseCategories data={data} />
+            <Disclosure title="More options: team pay and expense categories" summary={moreSummary(data)}>
+              <div className="grid gap-5">
+                <TeamPaySettings data={data} />
+                <ExpenseCategories data={data} />
+              </div>
+            </Disclosure>
           </div>
         </div>
       )}
     </>
   );
+}
+
+/** What the folded settings hold now, so nothing set there is out of sight without a word. */
+function moreSummary(data: Settings): string {
+  const tiers = data.tiers.length;
+  const categories = data.settings.expenseCategories.filter((c) => !c.hidden).length;
+  return [tiers ? `${tiers} pay tier${tiers === 1 ? "" : "s"}` : "No pay tiers yet", `customer tips ${data.settings.tipsOn ? "on" : "off"}`, `${categories} expense categor${categories === 1 ? "y" : "ies"} in use`].join(" · ");
 }
 
 function StripeCard({ data }: { data: Settings }) {
@@ -305,8 +314,8 @@ function InvoiceSettings({ data }: { data: Settings }) {
           </fieldset>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Payment terms" hint="Days from issuing until it's due">
-            <TextInput type="number" min={0} max={120} value={terms} onChange={(e) => setTerms(e.target.value)} />
+          <Field label="Payment terms" hint="How long after issuing an invoice is due">
+            <NumberField min={0} max={120} suffix="days" value={terms} onChange={setTerms} />
           </Field>
           <Field label="Invoice number prefix" hint={`Next: ${prefix || "INV"}-${s.nextInvoiceNumber}`}>
             <TextInput value={prefix} maxLength={8} onChange={(e) => setPrefix(e.target.value.toUpperCase())} />
