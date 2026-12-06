@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { convexUrl } from "@/lib/app/config";
 import { cn } from "@/lib/utils";
+import { LinkPageDemoStrip } from "@/components/cleaner/demo-strip";
 
 let client: ConvexReactClient | null = null;
 
@@ -22,7 +23,12 @@ export function CleanerProviders({ children }: { children: ReactNode }) {
     );
   }
   client ??= new ConvexReactClient(url);
-  return <ConvexProvider client={client}>{children}</ConvexProvider>;
+  return (
+    <ConvexProvider client={client}>
+      <LinkPageDemoStrip />
+      {children}
+    </ConvexProvider>
+  );
 }
 
 /** The words meant for a person from a refused action, or a plain fallback. Never a stack or a raw response. */

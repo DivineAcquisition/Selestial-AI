@@ -1,4 +1,6 @@
 /** The connection a Quo webhook address names, when it is a real connection id. */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internalQuery } from "./_generated/server";

@@ -19,6 +19,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { REGISTRY } from "../ai/registry";
 import { plainText } from "./mail";
 import type { UsageMeter } from "../ai/meter";
+import { modelChoice } from "../presenter/identity";
 
 export type DraftInput = {
   company: string;
@@ -142,7 +143,7 @@ const mock: ReplyDrafter = {
 };
 
 export function replyDrafter(meter?: UsageMeter): ReplyDrafter | null {
-  const choice = process.env.RECRUITER_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("RECRUITER_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (choice === "claude" && key) return claudeDrafter(key, meter);

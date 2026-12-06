@@ -14,6 +14,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import { noticeInApp } from "./lib/activation/notices";
 import { ownerMutation, ownerQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, notFound, userError } from "./lib/errors";
+import { requireIdentity } from "./lib/access";
 import { byMember, recordEvent } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
 import { withFactorEvidence } from "./lib/signInFactors";
@@ -29,8 +30,7 @@ const REVEAL_MS = 15 * MINUTE;
 
 /** The caller's identity, with when their session last confirmed each factor (convex/lib/signInFactors.ts). */
 async function identityOf(ctx: QueryCtx | MutationCtx) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) notFound();
+  const identity = await requireIdentity(ctx);
   return withFactorEvidence(ctx, identity);
 }
 

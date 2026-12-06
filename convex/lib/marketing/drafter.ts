@@ -16,6 +16,8 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY } from "../ai/registry";
 import type { UsageMeter } from "../ai/meter";
+import { isPresenterDemo, modelChoice } from "../presenter/identity";
+import { preparedCampaignDraft } from "../presenter/marketingDraft";
 
 export type DraftInput = {
   company: string;
@@ -67,7 +69,9 @@ const mock: MarketingDrafter = {
   async draft(input) {
     mockMarketingDrafter.calls += 1;
     mockMarketingDrafter.last = input;
-    return mockMarketingDrafter.draft ? mockMarketingDrafter.draft(input) : null;
+    if (mockMarketingDrafter.draft) return mockMarketingDrafter.draft(input);
+    // The presenter demo's prepared draft, labelled as prepared in the version's note (lib/presenter/marketingDraft.ts).
+    return isPresenterDemo() ? preparedCampaignDraft(input) : null;
   },
   async plan(input) {
     mockMarketingDrafter.calls += 1;
@@ -243,14 +247,14 @@ function claude(apiKey: string, meter?: UsageMeter): MarketingDrafter {
 
 /** `meter` counts the writer's model calls for Selestial's cost records (lib/ai/meter.ts). */
 export function marketingDrafter(meter?: UsageMeter): MarketingDrafter | null {
-  const choice = process.env.MARKETING_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("MARKETING_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   return choice === "claude" && key ? claude(key, meter) : null;
 }
 
 export function drafterConfigured(): boolean {
-  const choice = process.env.MARKETING_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("MARKETING_MODEL")?.trim().toLowerCase();
   return choice === "mock" || (choice === "claude" && Boolean(process.env.ANTHROPIC_API_KEY?.trim()));
 }
 

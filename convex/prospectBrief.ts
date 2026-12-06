@@ -3,6 +3,8 @@
  * brief is never empty for lack of AI; the state says what happened (queued, working, completed, needs_attention,
  * failed).
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";

@@ -13,6 +13,7 @@ import { claudeSalesModel } from "./claude";
 import { readByRule, type ReadInput } from "./interpret";
 import type { Reading } from "./agentSchema";
 import type { UsageMeter } from "../ai/meter";
+import { modelChoice } from "../presenter/identity";
 
 export type WordingInput = {
   /** The message as the company's templates wrote it. Every fact in it is already checked. */
@@ -61,7 +62,7 @@ const mock: SalesModel = {
 
 export function salesModel(force?: "rules", meter?: UsageMeter): SalesModel {
   if (force === "rules") return rulesSalesModel;
-  const choice = process.env.SALES_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("SALES_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (choice === "claude" && key) return claudeSalesModel(key, { fetch: meter?.fetch });

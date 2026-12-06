@@ -22,6 +22,7 @@ import { formatUnits, UNITS_PER_DOLLAR } from "./money";
 import { KIND_WORDS, priceOf, rateCardAt, type MessagingKind } from "./rates";
 import { smsRoute } from "./routes";
 import { countSegments, plainPunctuation } from "./segments";
+import { blocksExternal } from "../presenter/identity";
 
 type Ctx = MutationCtx;
 type Message = Doc<"messages">;
@@ -41,6 +42,8 @@ export const INBOUND_PER_HOUR_ALERT = 300;
 export const DEFAULT_LOW_BALANCE = 5 * UNITS_PER_DOLLAR;
 
 export function meteringOn(): boolean {
+  // The presenter demo charges nothing for messages: they are simulated (convex/lib/presenter).
+  if (blocksExternal()) return false;
   return process.env.MESSAGING_BILLING?.trim().toLowerCase() === "on";
 }
 

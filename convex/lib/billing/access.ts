@@ -18,6 +18,7 @@ import { autumnConfig, type AutumnEnv } from "./autumn";
 import { AGENT_CATALOG, agentReleased, companyIncludesAgent, PLAN_FEATURES, planIncludesFeature, PLANS, type AgentId, type PlanFeature, type PlanId } from "./catalog";
 import { activeRateCard, priceOf, TASKS, withinSpec, type RateCard, type Task, type Variant } from "./rateCards";
 import type { Block } from "./schema";
+import { DEMO_UNSAFE, presenterEnvironment } from "../presenter/identity";
 
 export type Verdict = { ok: true } | { ok: false; block: Block; message: string };
 const no = (block: Block, message: string): Verdict => ({ ok: false, block, message });
@@ -72,6 +73,8 @@ export async function planEnded(ctx: QueryCtx | MutationCtx, company: Pick<Doc<"
  * still needs a plan through billing (lib/billing/executions.ts).
  */
 export async function agentMayAct(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, agent: AgentId): Promise<{ ok: true } | { ok: false; words: string }> {
+  // A backend whose presenter demo settings are unsafe takes no agent steps at all (convex/lib/presenter/identity.ts).
+  if (presenterEnvironment().state === "unsafe") return { ok: false, words: DEMO_UNSAFE };
   if (verifiedPlan(company)) {
     const verdict = agentVerdict(company, agent);
     return verdict.ok ? { ok: true } : { ok: false, words: verdict.message };

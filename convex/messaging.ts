@@ -56,6 +56,7 @@ import { fingerprint } from "./lib/messaging/fingerprint";
 import { applyPlatformReceipt } from "./platformSms";
 import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
+import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
 
 const MAX_ATTEMPTS = 3;
 
@@ -623,6 +624,16 @@ export const deliver = internalAction({
   handler: async (ctx, args) => {
     const claimed = await ctx.runMutation(internal.messaging.claim, { messageId: args.messageId, code: args.code });
     if (!claimed) return null;
+    if (blocksExternal()) {
+      // The presenter demo (convex/lib/presenter): nothing reaches a provider, a mailbox, HighLevel or Quo. The
+      // message, exactly as it would have read, goes to the demo outbox and is settled as a simulated delivery.
+      // A backend whose demo settings are unsafe sends nothing and records why.
+      const result = isPresenterDemo()
+        ? await ctx.runMutation(internal.presenter.simulateDelivery, { messageId: args.messageId, address: claimed.to ?? "", channel: claimed.channel === "email" ? "email" : "sms", subject: claimed.channel === "email" ? claimed.subject || undefined : undefined, body: claimed.channel === "email" ? (claimed.email?.text ?? claimed.body) : claimed.body })
+        : ({ ok: false, retryable: false, problem: DEMO_UNSAFE } as const);
+      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
+      return null;
+    }
     if (claimed.billing?.needsLock) {
       // The estimate is held in Autumn before the provider is asked. Not held: the message waits, unsent.
       const held = await reserveCharge(ctx, claimed.billing.chargeId);
