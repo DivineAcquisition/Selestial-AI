@@ -567,24 +567,35 @@ export const readWithModel = internalAction({
 /** Paid attempts at one file before Selestial stops offering to try again. Each failure is free to the company. */
 const MAX_ATTEMPTS = 3;
 
+export type ReadEnding = { note: string; retryable: boolean; providerMayHaveBilled?: boolean; notAnAttempt?: boolean };
+
+/**
+ * A paid read ended without words: its hold is released (nothing charged), a transcription the provider may have
+ * billed is recorded as uncertain, and the go-ahead can be given again until it has failed MAX_ATTEMPTS times.
+ */
+export async function endRead(ctx: MutationCtx, extraction: Doc<"knowledgeExtractions">, args: ReadEnding): Promise<void> {
+  if (extraction.executionId) await finishExecution(ctx, extraction.executionId, { ended: "failed" });
+  if (args.providerMayHaveBilled && extraction.method === "transcript") {
+    await recordUsage(ctx, { companyId: extraction.companyId, memberId: extraction.requestedBy, feature: "knowledge_read", capability: "transcribe", model: REGISTRY.transcribe.primary, units: { audioSeconds: extraction.seconds ?? MAX_RECORDING_SECONDS }, outcome: "uncertain" });
+  }
+  const now = Date.now();
+  // Credits that couldn't be held (a billing refusal) isn't an attempt: nothing was sent to a provider.
+  const attempts = (extraction.attempts ?? 0) + (args.notAnAttempt ? 0 : 1);
+  const retryable = args.retryable && attempts < MAX_ATTEMPTS;
+  const note = (args.retryable && !retryable ? `${args.note} It failed ${MAX_ATTEMPTS} times, so Selestial stopped trying. Remove it and add it again later.` : args.note).slice(0, 400);
+  // The go-ahead can be given again: a new execution is opened then. Words held for a longer recording go when it
+  // has failed for good.
+  await ctx.db.patch(extraction._id, { status: retryable ? "awaiting_confirmation" : "failed", executionId: undefined, error: note, attempts, ...(retryable ? {} : { heldTranscript: undefined }), updatedAt: now });
+  const source = await ctx.db.get(extraction.sourceId);
+  if (source && !SOURCE_GONE.includes(source.status)) await ctx.db.patch(source._id, { status: retryable ? "awaiting_confirmation" : "failed", statusNote: note, updatedAt: now });
+}
+
 export const readEnded = internalMutation({
   args: { extractionId: v.id("knowledgeExtractions"), note: v.string(), retryable: v.boolean(), model: v.optional(v.object({ provider: v.string(), model: v.string() })), providerMayHaveBilled: v.optional(v.boolean()), notAnAttempt: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const extraction = await ctx.db.get(args.extractionId);
     if (!extraction || extraction.status !== "extracting") return null;
-    if (extraction.executionId) await finishExecution(ctx, extraction.executionId, { ended: "failed" });
-    if (args.providerMayHaveBilled && extraction.method === "transcript") {
-      await recordUsage(ctx, { companyId: extraction.companyId, memberId: extraction.requestedBy, feature: "knowledge_read", capability: "transcribe", model: REGISTRY.transcribe.primary, units: { audioSeconds: extraction.seconds ?? MAX_RECORDING_SECONDS }, outcome: "uncertain" });
-    }
-    const now = Date.now();
-    // Credits that couldn't be held (a billing refusal) isn't an attempt: nothing was sent to a provider.
-    const attempts = (extraction.attempts ?? 0) + (args.notAnAttempt ? 0 : 1);
-    const retryable = args.retryable && attempts < MAX_ATTEMPTS;
-    const note = (args.retryable && !retryable ? `${args.note} It failed ${MAX_ATTEMPTS} times, so Selestial stopped trying. Remove it and add it again later.` : args.note).slice(0, 400);
-    // The go-ahead can be given again: a new execution is opened then.
-    await ctx.db.patch(extraction._id, { status: retryable ? "awaiting_confirmation" : "failed", executionId: undefined, error: note, attempts, updatedAt: now });
-    const source = await ctx.db.get(extraction.sourceId);
-    if (source && !SOURCE_GONE.includes(source.status)) await ctx.db.patch(source._id, { status: retryable ? "awaiting_confirmation" : "failed", statusNote: note, updatedAt: now });
+    await endRead(ctx, extraction, args);
     return null;
   },
 });

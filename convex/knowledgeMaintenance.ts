@@ -14,11 +14,11 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { verifiedPlan } from "./lib/billing/access";
-import { finishExecution } from "./lib/billing/executions";
 import { isFullPlan } from "./lib/billing/catalog";
 import { activeConnection } from "./lib/google/connection";
 import { enqueue } from "./lib/google/jobs";
 import { openReview, removePassages } from "./lib/knowledge/store";
+import { endRead } from "./knowledgeSources";
 
 const DAY = 86_400_000;
 /** A source read by a person or a sync within this long is not read again by the daily pass. */
@@ -121,25 +121,34 @@ async function expiryPage(ctx: MutationCtx, companyId: Id<"companies">, now: num
 }
 
 /**
- * Sources left "processing" by a worker that stopped part way (a crash, a timeout outside Selestial's control) are
- * released: a paid read goes back to waiting for its go-ahead (nothing charged), anything else can be tried again.
+ * Sources left "processing" or "queued" by a worker that stopped part way (a crash, a timeout outside Selestial's
+ * control) are released. A paid read ends as a failed attempt: its hold is released, nothing is charged, a
+ * transcription the provider may have billed is recorded as uncertain, and after MAX_ATTEMPTS it stops asking.
+ * Anything else keeps what was read before and is read again in the next daily pass where that happens.
  */
 async function releaseStuck(ctx: MutationCtx, companyId: Id<"companies">, now: number): Promise<number> {
-  const rows = await ctx.db.query("knowledgeSources").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "processing")).take(200);
   let released = 0;
-  for (const source of rows) {
-    if (source.updatedAt > now - STUCK_MS) continue;
-    const extraction = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id)).order("desc").first();
-    if (extraction?.status === "extracting") {
-      if (extraction.executionId) await finishExecution(ctx, extraction.executionId, { ended: "failed" });
-      const retry = (extraction.credits ?? 0) > 0;
-      await ctx.db.patch(extraction._id, { status: retry ? "awaiting_confirmation" : "failed", executionId: undefined, error: "Reading stopped before it finished. Nothing was charged.", updatedAt: now });
-      await ctx.db.patch(source._id, { status: retry ? "awaiting_confirmation" : "failed", statusNote: `Reading stopped before it finished. Nothing was charged.${retry ? " You can give the go-ahead again." : ""}`, updatedAt: now });
-    } else {
-      const readBefore = extraction !== null && extraction.status !== "failed";
-      await ctx.db.patch(source._id, { status: readBefore ? "temporary_error" : "failed", statusNote: `Reading stopped before it finished.${readBefore ? " What was read before is kept, and it is read again tomorrow." : " Remove it and add it again."}`, updatedAt: now });
+  for (const status of ["processing", "queued"] as const) {
+    const rows = await ctx.db.query("knowledgeSources").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status)).take(200);
+    for (const source of rows) {
+      if (source.updatedAt > now - STUCK_MS) continue;
+      const extraction = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id)).order("desc").first();
+      if (extraction?.status === "extracting" && (extraction.credits ?? 0) > 0) {
+        await endRead(ctx, extraction, { note: "Reading stopped before it finished. Nothing was charged. You can give the go-ahead again.", retryable: true, providerMayHaveBilled: true });
+      } else {
+        if (extraction?.status === "extracting") await ctx.db.patch(extraction._id, { status: "failed", error: "Reading stopped before it finished.", updatedAt: now });
+        const readBefore = extraction !== null && extraction.status === "ready";
+        // Calls are read again daily only when ready; pages and Drive files also when temporarily failed.
+        const next = !readBefore ? "failed" : source.kind === "call" ? "ready" : "temporary_error";
+        const note = !readBefore
+          ? "Reading stopped before it finished. Remove it and add it again."
+          : source.kind === "upload"
+            ? "Reading stopped before it finished. What was read before is kept."
+            : "Reading stopped before it finished. What was read before is kept, and it is read again tomorrow.";
+        await ctx.db.patch(source._id, { status: next, statusNote: note, updatedAt: now });
+      }
+      released += 1;
     }
-    released += 1;
   }
   return released;
 }

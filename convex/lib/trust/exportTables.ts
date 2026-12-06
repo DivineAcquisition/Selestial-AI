@@ -380,6 +380,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   mailboxCredentials: "A sealed authorization to read and send from the company's mailbox; it opens the mailbox, so a copy must never leave. The connection itself is exported.",
   oauthStates: "Ten-minute, single-use records of a mailbox sign-in in progress; nothing in them is about the business.",
   sendIntents: "Internal bookkeeping for the sending check: the same facts are in each message and in the event log.",
+  knowledgeErasures: "Work in progress erasing a person from Company Knowledge: it holds the erased name, which must not leave in an export.",
   knowledgePassages: "A search index rebuilt from approved knowledge entries, which are exported themselves.",
   conversations: "Chats are private to the member who wrote them until sharing exists; what a chat did to the business is exported as chatActionSteps, and its drafts as chatArtifacts.",
   knowledgeChunks: "A search index rebuilt from company knowledge and drafts, which are exported themselves.",

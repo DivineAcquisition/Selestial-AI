@@ -88,7 +88,7 @@ that starts with it.
 | PDF | Read by the document model (text layer and scans); flagged as AI-read | 1 credit per 10 pages | Built, needs `ANTHROPIC_API_KEY` |
 
 The page count behind a PDF's price is the larger of its page tree's `/Count` and the page objects it
-holds, including those packed in compressed object streams (unpacked with a 24 MB limit). A PDF whose
+holds, including those packed in compressed object streams (each stream unpacked, counted and let go, with a 6 MB limit in all). A PDF whose
 pages can't be counted that way (escaped names, object streams in another encoding) is priced as
 unknown and asks for its length, so a file can't make its hold smaller than the reading it gets.
 | PNG, JPEG, WebP | Visual interpretation by the image model; always flagged uncertain | 1 credit per image | Built, needs `ANTHROPIC_API_KEY` |
@@ -161,7 +161,9 @@ settings, and a rule in a Playbook or a signed agreement still governs over a kn
    approved entry from it is held (agents stop using it in the same write) with a `source_lost` review
    to keep it as written or archive it. A file that comes back is read again and its entries released.
    With `drive.file`, Selestial cannot tell a deleted file from one moved out of the folder; both stop.
-   Stopping goes 200 sources per step (`stopMore`), so disconnecting a large Drive reaches every file.
+   Stopping runs in scheduled steps of 20 sources (`stopMore`), the first one too, so disconnecting a
+   large Drive reaches every file and the person's disconnect never carries the work. Sources keep
+   serving for the seconds until their step runs.
 
 The legacy `googleDriveTexts` copies are no longer written or read; `googleDrive.purgeLegacyTexts`
 deletes what remains. The Chat tool that read them directly (`read_drive_knowledge`) is removed.
@@ -222,14 +224,19 @@ Every path ends in an entry waiting for an Owner or Manager. Nothing changes wha
   - An entry past its "effective until" date leaves the search index (retrieval already ignored it)
     with an item saying so.
   - Both go 200 entries per step (`moreEntries`), so every due entry is reached, however many.
-  - A source left "processing" for 6 hours (its worker stopped part way) is released: a paid read goes
-    back to waiting for its go-ahead with its hold released and nothing charged; anything else becomes
-    a temporary error (if it was read before) or failed, with a note. A web read that throws ends
-    not-read straight away.
-- **Erasing a client or cleaner** (`lib/knowledge/erase.ts`, called from `lib/trust/erase.ts`). Calls
-  stop in the erasure itself; the rest goes page by page in scheduled steps (`knowledgeErasure.step`:
-  gaps, then replies, usage labels, version provenance and test questions), so every row is reached,
-  not only the newest:
+  - A source left "processing" or "queued" for 6 hours (its worker stopped part way) is released. A
+    paid read ends as a failed attempt (`endRead`, as for any failure): its hold is released, nothing
+    is charged, a transcription is recorded as uncertain provider usage, and after 3 attempts it stops
+    asking. Anything else keeps what was read before: a call goes back to ready, a page or Drive file
+    to a temporary error (both read again the next day), an upload to a temporary error; a source
+    never read becomes failed. A web read that throws ends not-read straight away.
+- **Erasing a client or cleaner** (`lib/knowledge/erase.ts`, called from `lib/trust/erase.ts`). It goes
+  page by page in scheduled steps (`knowledgeErasure.step`: calls, then gaps, replies, usage labels,
+  version provenance and test questions), so every row is reached, not only the newest. The job is a
+  `knowledgeErasures` row (deleted with the company, never exported): the steps carry only its id, so
+  the erased name never waits in the scheduler's arguments, and the row is deleted when the last page
+  is done. A step that fails leaves the row; the hourly `knowledgeErasure.resume` starts it again from
+  its last page and logs it (ids only) after 3 restarts.
   - A client's open or closed gaps that point at them (or their care requests or inquiries) are
     blanked and closed. So are reply suggestions made from them.
   - Elsewhere their full name is replaced: in gaps, suggestions, corrections, usage labels, version
@@ -271,6 +278,6 @@ Every path ends in an entry waiting for an Owner or Manager. Nothing changes wha
   use one as a free source ("Call with <client>, <date>"). It is read again daily: a revised
   transcript is handled like a changed file; a transcript no longer in Selestial stops the source,
   purges its text and holds its approved entries.
-- **Erasing a client also stops their calls**: a call source whose call matched the erased client is
-  stopped as removed, its transcript is purged, its label loses the name, and its approved entries are
+- **Erasing a client also stops their calls**: every call source whose call matched the erased client,
+  however many and however old, is stopped as removed, its transcript is purged, its label loses the name, and its approved entries are
   held for a person to keep or archive.

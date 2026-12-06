@@ -4,22 +4,26 @@ import type { MutationCtx } from "../../_generated/server";
 import { stopSource } from "../../knowledgeSources";
 
 /**
- * Erasing a client or cleaner reaches the copies Company Knowledge keeps of them: the questions and replies that
- * named them, and the labels on usage records. Gaps and reply suggestions that came from the erased person's own
- * words are blanked and closed; elsewhere only the full name is replaced (short names are left alone, as in the
- * rest of erasure). Approved entries keep their words: they are the company's knowledge, not the person's.
+ * Erasing a client or cleaner reaches the copies Company Knowledge keeps of them: the calls they were on, the
+ * questions and replies that named them, and the labels on usage records. A call with an erased client stops and its
+ * transcript is purged. Gaps and reply suggestions that came from the erased person's own words are blanked and
+ * closed; elsewhere only the full name is replaced (short names are left alone, as in the rest of erasure). Approved
+ * entries keep their words: they are the company's knowledge, not the person's.
  *
- * Calls with an erased client stop at once. Everything else goes page by page in scheduled steps
- * (`knowledgeErasure.step`), so a company with years of usage records or long version histories is erased
- * completely instead of only its newest rows, and never past a mutation's read limits.
+ * Everything goes page by page in scheduled steps (`knowledgeErasure.step`), so a company with thousands of calls,
+ * years of usage records or long version histories is erased completely, never past a mutation's read limits. The
+ * job is a `knowledgeErasures` row: the steps carry only its id, and it is deleted when the last page is done. A step
+ * that failed leaves the row, and `knowledgeErasure.resume` (hourly) starts it again from its last page.
  */
 const ERASED = "(erased)";
-const SOURCES_PER_STEP = 2000;
 
-export type ErasePhase = "gaps" | "replies" | "uses" | "versions" | "previews";
-export const ERASE_PHASES: ErasePhase[] = ["gaps", "replies", "uses", "versions", "previews"];
-/** Rows read per step. Versions carry entry bodies (up to 60k characters), so they go fewer at a time. */
-export const PAGE: Record<ErasePhase, number> = { gaps: 500, replies: 500, uses: 1000, versions: 60, previews: 500 };
+export type ErasePhase = "calls" | "gaps" | "replies" | "uses" | "versions" | "previews";
+export const ERASE_PHASES: ErasePhase[] = ["calls", "gaps", "replies", "uses", "versions", "previews"];
+/**
+ * Rows read per step. Stopping a call purges its text and holds its entries, so calls go few at a time; versions
+ * carry entry bodies (up to 60k characters), so they go fewer than the light rows.
+ */
+export const PAGE: Record<ErasePhase, number> = { calls: 20, gaps: 500, replies: 500, uses: 1000, versions: 60, previews: 500 };
 
 export type EraseJob = { companyId: Id<"companies">; name: string; replacement: string; records: string[]; ownWords: boolean };
 type Ref = { table: string; id: string; label: string };
@@ -28,27 +32,11 @@ function swap(value: string, name: string, replacement: string): string {
   return name.length >= 3 && value.includes(name) ? value.split(name).join(replacement) : value;
 }
 
-/**
- * Starts erasing one person from Company Knowledge. Stops their calls now and schedules the rest. Returns how many
- * call sources were stopped.
- */
-export async function eraseFromKnowledge(ctx: MutationCtx, input: EraseJob): Promise<{ calls: number }> {
-  const job = { ...input, name: input.name.trim() };
-  const ids = new Set(job.records);
-  let calls = 0;
-  // A call with the erased client is their own words: the source stops, its text is purged, and what was approved
-  // from it waits for a person to keep (as the company's own words) or archive.
-  if (job.ownWords) {
-    const sources = await ctx.db.query("knowledgeSources").withIndex("by_company_updated", (q) => q.eq("companyId", job.companyId)).take(SOURCES_PER_STEP);
-    for (const source of sources) {
-      if (source.kind !== "call" || !source.call || !source.call.customerIds.some((id) => ids.has(id)) || source.status === "removed") continue;
-      await stopSource(ctx, source, "removed", "source_removed");
-      await ctx.db.patch(source._id, { label: `Call, ${new Date(source.call.occurredAt).toISOString().slice(0, 10)}`, statusNote: "The client on this call was erased, so its transcript was deleted. Entries from it were paused." });
-      calls += 1;
-    }
-  }
-  await ctx.scheduler.runAfter(0, internal.knowledgeErasure.step, { ...job, phase: "gaps", cursor: null, erasedGaps: [] });
-  return { calls };
+/** Starts erasing one person from Company Knowledge. The work runs in scheduled steps, starting at once. */
+export async function eraseFromKnowledge(ctx: MutationCtx, input: EraseJob): Promise<void> {
+  const now = Date.now();
+  const jobId = await ctx.db.insert("knowledgeErasures", { ...input, name: input.name.trim(), phase: ERASE_PHASES[0], cursor: null, erasedGaps: [], resumed: 0, startedAt: now, updatedAt: now });
+  await ctx.scheduler.runAfter(0, internal.knowledgeErasure.step, { jobId });
 }
 
 /** One page of one phase. Returns the gap ids blanked on it, which later phases need to find replies made from them. */
@@ -61,6 +49,19 @@ export async function erasePage(ctx: MutationCtx, job: EraseJob & { phase: Erase
   const close = (status: string) => (status === "open" ? { status: "dismissed" as const, resolvedAt: Date.now() } : {});
   const page = { cursor: job.cursor, numItems: PAGE[job.phase] };
   const blankedGaps: string[] = [];
+
+  if (job.phase === "calls") {
+    // A call with the erased client is their own words: the source stops, its text is purged, and what was approved
+    // from it waits for a person to keep (as the company's own words) or archive. Every call source, however old.
+    if (!job.ownWords) return { cursor: null, done: true, blankedGaps };
+    const result = await ctx.db.query("knowledgeSources").withIndex("by_company_kind_status_synced", (q) => q.eq("companyId", job.companyId).eq("kind", "call")).paginate(page);
+    for (const source of result.page) {
+      if (!source.call || !source.call.customerIds.some((id) => ids.has(id)) || source.status === "removed") continue;
+      await stopSource(ctx, source, "removed", "source_removed");
+      await ctx.db.patch(source._id, { label: `Call, ${new Date(source.call.occurredAt).toISOString().slice(0, 10)}`, statusNote: "The client on this call was erased, so its transcript was deleted. Entries from it were paused." });
+    }
+    return { cursor: result.continueCursor, done: result.isDone, blankedGaps };
+  }
 
   if (job.phase === "gaps" || job.phase === "replies") {
     const result = await ctx.db.query("knowledgeReviews").withIndex("by_company_status_updated", (q) => q.eq("companyId", job.companyId)).paginate(page);
