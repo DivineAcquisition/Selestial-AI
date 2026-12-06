@@ -30,6 +30,7 @@ import { v } from "convex/values";
 import { actorValidator, eventDataValidator, subjectValidator } from "./lib/events";
 import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
+import { applicantBriefTables } from "./lib/recruiter/briefSchema";
 import { grantableRoleValidator, roleValidator } from "./lib/roles";
 import { businessSettingsValidator, serviceSnapshotValidator } from "./lib/settings/business";
 import { salesSettingsValidator } from "./lib/sales/agentSchema";
@@ -1314,6 +1315,7 @@ export default defineSchema({
 
   // ── Recruiter: hiring needs, applicants, applications and everything that hangs off them ───────
   ...recruiterTables,
+  ...applicantBriefTables,
   ...marketingTables,
   ...calendarTables,
 

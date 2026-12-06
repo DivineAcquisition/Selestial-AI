@@ -44,6 +44,9 @@ crons.daily("delete requests and deletion records past retention", { hourUTC: 7,
 // Recruiter: the hiring inbox, reminders that are due, interviews coming up, and records past their retention date.
 crons.interval("recruiter reads the hiring inboxes", { minutes: 10 }, internal.recruiterInbox.sweep, {});
 crons.interval("recruiter follows up on unfinished applications", { minutes: 30 }, internal.recruiter.followUps, {});
+// Applicant Brief: a file whose reading stopped is marked to try again; one left waiting is scheduled again; an import
+// nobody finished for 30 days is dropped with its files.
+crons.interval("recruiter recovers applicant file readings", { minutes: 5 }, internal.applicantBriefs.sweep, {});
 crons.interval("recruiter sends interview reminders", { minutes: 15 }, internal.recruiter.interviewReminders, {});
 crons.interval("recruiter removes applicant details past retention", { hours: 24 }, internal.recruiter.retention, {});
 

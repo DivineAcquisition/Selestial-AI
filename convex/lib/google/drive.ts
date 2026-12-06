@@ -14,9 +14,10 @@ export const FOLDER = "application/vnd.google-apps.folder";
 export const GOOGLE_DOC = "application/vnd.google-apps.document";
 export const GOOGLE_SHEET = "application/vnd.google-apps.spreadsheet";
 
-export type DriveFile = { id: string; name: string; mimeType: string; trashed?: boolean; webViewLink?: string; modifiedTime?: string; capabilities?: { canEdit?: boolean; canAddChildren?: boolean; canDownload?: boolean } };
+export type DriveFile = { id: string; name: string; mimeType: string; trashed?: boolean; webViewLink?: string; modifiedTime?: string; size?: string; capabilities?: { canEdit?: boolean; canAddChildren?: boolean; canDownload?: boolean } };
 
-const FIELDS = "id,name,mimeType,trashed,webViewLink,modifiedTime,capabilities(canEdit,canAddChildren,canDownload)";
+const FIELDS = "id,name,mimeType,trashed,webViewLink,modifiedTime,size,capabilities(canEdit,canAddChildren,canDownload)";
+export const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export async function getFile(token: string, id: string, fetcher?: Fetch): Promise<DriveFile> {
   return googleCall<DriveFile>(`${API}/files/${encodeURIComponent(id)}?fields=${encodeURIComponent(FIELDS)}&supportsAllDrives=true`, token, { fetcher });
@@ -49,6 +50,25 @@ export async function readText(token: string, file: DriveFile, fetcher?: Fetch, 
   if (response.status === 403 || response.status === 404) throw new GoogleError(response.status === 404 ? "not_found" : "forbidden", "Selestial cannot read this file.", response.status);
   if (!response.ok) throw new GoogleError("server", `HTTP ${response.status}`, response.status);
   return (await response.text()).slice(0, maxChars);
+}
+
+/**
+ * A picked file's bytes, for a file Selestial reads itself (an applicant's resume): the file as stored, or a
+ * Google Doc exported as Word. Anything past maxBytes is refused rather than kept in part.
+ */
+export async function downloadBytes(token: string, file: DriveFile, maxBytes: number, fetcher?: Fetch): Promise<Uint8Array> {
+  const url = file.mimeType === GOOGLE_DOC ? `${API}/files/${encodeURIComponent(file.id)}/export?mimeType=${encodeURIComponent(DOCX)}` : `${API}/files/${encodeURIComponent(file.id)}?alt=media&supportsAllDrives=true`;
+  const response = await (fetcher ?? fetch)(url, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+  if (!response) throw new GoogleError("server", "Google did not answer.");
+  if (response.status === 401) throw new GoogleError("auth", "Not authorized.", 401);
+  if (response.status === 403 || response.status === 404) throw new GoogleError(response.status === 404 ? "not_found" : "forbidden", "Selestial cannot read this file.", response.status);
+  if (response.status === 429) throw new GoogleError("rate_limited", "Google asked Selestial to slow down.", 429);
+  if (!response.ok) throw new GoogleError("server", `HTTP ${response.status}`, response.status);
+  const declared = Number(response.headers.get("content-length") ?? "0");
+  if (declared > maxBytes) throw new GoogleError("invalid", "too_large");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length > maxBytes) throw new GoogleError("invalid", "too_large");
+  return bytes;
 }
 
 export async function findByKey(token: string, key: string, fetcher?: Fetch): Promise<DriveFile | null> {

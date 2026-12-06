@@ -32,6 +32,7 @@
 import { httpRouter } from "convex/server";
 
 import { qualityFileRequestValid } from "./lib/quality/fileLinks";
+import { applicantFileRequestValid } from "./lib/recruiter/fileLinks";
 
 import { internal } from "./_generated/api";
 import { apiHandler } from "./developerApi";
@@ -407,6 +408,37 @@ http.route({
       if (!file) return null;
       const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
       return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-disposition": "inline" } });
+    },
+  }),
+});
+
+/**
+ * GET /applicant-files/<document id>?exp=…&sig=…  one applicant file added for an Applicant Brief, for an
+ * address signed for an Owner or Manager allowed to see it (a sensitive file: the Owner only). PDFs and
+ * photos open inline under a sandboxing policy, with the type Selestial found in the file's own bytes; a
+ * Word or text file is downloaded, never rendered. A removed file is a plain 404.
+ */
+http.route({
+  pathPrefix: "/applicant-files/",
+  method: "GET",
+  handler: signedFileRoute({
+    verify: async (request, now) => {
+      const url = new URL(request.url);
+      const documentId = url.pathname.slice("/applicant-files/".length);
+      return /^[a-z0-9]{10,64}$/i.test(documentId) && applicantFileRequestValid(documentId, url.searchParams.get("exp"), url.searchParams.get("sig"), now);
+    },
+    handler: async (ctx, request, now) => {
+      const url = new URL(request.url);
+      const found = await ctx.runQuery(internal.applicantBriefs.fileForLink, { documentId: url.pathname.slice("/applicant-files/".length) });
+      const file = found ? await ctx.storage.get(found.storageId) : null;
+      if (!found || !file) return null;
+      const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
+      const inline = found.mimeType === "application/pdf" || found.mimeType === "image/jpeg" || found.mimeType === "image/png";
+      const disposition = inline ? "inline" : `attachment; filename="${found.fileName.replace(/[^\w .()-]/g, "_")}"`;
+      const headers: Record<string, string> = { "content-type": inline ? found.mimeType : "application/octet-stream", "content-disposition": disposition, "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
+      // Photos under a sandbox. A sandboxed PDF won't open in the browser's own viewer, so a PDF is sent without one.
+      if (found.mimeType !== "application/pdf") headers["content-security-policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+      return new Response(file, { status: 200, headers });
     },
   }),
 });
