@@ -22,7 +22,7 @@ import { REGISTRY } from "../ai/registry";
 import { interpretByRule, READ_CLASSIFICATIONS, REPLY_INTENTS, type Interpretation } from "./interpret";
 import { plainText, type MessageBody } from "./mail";
 import { rulesLooksLikeHiring, type HiringModel } from "./model";
-import { SOURCES, type Classification, type Source } from "./schema";
+import { MAIL_SOURCES, type Classification, type Source } from "./schema";
 
 // Routine extraction: the inexpensive route from the registry (Claude Haiku 5.5).
 const MODEL = REGISTRY.classify.primary.model;
@@ -52,7 +52,7 @@ const READ_SCHEMA = {
   type: "object",
   properties: {
     classification: { type: "string", enum: [...READ_CLASSIFICATIONS], description: "new_application: the person applied. employment_inquiry: asks about work and has not applied. applicant_reply: an applicant writing about their application. unrelated: not hiring mail." },
-    source: { type: "string", enum: [...SOURCES] },
+    source: { type: "string", enum: [...MAIL_SOURCES] },
     reason: { type: "string", description: "One short sentence on why this classification." },
     name: { type: "string", description: "The applicant's name as written, or empty." },
     role: { type: "string", description: "The job applied for as written, or empty." },

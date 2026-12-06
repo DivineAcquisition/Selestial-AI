@@ -14,6 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${origin}${BOOK_CALL_PATH}`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${origin}/agents`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${origin}${INTEGRATIONS_PATH}`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${origin}/developers`, changeFrequency: "monthly", priority: 0.5 },
     ...AGENT_PAGE_IDS.map((id) => ({ url: `${origin}${agentPagePath(id)}`, changeFrequency: "monthly" as const, priority: 0.7 })),
     ...["/security", "/security/subprocessors", "/security/report", "/security/review", "/privacy", "/privacy/requests", "/terms", "/eula", "/cookies", "/messaging", "/sms-opt-in"].map((path) => ({ url: `${origin}${path}`, changeFrequency: "monthly" as const, priority: 0.4 })),
   ];

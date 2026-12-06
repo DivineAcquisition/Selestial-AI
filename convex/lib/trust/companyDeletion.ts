@@ -461,6 +461,16 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("careSteps", "Care's prepared and carried-out steps."),
   del("careRuns", "Care runs."),
   del("migrationRecords", "Records brought from another system."),
+  // Developer access: the API and its webhooks (convex/lib/developer/schema.ts). A credential never outlives its company.
+  del("developerAccess", "Whether the company could use the Selestial API, and Selestial's decisions about it."),
+  del("integrationConnections", "The integrations the Owner connected to the API."),
+  del("apiKeys", "API keys (hashes of their secrets only)."),
+  del("apiRecords", "Which inquiries and applications an integration sent, by the API's ids."),
+  del("apiIdempotency", "Answers kept for a day so a retried request gets the same answer."),
+  del("apiRequests", "The 30-day log of API requests: routes, outcomes and times, never their contents."),
+  del("webhookEndpoints", "Where integrations' webhook events were sent, with each endpoint's sealed signing secret."),
+  del("webhookEvents", "Webhook events (ids and statuses only)."),
+  del("webhookDeliveries", "Webhook delivery attempts and their outcomes."),
   del("migrationImportRuns", "Migration imports."),
 
   // ── Last: the event log, so the deletion's own events are judged with the rest ──────────────────
