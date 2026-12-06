@@ -752,3 +752,65 @@ describe("webhooks", () => {
     expect(await alpha.as.query(api.developer.webhooks, { companyId: alpha.companyId })).toEqual([]);
   });
 });
+
+describe("removed endpoints and old logs", () => {
+  it("a new endpoint gets events however many endpoints were added and removed before it", async () => {
+    const w = await world();
+    const alpha = await granted(w, "owner-a", "Alpha Cleaning");
+    const conn = await connect(alpha);
+    // More removed endpoints than one read of the connection's endpoints takes.
+    for (let i = 0; i < 25; i += 1) {
+      const old = await endpoint(alpha, conn.connectionId);
+      await alpha.as.mutation(api.developer.deleteEndpoint, { companyId: alpha.companyId, endpointId: old.id });
+    }
+    const hook = await endpoint(alpha, conn.connectionId, { events: ["inquiry.created"] });
+    const inbox = receiver();
+    await submit(w.t, conn.key, inquiry({ consent: undefined }), "late-1");
+    expect((await deliveries(w.t)).map((row) => row.endpointId)).toEqual([hook.id]);
+    await deliverPending(w.t);
+    expect(inbox.received).toHaveLength(1);
+  });
+
+  it("removed endpoints don't count toward the endpoint limit, and live ones still do", async () => {
+    const w = await world();
+    const alpha = await granted(w, "owner-a", "Alpha Cleaning");
+    const conn = await connect(alpha);
+    for (let i = 0; i < 55; i += 1) {
+      const old = await endpoint(alpha, conn.connectionId);
+      await alpha.as.mutation(api.developer.deleteEndpoint, { companyId: alpha.companyId, endpointId: old.id });
+    }
+    // Live endpoints are still counted, past the removed ones.
+    let made = 0;
+    let refused = "";
+    for (let i = 0; i < 8; i += 1) {
+      try {
+        await endpoint(alpha, conn.connectionId);
+        made += 1;
+      } catch (error) {
+        refused = String(error);
+      }
+    }
+    // The limit is reached by live endpoints, not crowded out by the removed ones before them.
+    expect(made).toBeGreaterThan(0);
+    expect(made).toBeLessThan(8);
+    expect(refused).toMatch(/webhook endpoints/);
+    const live = (await w.t.run((ctx) => ctx.db.query("webhookEndpoints").collect())).filter((row) => row.deletedAt === undefined);
+    expect(live.length).toBe(made);
+  });
+
+  it("the daily cleanup keeps going until every request log row past its keeping time is gone", async () => {
+    const w = await world();
+    const alpha = await granted(w, "owner-a", "Alpha Cleaning");
+    const conn = await connect(alpha);
+    const old = NOW - 40 * DAY;
+    await w.t.run(async (ctx) => {
+      for (let i = 0; i < 1234; i += 1) await ctx.db.insert("apiRequests", { companyId: alpha.companyId, connectionId: conn.connectionId, apiKeyId: conn.apiKeyId, mode: "live", requestId: `req_old_${i}`, method: "GET", route: "/v1/inquiries", status: 200, at: old + i });
+      await ctx.db.insert("apiRequests", { companyId: alpha.companyId, connectionId: conn.connectionId, apiKeyId: conn.apiKeyId, mode: "live", requestId: "req_recent", method: "GET", route: "/v1/inquiries", status: 200, at: NOW - DAY });
+    });
+    await w.t.mutation(internal.developerWebhooks.cleanup, {});
+    await w.t.finishAllScheduledFunctions(vi.runAllTimers);
+    const left = await w.t.run((ctx) => ctx.db.query("apiRequests").collect());
+    expect(left.filter((row) => row.at < NOW - 30 * DAY)).toEqual([]);
+    expect(left.some((row) => row.requestId === "req_recent")).toBe(true);
+  });
+});
