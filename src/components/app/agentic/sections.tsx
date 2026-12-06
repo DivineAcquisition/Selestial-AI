@@ -30,7 +30,8 @@ function readHash(ids: readonly string[]): string | null {
 
 export function PlaybookSections({ sections, label = "Playbook sections", initial, className }: { sections: readonly PlaybookSection[]; label?: string; /** The section to open when the address names none, e.g. after a connection returns. */ initial?: string; className?: string }) {
   const ids = sections.map((section) => section.id);
-  const [active, setActive] = useState<string>(initial && ids.includes(initial) ? initial : (ids[0] ?? ""));
+  const first = initial && ids.includes(initial) ? initial : (ids[0] ?? "");
+  const [active, setActive] = useState<string>(first);
   const base = useId();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const signature = ids.join("|");
@@ -39,11 +40,13 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
     const sync = () => {
       const fromHash = readHash(signature.split("|"));
       if (fromHash) setActive(fromHash);
+      // Back to the address the page opened on, which names no section: the section it opened with.
+      else if (!window.location.hash) setActive(first);
     };
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
-  }, [signature]);
+  }, [signature, first]);
 
   const choose = (id: string, focus = false) => {
     setActive(id);

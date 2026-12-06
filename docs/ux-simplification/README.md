@@ -200,6 +200,22 @@ would add a library and licence review for no gain.
 - **Compliance's texting number** uses the shared phone field. A US number typed any usual way is sent
   in the `+1…` form the server requires.
 
+**Sixth round: interactions checked in a real browser**
+- **A browser harness** (`tests/interaction/run.mjs`) mounts the real Sales, Retention and Dispatch
+  Playbooks, the reason dialog and the preview dialog in Chromium, over the same query answers the
+  screen tests use. Saves are recorded, not sent. It needs no sign-in, no backend and no keys, so it
+  also runs in CI as "Interactions in a browser".
+- **Three problems it found, now fixed**
+  - **Back to the first section did nothing.** Back from a section to the address the page opened on
+    (no `#section`) left the last section showing. It now returns to the section the page opened with.
+  - **Focus was lost when a dialog closed.** In a `Modal` whose field takes focus as it opens, closing
+    left the keyboard on the page itself instead of the button that opened it. This affected the reason
+    dialog and the Finance, Team pay, Expenses, Add cleaner, Calendar result and staff dialogs. `Modal`
+    now notes what had focus before its content mounts and returns there.
+  - **"Give a reason first." never showed.** The browser's own "fill out this field" bubble showed
+    instead, because the field is marked required. The reason dialog now shows its own message, linked
+    to the field.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -283,14 +299,34 @@ would add a library and licence review for no gain.
   - `convex/marketing.test.ts`: Marketing's saves keep before and after.
   - `src/components/app/screens/compliance-number.test.ts`: the texting number is sent as `+1…`.
 
+- **Sixth round: in a browser** (`node tests/interaction/run.mjs [screenshot-directory]`; 16 checks,
+  all passing, measured on Chromium 1243 at 1280×900 and 390×844)
+  - Sections: arrow keys, Home and End move between sections and wrap; focus follows; only the open tab
+    is in the Tab order; Tab goes into the open panel; the address follows.
+  - Back and Forward return to the sections visited, including the first; an address with a section
+    opens it, also after a reload; a link to `#permissions` opens it; an address naming no section
+    changes nothing.
+  - An edit in one section is kept while another is open.
+  - A workflow step opens with Enter and closes with Space, and reports it with `aria-expanded`.
+  - Saving: Save stays off until something changes; a changed wait shows "Review your changes"; Save
+    sends one `salesInquiries.savePlaybook` with the revision the edit started from and only that wait
+    changed. A failed save says so and keeps the edits; Discard sends nothing.
+  - Dialogs: focus starts inside; Tab and Shift+Tab stay inside; Escape and the close button close it;
+    focus returns to the opener; an empty reason is refused in words; a second opening starts empty;
+    the reason sent is trimmed.
+  - On a 390px screen, no section of the three Playbooks scrolls sideways.
+  - With reduced motion, tabs and steps have no transition.
+  - Not covered: anything decided by the real backend, sign-in or Next.js routing.
+
 ## Not verified, or still open
 
-- **Not tested in a signed-in browser against a live backend.** That needs a deployment and auth. Screens
-  were checked as static renders with the built CSS; interactions were checked by unit tests only:
-  - keyboard movement between sections
-  - Back between sections
-  - opening a step
-  - saving
+- **Not tested in a signed-in browser against a live backend.** That needs a deployment and auth.
+  - Keyboard movement and Back between sections, opening a step, saving and the dialogs are now checked
+    in a real browser over fixtures (sixth round). The save is recorded there, not sent.
+  - Not checked: that the live backend accepts the save, the signed-in shell, and screens other than the
+    three Playbooks and the two dialogs.
+  - `tests/e2e/internal-booking.mjs` already drives Internal Booking signed in. It needs a development
+    Clerk secret key and creates, then removes, a test sign-in. It was not run from here.
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**
   audited, the rule-breaking findings fixed (see "Audit fixes"), and the open items from that audit
   done in the fourth round. Still open:

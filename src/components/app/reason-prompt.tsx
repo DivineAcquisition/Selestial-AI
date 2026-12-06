@@ -60,6 +60,8 @@ export function ReasonForm({ options, onDone }: { options: ReasonOptions; onDone
   return (
     <form
       className="grid gap-3"
+      // The message below says what is missing; the browser's own bubble would show instead of it.
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         const value = reason.trim();
