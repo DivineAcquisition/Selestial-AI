@@ -3228,3 +3228,19 @@ textarea.bk-input {
     position: relative;
   }
 }
+
+/*
+ * The public site's handoff trail: only the connector into the active step grows, once. Reduced motion and the
+ * calm setting hold it still (motion-safe: on the class, and this rule).
+ */
+@keyframes handoff {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+html[data-calm="true"] [class*="animate-[handoff"] {
+  animation: none !important;
+}

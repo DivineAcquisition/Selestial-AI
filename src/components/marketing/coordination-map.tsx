@@ -1,130 +1,105 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+/**
+ * One customer request carried across several agents, one handoff at a time. It steps through once when it comes
+ * into view (not for reduced motion), stops when it leaves the screen, and can be stepped by hand. Only the
+ * connector into the active step moves; everything else holds still.
+ */
+import { useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 
-import { CheckCircle2, Circle, TriangleAlert } from "@/components/icons";
-import { AgentMark } from "@/components/marketing/agent-mark";
-import { useInViewSequence } from "@/components/marketing/motion";
+import { ChevronLeft, ChevronRight, MessageSquareText, Pause, Play } from "@/components/icons";
+import { HandoffTrail, panelLabel } from "@/components/marketing/agentic";
 import { Badge } from "@/components/ui/badge";
-import { COORDINATION, EXAMPLE_LABEL } from "@/lib/marketing/content";
+import { COORDINATION, EXAMPLE_RECORDS } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
 
-type BeamPath = { d: string; delay: number };
+const STEPS = COORDINATION.steps;
+/** `active` runs from 0 (first handoff in progress) to STEPS.length (all done). */
+const LAST = STEPS.length;
+const control =
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:pointer-events-none disabled:opacity-50";
 
-/** Measures a curved line from the event to each agent, so the lines follow the layout as it resizes. */
-function useBeamPaths(containerRef: RefObject<HTMLElement | null>) {
-  const [paths, setPaths] = useState<BeamPath[]>([]);
-
-  const measure = useCallback(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const box = container.getBoundingClientRect();
-    const from = container.querySelector('[data-beam="event"]')?.getBoundingClientRect();
-    if (!from || from.width === 0) return;
-    const next: BeamPath[] = [];
-    container.querySelectorAll('[data-beam="agent"]').forEach((element) => {
-      const to = element.getBoundingClientRect();
-      if (to.width === 0) return;
-      const x1 = from.right - box.left;
-      const y1 = from.top + from.height / 2 - box.top;
-      const x2 = to.left - box.left;
-      const y2 = to.top + to.height / 2 - box.top;
-      if (x2 <= x1) return;
-      const bend = Math.max(24, (x2 - x1) * 0.5);
-      next.push({ d: `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`, delay: next.length * 0.45 });
-    });
-    setPaths(next);
-  }, [containerRef]);
-
-  useLayoutEffect(() => {
-    measure();
-    const container = containerRef.current;
-    if (!container) return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [containerRef, measure]);
-
-  return paths;
-}
-
-/**
- * One change, and the four agents it reaches. The agents light up in turn once the picture scrolls
- * into view. With reduced motion all four are shown reached at once.
- */
 export function CoordinationMap() {
-  const ref = useRef<HTMLDivElement>(null);
-  const paths = useBeamPaths(ref);
-  const reached = useInViewSequence(ref, COORDINATION.responses.length, 1000);
+  const [active, setActive] = useState<number>(LAST);
+  const [playing, setPlaying] = useState(false);
+  const reduce = useReducedMotion() ?? true;
+  const root = useRef<HTMLDivElement>(null);
+  const started = useRef(false);
 
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return setPlaying(false);
+        if (started.current) return;
+        started.current = true;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        setActive(0);
+        setPlaying(true);
+      },
+      { threshold: 0.3 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!playing || active >= LAST) return;
+    const timer = window.setTimeout(() => {
+      setActive(active + 1);
+      if (active + 1 >= LAST) setPlaying(false);
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [active, playing]);
+
+  const step = STEPS[Math.min(active, STEPS.length - 1)];
   return (
-    <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <p className="text-sm font-medium text-strong">{COORDINATION.intro}</p>
-        <Badge variant="outline" size="sm">
-          {EXAMPLE_LABEL}
-        </Badge>
-      </div>
-
-      <div ref={ref} className="relative grid items-center gap-4 lg:grid-cols-[0.8fr_1.2fr] lg:gap-24">
-        <svg aria-hidden className="pointer-events-none absolute inset-0 hidden h-full w-full overflow-visible lg:block">
-          <defs>
-            <linearGradient id="coordination-glow" x1="0" x2="1" y1="0" y2="0">
-              <stop offset="0%" stopColor="var(--brand)" stopOpacity="0" />
-              <stop offset="50%" stopColor="var(--brand)" />
-              <stop offset="100%" stopColor="var(--brand-deep)" stopOpacity="0.2" />
-            </linearGradient>
-          </defs>
-          {paths.map((path, index) => (
-            <g key={index}>
-              <path d={path.d} fill="none" stroke="var(--border)" strokeWidth="1.5" />
-              <path d={path.d} pathLength={100} fill="none" stroke="url(#coordination-glow)" strokeWidth="2" strokeLinecap="round" className="beam-dash" style={{ animationDelay: `${path.delay}s` }} />
-            </g>
-          ))}
-        </svg>
-
-        <div data-beam="event" className="relative rounded-xl border border-flag-warning/40 bg-flag-warning/10 p-5">
-          <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-flag-warning uppercase">
-            <TriangleAlert className="size-3.5" aria-hidden />
-            {COORDINATION.event.label}
+    <div ref={root} className="rounded-2xl border border-border bg-card p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 max-w-xl">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className={panelLabel}>{COORDINATION.event.label}</p>
+            <Badge variant="outline" size="sm">
+              {EXAMPLE_RECORDS}
+            </Badge>
+          </div>
+          <p className="mt-2 flex items-start gap-2 font-heading text-lg tracking-tight text-strong sm:text-xl">
+            <MessageSquareText className="mt-1 size-4 shrink-0 text-[#5126c7]" aria-hidden />
+            {COORDINATION.event.title}
           </p>
-          <p className="mt-2 font-heading text-lg tracking-tight text-strong">{COORDINATION.event.title}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{COORDINATION.event.from}</p>
         </div>
-
-        <ol className="relative grid gap-3">
-          {COORDINATION.responses.map((response, index) => {
-            const on = index < reached;
-            return (
-              <li
-                key={response.agent}
-                data-beam="agent"
-                className={cn(
-                  "flex gap-3.5 rounded-xl border p-4 transition-colors duration-500 motion-reduce:transition-none",
-                  on ? "border-brand-500/40 bg-brand-500/[0.07]" : "border-border bg-card",
-                )}
-              >
-                <AgentMark id={response.agent} size="md" live={on} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <p className="font-heading text-base tracking-tight text-strong">{response.title}</p>
-                    <span className={cn("inline-flex items-center gap-1 text-[10px] font-semibold tracking-[0.1em] uppercase", on ? "text-flag-good" : "text-muted-foreground")}>
-                      {on ? <CheckCircle2 className="size-3.5" aria-hidden /> : <Circle className="size-3" aria-hidden />}
-                      {on ? COORDINATION.reached : COORDINATION.waiting}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{response.body}</p>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="flex items-center gap-1.5">
+          <button type="button" className={cn(control, "w-9 px-0")} onClick={() => (setPlaying(false), setActive((value) => Math.max(0, value - 1)))} disabled={active === 0} aria-label={COORDINATION.controls.previous}>
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            className={control}
+            aria-pressed={playing}
+            onClick={() => {
+              if (playing) return setPlaying(false);
+              if (active >= LAST) setActive(0);
+              setPlaying(true);
+            }}
+          >
+            {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
+            {playing ? COORDINATION.controls.pause : COORDINATION.controls.play}
+          </button>
+          <button type="button" className={cn(control, "w-9 px-0")} onClick={() => (setPlaying(false), setActive((value) => Math.min(LAST, value + 1)))} disabled={active === LAST} aria-label={COORDINATION.controls.next}>
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        </div>
       </div>
 
-      <p className="mt-8 max-w-2xl border-t border-border pt-6 text-[15px] leading-relaxed font-medium text-strong sm:text-base">{COORDINATION.closing}</p>
+      <HandoffTrail className="mt-6" animate={!reduce && playing} active={active} steps={STEPS.map((item) => ({ agent: item.agent, label: item.action, detail: item.detail }))} />
+
+      <p className="sr-only" aria-live={playing ? "off" : "polite"}>
+        {active >= LAST ? `All ${STEPS.length} steps done.` : `Step ${active + 1} of ${STEPS.length}: ${step.action}. ${step.detail}`}
+      </p>
+      <p className="mt-6 border-t border-border pt-4 text-[15px] leading-relaxed font-medium text-strong">{COORDINATION.closing}</p>
     </div>
   );
 }

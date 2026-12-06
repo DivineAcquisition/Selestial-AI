@@ -1,42 +1,125 @@
 import { describe, expect, it } from "vitest";
 
 import { AGENT_PROFILES } from "../../../convex/lib/departments";
-import { BUILT, INTEGRATION_IDS } from "../../../convex/lib/integrations";
-import { AGENT_IDS as CATALOG_AGENTS, agentReleased } from "../../../convex/lib/billing/catalog";
+import { INTEGRATION_IDS } from "../../../convex/lib/integrations";
+import { AGENT_CATALOG, AGENT_IDS as CATALOG_AGENTS, agentReleased, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS, PLANS_ON_SALE } from "../../../convex/lib/billing/catalog";
+import { actionDef, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
 import { AGENT_PAGE_IDS, AGENT_PAGES } from "./agent-pages";
-import { AGENT_STATUS, AGENTS, INTEGRATIONS, PRICING } from "./content";
+import { ALL_AGENTS, availabilityOf, BONUS_AGENTS, DEPARTMENT_VIEWS, INCLUDED_AGENTS, planLine } from "./catalog";
+import * as content from "./content";
+import { AGENT_SUMMARY, CONTROL, COORDINATION, DEPARTMENTS_SECTION, FOOTER, HERO, HOME_SCREEN, LEVEL_WORDS, PRICING } from "./content";
 
-/** The public site never claims more than the product does. */
-describe("public site claims", () => {
-  it("calls an agent working only when the product has built it", () => {
-    for (const agent of AGENTS) expect(AGENT_STATUS[agent.id].live, agent.id).toBe(AGENT_PROFILES[agent.id].built);
+const dollars = (cents: number) => `$${cents / 100}`;
+const onSale = PLANS_ON_SALE[0];
+
+/** Every string the content module would put on the page, functions excluded. */
+const publicCopy = JSON.stringify(Object.fromEntries(Object.entries(content).filter(([, value]) => typeof value === "object")));
+
+describe("agent availability and plan inclusions", () => {
+  it("covers every agent in the billing catalog once, in the product's departments", () => {
+    expect([...ALL_AGENTS].sort()).toEqual([...CATALOG_AGENTS].sort());
+    for (const department of DEPARTMENT_VIEWS) for (const agent of department.agents) expect(AGENT_CATALOG[agent.id].department, agent.id).toBe(department.id);
   });
 
-  it("calls a connection live only when the product has built it", () => {
-    const known = new Set<string>(INTEGRATION_IDS);
-    for (const group of INTEGRATIONS.groups)
-      for (const item of group.items) {
-        if (item.catalogId) expect(known.has(item.catalogId), item.name).toBe(true);
-        expect(item.live, item.name).toBe(item.catalogId !== null && (BUILT as readonly string[]).includes(item.catalogId));
-      }
+  it("calls an agent included only when the plan on sale includes it, and a bonus only when the early offer adds it", () => {
+    for (const id of ALL_AGENTS) {
+      const availability = availabilityOf(id);
+      const inPlan = AGENT_CATALOG[id].plans.includes(onSale);
+      if (!agentReleased(id)) expect(availability.kind, id).toBe("not_released");
+      else if (inPlan) expect(availability.kind, id).toBe("included");
+      else if ((EARLY_BONUS_AGENTS as readonly string[]).includes(id)) expect(availability.kind, id).toBe("early_bonus");
+      else expect(availability.kind, id).toBe("not_on_sale");
+    }
+    expect([...INCLUDED_AGENTS].sort()).toEqual(CATALOG_AGENTS.filter((id) => agentReleased(id) && AGENT_CATALOG[id].plans.includes(onSale)).sort());
+    expect([...BONUS_AGENTS]).toEqual(EARLY_BONUS_AGENTS.filter((id) => agentReleased(id) && !AGENT_CATALOG[id].plans.includes(onSale)));
   });
 
-  it("lists an agent under Not released yet exactly when it is not built", () => {
-    const later = PRICING.plans.flatMap((plan) => plan.later).join(" ");
-    for (const agent of AGENTS) expect(later.includes(agent.name), agent.id).toBe(!AGENT_PROFILES[agent.id].built);
-  });
-
-  it("has a page for every agent, calling it working only when it is released, and linking only to real agent pages", () => {
+  it("gives every agent a page whose plan line comes from the catalog, never from page copy", () => {
     expect([...AGENT_PAGE_IDS].sort()).toEqual([...CATALOG_AGENTS].sort());
     for (const id of AGENT_PAGE_IDS) {
       const page = AGENT_PAGES[id];
       expect(page.status, id).toBe(agentReleased(id) ? "live" : "coming_soon");
+      expect(page.plan, id).toBe(planLine(id));
       expect(page.scene.work.length, id).toBeGreaterThan(0);
       expect(page.capabilities.length, id).toBeGreaterThanOrEqual(3);
       for (const handoff of page.handoffs) expect(AGENT_PAGE_IDS, `${id} → ${handoff.agent}`).toContain(handoff.agent);
-      // A coming-soon agent is never offered on any plan.
       if (page.status === "coming_soon") expect(page.plan, id).toMatch(/Not released yet/);
     }
   });
+
+  it("names agents the way the product does", () => {
+    for (const id of ALL_AGENTS) expect(AGENT_PAGES[id].name, id).toBe(AGENT_PROFILES[id].name);
+  });
+
+  it("states the agent count from the catalog, and never the old 'four agents'", () => {
+    expect(HERO.trust.toLowerCase()).toContain(`${["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"][ALL_AGENTS.length]} agents`);
+    expect(publicCopy).not.toMatch(/four (ai |working )?agents/i);
+    expect(FOOTER.availability).toContain(PLANS[onSale].name);
+  });
+
+  it("summarizes every agent, with connections that exist in the product", () => {
+    const known = new Set<string>(INTEGRATION_IDS);
+    for (const id of ALL_AGENTS) for (const connection of AGENT_SUMMARY[id].connections) expect(known.has(connection), `${id}: ${connection}`).toBe(true);
+  });
+
+  it("uses only released agents in the hero picture, the department flows and the coordination example", () => {
+    const used = [...HOME_SCREEN.records.map((record) => record.agent), ...Object.values(DEPARTMENTS_SECTION.flows).flatMap((flow) => flow.steps.map((step) => step.agent)), ...COORDINATION.steps.map((step) => step.agent)];
+    for (const agent of used) expect(agentReleased(agent), agent).toBe(true);
+  });
 });
 
+describe("pricing", () => {
+  const plan = PRICING.plans[0];
+
+  it("shows only the plan on sale, at the catalog's price", () => {
+    expect(PRICING.plans).toHaveLength(PLANS_ON_SALE.length);
+    expect(plan.id).toBe(onSale);
+    expect(plan.name).toBe(PLANS[onSale].name);
+    expect(plan.price).toBe(dollars(PLANS[onSale].monthlyCents));
+  });
+
+  it("states the approved early-user offer exactly, with no counter and no countdown", () => {
+    expect(EARLY_OFFER.plan).toBe(onSale);
+    expect(plan.offer.price).toBe(dollars(EARLY_OFFER.monthlyCents));
+    expect(plan.offer.terms).toBe(`for your first ${EARLY_OFFER.months} months, then ${dollars(PLANS[onSale].monthlyCents)}`);
+    expect(plan.offer.note).toContain(`first ${EARLY_OFFER.places} companies`);
+    expect(publicCopy).not.toMatch(/\d+ (of \d+ )?(places|spots|seats) left|countdown|ends in \d|hurry|only \d+ left/i);
+  });
+
+  it("lists exactly the included agents, and the bonus agent apart from them", () => {
+    expect(plan.agents.map((agent) => agent.id)).toEqual([...INCLUDED_AGENTS]);
+    expect([plan.bonus.id]).toEqual([...BONUS_AGENTS]);
+    expect(PRICING.lead).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
+  });
+
+  it("uses only dollar amounts the catalog has", () => {
+    const allowed = new Set([dollars(PLANS[onSale].monthlyCents), dollars(EARLY_OFFER.monthlyCents)]);
+    const pricingCopy = JSON.stringify(PRICING);
+    for (const amount of pricingCopy.match(/\$\d[\d,]*/g) ?? []) expect(allowed.has(amount), amount).toBe(true);
+  });
+});
+
+describe("control", () => {
+  it("draws every example and dial action from the permission catalog, with its real ceiling", () => {
+    for (const example of CONTROL.examples) {
+      const def = actionDef(example.key);
+      expect(def, example.key).toBeDefined();
+      expect(def!.agent, example.key).toBe(example.agent);
+    }
+    for (const action of CONTROL.dial.actions) {
+      const def = actionDef(action.key);
+      expect(def, action.key).toBeDefined();
+      expect(action.ceiling, action.key).toBe(def!.ceiling);
+      expect(Object.keys(LEVEL_WORDS)).toContain(action.ceiling);
+    }
+  });
+
+  it("shows an out-of-band discount waiting because the catalog never lets it act alone", () => {
+    const discount = CONTROL.examples.find((example) => example.result === "waits")!;
+    expect(actionDef(discount.key)!.ceiling).toBe("propose");
+  });
+
+  it("lists the person-only decisions as the catalog words them", () => {
+    expect(CONTROL.personOnly).toEqual(PERSON_ONLY.map((item) => item.label));
+  });
+});

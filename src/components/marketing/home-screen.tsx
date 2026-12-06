@@ -1,79 +1,60 @@
-"use client";
-
-import { CheckCircle2, Clock, Hand, TriangleAlert, type LucideIcon } from "@/components/icons";
+import { CheckCircle2, Hand, Loader2, type LucideIcon } from "@/components/icons";
 import { AgentMark, AgentName } from "@/components/marketing/agent-mark";
-import { useCycle } from "@/components/marketing/motion";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { AGENT_STATUS, EXAMPLE_LABEL, HOME_SCREEN } from "@/lib/marketing/content";
+import { EXAMPLE_RECORDS, HOME_SCREEN } from "@/lib/marketing/content";
+import { cn } from "@/lib/utils";
 
-type ItemState = (typeof HOME_SCREEN.items)[number]["state"];
+type RecordState = (typeof HOME_SCREEN.records)[number]["state"];
 
-const STATE: Record<ItemState, { icon: LucideIcon; variant: NonNullable<BadgeProps["variant"]> }> = {
-  resolved: { icon: CheckCircle2, variant: "success" },
-  progress: { icon: Clock, variant: "info" },
-  decision: { icon: Hand, variant: "warning" },
-  concern: { icon: TriangleAlert, variant: "warning" },
+const STATE: Record<RecordState, { icon: LucideIcon; variant: NonNullable<BadgeProps["variant"]>; frame: string }> = {
+  handled: { icon: CheckCircle2, variant: "success", frame: "border-border" },
+  working: { icon: Loader2, variant: "info", frame: "border-[#6838ef]/30" },
+  decision: { icon: Hand, variant: "warning", frame: "border-warning/50" },
 };
 
-const eyebrow = "text-[11px] font-semibold tracking-[0.14em] text-brand-300 uppercase";
-
 /**
- * The hero picture: what an owner opens to. Today's service, what the agents are working on, and
- * the four kinds of line the business arrives with: resolved, in progress, a decision, a concern.
+ * The hero picture: three records an owner might open to. One handled, one being carried forward, one decision
+ * that needs them. A few readable records, not a whole dashboard. Still, so the headline is what moves first.
  */
 export function HomeScreen() {
-  const tick = useCycle(3, 2800);
-
   return (
-    <div>
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-strong">{HOME_SCREEN.window}</p>
+    <div className="rounded-2xl border border-border bg-card p-4 shadow-[0_30px_70px_-40px_rgba(81,38,199,0.45)] sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-strong">
+          {HOME_SCREEN.title} <span className="font-normal text-muted-foreground">· {HOME_SCREEN.company}</span>
+        </p>
         <Badge variant="outline" size="sm">
-          {EXAMPLE_LABEL}
+          {EXAMPLE_RECORDS}
         </Badge>
       </div>
-
-      <div className="mt-4 rounded-lg border border-border bg-muted px-3.5 py-3">
-        <p className={eyebrow}>{HOME_SCREEN.serviceTitle}</p>
-        <dl className="mt-2 grid grid-cols-4 gap-2">
-          {HOME_SCREEN.service.map((item) => (
-            <div key={item.label}>
-              <dd className="font-heading text-xl tracking-tight text-strong tabular-nums">{item.value}</dd>
-              <dt className="text-[11px] text-muted-foreground">{item.label}</dt>
-            </div>
-          ))}
-        </dl>
-      </div>
-
-      <p className={`${eyebrow} mt-4`}>{HOME_SCREEN.agentsTitle}</p>
-      <ul className="mt-2 grid grid-cols-2 gap-2">
-        {HOME_SCREEN.agents.map((row) => (
-          <li key={row.agent} className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2">
-            <AgentMark id={row.agent} size="sm" live={AGENT_STATUS[row.agent].live} />
-            <span className="min-w-0">
-              <AgentName id={row.agent} className="block text-xs" />
-              <span className="block truncate text-[11px] text-muted-foreground" aria-live="off">
-                {row.statuses[tick % row.statuses.length]}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      <ol className="mt-3 space-y-2">
-        {HOME_SCREEN.items.map((item) => {
-          const state = STATE[item.state];
+      <ol className="mt-4 grid gap-3">
+        {HOME_SCREEN.records.map((record) => {
+          const state = STATE[record.state];
           const Icon = state.icon;
           return (
-            <li key={item.label} className="rounded-lg border border-border bg-background p-3.5">
+            <li key={record.state} className={cn("rounded-xl border bg-background p-3.5 sm:p-4", state.frame)}>
               <div className="flex items-center justify-between gap-3">
                 <Badge variant={state.variant} size="sm">
                   <Icon aria-hidden />
-                  {item.label}
+                  {record.label}
                 </Badge>
-                <AgentName id={item.agent} className="text-xs font-normal text-muted-foreground" />
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <AgentMark id={record.agent} size="sm" />
+                  <AgentName id={record.agent} className="text-xs" />
+                </span>
               </div>
-              <p className="mt-2 text-sm leading-relaxed text-strong">{item.body}</p>
+              <p className="mt-2.5 text-[15px] font-medium leading-snug text-strong">{record.title}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{record.detail}</p>
+              {"options" in record ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2" aria-hidden>
+                  {record.options.map((option, index) => (
+                    <span key={option} className={cn("inline-flex h-8 items-center rounded-lg border px-3 text-xs font-medium", index === 0 ? "border-[#3f1d9e]/45 bg-[#6838ef] text-white" : "border-border bg-card text-strong")}>
+                      {option}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              <p className="mt-2.5 text-xs font-medium text-strong">{record.meta}</p>
             </li>
           );
         })}

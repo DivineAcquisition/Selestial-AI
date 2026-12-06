@@ -5,24 +5,32 @@ import { AgentScene, Mock } from "@/components/agents/scene";
 import { ArrowRight, CheckCircle2, Hand, Sparkles } from "@/components/icons";
 import { EarlyAccessLink } from "@/components/marketing/chrome";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
+import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
+import { FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
 const shell = "mx-auto w-full max-w-6xl";
 
-export function StatusPill({ status }: { status: AgentPage["status"] }) {
-  return status === "live" ? (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success-foreground">
-      <span className="size-1.5 rounded-full bg-success motion-safe:animate-pulse" aria-hidden />
-      Working today
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/40 bg-brand-500/10 px-2.5 py-0.5 text-xs font-medium text-brand-600">
-      <Sparkles className="size-3" aria-hidden />
-      Coming soon
-    </span>
-  );
+/** Whether a company gets the agent today, from the billing catalog: included, early-user bonus, or not yet. */
+export function StatusPill({ id }: { id: AgentPageId }) {
+  const availability = availabilityOf(id);
+  if (availability.kind === "included")
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success-foreground">
+        <span className="size-1.5 rounded-full bg-success" aria-hidden />
+        {availability.label}
+      </span>
+    );
+  if (availability.kind === "early_bonus")
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6838ef]/35 bg-card px-2.5 py-0.5 text-xs font-medium text-[#5126c7]">
+        <Sparkles className="size-3" aria-hidden />
+        {availability.label}
+      </span>
+    );
+  return <span className="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">{availability.label}</span>;
 }
 
 export function Portrait({ id, size }: { id: AgentPageId; size: number }) {
@@ -46,14 +54,17 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
               <span className="text-strong">{agent.name}</span>
             </nav>
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <StatusPill status={agent.status} />
+              <StatusPill id={agent.id} />
               <span className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">{agent.department}</span>
             </div>
             <h1 className={cn(marketingDisplayTitle, "mt-4")}>{agent.name}</h1>
             <p className="mt-3 font-heading text-xl tracking-tight text-strong sm:text-2xl">{agent.headline}</p>
             <p className={cn(marketingLead, "mt-4")}>{agent.pitch}</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <EarlyAccessLink position={`agent-${agent.id}`}>{live ? "Get early access" : `Ask for ${agent.name} early`}</EarlyAccessLink>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
+              <div className="flex flex-col gap-1.5">
+                <EarlyAccessLink position={`agent-${agent.id}`}>{live ? PRIMARY_CTA.label : `Ask about ${agent.name}`}</EarlyAccessLink>
+                <p className="text-center text-xs text-muted-foreground sm:text-left">{PRIMARY_CTA.note}</p>
+              </div>
               <a href="#watch" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-[15px] font-medium text-strong hover:bg-muted">
                 Watch it work
                 <ArrowRight className="size-4" aria-hidden />
@@ -107,13 +118,13 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
         <div className={cn(shell, "grid gap-6 lg:grid-cols-2")}>
           <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
             <p className="flex items-center gap-2 text-sm font-semibold text-strong">
-              <Hand className="size-4 text-brand-600" aria-hidden />
+              <Hand className="size-4 text-[#5126c7]" aria-hidden />
               {live ? "Always brought back to you" : "Will always bring back to you"}
             </p>
             <ul className="mt-4 grid gap-3">
               {agent.bringsToYou.map((item) => (
                 <li key={item} className="flex items-start gap-2.5 text-[15px] text-strong">
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden />
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#5126c7]" aria-hidden />
                   {item}
                 </li>
               ))}
@@ -133,7 +144,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
                         <span className="block text-sm font-semibold text-strong">{other.name}</span>
                         <span className="block text-sm text-muted-foreground">{handoff.what}</span>
                       </span>
-                      <ArrowRight className="size-4 shrink-0 text-brand-600 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                      <ArrowRight className="size-4 shrink-0 text-[#5126c7] transition-transform group-hover:translate-x-0.5" aria-hidden />
                     </Link>
                   </li>
                 );
@@ -150,7 +161,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
           <div className="mt-14 grid justify-items-center gap-4 rounded-3xl border border-border bg-card px-6 py-12 text-center shadow-sm">
             <h2 className={cn(marketingSectionTitle, "max-w-2xl")}>Find out what your cleaning business can delegate.</h2>
             <p className={cn(marketingLead, "mx-auto")}>Tell us how your company operates, and we&apos;ll show you where {agent.name} and the rest of the team could help.</p>
-            <EarlyAccessLink position={`agent-${agent.id}-footer`}>Book a call</EarlyAccessLink>
+            <EarlyAccessLink position={`agent-${agent.id}-footer`}>{PRIMARY_CTA.label}</EarlyAccessLink>
           </div>
         </div>
       </section>
@@ -170,9 +181,9 @@ export function AgentStrip({ except }: { except?: AgentPageId }) {
               <Portrait id={id} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-strong">{agent.name}</span>
-                <span className="block text-xs text-muted-foreground">{agent.status === "live" ? "Working today" : "Coming soon"}</span>
+                <span className="block text-xs text-muted-foreground">{availabilityOf(id).label}</span>
               </span>
-              <ArrowRight className="size-4 shrink-0 text-brand-600 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              <ArrowRight className="size-4 shrink-0 text-[#5126c7] transition-transform group-hover:translate-x-0.5" aria-hidden />
             </Link>
           </li>
         );
@@ -181,38 +192,35 @@ export function AgentStrip({ except }: { except?: AgentPageId }) {
   );
 }
 
-/** /agents: the whole team, the ones working today first. */
+/** /agents: every agent by department, each with whether a company gets it today. */
 export function AgentsIndex() {
-  const groups = [
-    { title: "Working today", lead: "Included in the Selestial plan.", ids: AGENT_PAGE_IDS.filter((id) => AGENT_PAGES[id].status === "live") },
-    { title: "Coming soon", lead: "Not released yet. No plan or purchase makes one available sooner.", ids: AGENT_PAGE_IDS.filter((id) => AGENT_PAGES[id].status === "coming_soon") },
-  ];
   return (
     <section className={cn(marketingPageGutter, "pt-10 pb-20 sm:pt-16 sm:pb-28")}>
       <div className={shell}>
         <p className={cn(sectionLabel, "mb-3")}>The agents</p>
-        <h1 className={marketingDisplayTitle}>Your AI team for a cleaning company.</h1>
-        <p className={cn(marketingLead, "mt-4")}>Each agent owns one part of the business, works within the limits you set, and hands work to the others. Open any of them to watch it work.</p>
-        {groups.map((group) => (
-          <div key={group.title} className="mt-14">
+        <h1 className={marketingDisplayTitle}>Agents organized the way your business already is.</h1>
+        <p className={cn(marketingLead, "mt-4")}>Each agent owns one part of the business, works within the permissions you set, and hands work to the agent that owns the next step. Open any of them to watch it work.</p>
+        <p className="mt-3 text-sm text-muted-foreground">{FOOTER.availability}</p>
+        {DEPARTMENT_VIEWS.map((department) => (
+          <div key={department.id} className="mt-14">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
-              <h2 className="font-heading text-2xl tracking-tight text-strong">{group.title}</h2>
-              <p className="text-sm text-muted-foreground">{group.lead}</p>
+              <h2 className="font-heading text-2xl tracking-tight text-strong">{department.name}</h2>
+              <p className="text-sm text-muted-foreground">{department.purpose}</p>
             </div>
-            <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {group.ids.map((id) => {
+            <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {department.agents.map(({ id }) => {
                 const agent = AGENT_PAGES[id];
                 return (
                   <li key={id}>
-                    <Link href={agentPagePath(id)} className="group flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-brand-500/40">
-                      <div className="flex items-center justify-between gap-2">
+                    <Link href={agentPagePath(id)} className="group flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-[#6838ef]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <Portrait id={id} size={56} />
-                        <StatusPill status={agent.status} />
+                        <StatusPill id={id} />
                       </div>
-                      <p className="mt-4 text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{agent.department}</p>
-                      <p className="mt-1 font-heading text-xl tracking-tight text-strong">{agent.name}</p>
+                      <p className="mt-4 font-heading text-xl tracking-tight text-strong">{agent.name}</p>
                       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{agent.headline}</p>
-                      <span className="mt-auto inline-flex items-center gap-1.5 pt-5 text-sm font-medium text-brand-600">
+                      <p className="mt-3 text-xs text-muted-foreground">{agent.plan}</p>
+                      <span className="mt-auto inline-flex items-center gap-1.5 pt-5 text-sm font-medium text-[#5126c7]">
                         {agent.status === "live" ? "Watch it work" : "See what\u2019s coming"}
                         <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
                       </span>
