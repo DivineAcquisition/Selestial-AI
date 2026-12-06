@@ -16,7 +16,7 @@ export function SetupSection() {
       <ol className="grid gap-2">
         {SETUP.steps.map((step, index) => (
           <li key={step.stage} className="flex gap-4 rounded-2xl border border-border bg-card p-4">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-sm font-semibold text-[#5126c7] tabular-nums" aria-hidden>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-[#6838ef]/30 bg-card text-sm font-semibold text-[#5126c7] tabular-nums" aria-hidden>
               {index + 1}
             </span>
             <span className="min-w-0">
@@ -65,7 +65,7 @@ export function PricingPlans() {
       {PRICING.plans.map((plan) => (
         <article key={plan.id} aria-labelledby={`plan-${plan.id}`} className="overflow-hidden rounded-[24px] border border-[#6838ef]/25 bg-card shadow-[0_30px_80px_-48px_rgba(104,56,239,0.55)]">
           <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-            <div className="flex flex-col gap-5 border-b border-[#6838ef]/15 bg-gradient-to-br from-[#eee8ff] via-[#f6f3ff] to-card p-6 sm:p-8 lg:border-r lg:border-b-0">
+            <div className="flex flex-col gap-5 border-b border-border bg-[#f8f9fc] p-6 sm:p-8 lg:border-r lg:border-b-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1 text-xs font-semibold tracking-[0.12em] text-[#5126c7] uppercase ring-1 ring-[#6838ef]/25">
                   <Sparkles aria-hidden className="size-3.5" />
@@ -137,7 +137,7 @@ export function PricingPlans() {
                     </li>
                   ))}
                 </ul>
-                <div className="mt-2 flex gap-3 rounded-xl border border-[#6838ef]/35 bg-[#eee8ff]/60 p-3">
+                <div className="mt-2 flex gap-3 rounded-xl border border-[#6838ef]/35 bg-card p-3">
                   <Image src={`/agents/${plan.bonus.id}.webp`} alt="" width={72} height={72} className="size-9 shrink-0 rounded-full ring-1 ring-[#6838ef]/40" />
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2">
@@ -153,7 +153,7 @@ export function PricingPlans() {
                 <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                   {plan.platform.map((line) => (
                     <li key={line} className="flex gap-2.5 text-sm text-strong">
-                      <span aria-hidden className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#eee8ff] text-[#5126c7]">
+                      <span aria-hidden className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-[#6838ef]/25 text-[#5126c7]">
                         <Check className="size-3.5" />
                       </span>
                       {line}

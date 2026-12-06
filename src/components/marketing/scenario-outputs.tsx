@@ -188,7 +188,7 @@ export function ScenarioOutput({ output, cursor }: { output: OutputSpec; cursor:
             {output.photos.map((photo) => {
               const has = cursor > photo.arrivesAt;
               return (
-                <li key={photo.label} className={cn("grid aspect-[4/3] place-items-center rounded-lg border text-center text-xs", has ? "border-border bg-[#eee8ff] text-strong" : "border-dashed border-warning/60 bg-warning/[0.06] text-warning-foreground")}>
+                <li key={photo.label} className={cn("grid aspect-[4/3] place-items-center rounded-lg border text-center text-xs", has ? "border-success/40 bg-success/[0.06] text-strong" : "border-dashed border-warning/60 bg-warning/[0.06] text-warning-foreground")}>
                   <span className="grid justify-items-center gap-1 px-2">
                     <Camera className="size-5" aria-hidden />
                     {photo.label}

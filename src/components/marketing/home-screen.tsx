@@ -8,7 +8,7 @@ type RecordState = (typeof HOME_SCREEN.records)[number]["state"];
 
 const STATE: Record<RecordState, { icon: LucideIcon; variant: NonNullable<BadgeProps["variant"]>; frame: string }> = {
   handled: { icon: CheckCircle2, variant: "success", frame: "border-border" },
-  working: { icon: Loader2, variant: "info", frame: "border-[#6838ef]/30" },
+  working: { icon: Loader2, variant: "info", frame: "border-border" },
   decision: { icon: Hand, variant: "warning", frame: "border-warning/50" },
 };
 

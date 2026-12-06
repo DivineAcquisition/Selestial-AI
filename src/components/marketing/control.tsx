@@ -61,7 +61,7 @@ export function ControlWays() {
           const Icon = WAY_ICON[way.id];
           return (
             <li key={way.id} className="rounded-2xl border border-border bg-card p-4">
-              <span className="grid size-8 place-items-center rounded-lg bg-[#eee8ff] text-[#5126c7]" aria-hidden>
+              <span className="grid size-8 place-items-center rounded-lg border border-border bg-background text-[#5126c7]" aria-hidden>
                 <Icon className="size-4" />
               </span>
               <p className="mt-3 font-heading text-base tracking-tight text-strong">{way.title}</p>

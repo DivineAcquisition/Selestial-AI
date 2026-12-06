@@ -265,7 +265,7 @@ function Preview({ id }: { id: ItemId }) {
     case "chat":
       return (
         <div className="grid gap-2">
-          <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[#eee8ff] px-3 py-2 text-sm text-strong">Who can cover Friday morning?</p>
+          <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-muted px-3 py-2 text-sm text-strong">Who can cover Friday morning?</p>
           <p className="max-w-[90%] rounded-2xl rounded-bl-md border border-border bg-background px-3 py-2 text-sm text-strong">Priya and Maria are free from 9:00, and both are cleared for deep cleans.</p>
         </div>
       );

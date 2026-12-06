@@ -200,7 +200,7 @@ export function BusinessContextPreview({ rows, className }: { rows: ContextRow[]
         const Icon = CONTEXT_ICON[row.id];
         return (
           <li key={row.id} className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-[#eee8ff] text-[#5126c7]" aria-hidden>
+            <span className="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-background text-[#5126c7]" aria-hidden>
               <Icon className="size-4" />
             </span>
             <span className="min-w-0 flex-1">
@@ -222,9 +222,9 @@ export function BusinessContextPreview({ rows, className }: { rows: ContextRow[]
 
 /** Whether an agent is included, a bonus, or not available, in the same words everywhere. */
 export function AvailabilityBadge({ availability, className }: { availability: Availability; className?: string }) {
-  const variant = availability.kind === "included" ? "success" : availability.kind === "early_bonus" ? "warning" : "outline";
+  const variant = availability.kind === "included" ? "success" : "outline";
   return (
-    <Badge variant={variant} size="sm" className={className}>
+    <Badge variant={variant} size="sm" className={cn(availability.kind === "early_bonus" && "border-[#6838ef]/35 text-[#5126c7]", className)}>
       {availability.label}
     </Badge>
   );

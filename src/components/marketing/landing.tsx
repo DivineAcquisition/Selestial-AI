@@ -128,7 +128,7 @@ export function LandingPage({ trustSection }: { trustSection?: ReactNode }) {
 
       <section id={FINAL_CTA.id} className={sectionFrame}>
         <BlurFade inView offset={12} blur="2px" duration={0.55} className={marketingShell}>
-          <div className="mx-auto max-w-3xl rounded-[24px] border border-[#6838ef]/25 bg-gradient-to-br from-[#eee8ff] via-[#f6f3ff] to-card p-6 sm:p-10">
+          <div className="mx-auto max-w-3xl rounded-[24px] border border-[#6838ef]/25 bg-card p-6 shadow-[0_30px_80px_-48px_rgba(104,56,239,0.45)] sm:p-10">
             <h2 className={marketingSectionTitle}>{FINAL_CTA.headline}</h2>
             <div className="mt-4 space-y-3">
               {FINAL_CTA.paragraphs.map((paragraph) => (
@@ -137,7 +137,7 @@ export function LandingPage({ trustSection }: { trustSection?: ReactNode }) {
                 </p>
               ))}
             </div>
-            <div className="mt-8 flex flex-col gap-3 border-t border-[#6838ef]/15 pt-8 sm:flex-row sm:items-center">
+            <div className="mt-8 flex flex-col gap-3 border-t border-border pt-8 sm:flex-row sm:items-center">
               <EarlyAccessLink position="final">{FINAL_CTA.cta}</EarlyAccessLink>
               <p className="text-sm text-muted-foreground">{FINAL_CTA.note}</p>
             </div>
