@@ -2,8 +2,8 @@
 import { api, internal } from "../convex/_generated/api";
 import { start, type T } from "./harness";
 
-export const ADMIN = { subject: "user_admin", email: "boss@selestial.example", emailVerified: true, name: "Boss" };
-export const REVIEWER = { subject: "user_reviewer", email: "helper@selestial.example", emailVerified: true, name: "Helper" };
+export const ADMIN = { subject: "user_admin", email: "boss@selestial.example", emailVerified: true, name: "Boss", fva: [1, 1] };
+export const REVIEWER = { subject: "user_reviewer", email: "helper@selestial.example", emailVerified: true, name: "Helper", fva: [1, 1] };
 export const OUTSIDER = { subject: "user_other", email: "someone@example.com", emailVerified: true, name: "Someone" };
 
 /**

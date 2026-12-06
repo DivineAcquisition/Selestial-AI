@@ -182,7 +182,7 @@ describe("Owner recovery and notifications", () => {
 
   // ── Alerts are sent only when someone was reached ───────────────────────────────────────────────
 
-  const reviewer = { subject: "user_queue", email: "queue@selestial.example", emailVerified: true, name: "Queue" };
+  const reviewer = { subject: "user_queue", email: "queue@selestial.example", emailVerified: true, name: "Queue", fva: [1, 1] };
   async function oneAlert(t: T) {
     const { companyId } = await company(t, "owner_a", "Alpha");
     const boxId = await mailbox(t, companyId, "connected", 3);

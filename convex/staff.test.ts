@@ -4,8 +4,8 @@ import { api, internal } from "./_generated/api";
 import { refusal, start } from "../tests/harness";
 import { FOUNDING_ADMIN_EMAILS } from "./lib/builders";
 
-const admin = { subject: "user_admin", email: "boss@selestial.example", emailVerified: true, name: "Boss" };
-const other = { subject: "user_other", email: "someone@example.com", emailVerified: true, name: "Someone" };
+const admin = { subject: "user_admin", email: "boss@selestial.example", emailVerified: true, name: "Boss", fva: [1, 1] };
+const other = { subject: "user_other", email: "someone@example.com", emailVerified: true, name: "Someone", fva: [1, 1] };
 
 describe("Selestial staff", () => {
   beforeEach(() => {
@@ -30,7 +30,7 @@ describe("Selestial staff", () => {
   test("the founder can claim the first admin by signing in, and only while there is none", async () => {
     delete process.env.STAFF_BOOTSTRAP_EMAIL;
     const t = start();
-    const founder = { subject: "user_founder", email: FOUNDING_ADMIN_EMAILS[0], emailVerified: true, name: "Founder" };
+    const founder = { subject: "user_founder", email: FOUNDING_ADMIN_EMAILS[0], emailVerified: true, name: "Founder", fva: [1, 1] };
     expect(await t.withIdentity({ ...founder, emailVerified: false }).query(api.staff.me, {})).toBeNull();
     expect(await t.withIdentity(founder).query(api.staff.me, {})).toMatchObject({ role: "admin" });
     // Their first change saves them as the admin.
@@ -42,7 +42,7 @@ describe("Selestial staff", () => {
   test("the founding email gives nothing once another admin exists", async () => {
     const t = start();
     await t.withIdentity(admin).mutation(api.staff.add, { email: "helper@selestial.example", name: "Helper", role: "reviewer" });
-    const founder = { subject: "user_founder", email: FOUNDING_ADMIN_EMAILS[0], emailVerified: true, name: "Founder" };
+    const founder = { subject: "user_founder", email: FOUNDING_ADMIN_EMAILS[0], emailVerified: true, name: "Founder", fva: [1, 1] };
     expect(await t.withIdentity(founder).query(api.staff.me, {})).toBeNull();
   });
 
@@ -56,7 +56,7 @@ describe("Selestial staff", () => {
   test("a reviewer cannot add staff, and an added person is staff only under their confirmed email", async () => {
     const t = start();
     await t.withIdentity(admin).mutation(api.staff.add, { email: "helper@selestial.example", name: "Helper", role: "reviewer" });
-    const helper = { subject: "user_helper", email: "helper@selestial.example", emailVerified: true, name: "Helper" };
+    const helper = { subject: "user_helper", email: "helper@selestial.example", emailVerified: true, name: "Helper", fva: [1, 1] };
     expect(await t.withIdentity(helper).query(api.staff.me, {})).toMatchObject({ role: "reviewer" });
     expect(await refusal(t.withIdentity(helper).mutation(api.staff.add, { email: "y@example.com", name: "Y", role: "admin" }))).toBe("Not allowed.");
     expect(await t.withIdentity({ ...helper, emailVerified: false }).query(api.staff.me, {})).toBeNull();
@@ -67,7 +67,7 @@ describe("Selestial staff", () => {
     const first = await t.mutation(internal.staff.grant, { email: " Owner@Selestial.Example ", name: "Owner", role: "admin" });
     expect(first.added).toBe(true);
     expect((await t.mutation(internal.staff.grant, { email: "owner@selestial.example", name: "Owner", role: "admin" })).added).toBe(false);
-    const owner = { subject: "user_owner", email: "owner@selestial.example", emailVerified: true, name: "Owner" };
+    const owner = { subject: "user_owner", email: "owner@selestial.example", emailVerified: true, name: "Owner", fva: [1, 1] };
     expect(await t.withIdentity(owner).query(api.staff.me, {})).toMatchObject({ role: "admin" });
     expect(await t.withIdentity({ ...owner, emailVerified: false }).query(api.staff.me, {})).toBeNull();
   });

@@ -244,6 +244,20 @@ export default defineSchema({
     requestedAt: v.number(),
   }).index("by_company_integration", ["companyId", "integrationId"]),
 
+  /**
+   * When each sign-in session last confirmed its first and second factor (convex/lib/signInFactors.ts).
+   * Written only by signInFactors.confirm after it verifies the sign-in service's signature on the session
+   * token. Absolute times, so the age keeps counting without new writes. Null means never in that session.
+   */
+  signInFactors: defineTable({
+    tokenIdentifier: v.string(),
+    sessionId: v.string(),
+    firstFactorAt: v.union(v.number(), v.null()),
+    secondFactorAt: v.union(v.number(), v.null()),
+    tokenIssuedAt: v.number(),
+    recordedAt: v.number(),
+  }).index("by_session", ["sessionId"]),
+
   // ── Selestial staff (convex/lib/trust/staffSchema.ts) ─────────────────────────────────────────────
   ...staffTables,
   ...agentAccessTables,
@@ -425,6 +439,11 @@ export default defineSchema({
     payTiers: v.optional(v.array(payTierValidator)),
     /** AI features the Owner switched off. Absent means on, within the plan's allowances. */
     aiFeatures: v.optional(v.object({ imageGeneration: v.optional(v.boolean()), videoGeneration: v.optional(v.boolean()), photoReview: v.optional(v.boolean()), documentSearch: v.optional(v.boolean()), otherChatModels: v.optional(v.boolean()) })),
+    /**
+     * Sign-in rules the Owner chose for the whole team (convex/teamSecurity.ts). Absent means none beyond
+     * the sign-in service's own: small companies never see or set this.
+     */
+    security: v.optional(v.object({ requireTwoStep: v.boolean(), changedAt: v.number(), changedBy: v.id("members") })),
     createdAt: v.number(),
   }).index("by_creator_setupKey", ["createdBy", "setupKey"]),
 

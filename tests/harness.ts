@@ -46,8 +46,13 @@ export async function placeholderCompanies(t: T, count: number) {
   });
 }
 
-/** A signed-in person, as the session token will describe them once Clerk is connected. */
-export function person(subject: string, extra: Record<string, string | boolean> = {}) {
+/**
+ * A signed-in person, as the session token describes them. The token's `fva` claim says how many minutes
+ * ago the first and second factors were confirmed; by default this person confirmed both a minute ago, as
+ * staff must (convex/lib/support/access.ts requireStaffSecondFactor). Pass `fva: [1, -1]` for someone with
+ * no second factor, or omit it with `fva: undefined` for a token that doesn't say.
+ */
+export function person(subject: string, extra: Record<string, string | boolean | number[] | undefined> = {}) {
   const email = `${subject}@example.com`;
   return {
     subject,
@@ -56,6 +61,7 @@ export function person(subject: string, extra: Record<string, string | boolean> 
     name: subject,
     issuer: "https://clerk.selestial.test",
     tokenIdentifier: `https://clerk.selestial.test|${subject}`,
+    fva: [1, 1],
     ...extra,
   };
 }

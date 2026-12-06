@@ -20,7 +20,7 @@ import { mockOutbox } from "./lib/messaging/provider";
 import { planOutbound, recipientCount } from "./lib/messagingBilling/ledger";
 
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
-const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" };
+const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
 const MORNING = NOW + 4 * HOUR;
 const LENA = "+15125551010";
 /** Fails twice with a retryable answer, then goes (tests/the mock provider). */

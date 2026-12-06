@@ -15,12 +15,10 @@ Support sessions are **off** until the backend has `SUPPORT_ACCESS=on`. Before s
    Standing View access goes further, so the notice must describe it (View with a reason, content hidden,
    Manage only with permission or during an incident, every access listed in Settings › Support access).
    That is legal text and a decision for the Owner; it has not been changed.
-2. **Check the sign-in token carries `fva`.** The server reads when the staff member last confirmed their
-   second factor from the token's `fva` claim (`[first factor minutes, second factor minutes]`). Clerk
-   puts `fva` in its session tokens; whether the custom `convex` JWT template carries it is not
-   documented. In the Clerk dashboard, sign in as staff, decode a `convex` template token and look for
-   `fva`. If it is missing, add it to the template if Clerk offers it there, or tell the developers:
-   without it every session start is refused with a message pointing here.
+2. **Second-factor evidence.** The server needs to know when the staff member last confirmed their second
+   factor. The record's runtime drops the token's `fva` claim, so the app confirms it through a verified
+   copy of the session token (docs/operations/08-sign-in-security.md). Before December 6, 2026 this check
+   read `fva` from the identity and refused every session start on a real deployment.
 3. **Staff need two-step verification on** in their own account security settings.
 
 ## How it works
@@ -123,6 +121,7 @@ in the company's data export.
 ## Not verified here
 
 - The second-factor step in the browser (`src/components/app/support/verify.tsx`) and the token refresh
-  after it were built against Clerk's documented headless API but not run against a real Clerk instance.
+  after it were built against Clerk's documented headless API but not run against a real Clerk instance
+  with an enrolled factor (the production plan offers none yet; docs/operations/08-sign-in-security.md).
 - The support tab and banner were reviewed in a browser with a stub record client, not against a live
   backend.

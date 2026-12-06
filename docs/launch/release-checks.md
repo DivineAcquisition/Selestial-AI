@@ -2,12 +2,14 @@
 
 ## What runs on every pull request
 
-`.github/workflows/ci.yml`, two jobs:
+`.github/workflows/ci.yml`:
 
 | Job | Steps |
 |---|---|
 | Lint, types, tests | `npx eslint --max-warnings 50` · `npm run typecheck` (the app) · `npx tsc --noEmit -p convex` (the backend) · `npx vitest run` |
 | Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys · starts the built site and runs `tests/e2e/smoke.mjs` |
+| Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`) |
+| Backend journeys (real sign-in, throwaway backend) | Starts a self-hosted Convex backend inside the job, deploys the commit to it, and runs `tests/backend/journeys.mjs` with real development-instance tokens. **Runs only when the `CLERK_SECRET_KEY` Actions secret (development key) is set**; otherwise it warns and checks nothing. |
 
 The build deploys the live backend only when `VERCEL_ENV=production` **and** `CONVEX_DEPLOY_KEY` is set
 (`scripts/build.mjs`). CI sets neither and holds no provider secret. Never add `CONVEX_DEPLOY_KEY` to the
@@ -17,34 +19,95 @@ The smoke run proves: public pages answer; the public offer is one plan at $299 
 that cannot be bought; `/app` and `/staff` fail closed without sign-in; link pages with a made-up token leak
 nothing; no provider secret is in the browser bundle. It proves nothing that needs sign-in or a provider.
 
+### Backend journeys: what they prove
+
+Real tokens from the development sign-in instance against a real Convex runtime, with no provider key set,
+on a backend that is not production by name, so it sends to nobody:
+
+- `/health` is minimal;
+- an unsigned caller is told nothing;
+- company creation is idempotent;
+- invitations bind the role and refuse the wrong account and a spent link;
+- roles are enforced by the backend;
+- another company's id answers like a missing one;
+- role changes and removals take effect on the next call;
+- the team two-step rule's Owner precondition holds;
+- staff factor evidence is accepted only from a verified token of the same session;
+- unsigned webhooks get a 4xx.
+
+Last local run: 12 of 12 passed on December 6, 2026, against a self-hosted backend on the session machine.
+
+Provider behaviour (duplicates, out-of-order events, 429s, timeouts) is covered with simulated providers in
+the convex-test suite. That is not a provider sandbox: sandbox acceptance runs are listed under "Before the
+first pilot company".
+
 ## Not in CI yet
 
-The signed-in browser runs (`tests/e2e/auth.mjs`, `cleaner-pages.mjs`, `applicant-pages.mjs`, `trust.mjs`)
-need a development Clerk instance and a test Convex backend. Once the test backend exists
-(docs/foundation/06-deployments.md), add a third job that runs them with `CLERK_SECRET_KEY` (development
-instance only; the scripts refuse a production one) and the test backend's address as Actions secrets.
+- The signed-in browser runs (`tests/e2e/auth.mjs`, `cleaner-pages.mjs`, `applicant-pages.mjs`, `trust.mjs`).
+  They need the running app as well as the backend. They can reuse the journeys job's backend once its
+  secret exists.
+- The journeys job uses the `latest` backend image. Pin it to a digest once it has run green.
 
 ## Branch protection (needs a repository administrator)
 
 GitHub › Settings › Branches › Add branch ruleset for `main`:
 
 - Require a pull request before merging.
-- Require status checks to pass: **Lint, types, tests** and **Build (deploys nothing) and smoke**.
+- Require status checks to pass: **Lint, types, tests**, **Build (deploys nothing) and smoke** and
+  **Interactions in a browser** (and **Backend journeys…** once its secret is set).
 - Require branches to be up to date before merging.
 - Block force pushes; do not allow deletion.
 - Do not allow bypassing the above (include administrators).
 
 This could not be applied from the session that added CI; it is listed as an owner action in `readiness.md`.
 
+## The release gate: production builds wait for CI
+
+Branch protection stops an unchecked merge, but Vercel builds every push to `main`, including a direct push
+or a merge while checks are still running. So the production build checks for itself
+(`scripts/release-gate.mjs`, called from `scripts/build.mjs` before anything is deployed):
+
+- It asks GitHub for the check runs on the exact commit being built (`VERCEL_GIT_COMMIT_SHA`), and waits
+  until every required check has finished. The newest attempt of each check counts.
+- It proceeds only if every required check succeeded.
+- A failed, cancelled, skipped or missing check stops the build, and so does a timeout (30 minutes by
+  default, at most 40) or an unreadable answer from GitHub. Nothing is deployed, and the previous site and
+  backend stay live.
+- Required checks by default: **Lint, types, tests**, **Build (deploys nothing) and smoke**, **Interactions
+  in a browser**. Override with `RELEASE_GATE_CHECKS` (comma-separated job names).
+
+Settings, all on Vercel's **Production** environment only:
+
+| Setting | Purpose |
+|---|---|
+| `RELEASE_GATE_GITHUB_TOKEN` | Recommended. A fine-grained token with read-only "Checks" (and "Metadata") on this repository only. Without it the gate reads anonymously: GitHub allows 60 requests an hour per address, shared with other builds on the same machine. If it is rate-limited, the build stops (fail closed). |
+| `RELEASE_GATE_TIMEOUT_MINUTES` | Optional, default 30, capped at 40 to stay inside Vercel's build limit. |
+| `RELEASE_GATE_CHECKS` | Optional list of required job names. |
+| `RELEASE_GATE_BYPASS` | Emergency only: the exact 40-character commit SHA to release without waiting. Matches nothing else. Remove it after use, and record the reason as an incident. |
+
+`scripts/release-gate.test.mjs` covers:
+
+- waiting;
+- success;
+- failure, cancellation and a missing check;
+- reruns (the newest attempt wins);
+- timeout;
+- an unreachable GitHub;
+- the bypass, which accepts only an exact SHA.
+
+It has **not** run inside a real Vercel production build yet. The first production build after merge is
+its first real run. Check that build's log for the line `Release gate: …`.
+
 ## How a release reaches production
 
 1. Merge to `main`. Vercel's production build runs `scripts/build.mjs`.
-2. The site is built first. If that fails, nothing is pushed.
-3. The Convex functions and schema are type-checked and pushed. If that fails, the build fails and the site
+2. The release gate waits for CI on that commit (above). If it does not pass, nothing is built or pushed.
+3. The site is built. If that fails, nothing is pushed.
+4. The Convex functions and schema are type-checked and pushed. If that fails, the build fails and the site
    that was just built is not published.
-4. Vercel publishes the site.
+5. Vercel publishes the site.
 
-Between 3 and 4, and for every browser tab already open, **the previous site talks to the new backend.** So:
+Between 4 and 5, and for every browser tab already open, **the previous site talks to the new backend.** So:
 
 - Never remove or rename a function, or add a required argument, in the same release as the site change
   that stops using the old form. Remove in a later release.

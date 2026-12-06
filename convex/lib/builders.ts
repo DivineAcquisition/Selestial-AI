@@ -6,12 +6,12 @@
  * of caller-supplied validators. Each builder states its exact registered type instead, so the generated
  * `api` keeps every argument and return type. The validators still run.
  */
-import type { PublicHttpAction, RegisteredMutation, RegisteredQuery, UserIdentity } from "convex/server";
+import type { PublicHttpAction, RegisteredAction, RegisteredMutation, RegisteredQuery, UserIdentity } from "convex/server";
 import { v, type ObjectType, type PropertyValidators } from "convex/values";
 
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { httpAction, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { action, httpAction, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { requireIdentity, requireMember } from "./access";
 import { linkForToken, linkState, noteLinkAction, type LinkAction, type LinkState } from "./dispatch/links";
 import { notAllowed, notFound, userError } from "./errors";
@@ -27,8 +27,9 @@ import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
 import { publicIdFor, type LinkKind } from "./sales/links";
-import { manageBasisHolds, recordSupportChange, redactingDb, requireSupport, type SupportContext, type SupportUse } from "./support/access";
-import { capabilitiesOf, type Capability } from "./support/catalog";
+import { withFactorEvidence } from "./signInFactors";
+import { manageBasisHolds, recordSupportChange, redactingDb, requireStaffSecondFactor, requireSupport, type StaffVerification, type SupportContext, type SupportUse } from "./support/access";
+import { capabilitiesOf, needsRecentVerification, type Capability } from "./support/catalog";
 
 type AnyValidators = Record<string, PropertyValidators[string]>;
 
@@ -255,6 +256,24 @@ export function signedInMutation<V extends AnyValidators, R>(def: {
   } as any);
 }
 
+/**
+ * An action for a signed-in person, about their own sign-in only (today: confirming when their session last
+ * used each factor, convex/signInFactors.ts). It never takes a company and reads no company record.
+ */
+export function signedInAction<V extends AnyValidators, R>(def: {
+  args: V;
+  handler: (ctx: ActionCtx & { identity: UserIdentity }, args: ObjectType<V>) => R;
+}): RegisteredAction<"public", ObjectType<V>, R> {
+  return action({
+    args: def.args,
+    handler: async (ctx: ActionCtx, args: ObjectType<V>) => {
+      const identity = await ctx.auth.getUserIdentity();
+      if (!identity) notFound();
+      return def.handler({ ...ctx, identity }, args);
+    },
+  } as any);
+}
+
 // ── Selestial staff: the people who run Selestial, not members of a cleaning company ─────────────
 
 export type StaffAccess = SignedIn & { staff: Doc<"staff"> };
@@ -314,8 +333,11 @@ export function staffQuery<V extends AnyValidators, R>(def: { args: V; handler: 
   return query({
     args: def.args,
     handler: async (ctx: QueryCtx, args: ObjectType<V>) => {
-      const who = signedIn(await requireIdentity(ctx));
+      const identity = await requireIdentity(ctx);
+      const who = signedIn(identity);
       const staff = await requireStaff(ctx, who, false);
+      // Staff only from here, so a non-staff caller still sees "Not found." rather than a two-step prompt.
+      requireStaffSecondFactor(await withFactorEvidence(ctx, identity), "session");
       return def.handler({ ...ctx, ...who, staff }, args);
     },
   } as any);
@@ -327,12 +349,24 @@ export function staffMutation<V extends AnyValidators, R>(def: {
   adminOnly?: boolean;
   /** A staff capability the caller must hold (convex/lib/support/catalog.ts), beyond being staff. */
   capability?: Capability;
+  /**
+   * How recently the caller must have confirmed their second factor. Every staff write needs at least a
+   * verified sign-in ("session"); admin-only writes and sensitive capabilities need "recent" (ten minutes).
+   * Only ever raise it: a write cannot ask for less than its capability implies.
+   */
+  verification?: "recent";
   handler: (ctx: MutationCtx & StaffAccess, args: ObjectType<V>) => R;
 }): RegisteredMutation<"public", ObjectType<V>, R> {
+  const level: StaffVerification = def.verification === "recent" || needsRecentVerification(def.capability, def.adminOnly) ? "recent" : "session";
   return mutation({
     args: def.args,
     handler: async (ctx: MutationCtx, args: ObjectType<V>) => {
-      const who = signedIn(await requireIdentity(ctx));
+      const identity = await requireIdentity(ctx);
+      const who = signedIn(identity);
+      // Checked before the first write binds a staff row to this sign-in.
+      const found = await staffFor(ctx, who);
+      if (!found) notFound();
+      requireStaffSecondFactor(await withFactorEvidence(ctx, identity), level);
       const staff = await requireStaff(ctx, who, true);
       if (def.adminOnly && staff.role !== "admin") notAllowed();
       if (def.capability && !capabilitiesOf(staff).has(def.capability)) notAllowed();

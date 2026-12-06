@@ -6,7 +6,10 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { clerkPublishableKey, convexUrl } from "@/lib/app/config";
 import { tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
+import { recordToken } from "@/lib/auth/record-token";
 import { AUTH } from "@/lib/auth/routes";
+
+import { ConfirmSignInFactors } from "./sign-in-factors";
 
 const clients = new Map<string, ConvexReactClient>();
 
@@ -36,14 +39,11 @@ function clientFor(url: string) {
   return client;
 }
 
-/** The name of the token the record accepts. It is a template on the sign-in service (docs/foundation/03-authentication.md). */
-const RECORD_TOKEN = "convex";
-
 /**
- * How the live record learns who is signed in. It always asks the sign-in service for the full
- * "convex" token, which carries the person's email and whether it is confirmed. The service's plain
- * session token can also be accepted by the record, but it has no email in it, and invitations and
- * company setup depend on a confirmed email. So the plain token is never used.
+ * How the live record learns who is signed in: the sign-in service's session token once it carries the
+ * record's claims (email, confirmed email, and the session id that factor confirmations are recorded
+ * against), otherwise the "convex" template token. See src/lib/auth/record-token.ts and
+ * ConfirmSignInFactors.
  */
 export function useRecordAuth() {
   const { isLoaded, isSignedIn, getToken, sessionId } = useAuth();
@@ -56,7 +56,7 @@ export function useRecordAuth() {
   const fetchAccessToken = useCallback(
     async ({ forceRefreshToken }: { forceRefreshToken: boolean }) => {
       try {
-        return await latest.current({ template: RECORD_TOKEN, skipCache: forceRefreshToken });
+        return await recordToken(latest.current, forceRefreshToken);
       } catch {
         return null;
       }
@@ -93,6 +93,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       afterSignOutUrl={AUTH.login}
     >
       <ConvexProviderWithAuth client={clientFor(url)} useAuth={useRecordAuth}>
+        <ConfirmSignInFactors />
         {children}
       </ConvexProviderWithAuth>
     </ClerkProvider>
