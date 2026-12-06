@@ -45,6 +45,9 @@ crons.daily("delete requests and deletion records past retention", { hourUTC: 7,
 // Recruiter: the hiring inbox, reminders that are due, interviews coming up, and records past their retention date.
 crons.interval("recruiter reads the hiring inboxes", { minutes: 10 }, internal.recruiterInbox.sweep, {});
 crons.interval("recruiter follows up on unfinished applications", { minutes: 30 }, internal.recruiter.followUps, {});
+// Applicant Brief: a file whose reading stopped is marked to try again; one left waiting is scheduled again; an import
+// nobody finished for 30 days is dropped with its files.
+crons.interval("recruiter recovers applicant file readings", { minutes: 5 }, internal.applicantBriefs.sweep, {});
 crons.interval("recruiter sends interview reminders", { minutes: 15 }, internal.recruiter.interviewReminders, {});
 crons.interval("recruiter removes applicant details past retention", { hours: 24 }, internal.recruiter.retention, {});
 
@@ -160,5 +163,10 @@ crons.interval("field flags missing check-outs", { minutes: 30 }, internal.field
 // Jobber: interrupted imports resume, deliveries stuck waiting are read again, and each connected account is
 // reconciled every six hours to catch what webhooks missed (convex/jobberSync.ts). Nothing is written to Jobber.
 crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.jobberSync.sweep, {});
+
+// The Selestial API: statuses that changed without an event are caught up, lost webhook attempts are retried
+// (every 30 minutes), and the request log, kept answers and old webhook events are deleted (daily).
+crons.interval("api records and webhook deliveries catch up", { minutes: 30 }, internal.developerWebhooks.sweep, {});
+crons.interval("api logs and old webhook events are deleted", { hours: 24 }, internal.developerWebhooks.cleanup, {});
 
 export default crons;

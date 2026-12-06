@@ -14,7 +14,7 @@
  * happen in production.
  */
 
-export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading"] as const;
+export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "applicant_document_reading"] as const;
 export type Task = (typeof TASK_IDS)[number];
 
 export const TASKS: Record<Task, { label: string; unit: string; available: boolean }> = {
@@ -103,6 +103,11 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
     unit: "One reply to an applicant's question drafted by AI from the role's approved details and the company's Hiring FAQ. Template messages (application links, reminders, replies with approved pay) are not charged, and a draft the AI declines to write is not charged.",
     available: true,
   },
+  applicant_document_reading: {
+    label: "Applicant file read by AI",
+    unit: "One applicant file (resume, application, interview notes, certificate) read into an applicant brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged, and a retry of the same file is not charged twice.",
+    available: true,
+  },
 };
 
 /** The exact setup a media rate covers. Work outside it has no published price, so it cannot run. */
@@ -147,6 +152,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       sales_message_reading: 1,
       hiring_reply_draft: 1,
       care_message_reading: 1,
+      applicant_document_reading: 1,
     },
   },
   {
@@ -175,6 +181,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       hiring_reply_draft: null,
       /** Care did not exist when this card was approved: its AI reading has no rate, so the company's rules read instead. */
       care_message_reading: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -208,6 +216,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       hiring_reply_draft: null,
       /** Care did not exist when this card was approved: its AI reading has no rate, so the company's rules read instead. */
       care_message_reading: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -241,6 +251,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       hiring_reply_draft: null,
       /** Care did not exist when this card was approved: its AI reading has no rate, so the company's rules read instead. */
       care_message_reading: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -273,6 +285,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       hiring_reply_draft: 1,
       /** Care did not exist when this card was approved: its AI reading has no rate, so the company's rules read instead. */
       care_message_reading: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -305,6 +319,42 @@ export const RATE_CARDS: readonly RateCard[] = [
       hiring_reply_draft: 1,
       /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
       care_message_reading: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
+    },
+    specs: {
+      image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
+      image_edit: { sizes: ["1024x1024"], describe: "Standard quality, 1024 × 1024, one edited image per charge." },
+      video_generation: { durations: [6], describe: "One 6-second clip at the standard resolution with the model's default audio. Other lengths have no published price yet." },
+    },
+    startingAt: { video_generation: true },
+  },
+  {
+    version: "2026-12b",
+    fixture: false,
+    note: "The 2026-12a rates unchanged, plus an applicant file read into an Applicant Brief (applicant_document_reading) at 1 credit per file, set by the owner on December 6, 2026 (docs/recruiter/12-applicant-brief.md). Put in force by setting BILLING_RATE_CARD to 2026-12b.",
+    rates: {
+      chat_response_standard: 1,
+      chat_response_advanced: 5,
+      hiring_message_reading: 1,
+      image_generation: 20,
+      image_edit: 15,
+      video_generation: 200,
+      applicant_evaluation: null,
+      follow_up_draft: null,
+      dispatch_exception_analysis: null,
+      retention_assessment: null,
+      quality_review: null,
+      agreement_draft: null,
+      /** One campaign's content, or one month's content plan, drafted by Marketing and saved. */
+      campaign_generation: 10,
+      research_brief: 10,
+      sales_message_reading: 1,
+      hiring_reply_draft: 1,
+      /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
+      care_message_reading: null,
+      /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
+      applicant_document_reading: 1,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },

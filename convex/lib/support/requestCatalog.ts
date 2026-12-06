@@ -124,6 +124,7 @@ export const AREAS = [
   "finance",
   "billing_plan",
   "team_access",
+  "developer_access",
   "other",
 ] as const;
 export type Area = (typeof AREAS)[number];
@@ -147,6 +148,8 @@ export const AREA_INFO: Record<Area, { label: string; agent?: "recruiter" | "sal
   finance: { label: "Invoices and payments" },
   billing_plan: { label: "My Selestial plan and credits", category: "billing" },
   team_access: { label: "Signing in and team access", category: "account_access" },
+  // Settings › Developer access: asking for access to the Selestial API, or help with a connection.
+  developer_access: { label: "Developer access and the API" },
   other: { label: "Something else" },
 };
 

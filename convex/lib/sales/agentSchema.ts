@@ -28,7 +28,8 @@ export type Stage = (typeof AGENT_STAGES)[number];
 export const OPEN_STAGES: readonly Stage[] = ["new", "qualifying", "quote_ready", "quote_sent", "booking_pending"];
 export const agentStageValidator = literals(AGENT_STAGES);
 
-export const SOURCES = ["form", "sms", "email", "manual", "import", "google_lead", "booking_page"] as const;
+/** api: sent by an integration the Owner connected, through the Selestial API (convex/lib/developer/intake.ts). */
+export const SOURCES = ["form", "sms", "email", "manual", "import", "google_lead", "booking_page", "api"] as const;
 export type Source = (typeof SOURCES)[number];
 export const sourceKindValidator = literals(SOURCES);
 

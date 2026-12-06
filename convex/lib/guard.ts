@@ -49,6 +49,8 @@ export const PUBLIC_QUERY_FILES = [
   // A demo booking's confirmation page: only for a valid link key, only that booking's appointment, links,
   // call-preparation answer and Recruiter offer state. Never the attendee's name or email.
   "convex/demoBookings.ts",
+  // The documentation: which pages are published and the help guides' published words. No company, no staff name, no draft.
+  "convex/docs.ts",
 ] as const;
 
 /** A `publicQuery` anywhere except the reviewed files is a violation. */

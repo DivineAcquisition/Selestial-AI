@@ -217,7 +217,7 @@ describe("Every company function is bound to the support session", () => {
       }
     }
     // Staff console functions that name a company, and joining before any membership exists. None runs inside a workspace.
-    const outsideWorkspace = new Set(["./members.ts:join", "./compliance.ts:setRegistration", "./compliance.ts:setSuspended", "./requests.ts:route", "./messagingFunds.ts:supportCredit", "./support.ts:start", "./operations.ts:list", "./founding.ts:setExcludedFromCounts", "./economics.ts:company", "./economics.ts:recompute"]);
+    const outsideWorkspace = new Set(["./members.ts:join", "./compliance.ts:setRegistration", "./compliance.ts:setSuspended", "./requests.ts:route", "./messagingFunds.ts:supportCredit", "./support.ts:start", "./operations.ts:list", "./founding.ts:setExcludedFromCounts", "./economics.ts:company", "./economics.ts:recompute", "./developerStaff.ts:company", "./developerStaff.ts:decide", "./developerStaff.ts:setLimits"]);
     // A member's own sign-in status, read before the workspace opens so a blocked member is told why. It
     // answers only an active member of that company, and only whether the rule is on and their sign-in meets it.
     outsideWorkspace.add("./teamSecurity.ts:mine");

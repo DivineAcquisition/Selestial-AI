@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../tests/harness";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { setFileScannerForTests } from "./lib/recruiter/fileScan";
 import { admitFile, declaredProblem, fileResponse, fileUrl, signatureMatches, sniff, STATUS_WORDS } from "./lib/files/intake";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
@@ -69,8 +70,7 @@ describe("inspection", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
-    delete process.env.FILE_SCANNER;
-    delete process.env.FILE_SCANNER_URL;
+    setFileScannerForTests(null);
   });
 
   it("records a genuine photo as not scanned when no scanner is configured, and serves it", async () => {
@@ -94,19 +94,31 @@ describe("inspection", () => {
 
   it("records the scanner's verdict, and a failed scan as failed, never as clean", async () => {
     vi.useFakeTimers();
-    process.env.FILE_SCANNER = "http";
-    process.env.FILE_SCANNER_URL = "https://scanner.selestial.test/scan";
     const t = start();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ verdict: "clean" }), { status: 200 })));
-    expect((await admitted(t, await stored(t, PNG, "image/png"))).row).toMatchObject({ status: "clean", scanner: "http" });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ verdict: "infected", signature: "EICAR-Test" }), { status: 200 })));
+    setFileScannerForTests(async () => ({ state: "clean", engine: "ClamAV 1.4.2" }));
+    expect((await admitted(t, await stored(t, PNG, "image/png"))).row).toMatchObject({ status: "clean", scanner: "ClamAV 1.4.2" });
+    setFileScannerForTests(async () => ({ state: "infected", threats: ["Eicar-Signature"] }));
     const infected = await stored(t, PNG, "image/png");
-    expect((await admitted(t, infected)).row).toMatchObject({ status: "infected", reason: "EICAR-Test" });
+    expect((await admitted(t, infected)).row).toMatchObject({ status: "infected", reason: "Eicar-Signature" });
     expect(await t.run((ctx) => fileUrl(ctx, infected))).toBeNull();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("busy", { status: 503 })));
+    setFileScannerForTests(async () => ({ state: "failed", why: "The malware check answered 503." }));
     expect((await admitted(t, await stored(t, PNG, "image/png"))).row).toMatchObject({ status: "scan_failed" });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
-    expect((await admitted(t, await stored(t, PNG, "image/png"))).row).toMatchObject({ status: "scan_failed" });
+  });
+
+  it("uses the shared scanner service's contract: only an explicit verdict counts", async () => {
+    vi.useFakeTimers();
+    process.env.FILE_SCAN_URL = "https://scanner.selestial.test/scan";
+    process.env.FILE_SCAN_TOKEN = "test-token";
+    try {
+      const t = start();
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ clean: true, engine: "ClamAV 1.4.2" }), { status: 200 })));
+      expect((await admitted(t, await stored(t, PNG, "image/png"))).row).toMatchObject({ status: "clean" });
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
+      expect((await admitted(t, await stored(t, PNG, "image/png"))).row).toMatchObject({ status: "scan_failed" });
+    } finally {
+      delete process.env.FILE_SCAN_URL;
+      delete process.env.FILE_SCAN_TOKEN;
+    }
   });
 
   it("refuses on intake a declared type the path doesn't take, before anything is recorded", async () => {

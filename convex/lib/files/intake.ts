@@ -9,8 +9,8 @@
  *  2. A `fileChecks` row is written with status "checking", and `fileChecks.inspect` is scheduled.
  *  3. The inspection reads the file's first bytes and compares its real signature with the declared type.
  *     A file that is not what it says is quarantined ("rejected"). Then the configured scanner runs:
- *     - with `FILE_SCANNER` unset, the file is recorded as "not_scanned";
- *     - with `FILE_SCANNER=http`, it is "clean", "infected" (quarantined) or "scan_failed".
+ *     - with no scanner (`FILE_SCAN_URL`/`FILE_SCAN_TOKEN` unset), the file is recorded as "not_scanned";
+ *     - with the scanner set, it is "clean", "infected" (quarantined) or "scan_failed".
  *
  * Nothing calls a file safe. "clean" means a configured scanner said so; "not_scanned" is said plainly.
  * Quarantined files are never served (`servable`), and their blobs are deleted after QUARANTINE_DAYS.

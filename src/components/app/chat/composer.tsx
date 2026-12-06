@@ -19,7 +19,7 @@ export type Outgoing = { text: string; clientKey: string; includePage: boolean; 
 
 type Upload = { id: string; name: string; storageId: string | null; error: string | null };
 
-const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,application/pdf,image/png,image/jpeg,image/webp,image/gif,text/plain,text/markdown,text/csv,application/json";
+const ACCEPT = ".pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp,image/gif,text/plain,text/markdown,text/csv,application/json";
 const chip = "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500";
 
 /** Search the company's customers, cleaners and drafts, and attach one as context. */
@@ -204,10 +204,10 @@ export function Composer({
       const id = newClientKey();
       setUploads((before) => [...before, { id, name: one.name, storageId: null, error: null }]);
       try {
-        const pdf = /\.pdf$/i.test(one.name);
+        const document = /\.(pdf|docx)$/i.test(one.name);
         const image = /\.(png|jpe?g|webp|gif)$/i.test(one.name);
-        if (!pdf && !image && !/\.(txt|md|markdown|csv|json)$/i.test(one.name)) throw new Error("Only PDFs, images and text files (.pdf, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json) can be read.");
-        if (one.size > (pdf ? 10 * 1024 * 1024 : image ? 5 * 1024 * 1024 : 512 * 1024)) throw new Error(pdf ? "Larger than 10 MB." : image ? "Larger than 5 MB." : "Larger than 512 KB.");
+        if (!document && !image && !/\.(txt|md|markdown|csv|json)$/i.test(one.name)) throw new Error("Only PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json) can be read.");
+        if (one.size > (document ? 10 * 1024 * 1024 : image ? 5 * 1024 * 1024 : 512 * 1024)) throw new Error(document ? "Larger than 10 MB." : image ? "Larger than 5 MB." : "Larger than 512 KB.");
         const url = await uploadUrl({ companyId });
         const response = await fetch(url, { method: "POST", headers: { "Content-Type": one.type || "text/plain" }, body: one });
         if (!response.ok) throw new Error("The upload did not finish.");
@@ -329,7 +329,7 @@ export function Composer({
                   >
                     <Paperclip className="size-4 text-muted-foreground" aria-hidden />
                     <span className="flex-1">Attach a file</span>
-                    <span className="text-[11px] text-muted-foreground">PDF, image, text</span>
+                    <span className="text-[11px] text-muted-foreground">PDF, Word, image, text</span>
                   </button>
                 </li>
                 <li role="none">

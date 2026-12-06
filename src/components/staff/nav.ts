@@ -8,6 +8,7 @@ import {
   FunnelIcon,
   Gauge,
   ClipboardList,
+  CodeIcon,
   LifeBuoy,
   LayoutList,
   ListChecks,
@@ -61,6 +62,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { href: "/staff/support/metrics", label: "Support metrics", hint: "Reply and resolution times, the assistant, top problems", icon: BarChart3, keywords: "support metrics response times resolution reopen assistant cost" },
       { href: "/staff/requests", label: "Requests", hint: "Privacy, vulnerability and security requests", icon: ClipboardList, count: "requests", keywords: "privacy gdpr ccpa deletion vulnerability security" },
       { href: "/staff/companies", label: "Companies", hint: "Registration, suspension and support sessions", icon: Building2, keywords: "workspace support session suspend" },
+      { href: "/staff/developers", label: "Developers", hint: "API access requests, partners and keys", icon: CodeIcon, keywords: "api developer access partners keys webhooks integrations invite" },
     ],
   },
   {
@@ -91,6 +93,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     items: [
       { href: "/staff/trust", label: "Trust records", hint: "What the public pages say about Selestial", icon: ShieldCheck, keywords: "claims providers subprocessors documents legal" },
       { href: "/staff/tutorials", label: "Tutorials", hint: "Videos and guides shown in the workspace", icon: BookOpen, keywords: "help videos guides" },
+      { href: "/staff/docs", label: "Documentation", hint: "Public guides, coverage and what readers searched for", icon: BookOpen, keywords: "docs documentation developers publish withdraw retire coverage" },
     ],
   },
   {

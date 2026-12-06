@@ -7,6 +7,7 @@
  */
 import type { MockKind, SceneSpec } from "@/components/agents/scene";
 import { COMING_SOON } from "@/lib/app/coming-soon";
+import { planLine, type AgentId } from "@/lib/marketing/catalog";
 
 export const AGENT_PAGE_IDS = ["sales", "recruiter", "dispatch", "retention", "marketing", "quality", "customer-care"] as const;
 export type AgentPageId = (typeof AGENT_PAGE_IDS)[number];
@@ -28,7 +29,7 @@ export type AgentPage = {
   plan: string;
 };
 
-const LIVE: AgentPage[] = [
+const LIVE: Omit<AgentPage, "plan">[] = [
   {
     id: "sales",
     name: "Sales",
@@ -56,7 +57,6 @@ const LIVE: AgentPage[] = [
       { agent: "dispatch", what: "Confirmed bookings, to staff and cover" },
       { agent: "retention", what: "New customers, once the first clean is done" },
     ],
-    plan: "Included in the Selestial plan.",
   },
   {
     id: "recruiter",
@@ -81,9 +81,8 @@ const LIVE: AgentPage[] = [
       { title: "Offers and agreements", detail: "Prepared from your terms, sent only once you approve, and tracked to signature.", mock: "progress" },
       { title: "Onboarding to ready", detail: "Your onboarding checklist for each new cleaner, what's received and what's approved, and a readiness summary for you to approve.", mock: "checklist" },
     ],
-    bringsToYou: ["Every hiring decision", "Every offer, before it is sent", "Every decline, before the applicant hears it", "Each new cleaner's readiness, for your approval"],
+    bringsToYou: ["Every hiring decision", "Every offer, before it is sent", "Every decline made on judgment, before the applicant hears it", "Each new cleaner's readiness, for your approval"],
     handoffs: [{ agent: "dispatch", what: "Cleaners you approved as ready, to consider for visits" }],
-    plan: "Included in the Selestial plan.",
   },
   {
     id: "dispatch",
@@ -112,7 +111,6 @@ const LIVE: AgentPage[] = [
       { agent: "sales", what: "Takes confirmed bookings from Sales" },
       { agent: "retention", what: "Correction visits Retention arranges" },
     ],
-    plan: "Included in the Selestial plan.",
   },
   {
     id: "retention",
@@ -141,7 +139,6 @@ const LIVE: AgentPage[] = [
       { agent: "dispatch", what: "Correction visits to schedule" },
       { agent: "sales", what: "Customers ready for a recurring plan" },
     ],
-    plan: "Included in the Selestial plan.",
   },
   {
     id: "quality",
@@ -170,7 +167,6 @@ const LIVE: AgentPage[] = [
       { agent: "retention", what: "Customer conversations and correction visits" },
       { agent: "dispatch", what: "Correction visits to staff" },
     ],
-    plan: "Free for early users on the $199 price, and theirs to keep after the 12 months. Included in Expand.",
   },
   {
     id: "customer-care",
@@ -201,7 +197,6 @@ const LIVE: AgentPage[] = [
       { agent: "retention", what: "Remedies and the relationship" },
       { agent: "sales", what: "New service and quotes" },
     ],
-    plan: "Included in Operate and Expand.",
   },
   {
     id: "marketing",
@@ -230,12 +225,11 @@ const LIVE: AgentPage[] = [
       { agent: "sales", what: "The leads its campaigns bring in, with what they were promised" },
       { agent: "recruiter", what: "When there isn't the crew for more work" },
     ],
-    plan: "Included in Operate and Expand.",
   },
 ];
 
 /** Agents not released yet use the words of their in-app coming-soon page. None is left today. */
-const SOON: AgentPage[] = Object.values(COMING_SOON)
+const SOON: Omit<AgentPage, "plan">[] = Object.values(COMING_SOON)
   .filter((soon): soon is NonNullable<typeof soon> => Boolean(soon) && (AGENT_PAGE_IDS as readonly string[]).includes(soon!.id))
   .map((soon) => ({
     id: soon.id as AgentPageId,
@@ -248,10 +242,10 @@ const SOON: AgentPage[] = Object.values(COMING_SOON)
     capabilities: soon.capabilities.map(({ title, detail, mock }) => ({ title, detail, mock })),
     bringsToYou: ["Anything outside the permissions you set", "Every decision that costs you money"],
     handoffs: [],
-    plan: "Not released yet.",
   }));
 
-export const AGENT_PAGES: Record<AgentPageId, AgentPage> = Object.fromEntries([...LIVE, ...SOON].map((page) => [page.id, page])) as Record<AgentPageId, AgentPage>;
+/** Whether a company gets the agent comes from the billing catalog (src/lib/marketing/catalog.ts), never from page copy. */
+export const AGENT_PAGES: Record<AgentPageId, AgentPage> = Object.fromEntries([...LIVE, ...SOON].map((page) => [page.id, { ...page, plan: planLine(page.id as AgentId) }])) as Record<AgentPageId, AgentPage>;
 
 export const agentPagePath = (id: AgentPageId) => `/agents/${id}`;
 

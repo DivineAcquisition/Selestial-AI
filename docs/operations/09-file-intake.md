@@ -58,6 +58,11 @@ Tests: `convex/fileIntake.test.ts`.
 | Help & Support attachments | any_attachment | no |
 | Texting evidence | document | no |
 | Data migration files | data_import | no |
+| Applicant Brief imports (`applicantBriefs.ts`) | own pipeline, same scanner | no |
+
+Applicant Brief (added on `main` alongside this work) checks its files in its own reader
+(`convex/applicantReading.ts`, `docs/recruiter/12-applicant-brief.md`): the same malware scanner, its own
+content checks and statuses, and signed, expiring file addresses. It does not write a `fileChecks` record.
 
 **Fixed along the way:**
 
@@ -110,16 +115,18 @@ these reads to signed, expiring routes like `/photos/` is the next step.
 
 ## Turning on a scanner
 
+There is one scanner for every upload path, shared with Applicant Brief: the ClamAV service in
+`scripts/file-scanner` (its README says how to run it on a machine you control), reached with:
+
 | Setting (on the backend) | Value |
 |---|---|
-| `FILE_SCANNER` | `http` |
-| `FILE_SCANNER_URL` | The https address of a scanning service that takes the raw file in a POST body and answers `{"verdict":"clean"}` or `{"verdict":"infected","signature":"…"}` |
-| `FILE_SCANNER_TOKEN` | Sent as a bearer token |
+| `FILE_SCAN_URL` | `https://<your scanner>/scan` (HTTPS only) |
+| `FILE_SCAN_TOKEN` | The scanner's token |
 
-A ClamAV REST wrapper on a small private host fits, as does a commercial scanning API behind a short adapter.
-Choosing and paying for one is an owner decision; nothing was bought.
-
-Any non-2xx answer, a timeout, or an answer without a verdict records `scan_failed`, never `clean`.
+The client is `convex/lib/recruiter/fileScan.ts`. Only an explicit verdict counts: a non-2xx answer, a
+timeout, or an answer without `clean: true/false` records `scan_failed`, never `clean`. Running the scanner
+is an owner decision; whether it is set on production was not checked in this work (setting names alone
+prove nothing).
 
 ## Retention and retries
 

@@ -39,6 +39,7 @@ export const AREA_MODULES: Readonly<Record<string, Exclude<Area, "operations">>>
   quickbooks: "finance",
   messagingFunds: "finance",
   applications: "recruiting",
+  applicantBriefs: "recruiting",
   applicationForms: "recruiting",
   interviews: "recruiting",
   hiringNeeds: "recruiting",

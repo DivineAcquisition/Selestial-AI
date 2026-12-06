@@ -255,7 +255,7 @@ describe("the AI layer", () => {
 
       // An unsupported file type is still refused with a reason.
       const zip = await upload("PK", "application/zip");
-      expect(await refusal(as.mutation(api.chat.send, { companyId, text: "Open this", clientKey: key(), model: "kimi-k3.1-pro", attachments: [{ storageId: zip, name: "archive.zip" }] }))).toMatch(/PDFs, images and text files/);
+      expect(await refusal(as.mutation(api.chat.send, { companyId, text: "Open this", clientKey: key(), model: "kimi-k3.1-pro", attachments: [{ storageId: zip, name: "archive.zip" }] }))).toMatch(/PDFs, Word files, images and text files/);
     });
 
     it("lists only the six makers' models, and fails honestly if a model is withdrawn mid-chat", async () => {

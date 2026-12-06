@@ -16,7 +16,8 @@ outside penetration test before public launch; none has been done.
 | 6 | **Webhooks** | Unsigned, replayed or re-ordered Stripe, Resend, Telnyx and connector webhooks. | `convex/http.ts` and each provider's handler |
 | 7 | **Agent actions** | Getting an agent to send, charge or change records past the company's authority levels, pauses, sending suspension or billing lock, including through crafted inbound text or email. | `convex/lib/permissionCatalog.ts`, `docs/foundation/07-agent-controls.md` |
 | 8 | **Sign-in flows** | Account takeover via invitation acceptance, email change, re-confirmation for sensitive changes, session fixation on the custom sign-in screens. | `src/components/auth/*`, `docs/foundation/03-authentication.md` |
-| 9 | **Web app** | XSS in rendered customer content, CSP, clickjacking, open redirects (`/auth/continue`), cache of signed-in pages. | `src/`, `next.config.*` |
+| 9 | **Developer API** (arrived on `main` separately) | Key handling, scope and rate limits, reaching another company's records with a valid key, webhook signing and replay. | `convex/developerApi.ts`, `convex/lib/developer/*`, `convex/developerWebhooks.ts` |
+| 10 | **Web app** | XSS in rendered customer content, CSP, clickjacking, open redirects (`/auth/continue`), cache of signed-in pages. | `src/`, `next.config.*` |
 
 ## Out of scope
 
