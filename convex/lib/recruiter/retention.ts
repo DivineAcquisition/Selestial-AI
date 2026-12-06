@@ -11,12 +11,16 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
 import { isActive, SYSTEM } from "./applications";
+import { removeBriefRecords } from "./briefRecords";
 import { applicationLinks, revokeApplicantLink } from "./links";
 import { applicationMessages } from "./outbox";
 
 export async function redactApplication(ctx: MutationCtx, application: Doc<"applications">, actor: Actor): Promise<void> {
   if (application.redactedAt) return;
   const scope = { companyId: application.companyId, applicationId: application._id };
+  // Applicant Brief files, readings, the brief and its history go first: a file read from an applicant's own
+  // attachment shares that attachment's stored file, which is deleted just below.
+  await removeBriefRecords(ctx, application);
   for (const row of await ctx.db.query("formSessions").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(10)) await ctx.db.delete(row._id);
   for (const row of await ctx.db.query("applicantAttachments").withIndex("by_company_application", (q) => q.eq("companyId", scope.companyId).eq("applicationId", scope.applicationId)).take(50)) {
     await ctx.storage.delete(row.storageId);
