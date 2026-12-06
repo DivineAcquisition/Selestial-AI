@@ -27,6 +27,7 @@ import { notFound, userError } from "./lib/errors";
 import { allow } from "./lib/rateLimit";
 import { text as requiredText } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
+import { WORD_TYPE } from "./lib/recruiter/documentFiles";
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 
@@ -41,6 +42,7 @@ const IMAGE_TYPES: Record<string, string> = { "image/png": "image/png", "image/j
 const IMAGE_EXTENSIONS: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
 const TEXT_TYPES = ["text/plain", "text/markdown", "text/csv", "application/json", "text/x-markdown"];
 const TEXT_EXTENSIONS = /\.(txt|md|markdown|csv|json)$/i;
+/** Word (WORD_TYPE): its text is copied out on the server (chatRuns.readWordAttachment); the file itself never goes to the model. */
 const THREAD_MESSAGES = 300;
 
 const contextInput = v.object({ table: v.string(), id: v.string() });
@@ -168,10 +170,11 @@ async function checkedAttachments(ctx: MutationCtx & MemberAccess, files: { stor
     const type = (meta.contentType ?? "").split(";")[0].trim().toLowerCase();
     const pdf = type === "application/pdf" || /\.pdf$/i.test(name);
     const image = IMAGE_TYPES[type] ?? IMAGE_EXTENSIONS[name.split(".").pop()?.toLowerCase() ?? ""];
-    if (!pdf && !image && !TEXT_TYPES.includes(type) && !TEXT_EXTENSIONS.test(name)) throw userError(`"${name}" cannot be read yet. Chat reads PDFs, images and text files (.pdf, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json); paste the text of other documents instead.`);
-    const limit = pdf ? PDF_MAX_BYTES : image ? IMAGE_MAX_BYTES : UPLOAD_MAX_BYTES;
-    if (meta.size > limit) throw userError(`"${name}" is larger than ${pdf ? "10 MB" : image ? "5 MB" : "512 KB"}.`);
-    out.push({ storageId: file.storageId, name, contentType: pdf ? "application/pdf" : image ? image : type || "text/plain", size: meta.size, state: "pending" as const });
+    const word = !pdf && !image && (type === WORD_TYPE || /\.docx$/i.test(name));
+    if (!pdf && !image && !word && !TEXT_TYPES.includes(type) && !TEXT_EXTENSIONS.test(name)) throw userError(`"${name}" cannot be read yet. Chat reads PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json); paste the text of other documents instead.`);
+    const limit = pdf || word ? PDF_MAX_BYTES : image ? IMAGE_MAX_BYTES : UPLOAD_MAX_BYTES;
+    if (meta.size > limit) throw userError(`"${name}" is larger than ${pdf || word ? "10 MB" : image ? "5 MB" : "512 KB"}.`);
+    out.push({ storageId: file.storageId, name, contentType: pdf ? "application/pdf" : image ? image : word ? WORD_TYPE : type || "text/plain", size: meta.size, state: "pending" as const });
   }
   return out;
 }

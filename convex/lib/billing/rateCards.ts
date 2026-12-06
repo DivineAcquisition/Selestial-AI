@@ -14,7 +14,7 @@
  * happen in production.
  */
 
-export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription"] as const;
+export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading"] as const;
 export type Task = (typeof TASK_IDS)[number];
 
 export const TASKS: Record<Task, { label: string; unit: string; available: boolean }> = {
@@ -123,6 +123,11 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
     unit: "One answer in Test what Selestial knows, the same as one Company Chat response. Agents' own use of company knowledge adds no charge.",
     available: true,
   },
+  applicant_document_reading: {
+    label: "Applicant file read by AI",
+    unit: "One applicant file (resume, application, interview notes, certificate) read into an applicant brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged, and a retry of the same file is not charged twice.",
+    available: true,
+  },
 };
 
 /** The exact setup a media rate covers. Work outside it has no published price, so it cannot run. */
@@ -171,6 +176,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_page_reading: 1,
       knowledge_preview_answer: 1,
       knowledge_transcription: 1,
+      applicant_document_reading: 1,
     },
   },
   {
@@ -203,6 +209,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_page_reading: null,
       knowledge_preview_answer: null,
       knowledge_transcription: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -240,6 +248,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_page_reading: null,
       knowledge_preview_answer: null,
       knowledge_transcription: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -277,6 +287,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_page_reading: null,
       knowledge_preview_answer: null,
       knowledge_transcription: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -313,6 +325,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_page_reading: null,
       knowledge_preview_answer: null,
       knowledge_transcription: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -349,6 +363,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_page_reading: null,
       knowledge_preview_answer: null,
       knowledge_transcription: null,
+      /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
+      applicant_document_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -358,9 +374,9 @@ export const RATE_CARDS: readonly RateCard[] = [
     startingAt: { video_generation: true },
   },
   {
-    version: "2026-12k",
+    version: "2026-12b",
     fixture: false,
-    note: "The 2026-12a rates unchanged, plus the Company Knowledge Base, set by the owner on December 6, 2026 (docs/knowledge/00-architecture.md): 1 credit to draft entries from a document, 1 credit per started 10 pages (or one image) read by AI, 1 credit per Test what Selestial knows answer, the same as a Chat answer, and 1 credit per started 10 minutes of a recording transcribed (ElevenLabs Scribe, chosen by the owner the same day). Put in force by setting BILLING_RATE_CARD to 2026-12k.",
+    note: "The 2026-12a rates unchanged, plus an applicant file read into an Applicant Brief (applicant_document_reading) at 1 credit per file, set by the owner on December 6, 2026 (docs/recruiter/12-applicant-brief.md). Put in force by setting BILLING_RATE_CARD to 2026-12b.",
     rates: {
       chat_response_standard: 1,
       chat_response_advanced: 5,
@@ -381,12 +397,54 @@ export const RATE_CARDS: readonly RateCard[] = [
       hiring_reply_draft: 1,
       /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
       care_message_reading: null,
+      /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
+      applicant_document_reading: 1,
+      /** Company Knowledge is priced on 2026-12k, which includes this card's rates. */
+      knowledge_document_draft: null,
+      knowledge_page_reading: null,
+      knowledge_preview_answer: null,
+      knowledge_transcription: null,
+    },
+    specs: {
+      image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
+      image_edit: { sizes: ["1024x1024"], describe: "Standard quality, 1024 × 1024, one edited image per charge." },
+      video_generation: { durations: [6], describe: "One 6-second clip at the standard resolution with the model's default audio. Other lengths have no published price yet." },
+    },
+    startingAt: { video_generation: true },
+  },
+  {
+    version: "2026-12k",
+    fixture: false,
+    note: "The 2026-12b rates unchanged (2026-12a plus Applicant Brief), plus the Company Knowledge Base, set by the owner on December 6, 2026 (docs/knowledge/00-architecture.md): 1 credit to draft entries from a document, 1 credit per started 10 pages (or one image) read by AI, 1 credit per Test what Selestial knows answer, the same as a Chat answer, and 1 credit per started 10 minutes of a recording transcribed (ElevenLabs Scribe, chosen by the owner the same day). Put in force by setting BILLING_RATE_CARD to 2026-12k.",
+    rates: {
+      chat_response_standard: 1,
+      chat_response_advanced: 5,
+      hiring_message_reading: 1,
+      image_generation: 20,
+      image_edit: 15,
+      video_generation: 200,
+      applicant_evaluation: null,
+      follow_up_draft: null,
+      dispatch_exception_analysis: null,
+      retention_assessment: null,
+      quality_review: null,
+      agreement_draft: null,
+      /** One campaign's content, or one month's content plan, drafted by Marketing and saved. */
+      campaign_generation: 10,
+      research_brief: 10,
+      sales_message_reading: 1,
+      hiring_reply_draft: 1,
+      /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
+      care_message_reading: null,
+      /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
+      applicant_document_reading: 1,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
       /** Each started block of 10 PDF pages, or one image, read by AI. */
       knowledge_page_reading: 1,
       /** One test answer, priced as a standard Chat answer. */
       knowledge_preview_answer: 1,
+      /** Each started 10 minutes of a recording transcribed, charged for its measured length. */
       knowledge_transcription: 1,
     },
     specs: {

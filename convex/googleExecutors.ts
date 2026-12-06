@@ -11,8 +11,9 @@ import { campaignByName, campaignGaps, createPausedCampaign, customerId, localSe
 import { getReview, reply, reviewParent, reviews as listReviews, starsOf } from "./lib/google/business";
 import { deleteEvent, draftHash, upsertEvent } from "./lib/google/calendar";
 import { ingest } from "./lib/google/datamanager";
-import { downloadForKnowledge, findByKey, FOLDER, getFile, GOOGLE_DOC, GOOGLE_SHEET, listChildren, markdownToHtml, revisionOf, toCsv, upload } from "./lib/google/drive";
+import { downloadBytes, downloadForKnowledge, DOCX, findByKey, FOLDER, getFile, GOOGLE_DOC, GOOGLE_SHEET, listChildren, markdownToHtml, revisionOf, toCsv, upload } from "./lib/google/drive";
 import { AUDIO_VIDEO, MAX_FOLDER_FILES, MAX_SOURCE_BYTES, readDriveFile, recordingType } from "./lib/knowledge/extract";
+import { driveFileKind, MAX_FILE_BYTES } from "./lib/recruiter/documentFiles";
 import { GoogleError } from "./lib/google/http";
 import { adsDeveloperToken } from "./lib/google/platform";
 import { campaignDaily, campaignStatuses, keywordIdeas } from "./lib/marketing/googleReports";
@@ -147,6 +148,43 @@ const knowledgeImport: Executor = async (ctx, { token, payload }) => {
   const parts = [`${files.length} file${files.length === 1 ? "" : "s"}`, read ? `${read} read` : null, unchanged ? `${unchanged} unchanged` : null, waiting ? `${waiting} waiting for your go-ahead` : null, refused ? `${refused} couldn't be read` : null].filter(Boolean);
   await ctx.runMutation(internal.google.setResourceAccess, { resourceId: resource._id, access: "verified", note: root.mimeType === FOLDER && !files.length ? "Ready. To let Selestial read files already in this folder, pick them too." : `${parts.join(", ")}.` });
   return { result: { read, unchanged, waiting, refused } };
+};
+
+/**
+ * One file the Owner picked in Google Drive for an applicant batch (Applicant Brief). It is downloaded under
+ * the company's Drive connection, stored privately and added to the batch exactly as an upload is: nothing is
+ * read or charged until the person chooses Prepare. Running twice adds it once (the document's key).
+ */
+const applicantFile: Executor = async (ctx, { token, payload }) => {
+  const t = need(token);
+  const importId = str(payload.importId, "a batch") as Id<"applicantImports">;
+  const fileId = str(payload.fileId, "a file");
+  if (!(await ctx.runQuery(internal.applicantBriefs.driveFileWanted, { importId, fileId }))) return { outcome: "cancelled", error: "The batch is finished or the file was taken off it." };
+  const account = typeof payload.email === "string" && payload.email ? payload.email : "the company's Google account";
+  let file;
+  try {
+    file = await getFile(t, fileId);
+  } catch (error) {
+    if (error instanceof GoogleError && (error.kind === "not_found" || error.kind === "forbidden")) return { outcome: "failed", error: `Selestial can't open this file through the company's Google Drive connection (${account}). Pick it while signed in to that Google account.` };
+    throw error;
+  }
+  if (file.trashed) return { outcome: "failed", error: "It's in the Google Drive trash." };
+  if (file.capabilities?.canDownload === false) return { outcome: "failed", error: "Its owner doesn't allow downloads, so Selestial can't read it." };
+  const kind = driveFileKind(file.mimeType, file.name);
+  if (!kind.ok) return { outcome: "failed", error: kind.why };
+  if (Number(file.size ?? "0") > MAX_FILE_BYTES) return { outcome: "failed", error: "This file is larger than 10 MB. Save a smaller copy and pick it again." };
+  let bytes: Uint8Array;
+  try {
+    bytes = await downloadBytes(t, file, MAX_FILE_BYTES);
+  } catch (error) {
+    if (error instanceof GoogleError && error.message === "too_large") return { outcome: "failed", error: file.mimeType === GOOGLE_DOC ? "This Google Doc is larger than 10 MB as a Word file. Save a shorter copy and pick it again." : "This file is larger than 10 MB. Save a smaller copy and pick it again." };
+    throw error;
+  }
+  if (bytes.length === 0) return { outcome: "failed", error: "The file is empty." };
+  const storageId = await ctx.storage.store(new Blob([bytes.slice().buffer as ArrayBuffer], { type: kind.googleDoc ? DOCX : file.mimeType }));
+  const added = await ctx.runMutation(internal.applicantBriefs.registerDriveFile, { importId, fileId, storageId, fileName: kind.fileName, modifiedTime: file.modifiedTime, webViewLink: file.webViewLink });
+  if ("refused" in added) return { outcome: "failed", error: added.refused };
+  return { result: added, providerRef: fileId };
 };
 
 const calendarSync: Executor = async (ctx, { job, token }) => {
@@ -416,6 +454,7 @@ export const EXECUTORS: Record<Doc<"googleJobs">["kind"], Executor> = {
   doc_export: docExport,
   sheet_export: sheetExport,
   knowledge_import: knowledgeImport,
+  applicant_file: applicantFile,
   calendar_sync: calendarSync,
   calendar_event: calendarSync,
   busy_refresh: busyRefresh,
