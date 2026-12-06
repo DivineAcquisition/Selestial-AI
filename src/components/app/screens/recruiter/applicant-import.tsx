@@ -301,27 +301,29 @@ function GroupReview({ batch, rows, onOpenApplicant }: { batch: Batch; rows: App
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="default"
-          size="md"
-          loading={busy}
-          disabled={ready.length === 0}
-          onClick={() =>
-            void run(async () => {
-              const results = await apply({ companyId, importId: batch._id });
-              const created = results.filter((row) => row.outcome === "created").length;
-              const added = results.filter((row) => row.outcome === "added").length;
-              const left = results.filter((row) => row.outcome === "waiting").length;
-              setOutcome(
-                [created ? `${created} new applicant${created === 1 ? "" : "s"} added` : "", added ? `files added to ${added} existing applicant${added === 1 ? "" : "s"}` : "", left ? `${left} still waiting for your decision` : ""]
-                  .filter(Boolean)
-                  .join(" · ") || "Nothing to apply.",
-              );
-            })
-          }
-        >
-          Apply {ready.length} decision{ready.length === 1 ? "" : "s"}
-        </Button>
+        {waiting.length ? (
+          <Button
+            variant="default"
+            size="md"
+            loading={busy}
+            disabled={ready.length === 0}
+            onClick={() =>
+              void run(async () => {
+                const results = await apply({ companyId, importId: batch._id });
+                const created = results.filter((row) => row.outcome === "created").length;
+                const added = results.filter((row) => row.outcome === "added").length;
+                const left = results.filter((row) => row.outcome === "waiting").length;
+                setOutcome(
+                  [created ? `${created} new applicant${created === 1 ? "" : "s"} added` : "", added ? `files added to ${added} existing applicant${added === 1 ? "" : "s"}` : "", left ? `${left} still waiting for your decision` : ""]
+                    .filter(Boolean)
+                    .join(" · ") || "Nothing to apply.",
+                );
+              })
+            }
+          >
+            Apply {ready.length} decision{ready.length === 1 ? "" : "s"}
+          </Button>
+        ) : null}
         <Button size="sm" variant="ghost" loading={busy} onClick={() => void run(() => discard({ companyId, importId: batch._id }))}>
           Discard the rest of this import
         </Button>
