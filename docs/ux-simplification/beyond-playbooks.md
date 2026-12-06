@@ -62,3 +62,19 @@ check.
   render test (`standards-editor.test.tsx`) covers the inherited view, hidden ids, no "unsaved" before an edit, and
   Owner-only publishing. Checks run on the merged result: typecheck clean, eslint clean, quality tests pass, and all
   44 browser interaction checks pass, including the other session's standards check.
+- **Dec 6, the items left open.** With the other session's branch fully on `main`, these were fixed here.
+  - **HighLevel's confirm button** ("Connect *location* to *company*") wraps on a narrow screen instead of running
+    34 px past its box.
+  - **Coverage hours.** The opening and closing time fields wrap onto two lines on a narrow screen instead of
+    spilling 10 px.
+  - **Finance setup** no longer says each expense category "maps to a QuickBooks account for when that sync is
+    built". There is no QuickBooks mapping anywhere in the product, so the sentence described something that isn't
+    there.
+  - **Two tests that failed only under full-suite load.** `convex/google.test.ts` "connects each tool…" was a race in
+    the test: adding a Drive folder schedules an access check that refreshes Drive's token, and the fake Google answers
+    every token request with the newest connection's scopes, so a check still running while Calendar connected stored
+    Calendar's scopes on Drive. The test now lets the check finish first, as the disconnect test already did. Real
+    Google answers each refresh with that grant's own scopes, so the product isn't affected.
+    `convex/dispatchCore.test.ts` "three-cleaner" takes about 2.6 s alone and went past the 5 s default under load. It
+    now has a 20 s limit, as other heavy tests in `convex/` do.
+  - **Checks.** Both screens redrawn with the built CSS at 1280 px and 390 px show no spill and no sideways scroll.

@@ -488,7 +488,7 @@ function ExpenseCategories({ data }: { data: Settings }) {
             Add a category
           </Button>
         ) : null}
-        <p className="text-xs text-muted-foreground">Hidden categories stay on the expenses already filed under them. Each category maps to a QuickBooks account for when that sync is built.</p>
+        <p className="text-xs text-muted-foreground">Hidden categories stay on the expenses already filed under them.</p>
         <FormError message={error ?? (bad ? "Give each category a name." : null)} />
         <div className="flex items-center justify-end gap-3">
           <SaveLine saving={busy} dirty={dirty} saved={saved} failed={Boolean(error)} />
