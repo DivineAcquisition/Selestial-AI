@@ -28,6 +28,7 @@ import { DAY, HOUR, MINUTE, QUALITY, SYSTEM } from "./lib/quality/words";
 import { isHistorical } from "./lib/quality/evidence";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
+import { agentConsult, workContext } from "./lib/knowledge/use";
 
 /** Runs that only record (they send nothing and open nothing) go ahead even while agent work is blocked. */
 const RECORD_ONLY = new Set<Doc<"qualityRuns">["kind"]>(["correction_completed", "case_outcome", "financial_settled", "statement_submitted", "upkeep"]);
@@ -248,7 +249,11 @@ export const interpretBegin = internalMutation({
     }
     await ctx.db.patch(run._id, { executionId: opened.executionId });
     const { lines } = citable(assembled.sections);
-    return { executionId: opened.executionId, input: { evidence: lines, report: row.reportWords ?? null } };
+    // The company's own standards for this visit's service and property, for context only: findings still cite evidence.
+    const service = job.serviceSnapshot?.name ?? job.serviceType;
+    const context = await workContext(ctx, company._id, { jobId: job._id });
+    const found = await agentConsult(ctx, { companyId: company._id, agent: "quality", audience: "managers", query: `${row.reportWords ?? ""} ${service} cleaning standards checklist`, context, purpose: "Read a case's evidence", recordGap: false, record: { table: "qualityCases", id: row._id, label: service } });
+    return { executionId: opened.executionId, input: { evidence: lines, report: row.reportWords ?? null, standards: found.passages.length ? found.block : null } };
   },
 });
 

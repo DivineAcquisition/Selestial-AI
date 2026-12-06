@@ -36,6 +36,8 @@ export type VisitActions = {
   reportIssue: (input: { category: IssueCategory; text: string; urgency?: Urgency; canContinue?: boolean }) => Promise<{ owner: string; meanwhile: string; urgency: Urgency }>;
   submit: (input: { incomplete: boolean; note?: string }) => Promise<unknown>;
   requestCorrection: (input: { entryId?: Id<"timeEntries">; kind: "work" | "break"; startedAt?: number; endedAt?: number; reason: string }) => Promise<unknown>;
+  /** Something the crew should know next time. Waits for an Owner or Manager in Company knowledge. */
+  suggest: (text: string) => Promise<unknown>;
 };
 
 const Context = createContext<VisitActions | null>(null);
@@ -65,6 +67,7 @@ export function useLinkActions(token: string): VisitActions {
   const reportIssue = useMutation(api.links.reportIssueJob);
   const submit = useMutation(api.links.submitJob);
   const requestCorrection = useMutation(api.links.requestTimeCorrection);
+  const suggest = useMutation(api.links.suggestInstructionJob);
   return useMemo(
     () => ({
       draftKey: token.split(".")[0] ?? "link",
@@ -83,8 +86,9 @@ export function useLinkActions(token: string): VisitActions {
       reportIssue: (input) => reportIssue({ token, ...input }),
       submit: (input) => submit({ token, ...input }),
       requestCorrection: (input) => requestCorrection({ token, ...input }),
+      suggest: (text) => suggest({ token, text }),
     }),
-    [token, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, uploadUrl, attach, remove, reportIssue, submit, requestCorrection],
+    [token, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest],
   );
 }
 
@@ -103,6 +107,7 @@ export function useMyWorkActions(companyId: Id<"companies">, assignmentId: Id<"a
   const reportIssue = useMutation(api.myWork.reportIssueVisit);
   const submit = useMutation(api.myWork.submitVisit);
   const requestCorrection = useMutation(api.myWork.requestTimeCorrection);
+  const suggest = useMutation(api.myWork.suggestInstructionVisit);
   return useMemo(() => {
     const base = { companyId, assignmentId };
     return {
@@ -122,6 +127,7 @@ export function useMyWorkActions(companyId: Id<"companies">, assignmentId: Id<"a
       reportIssue: (input) => reportIssue({ ...base, ...input }),
       submit: (input) => submit({ ...base, ...input }),
       requestCorrection: (input) => requestCorrection({ ...base, ...input }),
+      suggest: (text) => suggest({ ...base, text }),
     } satisfies VisitActions;
-  }, [companyId, assignmentId, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, uploadUrl, attach, remove, reportIssue, submit, requestCorrection]);
+  }, [companyId, assignmentId, checkIn, checkOut, backOnSite, setBreak, reportDelay, cannotAttend, setItem, uploadUrl, attach, remove, reportIssue, submit, requestCorrection, suggest]);
 }

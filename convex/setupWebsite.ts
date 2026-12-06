@@ -15,7 +15,8 @@ import { companyQuery, ownerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { foundFact, stateFact } from "./lib/setup/facts";
-import { extract, isPrivateAddress, MAX_PAGE_BYTES, MAX_PAGES, MAX_REDIRECTS, normalizeSite, PAGE_TIMEOUT_MS, pickLinks, readPage, sameSite, type Extraction, type Page } from "./lib/setup/website";
+import { extract, MAX_PAGES, normalizeSite, pickLinks, readPage, sameSite, type Extraction, type Page } from "./lib/setup/website";
+import { fetchPublicPage } from "./lib/web/fetchPublic";
 import { readWithModel } from "./lib/setup/websiteModel";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
@@ -150,75 +151,9 @@ export const finish = internalMutation({
   },
 });
 
-/** Whether every address a name resolves to is public. A name that resolves nowhere is not read. */
-async function publicHost(host: string): Promise<{ ok: true } | { ok: false; words: string }> {
-  const answers: string[] = [];
-  for (const type of ["A", "AAAA"]) {
-    try {
-      const response = await go(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=${type}`, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(5000) });
-      if (!response.ok) continue;
-      const body = (await response.json()) as { Answer?: { type: number; data: string }[] };
-      for (const answer of body.Answer ?? []) if (answer.type === 1 || answer.type === 28) answers.push(answer.data);
-    } catch {
-      // Treated as no answer.
-    }
-  }
-  if (answers.length === 0) return { ok: false, words: "We couldn't find that website. Check the address." };
-  if (answers.some(isPrivateAddress)) return { ok: false, words: "That address doesn't point to a public website, so it wasn't read." };
-  return { ok: true };
-}
-
-async function body(response: Response): Promise<string | null> {
-  if (!response.body) return null;
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_PAGE_BYTES) {
-      await reader.cancel();
-      break;
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
-  let at = 0;
-  for (const chunk of chunks) {
-    all.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8", { fatal: false }).decode(all);
-}
-
-/** Fetches one page of the site, following redirects only within it. */
-async function fetchPage(host: string, url: URL): Promise<{ ok: true; url: string; html: string } | { ok: false; note: string }> {
-  let current = url;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    if (!sameSite(host, current.hostname) || (current.protocol !== "https:" && current.protocol !== "http:")) return { ok: false, note: "It led to another website, which was not read." };
-    const check = await publicHost(current.hostname);
-    if (!check.ok) return { ok: false, note: check.words };
-    let response: Response;
-    try {
-      response = await go(current.toString(), { redirect: "manual", headers: { accept: "text/html,application/xhtml+xml", "user-agent": "SelestialSetup/1.0 (reads a company's own site at its owner's request)" }, signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
-    } catch {
-      return { ok: false, note: "The page didn't answer in time." };
-    }
-    if (response.status >= 300 && response.status < 400) {
-      const next = response.headers.get("location");
-      if (!next) return { ok: false, note: "The page pointed nowhere." };
-      current = new URL(next, current);
-      continue;
-    }
-    if (!response.ok) return { ok: false, note: `The page answered ${response.status}.` };
-    const type = response.headers.get("content-type") ?? "";
-    if (!/text\/html|application\/xhtml/.test(type)) return { ok: false, note: "It isn't a web page." };
-    const html = await body(response);
-    if (html === null) return { ok: false, note: "The page was empty." };
-    return { ok: true, url: current.toString(), html };
-  }
-  return { ok: false, note: "It redirected too many times." };
+/** Fetches one page of the site, following redirects only within it (lib/web/fetchPublic.ts holds the rules). */
+function fetchPage(host: string, url: URL) {
+  return fetchPublicPage(go, url, { site: host, userAgent: "SelestialSetup/1.0 (reads a company's own site at its owner's request)" });
 }
 
 function merge(rules: Extraction, model: Extraction | null): Extraction {

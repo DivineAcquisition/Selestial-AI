@@ -11,7 +11,8 @@ import { campaignByName, campaignGaps, createPausedCampaign, customerId, localSe
 import { getReview, reply, reviewParent, reviews as listReviews, starsOf } from "./lib/google/business";
 import { deleteEvent, draftHash, upsertEvent } from "./lib/google/calendar";
 import { ingest } from "./lib/google/datamanager";
-import { downloadBytes, DOCX, findByKey, FOLDER, getFile, GOOGLE_DOC, GOOGLE_SHEET, listChildren, markdownToHtml, readText, toCsv, upload } from "./lib/google/drive";
+import { downloadBytes, downloadForKnowledge, DOCX, findByKey, FOLDER, getFile, GOOGLE_DOC, GOOGLE_SHEET, listChildren, markdownToHtml, revisionOf, toCsv, upload } from "./lib/google/drive";
+import { AUDIO_VIDEO, MAX_FOLDER_FILES, MAX_SOURCE_BYTES, readDriveFile, recordingType } from "./lib/knowledge/extract";
 import { driveFileKind, MAX_FILE_BYTES } from "./lib/recruiter/documentFiles";
 import { GoogleError } from "./lib/google/http";
 import { adsDeveloperToken } from "./lib/google/platform";
@@ -76,22 +77,77 @@ const sheetExport: Executor = async (ctx, { job, token, payload }) => {
   return { result: { fileId: file.id, webViewLink: file.webViewLink, rows: rows.length }, providerRef: file.id };
 };
 
-const knowledgeImport: Executor = async (ctx, { job, token, payload }) => {
+/**
+ * Reads the Drive files chosen as Company knowledge into knowledge sources (convex/knowledgeDrive.ts). Unchanged
+ * files are skipped. A file that was deleted or unshared stops being used, and its text is purged. Nothing read
+ * here reaches Chat or an agent until a person approves an entry made from it.
+ */
+const knowledgeImport: Executor = async (ctx, { token, payload }) => {
   const t = need(token);
   const resource = await ctx.runQuery(internal.google.resourceFor, { resourceId: str(payload.resourceId, "a source") as Id<"googleResources"> });
   if (!resource || resource.kind !== "drive_source") return { outcome: "cancelled", error: "The source is no longer chosen." };
-  const root = await getFile(t, resource.externalId);
-  const files = root.mimeType === FOLDER ? (await listChildren(t, root.id)).filter((f) => f.mimeType !== FOLDER).slice(0, 25) : [root];
-  const out: { fileId: string; name: string; text: string }[] = [];
-  const skipped: string[] = [];
-  for (const file of files) {
-    const text = await readText(t, file).catch(() => null);
-    if (text && text.trim()) out.push({ fileId: file.id, name: file.name, text });
-    else skipped.push(file.name);
+  let root;
+  try {
+    root = await getFile(t, resource.externalId);
+    if (root.trashed) throw new GoogleError("not_found", "It is in the trash.");
+  } catch (error) {
+    if (error instanceof GoogleError && (error.kind === "not_found" || error.kind === "forbidden")) {
+      await ctx.runMutation(internal.knowledgeDrive.resourceLost, { resourceId: resource._id, status: error.kind === "not_found" ? "deleted" : "access_lost" });
+      return { result: { lost: error.kind } };
+    }
+    throw error;
   }
-  await ctx.runMutation(internal.googleDrive.storeTexts, { companyId: job.companyId, resourceId: resource._id, files: out, proposeBy: job.requestedBy });
-  await ctx.runMutation(internal.google.setResourceAccess, { resourceId: resource._id, access: "verified", note: `${out.length} file${out.length === 1 ? "" : "s"} read${skipped.length ? `; ${skipped.length} could not be read as text` : ""}.` });
-  return { result: { read: out.map((f) => f.name), skipped } };
+  const files = root.mimeType === FOLDER ? (await listChildren(t, root.id)).filter((f) => f.mimeType !== FOLDER && !f.trashed).slice(0, MAX_FOLDER_FILES) : [root];
+  const plan = await ctx.runMutation(internal.knowledgeDrive.planFiles, {
+    resourceId: resource._id,
+    files: files.map((f) => ({ fileId: f.id, name: f.name, mimeType: f.mimeType, revision: revisionOf(f), link: f.webViewLink, size: f.size ? Number(f.size) : undefined })),
+    complete: true,
+  });
+  let read = 0;
+  let waiting = 0;
+  let refused = 0;
+  for (const item of plan.read) {
+    const file = files.find((f) => f.id === item.fileId);
+    if (!file) continue;
+    // A recording isn't downloaded at all: it is transcribed when uploaded, not read from Drive.
+    if (recordingType(file.name, file.mimeType) !== null) {
+      await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: item.sourceId, status: "unsupported", note: AUDIO_VIDEO });
+      refused += 1;
+      continue;
+    }
+    try {
+      const got = await downloadForKnowledge(t, file, MAX_SOURCE_BYTES);
+      if (!got.ok) {
+        await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: item.sourceId, status: "unsupported", note: got.reason });
+        refused += 1;
+        continue;
+      }
+      const reading = readDriveFile(got.as, file.name, got.mimeType, got.bytes);
+      if (reading.kind === "refused") {
+        await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: item.sourceId, status: "unsupported", note: reading.reason });
+        refused += 1;
+      } else if (reading.kind === "model") {
+        const storageId = await ctx.storage.store(new Blob([got.bytes.slice().buffer as ArrayBuffer], { type: reading.mimeType }));
+        await ctx.runMutation(internal.knowledgeDrive.fileNeedsReading, { sourceId: item.sourceId, storageId, revision: revisionOf(file), method: reading.method, pages: reading.pages ?? undefined });
+        waiting += 1;
+      } else {
+        await ctx.runMutation(internal.knowledgeDrive.fileRead, { sourceId: item.sourceId, revision: revisionOf(file), method: reading.method, text: reading.text, warnings: reading.warnings });
+        read += 1;
+      }
+    } catch (error) {
+      if (error instanceof GoogleError && (error.kind === "not_found" || error.kind === "forbidden")) {
+        await ctx.runMutation(internal.knowledgeDrive.fileLost, { sourceId: item.sourceId, status: error.kind === "not_found" ? "deleted" : "access_lost" });
+        continue;
+      }
+      if (error instanceof GoogleError && error.kind === "auth") throw error;
+      await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: item.sourceId, status: "temporary_error", note: "Google didn't send the file. Use Sync now to try again." });
+      refused += 1;
+    }
+  }
+  const unchanged = files.length - plan.read.length;
+  const parts = [`${files.length} file${files.length === 1 ? "" : "s"}`, read ? `${read} read` : null, unchanged ? `${unchanged} unchanged` : null, waiting ? `${waiting} waiting for your go-ahead` : null, refused ? `${refused} couldn't be read` : null].filter(Boolean);
+  await ctx.runMutation(internal.google.setResourceAccess, { resourceId: resource._id, access: "verified", note: root.mimeType === FOLDER && !files.length ? "Ready. To let Selestial read files already in this folder, pick them too." : `${parts.join(", ")}.` });
+  return { result: { read, unchanged, waiting, refused } };
 };
 
 /**

@@ -27,6 +27,29 @@ export type Described = {
 
 const LEVEL_WORDS: Record<string, string> = { off: "Off", propose: "Propose", execute_and_report: "Execute and report", execute: "Execute" };
 
+/** Company Knowledge events, without titles (docs/knowledge/00-architecture.md). */
+const KNOWLEDGE_WORDS: Record<string, string> = {
+  "knowledge.entry_created": "started a knowledge entry",
+  "knowledge.entry_submitted": "sent a knowledge entry for review",
+  "knowledge.entry_approved": "approved a knowledge entry",
+  "knowledge.entry_rejected": "sent a knowledge draft back",
+  "knowledge.entry_archived": "archived a knowledge entry",
+  "knowledge.entry_restored": "restored a knowledge entry",
+  "knowledge.entry_access_changed": "changed who may use a knowledge entry",
+  "knowledge.entry_held": "paused knowledge whose source went away",
+  "knowledge.entry_kept": "kept paused knowledge as Selestial's own copy",
+  "knowledge.source_added": "added a knowledge source",
+  "knowledge.source_removed": "removed a knowledge source",
+  "knowledge.source_synced": "checked a knowledge source for changes",
+  "knowledge.source_lost": "lost access to a knowledge source",
+  "knowledge.review_resolved": "resolved a knowledge review",
+  "knowledge.gap_answered": "answered a question Selestial couldn't",
+  "knowledge.correction_saved": "asked Selestial to remember a correction",
+  "knowledge.suggestion_received": "suggested an instruction from a visit",
+  "knowledge.policy_applied": "applied a Playbook update proposed from company knowledge",
+  "knowledge.collection_changed": "changed a knowledge collection",
+};
+
 export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, events: Doc<"events">[], asOf: number): Promise<Described[]> {
   const tz = company.timezone;
   const cache = new Map<string, unknown>();
@@ -162,6 +185,9 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
           correction_withdrawn: `withdrew a time correction request for ${label}`,
           corrected_by_office: `corrected the time record for ${label}`,
         }[what] ?? null;
+    } else if (subject.table === "knowledgeEntries" || subject.table === "knowledgeSources" || subject.table === "knowledgeReviews" || subject.table === "knowledgeCollections") {
+      // Titles stay out of the shared feed: an entry may be readable by Managers or the Owner only.
+      text = KNOWLEDGE_WORDS[event.type] ?? null;
     } else if (subject.table === "customers") {
       const name = (await doc(subject.id))?.name ?? "a customer";
       text = { created: `added ${name} as a customer`, updated: `updated ${name}` }[what] ?? null;

@@ -245,6 +245,32 @@ describe("Recruiter's automatic sends and drafted replies", () => {
     expect(emailsTo(MARIA).at(-1)!.text).toContain("we provide all supplies and vacuums");
   });
 
+  it("drafts from approved hiring knowledge, whose figures count as approved, and notes what nothing approved answers", async () => {
+    process.env.RECRUITER_MODEL = "mock";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    const { teach } = await import("../tests/knowledgeHarness");
+    await teach(s.as, s.companyId, { collection: "hiring", title: "Training", body: "Paid training: new cleaners shadow a lead for 3 days of training before working alone." });
+    await teach(s.as, s.companyId, { collection: "hiring", title: "Owner notes on training", body: "OWNER ONLY: training costs us too much.", access: "owner" });
+    await invited(s);
+    await s.receive(mail({ from: `Maria Lopez <${MARIA}>`, subject: "Re: Next step", text: "How long is the training?" }));
+    const [finding] = (await s.findings()).open;
+    mockDrafter.answer = (input) => (input.knowledge?.includes("3 days of training") ? { answerable: true, reply: "Training is 3 days, shadowing a lead before you work alone." } : { answerable: false, why: "Not approved." });
+    await s.as.mutation(api.recruiterDrafts.request, { companyId: s.companyId, findingId: finding.findingId });
+    await flush(s.t);
+    expect(mockDrafter.seen.at(-1)!.knowledge).not.toContain("OWNER ONLY");
+    const [ready] = await s.ready();
+    expect(ready.prepared!.preview).toContain("Training is 3 days");
+    expect((await s.t.run((ctx) => ctx.db.query("knowledgeUses").collect())).map((u) => [u.reader, u.outcome])).toEqual([["recruiter", "supported"]]);
+
+    await s.receive(mail({ from: `Maria Lopez <${MARIA}>`, subject: "Re: Next step", text: "Can I bring my dog to jobs?" }));
+    const question = (await s.findings()).open.find((row) => row.findingId !== finding.findingId)!;
+    await s.as.mutation(api.recruiterDrafts.request, { companyId: s.companyId, findingId: question.findingId });
+    await flush(s.t);
+    const gaps = await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId, kind: "gap" });
+    expect(gaps).toEqual([expect.objectContaining({ detail: expect.objectContaining({ agents: ["Recruiter"], blocking: true }) })]);
+  });
+
   it("refuses a draft that states anything not approved, or speaks of a hiring decision, and charges nothing for it", async () => {
     process.env.RECRUITER_MODEL = "mock";
     const s = await setup();

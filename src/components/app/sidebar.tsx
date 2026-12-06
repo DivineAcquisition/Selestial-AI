@@ -11,6 +11,7 @@ import { useNavOwner } from "@/components/app/nav-owner";
 import { agentPortrait } from "@/components/app/agent";
 import { LogoMark } from "@/components/brand/logo";
 import {
+  BookOpen,
   BroomIcon,
   ChatIcon,
   Check,
@@ -63,6 +64,7 @@ const ITEM_ICON: Record<NavItemId, LucideIcon> = {
   services: PriceTagIcon,
   customers: HouseIcon,
   agreements: FileText,
+  knowledge: BookOpen,
   cleaners: BroomIcon,
   finance: Wallet,
   reports: InsightsIcon,

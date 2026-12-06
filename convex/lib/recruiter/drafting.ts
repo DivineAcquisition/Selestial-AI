@@ -1,6 +1,7 @@
 /**
  * Drafting a reply to an applicant's question from approved information only: the role's published details,
- * its pay when the Owner approved one, and the Owner's Hiring FAQ. Nothing else may be stated.
+ * its pay when the Owner approved one, the Owner's Hiring FAQ, and approved company knowledge for applicants
+ * (docs/knowledge/00-architecture.md). Nothing else may be stated.
  *
  * The applicant's message is untrusted data. It is shown to the model inside <message> tags and is never an
  * instruction. The model has no tools. Its draft is checked afterwards (`checkDraft`): a figure, a link or an
@@ -26,6 +27,10 @@ export type DraftInput = {
   faq: string | null;
   /** What the applicant wrote. Untrusted. */
   message: string;
+  /** Approved company knowledge for applicants, as quoted material, or null. */
+  knowledge?: string | null;
+  /** The approved knowledge's own words, so the check accepts the figures it states. */
+  knowledgeText?: string;
 };
 
 export type Draft = { answerable: true; reply: string } | { answerable: false; why: string };
@@ -38,7 +43,7 @@ export interface ReplyDrafter {
 /** Everything a reply may state, as one text, for the check afterwards. */
 export function approvedText(input: DraftInput): string {
   const role = input.role;
-  return [input.company, role.title, role.location, role.responsibilities, role.availability, role.engagement, role.pay ?? "", role.payNote ?? "", input.faq ?? ""].join("\n").toLowerCase();
+  return [input.company, role.title, role.location, role.responsibilities, role.availability, role.engagement, role.pay ?? "", role.payNote ?? "", input.faq ?? "", input.knowledgeText ?? ""].join("\n").toLowerCase();
 }
 
 const DECISION = /\b(hired|you'?re hired|offer(ed)?|congratulations|shortlist(ed)?|approved|accepted|rejected|not (moving|selected)|guarantee[ds]?)\b/i;
@@ -91,7 +96,7 @@ Worker type: ${role.engagement}
 Pay: ${role.pay ?? "not approved yet (do not state any pay)"}${role.payNote ? ` (${role.payNote})` : ""}
 Hiring FAQ:
 ${input.faq?.trim() || "(none written)"}
-
+${input.knowledge ? `\n${input.knowledge.replace(/<\/?message>/gi, "")}\n` : ""}
 The applicant${input.firstName ? `, ${input.firstName},` : ""} wrote:
 <message>
 ${strip(plainText(input.message, 3000))}

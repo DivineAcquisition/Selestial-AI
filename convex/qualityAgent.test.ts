@@ -636,4 +636,25 @@ describe("the AI reader", () => {
     // Nothing the words said was done: the case is open and nothing was sent to the customer by Quality.
     expect((await s.qcases())[0].stage).not.toBe("closed");
   });
+
+  it("reads a case with the company's approved standards as context, not as evidence", async () => {
+    process.env.QUALITY_MODEL = "mock";
+    const s = await qualitySetup();
+    await s.as.mutation(api.quality.saveSettings, { companyId: s.companyId, settings: { reader: true } });
+    const { teach } = await import("../tests/knowledgeHarness");
+    await teach(s.as, s.companyId, { collection: "standards", title: "Shower standard", body: "Shower: scrub the walls, glass and drain; rinse and dry the glass." });
+    await teach(s.as, s.companyId, { collection: "standards", title: "Shower draft", body: "UNAPPROVED shower rule.", draft: true });
+    let standards: string | null | undefined;
+    mockQualityReader.read = (input) => {
+      standards = input.standards;
+      return { summary: "", findings: [] };
+    };
+    const jobId = await s.submitted({ checklist: CHECKLIST, after: 3 });
+    await complain(s, jobId, "The shower was not cleaned.");
+    await flush(s.t);
+    expect(standards).toContain("scrub the walls, glass and drain");
+    expect(standards).not.toContain("UNAPPROVED");
+    const uses = (await s.t.run((ctx) => ctx.db.query("knowledgeUses").collect())).filter((u) => u.reader === "quality");
+    expect(uses).toEqual([expect.objectContaining({ reader: "quality", outcome: "supported", record: expect.objectContaining({ table: "qualityCases" }) })]);
+  });
 });

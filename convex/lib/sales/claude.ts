@@ -123,7 +123,7 @@ export function claudeSalesModel(apiKey: string, options: { fetch?: typeof fetch
       const limit = input.channel === "sms" ? "Keep it under 480 characters: it is a text message." : "Keep it short: a few plain sentences.";
       const prompt = `Reword the draft below for ${input.companyName}, in a ${input.tone} tone. ${limit}
 Keep every fact, amount, date and question exactly as the draft has it, and keep "{link}" exactly where a link belongs. Add nothing the draft does not say: no price, no discount, no availability, no guarantee, no promise. Answer the customer's actual question first if the draft answers one. Do not use a person's name for the sender: the message comes from the company's assistant.
-${answers}${input.customerMessage ? `The customer's last message, for context only:\n<customer_message>\n${quote(input.customerMessage.slice(0, MESSAGE_CHARS))}\n</customer_message>\n` : ""}Draft:\n${input.draft}`;
+${answers}${input.knowledge ? `${input.knowledge}\nUse company knowledge only to answer a question the customer asked, in plain words, and only where it adds no figure, price, date or promise beyond the draft.\n` : ""}${input.customerMessage ? `The customer's last message, for context only:\n<customer_message>\n${quote(input.customerMessage.slice(0, MESSAGE_CHARS))}\n</customer_message>\n` : ""}Draft:\n${input.draft}`;
       const answer = await ask<{ message: string }>(client, prompt, WORD_SCHEMA, 1500);
       return answer && typeof answer.message === "string" && answer.message.trim() ? answer.message.trim() : null;
     },
