@@ -312,6 +312,34 @@ would add a library and licence review for no gain.
 - **Not checked in a browser:** agreement terms and templates, and the two builders' read-only side
   panels. These were checked by type-checking and the unit tests only.
 
+**Twelfth round: signed in, against a backend running this code**
+- **Set-up (measured, December 6):** the app ran locally with `next dev`. Sign-in used the development
+  Clerk instance (`first-opossum-325`). The backend was a local Convex backend running this branch's
+  code, not `terrific-avocet-835`, because that one runs whatever was last deployed to it.
+  - Each run makes one `+clerk_test@example.com` person and removes them at the end. Afterwards no
+    such person was left in the instance. The companies stay in the local backend only.
+  - Locally, the browser had to be given the proxy as raw Chromium flags so that `localhost` skipped it.
+    The test files were not changed for that.
+- **`tests/e2e/internal-booking.mjs`:** 10 checks, all passing. Two steps were out of date with the app
+  and were fixed:
+  - the time zone is now a search box, so the test picks the match from the list;
+  - "Save and exit" now asks first, so the test confirms "Save and open my workspace".
+- **New `tests/e2e/ux-screens.mjs`:** 18 checks, all passing.
+  - 14 screens open signed in, each with its heading and no page error:
+    - the Sales, Retention, Dispatch, Quality, Marketing and Recruiter Playbooks;
+    - Care setup, Marketing setup, hiring setup and Quality standards;
+    - pricing setup, payments setup, agreement templates and business settings.
+  - Payments setup against the backend:
+    - Save is off until something changes;
+    - it says "You have unsaved changes.", then "Saved.";
+    - the note is still there after a reload.
+  - Leaving with an unsaved change asks first, and staying keeps the typing.
+  - A new expense category saved twice is one category after a reload.
+- **Found while writing it, not fixed:** in expense categories, typing in the short moment while a save
+  is running is replaced by the saved list when the save finishes. The fields stay usable during a
+  save. Locking them would move keyboard focus, and keeping the typing could save a new category twice.
+  So it was left. It needs typing within a fraction of a second of pressing Save.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -432,18 +460,18 @@ would add a library and licence review for no gain.
 
 ## Not verified, or still open
 
-- **Not tested in a signed-in browser against a live backend.** That needs a deployment and auth.
-  - Keyboard movement and Back between sections, opening a step, saving and the dialogs are now checked
-    in a real browser over fixtures (sixth round). The save is recorded there, not sent.
-  - Not checked: that the live backend accepts the save, and the signed-in shell. Also not checked:
-    screens other than these:
-    - the seven Playbooks (Sales, Retention, Dispatch, Quality, Care, Marketing, Recruiter);
-    - pricing setup;
+- **Signed in, partly.** The twelfth round ran signed in against a local backend running this code (see
+  above). Every Playbook screen opened there, and payments setup and expense categories saved there.
+  - Still not checked signed in:
+    - saving the seven Playbooks (Sales, Retention, Dispatch, Quality, Care, Marketing, Recruiter);
+    - saving pricing setup;
     - the reason and preview dialogs;
     - Calendar's task form;
     - Finance's payment and refund dialogs.
-  - `tests/e2e/internal-booking.mjs` already drives Internal Booking signed in. It needs a development
-    Clerk secret key and creates, then removes, a test sign-in. It was not run from here.
+  - These saves are checked over fixtures in a browser (sixth to eleventh rounds), where the save is
+    recorded, not sent.
+  - Not checked against production or the preview deployment. Both need sign-in; the preview also sits
+    behind Vercel's login.
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**
   audited, the rule-breaking findings fixed (see "Audit fixes"), and the open items from that audit
   done in the fourth round. Still open:
@@ -465,5 +493,6 @@ would add a library and licence review for no gain.
   browser's bubble instead of the form's words. Nothing goes through empty either way. Each form was
   left as it is, because taking `required` off the shared field would let forms that rely on it submit
   empty values. The reason dialog, whose own message was hidden, was fixed in the sixth round.
-- **Signed-in browser check:** the preview deployment sits behind Vercel's login, and signing in needs
-  a test account in the company's Clerk instance. Neither was set up from here.
+  - Decided with the owner on December 6: keep the browser's bubble. Forms are not changed one by one.
+- **Signed-in browser check:** run locally in the twelfth round, against the development sign-in instance
+  and a local backend. The preview deployment still sits behind Vercel's login, so it was not used.
