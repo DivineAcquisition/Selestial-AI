@@ -507,6 +507,7 @@ async function issueKey(ctx: MutationCtx & MemberAccess, connection: Doc<"integr
     await ctx.db
       .query("apiKeys")
       .withIndex("by_connection", (q) => q.eq("connectionId", connection._id))
+      .filter((q) => q.eq(q.field("revokedAt"), undefined))
       .take(200)
   ).filter((key) => keyState(key, Date.now()) === "active");
   if (active.length >= DEFAULT_LIMITS.keysPerConnection) throw userError(`A connection can have ${DEFAULT_LIMITS.keysPerConnection} active keys. Revoke one first.`, "limit");
@@ -616,6 +617,7 @@ export const createEndpoint = ownerMutation({
       await ctx.db
         .query("webhookEndpoints")
         .withIndex("by_connection", (q) => q.eq("connectionId", connection._id))
+        .filter((q) => q.eq(q.field("deletedAt"), undefined))
         .take(50)
     ).filter((row) => row.deletedAt === undefined);
     if (existing.length >= DEFAULT_LIMITS.endpointsPerConnection) throw userError(`A connection can have ${DEFAULT_LIMITS.endpointsPerConnection} webhook endpoints. Remove one first.`, "limit");
