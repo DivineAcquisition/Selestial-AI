@@ -240,9 +240,9 @@ describe("the developer documentation", () => {
 
   it("holds nothing internal and no real-looking key or secret", () => {
     expect(html).not.toMatch(/convex|apiRecords|salesOpportunities|internalMutation|companyId/i);
-    // No API host is published: the Owner's screen shows the address, and the examples read it from a variable.
-    expect(html).not.toMatch(/api\.selestial\.io/);
-    expect(html).toContain("SELESTIAL_API_URL");
+    // The public address, and never the deployment behind it.
+    expect(html).toContain("https://api.selestial.io/v1");
+    expect(html).not.toContain("/v1/v1");
     expect(html).not.toMatch(/sel_(live|test)_[a-z0-9]{12}_[A-Za-z0-9]{40}/);
     expect(html).not.toMatch(/whsec_[A-Za-z0-9]{20,}/);
   });

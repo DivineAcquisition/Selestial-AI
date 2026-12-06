@@ -25,7 +25,7 @@ import {
   SIGNATURE_TOLERANCE_SECONDS,
   WEBHOOK_SCHEMA_VERSION,
 } from "../../../convex/lib/developer/contract";
-import { API_BASE_ENV, EXAMPLES } from "../../../convex/lib/developer/examples";
+import { API_BASE, EXAMPLES } from "../../../convex/lib/developer/examples";
 import { openApiDocument } from "../../../convex/lib/developer/openapi";
 
 /**
@@ -310,7 +310,6 @@ export function DeveloperDocs() {
                 ["The company asks for access.", "The company's Owner requests developer access in Settings › Developer access. Selestial reviews each request."],
                 ["The Owner makes a connection.", "One connection per thing that will call the API: their website, careers page, or an integration partner. The Owner chooses what each connection can access."],
                 ["The Owner creates a key.", "A test key first, then a live key. The whole key is shown once; store it on your server."],
-                ["Note the API address.", `Settings › Developer access shows it on the Overview, ending in /v1. The examples here read it from ${API_BASE_ENV} on your server.`],
                 ["Check the key.", "GET /v1/connection returns the company, the key's effective scopes and the limits that apply."],
                 ["Send a test submission.", "With the test key, POST an inquiry or application. It is validated exactly like a live one and kept as a labelled test record."],
                 ["Add a webhook endpoint and go live.", "Verify signatures, then switch to the live key."],
@@ -325,7 +324,7 @@ export function DeveloperDocs() {
                 </li>
               ))}
             </ol>
-            <CodeBlock label="curl" code={`curl "$${API_BASE_ENV}/connection" \\\n  -H "Authorization: Bearer <your sel_test_ key>"`} />
+            <CodeBlock label="curl" code={`curl ${API_BASE}/connection \\\n  -H "Authorization: Bearer <your sel_test_ key>"`} />
           </Section>
 
           <Section id="access" title="Invitation and access">
@@ -379,7 +378,7 @@ export function DeveloperDocs() {
 
           <Section id="endpoints" title="Endpoints">
             <p>
-              Every path starts with <Code>/v1</Code>. The full address is shown to the company&rsquo;s Owner in Settings › Developer access as the API address; the examples read it from <Code>{API_BASE_ENV}</Code>. Bodies are JSON with <Code>Content-Type: application/json</Code>, at most {MAX_BODY_BYTES / 1024} KB. Unknown fields are refused, so a typo can&rsquo;t pass silently.
+              Base URL <Code>{API_BASE}</Code>. Bodies are JSON with <Code>Content-Type: application/json</Code>, at most {MAX_BODY_BYTES / 1024} KB. Unknown fields are refused, so a typo can&rsquo;t pass silently.
             </p>
             <Endpoints />
           </Section>

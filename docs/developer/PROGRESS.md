@@ -186,8 +186,8 @@ These need a real deployment and are **not verified**:
 - **DNS checks.** These use DNS-over-HTTPS in production; the tests stub them.
 - **DNS rebinding.** It is not prevented (see `00-architecture.md` §4).
 - **Convex scheduling and crons** under production load and timing.
-- **The API address on a real deployment.** `/v1` on the deployment's HTTP-actions address has not been called over
-  the network. `api.selestial.io` serves the client API and cannot serve `/v1` today (`00-architecture.md` §5).
+- **The API address on a real deployment.** `api.selestial.io` serves the backend's HTTP routes (checked
+  December 6, 2026), but `/v1` there has not been called, because this code is not deployed yet.
 - **Sealing secrets.** Endpoint secrets are sealed with `MAILBOX_TOKEN_KEY` on the deployment.
 - **Email.** The Help & Support acknowledgement and the staff alert for an access request.
 - **The screens in a browser.** No screenshot or visual check was done: layout, focus order, contrast, reduced
@@ -253,10 +253,10 @@ Run on a staging or production deployment with `MAILBOX_TOKEN_KEY` set and a tes
 
 ## Remaining decisions
 
-None blocked the build. These are open:
+None blocked the build. These remain:
 
-- **The public API host.** Choose one (a second custom domain for the deployment's HTTP actions) before the
-  docs print an address. Until then the Owner's screen shows the deployment's own address.
+- **The public API host** is decided: `https://api.selestial.io/v1`, as most API companies do. One step remains:
+  set `PUBLIC_API_ORIGIN=https://api.selestial.io` on the production deployment.
 - **OAuth for partners.** Whether to move to it after the pilot. The migration path is in `00-architecture.md` §4.
 - **Final limits.** The current values are proposals.
 - **Management API.** Whether to offer an API for managing endpoints and keys.

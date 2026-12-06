@@ -118,13 +118,11 @@ describe("the OpenAPI document", () => {
     expect(JSON.stringify(doc)).not.toMatch(/convex|salesOpportunities|apiRecords|internalMutation|companyId/i);
   });
 
-  it("names no host, and joins its server and paths without repeating /v1", () => {
-    // The API address isn't published: each Owner sees theirs in Settings, and the examples read it from a variable.
-    expect(doc.servers).toEqual([expect.objectContaining({ url: "{origin}" })]);
-    expect(doc.servers[0].variables.origin.default).not.toMatch(/\/v1|selestial/);
+  it("is served from api.selestial.io, and joins its server and paths without repeating /v1", () => {
+    expect(doc.servers).toEqual([{ url: "https://api.selestial.io", description: "Version 1" }]);
     for (const path of Object.keys(doc.paths)) expect(path.startsWith("/v1/")).toBe(true);
-    expect(JSON.stringify(doc)).not.toMatch(/selestial\.io/);
-    expect(JSON.stringify(EXAMPLES)).not.toMatch(/https:\/\/api\.|selestial\.io/);
+    expect(JSON.stringify(EXAMPLES)).toContain("https://api.selestial.io/v1/inquiries");
+    expect(JSON.stringify(EXAMPLES)).not.toContain("/v1/v1/");
     expect(openApiDocument("https://api.example.test").servers).toEqual([{ url: "https://api.example.test", description: "Version 1" }]);
   });
 

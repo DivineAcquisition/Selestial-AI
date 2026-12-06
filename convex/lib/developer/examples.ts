@@ -6,15 +6,12 @@
  */
 
 /**
- * The API's address is not printed in the documentation. Each company's Owner sees it in Settings › Developer
- * access ("API address"), and the examples read it from an environment variable on the developer's server, so
- * they can be copied as they are. Until a public API host is settled, that address is the deployment's own.
+ * The API's public address: the live backend's HTTP routes on its custom domain. On December 6, 2026
+ * api.selestial.io answered /health with 200 and /version with 404, like the deployment's own HTTP-actions
+ * address (docs/developer/00-architecture.md §5).
  */
-export const API_BASE_ENV = "SELESTIAL_API_URL";
-/** How prose names the base address. */
-export const API_BASE_PLACEHOLDER = "<your API address>";
-/** The base address in shell examples, quoted so a copied command runs as it is. */
-const SHELL_BASE = `$${API_BASE_ENV}`;
+export const API_ORIGIN = "https://api.selestial.io";
+export const API_BASE = `${API_ORIGIN}/v1`;
 
 export const WEBSITE_INQUIRY_BODY = {
   external_id: "web-form-10482",
@@ -51,7 +48,7 @@ export const EXAMPLES = [
       {
         language: "bash",
         label: "curl",
-        text: `curl "${SHELL_BASE}/inquiries" \\
+        text: `curl "${API_BASE}/inquiries" \\
   -H "Authorization: Bearer <your sel_live_ key>" \\
   -H "Content-Type: application/json" \\
   -H "Idempotency-Key: <a unique id for this submission, e.g. web-form-10482>" \\
@@ -60,8 +57,8 @@ export const EXAMPLES = [
       {
         language: "javascript",
         label: "Node.js",
-        text: `// On your server (Node 18 or later). SELESTIAL_API_KEY and ${API_BASE_ENV} are environment variables, never in browser code.
-const response = await fetch(\`\${process.env.${API_BASE_ENV}}/inquiries\`, {
+        text: `// On your server (Node 18 or later). SELESTIAL_API_KEY is an environment variable, never in browser code.
+const response = await fetch("${API_BASE}/inquiries", {
   method: "POST",
   headers: {
     Authorization: \`Bearer \${process.env.SELESTIAL_API_KEY}\`,
@@ -108,11 +105,11 @@ Selestial-Request-Id: req_8k2m4n6p8r0t2v4x6z8b
         language: "bash",
         label: "curl",
         text: `# 1. The roles you can apply to
-curl "${SHELL_BASE}/roles" \\
+curl "${API_BASE}/roles" \\
   -H "Authorization: Bearer <your sel_live_ key>"
 
 # 2. The application
-curl "${SHELL_BASE}/applications" \\
+curl "${API_BASE}/applications" \\
   -H "Authorization: Bearer <your sel_live_ key>" \\
   -H "Content-Type: application/json" \\
   -H "Idempotency-Key: <a unique id for this application, e.g. careers-7731>" \\
@@ -142,10 +139,10 @@ curl "${SHELL_BASE}/applications" \\
       {
         language: "bash",
         label: "curl",
-        text: `curl "${SHELL_BASE}/inquiries/<inq_ id>" \\
+        text: `curl "${API_BASE}/inquiries/<inq_ id>" \\
   -H "Authorization: Bearer <your sel_live_ key>"
 
-curl "${SHELL_BASE}/inquiries?external_id=web-form-10482" \\
+curl "${API_BASE}/inquiries?external_id=web-form-10482" \\
   -H "Authorization: Bearer <your sel_live_ key>"`,
       },
     ],

@@ -36,7 +36,7 @@ import {
   WEBHOOK_SCHEMA_VERSION,
   type Route,
 } from "./contract";
-import { API_BASE_ENV } from "./examples";
+import { API_ORIGIN } from "./examples";
 
 type Schema = Record<string, unknown>;
 
@@ -191,11 +191,8 @@ function operationOf(route: Route): Schema {
   };
 }
 
-/**
- * The document. Every path starts with /v1, so the server is the API's origin alone. The public copy names no
- * host: the origin is a variable each developer sets from the API address in Settings › Developer access.
- */
-export function openApiDocument(origin?: string): Schema {
+/** The document. Every path starts with /v1, so the server is the API's origin alone. */
+export function openApiDocument(origin: string = API_ORIGIN): Schema {
   const paths: Record<string, Record<string, Schema>> = {};
   for (const route of ROUTES) {
     paths[route.path] ??= {};
@@ -221,15 +218,7 @@ export function openApiDocument(origin?: string): Schema {
       version: API_VERSION,
       description: `Send inquiries and job applications to a Selestial company, and read the status of what you sent. Available by invitation. Every request uses an API key the company's Owner made, sent from a server, never from a browser. Request bodies are JSON, at most ${MAX_BODY_BYTES / 1024} KB. Every POST needs an Idempotency-Key; answers are kept for ${IDEMPOTENCY_HOURS} hours.`,
     },
-    servers: origin
-      ? [{ url: origin, description: "Version 1" }]
-      : [
-          {
-            url: "{origin}",
-            description: `Version 1. Your API address is shown in Settings › Developer access and ends in /v1; the origin is that address without /v1. The documentation's examples read the whole address from ${API_BASE_ENV}.`,
-            variables: { origin: { default: "https://your-api-address.example", description: "The origin of your API address, without /v1." } },
-          },
-        ],
+    servers: [{ url: origin, description: "Version 1" }],
     security: [{ apiKey: [] }],
     paths,
     webhooks: Object.fromEntries(EVENT_TYPES.map((type) => [type, webhookPayload(type, `${EVENT_INFO[type].developer} Needs the ${EVENT_INFO[type].scope} scope on the connection.`)])),

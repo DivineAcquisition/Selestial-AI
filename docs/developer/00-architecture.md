@@ -163,20 +163,17 @@ Staff can override the first four per company (`developerStaff.setLimits`).
 
 - `MAILBOX_TOKEN_KEY` must be set on the deployment. It already seals mailbox tokens. Without it, endpoints can't be
   created and the screens say so.
-- **The API host is not settled.**
-  - `api.selestial.io` already serves the live backend's *client* API, not its HTTP actions. Pointing it at HTTP
-    actions would break every signed-in screen; see `scripts/convex-address.mjs` and `convex/lib/environment.ts`.
-    So `/v1` is not reachable there today.
-  - Until a separate host is chosen, leave `PUBLIC_API_ORIGIN` unset. The Owner's Overview then shows the
-    deployment's own HTTP-actions address (`CONVEX_SITE_URL` + `/v1`) as "API address", and that works.
-  - For a branded host, add a second custom domain for the deployment's HTTP actions. Once it answers
-    `/health` with 200, set `PUBLIC_API_ORIGIN` to it.
-  - The public documentation and OpenAPI document name no host on purpose. The examples read the address from
-    `SELESTIAL_API_URL`, and the OpenAPI server is an `{origin}` variable.
-    - Once a public host is settled, it can be printed: pass it to `openApiDocument(origin)` and state it on the
-      docs page.
-    - Before that, note that the deployment address the Owner sees contains the deployment name. That is
-      acceptable for an invite-only pilot.
+- **The API host is `https://api.selestial.io/v1`.**
+  - On December 6, 2026 `api.selestial.io` answered `/health` with 200 and `/version` with 404, exactly like
+    the deployment's own `.convex.site` address. So the domain now serves the backend's HTTP routes, not its
+    client API, and `/v1` is reachable there once this code is deployed. The app itself always connects on
+    `<name>.convex.cloud` (`scripts/convex-address.mjs`), so nothing in the app depends on the domain.
+  - The public docs, examples and OpenAPI document print this address (`API_ORIGIN` in `examples.ts`).
+  - **Set `PUBLIC_API_ORIGIN=https://api.selestial.io` on the production deployment.** Until then the Owner's
+    Overview shows the `.convex.site` address, which also works but names the deployment. Setting it also moves
+    the Google lead-form webhook address shown to Owners onto the same domain; that route answers there too.
+  - If the domain is ever reassigned in the Convex dashboard, the docs' address stops working: keep it on the
+    HTTP-routes side.
 - **The public site** serves `/developers` and `/developers/openapi.json` (public host role).
 - **Help & Support email** settings, as already configured, are used for the access-request acknowledgement and
   staff alerts.
