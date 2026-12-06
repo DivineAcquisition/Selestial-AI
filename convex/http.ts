@@ -70,6 +70,7 @@ import { parseEvent as parseStripeEvent, verifyStripeSignature } from "./lib/fin
 import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
+import { fileResponse } from "./lib/files/intake";
 
 const http = httpRouter();
 
@@ -380,10 +381,9 @@ http.route({
     handler: async (ctx, request, now) => {
       const url = new URL(request.url);
       const storageId = await ctx.runQuery(internal.dispatchViews.photoFile, { evidenceId: url.pathname.slice("/photos/".length) });
-      const file = storageId ? await ctx.storage.get(storageId) : null;
+      const file = storageId && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId })) ? await ctx.storage.get(storageId) : null;
       if (!file) return null;
-      const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
-      return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } });
+      return fileResponse(file, { name: "photo", maxAgeSeconds: (Number(url.searchParams.get("exp")) - now) / 1000 });
     },
   }),
 });
@@ -404,10 +404,9 @@ http.route({
     handler: async (ctx, request, now) => {
       const url = new URL(request.url);
       const storageId = await ctx.runQuery(internal.qualityLinks.fileStorage, { fileId: url.pathname.slice("/quality-files/".length) });
-      const file = storageId ? await ctx.storage.get(storageId) : null;
+      const file = storageId && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId })) ? await ctx.storage.get(storageId) : null;
       if (!file) return null;
-      const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
-      return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-disposition": "inline" } });
+      return fileResponse(file, { name: "file", maxAgeSeconds: (Number(url.searchParams.get("exp")) - now) / 1000 });
     },
   }),
 });
@@ -459,10 +458,9 @@ http.route({
     handler: async (ctx, request, now) => {
       const url = new URL(request.url);
       const storageId = await ctx.runQuery(internal.textingCase.evidenceFile, { evidenceId: url.pathname.slice("/texting-evidence/".length) });
-      const file = storageId ? await ctx.storage.get(storageId) : null;
+      const file = storageId && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId })) ? await ctx.storage.get(storageId) : null;
       if (!file) return null;
-      const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
-      return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "content-disposition": "inline", "cache-control": `private, max-age=${seconds}`, "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" } });
+      return fileResponse(file, { name: "evidence", maxAgeSeconds: (Number(url.searchParams.get("exp")) - now) / 1000 });
     },
   }),
 });
@@ -484,7 +482,7 @@ http.route({
     handler: async (ctx, request, now) => {
       const url = new URL(request.url);
       const row = await ctx.runQuery(internal.supportMail.attachmentFile, { attachmentId: url.pathname.slice("/support-files/".length) });
-      const file = row ? await ctx.storage.get(row.storageId) : null;
+      const file = row && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId: row.storageId })) ? await ctx.storage.get(row.storageId) : null;
       if (!row || !file) return null;
       const seconds = Math.max(0, Math.floor((Number(url.searchParams.get("exp")) - now) / 1000));
       const disposition = opensInline(row.contentType) ? "inline" : `attachment; filename="${row.name.replace(/[^A-Za-z0-9._ -]/g, "_")}"`;

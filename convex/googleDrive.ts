@@ -17,6 +17,7 @@ import { activeConnection, requireFeature } from "./lib/google/connection";
 import { enabledFeatures } from "./lib/google/features";
 import { enqueue } from "./lib/google/jobs";
 import { localParts } from "./lib/availability";
+import { syncKey } from "./knowledgeDrive";
 import type { Role } from "./lib/roles";
 
 const PURPOSES = ["photos", "resumes", "agreements", "reports", "creative", "documents"] as const;
@@ -29,9 +30,9 @@ async function outputFolder(ctx: Parameters<typeof requireFeature>[0], companyId
   return folder;
 }
 
-const readKey = (resourceId: Id<"googleResources">) => `knowledge_import:${resourceId}:${Math.floor(Date.now() / 600_000)}`;
+const readKey = (resourceId: Id<"googleResources">) => syncKey(resourceId);
 
-/** Reads the chosen knowledge sources again. The text is kept for Chat and proposed as company knowledge for the Owner to confirm. */
+/** Reads a chosen Drive file or folder again into Company knowledge (convex/knowledgeDrive.ts). Nothing read is used until a person approves it. */
 export const importKnowledge = ownerMutation({
   args: { resourceId: v.id("googleResources") },
   handler: async (ctx, args) => {
@@ -193,7 +194,7 @@ export const exportSchedule = managerMutation({
   },
 });
 
-/** The text of the chosen knowledge sources, as last read. Readable by any member, like confirmed company knowledge. */
+/** The Drive files chosen as Company knowledge, and how far each got. File names only: never the text read from them. */
 export const sources = companyQuery({
   args: {},
   handler: async (ctx) => {
@@ -205,10 +206,11 @@ export const sources = companyQuery({
         if (job.kind === "knowledge_import") reading.add(String((JSON.parse(job.payload) as { resourceId?: string }).resourceId));
       }
     }
+    const known = (await ctx.db.query("knowledgeSources").withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId)).take(1000)).filter((s) => s.kind === "drive");
     const out = [];
     for (const resource of rows) {
-      const texts = await ctx.db.query("googleDriveTexts").withIndex("by_company_resource", (q) => q.eq("companyId", ctx.companyId).eq("resourceId", resource._id)).take(50);
-      out.push({ resourceId: resource._id, label: resource.label, access: resource.access, note: resource.accessNote ?? null, reading: resource.access === "unverified" || reading.has(resource._id), files: texts.map((t) => ({ name: t.name, chars: t.text.length, fetchedAt: t.fetchedAt })) });
+      const files = known.filter((s) => s.drive?.resourceId === resource._id && s.status !== "removed");
+      out.push({ resourceId: resource._id, label: resource.label, access: resource.access, note: resource.accessNote ?? null, reading: resource.access === "unverified" || reading.has(resource._id), files: files.map((f) => ({ name: f.label, status: f.status, fetchedAt: f.syncedAt ?? null })) });
     }
     return out;
   },
@@ -226,18 +228,16 @@ export const agreementText = internalQuery({
   },
 });
 
-export const storeTexts = internalMutation({
-  args: { companyId: v.id("companies"), resourceId: v.id("googleResources"), files: v.array(v.object({ fileId: v.string(), name: v.string(), text: v.string() })), proposeBy: v.optional(v.id("members")) },
-  handler: async (ctx, args) => {
-    for (const old of await ctx.db.query("googleDriveTexts").withIndex("by_company_resource", (q) => q.eq("companyId", args.companyId).eq("resourceId", args.resourceId)).take(100)) await ctx.db.delete(old._id);
-    for (const file of args.files) await ctx.db.insert("googleDriveTexts", { companyId: args.companyId, resourceId: args.resourceId, fileId: file.fileId, name: file.name.slice(0, 200), text: file.text.slice(0, 200_000), fetchedAt: Date.now() });
-    // Text from a document is a proposal: the Owner confirms it before it becomes company knowledge.
-    if (args.proposeBy) {
-      for (const file of args.files.slice(0, 10)) {
-        await ctx.db.insert("companyKnowledge", { companyId: args.companyId, text: `From Google Drive, "${file.name}":\n${file.text.slice(0, 4000)}`, status: "proposed", proposedBy: args.proposeBy, createdAt: Date.now() });
-      }
-    }
-    return null;
+/**
+ * Text read from Drive before Company knowledge existed was kept here and handed to Chat unreviewed. It is
+ * deleted; Drive files are now read into knowledge sources and used only once a person approves them.
+ */
+export const purgeLegacyTexts = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("googleDriveTexts").take(500);
+    for (const row of rows) await ctx.db.delete(row._id);
+    return { deleted: rows.length, more: rows.length === 500 };
   },
 });
 

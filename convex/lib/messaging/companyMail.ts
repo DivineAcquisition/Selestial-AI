@@ -12,6 +12,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { companySender } from "../email/senders";
 import { companyLetter, type CompanyBrand } from "../email/templates/company";
 import { oneLine } from "../email/kit";
+import { fileUrl } from "../files/intake";
 
 /** Who the person is to the company, for the footer's "why you got this". */
 function reasonFor(message: Doc<"messages">, company: string): string {
@@ -28,7 +29,7 @@ export async function companyBrand(ctx: MutationCtx, company: Doc<"companies">, 
     .withIndex("by_company", (q) => q.eq("companyId", company._id))
     .first();
   const profile = settings?.profile;
-  const logoUrl = profile?.logo ? await ctx.storage.getUrl(profile.logo) : null;
+  const logoUrl = profile?.logo ? await fileUrl(ctx, profile.logo) : null;
   return {
     name: oneLine(name || profile?.displayName || company.name),
     logoUrl,

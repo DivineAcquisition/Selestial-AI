@@ -10,6 +10,8 @@ import { openRouterChatModel } from "../ai/openrouter";
 import { chatModelOption, DEFAULT_CHAT_MODEL } from "../ai/chatModels";
 import { providerConfigured, REGISTRY, resolve, type Override } from "../ai/registry";
 import { claudeChatModel } from "./claude";
+import { isPresenterDemo, modelChoice } from "../presenter/identity";
+import { PREPARED_LABEL, preparedChat } from "../presenter/preparedChat";
 
 /** One message in the provider's own shape. The run loop appends the model's own content unchanged. */
 export type ModelMessage = { role: "user" | "assistant"; content: unknown };
@@ -97,7 +99,9 @@ export type ModelChoice = { model: ChatModel; label: string; fallback: { model: 
  * Never after a refusal. Under CHAT_MODEL=mock the scripted model answers whatever was chosen.
  */
 export function chatModel(override?: Override | null, key?: string | null): ModelChoice {
-  const choice = process.env.CHAT_MODEL?.trim().toLowerCase();
+  // The presenter demo answers from prepared responses, labelled as such, never a model (lib/presenter/preparedChat.ts).
+  if (isPresenterDemo()) return { model: preparedChat, label: PREPARED_LABEL, fallback: null };
+  const choice = modelChoice("CHAT_MODEL")?.trim().toLowerCase();
   const option = chatModelOption(key) ?? chatModelOption(DEFAULT_CHAT_MODEL)!;
   if (choice === "mock") return { model: mock, label: option.key === DEFAULT_CHAT_MODEL ? "mock" : `mock:${option.key}`, fallback: process.env.CHAT_MOCK_FALLBACK === "1" ? { model: mockFallback, label: "mock-fallback" } : null };
   if (choice === "off") return { model: null, why: "Company Chat is switched off." };

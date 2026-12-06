@@ -26,6 +26,7 @@ export type ExportTable = {
 
 export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "members", index: "by_company" },
+  { table: "fileChecks", index: "by_company_created" },
   { table: "invitations", index: "by_company", omit: ["publicId"], why: "Half of an invitation link." },
   { table: "customers", index: "by_company_status" },
   { table: "properties", index: "by_company_customer" },
@@ -165,6 +166,16 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "chatArtifacts", index: "by_company_creator_updated" },
   { table: "chatArtifactVersions", index: "by_company_artifact_version" },
   { table: "companyKnowledge", index: "by_company_status" },
+  // Company Knowledge (convex/lib/knowledge/schema.ts). The export is the Owner's, so Owner-only entries are included.
+  { table: "knowledgeCollections", index: "by_company_order" },
+  { table: "knowledgeEntries", index: "by_company_status" },
+  { table: "knowledgeVersions", index: "by_company_entry_version" },
+  { table: "knowledgeSources", index: "by_company_updated", omit: ["storageId"], why: "An internal file reference; a kept original is opened from Knowledge › Sources." },
+  { table: "knowledgeExtractions", index: "by_company_source" },
+  { table: "knowledgeReviews", index: "by_company_status_updated" },
+  { table: "knowledgeUses", index: "by_company_at" },
+  { table: "knowledgeEvalQuestions", index: "by_company_reader" },
+  { table: "knowledgePreviews", index: "by_company_member_created" },
   { table: "chatUsage", index: "by_company_month" },
   // Company agreements (convex/lib/agreements/schema.ts). The export is the Owner's, so restricted documents are included.
   { table: "agreements", index: "by_company_updated" },
@@ -352,6 +363,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  presenterRuns: "Only on the private presenter demo backend: which presenter built a fictional demo company, and when it is reset.",
+  presenterScenarios: "Only on the private presenter demo backend: how far a presenter has stepped through a scripted demo.",
+  presenterOutbox: "Only on the private presenter demo backend: the simulated messages a fictional demo company would have sent; none left the system.",
   impactDaily: "Per-day totals of the Impact work, rebuilt from impactWork, which is exported.",
   economicsMonthly: "Selestial's internal account economics (its own provider costs and margins), derived from records listed here; not the company's data.",
   impactCoverage: "How far Selestial's Impact collector has read each record; nothing of the company's own.",
@@ -364,6 +378,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   mailboxCredentials: "A sealed authorization to read and send from the company's mailbox; it opens the mailbox, so a copy must never leave. The connection itself is exported.",
   oauthStates: "Ten-minute, single-use records of a mailbox sign-in in progress; nothing in them is about the business.",
   sendIntents: "Internal bookkeeping for the sending check: the same facts are in each message and in the event log.",
+  knowledgePassages: "A search index rebuilt from approved knowledge entries, which are exported themselves.",
   conversations: "Chats are private to the member who wrote them until sharing exists; what a chat did to the business is exported as chatActionSteps, and its drafts as chatArtifacts.",
   knowledgeChunks: "A search index rebuilt from company knowledge and drafts, which are exported themselves.",
   chatUploads: "Internal file references for chat attachments; the files themselves are private to the member who uploaded them.",

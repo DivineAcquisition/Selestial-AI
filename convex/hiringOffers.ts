@@ -8,7 +8,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { owned } from "./lib/access";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isActive, setNextAction } from "./lib/recruiter/applications";
@@ -17,6 +17,9 @@ import { payWords, prepareOffer, requestOfferApproval } from "./lib/recruiter/of
 import { signatureProvider } from "./lib/recruiter/signature";
 import { DAY } from "./lib/recruiter/settings";
 import { optionalText } from "./lib/text";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, managerMutation } = areaBuilders("recruiting");
 
 export const board = companyQuery({
   args: {},

@@ -20,6 +20,8 @@ import { linkToken, linkUrl, newLinkId } from "./lib/sales/links";
 import { publishedByKey } from "./lib/services/store";
 import { optionalText, text } from "./lib/text";
 import { openTask } from "./lib/taskState";
+import { requireAdmitted, fileUrl } from "./lib/files/intake";
+import { freshUpload } from "./lib/uploads";
 
 type Finding = { key: string; label: string; kind: "number" | "choice" | "yes_no" | "text"; options: string[]; why: string };
 
@@ -127,7 +129,7 @@ async function describe(ctx: QueryCtx, row: Doc<"assessments">) {
   const all = await requiredFindingsFor(ctx, row.companyId, row.serviceKey);
   const wanted = all.filter((f) => row.requiredFindings.includes(f.key));
   const photos = [];
-  for (const photo of row.photos) photos.push({ url: await ctx.storage.getUrl(photo.storageId), caption: photo.caption ?? null, at: photo.at });
+  for (const photo of row.photos) photos.push({ url: await fileUrl(ctx, photo.storageId), caption: photo.caption ?? null, at: photo.at });
   return {
     _id: row._id,
     status: row.status,
@@ -294,9 +296,12 @@ export const linkAddPhoto = salesLinkMutation({
   handler: async (ctx, args) => {
     const row = ctx.link.row;
     if (row.status === "completed" || row.status === "cancelled") throw userError("This walkthrough is closed.");
-    const meta = await ctx.db.system.get(args.storageId);
-    if (!meta || !(meta.contentType ?? "").startsWith("image/") || meta.size > 15 * 1024 * 1024) throw userError("Add a photo (an image up to 15 MB).");
     if (row.photos.some((p) => p.storageId === args.storageId)) return null;
+    // Only a file just uploaded and kept by no record: the id comes from whoever holds the link.
+    const meta = await freshUpload(ctx, args.storageId);
+    if (!meta) throw userError("That photo didn't finish uploading. Try again.");
+    if (!(meta.contentType ?? "").startsWith("image/") || meta.size > 15 * 1024 * 1024) throw userError("Add a photo (an image up to 15 MB).");
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: "photo", source: "assessment.photo", companyId: row.companyId, fromLink: true });
     await ctx.db.patch(row._id, { photos: [...row.photos, { storageId: args.storageId, caption: optionalText(args.caption, "Caption", 200), at: Date.now() }].slice(0, 40), updatedAt: Date.now() });
     return null;
   },

@@ -16,6 +16,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { isNonProduction } from "../environment";
+import { blocksExternal, isLiveOrigin } from "../presenter/identity";
 import { recordEvent, type Actor } from "../events";
 
 export const OFFER_ACTIONS = ["accept", "decline"] as const;
@@ -175,9 +176,12 @@ export async function noteLinkAction(ctx: MutationCtx, link: Doc<"actionLinks">,
 export function linkOrigin(): string | null {
   for (const value of [process.env.LINK_ORIGIN, process.env.SITE_ORIGIN]) {
     const origin = value?.trim().replace(/\/+$/, "");
-    if (origin && /^https?:\/\//.test(origin)) return origin;
+    if (!origin || !/^https?:\/\//.test(origin)) continue;
+    // The presenter demo never points a link at the live product, whatever its settings say.
+    if (blocksExternal() && isLiveOrigin(origin)) return null;
+    return origin;
   }
-  return isNonProduction() ? null : "https://selestial.io";
+  return isNonProduction() || blocksExternal() ? null : "https://selestial.io";
 }
 
 /** Where a link points when a non-production backend has no link address set: a reserved name that opens nothing (RFC 2606). */

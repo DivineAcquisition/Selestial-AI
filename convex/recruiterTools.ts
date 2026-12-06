@@ -7,9 +7,12 @@ import { v } from "convex/values";
 
 import { internalMutation } from "./_generated/server";
 import { owned } from "./lib/access";
-import { managerQuery } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { runTool, TOOL_NAMES, type ToolName } from "./lib/recruiter/tools";
 import { literals } from "./lib/statuses";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { managerQuery } = areaBuilders("recruiting");
 
 const inputValidator = v.object({
   applicationId: v.optional(v.id("applications")),

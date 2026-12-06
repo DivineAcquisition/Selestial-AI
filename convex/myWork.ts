@@ -41,6 +41,9 @@ import {
   visitTimeCorrection,
   type VisitCaller,
 } from "./lib/field/visit";
+import { suggestInstruction } from "./lib/knowledge/improve";
+import { recordVisitGuidance, visitGuidance } from "./lib/knowledge/use";
+import { allow } from "./lib/rateLimit";
 import { placeLines } from "./lib/properties/requirements";
 import { literals } from "./lib/statuses";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
@@ -235,7 +238,8 @@ export const visit = cleanerQuery({
       const entries = await assignmentEntries(ctx, assignment);
       return { ...base, detail: null, past: { serviceType: job.serviceType, when: arrivalWords(job, ctx.company.timezone), time: summarize(entries) } };
     }
-    return { ...base, detail: await visitDetail(ctx, { company: ctx.company, assignment, job, cleaner, focused: false, asOf: args.asOf }), past: null };
+    const detail = await visitDetail(ctx, { company: ctx.company, assignment, job, cleaner, focused: false, asOf: args.asOf });
+    return { ...base, detail: { ...detail, guidance: await visitGuidance(ctx, job) }, past: null };
   },
 });
 
@@ -249,6 +253,10 @@ export const answer = cleanerMutation({
     if (!assignment || assignment.companyId !== ctx.companyId || assignment.cleanerId !== ctx.cleaner._id) notFound();
     const result = await answerOffer(ctx, assignment, args.accept ? "accepted" : "declined", actorOf(ctx), { via: "my_work" });
     if (result.status === "refused") return { status: "refused" as const, message: result.message };
+    if (result.status === "accepted") {
+      const accepted = await ctx.db.get(assignment.jobId);
+      if (accepted) await recordVisitGuidance(ctx, accepted);
+    }
     return { status: result.status, message: null };
   },
 });
@@ -318,6 +326,16 @@ export const removePhotoVisit = cleanerMutation({
 export const reportIssueVisit = cleanerMutation({
   args: { assignmentId: v.id("assignments"), category: literals(ISSUE_CATEGORIES), text: v.string(), urgency: v.optional(literals(ISSUE_URGENCIES)), canContinue: v.optional(v.boolean()) },
   handler: async (ctx, { assignmentId, ...rest }) => reportIssue(ctx, await mine(ctx, assignmentId), rest),
+});
+
+/** "Suggest an instruction" from My Work: the same suggestion as from a job link, waiting for an Owner or Manager. */
+export const suggestInstructionVisit = cleanerMutation({
+  args: { assignmentId: v.id("assignments"), text: v.string() },
+  handler: async (ctx, args) => {
+    const me = await mine(ctx, args.assignmentId);
+    if (!(await allow(ctx, `knowledge.suggest:${me.cleanerId}`, 10, 24 * 60 * 60 * 1000))) throw userError("You've sent a lot of suggestions today. Try again tomorrow.");
+    return suggestInstruction(ctx, { job: me.records.job, cleaner: me.records.cleaner, text: args.text, actor: me.actor });
+  },
 });
 
 export const submitVisit = cleanerMutation({

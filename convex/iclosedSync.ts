@@ -7,6 +7,8 @@
  *               overlap) and recently updated contacts, so a missed or failed webhook is recovered.
  * Rate limits: a 429 waits iClosed's retryAfter and tries again a bounded number of times.
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";

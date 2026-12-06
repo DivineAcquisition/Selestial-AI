@@ -16,7 +16,7 @@ import { queueMessage } from "./lib/messaging/outbox";
 import { autoTopUpWording } from "./messagingFunds";
 
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
-const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" };
+const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
 const MORNING = NOW + 4 * HOUR;
 const LENA = "+15125551010";
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);

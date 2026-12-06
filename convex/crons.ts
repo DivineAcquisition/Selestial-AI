@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 const crons = cronJobs();
 
 // Deadlines are kept by the system, not by a page someone has open.
+crons.interval("file intake: retry stuck checks, delete old quarantined files", { hours: 1 }, internal.fileChecks.sweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
 crons.interval("expire undecided approvals", { minutes: 15 }, internal.approvals.expireDue, {});
 crons.interval("setup records its later milestones", { hours: 1 }, internal.setupProgress.catchUp, {});
@@ -163,6 +164,10 @@ crons.interval("field flags missing check-outs", { minutes: 30 }, internal.field
 // reconciled every six hours to catch what webhooks missed (convex/jobberSync.ts). Nothing is written to Jobber.
 crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.jobberSync.sweep, {});
 
+// Company Knowledge: Test what Selestial knows answers are deleted after 30 days (convex/knowledgePreview.ts).
+crons.interval("knowledge test answers expire", { hours: 6 }, internal.knowledgePreview.purgeOld, {});
+// Company Knowledge: review dates that passed open "Due for review"; expired entries leave the index (convex/knowledgeMaintenance.ts).
+crons.interval("knowledge review dates and expiry", { hours: 24 }, internal.knowledgeMaintenance.sweep, {});
 // The Selestial API: statuses that changed without an event are caught up, lost webhook attempts are retried
 // (every 30 minutes), and the request log, kept answers and old webhook events are deleted (daily).
 crons.interval("api records and webhook deliveries catch up", { minutes: 30 }, internal.developerWebhooks.sweep, {});

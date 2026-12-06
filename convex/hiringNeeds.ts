@@ -8,7 +8,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { assertJobRelated } from "./lib/recruiter/fairness";
@@ -19,6 +19,9 @@ import { roleBlockers } from "./lib/recruiter/setup";
 import { routeApplication } from "./lib/recruiter/invitations";
 import { compensationValidator, criterionValidator, needStatusValidator, questionValidator, type Criterion, type Question } from "./lib/recruiter/schema";
 import { cents, instant, optionalText, tags, text } from "./lib/text";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, ownerMutation } = areaBuilders("recruiting");
 
 const needFields = {
   title: v.string(),

@@ -10,7 +10,7 @@ import { internalMutation } from "./_generated/server";
 import { disconnectInbox } from "./inboxes";
 import { owned } from "./lib/access";
 import { isTimezone } from "./lib/availability";
-import { companyQuery, managerMutation, managerQuery, ownerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { linksConfigured } from "./lib/dispatch/links";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -34,6 +34,9 @@ import { notifyMembers } from "./lib/notify/route";
 import { signatureProvider } from "./lib/recruiter/signature";
 import { proposeUrgentOutreach, urgentCandidates } from "./lib/recruiter/urgent";
 import { email, optionalText } from "./lib/text";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, managerMutation, managerQuery, ownerMutation } = areaBuilders("recruiting");
 
 /** What Recruiter depends on outside itself, and whether each is there. A screen shows "not set up yet" from this, never a guess. */
 function connections() {

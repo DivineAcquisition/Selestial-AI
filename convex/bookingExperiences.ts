@@ -41,6 +41,8 @@ import { publishedCatalog } from "./lib/services/store";
 import { startingCents } from "./lib/services/engine";
 import { CATEGORY_LABELS, type Category } from "./lib/services/spec";
 import { scheduleLabel } from "./lib/services/words";
+import { requireAdmitted, fileUrl } from "./lib/files/intake";
+import { keptByARecord } from "./lib/uploads";
 
 export const STALE_EXPERIENCE = "Someone else saved this experience after you opened it.";
 
@@ -181,8 +183,8 @@ export const get = companyQuery({
     const published = await publishedCatalog(ctx, ctx.companyId);
     const stripe = await stripeState(ctx, ctx.companyId);
     const business = businessSettingsOf(ctx.company);
-    const logoUrl = settings.profile.logo ? await ctx.storage.getUrl(settings.profile.logo) : null;
-    const heroUrl = draft.theme.heroImage ? await ctx.storage.getUrl(draft.theme.heroImage) : null;
+    const logoUrl = settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null;
+    const heroUrl = draft.theme.heroImage ? await fileUrl(ctx, draft.theme.heroImage) : null;
     return {
       experience: { id: experience._id, name: experience.name, slug: experience.slug, kind: experience.kind, status: experience.status, publishedVersion: experience.publishedVersion ?? null, publishedAt: experience.publishedAt ?? null, draftRevision: experience.draftRevision, draftSavedAt: experience.draftSavedAt, draftSavedBy: experience.draftSavedBy, draftDiffers: experience.draftDiffers },
       draft,
@@ -245,7 +247,7 @@ export const rules = companyQuery({
     const settings = await bookingSettingsOf(ctx, ctx.company);
     return {
       handle: settings.handle ?? null,
-      profile: { ...settings.profile, logoUrl: settings.profile.logo ? await ctx.storage.getUrl(settings.profile.logo) : null },
+      profile: { ...settings.profile, logoUrl: settings.profile.logo ? await fileUrl(ctx, settings.profile.logo) : null },
       scheduling: settings.scheduling,
       paymentPolicies: settings.paymentPolicies,
       agreements: settings.agreements,
@@ -632,6 +634,8 @@ async function claimImage(ctx: MutationCtx & MemberAccess, storageId: Id<"_stora
       .first();
     if (claimed) throw gone();
   }
+  if (await keptByARecord(ctx, storageId)) throw gone();
+  await requireAdmitted(ctx, { storageId, policy: "web_image", source: "booking.image", companyId: ctx.companyId, fromLink: false });
   await ctx.db.insert("bookingImages", { companyId: ctx.companyId, storageId, uploadedBy: ctx.member._id, createdAt: Date.now() });
 }
 
@@ -647,7 +651,7 @@ export const checkUpload = managerMutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     await claimImage(ctx, args.storageId);
-    return { url: await ctx.storage.getUrl(args.storageId) };
+    return { url: await fileUrl(ctx, args.storageId) };
   },
 });
 

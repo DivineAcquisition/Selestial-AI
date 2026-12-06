@@ -4,6 +4,7 @@
  * carrier that never confirms, or a send that dies half way.
  */
 import { countSegments } from "../messagingBilling/segments";
+import { blocksExternal, DEMO_NOT_SENT, isPresenterDemo } from "../presenter/identity";
 import { telnyxProvider } from "./telnyx";
 
 /**
@@ -90,8 +91,23 @@ export const mockProvider: MessagingProvider = {
   },
 };
 
+/**
+ * The presenter demo's texting door. It never sends: convex/messaging.ts deliver hands every demo message to
+ * the demo outbox before any provider is asked, so this answer is never reached in practice. It exists so the
+ * demo reads as "texting connected" and refuses, plainly, if anything ever calls it directly.
+ */
+export const presenterProvider: MessagingProvider = {
+  name: "presenter-demo",
+  async send() {
+    return { ok: false, retryable: false, problem: DEMO_NOT_SENT };
+  },
+};
+
 /** The provider this deployment uses, from MESSAGING_PROVIDER. Null means messaging is not connected. */
 export function messagingProvider(): MessagingProvider | null {
+  // The presenter demo simulates texting whatever MESSAGING_PROVIDER says; a backend with unsafe demo settings has none.
+  if (isPresenterDemo()) return presenterProvider;
+  if (blocksExternal()) return null;
   const name = process.env.MESSAGING_PROVIDER?.trim().toLowerCase();
   if (name === "mock") return mockProvider;
   if (name === "telnyx") return telnyxProvider();

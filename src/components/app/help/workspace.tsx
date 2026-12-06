@@ -20,15 +20,12 @@ import { ENTRIES, HelpBody, useHelpOverview } from "./hub";
 import { RequestThread } from "./requests";
 import { exactTime, isArea } from "./parts";
 
-export type HelpTab = "answers" | "report" | "guides" | "requests" | "health";
-export const HELP_TABS: readonly HelpTab[] = ["answers", "report", "guides", "requests", "health"];
+import { type HelpTab } from "./tabs";
+
+export { asTab, HELP_TABS, type HelpTab } from "./tabs";
 
 /** The tabs a person sees: Account health is for the Owner and Managers. */
 const TAB_ENTRIES = [...ENTRIES.map((entry) => ({ id: entry.id as HelpTab, label: entry.label })), { id: "health" as HelpTab, label: "Account health" }];
-
-export function asTab(value: string | undefined): HelpTab {
-  return (HELP_TABS as readonly string[]).includes(value ?? "") ? (value as HelpTab) : "answers";
-}
 
 /**
  * Help & Support full size: the same four entries as the panel, as tabs. The tab is in the address, so a link

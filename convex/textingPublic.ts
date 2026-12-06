@@ -18,6 +18,7 @@ import { normalAddress, phoneKeyOf, recipientsAt } from "./lib/compliance/recipi
 import { allow } from "./lib/rateLimit";
 import { usPhone } from "./lib/texting/checks";
 import { currentPage, hostedLinks } from "./lib/texting/pages";
+import { fileUrl } from "./lib/files/intake";
 
 async function companyByHandle(ctx: QueryCtx, handle: string) {
   if (handle.length > 60) return null;
@@ -48,7 +49,7 @@ export const page = publicQuery({
     const own = setup?.hosting === "own_site";
     const profile = found.settings.profile;
     return {
-      company: { name: profile.displayName || found.company.name, logoUrl: profile.logo ? await ctx.storage.getUrl(profile.logo) : null, brandColor: profile.brandColor, phone: profile.phone ?? null, email: profile.email ?? null },
+      company: { name: profile.displayName || found.company.name, logoUrl: profile.logo ? await fileUrl(ctx, profile.logo) : null, brandColor: profile.brandColor, phone: profile.phone ?? null, email: profile.email ?? null },
       kind: row.kind,
       body: row.body,
       marketing: row.marketing ?? null,

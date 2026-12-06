@@ -12,6 +12,7 @@ import { interpretByRule, type Interpretation } from "./interpret";
 import type { MessageBody } from "./mail";
 import type { Classification, Source } from "./schema";
 import type { UsageMeter } from "../ai/meter";
+import { modelChoice } from "../presenter/identity";
 
 export interface HiringModel {
   name: string;
@@ -56,7 +57,7 @@ const mock: HiringModel = {
 };
 
 export function hiringModel(meter?: UsageMeter): HiringModel {
-  const choice = process.env.RECRUITER_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("RECRUITER_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (choice === "claude" && key) return claudeModel(key, { fetch: meter?.fetch });

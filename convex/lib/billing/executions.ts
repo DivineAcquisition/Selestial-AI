@@ -42,6 +42,10 @@ export const HOLD_MS: Record<Task, number> = {
   sales_message_reading: 5 * MINUTE,
   hiring_reply_draft: 5 * MINUTE,
   care_message_reading: 5 * MINUTE,
+  knowledge_document_draft: 30 * MINUTE,
+  knowledge_page_reading: 30 * MINUTE,
+  knowledge_preview_answer: 15 * MINUTE,
+  knowledge_transcription: 30 * MINUTE,
   applicant_document_reading: 10 * MINUTE,
 };
 
@@ -53,7 +57,7 @@ export async function openExecution(
     company: Doc<"companies">;
     key: string;
     /** The agent whose work this is; "chat" for Company Chat's own answers. */
-    agent: AgentId | "chat" | "studio" | "services";
+    agent: AgentId | "chat" | "studio" | "services" | "knowledge";
     /** A plan feature the work also needs, such as Creative Studio. */
     feature?: PlanFeature;
     task: Task;
@@ -82,11 +86,11 @@ export async function openExecution(
   const account = await accountFor(ctx, input.company._id, price.env);
   // Before the first sync there is no copy of Autumn's record yet: the reservation fetches it and decides.
   const knowsPlan = account !== null || verifiedPlan(input.company) !== null;
-  for (const verdict of [input.agent === "chat" || input.agent === "studio" || input.agent === "services" ? null : agentVerdict(input.company, input.agent), input.feature ? featureVerdict(input.company, input.feature) : null]) {
+  for (const verdict of [input.agent === "chat" || input.agent === "studio" || input.agent === "services" || input.agent === "knowledge" ? null : agentVerdict(input.company, input.agent), input.feature ? featureVerdict(input.company, input.feature) : null]) {
     if (verdict && !verdict.ok && (verdict.block !== "plan" || knowsPlan)) return verdict;
   }
   if (input.agent === "chat" && knowsPlan && verifiedPlan(input.company) === null) return { ok: false, block: "plan", message: "Company Chat needs an active plan." };
-  if ((input.agent === "chat" || input.agent === "studio" || input.agent === "services") && knowsPlan && verifiedPlan(input.company) !== null && !isFullPlan(verifiedPlan(input.company))) return { ok: false, block: "plan", message: "This isn't part of the Recruiter plan. Operate includes Company Chat and the rest of the platform." };
+  if ((input.agent === "chat" || input.agent === "studio" || input.agent === "services" || input.agent === "knowledge") && knowsPlan && verifiedPlan(input.company) !== null && !isFullPlan(verifiedPlan(input.company))) return { ok: false, block: "plan", message: "This isn't part of the Recruiter plan. Operate includes Company Chat and the rest of the platform." };
 
   const controls = account?.controls;
   // Hard limits first: nothing over them runs, approved or not.

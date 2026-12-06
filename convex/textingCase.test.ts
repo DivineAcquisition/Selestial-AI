@@ -19,7 +19,7 @@ import { WRITTEN_CRITERIA } from "./lib/tutorials/catalog";
 import { PORT_WORDING } from "./textingCase";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
-const SECOND_ADMIN = { subject: "user_admin_two", email: "second@selestial.example", emailVerified: true, name: "Second Admin" };
+const SECOND_ADMIN = { subject: "user_admin_two", email: "second@selestial.example", emailVerified: true, name: "Second Admin", fva: [1, 1] };
 const SUPPORT = { subject: "user_admin", email: ADMIN.email, emailVerified: true, name: "Boss", fva: [1, 1] };
 const BAD_CONSENT = "Alpha Cleaning texts you about your cleanings.";
 

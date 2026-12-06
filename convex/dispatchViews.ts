@@ -23,6 +23,7 @@ import { dispatchPolicy } from "./lib/dispatch/policy";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
 import { liveTaskByKey } from "./lib/taskState";
+import { fileUrl } from "./lib/files/intake";
 
 type Ctx = QueryCtx & MemberAccess;
 
@@ -136,22 +137,16 @@ const range = { from: v.number(), to: v.number() };
 export const COUNT_LIMIT = 4000;
 
 /**
- * How many visits fall in the range, read from the index alone so it stays cheap. Screens that show a
- * page of visits say "N of total", never a count of the page as if it were the whole.
+ * How many visits fall in the range, up to COUNT_LIMIT, in one bounded read. Screens that show a page of visits
+ * say "N of total", never a count of the page as if it were the whole. (It paged through the range before, and a
+ * query may run only one paginated read: a range past one page failed outright; docs/launch/capacity.md.)
  */
 export async function countBetween(ctx: Ctx, from: number, to: number): Promise<{ total: number; atLeast: boolean }> {
-  let total = 0;
-  let cursor: string | null = null;
-  for (;;) {
-    const page: { page: unknown[]; isDone: boolean; continueCursor: string } = await ctx.db
-      .query("jobs")
-      .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", from).lt("startsAt", to))
-      .paginate({ numItems: 500, cursor });
-    total += page.page.length;
-    if (page.isDone) return { total, atLeast: false };
-    if (total >= COUNT_LIMIT) return { total, atLeast: true };
-    cursor = page.continueCursor;
-  }
+  const rows = await ctx.db
+    .query("jobs")
+    .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", from).lt("startsAt", to))
+    .take(COUNT_LIMIT + 1);
+  return { total: Math.min(rows.length, COUNT_LIMIT), atLeast: rows.length > COUNT_LIMIT };
 }
 
 /** The number of visits in a range, for screens that show a page of them. */
@@ -469,7 +464,7 @@ export const jobPhotos = companyQuery({
       out.push({
         evidenceId: row._id,
         kind: row.kind,
-        url: (await signedPhotoUrl(row._id, at)) ?? (await ctx.storage.getUrl(row.storageId)),
+        url: (await signedPhotoUrl(row._id, at)) ?? (await fileUrl(ctx, row.storageId)),
         /** False when this deployment cannot sign addresses, so this one does not expire. */
         expiring: photoLinksReady(),
         by: names.get(row.cleanerId)!,

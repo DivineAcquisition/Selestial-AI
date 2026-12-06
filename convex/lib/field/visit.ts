@@ -29,6 +29,7 @@ import { discardUpload } from "../uploads";
 import { DEFAULT_EMERGENCY, ISSUE_RULES, OWNER_WORDS, responseWords, type IssueOwner } from "./issues";
 import type { IssueCategory, IssueUrgency } from "./schema";
 import { assignmentEntries, checkOut, endBreak, requestCorrection, startBreak, startWork, summarize, viaOf, type Position } from "./time";
+import { admitFile, fileUrl } from "../files/intake";
 
 type Ctx = QueryCtx | MutationCtx;
 export type PhotoKind = Doc<"evidence">["kind"];
@@ -84,7 +85,7 @@ export async function visitDetail(ctx: Ctx, input: { company: Doc<"companies">; 
   const items = await jobChecklist(ctx, jobDoc);
   const evidence = await jobEvidence(ctx, jobDoc);
   const at = signingTime(input.asOf);
-  const photo = async (row: Doc<"evidence">) => ({ id: row._id, url: (await signedPhotoUrl(row._id, at)) ?? (await ctx.storage.getUrl(row.storageId)), mine: row.assignmentId === assignment._id, by: names.get(row.cleanerId) ?? "A cleaner", itemId: row.checklistItemId ?? null, uploadedAt: row.uploadedAt });
+  const photo = async (row: Doc<"evidence">) => ({ id: row._id, url: (await signedPhotoUrl(row._id, at)) ?? (await fileUrl(ctx, row.storageId)), mine: row.assignmentId === assignment._id, by: names.get(row.cleanerId) ?? "A cleaner", itemId: row.checklistItemId ?? null, uploadedAt: row.uploadedAt });
   const photos = { before: [] as Awaited<ReturnType<typeof photo>>[], after: [] as Awaited<ReturnType<typeof photo>>[], item: [] as Awaited<ReturnType<typeof photo>>[], issue: [] as Awaited<ReturnType<typeof photo>>[] };
   for (const row of evidence) photos[row.kind].push(await photo(row));
   const reports = await ctx.db
@@ -244,6 +245,11 @@ export async function attachPhoto(ctx: MutationCtx, caller: VisitCaller, args: {
     .withIndex("by_storage", (q) => q.eq("storageId", args.storageId))
     .first();
   if (kept || all.some((row) => row.storageId === args.storageId)) throw userError("This photo is already recorded.");
+  const admitted = await admitFile(ctx, { storageId: args.storageId, policy: "photo", source: "visit.photo", companyId: caller.companyId, fromLink: true });
+  if ("refused" in admitted) {
+    await discardUpload(ctx, args.storageId);
+    throw userError(admitted.refused);
+  }
   if (all.filter((row) => row.kind === args.kind).length >= MAX_PHOTOS_PER_KIND) throw userError(`This job already has ${MAX_PHOTOS_PER_KIND} photos of this kind.`);
   let itemId: Id<"checklistItems"> | undefined;
   if (args.kind === "item") {

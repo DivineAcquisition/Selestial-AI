@@ -177,6 +177,8 @@ export async function emitEvent(ctx: MutationCtx, record: Doc<"apiRecords">, typ
   const endpoints = await ctx.db
     .query("webhookEndpoints")
     .withIndex("by_connection", (q) => q.eq("connectionId", record.connectionId))
+    // Removed endpoints are kept for their history; they must not use up the rows read here.
+    .filter((q) => q.eq(q.field("deletedAt"), undefined))
     .take(20);
   for (const endpoint of endpoints) {
     if (endpoint.deletedAt !== undefined || endpoint.status !== "enabled" || endpoint.mode !== record.mode || !endpoint.events.includes(type)) continue;

@@ -8,6 +8,8 @@
  *   States: queued → working → completed, or needs_attention (configuration missing: nothing to retry until fixed),
  *   or failed after the retries. Staff see every state in Acquisition › Integration issues.
  */
+// The presenter demo's network firewall, installed for this function file too (convex/presenterFirewall.test.ts).
+import "./lib/presenter/identity";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";

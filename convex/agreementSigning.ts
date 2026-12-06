@@ -21,6 +21,7 @@ import { load, versionRow } from "./lib/agreements/store";
 import { applyEvent, expireDue, markDispatchFailed, markDispatched, remind, sendBlockers, startRequest, withdraw } from "./lib/agreements/signingStore";
 import { eventSchema } from "./lib/agreements/eventSchema";
 import { copyToDrive } from "./googleDrive";
+import { fileUrl } from "./lib/files/intake";
 
 export const status = companyQuery({ args: {}, handler: async () => signingStatus() });
 
@@ -248,7 +249,7 @@ export const signedDownload = companyMutation({
     const rows = await ctx.db.query("agreementSignatureRequests").withIndex("by_company_agreement", (q) => q.eq("companyId", ctx.companyId).eq("agreementId", agreement._id)).order("desc").take(10);
     const done = rows.find((r) => r.status === "completed" && r.signedFileId);
     if (!done?.signedFileId) throw userError("The signed copy has not been retrieved from the signing service.");
-    const url = await ctx.storage.getUrl(done.signedFileId);
+    const url = await fileUrl(ctx, done.signedFileId);
     if (!url) throw userError("The signed copy is no longer available.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "agreement.signed_copy_downloaded", actor: byMember(ctx), subject: { table: "agreementSignatureRequests", id: done._id } });
     const version = await versionRow(ctx, agreement, done.version);

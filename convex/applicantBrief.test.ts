@@ -494,9 +494,34 @@ describe("Applicant Brief", () => {
     await readAll(s);
     await s.as.mutation(api.applicantBriefs.apply, { companyId: s.companyId, importId: second });
     expect((await s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId: second })).status).toBe("review");
+    // Removing the last file nobody was in finishes it: there is nothing left to apply.
     await s.as.mutation(api.applicantBriefs.removeDocument, { companyId: s.companyId, documentId: blank.documentId });
-    await s.as.mutation(api.applicantBriefs.apply, { companyId: s.companyId, importId: second });
     expect((await s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId: second })).status).toBe("applied");
+  });
+
+  it("organizing a batch again after some people were added never adds them twice", async () => {
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    reader((input) => (input.fileName === "blank.txt" ? "refuse" : reading({ applicants: [{ facts: [fact("contact", "email", input.fileName === "a.txt" ? "ana@one.test" : "ben@two.test", input.fileName === "a.txt" ? "ana@one.test" : "ben@two.test")] }] })));
+    const importId = await s.as.mutation(api.applicantBriefs.startImport, { companyId: s.companyId, origin: "directory", clientKey: "dir-again" });
+    await upload(s, importId, "a.txt", text("ana@one.test"));
+    await upload(s, importId, "b.txt", text("ben@two.test"));
+    const blank = await upload(s, importId, "blank.txt", text("Nobody."));
+    await s.as.mutation(api.applicantBriefs.prepare, { companyId: s.companyId, importId });
+    await readAll(s);
+    const detail = await s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId });
+    const ben = detail.groups.find((g) => g.identity.email === "ben@two.test")!;
+    await s.as.mutation(api.applicantBriefs.setGroup, { companyId: s.companyId, importId, groupKey: ben.key, decision: "hold" });
+    expect(await s.as.mutation(api.applicantBriefs.apply, { companyId: s.companyId, importId })).toMatchObject([{ outcome: "created" }, { outcome: "waiting" }]);
+    expect(await s.applications()).toHaveLength(1);
+    // Removing a file organizes the batch again; Ana stays added.
+    await s.as.mutation(api.applicantBriefs.removeDocument, { companyId: s.companyId, documentId: blank.documentId });
+    const again = await s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId });
+    expect(again.groups.find((g) => g.identity.email === "ana@one.test")?.appliedTo).toBeTruthy();
+    await s.as.mutation(api.applicantBriefs.setGroup, { companyId: s.companyId, importId, groupKey: ben.key, decision: "create" });
+    expect(await s.as.mutation(api.applicantBriefs.apply, { companyId: s.companyId, importId })).toMatchObject([{ outcome: "created" }]);
+    expect(await s.applications()).toHaveLength(2);
+    expect((await s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId })).status).toBe("applied");
   });
 
   it("a Chat batch can't be started from the screen, and a discarded batch isn't opened again by a retry", async () => {

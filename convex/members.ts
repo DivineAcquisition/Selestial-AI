@@ -6,11 +6,15 @@
 import { v } from "convex/values";
 
 import { owned } from "./lib/access";
-import { companyQuery, ownerMutation, signedInMutation, signedInQuery } from "./lib/builders";
+import { companyMutation, companyQuery, ownerMutation, signedInMutation, signedInQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { invitationOfMember, invitationState, joinByInvitation, revokeInvitation } from "./lib/invitations";
 import { grantableRoleValidator, roleOf } from "./lib/roles";
+import { areaValidator, AREAS } from "./lib/areas";
+import { withFactorEvidence } from "./lib/signInFactors";
+import { firstFactorAge, secondFactorAge } from "./lib/support/access";
+import { RECENT_VERIFICATION_MINUTES } from "./lib/support/catalog";
 
 export const list = companyQuery({
   args: {},
@@ -22,7 +26,7 @@ export const list = companyQuery({
     return rows
       // The Selestial Support member is not part of the team; its work is listed under Support access history.
       .filter((row) => row.status !== "removed" && row.status !== "support")
-      .map((row) => ({ id: row._id, name: row.name, email: row.email, role: roleOf(row.role), status: row.status }));
+      .map((row) => ({ id: row._id, name: row.name, email: row.email, role: roleOf(row.role), status: row.status, areas: row.areas ?? null }));
   },
 });
 
@@ -95,6 +99,89 @@ export const remove = ownerMutation({
       if (invitation) await revokeInvitation(ctx, invitation, byMember(ctx));
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: "member.removed", actor: byMember(ctx), subject: { table: "members", id: target._id } });
+    return null;
+  },
+});
+
+// ── Functional areas (convex/lib/areas.ts) ─────────────────────────────────────────────────────────
+
+/**
+ * Limits where a Manager or Office member works. `null` puts them back to every area their role reaches.
+ * There is no screen for this yet (docs/foundation/09-organization-model.md); it is enforced on every call.
+ */
+export const setAreas = ownerMutation({
+  args: { memberId: v.id("members"), areas: v.union(v.array(areaValidator), v.null()) },
+  handler: async (ctx, args) => {
+    if (ctx.support) throw userError("Only the Owner can change who works where.", "not_allowed");
+    const target = await owned(ctx, args.memberId);
+    if (target.status === "removed" || target.status === "support") notFound();
+    if (roleOf(target.role) === "owner") throw userError("The Owner works in every area.");
+    const areas = args.areas ? AREAS.filter((area) => args.areas!.includes(area)) : null;
+    if (areas && areas.length === 0) throw userError("Choose at least one area, or remove the member.");
+    await ctx.db.patch(target._id, { areas: areas ?? undefined });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "member.areas_changed", actor: byMember(ctx), subject: { table: "members", id: target._id }, data: { areas: areas ? areas.join(",") : "all" } });
+    return null;
+  },
+});
+
+// ── Handing the company to someone else ─────────────────────────────────────────────────────────────
+
+const OWNERSHIP_OFFER_HOURS = 72;
+
+/** A sign-in confirmed in the last ten minutes, by either factor: the person is at the keyboard now. */
+async function requireRecentSignIn(ctx: Parameters<typeof withFactorEvidence>[0], what: string) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) notFound();
+  const evidenced = await withFactorEvidence(ctx, identity);
+  const ages = [firstFactorAge(evidenced), secondFactorAge(evidenced)].filter((age): age is number => age !== null && age >= 0);
+  if (!ages.some((age) => age <= RECENT_VERIFICATION_MINUTES)) throw userError(`To ${what}, sign in again first (it needs a sign-in from the last ten minutes).`, "not_allowed");
+}
+
+/** The Owner offers the company to an active Manager. Nothing changes until that Manager accepts. */
+export const offerOwnership = ownerMutation({
+  args: { memberId: v.id("members") },
+  handler: async (ctx, args) => {
+    if (ctx.support) throw userError("Only the Owner can hand over the company.", "not_allowed");
+    await requireRecentSignIn(ctx, "hand over the company");
+    const target = await owned(ctx, args.memberId);
+    if (target.status !== "active" || !target.userId || roleOf(target.role) !== "manager") throw userError("Ownership can be offered to an active Manager who has signed in. Make them a Manager first.");
+    const now = Date.now();
+    await ctx.db.patch(ctx.companyId, { ownershipOffer: { to: target._id, by: ctx.member._id, at: now, expiresAt: now + OWNERSHIP_OFFER_HOURS * 60 * 60 * 1000 } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "member.ownership_offered", actor: byMember(ctx), subject: { table: "members", id: target._id } });
+    return null;
+  },
+});
+
+export const cancelOwnershipOffer = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (ctx.support) throw userError("Only the Owner can do this.", "not_allowed");
+    if (!ctx.company.ownershipOffer) return null;
+    await ctx.db.patch(ctx.companyId, { ownershipOffer: undefined });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "member.ownership_offer_cancelled", actor: byMember(ctx), subject: { table: "members", id: ctx.company.ownershipOffer.to } });
+    return null;
+  },
+});
+
+/**
+ * The Manager it was offered to accepts: they become the Owner, and the Owner who offered becomes a Manager,
+ * in one step. Areas are cleared for the new Owner. Recorded, with both people.
+ */
+export const acceptOwnership = companyMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (ctx.support) notFound();
+    const offer = ctx.company.ownershipOffer;
+    if (!offer || offer.to !== ctx.member._id) throw userError("There is no offer of ownership for you.", "not_found");
+    if (offer.expiresAt < Date.now()) throw userError("This offer has expired. Ask the Owner to offer it again.", "gone");
+    if (roleOf(ctx.member.role) !== "manager") throw userError("Only a Manager can accept ownership.");
+    await requireRecentSignIn(ctx, "accept ownership");
+    const previous = await ctx.db.get(offer.by);
+    if (!previous || previous.companyId !== ctx.companyId || previous.status !== "active" || roleOf(previous.role) !== "owner") throw userError("The offer is no longer valid. Ask the Owner to offer it again.", "gone");
+    await ctx.db.patch(previous._id, { role: "manager" });
+    await ctx.db.patch(ctx.member._id, { role: "owner", areas: undefined });
+    await ctx.db.patch(ctx.companyId, { ownershipOffer: undefined });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "member.ownership_transferred", actor: byMember(ctx), subject: { table: "members", id: ctx.member._id }, data: { from: previous._id } });
     return null;
   },
 });

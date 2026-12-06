@@ -42,6 +42,7 @@ import { checkedRequirements, publishStandard, resolveStandard, standardKey, TEM
 import { reviewVisit } from "./lib/quality/workflow";
 import { CLOSURE_WORDS, CORRECTION_WORDS, CUSTOMER_WORDS, DAY, FINDING_WORDS, IMPROVEMENT_WORDS, LEVEL_WORDS, ORIGIN_WORDS, PURPOSE_WORDS, RECOMMENDATION_WORDS, REQUEST_WORDS, REVIEW_WORDS, STAGE_WORDS, TEMPLATE_WORDS } from "./lib/quality/words";
 import { literals } from "./lib/statuses";
+import { fileUrl } from "./lib/files/intake";
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 type Case = Doc<"qualityCases">;
@@ -179,7 +180,7 @@ async function photosOf(ctx: QueryCtx & MemberAccess, job: Doc<"jobs">, asOf: nu
   const at = signingTime(asOf);
   const rows = await ctx.db.query("evidence").withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id)).take(200);
   const out = [];
-  for (const p of rows.sort((a, b) => a.uploadedAt - b.uploadedAt)) out.push({ id: p._id, kind: p.kind, uploadedAt: p.uploadedAt, url: (await signedPhotoUrl(p._id, at)) ?? (await ctx.storage.getUrl(p.storageId)), expiring: photoLinksReady(), checklistItemId: p.checklistItemId ?? null });
+  for (const p of rows.sort((a, b) => a.uploadedAt - b.uploadedAt)) out.push({ id: p._id, kind: p.kind, uploadedAt: p.uploadedAt, url: (await signedPhotoUrl(p._id, at)) ?? (await fileUrl(ctx, p.storageId)), expiring: photoLinksReady(), checklistItemId: p.checklistItemId ?? null });
   return out;
 }
 

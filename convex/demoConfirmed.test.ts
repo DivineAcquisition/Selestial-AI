@@ -426,7 +426,7 @@ describe("demo confirmation and the Recruiter introductory month", () => {
     const owner = await linked(t, "bk_staff01");
     await t.mutation(api.demoBookings.saveFocus, { secret: SECRET, key: owner.key, focus: "team", visitorKey: "v" });
     process.env.STAFF_BOOTSTRAP_EMAIL = "staff@selestial.example";
-    const staff = t.withIdentity({ subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" });
+    const staff = t.withIdentity({ subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] });
     const list = await staff.query(api.demoBookings.staffList, {});
     expect(list.rows[0]).toMatchObject({ attendee: "Lena Ortiz", email: "lena@example.com", focus: "Coordinating my team.", company: "Ortiz Cleaning", source: "google", attended: null, past: false });
     vi.setSystemTime(NOW + 4 * DAY);

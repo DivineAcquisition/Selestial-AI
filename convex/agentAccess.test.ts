@@ -14,7 +14,7 @@ import { api } from "./_generated/api";
 // agent that is not.
 vi.mock("./lib/agentAccess/schema", async (importOriginal) => ({ ...(await importOriginal<typeof import("./lib/agentAccess/schema")>()), PLANNED_AGENT_IDS: ["next-agent"] }));
 
-const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" };
+const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
 
 describe("Early access to coming-soon agents", () => {
   beforeEach(() => {

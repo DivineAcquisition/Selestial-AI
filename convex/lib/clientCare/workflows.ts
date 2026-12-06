@@ -37,6 +37,7 @@ import type { Pending, StepPayload } from "./schema";
 import { careSettings, CATEGORY_WORDS } from "./settings";
 import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
 import { compose, numbered, placeName, type Voice } from "./words";
+import { agentConsult, workContext } from "../knowledge/use";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -89,6 +90,19 @@ async function notAllowed(ctx: Ctx, w: W, permit: Permit) {
   return handOff(ctx, w, "owner", `${w.request.authority.name} asked to ${PERMIT_WORDS[permit]}, which their contact role doesn't allow. Confirm with the account before anything changes.`, compose(w.voice, "I'm not able to do that from this contact. I've passed it to the office, who'll confirm with the account."), true);
 }
 
+/**
+ * A question Care has no workflow for: the approved answers that apply to this client and property are written on the
+ * request for the person replying, and a question nothing approved answers becomes a gap the Owner can teach. Care
+ * doesn't send these words itself.
+ */
+async function knowledgeForPerson(ctx: Ctx, w: W) {
+  const context = await workContext(ctx, w.company._id, { customerId: w.request.customerId, propertyId: w.request.propertyId ?? null, jobId: w.request.jobId ?? null });
+  const found = await agentConsult(ctx, { companyId: w.company._id, agent: "customer-care", audience: "external", query: w.text, context, purpose: "Prepare a reply to a client", record: { table: "careRequests", id: w.request._id, label: w.request.authority.name }, blocking: true });
+  if (!found.passages.length) return;
+  const lines = found.passages.map((p) => `${p.title}: ${p.text.replace(/\s+/g, " ").slice(0, 300)}`);
+  await addEntry(ctx, w.request, { kind: "found", text: `Approved company knowledge that may answer this: ${lines.join(" · ")}${found.conflicts.length ? " Some of these disagree; check before replying." : ""}`.slice(0, 2000) });
+}
+
 /** Works one request forward from what the record says now. Safe to run again: steps are keyed. */
 export async function advance(ctx: Ctx, company: Doc<"companies">, requestId: Id<"careRequests">, input: { text?: string; answer?: Answer | null } = {}): Promise<unknown> {
   let request = (await ctx.db.get(requestId))!;
@@ -127,6 +141,7 @@ export async function advance(ctx: Ctx, company: Doc<"companies">, requestId: Id
     case "new_service":
       return newService(ctx, w);
     case "general":
+      await knowledgeForPerson(ctx, w);
       return handOff(ctx, w, "owner", "A message Care doesn't have a workflow for.", compose(w.voice, "Thanks for your message. I've passed it to the team, who'll get back to you."), true);
   }
 }

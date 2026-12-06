@@ -7,11 +7,14 @@
 import { v } from "convex/values";
 
 import { owned } from "./lib/access";
-import { ownerQuery } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { DAY } from "./lib/cleaners/settings";
 import { jobLabel } from "./lib/cleaners/schedule";
 import { EARNING_STATE_WORDS, liveAdjustments, maskReference, owedOn, payMethodWords, TEAM_PAY_METHOD_WORDS } from "./lib/finance/teamPay";
 import { payWords } from "./lib/recruiter/offers";
+
+/** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerQuery } = areaBuilders("finance");
 
 export const summary = ownerQuery({
   args: { cleanerId: v.id("cleaners"), asOf: v.number() },

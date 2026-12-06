@@ -13,7 +13,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { finishExecution, openExecution } from "./lib/billing/executions";
-import { managerMutation, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { activeConnection, requireFeature } from "./lib/google/connection";
 import { enabledFeatures } from "./lib/google/features";
 import { enqueue } from "./lib/google/jobs";
@@ -36,6 +36,9 @@ import { resolveContactTo } from "./lib/recruiter/contactResolve";
 import { routeApplication } from "./lib/recruiter/invitations";
 import { normalizeEmail, normalizePhone } from "./lib/recruiter/mail";
 import { literals } from "./lib/statuses";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { managerMutation, managerQuery, ownerMutation } = areaBuilders("recruiting");
 
 type Ctx = MutationCtx & MemberAccess;
 type Group = typeof groupValidator.type;
@@ -570,6 +573,8 @@ async function settleImport(ctx: MutationCtx, importId: Id<"applicantImports">):
   const groups = await organize(ctx, batch, docs);
   await ctx.db.patch(batch._id, { groups, status: "review", updatedAt: Date.now() });
   if (batch.origin === "profile") await applyGroups(ctx, (await ctx.db.get(batch._id))!, batch.createdBy, { onlyAttach: true });
+  // Everyone already placed: removing the last file nobody was in finishes the batch, with nothing to apply.
+  else if (groups.length && groups.every((g) => g.appliedTo)) await applyGroups(ctx, (await ctx.db.get(batch._id))!, batch.createdBy, { onlyAttach: true });
 }
 
 // ── Organizing people ──────────────────────────────────────────────────────────────────────────────
@@ -616,9 +621,18 @@ async function organize(ctx: MutationCtx, batch: Doc<"applicantImports">, docs: 
     const before = members.map((m) => previous.get(`${m.documentId}:${m.person}`)).find(Boolean);
     const match = await matchExisting(ctx, batch.companyId, identity);
     const joinedEvidence = members.length > 1 ? [`${members.length} files share ${identity.email ? "the same email" : "the same phone number"}.`] : [];
+    const placedUnits = members.map((m) => ({ documentId: m.documentId, person: m.person }));
+    // A group already applied stays applied, so organizing again never creates its applicant twice. A file
+    // that joined it since is added to that same applicant when a person applies.
+    const applied = members.map((m) => previous.get(`${m.documentId}:${m.person}`)?.appliedTo).find(Boolean);
+    if (applied) {
+      const placed = placedUnits.every((u) => previous.get(`${u.documentId}:${u.person}`)?.appliedTo === applied);
+      groups.push({ key: before?.key ?? key, units: placedUnits, identity, match: { ...match, evidence: [...joinedEvidence, ...match.evidence] }, decision: "attach", attachTo: applied, appliedTo: placed ? applied : undefined });
+      continue;
+    }
     groups.push({
       key: before?.key ?? key,
-      units: members.map((m) => ({ documentId: m.documentId, person: m.person })),
+      units: placedUnits,
       identity,
       match: { ...match, evidence: [...joinedEvidence, ...match.evidence] },
       decision: before && before.decision !== "hold" ? before.decision : match.kind === "existing" ? "attach" : match.kind === "possible" || (!identity.name && !identity.email && !identity.phone) ? "hold" : "create",
