@@ -10,8 +10,8 @@ import { v } from "convex/values";
 
 import { capabilityValidator } from "../support/catalog";
 
-export const STAFF_ROLES = ["admin", "support", "reviewer"] as const;
-export const staffRoleValidator = v.union(v.literal("admin"), v.literal("support"), v.literal("reviewer"));
+export const STAFF_ROLES = ["admin", "support", "reviewer", "growth"] as const;
+export const staffRoleValidator = v.union(v.literal("admin"), v.literal("support"), v.literal("reviewer"), v.literal("growth"));
 
 export const staffTables = {
   staff: defineTable({
@@ -24,7 +24,7 @@ export const staffTables = {
     name: v.string(),
     /**
      * admin manages staff and published trust information; support helps companies in support sessions;
-     * reviewer works the request queues. What each may do is convex/lib/support/catalog.ts.
+     * reviewer works the request queues; growth works Selestial's own prospects (Staff › Growth). What each may do is convex/lib/support/catalog.ts.
      */
     role: staffRoleValidator,
     /** Capabilities granted to this person beyond their role, each recorded in staffAudit. */

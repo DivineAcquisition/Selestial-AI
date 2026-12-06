@@ -992,9 +992,9 @@ function CompanyActions({ company }: { company: { id: Id<"companies">; name: str
 
 // ── Staff ─────────────────────────────────────────────────────────────────────────────────────────
 
-type StaffRole = "admin" | "support" | "reviewer";
-const ROLE_NAME: Record<StaffRole, string> = { admin: "Admin", support: "Support", reviewer: "Reviewer" };
-const SENSITIVE = ["communications.send", "billing.adjust", "records.destroy"] as const;
+type StaffRole = "admin" | "support" | "reviewer" | "growth";
+const ROLE_NAME: Record<StaffRole, string> = { admin: "Admin", support: "Support", reviewer: "Reviewer", growth: "Growth" };
+const SENSITIVE = ["communications.send", "billing.adjust", "records.destroy", "growth.publish", "growth.export", "growth.senders", "growth.finance"] as const;
 const CAPABILITY_NAME: Record<string, string> = {
   "workspace.view": "View workspaces",
   "records.edit": "Edit records",
@@ -1002,6 +1002,13 @@ const CAPABILITY_NAME: Record<string, string> = {
   "communications.send": "Communication actions",
   "billing.adjust": "Billing adjustments",
   "records.destroy": "Destructive actions",
+  "growth.read": "Growth: read",
+  "growth.edit": "Growth: edit",
+  "growth.send": "Growth: send",
+  "growth.publish": "Growth: publish",
+  "growth.export": "Growth: export and merge",
+  "growth.senders": "Growth: senders and rules",
+  "growth.finance": "Growth: revenue",
 };
 
 export function StaffPeople() {
@@ -1048,7 +1055,7 @@ export function StaffPeople() {
                   </span>
                   <span className="flex items-center gap-2">
                     {admin && person.email !== me?.email ? (
-                      <Select value={person.role} onValueChange={(next) => void run(() => setRole({ staffId: person.id, role: (next ?? "") as StaffRole }))} options={[{ value: "reviewer", label: "Reviewer" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} className="h-8 w-32 py-0 text-xs" aria-label={`Role for ${person.name}`} />
+                      <Select value={person.role} onValueChange={(next) => void run(() => setRole({ staffId: person.id, role: (next ?? "") as StaffRole }))} options={[{ value: "reviewer", label: "Reviewer" }, { value: "growth", label: "Growth" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} className="h-8 w-32 py-0 text-xs" aria-label={`Role for ${person.name}`} />
                     ) : (
                       <Badge variant={person.role === "admin" ? "info" : "outline"}>{ROLE_NAME[person.role]}</Badge>
                     )}
@@ -1103,7 +1110,7 @@ export function StaffPeople() {
               <EmailInput value={form.email} onChange={(text) => setForm({ ...form, email: text })} required />
             </Field>
             <Field label="Role">
-              <Select value={form.role} onValueChange={(next) => setForm({ ...form, role: (next ?? "") as StaffRole })} options={[{ value: "reviewer", label: "Reviewer" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} />
+              <Select value={form.role} onValueChange={(next) => setForm({ ...form, role: (next ?? "") as StaffRole })} options={[{ value: "reviewer", label: "Reviewer" }, { value: "growth", label: "Growth" }, { value: "support", label: "Support" }, { value: "admin", label: "Admin" }]} />
             </Field>
             <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:order-first sm:col-span-4">Add someone</p>
             <div className="sm:col-span-4">

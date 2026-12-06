@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Staff › Acquisition › Settings: the iClosed reconciliation and GoHighLevel setup checks, and who sends each
- * follow-up message (one sender per type). Admins change; staff read.
+ * Staff › Growth › Settings › Bookings: the iClosed reconciliation and GoHighLevel setup checks, connection health,
+ * and the legacy follow-up workflows (one sender per type) that Growth journeys replace. Admins change; staff read.
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ListSkeleton } from "@/components/staff/ui";
 
 import { api } from "../../../../convex/_generated/api";
+import { BookingHealth } from "./booking-health";
 
 type Settings = NonNullable<ReturnType<typeof useQuery<typeof api.acquisitionWorkspace.settings>>>;
 type Workflow = Settings["workflows"][number];
@@ -31,7 +32,7 @@ function Connections({ data }: { data: Settings }) {
     <Panel title="Calendars and sync">
       <div className="grid gap-4 p-5">
         <p className="text-sm text-muted-foreground">
-          Bookings come from iClosed (the access site’s /ai-team calendar) and the GoHighLevel calendar on the main site’s Book a call page. Both stay in place; there is no scheduled switch. Each booking is filed on the prospect and synced to the GHL pipeline.
+          Bookings come from iClosed: the access site’s /ai-team calendar and the main site’s Book a call page. Each booking is filed on the prospect. Bookings made earlier on the GoHighLevel calendar keep their GHL ids; GHL sync continues only until GoHighLevel is retired in Growth settings.
         </p>
         {data.canEdit ? (
           <div className="grid gap-2">
@@ -47,7 +48,7 @@ function Connections({ data }: { data: Settings }) {
                 Create missing GHL fields
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">Results appear under Acquisition › Integration issues. Existing GHL fields with the same key or name are reused; only missing ones are created.</p>
+            <p className="text-xs text-muted-foreground">Results appear under Connection health below. Existing GHL fields with the same key or name are reused; only missing ones are created.</p>
           </div>
         ) : null}
         {data.webhook ? <p className="text-xs text-muted-foreground">iClosed webhook address: {data.webhook} (the key is ICLOSED_WEBHOOK_SECRET, kept on the backend).</p> : null}
@@ -132,20 +133,21 @@ export function AcquisitionSettings() {
   const data = useQuery(api.acquisitionWorkspace.settings, {});
   return (
     <div className="grid gap-5">
-      <PageHeader title="Acquisition settings" crumbs={[{ label: "Acquisition", href: "/staff/acquisition" }, { label: "Settings" }]} lead="Calendar sync, GoHighLevel setup and who sends each follow-up message." />
+      <PageHeader title="Bookings and legacy sync" crumbs={[{ label: "Growth", href: "/staff/growth" }, { label: "Settings", href: "/staff/growth/settings" }, { label: "Bookings" }]} lead="iClosed reconciliation, connection health, and the GoHighLevel sync and legacy follow-ups that Growth journeys replace." />
       {!data ? (
         <ListSkeleton rows={3} />
       ) : (
         <>
           <Connections data={data} />
+          <BookingHealth />
           <Panel title="Follow-up workflows">
             <div className="border-b border-border px-5 py-3 text-sm text-muted-foreground">
               Every workflow starts inactive and can be switched on only after its sender, content and permissions are verified. Selestial-sent messages go out only when ACQUISITION_MESSAGES_LIVE=1 is set:{" "}
-              <span className="font-medium text-strong">{data.messagesLive ? "live" : "off — dry runs only, nobody is contacted"}</span>. GHL-sent messages are built in GHL on the synced stage; see{" "}
-              <Link href="/staff/acquisition" className="underline-offset-4 hover:underline">
-                the pipeline
-              </Link>
-              .
+              <span className="font-medium text-strong">{data.messagesLive ? "live" : "off — dry runs only, nobody is contacted"}</span>. Once a Growth journey is published, these legacy follow-ups stop on their own, and retiring GoHighLevel in{" "}
+              <Link href="/staff/growth/settings" className="underline-offset-4 hover:underline">
+                Growth settings
+              </Link>{" "}
+              skips any still scheduled.
             </div>
             <ul className="divide-y divide-border">
               {data.workflows.map((w) => (

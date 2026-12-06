@@ -29,6 +29,7 @@ import type { Agent } from "./lib/statuses";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { ensureConversation } from "./lib/quo/route";
 import { platformNumbers } from "./lib/platform/senders";
+import { receiveGrowthSms } from "./lib/growth/inbound";
 import { answerNoReply } from "./platformSms";
 import { receive as careReceive } from "./lib/clientCare/intake";
 
@@ -84,7 +85,7 @@ async function reply(ctx: MutationCtx, companyId: Id<"companies">, to: string, b
   return queueReply(ctx, { companyId, to, body, reply: kind, dedupeKey });
 }
 
-type InboundResult = { kind: InboundKind | "unknown_number" | "bad_number" | "duplicate" | "platform_number"; replied: boolean };
+type InboundResult = { kind: InboundKind | "unknown_number" | "bad_number" | "duplicate" | "platform_number" | "growth_number"; replied: boolean };
 
 export const sms = internalMutation({
   args: { to: v.string(), from: v.string(), body: v.string(), receivedAt: v.number() },
@@ -137,6 +138,12 @@ export async function receiveSms(ctx: MutationCtx, args: ReceiveSms): Promise<In
 async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundResult> {
   {
     const to = normalAddress("sms", args.to);
+    // A text to Selestial's acquisition number is Selestial's own Growth conversation (lib/growth/inbound.ts): never a
+    // company's, never charged to a company's balance. Checked only when no trusted connection named a company.
+    if (to && !args.companyId && !args.highlevel && !args.quo) {
+      const growth = await receiveGrowthSms(ctx, { to, from: args.from, body: args.body, receivedAt: args.receivedAt, providerId: args.providerId, keyword: args.answeredBy ?? classify(args.body), media: args.billing?.mms ? 1 : 0 });
+      if (growth) return growth;
+    }
     // A text to one of Selestial's own numbers is Selestial's, never a company's: they take no replies.
     if (to && !args.companyId && platformNumbers().includes(to)) {
       const from = normalAddress("sms", args.from);

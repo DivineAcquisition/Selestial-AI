@@ -41,6 +41,7 @@ import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
 import { acquisitionTables } from "./lib/acquisition/schema";
 import { prospectTables } from "./lib/prospects/schema";
+import { growthTables } from "./lib/growth/schema";
 import { configureTables } from "./lib/configure/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
@@ -323,6 +324,7 @@ export default defineSchema({
   ...acquisitionTables,
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
   ...prospectTables,
+  ...growthTables,
 
   // ── Public site ────────────────────────────────────────────────────────────────────────────────
   earlyAccessRequests: defineTable({

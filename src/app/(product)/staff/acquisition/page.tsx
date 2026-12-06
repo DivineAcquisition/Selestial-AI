@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { permanentRedirect } from "next/navigation";
 
-import { AcquisitionWorkspace } from "@/components/staff/acquisition/workspace";
-
-export const metadata: Metadata = { title: "Acquisition" };
-
+/** The Acquisition page became Growth. Old links and bookmarks land on the Growth overview. */
 export default function Page() {
-  return <AcquisitionWorkspace />;
+  permanentRedirect("/staff/growth");
 }
