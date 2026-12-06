@@ -33,14 +33,14 @@ export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 export const KNOWLEDGE_READERS = ["chat", "sales", "recruiter", "dispatch", "retention", "quality", "customer-care", "marketing"] as const;
 export type KnowledgeReader = (typeof KNOWLEDGE_READERS)[number];
 
-export const ORIGINS = ["manual", "chat", "upload", "drive", "web", "template", "legacy", "correction", "gap", "field", "suggestion"] as const;
+export const ORIGINS = ["manual", "chat", "upload", "drive", "web", "template", "legacy", "correction", "gap", "field", "suggestion", "call"] as const;
 export type Origin = (typeof ORIGINS)[number];
 
 /** Why an approved entry is paused. Set at once when its source goes away; cleared only by a person. */
 export const HOLD_REASONS = ["source_deleted", "source_access_lost", "source_disconnected", "source_removed"] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];
 
-export const SOURCE_KINDS = ["upload", "drive", "web"] as const;
+export const SOURCE_KINDS = ["upload", "drive", "web", "call"] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
 /**
@@ -54,13 +54,13 @@ export type SourceStatus = (typeof SOURCE_STATUSES)[number];
 /** A source in one of these has given up its extracted text. */
 export const SOURCE_GONE: readonly SourceStatus[] = ["deleted", "access_lost", "disconnected", "removed"];
 
-export const EXTRACTION_METHODS = ["text", "markdown", "csv", "docx", "xlsx", "google_doc", "google_sheet", "google_slides", "pdf_model", "image_model", "html"] as const;
+export const EXTRACTION_METHODS = ["text", "markdown", "csv", "docx", "xlsx", "google_doc", "google_sheet", "google_slides", "pdf_model", "image_model", "html", "transcript"] as const;
 export type ExtractionMethod = (typeof EXTRACTION_METHODS)[number];
 
 export const EXTRACTION_STATUSES = ["queued", "awaiting_confirmation", "extracting", "ready", "failed", "cancelled", "purged"] as const;
 export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];
 
-export const REVIEW_KINDS = ["proposal", "revision", "source_lost", "conflict", "duplicate", "gap", "policy_proposal", "correction", "suggestion", "review_due"] as const;
+export const REVIEW_KINDS = ["proposal", "revision", "source_lost", "conflict", "duplicate", "gap", "policy_proposal", "correction", "suggestion", "review_due", "source_changed"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 export const REVIEW_STATUSES = ["open", "resolved", "dismissed"] as const;
@@ -116,6 +116,11 @@ export const reviewDetailValidator = v.union(
   v.object({ kind: v.literal("suggestion"), from: v.string(), text: v.string(), evidence: v.array(v.object({ table: v.string(), id: v.string(), label: v.string() })), uncertainty: v.string() }),
   /** Its review date passed, or (`expired`) its "effective until" date did and it left the index. */
   v.object({ kind: v.literal("review_due"), dueAt: v.number(), expired: v.optional(v.boolean()) }),
+  /**
+   * A source changed (often found by the daily re-read) and catching up needs paid work: reading a PDF or image
+   * with AI, transcribing a recording, or drafting again with Selestial. Nothing paid runs until a person says go.
+   */
+  v.object({ kind: v.literal("source_changed"), needs: v.union(v.literal("reading"), v.literal("drafting"), v.literal("transcribing")), credits: v.number(), revision: v.string() }),
 );
 export type ReviewDetail = typeof reviewDetailValidator.type;
 
@@ -220,11 +225,18 @@ export const knowledgeTables = {
     key: v.string(),
     contentType: v.optional(v.string()),
     size: v.optional(v.number()),
+    /** A recording's length in seconds, as the person's browser read it, for the estimate shown before the go-ahead. */
+    mediaSeconds: v.optional(v.number()),
     /** The uploaded file: held while it is read, then kept only when the person chose to keep the original. */
     storageId: v.optional(v.id("_storage")),
     keepOriginal: v.boolean(),
     drive: v.optional(v.object({ fileId: v.string(), mimeType: v.string(), link: v.optional(v.string()), connectionId: v.id("googleConnections"), resourceId: v.optional(v.id("googleResources")) })),
     url: v.optional(v.string()),
+    /**
+     * A call whose transcript HighLevel or Quo already made, as Selestial holds it. Read from that record, never
+     * copied from the provider again; the clients it involves are kept so erasing one stops the source.
+     */
+    call: v.optional(v.object({ table: v.union(v.literal("highlevelMessages"), v.literal("qualityComms")), id: v.string(), provider: v.union(v.literal("highlevel"), v.literal("quo")), customerIds: v.array(v.id("customers")), occurredAt: v.number() })),
     /** The last revision read: Drive version/modifiedTime/md5, or the content hash. */
     revision: v.optional(v.string()),
     modifiedAt: v.optional(v.number()),
@@ -249,6 +261,8 @@ export const knowledgeTables = {
     text: v.optional(v.string()),
     sections: v.optional(v.array(sectionValidator)),
     pages: v.optional(v.number()),
+    /** A recording's length in seconds: estimated before the go-ahead, then as measured when transcribed. */
+    seconds: v.optional(v.number()),
     chars: v.optional(v.number()),
     /** Read by a model (PDF, image): shown as such, never as exact. */
     byModel: v.boolean(),

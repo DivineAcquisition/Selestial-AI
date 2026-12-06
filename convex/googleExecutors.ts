@@ -12,7 +12,7 @@ import { getReview, reply, reviewParent, reviews as listReviews, starsOf } from 
 import { deleteEvent, draftHash, upsertEvent } from "./lib/google/calendar";
 import { ingest } from "./lib/google/datamanager";
 import { downloadForKnowledge, findByKey, FOLDER, getFile, GOOGLE_DOC, GOOGLE_SHEET, listChildren, markdownToHtml, revisionOf, toCsv, upload } from "./lib/google/drive";
-import { MAX_FOLDER_FILES, MAX_SOURCE_BYTES, readDriveFile } from "./lib/knowledge/extract";
+import { AUDIO_VIDEO, MAX_FOLDER_FILES, MAX_SOURCE_BYTES, readDriveFile, recordingType } from "./lib/knowledge/extract";
 import { GoogleError } from "./lib/google/http";
 import { adsDeveloperToken } from "./lib/google/platform";
 import { campaignDaily, campaignStatuses, keywordIdeas } from "./lib/marketing/googleReports";
@@ -108,6 +108,12 @@ const knowledgeImport: Executor = async (ctx, { token, payload }) => {
   for (const item of plan.read) {
     const file = files.find((f) => f.id === item.fileId);
     if (!file) continue;
+    // A recording isn't downloaded at all: it is transcribed when uploaded, not read from Drive.
+    if (recordingType(file.name, file.mimeType) !== null) {
+      await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: item.sourceId, status: "unsupported", note: AUDIO_VIDEO });
+      refused += 1;
+      continue;
+    }
     try {
       const got = await downloadForKnowledge(t, file, MAX_SOURCE_BYTES);
       if (!got.ok) {

@@ -33,7 +33,7 @@ Verified by tests: `convex/knowledgeBase.test.ts` (15), `convex/lib/knowledge/ex
 Not verified: AI drafting and PDF/image reading against the live model (needs `ANTHROPIC_API_KEY`);
 the pages in a browser.
 
-## Phase 3: Google Drive (done, except scheduled sync)
+## Phase 3: Google Drive (done)
 
 Built: the lifecycle in architecture section 8; `Sync now`; per-file revisions; held revisions;
 stop-purge-hold on deletion, 403, removal and disconnect; PDFs in Drive wait for the go-ahead;
@@ -44,7 +44,6 @@ folder with a Doc, a Sheet and a PDF through approval, unchanged and changed syn
 disconnect, a lost file, removing a choice, and Office being refused.
 
 Open:
-- No scheduled sync: Drive is re-read only on "Sync now" or a new choice (see Phase 6, Open).
 - `googleDrive.purgeLegacyTexts` and `knowledge.purgeLegacyChunks` must be run once after deploying
   (`npx convex run googleDrive:purgeLegacyTexts` and `npx convex run knowledge:purgeLegacyChunks`).
 - Not verified against the real Google APIs or the Picker in a browser.
@@ -108,7 +107,6 @@ Built (architecture section 10):
 - Suggestions from communications: a person's reply to a client offered beside that client's open
   question, for Owners and Managers, with "Use as the answer".
 - Daily review-date and expiry sweep; "Still right" on Due for review items.
-- Voice and video stay unsupported, refused with the reason.
 - Erasing a client blanks and closes the gaps and reply suggestions made from their words, and
   replaces their name in other knowledge records. Erasing a cleaner replaces their name.
 
@@ -119,9 +117,39 @@ refused), `convex/knowledgeMaintenance.test.ts` (2), `clientConversations.test.t
 
 Not verified: reading real websites (all network calls were faked); the pages in a browser.
 
-Open (decisions for the Owner, not built):
-- Scheduled re-reading of Drive files and web pages.
-- Transcribing voice notes and recordings (needs a provider and a price).
+## Phase 7: Daily re-reading, recordings and calls (done, December 6, 2026)
+
+Decided by the Owner: daily re-reading; free work runs on its own, paid work waits for a go-ahead in
+Needs review; recordings transcribed by ElevenLabs Scribe at 1 credit per started 10 minutes; calls
+HighLevel or Quo already transcribed are free.
+
+Built (architecture sections 1, 4 and 10):
+- Daily re-reading of Drive files, web pages and calls, for companies with a full plan that aren't
+  locked; `source_changed` review items ("Changed sources") with the go-ahead and its cost.
+- Voice notes and training recordings: upload, go-ahead with the cost of the length, ElevenLabs Scribe
+  (`lib/ai/elevenlabs.ts`, registry capability `transcribe`), charged for the measured length and never
+  more than agreed; too big or too long refused with the upload deleted.
+- Calls from HighLevel or Quo as free sources (`knowledgeCalls.ts`), read again daily; erasing the
+  client on a call stops its source and purges the transcript.
+- Rate card task `knowledge_transcription` (1 credit in `2026-12k`).
+
+Verified by tests: `convex/knowledgeVoice.test.ts` (9: transcript shaping; go-ahead, failure free,
+charged by length; capped at what was agreed; unknown length holds 3 hours and no speech is free;
+over 3 hours refused and deleted; calls listed to managers only and used for free; no transcript
+refused; revised and gone transcripts; erasure), the daily tests in `knowledgeDrive.test.ts` and
+`knowledgeWeb.test.ts`.
+
+Not verified: ElevenLabs was never called live (it is faked in tests); the request follows its API
+reference as of December 6, 2026. The pages in a browser.
+
+To turn on: set `ELEVENLABS_API_KEY` on the Convex deployment, and `BILLING_RATE_CARD=2026-12k` for
+the knowledge prices to be charged.
+
+Open:
+- A recording in Google Drive is refused with a pointer to upload it; Drive recordings aren't
+  transcribed.
+- The go-ahead's length comes from the browser. A file the browser can't measure holds 3 hours (18
+  credits) until the real length is known.
 
 ## How to resume
 

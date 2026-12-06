@@ -34,7 +34,8 @@ capability; nothing else names a model.
 | image_fast | openai `gpt-image-2.6-flare` | docs | — |
 | video_generate | google `gemini-omni-1.2-flash` | docs | — |
 | embed | openai `text-embedding-3-small` (1536 dimensions) | docs | — |
-| video_edit, transcribe, speech, document_ocr, rerank | not implemented | — | never shown as connected |
+| transcribe | elevenlabs `scribe_v3` ($0.20 per audio hour) | docs, 2026-12-06 | none; needs `ELEVENLABS_API_KEY` |
+| video_edit, speech, document_ocr, rerank | not implemented | — | never shown as connected |
 
 "Verified" means the model ID, endpoint and request shape were read in the provider's current
 documentation on that date. **No adapter has been called live**: no key was available here. See

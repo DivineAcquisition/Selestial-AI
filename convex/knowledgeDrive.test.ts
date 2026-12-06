@@ -179,6 +179,56 @@ describe("Google Drive as a knowledge source", () => {
     expect((await find(s, "nobody home lockout")).passages[0].text).toContain("20 minutes");
   });
 
+  it("is read again every day on its own: free changes happen, paid ones wait in Needs review for a go-ahead", async () => {
+    const s = await journey();
+    const companyId = s.owner.companyId;
+    const goAheads = async () => (await s.managerAs.query(api.knowledgeBase.reviews, { companyId, kind: "source_changed" })).filter((r) => r.status === "open");
+    // The scanned PDF waits for a go-ahead in Needs review too, with its cost, since nobody watched it being read.
+    expect(await goAheads()).toMatchObject([{ source: { label: "Training scan.pdf" }, detail: { needs: "reading", credits: 1 }, can: { approve: true, resolve: true } }]);
+
+    const doc = await byLabel(s, "Policies");
+    await s.managerAs.mutation(api.knowledgeSources.draft, { companyId, sourceId: doc.id, how: "plain" });
+    const sheet = await byLabel(s, "Add-ons");
+    await s.managerAs.mutation(api.knowledgeSources.draft, { companyId, sourceId: sheet.id, how: "plain" });
+    // The Sheet's drafts were organized by Selestial (a paid draft): its changes need a go-ahead.
+    await s.t.run(async (ctx) => {
+      for (const x of await ctx.db.query("knowledgeExtractions").collect()) if (x.sourceId === sheet.id && x.status === "ready") await ctx.db.patch(x._id, { drafted: "selestial" });
+    });
+
+    // A day later both files changed in Drive. Nobody presses Sync now.
+    drive["doc-policies-01"] = { ...drive["doc-policies-01"], version: "2", body: () => "## Lockouts\nIf nobody is home, wait 20 minutes, call twice, then leave a note.\n\n## Supplies\nWe bring all supplies and equipment." };
+    drive["sheet-addons-01"] = { ...drive["sheet-addons-01"], version: "2", body: () => xlsx([["Add-on", "Minutes"], ["Inside oven", "45"]]) };
+    vi.setSystemTime(NOW + 86_400_000);
+    await s.t.mutation(internal.knowledgeMaintenance.company, { companyId });
+    // Run again the same day: nothing is queued twice.
+    await s.t.mutation(internal.knowledgeMaintenance.company, { companyId });
+    expect(await runImports(s.t)).toBe(1);
+
+    // Free: the hand-split Doc's changed section became a new version for review by itself.
+    const lockouts = (await s.managerAs.query(api.knowledgeSources.source, { companyId, sourceId: doc.id })).entries.find((e) => e.title === "Lockouts")!;
+    expect((await s.managerAs.query(api.knowledgeBase.entry, { companyId, entryId: lockouts.id })).working!.body).toContain("20 minutes");
+    // Paid: drafting the Sheet's changes waits, with its cost, and nothing was charged.
+    const waiting = await goAheads();
+    expect(waiting.map((r) => [r.source?.label, r.detail.kind === "source_changed" ? r.detail.needs : null]).sort()).toEqual([["Add-ons", "drafting"], ["Training scan.pdf", "reading"]]);
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).length)).toBe(0);
+    // Splitting it by hand is free and settles the item.
+    await s.managerAs.mutation(api.knowledgeSources.draft, { companyId, sourceId: sheet.id, how: "plain" });
+    expect((await goAheads()).map((r) => r.source?.label)).toEqual(["Training scan.pdf"]);
+    // "Not now" leaves the PDF unread and closes the item.
+    await s.managerAs.mutation(api.knowledgeBase.resolveReview, { companyId, reviewId: (await goAheads())[0].id, outcome: "dismissed", note: "Not now." });
+    expect(await goAheads()).toHaveLength(0);
+    expect((await byLabel(s, "Training scan.pdf")).status).toBe("awaiting_confirmation");
+  });
+
+  it("isn't read on its own for a company locked for an unpaid plan", async () => {
+    const s = await journey();
+    await s.t.run((ctx) => ctx.db.patch(s.owner.companyId, { billingLockedAt: NOW }));
+    vi.setSystemTime(NOW + 86_400_000);
+    const done = await s.t.mutation(internal.knowledgeMaintenance.company, { companyId: s.owner.companyId });
+    expect(done.reread).toEqual({ drive: 0, web: 0, calls: 0 });
+    expect(await runImports(s.t)).toBe(0);
+  });
+
   it("stops using a deleted file at once, purges what was read, and uses it again when it is back", async () => {
     const s = await journey();
     const doc = await byLabel(s, "Policies");

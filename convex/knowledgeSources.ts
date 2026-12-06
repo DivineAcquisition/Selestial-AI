@@ -4,7 +4,8 @@
  * entries, which wait in Needs review. Nothing from a source reaches an agent until a person approves it.
  *
  * Costs (rate card 2026-12k): reading text, Word, Excel, CSV and web pages is free. A PDF or image is read by AI
- * only after a person confirms the credits shown (1 per started 10 pages, or per image). Drafting entries with
+ * only after a person confirms the credits shown (1 per started 10 pages, or per image). A voice note or recording
+ * is transcribed by ElevenLabs the same way, after a go-ahead: 1 credit per started 10 minutes, for its real length. Drafting entries with
  * Selestial is 1 credit; drafting them yourself is free. Work that fails is never charged.
  *
  * Removing a source stops it at once: its extracted text is deleted, entries still in review are archived, and
@@ -15,6 +16,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { transcribe } from "./lib/ai/elevenlabs";
 import { recordUsage } from "./lib/ai/usage";
 import { REGISTRY } from "./lib/ai/registry";
 import { finishExecution, openExecution } from "./lib/billing/executions";
@@ -23,7 +25,7 @@ import { companyQuery, managerMutation } from "./lib/builders";
 import { careSettings } from "./lib/clientCare/settings";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { detectFormat, ExtractError, extractLocal, MAX_PDF_PAGES, pageBlocks, pdfPageCount, splitSections } from "./lib/knowledge/extract";
+import { detectFormat, ExtractError, extractLocal, MAX_PDF_PAGES, MAX_RECORDING_BYTES, MAX_RECORDING_SECONDS, minuteBlocks, pageBlocks, pdfPageCount, recordingType, splitSections } from "./lib/knowledge/extract";
 import { organize, ORGANIZE_MAX_PARTS, ORGANIZE_PART_CHARS, readDocument, type DocumentFile, type DraftEntry } from "./lib/knowledge/model";
 import { policyFindings } from "./lib/knowledge/policy";
 import { EXTRACTION_METHODS, SOURCE_GONE, type ExtractionMethod, type HoldReason, type SourceStatus } from "./lib/knowledge/schema";
@@ -71,6 +73,7 @@ function extractionView(row: Doc<"knowledgeExtractions"> | null) {
     method: row.method,
     status: row.status,
     pages: row.pages ?? null,
+    seconds: row.seconds ?? null,
     chars: row.chars ?? null,
     byModel: row.byModel,
     uncertain: row.uncertain,
@@ -96,6 +99,7 @@ const METHOD_WORDS: Record<ExtractionMethod, string> = {
   pdf_model: "PDF, read by AI",
   image_model: "Image, read by AI",
   html: "Web page",
+  transcript: "Recording, transcribed by AI",
 };
 
 // ── Reading ────────────────────────────────────────────────────────────────────────────────────
@@ -197,12 +201,36 @@ export const uploadUrl = managerMutation({
  */
 export const addUpload = managerMutation({
   fullPlan: true,
-  args: { storageId: v.id("_storage"), name: v.string(), collectionId: v.optional(v.string()), keepOriginal: v.boolean() },
+  args: { storageId: v.id("_storage"), name: v.string(), collectionId: v.optional(v.string()), keepOriginal: v.boolean(), durationSeconds: v.optional(v.number()) },
   handler: async (ctx, args) => {
     await ensureWorkspace(ctx, ctx.companyId);
     const label = args.name.trim().slice(0, 200) || "Uploaded file";
     const meta = await freshUpload(ctx, args.storageId);
     if (!meta) throw userError("The upload wasn't found. Try again.");
+    // A recording: its length, as the browser read it, prices the go-ahead. The charge follows the real length.
+    const recording = recordingType(label, meta.contentType ?? undefined) !== null;
+    const seconds = recording && args.durationSeconds !== undefined && Number.isFinite(args.durationSeconds) && args.durationSeconds > 0 ? Math.round(args.durationSeconds) : undefined;
+    // Too big or too long: the source says why and the recording is deleted at once. Not thrown, so the delete stands.
+    if (recording && (meta.size > MAX_RECORDING_BYTES || (seconds ?? 0) > MAX_RECORDING_SECONDS)) {
+      await ctx.storage.delete(args.storageId);
+      const now = Date.now();
+      const sourceId = await ctx.db.insert("knowledgeSources", {
+        companyId: ctx.companyId,
+        kind: "upload",
+        label,
+        status: "unsupported",
+        statusNote: meta.size > MAX_RECORDING_BYTES ? "Recordings can be up to 500 MB. Save a smaller copy (audio only is much smaller) and add it again." : "Recordings can be up to 3 hours long. Split it and add the parts.",
+        key: `refused:${meta.sha256}:${now}`,
+        contentType: (meta.contentType ?? "").split(";")[0].trim().toLowerCase() || undefined,
+        size: meta.size,
+        ...(seconds !== undefined ? { mediaSeconds: seconds } : {}),
+        keepOriginal: false,
+        addedBy: ctx.member._id,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { sourceId, duplicate: false };
+    }
     const collection = args.collectionId ? await collectionFor(ctx, ctx.companyId, args.collectionId) : null;
     const key = `sha:${meta.sha256}`;
     const same = (await ctx.db.query("knowledgeSources").withIndex("by_company_key", (q) => q.eq("companyId", ctx.companyId).eq("key", key)).take(10)).find((row) => !SOURCE_GONE.includes(row.status));
@@ -219,6 +247,7 @@ export const addUpload = managerMutation({
       key,
       contentType: (meta.contentType ?? "").split(";")[0].trim().toLowerCase() || undefined,
       size: meta.size,
+      ...(seconds !== undefined ? { mediaSeconds: seconds } : {}),
       storageId: args.storageId,
       keepOriginal: args.keepOriginal,
       revision: meta.sha256,
@@ -268,7 +297,7 @@ export const toExtract = internalQuery({
   handler: async (ctx, args) => {
     const source = await ctx.db.get(args.sourceId);
     if (!source || source.status !== "queued" || !source.storageId) return null;
-    return { storageId: source.storageId, label: source.label, contentType: source.contentType, revision: source.revision ?? "" };
+    return { storageId: source.storageId, label: source.label, contentType: source.contentType, revision: source.revision ?? "", size: source.size ?? 0, mediaSeconds: source.mediaSeconds ?? null };
   },
 });
 
@@ -288,6 +317,16 @@ export const extract = internalAction({
     const job = await ctx.runQuery(internal.knowledgeSources.toExtract, args);
     if (!job) return null;
     if (!(await ctx.runMutation(internal.knowledgeSources.markProcessing, args))) return null;
+    // A recording is never loaded here: it waits for the go-ahead, then ElevenLabs fetches it by a short-lived link.
+    if (recordingType(job.label, job.contentType) !== null) {
+      if (job.size > MAX_RECORDING_BYTES) {
+        await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "unsupported", note: "Recordings can be up to 500 MB. Save a smaller copy and add it again." });
+        return null;
+      }
+      const seconds = job.mediaSeconds ?? undefined;
+      await ctx.runMutation(internal.knowledgeSources.awaitConfirmation, { sourceId: args.sourceId, revision: job.revision, method: "transcript", seconds, credits: minuteBlocks(seconds ?? MAX_RECORDING_SECONDS) });
+      return null;
+    }
     const blob = await ctx.storage.get(job.storageId);
     if (!blob) {
       await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "failed", note: "The file couldn't be opened. Add it again." });
@@ -337,7 +376,7 @@ export const failed = internalMutation({
 });
 
 export const awaitConfirmation = internalMutation({
-  args: { sourceId: v.id("knowledgeSources"), revision: v.string(), method: methodValidator, pages: v.optional(v.number()), credits: v.number() },
+  args: { sourceId: v.id("knowledgeSources"), revision: v.string(), method: methodValidator, pages: v.optional(v.number()), seconds: v.optional(v.number()), credits: v.number() },
   handler: async (ctx, args) => {
     const source = await ctx.db.get(args.sourceId);
     if (!source || source.status !== "processing") return null;
@@ -347,14 +386,34 @@ export const awaitConfirmation = internalMutation({
 });
 
 /** A PDF or image waits for a person to agree to the credits. Nothing is read or charged until then. */
-export async function markAwaiting(ctx: MutationCtx, source: Doc<"knowledgeSources">, args: { revision: string; method: ExtractionMethod; pages?: number; credits: number }): Promise<void> {
+export async function markAwaiting(ctx: MutationCtx, source: Doc<"knowledgeSources">, args: { revision: string; method: ExtractionMethod; pages?: number; seconds?: number; credits: number }): Promise<void> {
   const now = Date.now();
-  await ctx.db.insert("knowledgeExtractions", { companyId: source.companyId, sourceId: source._id, revision: args.revision, method: args.method, status: "awaiting_confirmation", pages: args.pages, byModel: true, uncertain: false, warnings: [], credits: args.credits, createdAt: now, updatedAt: now });
+  await ctx.db.insert("knowledgeExtractions", { companyId: source.companyId, sourceId: source._id, revision: args.revision, method: args.method, status: "awaiting_confirmation", pages: args.pages, seconds: args.seconds, byModel: true, uncertain: false, warnings: [], credits: args.credits, createdAt: now, updatedAt: now });
+  const minutes = args.seconds !== undefined ? Math.max(1, Math.round(args.seconds / 60)) : null;
   await ctx.db.patch(source._id, {
     status: "awaiting_confirmation",
-    statusNote: args.method === "image_model" ? "Selestial reads images with AI. It uses 1 credit." : args.pages ? `This PDF has ${args.pages} page${args.pages === 1 ? "" : "s"}. Reading it with AI uses ${args.credits} credit${args.credits === 1 ? "" : "s"}.` : `Reading this PDF with AI uses up to ${args.credits} credits: 1 for every 10 pages actually read.`,
+    statusNote: args.method === "transcript" ? (minutes !== null ? `This recording is about ${minutes} minute${minutes === 1 ? "" : "s"} long. Transcribing it uses ${args.credits} credit${args.credits === 1 ? "" : "s"}, for its real length.` : `Selestial couldn't tell how long this recording is, so up to ${args.credits} credits (3 hours) are held. You are charged only for its real length: 1 credit per started 10 minutes.`) : args.method === "image_model" ? "Selestial reads images with AI. It uses 1 credit." : args.pages ? `This PDF has ${args.pages} page${args.pages === 1 ? "" : "s"}. Reading it with AI uses ${args.credits} credit${args.credits === 1 ? "" : "s"}.` : `Reading this PDF with AI uses up to ${args.credits} credits: 1 for every 10 pages actually read.`,
     updatedAt: now,
   });
+}
+
+/**
+ * A changed source whose catching up costs credits waits in Needs review, with the cost, until an Owner or Manager
+ * gives the go-ahead (the owner's decision of December 6, 2026). One open item per source; a later change updates it.
+ */
+export async function askGoAhead(ctx: MutationCtx, source: Doc<"knowledgeSources">, need: { needs: "reading" | "drafting" | "transcribing"; credits: number; revision: string }): Promise<void> {
+  await openReview(ctx, { companyId: source.companyId, kind: "source_changed", key: `changed:${source._id}`, sourceId: source._id, detail: { kind: "source_changed", ...need }, access: "managers", priority: "normal" });
+}
+
+/** Closes a source's go-ahead item once the work was started, is no longer needed, or the source went away. */
+export async function settleGoAhead(ctx: MutationCtx, source: Pick<Doc<"knowledgeSources">, "_id" | "companyId">, how: { resolution: string; by?: Id<"members">; dismissed?: boolean; needs?: ("reading" | "drafting" | "transcribing")[] }): Promise<void> {
+  const rows = await ctx.db.query("knowledgeReviews").withIndex("by_company_source", (q) => q.eq("companyId", source.companyId).eq("sourceId", source._id)).take(100);
+  const now = Date.now();
+  for (const row of rows) {
+    if (row.status !== "open" || row.detail.kind !== "source_changed") continue;
+    if (how.needs && !how.needs.includes(row.detail.needs)) continue;
+    await ctx.db.patch(row._id, { status: how.dismissed ? "dismissed" : "resolved", resolution: how.resolution, resolvedAt: now, updatedAt: now, ...(how.by ? { resolvedBy: how.by } : {}) });
+  }
 }
 
 export const ready = internalMutation({
@@ -389,6 +448,7 @@ export async function saveReady(
     await ctx.db.patch(source._id, { storageId: undefined });
   }
   await ctx.db.patch(source._id, { status: "ready", statusNote: undefined, syncedAt: now, updatedAt: now });
+  await settleGoAhead(ctx, source, { resolution: "Read.", needs: ["reading", "transcribing"] });
   const company = await ctx.db.get(source.companyId);
   if (company) {
     for (const finding of policyFindings(read.text, careSettings(company).policy)) {
@@ -417,11 +477,12 @@ export const confirmReading = managerMutation({
     if (source.status !== "awaiting_confirmation") throw userError("This file isn't waiting to be read.");
     const extraction = await latestExtraction(ctx, source);
     if (!extraction || extraction.status !== "awaiting_confirmation" || !extraction.credits) throw userError("This file isn't waiting to be read.");
+    const recording = extraction.method === "transcript";
     const opened = await openExecution(ctx, {
       company: ctx.company,
-      key: `knowledge.read:${extraction._id}:${extraction.updatedAt}`,
+      key: `knowledge.${recording ? "transcribe" : "read"}:${extraction._id}:${extraction.updatedAt}`,
       agent: "knowledge",
-      task: "knowledge_page_reading",
+      task: recording ? "knowledge_transcription" : "knowledge_page_reading",
       units: extraction.credits,
       autonomous: false,
       memberId: ctx.member._id,
@@ -433,6 +494,7 @@ export const confirmReading = managerMutation({
     const now = Date.now();
     await ctx.db.patch(extraction._id, { status: "extracting", executionId: opened.executionId, requestedBy: ctx.member._id, updatedAt: now });
     await ctx.db.patch(source._id, { status: "processing", statusNote: undefined, updatedAt: now });
+    await settleGoAhead(ctx, source, { resolution: "Go-ahead given.", by: ctx.member._id, needs: ["reading", "transcribing"] });
     await ctx.scheduler.runAfter(0, internal.knowledgeSources.readWithModel, { extractionId: extraction._id });
     return { ok: true as const, credits: opened.credits };
   },
@@ -457,6 +519,21 @@ export const readWithModel = internalAction({
     const reserved = await reserveExecution(ctx, job.executionId);
     if (!reserved.ok) {
       await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: `${reserved.message}`, retryable: true });
+      return null;
+    }
+    if (job.method === "transcript") {
+      const url = await ctx.storage.getUrl(job.storageId);
+      const mimeType = recordingType(job.label, job.contentType);
+      if (!url || !mimeType) {
+        await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: "The recording couldn't be opened. Nothing was charged.", retryable: false });
+        return null;
+      }
+      const heard = await transcribe({ url, mimeType });
+      if (!heard.ok) {
+        await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: heard.note, retryable: heard.kind !== "rejected_input" });
+        return null;
+      }
+      await ctx.runMutation(internal.knowledgeSources.transcribed, { extractionId: args.extractionId, text: heard.transcript.text, seconds: heard.transcript.seconds, speakers: heard.transcript.speakers, language: heard.transcript.language ?? undefined });
       return null;
     }
     const blob = await ctx.storage.get(job.storageId);
@@ -487,6 +564,39 @@ export const readEnded = internalMutation({
     await ctx.db.patch(extraction._id, { status: args.retryable ? "awaiting_confirmation" : "failed", executionId: undefined, error: args.note.slice(0, 400), updatedAt: now });
     const source = await ctx.db.get(extraction.sourceId);
     if (source && !SOURCE_GONE.includes(source.status)) await ctx.db.patch(source._id, { status: args.retryable ? "awaiting_confirmation" : "failed", statusNote: args.note.slice(0, 400), updatedAt: now });
+    return null;
+  },
+});
+
+/**
+ * A recording came back as words. It is charged for its real length (never more than the go-ahead held), and a
+ * recording with no speech in it is not charged at all.
+ */
+export const transcribed = internalMutation({
+  args: { extractionId: v.id("knowledgeExtractions"), text: v.string(), seconds: v.number(), speakers: v.number(), language: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const extraction = await ctx.db.get(args.extractionId);
+    if (!extraction || extraction.status !== "extracting" || !extraction.executionId || extraction.method !== "transcript") return null;
+    const source = await ctx.db.get(extraction.sourceId);
+    const entry = REGISTRY.transcribe.primary;
+    await recordUsage(ctx, { companyId: extraction.companyId, memberId: extraction.requestedBy, feature: "knowledge_read", capability: "transcribe", model: entry, units: { audioSeconds: args.seconds }, outcome: "ok" });
+    const text = args.text.trim().slice(0, 400_000);
+    if (!source || source.status !== "processing" || !text) {
+      await finishExecution(ctx, extraction.executionId, { ended: "failed" });
+      const note = !text ? "No speech was found in this recording. Nothing was charged." : "Transcribing stopped.";
+      await ctx.db.patch(extraction._id, { status: "failed", error: note, updatedAt: Date.now() });
+      if (source && source.status === "processing") await ctx.db.patch(source._id, { status: "failed", statusNote: note, updatedAt: Date.now() });
+      return null;
+    }
+    await finishExecution(ctx, extraction.executionId, { completedUnits: Math.min(minuteBlocks(args.seconds), extraction.credits ?? 1) });
+    const warnings = [
+      "Transcribed by AI. Check names, prices, numbers and dates against the recording before approving.",
+      ...(args.speakers > 1 ? [`${args.speakers} speakers are labelled Speaker 1, Speaker 2 and so on. Selestial doesn't know who they are.`] : []),
+      "Spoken words wander. Drafts keep only what reads as a rule, an answer or a procedure; check nothing said in passing became a promise.",
+    ];
+    await saveReady(ctx, source, { revision: extraction.revision, method: "transcript", text, sections: [], warnings, byModel: true, uncertain: true, extractionId: extraction._id });
+    await ctx.db.patch(extraction._id, { seconds: args.seconds });
+    await ctx.db.patch(source._id, { mediaSeconds: args.seconds });
     return null;
   },
 });
@@ -541,6 +651,7 @@ export const draft = managerMutation({
     if (extraction.drafted) throw userError("Drafts were already made from this reading. Open them in Needs review.");
     await ensureWorkspace(ctx, ctx.companyId);
     if (args.how === "plain") {
+      await settleGoAhead(ctx, source, { resolution: "Split into drafts without Selestial.", by: ctx.member._id, needs: ["drafting"] });
       const made = await applyPlain(ctx, source, extraction, { memberId: ctx.member._id });
       return { ok: true as const, made, charged: 0 };
     }
@@ -557,6 +668,7 @@ export const draft = managerMutation({
       link: { label: source.label, path: SOURCE_PAGE(source._id) },
     });
     if (!opened.ok) return { ok: false as const, message: opened.message };
+    await settleGoAhead(ctx, source, { resolution: "Go-ahead given.", by: ctx.member._id, needs: ["drafting"] });
     await ctx.db.patch(extraction._id, { drafting: true, draftExecutionId: opened.executionId, draftError: undefined, requestedBy: ctx.member._id, updatedAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.knowledgeSources.organizeRun, { extractionId: extraction._id });
     return { ok: true as const, made: 0, charged: opened.credits };
@@ -598,7 +710,7 @@ async function placeDraft(
     summary: draft.summary,
     body: draft.body.slice(0, LIMITS.body),
     kind: draft.kind,
-    origin: source.kind === "drive" ? "drive" : source.kind === "web" ? "web" : "upload",
+    origin: source.kind === "drive" ? "drive" : source.kind === "web" ? "web" : source.kind === "call" ? "call" : "upload",
     sourceId: source._id,
     author: draft.author,
     provenance: draft.provenance,
@@ -830,6 +942,7 @@ export async function stopSource(ctx: MutationCtx, source: Doc<"knowledgeSources
   for (const entry of entries) if (entry.detachedAt === undefined) await holdEntry(ctx, entry, reason);
   // Playbook proposals from this source no longer stand on anything.
   const reviews = await ctx.db.query("knowledgeReviews").withIndex("by_company_source", (q) => q.eq("companyId", source.companyId).eq("sourceId", source._id)).take(100);
+  await settleGoAhead(ctx, source, { resolution: "Its source went away.", dismissed: true });
   for (const row of reviews) if (row.status === "open" && row.kind === "policy_proposal") await ctx.db.patch(row._id, { status: "dismissed", resolution: "Its source was removed.", resolvedAt: now, updatedAt: now });
 }
 

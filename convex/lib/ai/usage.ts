@@ -13,7 +13,7 @@ export type UsageInput = {
   model: Pick<ModelEntry, "provider" | "model" | "rates">;
   runId?: Id<"chatRuns">;
   jobId?: Id<"mediaJobs">;
-  units: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; images?: number; videoSeconds?: number; resolution?: string };
+  units: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; images?: number; videoSeconds?: number; audioSeconds?: number; resolution?: string };
   raw?: unknown;
   reconciledMicros?: number;
   outcome: "ok" | "error" | "uncertain";
@@ -24,7 +24,20 @@ export async function recordUsage(ctx: MutationCtx, input: UsageInput): Promise<
   const tokenEstimate = input.units.inputTokens !== undefined || input.units.outputTokens !== undefined ? estimateMicros(input.model as ModelEntry, input.units) : null;
   const perImage = input.model.rates.perImage;
   const perSecond = input.model.rates.perVideoSecond;
-  const mediaEstimate = input.units.images ? (perImage == null ? null : Math.round(input.units.images * perImage * 1e6)) : input.units.videoSeconds ? (perSecond == null ? null : Math.round(input.units.videoSeconds * perSecond * 1e6)) : null;
+  const perAudioHour = input.model.rates.perAudioHour;
+  const mediaEstimate = input.units.images
+    ? perImage == null
+      ? null
+      : Math.round(input.units.images * perImage * 1e6)
+    : input.units.videoSeconds
+      ? perSecond == null
+        ? null
+        : Math.round(input.units.videoSeconds * perSecond * 1e6)
+      : input.units.audioSeconds
+        ? perAudioHour == null
+          ? null
+          : Math.round((input.units.audioSeconds / 3600) * perAudioHour * 1e6)
+        : null;
   return ctx.db.insert("aiUsage", {
     companyId: input.companyId,
     memberId: input.memberId,

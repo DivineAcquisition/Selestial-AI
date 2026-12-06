@@ -63,7 +63,24 @@ const UNSUPPORTED: Record<string, string> = {
   heic: "HEIC photos can't be read. Save it as JPEG or PNG and add it again.",
 };
 
-const AUDIO_VIDEO = "Selestial can't transcribe audio or video yet. Type the key points, or add a written transcript.";
+export const AUDIO_VIDEO = "Recordings are transcribed when they are uploaded under Teach Selestial › Voice notes and recordings. Download this one and upload it there.";
+
+// ── Recordings (voice notes, training videos): transcribed by ElevenLabs after a go-ahead ──────────
+
+const RECORDING_TYPES: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", flac: "audio/flac", webm: "video/webm", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", avi: "video/x-msvideo", mkv: "video/x-matroska", "3gp": "video/3gpp", amr: "audio/amr" };
+/** The largest recording anyone can add: a long training video. */
+export const MAX_RECORDING_BYTES = 500 * 1024 * 1024;
+/** The longest recording transcribed in one go: 3 hours. */
+export const MAX_RECORDING_SECONDS = 3 * 60 * 60;
+/** Charged per started 10 minutes of the recording (rate card 2026-12k, knowledge_transcription). */
+export const minuteBlocks = (seconds: number) => Math.max(1, Math.ceil(Math.max(0, seconds) / 600));
+
+/** The media type of an audio or video file, from its name or the type the browser gave. Null for anything else. */
+export function recordingType(name: string, contentType: string | undefined): string | null {
+  const type = lower(contentType ?? "");
+  if (type.startsWith("audio/") || type.startsWith("video/")) return type.split(";")[0];
+  return RECORDING_TYPES[extensionOf(name)] ?? null;
+}
 
 /** The magic bytes at the start of a file. */
 function magic(head: Uint8Array): "pdf" | "jpeg" | "png" | "gif" | "webp" | "zip" | "ole" | "rtf" | null {
@@ -94,8 +111,8 @@ export function detectFormat(name: string, contentType: string | undefined, byte
   const ext = extensionOf(name);
   const type = lower(contentType ?? "");
   if (bytes.length === 0) return { ok: false, reason: "This file is empty." };
+  if (recordingType(name, contentType) !== null) return { ok: false, reason: AUDIO_VIDEO };
   if (bytes.length > MAX_SOURCE_BYTES) return { ok: false, reason: "Files can be up to 15 MB. Split it into smaller files and add them separately." };
-  if (type.startsWith("audio/") || type.startsWith("video/") || ["mp3", "m4a", "wav", "aac", "ogg", "mp4", "mov", "m4v", "webm", "avi"].includes(ext)) return { ok: false, reason: AUDIO_VIDEO };
   const kind = magic(bytes);
   switch (kind) {
     case "pdf":

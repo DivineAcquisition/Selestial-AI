@@ -16,7 +16,7 @@ import { entryPath, KNOWLEDGE_ROOT, sizeWords, SOURCE_TONE, sourcePath, teachPat
 
 import { api } from "../../../../convex/_generated/api";
 
-const KIND_WORDS: Record<string, string> = { upload: "Upload", drive: "Google Drive", web: "Web page" };
+const KIND_WORDS: Record<string, string> = { upload: "Upload", drive: "Google Drive", web: "Web page", call: "Call" };
 
 /** Sources: uploads, pasted text, Drive files and web pages, with what was read from each. Owners and Managers only. */
 export function KnowledgeSources() {
@@ -101,13 +101,15 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
         <div className="grid content-start gap-4">
           {source.status === "awaiting_confirmation" && x?.credits ? (
             <section className="grid gap-3 rounded-2xl border border-brand-500/30 bg-brand-50/40 px-4 py-4 sm:px-5">
-              <p className="text-sm font-semibold text-strong">This file has to be read by AI</p>
+              <p className="text-sm font-semibold text-strong">{x.method === "transcript" ? "This recording has to be transcribed" : "This file has to be read by AI"}</p>
               <p className="text-sm text-strong">
-                {x.pages ? `${x.pages} page${x.pages === 1 ? "" : "s"}` : "The page count couldn't be read, so up to 100 pages are held"}: {x.credits} credit{x.credits === 1 ? "" : "s"} (1 per 10 pages). If it has fewer pages, you are charged for what was read. If reading fails, nothing is charged.
+                {x.method === "transcript"
+                  ? `${x.seconds ? `About ${Math.max(1, Math.round(x.seconds / 60))} minutes` : "Its length couldn't be read, so up to 3 hours are held"}: ${x.credits} credit${x.credits === 1 ? "" : "s"} (1 per started 10 minutes). You are charged for its real length, never more than this. If transcribing fails, nothing is charged.`
+                  : `${x.pages ? `${x.pages} page${x.pages === 1 ? "" : "s"}` : "The page count couldn't be read, so up to 100 pages are held"}: ${x.credits} credit${x.credits === 1 ? "" : "s"} (1 per 10 pages). If it has fewer pages, you are charged for what was read. If reading fails, nothing is charged.`}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" disabled={busy} onClick={() => charged(() => confirmReading({ companyId, sourceId }))}>
-                  Read it for {x.credits} credit{x.credits === 1 ? "" : "s"}
+                  {x.method === "transcript" ? "Transcribe it" : "Read it"} for {x.credits} credit{x.credits === 1 ? "" : "s"}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => confirm.ask({ title: "Remove this file?", body: "The file is deleted and nothing is charged.", confirmLabel: "Remove file", tone: "danger", action: async () => { await remove({ companyId, sourceId }); router.push(`${KNOWLEDGE_ROOT}/sources`); } })}>
                   Don&apos;t read it

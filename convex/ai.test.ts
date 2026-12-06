@@ -80,7 +80,7 @@ describe("the AI layer", () => {
   describe("registry and honest states", () => {
     it("says what is not connected or not built, and never calls a provider without its key", () => {
       expect(resolve("image_generate")).toMatchObject({ ready: false, reason: "not_configured" });
-      expect(resolve("transcribe")).toMatchObject({ ready: false, reason: "not_implemented" });
+      expect(resolve("transcribe")).toMatchObject({ ready: false, reason: "not_configured" });
       expect(resolve("reasoning")).toMatchObject({ ready: false, reason: "disabled" });
       process.env.OPENAI_API_KEY = "test";
       expect(resolve("image_generate")).toMatchObject({ ready: true, model: { provider: "openai", model: "gpt-image-2.6-sunburst" } });

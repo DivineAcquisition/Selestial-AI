@@ -23,7 +23,7 @@ import { collectionFor, ensureWorkspace } from "./lib/knowledge/store";
 import { normalizePage } from "./lib/knowledge/web";
 import { allow } from "./lib/rateLimit";
 import { fetchPublicPage, type Fetcher } from "./lib/web/fetchPublic";
-import { applyPlain, releaseHolds, saveReady, stopSource } from "./knowledgeSources";
+import { applyPlain, askGoAhead, releaseHolds, saveReady, stopSource } from "./knowledgeSources";
 
 const USER_AGENT = "SelestialKnowledge/1.0 (reads one page a company chose to teach from)";
 const MIN_TEXT = 40;
@@ -149,7 +149,10 @@ export const pageRead = internalMutation({
     await ctx.db.patch(source._id, { revision: args.revision, modifiedAt: now, ...(args.title && !previous ? { label: `${args.title.trim().slice(0, 120)} (${new URL(source.url!).hostname})` } : {}) });
     const released = await releaseHolds(ctx, (await ctx.db.get(source._id))!);
     if (changed && previous?.drafted === "plain") await applyPlain(ctx, (await ctx.db.get(source._id))!, (await ctx.db.get(extractionId))!, {});
-    else if (changed && previous?.drafted === "selestial") await ctx.db.patch(source._id, { statusNote: "The page changed since its drafts were made. Draft again to prepare the changes; approved entries keep their current words until you approve the new versions." });
+    else if (changed && previous?.drafted === "selestial") {
+      await ctx.db.patch(source._id, { statusNote: "The page changed since its drafts were made. Draft again to prepare the changes; approved entries keep their current words until you approve the new versions." });
+      await askGoAhead(ctx, (await ctx.db.get(source._id))!, { needs: "drafting", credits: 1, revision: args.revision });
+    }
     await recordEvent(ctx, { companyId: source.companyId, type: "knowledge.source_synced", actor: { kind: "system" }, subject: { table: "knowledgeSources", id: source._id }, data: { changed, released } });
     return null;
   },

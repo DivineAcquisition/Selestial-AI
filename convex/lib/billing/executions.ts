@@ -45,6 +45,7 @@ export const HOLD_MS: Record<Task, number> = {
   knowledge_document_draft: 30 * MINUTE,
   knowledge_page_reading: 30 * MINUTE,
   knowledge_preview_answer: 15 * MINUTE,
+  knowledge_transcription: 30 * MINUTE,
 };
 
 export type Opened = { ok: true; executionId: Id<"aiExecutions">; credits: number; repeated: boolean } | { ok: false; block: Block; message: string };

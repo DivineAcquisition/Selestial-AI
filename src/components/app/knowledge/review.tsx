@@ -167,7 +167,12 @@ function ReviewCard({ item }: { item: Item }) {
           ) : null}
           {d.kind === "gap" && item.can.approve ? <GapAnswer reviewId={item.id} question={d.question} /> : null}
           {d.kind === "suggestion" && !item.entry && item.can.approve ? <UseSuggestion reviewId={item.id} /> : null}
-          {item.can.resolve ? (
+          {d.kind === "source_changed" && item.source && item.can.approve ? <GoAhead sourceId={item.source.id} needs={d.needs} credits={d.credits} /> : null}
+          {item.can.resolve && d.kind === "source_changed" ? (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => decide("dismissed", "Not now.")}>
+              Not now
+            </Button>
+          ) : item.can.resolve ? (
             <>
               <Button size="sm" variant="secondary" disabled={busy} onClick={() => decide("resolved", d.kind === "policy_proposal" ? "Settled on the Playbook page." : d.kind === "review_due" && !d.expired ? "Confirmed still right." : undefined)}>
                 {d.kind === "policy_proposal" ? "Done" : d.kind === "review_due" && !d.expired ? "Still right" : "Resolved"}
@@ -181,5 +186,41 @@ function ReviewCard({ item }: { item: Item }) {
         </div>
       ) : null}
     </li>
+  );
+}
+
+/**
+ * The go-ahead for paid work on a changed source: reading or transcribing it, or drafting its changes with Selestial.
+ * Nothing is charged until this is pressed, and nothing is charged if the work fails.
+ */
+function GoAhead({ sourceId, needs, credits }: { sourceId: string; needs: "reading" | "drafting" | "transcribing"; credits: number }) {
+  const { companyId } = useCompany();
+  const confirmReading = useMutation(api.knowledgeSources.confirmReading);
+  const draft = useMutation(api.knowledgeSources.draft);
+  const { busy, error, run, setError } = useRun();
+  const cost = `${credits} credit${credits === 1 ? "" : "s"}`;
+  const charged = (work: () => Promise<{ ok: boolean; message?: string }>) =>
+    run(async () => {
+      const done = await work();
+      if (!done.ok) setError(done.message ?? "That didn't go through. Nothing was charged.");
+    });
+  return (
+    <>
+      {needs === "drafting" ? (
+        <>
+          <Button size="sm" disabled={busy} onClick={() => void charged(() => draft({ companyId, sourceId, how: "selestial" }))}>
+            Draft the changes · {cost}
+          </Button>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void charged(() => draft({ companyId, sourceId, how: "plain" }))}>
+            Split by headings · free
+          </Button>
+        </>
+      ) : (
+        <Button size="sm" disabled={busy} onClick={() => void charged(() => confirmReading({ companyId, sourceId }))}>
+          {needs === "transcribing" ? "Transcribe it" : "Read it"} · {cost}
+        </Button>
+      )}
+      <FormError message={error} />
+    </>
   );
 }

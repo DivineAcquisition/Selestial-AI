@@ -42,6 +42,7 @@ export const aiTables = {
       cacheReadTokens: v.optional(v.number()),
       images: v.optional(v.number()),
       videoSeconds: v.optional(v.number()),
+      audioSeconds: v.optional(v.number()),
       resolution: v.optional(v.string()),
     }),
     /** From published rates; null when a rate is unknown. Never invented. */

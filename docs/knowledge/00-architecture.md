@@ -19,6 +19,8 @@ Progress and resumption notes: [`PROGRESS.md`](PROGRESS.md).
 | Playbook answers (Sales answers, Hiring FAQ, Marketing claims, Care policy) | **Stay in the Playbooks.** Knowledge shows them read-only as "From Playbook"; agents use both; an import that disagrees becomes a separate Playbook-update proposal. |
 | Processing price | **Rate card `2026-12k`:** drafting knowledge from one document is 1 credit; pages read by AI (PDF, image, scan) add 1 credit per 10 pages. Free: typed entries, text, Markdown, Word, Excel, CSV, Google Docs and Sheets text, the search index, re-syncing an unchanged file. Failed work is never charged. |
 | Test what Selestial knows | **1 credit per question,** the existing Chat answer task. Agents' own use of knowledge adds nothing to their tasks. |
+| Scheduled re-reading (December 6, 2026) | **Daily, free work automatic, paid work waits.** Drive files, web pages and calls are read again once a day. Unchanged text changes nothing; changed text that drafts for free is redrafted; changed text that needs paid reading or AI drafting waits in Needs review ("A source changed: go-ahead needed") with its cost until an Owner or Manager agrees. Not for a company locked for an unpaid plan, or one without a full plan. |
+| Recordings (December 6, 2026) | **ElevenLabs Scribe, 1 credit per started 10 minutes** (`knowledge_transcription`, rate card `2026-12k`). The go-ahead shows the cost of the length the browser read (3 hours held when it couldn't tell); the charge is for the length ElevenLabs measured, never more than agreed. Calls HighLevel or Quo already transcribed are free. |
 | Google Drive permission | **`drive.file` only** (non-sensitive, per file). The broader `drive.readonly` is restricted and needs Google's security assessment; folder monitoring is therefore not offered. |
 
 ## 2. Concepts, kept apart
@@ -86,7 +88,10 @@ that starts with it.
 | PDF | Read by the document model (text layer and scans); flagged as AI-read | 1 credit per 10 pages | Built, needs `ANTHROPIC_API_KEY` |
 | PNG, JPEG, WebP | Visual interpretation by the image model; always flagged uncertain | 1 credit per image | Built, needs `ANTHROPIC_API_KEY` |
 | Web page (one public page, by address) | Fetched through the safe fetcher (`lib/web/fetchPublic.ts`), HTML reduced to text | Free | Built |
-| .doc, .xls, .ppt, .pptx, .rtf, audio, video | — | — | **Not supported**: refused with the reason. No transcription provider is connected. |
+| Voice note or recording (MP3, M4A, WAV, AAC, OGG, Opus, FLAC, WebM, MP4, MOV and others), uploaded | Transcribed by ElevenLabs Scribe (`scribe_v3`) after a go-ahead, speakers labelled; always flagged AI-made and uncertain | 1 credit per started 10 minutes | Built, needs `ELEVENLABS_API_KEY` |
+| A call HighLevel or Quo already transcribed | Selestial's own copy of the provider's transcript (Quality's, labelled Company / Other side, or HighLevel's plain lines) | Free | Built |
+| Recording in Google Drive | — | — | Refused: download it and upload it under Voice notes and recordings |
+| .doc, .xls, .ppt, .pptx, .rtf | — | — | **Not supported**: refused with the reason. |
 
 ## 5. Retrieval (`convex/lib/knowledge/retrieve.ts`)
 
@@ -216,8 +221,33 @@ Every path ends in an entry waiting for an Owner or Manager. Nothing changes wha
     provenance and test questions.
   - Approved entries keep the company's own words. A cleaner's suggested instructions stay, with the
     name replaced.
-- **Not supported**: voice notes, training recordings and video. No transcription provider is
-  connected, so they are refused with the reason, and a written copy or summary is asked for.
-- **Not scheduled**: Google Drive and web pages are re-read only on "Sync now" or "Read the page again".
-  A periodic re-read would read company files without a person asking each time, so it was not added
-  without the Owner's decision.
+- **Daily re-reading** (`rereadSources` in `knowledgeMaintenance.ts`, run by the daily maintenance pass):
+  - Only for a company with a full plan that isn't locked for an unpaid plan (`mayReadOnItsOwn`).
+  - Drive files are queued as `knowledge_import` jobs, one per file per day (`dailySyncKey`), spread
+    over 2 hours. A file read in the last 20 hours is skipped. An unchanged file only moves `syncedAt`.
+  - Web pages read more than 20 hours ago are read again, spread the same way.
+  - Call sources are read again from Selestial's own record of the call (`refreshCall`).
+  - Changed text: plain drafts are redrafted for free; a file that needs AI reading, or whose drafts
+    were written by Selestial, opens one `source_changed` review item (key `changed:<source>`) with
+    what is needed and its credits. "Not now" dismisses it; the go-ahead runs the paid step; a later
+    change updates the same item. Removing the source closes it.
+- **Recordings** (`knowledgeSources.ts`, `lib/ai/elevenlabs.ts`, Teach Selestial › Voice notes and
+  training recordings):
+  - Uploaded like a file, up to 500 MB and 3 hours. The browser reads the length; the server checks
+    size and length again. A refused recording becomes an `unsupported` source with the reason, and
+    the upload is deleted.
+  - It waits for a go-ahead priced at 1 credit per started 10 minutes. ElevenLabs fetches it once by a
+    short-lived storage link (`source_url`), so it never passes through an action's memory.
+  - Turns are labelled Speaker 1, Speaker 2 when there is more than one speaker. The words become a
+    source like any document, always flagged AI-made and uncertain, and drafts wait for approval.
+  - The charge is `min(started 10-minute blocks of the measured length, credits agreed)`. A failure,
+    a timeout or a recording with no speech charges nothing.
+  - The recording is deleted once transcribed unless "Keep the recording" was on.
+- **Calls** (`knowledgeCalls.ts`): HighLevel and Quo transcribe calls themselves once transcription is
+  turned on in their own apps. Owners and Managers see the last 90 days of transcribed calls and can
+  use one as a free source ("Call with <client>, <date>"). It is read again daily: a revised
+  transcript is handled like a changed file; a transcript no longer in Selestial stops the source,
+  purges its text and holds its approved entries.
+- **Erasing a client also stops their calls**: a call source whose call matched the erased client is
+  stopped as removed, its transcript is purged, its label loses the name, and its approved entries are
+  held for a person to keep or archive.

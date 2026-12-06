@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { normalizePage } from "./lib/knowledge/web";
 import { retrieve } from "./lib/knowledge/retrieve";
@@ -128,6 +128,41 @@ describe("a web page as a source", () => {
     expect(purged.every((row) => row.text === undefined)).toBe(true);
     const lost = await s.t.run(async (ctx) => (await ctx.db.query("knowledgeReviews").collect()).filter((r) => r.kind === "source_lost" && r.status === "open"));
     expect(lost.length).toBe(entries.length);
+  });
+
+  it("is read again daily on its own: an unchanged page costs and changes nothing, a changed one asks before paid drafting", async () => {
+    const s = await setup();
+    const { sourceId } = await s.as.mutation(api.knowledgeWeb.add, { companyId: s.companyId, url: "https://brightclean.com/faq" });
+    await settle(s.t);
+    await s.as.mutation(api.knowledgeSources.draft, { companyId: s.companyId, sourceId, how: "plain" });
+    await s.t.run(async (ctx) => {
+      for (const x of await ctx.db.query("knowledgeExtractions").collect()) if (x.sourceId === sourceId) await ctx.db.patch(x._id, { drafted: "selestial" });
+    });
+
+    // Read a few hours ago: the daily pass leaves it alone.
+    vi.setSystemTime(NOW + 3 * 3_600_000);
+    asked = [];
+    await s.t.mutation(internal.knowledgeMaintenance.company, { companyId: s.companyId });
+    await settle(s.t);
+    expect(asked).toHaveLength(0);
+
+    // A day later, unchanged: read once, nothing else happens.
+    vi.setSystemTime(NOW + 86_400_000);
+    await s.t.mutation(internal.knowledgeMaintenance.company, { companyId: s.companyId });
+    await settle(s.t);
+    expect(asked).toEqual(["https://brightclean.com/faq"]);
+    const checked = await view(s, sourceId);
+    expect(checked.status).toBe("ready");
+    expect(checked.syncedAt).toBeGreaterThanOrEqual(NOW + 86_400_000);
+    expect(await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId, kind: "source_changed" })).toHaveLength(0);
+
+    // Two days later it changed: drafting the changes with Selestial waits for a go-ahead, with its cost.
+    site["https://brightclean.com/faq"] = { html: FAQ.replace("all of our own supplies", "all of our own eco-friendly supplies") };
+    vi.setSystemTime(NOW + 2 * 86_400_000);
+    await s.t.mutation(internal.knowledgeMaintenance.company, { companyId: s.companyId });
+    await settle(s.t);
+    expect(await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId, kind: "source_changed" })).toMatchObject([{ detail: { needs: "drafting", credits: 1 }, line: expect.stringMatching(/uses 1 credit/) }]);
+    expect(await s.t.run(async (ctx) => ctx.db.query("aiExecutions").collect())).toHaveLength(0);
   });
 
   it("never reads a private address, follows redirects only within the site, and reads only HTML", async () => {

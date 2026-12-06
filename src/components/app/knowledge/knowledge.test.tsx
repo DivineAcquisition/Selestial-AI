@@ -86,7 +86,10 @@ describe("the Company knowledge workspace", () => {
     expect(office).toContain("/app/knowledge/new?mode=write");
     expect(office).not.toContain("/app/knowledge/new?mode=upload");
     search = "mode=voice";
-    expect(as("owner", <TeachSelestial />)).toContain("can&#x27;t transcribe audio or video");
+    const voice = as("owner", <TeachSelestial />);
+    expect(voice).toContain("Upload the recording");
+    expect(voice).toContain("sent to ElevenLabs");
+    expect(voice).toContain("A call HighLevel or Quo already transcribed");
     search = "mode=upload";
     data["knowledgeBase:workspace"] = workspace();
     const upload = as("owner", <TeachSelestial />);

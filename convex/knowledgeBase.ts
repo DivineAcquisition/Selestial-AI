@@ -238,6 +238,7 @@ const REVIEW_TITLES: Record<Doc<"knowledgeReviews">["kind"], string> = {
   correction: "A correction to remember",
   suggestion: "A suggested instruction",
   review_due: "Due for review",
+  source_changed: "A source changed: go-ahead needed",
 };
 
 /** Items settled by deciding their entry (approve, send back, keep or archive), not by resolving the item. */
@@ -291,6 +292,15 @@ export const reviews = companyQuery({
       else if (d.kind === "correction") line = d.corrected;
       else if (d.kind === "suggestion") line = d.text;
       else if (d.kind === "review_due") line = d.expired ? "Its \"effective until\" date has passed, so agents stopped using it. Change the dates, or archive it." : "Its review date has passed. Agents still use it. Confirm it is still right, or change it.";
+      else if (d.kind === "source_changed") {
+        const cost = `${d.credits} credit${d.credits === 1 ? "" : "s"}`;
+        line =
+          d.needs === "drafting"
+            ? `It changed since Selestial drafted entries from it. Drafting the changes uses ${cost}; or split it into drafts yourself for free. The approved words keep working until you approve new versions.`
+            : d.needs === "transcribing"
+              ? `It needs transcribing before Selestial can use it. Transcribing it uses ${cost}.`
+              : `It has no text Selestial can read itself. Reading it with AI uses ${cost}.`;
+      }
       out.push({
         id: r._id,
         kind: r.kind,

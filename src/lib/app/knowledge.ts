@@ -35,7 +35,7 @@ export const TEACH_MODES = [
   { id: "drive", label: "Google Drive", hint: "Choose Docs, Sheets and files. Selestial keeps them in step when they change.", managers: true },
   { id: "web", label: "A web page", hint: "Your own site's FAQ or policies page.", managers: true },
   { id: "templates", label: "Industry templates", hint: "Common cleaning-company starting points. Fill in the blanks; nothing is approved for you.", managers: false },
-  { id: "voice", label: "Voice notes and training recordings", hint: "Audio and video can't be transcribed yet. Upload a written copy or summary instead.", managers: true },
+  { id: "voice", label: "Voice notes and training recordings", hint: "Upload a recording to have it transcribed (1 credit per 10 minutes), or use a call HighLevel or Quo already transcribed (free).", managers: true },
 ] as const;
 export type TeachMode = (typeof TEACH_MODES)[number]["id"];
 
@@ -60,6 +60,7 @@ export const REVIEW_FILTERS = [
   { id: "correction", label: "Corrections" },
   { id: "suggestion", label: "Suggestions" },
   { id: "review_due", label: "Due for review" },
+  { id: "source_changed", label: "Changed sources" },
 ] as const;
 
 export const SOURCE_TONE: Record<string, Tone> = {
@@ -104,4 +105,11 @@ export function sizeWords(bytes: number | null | undefined): string {
 }
 
 /** File types the upload control offers. The server checks the bytes again; this only helps the picker. */
+/** Recordings transcribed for Company Knowledge (convex/lib/knowledge/extract.ts keeps the same limits). */
+export const RECORDING_ACCEPT = "audio/*,video/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.flac,.webm,.mp4,.m4v,.mov,.avi,.mkv,.3gp,.amr";
+export const RECORDING_MAX_BYTES = 500 * 1024 * 1024;
+export const RECORDING_MAX_SECONDS = 3 * 60 * 60;
+/** 1 credit per started 10 minutes (rate card 2026-12k, knowledge_transcription). */
+export const recordingCredits = (seconds: number) => Math.max(1, Math.ceil(seconds / 600));
+
 export const UPLOAD_ACCEPT = ".docx,.xlsx,.csv,.txt,.md,.markdown,.html,.htm,.pdf,.png,.jpg,.jpeg,.webp,.gif";

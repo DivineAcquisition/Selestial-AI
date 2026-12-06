@@ -9,6 +9,7 @@ import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { DriveTeach } from "@/components/app/knowledge/drive";
 import { Notice, ToneBadge } from "@/components/app/knowledge/shared";
+import { VoiceTeach } from "@/components/app/knowledge/voice";
 import { WebTeach } from "@/components/app/knowledge/web";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -83,11 +84,7 @@ function ModeBody({ mode }: { mode: TeachMode }) {
     case "templates":
       return <TemplatesTeach />;
     case "voice":
-      return (
-        <Notice tone="warning">
-          Selestial can&apos;t transcribe audio or video yet, so voice notes and training recordings aren&apos;t read. If you have a written transcript or notes from the recording, <Link href={teachPath("upload")} className="font-medium underline">upload</Link> or <Link href={teachPath("paste")} className="font-medium underline">paste</Link> them instead.
-        </Notice>
-      );
+      return <VoiceTeach />;
   }
 }
 
@@ -226,8 +223,10 @@ export function SupportMatrix() {
     ["Google Docs and Sheets", "Read through Google Drive, like Word and Excel.", "Free"],
     ["A public web page", "One page's text, read from its address. Its links aren't followed; pages behind a login or built with JavaScript can't be read.", "Free"],
     ["PDFs and photos of documents", "Read by AI, after you see the page count and agree to the credits. Unclear words are flagged for you.", "1 credit per 10 pages"],
+    ["Voice notes and recordings", "Transcribed by ElevenLabs after you see the length and agree to the credits, with speakers labelled. Charged for the real length.", "1 credit per 10 minutes"],
+    ["Calls from HighLevel or Quo", "The transcript the phone platform already made, once transcription is turned on there.", "Free"],
     ["Drafting entries with Selestial", "Selestial organizes what was read into draft entries for review. Splitting by headings yourself is free.", "1 credit"],
-    ["Older Word (.doc), Excel (.xls), PowerPoint, audio and video", "Not read. Save as .docx, .xlsx or PDF, or upload a transcript.", "—"],
+    ["Older Word (.doc), Excel (.xls), PowerPoint", "Not read. Save as .docx, .xlsx or PDF.", "—"],
   ];
   return (
     <section className="rounded-2xl border border-border bg-card">

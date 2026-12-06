@@ -1,5 +1,6 @@
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { stopSource } from "../../knowledgeSources";
 
 /**
  * Erasing a client or cleaner reaches the copies Company Knowledge keeps of them: the questions and replies that
@@ -28,6 +29,17 @@ export async function eraseFromKnowledge(
   let renamed = 0;
   const erasedGaps = new Set<string>();
 
+  // A call with the erased client is their own words: the source stops, its text is purged, and what was approved
+  // from it waits for a person to keep (as the company's own words) or archive.
+  if (input.ownWords) {
+    const sources = await ctx.db.query("knowledgeSources").withIndex("by_company_updated", (q) => q.eq("companyId", input.companyId)).take(MAX_ROWS);
+    for (const source of sources) {
+      if (source.kind !== "call" || !source.call || !source.call.customerIds.some((id) => ids.has(id)) || source.status === "removed") continue;
+      await stopSource(ctx, source, "removed", "source_removed");
+      await ctx.db.patch(source._id, { label: `Call, ${new Date(source.call.occurredAt).toISOString().slice(0, 10)}`, statusNote: "The client on this call was erased, so its transcript was deleted. Entries from it were paused." });
+      blanked += 1;
+    }
+  }
   const reviews = [];
   for (const status of ["open", "resolved", "dismissed"] as const) {
     reviews.push(...(await ctx.db.query("knowledgeReviews").withIndex("by_company_status_updated", (q) => q.eq("companyId", input.companyId).eq("status", status)).take(MAX_ROWS)));

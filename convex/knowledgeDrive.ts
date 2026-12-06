@@ -21,7 +21,7 @@ import { activeConnection } from "./lib/google/connection";
 import { enqueue } from "./lib/google/jobs";
 import { MAX_FOLDER_FILES, MAX_PDF_PAGES, pageBlocks } from "./lib/knowledge/extract";
 import { EXTRACTION_METHODS, SOURCE_GONE } from "./lib/knowledge/schema";
-import { applyPlain, markAwaiting, releaseHolds, saveReady, stopSource } from "./knowledgeSources";
+import { applyPlain, askGoAhead, markAwaiting, releaseHolds, saveReady, stopSource } from "./knowledgeSources";
 import { isManager } from "./lib/roles";
 
 /** How often a person may ask for the same Drive choice to be read again. */
@@ -95,7 +95,8 @@ export const planFiles = internalMutation({
       const gone = SOURCE_GONE.includes(existing.status);
       const busy = existing.status === "processing" && existing.updatedAt > now - 10 * 60_000 && existing.revision === file.revision;
       const unchanged = existing.revision === file.revision && ["ready", "awaiting_confirmation", "unsupported"].includes(existing.status);
-      await ctx.db.patch(existing._id, { label: file.name.slice(0, 200), drive, contentType: file.mimeType, size: file.size, ...(gone ? { status: "processing" as const, statusNote: undefined } : {}), updatedAt: now });
+      // Checked and unchanged counts as synced: it is what "last synced" means to the person.
+      await ctx.db.patch(existing._id, { label: file.name.slice(0, 200), drive, contentType: file.mimeType, size: file.size, ...(gone ? { status: "processing" as const, statusNote: undefined } : {}), ...(unchanged && !gone ? { syncedAt: now } : {}), updatedAt: now });
       if (!gone && (unchanged || busy)) continue;
       if (!gone) await ctx.db.patch(existing._id, { status: "processing", statusNote: undefined });
       read.push({ sourceId: existing._id, fileId: file.fileId });
@@ -126,7 +127,10 @@ export const fileRead = internalMutation({
     const released = await releaseHolds(ctx, (await ctx.db.get(source._id))!);
     // Drafts split by headings are kept in step for free. Drafts Selestial organized cost a credit, so the person decides.
     if (changed && previous?.drafted === "plain") await applyPlain(ctx, (await ctx.db.get(source._id))!, (await ctx.db.get(extractionId))!, {});
-    else if (changed && previous?.drafted === "selestial") await ctx.db.patch(source._id, { statusNote: "Changed in Google Drive since its drafts were made. Draft again to prepare the changes; approved entries keep their current words until you approve the new versions." });
+    else if (changed && previous?.drafted === "selestial") {
+      await ctx.db.patch(source._id, { statusNote: "Changed in Google Drive since its drafts were made. Draft again to prepare the changes; approved entries keep their current words until you approve the new versions." });
+      await askGoAhead(ctx, (await ctx.db.get(source._id))!, { needs: "drafting", credits: 1, revision: args.revision });
+    }
     await recordEvent(ctx, { companyId: source.companyId, type: "knowledge.source_synced", actor: { kind: "system" }, subject: { table: "knowledgeSources", id: source._id }, data: { changed, released } });
     return null;
   },
@@ -143,7 +147,10 @@ export const fileNeedsReading = internalMutation({
     }
     if (source.storageId) await ctx.storage.delete(source.storageId);
     await ctx.db.patch(source._id, { storageId: args.storageId, revision: args.revision });
-    await markAwaiting(ctx, (await ctx.db.get(source._id))!, { revision: args.revision, method: args.method, pages: args.pages, credits: pageBlocks(args.pages ?? MAX_PDF_PAGES) });
+    const credits = pageBlocks(args.pages ?? MAX_PDF_PAGES);
+    await markAwaiting(ctx, (await ctx.db.get(source._id))!, { revision: args.revision, method: args.method, pages: args.pages, credits });
+    // Drive files are read without anyone watching (a pick, a sync, the daily re-read): the go-ahead waits in Needs review.
+    await askGoAhead(ctx, (await ctx.db.get(source._id))!, { needs: "reading", credits, revision: args.revision });
     return null;
   },
 });
