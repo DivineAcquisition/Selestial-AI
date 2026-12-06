@@ -93,7 +93,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "finance" | "reports" | "help" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "reports" | "help" | "settings";
 
 export type NavItem = Destination & {
   id: NavItemId;
@@ -200,6 +200,17 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     accessNote: "Customer documents are open to everyone who works customers. Workforce documents are the Owner's and Managers', and pay or classification documents are the Owner's alone. Selestial's own terms are under Settings › My account & security › Selestial terms.",
   },
   {
+    id: "knowledge",
+    label: "Knowledge",
+    section: "shared",
+    purpose: "What Selestial knows about how this company works: policies, procedures, service standards and answers, approved by a person and used by Chat and every agent with a citation.",
+    path: `${APP_ROOT}/knowledge`,
+    availability: LIVE,
+    minimumRole: "office",
+    accessNote:
+      "Everyone reads what their role allows and drafts entries. Owners and Managers approve, send back and archive, and only they add sources such as uploads and Google Drive. Owner-only entries stay the Owner's. Product help is under Help & Support, not here (docs/knowledge/00-architecture.md).",
+  },
+  {
     id: "finance",
     label: "Finance",
     section: "shared",
@@ -258,6 +269,16 @@ export const INTEGRATION_PAGES: readonly { path: string; label: string; purpose:
   { path: `${APP_ROOT}/settings/integrations/quickbooks`, label: "QuickBooks Online", purpose: "Connect the company's QuickBooks Online company, check the connection, reconnect or disconnect it." },
   { path: `${APP_ROOT}/settings/integrations/highlevel`, label: "HighLevel", purpose: "Connect the company's HighLevel account: install, check what it allows, choose the agents and history, turn it on, and review contacts that matched no one." },
   { path: `${APP_ROOT}/settings/integrations/quo`, label: "Quo", purpose: "Connect the company's own Quo (formerly OpenPhone) account: numbers, agents, the test text and recovery." },
+];
+
+/** Pages inside Company knowledge. The first four are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
+export const KNOWLEDGE_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/knowledge/review`, label: "Needs review", purpose: "New entries and changes to approve, sources that went away, conflicts, unanswered questions and Playbook differences." },
+  { path: `${APP_ROOT}/knowledge/usage`, label: "Agent usage", purpose: "Which approved entries Chat and each agent cited, and where they found nothing to use." },
+  { path: `${APP_ROOT}/knowledge/sources`, label: "Sources", purpose: "Uploads, pasted text, Google Drive files and web pages, with what was read from each. Owners and Managers." },
+  { path: `${APP_ROOT}/knowledge/sources/[id]`, label: "Source", purpose: "One source: what was read, the go-ahead for AI reading, drafting entries from it, and removing it." },
+  { path: `${APP_ROOT}/knowledge/new`, label: "Teach Selestial", purpose: "Every way to add knowledge: write, Chat, upload, paste, Google Drive, a web page, templates, and voice notes (not read yet)." },
+  { path: `${APP_ROOT}/knowledge/[id]`, label: "Entry", purpose: "One entry: its approved words, the draft being worked on, who uses it, where it applies, its source and its versions." },
 ];
 
 /** Pages inside Agreements. The first six are its navigation; the rest are reached from them. They have no sidebar entry of their own. */

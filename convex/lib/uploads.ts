@@ -57,6 +57,7 @@ export async function keptByARecord(ctx: QueryCtx | MutationCtx, storageId: Id<"
     () => ctx.db.query("taxDocuments").withIndex("by_document", (q) => q.eq("documentId", storageId)).first(),
     () => ctx.db.query("supportAttachments").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("marketingResearch").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("knowledgeSources").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
   ];
   for (const check of checks) if (await check()) return true;
   return false;

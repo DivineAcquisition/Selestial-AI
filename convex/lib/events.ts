@@ -91,6 +91,10 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("chatArtifacts"), id: v.id("chatArtifacts") }),
   v.object({ table: v.literal("textingRequests"), id: v.id("textingRequests") }),
   v.object({ table: v.literal("companyKnowledge"), id: v.id("companyKnowledge") }),
+  v.object({ table: v.literal("knowledgeEntries"), id: v.id("knowledgeEntries") }),
+  v.object({ table: v.literal("knowledgeSources"), id: v.id("knowledgeSources") }),
+  v.object({ table: v.literal("knowledgeReviews"), id: v.id("knowledgeReviews") }),
+  v.object({ table: v.literal("knowledgeCollections"), id: v.id("knowledgeCollections") }),
   // Creative Studio (convex/lib/ai/schema.ts).
   v.object({ table: v.literal("mediaAssets"), id: v.id("mediaAssets") }),
   v.object({ table: v.literal("mediaJobs"), id: v.id("mediaJobs") }),

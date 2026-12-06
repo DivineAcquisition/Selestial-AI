@@ -37,7 +37,7 @@ const DRAFT_WORDS: Record<string, string> = { draft: "draft", approved: "approve
 const REPORT_WORDS: Record<string, string> = { queued: "sending", sent: "reported", rejected: "not accepted", skipped: "not reported" };
 
 const USE_WORDS: Record<string, (purpose: string | null) => string> = {
-  drive_source: () => "your team can ask about it",
+  drive_source: () => "read into Company knowledge for review",
   drive_output: (purpose) => (purpose ? `${purpose} are saved here` : "files are saved here"),
   calendar_sync: () => "visits, interviews and Calendar events go here",
   calendar_busy: () => "busy times are respected",
@@ -222,7 +222,7 @@ function ChooseDrive({ companyId, email }: { companyId: Id<"companies">; email?:
       <p className="text-xs text-muted-foreground">Selestial only sees what you pick in Google’s chooser. Picking a folder doesn’t include the files already in it, so pick those files too.</p>
       <div className="flex flex-wrap items-end gap-2">
         <Field label="Add" className="min-w-48">
-          <Select value={purpose} onValueChange={(next) => setPurpose(next ?? "")} options={[{ value: "knowledge", label: "Information your team can ask about" }, ...PURPOSES.map((p) => ({ value: p, label: `A folder to save ${p} in` }))]} searchable="auto" />
+          <Select value={purpose} onValueChange={(next) => setPurpose(next ?? "")} options={[{ value: "knowledge", label: "Documents for Company knowledge" }, ...PURPOSES.map((p) => ({ value: p, label: `A folder to save ${p} in` }))]} searchable="auto" />
         </Field>
         <Button type="button" variant="outline" disabled={busy} onClick={() => pick()}>
           Pick from Google Drive
