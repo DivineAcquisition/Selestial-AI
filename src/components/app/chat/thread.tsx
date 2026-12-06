@@ -541,18 +541,20 @@ export function ConversationBody({ conversationId, compact, onChoice }: { conver
  */
 export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { conversationId: string | null; compact?: boolean; onStarted: (conversationId: string) => void; autoFocus?: boolean }) {
   const { companyId } = useCompany();
-  const { page, prompt, takePrompt } = useChat();
+  const { page, prompt, clearPrompt } = useChat();
   const send = useMutation(api.chat.send);
   const stop = useMutation(api.chat.stop);
   const setModel = useMutation(api.chat.setModel);
   const thread = useQuery(api.chat.thread, conversationId ? { companyId, conversationId } : "skip");
-  const [draft, setDraft] = useState("");
-  // A starter chosen elsewhere on the page ("Ask Selestial about this") waits in the composer of a new chat.
-  useEffect(() => {
-    if (conversationId || prompt === null) return;
-    const text = takePrompt();
-    if (text !== null) setDraft(text);
-  }, [conversationId, prompt, takePrompt]);
+  // A message prepared elsewhere on the page ("Ask Selestial") waits in the composer of a new chat. Each ask has
+  // its own number, so a new one replaces the draft while this chat is open (state adjusted during render, not in
+  // an effect).
+  const [draft, setDraft] = useState(() => (!conversationId && prompt ? prompt.text : ""));
+  const [taken, setTaken] = useState(prompt?.n ?? 0);
+  if (!conversationId && prompt && prompt.n !== taken) {
+    setTaken(prompt.n);
+    setDraft(prompt.text);
+  }
   // A new chat keeps the person's pick until it is created; an existing chat shows its own.
   const [picked, setPicked] = useState<string | null>(null);
   const model = conversationId ? (thread?.modelKey ?? null) : picked;
@@ -569,6 +571,7 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
       attachments: outgoing.files.map((file) => ({ storageId: file.storageId as Id<"_storage">, name: file.name })),
       model: model ?? undefined,
     });
+    if (!conversationId) clearPrompt();
     if (!conversationId || result.conversationId !== conversationId) onStarted(result.conversationId);
   };
   const choose = (text: string) => {
