@@ -4,10 +4,11 @@
  * Staff › Acquisition (convex/acquisitionWorkspace.ts): Selestial's own user-acquisition pipeline. Every number and
  * row comes from the records; empty states say so instead of showing sample data.
  */
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { AlertTriangle, CalendarCheckIcon, Clock, Kanban, Settings, Target, TrendingUp, Users } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -120,6 +121,8 @@ function Rows({ cards, onOpen, empty, now, extra }: { cards: (Card & { host?: st
 
 function Issues() {
   const data = useQuery(api.acquisitionWorkspace.issues, {});
+  const retryAll = useMutation(api.acquisitionWorkspace.retryProblemSyncs);
+  const { run, busy, error } = useRun();
   if (!data) return <ListSkeleton />;
   const config = [
     { ok: data.configured.iclosedKey, words: "ICLOSED_API_KEY (server-side, Convex)" },
@@ -165,7 +168,21 @@ function Issues() {
           </div>
         ) : null}
       </Panel>
-      <Panel title="Sync problems">
+      <Panel
+        title="Sync problems"
+        action={
+          data.jobs.length ? (
+            <Button size="xs" variant="outline" disabled={busy} onClick={() => void run(() => retryAll({}))}>
+              Retry all
+            </Button>
+          ) : null
+        }
+      >
+        {error ? (
+          <div className="px-4 pt-4 sm:px-5">
+            <FormError message={error} />
+          </div>
+        ) : null}
         {data.jobs.length === 0 ? (
           <p className="p-5 text-sm text-muted-foreground">No GoHighLevel sync needs attention.</p>
         ) : (
