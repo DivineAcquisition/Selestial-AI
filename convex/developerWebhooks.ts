@@ -217,31 +217,40 @@ export const sweep = internalMutation({
   },
 });
 
-/** Daily: the request log, kept answers and delivered events past their keeping time are deleted. */
+const CLEANUP_BATCH = { requests: 500, idempotency: 500, events: 100 } as const;
+
+/**
+ * Daily: the request log, kept answers and delivered events past their keeping time are deleted. One run
+ * deletes a batch of each and runs again straight away while a batch came back full, so a busy connection
+ * never outgrows the keeping time.
+ */
 export const cleanup = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
     const cutoff = now - REQUEST_LOG_DAYS * DAY;
     let removed = 0;
-    for (const row of await ctx.db
+    const requests = await ctx.db
       .query("apiRequests")
       .withIndex("by_at", (q) => q.lt("at", cutoff))
-      .take(500)) {
+      .take(CLEANUP_BATCH.requests);
+    for (const row of requests) {
       await ctx.db.delete(row._id);
       removed += 1;
     }
-    for (const row of await ctx.db
+    const kept = await ctx.db
       .query("apiIdempotency")
       .withIndex("by_expires", (q) => q.lt("expiresAt", now))
-      .take(500)) {
+      .take(CLEANUP_BATCH.idempotency);
+    for (const row of kept) {
       await ctx.db.delete(row._id);
       removed += 1;
     }
     const events: Doc<"webhookEvents">[] = await ctx.db
       .query("webhookEvents")
       .withIndex("by_occurred", (q) => q.lt("occurredAt", cutoff))
-      .take(100);
+      .take(CLEANUP_BATCH.events);
+    let eventsRemoved = 0;
     for (const event of events) {
       const deliveries = await ctx.db
         .query("webhookDeliveries")
@@ -252,7 +261,11 @@ export const cleanup = internalMutation({
       for (const row of deliveries) await ctx.db.delete(row._id);
       await ctx.db.delete(event._id);
       removed += 1;
+      eventsRemoved += 1;
     }
+    // More is waiting: run again now. Events still being delivered are skipped, so only progress on them counts.
+    const more = requests.length === CLEANUP_BATCH.requests || kept.length === CLEANUP_BATCH.idempotency || (events.length === CLEANUP_BATCH.events && eventsRemoved > 0);
+    if (more) await ctx.scheduler.runAfter(0, internal.developerWebhooks.cleanup, {});
     return removed;
   },
 });
