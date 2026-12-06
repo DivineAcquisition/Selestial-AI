@@ -11,7 +11,9 @@ import { RecordPaymentDialog, RefundDialog } from "@/components/app/finance/acti
 import { Field } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
+import { CareSetupScreen } from "@/components/app/screens/care/setup";
 import { PlaybookScreen as DispatchPlaybookScreen } from "@/components/app/screens/dispatch/playbook";
+import { QualityPlaybookScreen } from "@/components/app/screens/quality/playbook";
 import { RetentionPlaybookScreen } from "@/components/app/screens/retention/playbook";
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
 import { Button } from "@/components/ui/button";
@@ -115,6 +117,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   sales: () => <SalesPlaybookScreen />,
   retention: () => <RetentionPlaybookScreen />,
   dispatch: () => <DispatchPlaybookScreen />,
+  quality: () => <QualityPlaybookScreen />,
+  care: () => <CareSetupScreen />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
 };

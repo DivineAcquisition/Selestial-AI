@@ -223,6 +223,13 @@ would add a library and licence review for no gain.
 - With the `Modal` change from the sixth round undone, the reason-dialog and payment checks fail on
   focus return, so the checks would catch that problem coming back.
 
+**Eighth round: every agent Playbook in the browser**
+- The Quality and Care Playbooks joined the browser checks, over the answers their own screen tests
+  use. For all five Playbooks (Sales, Retention, Dispatch, Quality, Care): every section opens with
+  one panel showing and no error in the browser; Back walks through the sections in order, down to
+  the address the page opened on and its first section; nothing scrolls sideways on a 390px screen.
+  27 checks, all passing. Nothing new was found broken.
+
 **Agreements and Sales chat hand-offs**
 - "Build with Selestial", "Ask Selestial" on an agreement, and Sales' "Ask Chat" now reuse one `clientKey`
   across retries, so a retry cannot open a second conversation.
@@ -347,8 +354,8 @@ would add a library and licence review for no gain.
   - Keyboard movement and Back between sections, opening a step, saving and the dialogs are now checked
     in a real browser over fixtures (sixth round). The save is recorded there, not sent.
   - Not checked: that the live backend accepts the save, the signed-in shell, and screens other than the
-    three Playbooks, the reason and preview dialogs, Calendar's task form, and Finance's payment and
-    refund dialogs.
+    five agent Playbooks, the reason and preview dialogs, Calendar's task form, and Finance's payment
+    and refund dialogs. Editing and saving were driven in the browser on Sales only.
   - `tests/e2e/internal-booking.mjs` already drives Internal Booking signed in. It needs a development
     Clerk secret key and creates, then removes, a test sign-in. It was not run from here.
 - **Booking Forms, Internal Booking, Calendar, Inbox, Finance, Clients/Cleaners, Integrations/Settings:**

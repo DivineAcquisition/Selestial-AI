@@ -1,5 +1,6 @@
 /**
- * Interaction checks in a real browser, without signing in: the real Playbook screens, reason dialog,
+ * Interaction checks in a real browser, without signing in: the real Sales, Retention, Dispatch, Quality
+ * and Care Playbooks, the reason dialog,
  * preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
  * bundled with Vite and driven with Playwright. "convex/react" answers from the same
  * fixture the screen tests use (tests/fixtures/playbookScreens.json) and records every mutation instead
@@ -54,7 +55,11 @@ const css = path.join(root, "src/app/globals.css");
 writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css);
 const answers = readFileSync(path.join(root, "tests/fixtures/playbookScreens.json"), "utf8");
 // The few answers the Finance dialogs ask for, shaped as finance.refundPreview returns them.
-const own = { "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
+const quality = JSON.parse(readFileSync(path.join(root, "tests/fixtures/qualityScreens.json"), "utf8"));
+const care = JSON.parse(readFileSync(path.join(root, "tests/fixtures/careScreens.json"), "utf8"));
+// The Quality and Care Playbooks over the answers their own screen tests use (written by their Convex tests).
+const agents = { "quality:playbook": quality.playbook, "qualityComms:associations": quality.associations, "clientCare:setup": care.setup };
+const own = { ...agents, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -451,7 +456,27 @@ await check("fields: a stored number clears to nothing, a deposit keeps cents, a
 
 // --- Phone and reduced motion ---------------------------------------------------------------------------
 
-for (const screen of ["sales", "retention", "dispatch"]) {
+for (const screen of ["sales", "retention", "dispatch", "quality", "care"]) {
+  await check(`${screen} Playbook: every section opens in a browser without an error, and Back returns to the first`, async (page) => {
+    await open(page, screen);
+    const tabs = page.getByRole("tab");
+    const count = await tabs.count();
+    truthy(count > 1, "the Playbook should have sections");
+    const first = await selected(page);
+    for (let i = 0; i < count; i += 1) {
+      await tabs.nth(i).click();
+      same(await visiblePanels(page), 1, `panels showing on section ${i + 1}`);
+    }
+    await page.goBack();
+    await isSelected(page, await page.evaluate(`(${label})(document.querySelectorAll('[role="tab"]')[${count - 2}])`), "after one Back, the section before the last");
+    // Down to the address the page opened on, which names no section.
+    for (let i = 0; i < count - 1; i += 1) await page.goBack();
+    same(await hash(page), "", "the address after going all the way back");
+    await isSelected(page, first, "after going all the way back");
+  });
+}
+
+for (const screen of ["sales", "retention", "dispatch", "quality", "care"]) {
   await check(
     `phone: the ${screen} Playbook never scrolls sideways, and every section can be reached`,
     async (page) => {
