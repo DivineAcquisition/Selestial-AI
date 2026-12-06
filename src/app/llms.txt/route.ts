@@ -12,5 +12,8 @@ export async function GET() {
   } catch {
     return new Response("The documentation is unavailable right now.\n", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60" } });
   }
-  return new Response(llmsIndex(pages, docsOrigin()), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=60, s-maxage=60" } });
+  const origin = docsOrigin();
+  // The Selestial API reference isn't a docs page: it is generated from the API's contract, with its OpenAPI document.
+  const api = ["## Selestial API", "", `- [Selestial API reference](${origin}/developers): invite-only v1. Send inquiries and applications, read their status, receive signed webhooks.`, `- [OpenAPI 3.1 document](${origin}/developers/openapi.json)`, ""].join("\n");
+  return new Response(`${llmsIndex(pages, origin)}\n${api}`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=60, s-maxage=60" } });
 }

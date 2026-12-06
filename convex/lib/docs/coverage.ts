@@ -59,7 +59,8 @@ export const COVERAGE: CoverageRow[] = [
   row("help-support", "Help & Support", "docs-get-help", "Troubleshooting decision guide", "/app/help"),
   row("google-lead-forms", "Google Ads lead forms (developers)", "dev-google-lead-forms", null, "/app/integrations"),
   row("integrations", "Connected apps (developers)", "dev-connected-apps", null, "/app/integrations"),
-  row("developer-access", "Developer access and API status", "dev-overview", null, "/app/integrations"),
+  row("developer-access", "Developer access: connections, keys and webhooks", "help-connect-integration", "API reference generated from the API contract, at /developers", "/app/settings/developers", "limited"),
+  row("developer-revoke", "Revoking an integration's access", "help-revoke-integration", null, "/app/settings/developers"),
   // Shipped, not yet documented. Listed so the next pages are written from here, never invented.
   row("agreements", "Agreements and e-signature", null, null, "/app/agreements"),
   row("recurring-plans", "Recurring plans", null, null, "/app/agents/sales/internal-booking"),

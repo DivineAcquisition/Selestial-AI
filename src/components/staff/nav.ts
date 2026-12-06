@@ -8,6 +8,7 @@ import {
   FunnelIcon,
   Gauge,
   ClipboardList,
+  CodeIcon,
   LifeBuoy,
   LayoutList,
   ListChecks,
@@ -61,6 +62,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { href: "/staff/support/metrics", label: "Support metrics", hint: "Reply and resolution times, the assistant, top problems", icon: BarChart3, keywords: "support metrics response times resolution reopen assistant cost" },
       { href: "/staff/requests", label: "Requests", hint: "Privacy, vulnerability and security requests", icon: ClipboardList, count: "requests", keywords: "privacy gdpr ccpa deletion vulnerability security" },
       { href: "/staff/companies", label: "Companies", hint: "Registration, suspension and support sessions", icon: Building2, keywords: "workspace support session suspend" },
+      { href: "/staff/developers", label: "Developers", hint: "API access requests, partners and keys", icon: CodeIcon, keywords: "api developer access partners keys webhooks integrations invite" },
     ],
   },
   {

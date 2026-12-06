@@ -19,9 +19,12 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: "2026-12-06-developers",
     date: "2026-12-06",
     audience: "developers",
-    title: "Developer documentation",
-    body: "What you can connect to today, the Google Ads lead-form endpoint with its exact responses, and the import file formats. Selestial has no public API yet; this changelog will say when that changes.",
-    links: [{ label: "What you can connect to today", href: "doc:dev-overview" }],
+    title: "Selestial API v1, by invitation",
+    body: "Send new inquiries and job applications to a company's AI team, read their status, and receive signed webhooks when they change. Access is invite-only during the pilot; the Owner manages keys and webhooks in Settings › Developer access. The Google Ads lead-form endpoint and the import file formats are documented beside it.",
+    links: [
+      { label: "Selestial API reference", href: "/developers" },
+      { label: "Connect your website or a partner", href: "doc:help-connect-integration" },
+    ],
   },
   {
     id: "2026-12-05-marketing",

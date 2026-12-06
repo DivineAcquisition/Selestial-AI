@@ -58,9 +58,12 @@ export type ClosureReason = (typeof CLOSURE_REASONS)[number];
 export const closureReasonValidator = literals(CLOSURE_REASONS);
 
 /** website: the applicant started on the company's public application page (convex/applyPublic.ts). */
-export const SOURCES = ["indeed", "ziprecruiter", "direct", "manual", "website", "other"] as const;
+/** api: sent by an integration the Owner connected, through the Selestial API (convex/lib/developer/intake.ts). */
+export const SOURCES = ["indeed", "ziprecruiter", "direct", "manual", "website", "other", "api"] as const;
 export type Source = (typeof SOURCES)[number];
 export const sourceValidator = literals(SOURCES);
+/** The sources a reading of a message may give. "api" is set only by the API itself, never read from mail. */
+export const MAIL_SOURCES = SOURCES.filter((source) => source !== "api");
 
 /**
  * What a connected inbox is for (docs/email/00-architecture.md §2). A connection with no purposes was

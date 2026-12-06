@@ -10,6 +10,9 @@ import { cn } from "@/lib/utils";
 
 import { navigationFor, pagePath } from "../../../convex/lib/docs/catalog";
 import { AUDIENCE_INFO, type DocAudience, type DocPage } from "../../../convex/lib/docs/model";
+import type { SearchEntry } from "../../../convex/lib/docs/search";
+import { DeveloperDocs, DOCS_SECTIONS } from "@/components/developers/docs";
+
 import { Article, outline } from "./article";
 import type { DocsNav } from "./shell";
 
@@ -33,7 +36,7 @@ export function findPage(pages: DocPage[], audience: DocAudience, slug: string):
 /** The pages each home features first, when they're published. */
 const FEATURED: Record<DocAudience, string[]> = {
   product: ["setup-company", "help-activate-first-agent", "docs-approvals", "docs-agent-dispatch"],
-  developers: ["dev-overview", "dev-google-lead-forms", "dev-import-formats", "dev-connected-apps"],
+  developers: ["dev-google-lead-forms", "dev-import-formats", "dev-connected-apps"],
 };
 
 export function DocView({ page, pages }: { page: DocPage; pages: DocPage[] }) {
@@ -169,16 +172,74 @@ export function AudienceHome({ audience, pages }: { audience: DocAudience; pages
             <ArrowRight className="size-4" aria-hidden />
           </Link>
         </section>
-      ) : (
-        <section className="mt-12 rounded-2xl border border-border bg-card p-5 sm:p-6">
-          <h2 className="font-display text-lg font-semibold text-strong">No public API yet</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Selestial doesn’t offer API keys, outgoing webhooks or an SDK today. These pages cover what you can connect now; the changelog will say when that changes.</p>
-          <Link href="/changelog" className={cn("mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-brand-300", focusRing)}>
-            Changelog
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
-        </section>
-      )}
+      ) : null}
     </div>
   );
 }
+
+/**
+ * The Developers home: the Selestial API reference, generated from the API's own contract
+ * (src/components/developers/docs.tsx, convex/lib/developer), followed by the other ways to connect. The API
+ * reference keeps its section anchors (/developers#authentication and the rest), which Settings › Developer access
+ * links to.
+ */
+export function DevelopersHome({ pages }: { pages: DocPage[] }) {
+  const nav = navigationFor(pages, "developers");
+  return (
+    <>
+      <DeveloperDocs />
+      {nav.length ? (
+        <section aria-labelledby="other-ways" className="mx-auto max-w-6xl border-t border-border px-5 py-10 sm:px-6 lg:px-8">
+          <h2 id="other-ways" className="font-display text-xl font-semibold text-strong">
+            Other ways to connect
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Endpoints and formats that work without developer access.</p>
+          <div className="mt-6 grid gap-8 md:grid-cols-3">
+            {nav.map((collection) => (
+              <div key={collection.id}>
+                <h3 className="text-sm font-semibold text-strong">{collection.title}</h3>
+                <ul className="mt-2 grid gap-1">
+                  {collection.pages.map((page) => (
+                    <li key={page.id}>
+                      <Link href={pagePath(page)} className={cn("block rounded-lg px-2 py-1.5 text-sm hover:bg-muted", focusRing)}>
+                        <span className="font-medium text-strong">{page.title}</span>
+                        <span className="mt-0.5 block text-muted-foreground">{page.summary}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/** The API reference's sections, as search entries: it isn't a docs page, but readers search for it. */
+export function apiSearchEntries(): SearchEntry[] {
+  return DOCS_SECTIONS.map((section) => ({
+    id: `api-${section.id}`,
+    audience: "developers" as const,
+    title: section.id === "overview" ? "Selestial API" : `${section.label} · Selestial API`,
+    summary: section.id === "overview" ? "Send inquiries and applications, read their status, and receive signed webhooks." : `The Selestial API reference: ${section.label.toLowerCase()}.`,
+    path: section.id === "overview" ? "/developers" : `/developers#${section.id}`,
+    collection: "Selestial API",
+    text: `api v1 rest http key keys token bearer openapi ${section.label} ${API_KEYWORDS[section.id] ?? ""}`,
+  }));
+}
+
+const API_KEYWORDS: Record<string, string> = {
+  authentication: "authorization header secret sel live test",
+  webhooks: "events outbound callback endpoint",
+  signatures: "webhook webhooks hmac signature verify verifying signing secret",
+  "rate-limits": "429 throttle limit quota",
+  errors: "error codes 400 401 403 404 409 422",
+  idempotency: "idempotency key retry duplicate",
+  scopes: "permissions scope",
+  testing: "sandbox test key",
+  endpoints: "inquiries applications routes",
+  consent: "sms consent permission disclosure",
+  access: "invite invitation request access pilot",
+};

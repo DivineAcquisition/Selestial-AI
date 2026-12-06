@@ -1,12 +1,11 @@
 /**
- * Developers: only what a developer can actually connect to today (docs/docs-hub/00-architecture.md).
+ * Developers: the ways to connect besides the Selestial API (docs/docs-hub/00-architecture.md).
  *
- * Selestial has no public customer API, no API keys, no outgoing webhooks and no SDK in this release: the product
- * says "API and MCP access will use it too; they aren't available yet" (Settings › Integrations). These pages say
- * the same, and document the one endpoint a company configures in another system to send data in (Google Ads
- * lead forms, convex/googleAds.ts leadFormWebhook), the import file formats, and how connected apps are
- * authorized. The webhooks Selestial receives from its own providers (Stripe, Telnyx, Clerk and the rest in
- * convex/http.ts) are internal and are never documented here.
+ * The API itself (invite-only v1, keys, outbound webhooks) is documented at /developers by
+ * src/components/developers/docs.tsx, generated from its contract (convex/lib/developer). These pages cover the
+ * rest: the Google Ads lead-form endpoint (convex/googleAds.ts leadFormWebhook), the import file formats, and how
+ * connected apps are authorized. The webhooks Selestial receives from its own providers (Stripe, Telnyx, Clerk and
+ * the rest in convex/http.ts) are internal and are never documented here. There is no SDK.
  *
  * Every status code, limit and field below is read from the handler; docs.test.ts checks the endpoint path exists.
  */
@@ -48,48 +47,6 @@ const SAMPLE_LEAD = `{
 }`;
 
 export const DEVELOPER_PAGES: DocPage[] = [
-  {
-    ...BASE,
-    id: "dev-overview",
-    slug: "overview",
-    collection: "dev-overview",
-    title: "What you can connect to today",
-    summary: "Selestial doesn't offer a public API yet. Today you can send leads in from Google Ads lead forms, import records from files, and connect the apps listed under Integrations.",
-    availability: { status: "not_available", note: "No public API, API keys, outgoing webhooks, MCP access or SDK in this release." },
-    who: "Developers and owners connecting Selestial to other systems.",
-    prerequisites: [],
-    sections: [
-      {
-        id: "today",
-        title: "Available today",
-        blocks: [
-          {
-            kind: "table",
-            head: ["What", "How it works", "Where it's set up"],
-            rows: [
-              ["Google Ads lead forms", "Google sends each lead to the company's own address, with a key the Owner makes.", "Integrations › Google Ads"],
-              ["Import files", "CSV files for clients, cleaners, appointments, recurring service and history.", "Setup and Clients"],
-              ["Connected apps", "Each app is authorized by the Owner: Stripe, Square, Google, Jobber, HighLevel, Quo, QuickBooks and the others listed under Integrations.", "Settings › Connected apps"],
-            ],
-          },
-        ],
-      },
-      {
-        id: "not-yet",
-        title: "Not available yet",
-        blocks: [
-          { kind: "list", items: ["A REST API, and API keys to call it.", "Outgoing webhooks: Selestial doesn't post events to an address you choose.", "MCP access for AI tools.", "An official SDK or client library.", "A sandbox environment."] },
-          { kind: "p", text: "These are not on a published schedule. When one ships, its reference will be written from the implemented contract and listed in the changelog." },
-          { kind: "note", tone: "info", text: "Selestial receives webhooks from its own providers, such as payment and texting services. Those addresses are internal, verified with each provider's own signature, and not something to call." },
-        ],
-      },
-    ],
-    openIn: { label: "Open Integrations", href: "/app/integrations" },
-    next: { label: "Receive Google Ads lead-form leads", href: "doc:dev-google-lead-forms" },
-    feature: "developer-access",
-    routes: ["/app/integrations"],
-    keywords: ["api", "rest", "api key", "webhooks", "sdk", "mcp", "zapier", "integration", "access"],
-  },
   {
     ...BASE,
     id: "dev-google-lead-forms",

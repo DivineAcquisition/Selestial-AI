@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { DocsShell } from "@/components/docs/shell";
-import { docsNav } from "@/components/docs/views";
+import { apiSearchEntries, docsNav } from "@/components/docs/views";
 import { loadDocs } from "@/lib/docs/load";
 
 import { searchIndex } from "../../../convex/lib/docs/catalog";
@@ -25,7 +25,7 @@ export default async function DocsLayout({ children }: { children: React.ReactNo
     pages = [];
   }
   return (
-    <DocsShell nav={docsNav(pages)} index={searchIndex(pages)}>
+    <DocsShell nav={docsNav(pages)} index={[...apiSearchEntries(), ...searchIndex(pages)]}>
       {children}
     </DocsShell>
   );

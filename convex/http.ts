@@ -24,17 +24,23 @@
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
  * GET  /notify/unsubscribe       the same address opened in a browser: sent on to the app's page, which asks first.
+ *
+ * The Selestial API (convex/developerApi.ts; docs/developer/00-architecture.md) is not a provider webhook: it is
+ * the one place customers' and partners' own servers call in, with an API key the Owner made.
+ * GET|POST /v1/…                 the API, version 1. Every route, scope and error is in convex/lib/developer/contract.ts.
  */
 import { httpRouter } from "convex/server";
 
 import { qualityFileRequestValid } from "./lib/quality/fileLinks";
 
 import { internal } from "./_generated/api";
+import { apiHandler } from "./developerApi";
+import { MAX_BODY_BYTES } from "./lib/developer/contract";
 import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
-import { oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
+import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
 import { exchangeCode, googleApp } from "./lib/recruiter/gmail";
@@ -718,5 +724,9 @@ http.route({
     },
   }),
 });
+
+// The Selestial API, version 1. One handler answers every method, so an unsupported one gets the API's own JSON error.
+const developerApiV1 = apiRoute({ maxBodyBytes: MAX_BODY_BYTES, handler: apiHandler });
+for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"] as const) http.route({ pathPrefix: "/v1/", method, handler: developerApiV1 });
 
 export default http;

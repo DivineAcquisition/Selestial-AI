@@ -31,7 +31,7 @@ const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-brand-50
 /** What the search box offers before anything is typed, per audience. Only published pages are shown. */
 const SUGGESTED: Record<DocAudience, string[]> = {
   product: ["setup-company", "help-activate-first-agent", "docs-approvals", "help-agent-controls", "docs-get-help"],
-  developers: ["dev-overview", "dev-google-lead-forms", "dev-import-formats", "dev-connected-apps"],
+  developers: ["api-overview", "api-authentication", "api-webhooks", "dev-google-lead-forms", "dev-import-formats"],
 };
 
 export function audienceOf(pathname: string): DocAudience {
@@ -193,7 +193,7 @@ function Sidebar({ nav, pathname, audience }: { nav: NavCollection[]; pathname: 
   return (
     <nav aria-label={`${AUDIENCE_INFO[audience].label} guides`} className="grid gap-4 pt-2">
       <Link href={AUDIENCE_INFO[audience].path} aria-current={pathname === AUDIENCE_INFO[audience].path ? "page" : undefined} className={cn("rounded-lg px-2 py-1.5 text-sm font-medium", pathname === AUDIENCE_INFO[audience].path ? "bg-brand-950 text-brand-300" : "text-strong hover:bg-muted", focusRing)}>
-        Overview
+        {audience === "developers" ? "Selestial API" : "Overview"}
       </Link>
       {nav.map((collection) => (
         <SidebarGroup key={collection.id} collection={collection} pathname={pathname} />

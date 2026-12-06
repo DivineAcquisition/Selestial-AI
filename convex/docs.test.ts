@@ -99,9 +99,9 @@ describe("documentation", () => {
   test("staff see each page's counts and the coverage register", async () => {
     const t = start();
     const support = await staffAs(t, "support", "Sam Staffer");
-    await t.mutation(api.docs.signal, { secret: SECRET, kind: "not_helpful", subject: "dev-overview", visitorKey: "v1" });
+    await t.mutation(api.docs.signal, { secret: SECRET, kind: "not_helpful", subject: "dev-import-formats", visitorKey: "v1" });
     const overview = await support.query(api.docs.staffOverview, {});
-    expect(overview.pages.find((page) => page.id === "dev-overview")).toEqual(expect.objectContaining({ notHelpful: 1, managedIn: "docs" }));
+    expect(overview.pages.find((page) => page.id === "dev-import-formats")).toEqual(expect.objectContaining({ notHelpful: 1, managedIn: "docs" }));
     expect(overview.pages.find((page) => page.id === "setup-company")).toEqual(expect.objectContaining({ managedIn: "tutorials" }));
     expect(overview.coverage.length).toBeGreaterThan(20);
   });

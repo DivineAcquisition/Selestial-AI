@@ -61,17 +61,23 @@ examples: they are generated from the code.
 
 ## Developers
 
-Only real contracts are documented: the Google Ads lead-form endpoint (`/webhooks/google/leads`, exact
-statuses from `convex/http.ts`), the import file formats (generated from `public/templates` and the
-importer's header matching) and connected apps (generated from `src/lib/app/integrations.ts`). Selestial
-has no public API, API keys, outgoing webhooks, MCP server or SDK, and the overview says so. Examples are
-cURL and `fetch`. Webhooks Selestial receives from its own providers (Stripe, Telnyx, Resend, Cal, Clerk)
-are never listed. Tests check that no backend address, internal path or key appears.
+`/developers` is the Selestial API reference (invite-only v1: inquiries, applications, statuses, signed
+outbound webhooks), rendered by `src/components/developers/docs.tsx` from the API's own contract
+(`convex/lib/developer`, docs/developer/00-architecture.md), with its OpenAPI document at
+`/developers/openapi.json`. Its section anchors are stable: Settings › Developer access links to them.
+
+Beside it, the docs hub's own Developers pages cover what works without developer access, again only from
+real contracts: the Google Ads lead-form endpoint (`/webhooks/google/leads`, exact statuses from
+`convex/http.ts`), the import file formats (generated from `public/templates` and the importer's header
+matching) and connected apps (generated from `src/lib/app/integrations.ts`). Examples are cURL and `fetch`;
+there is no SDK. Webhooks Selestial receives from its own providers (Stripe, Telnyx, Resend, Cal, Clerk) are
+never listed. Tests check that no backend address, internal path or key appears. The Owner's guides to
+developer access (connecting, revoking) are help guides, shown under Using Selestial.
 
 ## Search and the assistant
 
-- Public search runs in the browser over the published index (titles, summaries, step text): no account
-  data ever reaches it. The search box scopes to the current audience, with "Everything" one click away.
+- Public search runs in the browser over the published index (titles, summaries, step text) and the API
+  reference's sections: no account data ever reaches it. The search box scopes to the current audience, with "Everything" one click away.
 - Public readers get no AI. Signed-in people use the existing support assistant in Help & Support, which
   now searches the published Using Selestial pages as well as the help guides (`search_guides`). Its costs
   stay in the support ledger, apart from customer credits, and it still changes nothing.

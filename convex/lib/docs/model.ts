@@ -44,7 +44,6 @@ export const COLLECTIONS: readonly Collection[] = [
   { id: "billing", audience: "product", title: "Billing and usage", description: "Your plan, credits and communication charges." },
   { id: "account", audience: "product", title: "Account, permissions and security", description: "Who can do what, approvals and agent permissions." },
   { id: "troubleshooting", audience: "product", title: "Troubleshooting", description: "When something isn't working, and how to get help." },
-  { id: "dev-overview", audience: "developers", title: "Overview and access", description: "What you can connect to today, and what isn't available yet." },
   { id: "dev-inbound", audience: "developers", title: "Sending data to Selestial", description: "Endpoints a company configures in another system to deliver data in." },
   { id: "dev-files", audience: "developers", title: "Import file formats", description: "The columns Selestial's importers read." },
   { id: "dev-integrations", audience: "developers", title: "Connected apps", description: "How each provider connection is authorized and what it may do." },

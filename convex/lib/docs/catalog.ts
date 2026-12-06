@@ -30,6 +30,8 @@ export const TUTORIAL_COLLECTIONS: Record<string, string> = {
   "help-hiring-requirements": "cleaners-field",
   "help-connect-email": "communications",
   "help-phone-messaging": "communications",
+  "help-connect-integration": "communications",
+  "help-revoke-integration": "communications",
   "help-agent-controls": "account",
   "help-credits-charges": "billing",
   "help-manage-subscription": "billing",

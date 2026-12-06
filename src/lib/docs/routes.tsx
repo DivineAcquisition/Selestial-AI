@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 
-import { AudienceHome, DocView, findPage } from "@/components/docs/views";
+import { AudienceHome, DevelopersHome, DocView, findPage } from "@/components/docs/views";
 import { docsOrigin, loadDocs } from "@/lib/docs/load";
 
 import { pagePath } from "../../../convex/lib/docs/catalog";
@@ -27,15 +27,15 @@ export function audienceRoutes(audience: DocAudience) {
 
   async function homeMetadata(): Promise<Metadata> {
     return {
-      title: info.label,
-      description: info.question,
+      title: audience === "developers" ? "Developers: Selestial API" : info.label,
+      description: audience === "developers" ? "The Selestial API for invited cleaning companies and integration partners: send inquiries and job applications, read their status, and receive signed webhooks." : info.question,
       alternates: { canonical: `${docsOrigin()}${info.path}` },
     };
   }
 
   async function Home() {
     const pages = await loadDocs();
-    return <AudienceHome audience={audience} pages={pages} />;
+    return audience === "developers" ? <DevelopersHome pages={pages} /> : <AudienceHome audience={audience} pages={pages} />;
   }
 
   async function pageMetadata({ params }: SlugProps): Promise<Metadata> {
