@@ -92,7 +92,7 @@ export async function opportunityByKey(ctx: Ctx, companyId: Id<"companies">, ded
 }
 
 /** Files one inquiry as one opportunity. The same `dedupeKey` answers with the opportunity it already made. */
-const SOURCE_WORDS: Record<Source, string> = { form: "Form", sms: "Text message", email: "Email", manual: "Entered by the team", import: "Import", google_lead: "Google lead form", booking_page: "Booking page" };
+const SOURCE_WORDS: Record<Source, string> = { form: "Form", sms: "Text message", email: "Email", manual: "Entered by the team", import: "Import", google_lead: "Google lead form", booking_page: "Booking page", api: "Connected integration" };
 
 export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, input: NewInquiry): Promise<{ opportunity: Opp; created: boolean }> {
   const existing = await opportunityByKey(ctx, company._id, input.dedupeKey);

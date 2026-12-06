@@ -5,6 +5,7 @@
 import { defineSchema, defineTable } from "convex/server";
 
 import { agentAccessTables } from "./lib/agentAccess/schema";
+import { developerTables } from "./lib/developer/schema";
 import { agreementTables } from "./lib/agreements/schema";
 import { calendarTables } from "./lib/calendar/schema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
@@ -248,6 +249,8 @@ export default defineSchema({
   // ── Selestial staff (convex/lib/trust/staffSchema.ts) ─────────────────────────────────────────────
   ...staffTables,
   ...agentAccessTables,
+  // ── Developer access: the invite-only API and its webhooks (convex/lib/developer/schema.ts) ─────
+  ...developerTables,
   // ── Messaging consent, the compliance profile, agreements (convex/lib/compliance/schema.ts) ──────
   ...complianceTables,
   // ── Business texting setup (convex/lib/texting/schema.ts) ────────────────────────────────────────

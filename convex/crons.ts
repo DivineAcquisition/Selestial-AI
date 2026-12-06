@@ -163,4 +163,9 @@ crons.interval("field flags missing check-outs", { minutes: 30 }, internal.field
 // reconciled every six hours to catch what webhooks missed (convex/jobberSync.ts). Nothing is written to Jobber.
 crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.jobberSync.sweep, {});
 
+// The Selestial API: statuses that changed without an event are caught up, lost webhook attempts are retried
+// (every 30 minutes), and the request log, kept answers and old webhook events are deleted (daily).
+crons.interval("api records and webhook deliveries catch up", { minutes: 30 }, internal.developerWebhooks.sweep, {});
+crons.interval("api logs and old webhook events are deleted", { hours: 24 }, internal.developerWebhooks.cleanup, {});
+
 export default crons;

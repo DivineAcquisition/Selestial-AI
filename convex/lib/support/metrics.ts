@@ -13,7 +13,7 @@ export const METRIC_DAYS = [7, 30, 90] as const;
 export type MetricDays = (typeof METRIC_DAYS)[number];
 
 const AGENT_AREAS: readonly Area[] = ["recruiter", "sales", "dispatch", "retention", "quality", "care"];
-const INTEGRATION_AREAS: readonly Area[] = ["email_connection", "phone_texting", "calendar"];
+const INTEGRATION_AREAS: readonly Area[] = ["email_connection", "phone_texting", "calendar", "developer_access"];
 
 export type AreaGroup = "agent" | "integration" | "account";
 export function areaGroup(area: Area): AreaGroup {

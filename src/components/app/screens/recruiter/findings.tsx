@@ -335,7 +335,7 @@ export function PossiblyHiring() {
                 {row.from ?? "Unknown sender"} · {whenLabel(row.receivedAt, now, timezone)}
               </span>
             </span>
-            <span className="flex gap-1.5">
+            <span className="flex flex-wrap gap-1.5">
               <Button size="xs" variant="outline" loading={busy} onClick={() => void run(() => include({ companyId, sourceMessageId: row.sourceMessageId }))}>
                 Include in recruiting
               </Button>

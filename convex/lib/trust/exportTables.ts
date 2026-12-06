@@ -340,6 +340,14 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "importedHistory", index: "by_company_customer_day" },
   { table: "openingBalances", index: "by_company_customer" },
   { table: "migrationSourceReports", index: "by_company" },
+  // Developer access (convex/lib/developer/schema.ts).
+  { table: "developerAccess", index: "by_company" },
+  { table: "integrationConnections", index: "by_company" },
+  { table: "apiRecords", index: "by_company_created" },
+  { table: "apiRequests", index: "by_company_at" },
+  { table: "webhookEndpoints", index: "by_company", omit: ["sealedSecret", "previousSealedSecret"], why: "A sealed webhook signing secret; it signs the company's events, so a copy must never leave." },
+  { table: "webhookEvents", index: "by_company_occurred" },
+  { table: "webhookDeliveries", index: "by_company_created" },
 ];
 
 /** Company tables kept out of the export, and why. */
@@ -392,6 +400,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   supportNotes: "Selestial staff's internal notes on support requests. They are never shown to the company, in the app, an email or an export.",
   supportAudit: "Selestial's internal record of who handled each support request and when; the requests, messages and their status are exported.",
   supportAssistantRuns: "Selestial's own cost and run records for the support assistant, which Selestial pays for; the questions and answers are exported as support requests and messages.",
+  apiKeys: "API keys: each row holds the hash of a secret that authenticates the company's integrations; the connections they belong to are exported.",
+  apiIdempotency: "Answers to API requests kept for a day so a retry gets the same answer; the records they created are exported as apiRecords.",
   supportAssistantStats: "Selestial's daily counts of how the support assistant was used; the questions and answers themselves are exported as support requests and messages.",
 };
 

@@ -42,6 +42,7 @@ import {
   CircleNotch as PhCircleNotch,
   ClipboardText as PhClipboardText,
   Clock as PhClock,
+  Code as PhCode,
   Coins as PhCoins,
   Compass as PhCompass,
   Copy as PhCopy,
@@ -219,6 +220,8 @@ export const Phone = wrap(PhNPhone, "Phone", true);
 /** A record someone says is wrong. */
 export const Flag = wrap(PhNFlag, "Flag", true);
 export const Cable = wrap(PhPlug, "Cable", true);
+/** Developer access and the API. */
+export const CodeIcon = wrap(PhCode, "CodeIcon", true);
 export const Calculator = wrap(PhCalculator, "Calculator", true);
 export const CalculatorIcon = wrap(PhCalculator, "CalculatorIcon", true);
 export const CalendarIcon = wrap(PhCalendarBlank, "CalendarIcon", true);

@@ -334,17 +334,18 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
 
         {/* Inspector */}
         <aside aria-label="Controls" className={cn("rounded-2xl border border-border bg-card p-4 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
-          <fieldset disabled={!canEdit} className="min-w-0">
-            {selected === "checklist" ? (
-              <Checklist items={data.items} />
-            ) : selected === "share" ? (
-              <Share url={data.url} handle={data.settings.handle} status={data.experience.status} brandColor={data.settings.profile.brandColor} />
-            ) : selected === "results" ? (
-              <Results experienceId={experienceId} />
-            ) : (
+          {/* Only the editing is locked: the checklist, the link to copy and the results stay usable to read. */}
+          {selected === "checklist" ? (
+            <Checklist items={data.items} />
+          ) : selected === "share" ? (
+            <Share url={data.url} handle={data.settings.handle} status={data.experience.status} brandColor={data.settings.profile.brandColor} />
+          ) : selected === "results" ? (
+            <Results experienceId={experienceId} />
+          ) : (
+            <fieldset disabled={!canEdit} className="min-w-0">
               <Inspector def={draft} change={change} data={builderData} selected={selected} />
-            )}
-          </fieldset>
+            </fieldset>
+          )}
         </aside>
       </div>
 

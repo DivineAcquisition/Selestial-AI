@@ -46,6 +46,7 @@ describe("Dispatch: one staffing count, a reviewed completion, and a guided move
   });
   afterEach(() => undo());
 
+  // Many reads across five surfaces per step: about 2.5 s alone, so it gets room when the whole suite runs at once.
   it("keeps a three-cleaner job partial at 1 of 3 and 2 of 3 on every read, and never overfills the last place", async () => {
     const s = await setup(["Lena", "Rosa", "Mia", "Noor"]);
     const jobId = await heldJob(s, { requiredCrew: 3 });
@@ -80,7 +81,7 @@ describe("Dispatch: one staffing count, a reviewed completion, and a guided move
     const full = (await s.as.query(api.details.get, { companyId: s.companyId, ref: { kind: "job", id: jobId }, asOf: NOW })).job!.run;
     expect(full.at(-1)!.detail).toContain("All 3 places are accepted.");
     expect((await s.job(jobId)).assignments.filter((row) => row.status === "accepted")).toHaveLength(3);
-  });
+  }, 20_000);
 
   it("moves a visit in one step: offers withdrawn, the crew asked again, and a stale preview refused", async () => {
     const s = await setup(["Lena", "Rosa"]);

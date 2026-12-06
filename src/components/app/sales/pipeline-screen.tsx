@@ -116,7 +116,7 @@ export function PipelineScreen() {
         </form>
       ) : null}
       <FormError message={error} />
-      <div className="grid gap-3 overflow-x-auto pb-2 lg:grid-cols-5">
+      <div className="grid gap-3 overflow-x-auto pb-2 lg:grid-cols-[repeat(5,minmax(16rem,1fr))]">
         {STAGES.map((stage) => {
           const rows = data.opportunities.filter((o) => o.stage === stage.id);
           return (

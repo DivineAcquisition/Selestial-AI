@@ -89,6 +89,23 @@ export function SaveBar({
 }
 
 /**
+ * The words beside a small form's own Save button, for a form too small for a SaveBar: saving, not saved
+ * after a failure, unsaved, or saved. Shown in text, never by colour alone, and read out as it changes.
+ */
+export function SaveLine({ saving, dirty, saved, failed = false, savedWords = "Saved.", className }: { saving: boolean; dirty: boolean; saved: boolean; failed?: boolean; savedWords?: string; className?: string }) {
+  return (
+    <span role="status" aria-live="polite" className={cn("text-xs text-muted-foreground", className)}>
+      {saving ? "Saving…" : failed && dirty ? "Not saved. Your changes are still here." : dirty ? "You have unsaved changes." : saved ? (
+        <span className="inline-flex items-center gap-1 text-success">
+          <CheckCircle2 aria-hidden className="size-3.5" />
+          {savedWords}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/**
  * Asks before unsaved edits are lost. Closing or reloading the tab gets the browser's own warning (the
  * only one a browser allows there). Following an in-app link opens Selestial's dialog instead, naming
  * what would be lost; "Leave without saving" continues to the link the person chose. `keeps` says which

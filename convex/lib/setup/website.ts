@@ -13,7 +13,7 @@ export const MAX_TEXT_PER_PAGE = 12_000;
 export const PAGE_TIMEOUT_MS = 8_000;
 export const MAX_REDIRECTS = 3;
 
-const BLOCKED_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".intranet", ".private", ".test", ".invalid", ".example", ".arpa"];
+export const BLOCKED_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".intranet", ".private", ".test", ".invalid", ".example", ".arpa"];
 
 export type SiteCheck = { ok: true; url: URL; host: string } | { ok: false; words: string };
 

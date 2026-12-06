@@ -140,6 +140,11 @@ describe("connecting Google", () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
     await connect(t, as, companyId, { feature: "drive", grant: [SCOPE.driveFile] });
     await as.mutation(api.google.addResource, { companyId, kind: "drive_output", externalId: "folder-1", label: "Photos", purpose: "photos" });
+    // Let the folder's access check finish first. It refreshes Drive's token, and the fake answers every token
+    // request with the latest connection's scopes: a check still running while Calendar connects would get
+    // Calendar's scopes for Drive. (Google itself answers each refresh with that grant's own scopes.)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await t.finishInProgressScheduledFunctions();
     // Calendar on a different Google account than Drive.
     const calendar = await connect(t, as, companyId, { feature: "calendar", grant: [SCOPE.calendarList, SCOPE.calendarEvents, SCOPE.calendarFreeBusy], sub: "sub-calendar", email: "scheduling@alpha.test" });
     expect(calendar.location).toContain("result=connected");

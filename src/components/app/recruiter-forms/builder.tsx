@@ -331,21 +331,24 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
         </section>
 
         <aside aria-label="Controls" className={cn("rounded-2xl border border-border bg-card p-4 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
-          <fieldset disabled={!canEdit} className="min-w-0">
-            {selected === "look" ? (
-              <LookPanel def={draft} change={change} catalog={catalog} brandColor={data.brand.brandColor} />
-            ) : selected === "copy" ? (
-              <CopyPanel def={draft} change={change} />
-            ) : selected === "email" ? (
-              <EmailPanel def={draft} change={change} />
-            ) : selected === "share" ? (
-              <SharePanel roles={data.roles} careersUrl={data.careersUrl} published={data.form.publishedVersion !== null} onSend={() => setModal("send")} canSend={canEdit} />
-            ) : selection[0] === "section" ? (
-              <SectionPanel def={draft} change={change} sectionIndex={sectionIndex} catalog={catalog} onSelectField={(sectionId, fieldId) => select(`field:${sectionId}:${fieldId}`)} onRemoved={() => select("look")} />
-            ) : (
-              <FieldPanel def={draft} change={change} sectionIndex={sectionIndex} fieldIndex={fieldIndex} catalog={catalog} onRemoved={() => select(sectionIndex >= 0 ? `section:${draft.sections[sectionIndex].id}` : "look")} />
-            )}
-          </fieldset>
+          {/* Only the editing is locked: the links to copy stay usable; sending has its own permission. */}
+          {selected === "share" ? (
+            <SharePanel roles={data.roles} careersUrl={data.careersUrl} published={data.form.publishedVersion !== null} onSend={() => setModal("send")} canSend={canEdit} />
+          ) : (
+            <fieldset disabled={!canEdit} className="min-w-0">
+              {selected === "look" ? (
+                <LookPanel def={draft} change={change} catalog={catalog} brandColor={data.brand.brandColor} />
+              ) : selected === "copy" ? (
+                <CopyPanel def={draft} change={change} />
+              ) : selected === "email" ? (
+                <EmailPanel def={draft} change={change} />
+              ) : selection[0] === "section" ? (
+                <SectionPanel def={draft} change={change} sectionIndex={sectionIndex} catalog={catalog} onSelectField={(sectionId, fieldId) => select(`field:${sectionId}:${fieldId}`)} onRemoved={() => select("look")} />
+              ) : (
+                <FieldPanel def={draft} change={change} sectionIndex={sectionIndex} fieldIndex={fieldIndex} catalog={catalog} onRemoved={() => select(sectionIndex >= 0 ? `section:${draft.sections[sectionIndex].id}` : "look")} />
+              )}
+            </fieldset>
+          )}
         </aside>
       </div>
 

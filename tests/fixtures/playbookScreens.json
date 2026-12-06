@@ -3246,11 +3246,793 @@
      "label": "Ask for feedback after a first service"
     }
    ],
-   "id": "0000000000010029playbookVersions",
+   "id": "0000000000010031playbookVersions",
    "more": 0,
    "proposal": null,
    "revision": null,
    "who": "owner-a"
   }
- ]
+ ],
+ "marketing:setup": {
+  "access": {
+   "code": "plan",
+   "ok": false,
+   "reason": "Marketing needs an active plan. Your campaigns and plans stay readable and exportable."
+  },
+  "canEdit": true,
+  "playbook": [
+   "Channels that have worked: Meta instant lead forms; Meta ads sent to a quote or booking page; Google Local Services Ads.",
+   "Offers that have worked: a dollar amount off the first clean; a recurring-plan discount; a free add-on; no discount with a fast quote or a published price.",
+   "Creative that has worked: real before-and-after photos from the company's own jobs; the owner or team on video; problem to relief.",
+   "Services that have worked: recurring home cleaning; deep or one-time cleans; move-in and move-out cleaning."
+  ],
+  "serviceAreas": [],
+  "services": [
+   {
+    "category": "residential",
+    "fromCents": 12000,
+    "key": "standard-clean",
+    "name": "Standard clean"
+   }
+  ],
+  "setup": null,
+  "suggested": {
+   "claimSuggestions": [],
+   "focusServiceKeys": [
+    "standard-clean"
+   ],
+   "from": {
+    "areas": 0,
+    "bookingPage": false,
+    "reviews": 0,
+    "services": 1
+   },
+   "maxPercentOff": 0,
+   "postalCodes": [],
+   "serviceKinds": [
+    "residential_recurring",
+    "residential_one_time"
+   ],
+   "website": ""
+  }
+ },
+ "hiringNeeds:list": [],
+ "recruiterAutomation:list": {
+  "items": [
+   {
+    "action": "recruiter.send_invitation",
+    "key": "application_links",
+    "level": "Ask me first",
+    "limitation": null,
+    "message": "Your application invitation, with the applicant's own link to your application form.",
+    "on": false,
+    "stops": "Not sent, and left for you, when the address is unclear or only a job board's unconfirmed forwarding address, the person may already be on file, a message about them was flagged, or the role is not open.",
+    "title": "Send application links to new applicants",
+    "trigger": "A new application arrives with one clear address and a clear name, for a role that is open."
+   },
+   {
+    "action": "recruiter.reply_inquiry",
+    "key": "inquiry_replies",
+    "level": "Ask me first",
+    "limitation": null,
+    "message": "A reply naming your open roles. With one open role it includes the application link; with several it asks which they want.",
+    "on": false,
+    "stops": "Not sent when no role is open. One reply per inquiry.",
+    "title": "Reply to people asking about work",
+    "trigger": "Someone writes to the hiring inbox asking about work without applying."
+   },
+   {
+    "action": "recruiter.follow_up",
+    "key": "reminders",
+    "level": "Ask me first",
+    "limitation": null,
+    "message": "A reminder with their link, by email; by text only if they agreed to texts.",
+    "on": false,
+    "stops": "Stops when they submit, reply, withdraw or ask not to be contacted, an interview is booked, the role closes, a person takes over, the link expires, or the reminder limit is reached.",
+    "title": "Remind applicants who haven't finished",
+    "trigger": "An applicant was sent the link and hasn't submitted the form by each reminder time you set."
+   },
+   {
+    "action": "recruiter.interview_reminder",
+    "key": "interview_reminders",
+    "level": "Ask me first",
+    "limitation": null,
+    "message": "One reminder with the time and a link to change or cancel.",
+    "on": false,
+    "stops": "Not sent if the interview was moved, cancelled or the application ended. One per booked time.",
+    "title": "Remind applicants of booked interviews",
+    "trigger": "An interview is booked and the reminder time before it arrives."
+   },
+   {
+    "action": "recruiter.answer_questions",
+    "key": "routine_answers",
+    "level": "Ask me first",
+    "limitation": "Drafting with AI isn't available here yet, so only pay questions are answered.",
+    "message": "Pay questions get your approved pay (no credits). Other questions get a reply drafted by AI from the role's details and your Hiring FAQ (1 credit each).",
+    "on": false,
+    "stops": "Never answers what your approved information does not say, never speaks of a hiring decision; those wait for you. Stops for the same reasons as every message: withdrawal, do-not-contact, a person taking over, a pause.",
+    "title": "Answer routine questions",
+    "trigger": "An applicant asks something your approved information answers: pay, the work, hours, equipment."
+   }
+  ],
+  "paused": false
+ },
+ "recruiter:playbook": {
+  "connections": {
+   "applicantLinks": true,
+   "calendar": null,
+   "email": "mock-email",
+   "reader": "rules",
+   "signing": null,
+   "texting": "mock"
+  },
+  "settings": {
+   "communicationPolicy": null,
+   "decideWithinHours": 48,
+   "escalationRules": null,
+   "followUpHours": [
+    48,
+    120
+   ],
+   "fromName": "Alpha Cleaning Hiring Team",
+   "hiringFaq": null,
+   "interviewMinutes": 30,
+   "interviewReminderHours": 24,
+   "invitationMode": "review",
+   "linkTtlDays": 14,
+   "maxFollowUps": 2,
+   "offerTtlDays": 7,
+   "onboardingRequirements": [
+    {
+     "key": "agreement",
+     "label": "Agreement completed"
+    },
+    {
+     "key": "documents",
+     "label": "Required documents checked by a person"
+    },
+    {
+     "key": "training",
+     "label": "Training completed"
+    },
+    {
+     "key": "equipment",
+     "label": "Equipment and supplies ready"
+    },
+    {
+     "key": "payment_setup",
+     "label": "Payment details set up"
+    }
+   ],
+   "recruitingRules": null,
+   "replyTo": null,
+   "retentionDays": 365,
+   "sendDays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "sendFromMinute": 540,
+   "sendUntilMinute": 1080,
+   "verifiedRelays": []
+  },
+  "timezone": "America/Chicago"
+ },
+ "recruiter:overview": {
+  "asOf": 1803902400001,
+  "awaitingInterview": 0,
+  "awaitingOnboardingHandoff": 0,
+  "awaitingScreening": 0,
+  "connections": {
+   "applicantLinks": true,
+   "calendar": null,
+   "email": "mock-email",
+   "reader": "rules",
+   "signing": null,
+   "texting": "mock"
+  },
+  "contactNeeded": 0,
+  "decisionsAwaitingOwner": 0,
+  "failures": {
+   "flaggedMessages": 0,
+   "mailboxes": 0,
+   "messages": 0
+  },
+  "gmailAvailable": false,
+  "inOnboarding": 0,
+  "inbox": [],
+  "inboxConnected": false,
+  "incompleteApplications": 0,
+  "incompleteNeedingFollowUp": 0,
+  "invitationsAwaitingApproval": 0,
+  "newApplications": 0,
+  "offersOut": 0,
+  "openHiringNeeds": 0,
+  "paused": false
+ },
+ "inboxes:list": {
+  "canConnect": false,
+  "inboxes": [],
+  "waiting": 0
+ },
+ "recruiter:inboxRuns": [],
+ "marketingResearch:list": {
+  "agent": {
+   "code": "plan",
+   "ok": false,
+   "reason": "Marketing needs an active plan. Your campaigns and plans stay readable and exportable."
+  },
+  "briefs": [],
+  "canEdit": false,
+  "keywords": {
+   "ok": false,
+   "why": "Google Ads isn't available on this deployment."
+  },
+  "reviewCount": 0,
+  "rows": [],
+  "runs": [],
+  "website": null
+ },
+ "services:profile": {
+  "assumptions": [],
+  "canEdit": true,
+  "context": {
+   "bookingsPerWeek": null,
+   "capacityPerWeek": null,
+   "categories": [],
+   "cleaners": null,
+   "compensation": null,
+   "currentServices": "",
+   "customerKinds": [],
+   "notes": "",
+   "serviceAreas": "",
+   "teamStructure": null,
+   "typicalSizes": "",
+   "typicalVisitMinutes": null,
+   "unsure": []
+  },
+  "costs": {
+   "equipmentPerVisitCents": null,
+   "floorMarginPercent": null,
+   "laundryPerLoadCents": null,
+   "minimumJobCents": null,
+   "overheadPerVisitCents": null,
+   "pay": null,
+   "paymentFeeFixedCents": null,
+   "paymentFeePercent": null,
+   "suppliesPerVisitCents": null,
+   "targetMarginPercent": null,
+   "travelPerVisitCents": null
+  },
+  "exists": false,
+  "positioning": null,
+  "researchDuringSetup": true,
+  "revision": 0,
+  "setupCompletedAt": null,
+  "strategy": null
+ },
+ "coverage:view": {
+  "canEdit": true,
+  "canOverride": true,
+  "excludedAreas": [],
+  "limits": {
+   "areas": 2500,
+   "excluded": 500,
+   "miles": {
+    "max": 150,
+    "min": 0.5
+   },
+   "radii": 10
+  },
+  "radii": [],
+  "revision": 0,
+  "serviceAreas": []
+ },
+ "finance:settings": {
+  "cardsConfigured": false,
+  "payLinksConfigured": true,
+  "services": [],
+  "settings": {
+   "allowPartialPayments": false,
+   "expenseCategories": [
+    {
+     "accountName": "Supplies & Materials",
+     "costKey": "supplies",
+     "id": "supplies",
+     "kind": "job",
+     "name": "Supplies"
+    },
+    {
+     "accountName": "Equipment",
+     "costKey": "equipment",
+     "id": "equipment",
+     "kind": "job",
+     "name": "Equipment"
+    },
+    {
+     "accountName": "Laundry",
+     "costKey": "laundry",
+     "id": "laundry",
+     "kind": "job",
+     "name": "Laundry"
+    },
+    {
+     "accountName": "Car & Truck",
+     "costKey": "travel",
+     "id": "vehicle",
+     "kind": "job",
+     "name": "Vehicle & fuel"
+    },
+    {
+     "accountName": "Parking & Tolls",
+     "costKey": "travel",
+     "id": "parking",
+     "kind": "job",
+     "name": "Parking & tolls"
+    },
+    {
+     "accountName": "Contract Labor",
+     "id": "subcontractors",
+     "kind": "job",
+     "name": "Subcontractors"
+    },
+    {
+     "accountName": "Insurance",
+     "id": "insurance",
+     "kind": "overhead",
+     "name": "Insurance"
+    },
+    {
+     "accountName": "Software & Apps",
+     "id": "software",
+     "kind": "overhead",
+     "name": "Software"
+    },
+    {
+     "accountName": "Advertising & Marketing",
+     "id": "marketing",
+     "kind": "overhead",
+     "name": "Marketing"
+    },
+    {
+     "accountName": "Rent & Utilities",
+     "id": "rent",
+     "kind": "overhead",
+     "name": "Rent & utilities"
+    },
+    {
+     "accountName": "Taxes & Licenses",
+     "id": "licenses",
+     "kind": "overhead",
+     "name": "Licenses & fees"
+    },
+    {
+     "accountName": "Training",
+     "id": "training",
+     "kind": "overhead",
+     "name": "Training"
+    },
+    {
+     "accountName": "Office Expenses",
+     "id": "office",
+     "kind": "overhead",
+     "name": "Office"
+    },
+    {
+     "accountName": "Other Business Expenses",
+     "id": "other",
+     "kind": "overhead",
+     "name": "Other"
+    }
+   ],
+   "invoiceNote": null,
+   "invoicePrefix": "INV",
+   "nextInvoiceNumber": 1001,
+   "paymentProvider": "stripe",
+   "paymentTermsDays": 7,
+   "remindersOn": true,
+   "replyTo": null,
+   "revision": 0,
+   "taxLabel": "Sales tax",
+   "taxRateBps": null,
+   "taxableServiceIds": [],
+   "tipsOn": true
+  },
+  "square": {
+   "blockerSettings": [
+    "SQUARE_APPLICATION_ID"
+   ],
+   "blockers": [
+    "Selestial's Square app isn't set up on this backend."
+   ],
+   "businessName": null,
+   "canConnect": false,
+   "canPay": false,
+   "checkedAt": null,
+   "confirmedAt": null,
+   "connectionId": null,
+   "environment": null,
+   "location": null,
+   "locationProblem": null,
+   "locations": [],
+   "merchantId": null,
+   "openLinksAtLoss": 0,
+   "problem": null,
+   "sandbox": false,
+   "state": "unavailable",
+   "webhookReady": false
+  },
+  "stripe": {
+   "businessName": null,
+   "canPayByCard": false,
+   "checkedAt": null,
+   "onboarding": null,
+   "payoutsEnabled": false,
+   "problem": null,
+   "requirementsDue": 0,
+   "state": "not_available",
+   "testMode": false
+  },
+  "tiers": []
+ },
+ "quality:standards": {
+  "groups": [
+   {
+    "current": null,
+    "draft": {
+     "changeNote": null,
+     "id": "0000000000010029qualityStandards",
+     "updatedAt": 1803902400001,
+     "version": 1
+    },
+    "history": [
+     {
+      "changeNote": null,
+      "endedAt": null,
+      "id": "0000000000010029qualityStandards",
+      "publishedAt": null,
+      "status": "draft",
+      "version": 1
+     }
+    ],
+    "key": "company",
+    "level": "company",
+    "levelWords": "Company default",
+    "name": "Recurring home standard",
+    "target": null
+   }
+  ],
+  "precedence": [
+   "Company default",
+   "Service",
+   "Account",
+   "Property",
+   "Visit exception"
+  ],
+  "templates": [
+   {
+    "id": "residential_one_time",
+    "lead": "A first or single visit, where the customer's expectations are least known.",
+    "name": "Residential, one-time",
+    "requirements": [
+     {
+      "id": "checklist-complete",
+      "kind": "checklist_completion",
+      "label": "Every checklist item is marked done, or skipped with a reason",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "minPhotos": 4,
+       "photoKind": "after"
+      },
+      "id": "after-photos",
+      "kind": "required_evidence",
+      "label": "At least 4 after photos",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "minPhotos": 2,
+       "photoKind": "before"
+      },
+      "id": "before-photos",
+      "kind": "required_evidence",
+      "label": "At least 2 before photos",
+      "level": "advisory",
+      "phase": "during",
+      "responsible": "crew"
+     },
+     {
+      "id": "first-visit-check",
+      "kind": "inspection",
+      "label": "A manager looks over the record of a customer's first visit",
+      "level": "advisory",
+      "phase": "after",
+      "responsible": "office",
+      "when": {
+       "firstVisitOnly": true
+      }
+     }
+    ]
+   },
+   {
+    "id": "residential_recurring",
+    "lead": "Regular visits to the same home, where consistency matters most.",
+    "name": "Residential, recurring",
+    "requirements": [
+     {
+      "id": "checklist-complete",
+      "kind": "checklist_completion",
+      "label": "Every checklist item is marked done, or skipped with a reason",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "minPhotos": 2,
+       "photoKind": "after"
+      },
+      "id": "after-photos",
+      "kind": "required_evidence",
+      "label": "At least 2 after photos",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "id": "periodic-inspection",
+      "kind": "inspection",
+      "label": "Inspect the record every 6th visit",
+      "level": "advisory",
+      "phase": "after",
+      "responsible": "office",
+      "when": {
+       "everyNthVisit": 6,
+       "recurringOnly": true
+      }
+     }
+    ]
+   },
+   {
+    "id": "deep_move_out",
+    "lead": "Larger, one-off jobs where detail is checked against a long list.",
+    "name": "Deep and move-out cleaning",
+    "requirements": [
+     {
+      "id": "checklist-complete",
+      "kind": "checklist_completion",
+      "label": "Every checklist item is marked done, or skipped with a reason",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "minPhotos": 8,
+       "photoKind": "after"
+      },
+      "id": "after-photos",
+      "kind": "required_evidence",
+      "label": "At least 8 after photos",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "minPhotos": 4,
+       "photoKind": "before"
+      },
+      "id": "before-photos",
+      "kind": "required_evidence",
+      "label": "At least 4 before photos",
+      "level": "required",
+      "phase": "during",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "checklistLabels": [
+        "oven",
+        "fridge",
+        "refrigerator"
+       ],
+       "minPhotos": 1,
+       "photoKind": "item"
+      },
+      "id": "appliance-photos",
+      "kind": "required_evidence",
+      "label": "Photos of appliance interiors when they are in scope",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     }
+    ]
+   },
+   {
+    "id": "commercial",
+    "lead": "Sites with a contract scope, access rules and set service windows.",
+    "name": "Commercial",
+    "requirements": [
+     {
+      "id": "checklist-complete",
+      "kind": "checklist_completion",
+      "label": "Every checklist item is marked done, or skipped with a reason",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "minPhotos": 3,
+       "photoKind": "after"
+      },
+      "id": "after-photos",
+      "kind": "required_evidence",
+      "label": "At least 3 after photos",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "checkInWithinMinutes": 30
+      },
+      "id": "on-time",
+      "kind": "timing",
+      "label": "Checked in within 30 minutes of the scheduled start",
+      "level": "advisory",
+      "phase": "during",
+      "responsible": "crew"
+     }
+    ]
+   },
+   {
+    "id": "office",
+    "lead": "Offices cleaned to a recurring task schedule, often out of hours.",
+    "name": "Office",
+    "requirements": [
+     {
+      "id": "checklist-complete",
+      "kind": "checklist_completion",
+      "label": "Every checklist item is marked done, or skipped with a reason",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "minPhotos": 2,
+       "photoKind": "after"
+      },
+      "id": "after-photos",
+      "kind": "required_evidence",
+      "label": "At least 2 after photos",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "id": "secured",
+      "kind": "site_confirmation",
+      "label": "The crew confirms the site was secured on leaving",
+      "level": "advisory",
+      "phase": "completion",
+      "responsible": "crew"
+     }
+    ]
+   },
+   {
+    "id": "str_turnover",
+    "lead": "Turnovers that must be ready before the next guest arrives.",
+    "name": "Short-term rental turnover",
+    "requirements": [
+     {
+      "id": "checklist-complete",
+      "kind": "checklist_completion",
+      "label": "Every checklist item is marked done, or skipped with a reason",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "minPhotos": 6,
+       "photoKind": "after"
+      },
+      "id": "after-photos",
+      "kind": "required_evidence",
+      "label": "At least 6 after photos",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "finishBeforeDeadlineMinutes": 60
+      },
+      "id": "ready-before-checkin",
+      "kind": "timing",
+      "label": "Finished at least 60 minutes before the guest's check-in",
+      "level": "required",
+      "phase": "completion",
+      "responsible": "crew"
+     },
+     {
+      "evidence": {
+       "checklistLabels": [
+        "restock",
+        "supplies"
+       ],
+       "minPhotos": 1,
+       "photoKind": "item"
+      },
+      "id": "restock",
+      "kind": "required_evidence",
+      "label": "Photos of restocked supplies",
+      "level": "advisory",
+      "phase": "completion",
+      "responsible": "crew"
+     }
+    ]
+   }
+  ]
+ },
+ "quality:standard": {
+  "agreement": null,
+  "changeNote": null,
+  "endedAt": null,
+  "id": "0000000000010029qualityStandards",
+  "key": "company",
+  "level": "company",
+  "levelWords": "Company default",
+  "name": "Recurring home standard",
+  "publishedAt": null,
+  "remedy": null,
+  "requirements": [
+   {
+    "id": "checklist-complete",
+    "kind": "checklist_completion",
+    "label": "Every checklist item is marked done, or skipped with a reason",
+    "level": "required",
+    "phase": "completion",
+    "responsible": "crew"
+   },
+   {
+    "evidence": {
+     "minPhotos": 2,
+     "photoKind": "after"
+    },
+    "id": "after-photos",
+    "kind": "required_evidence",
+    "label": "At least 2 after photos",
+    "level": "required",
+    "phase": "completion",
+    "responsible": "crew"
+   },
+   {
+    "id": "periodic-inspection",
+    "kind": "inspection",
+    "label": "Inspect the record every 6th visit",
+    "level": "advisory",
+    "phase": "after",
+    "responsible": "office",
+    "when": {
+     "everyNthVisit": 6,
+     "recurringOnly": true
+    }
+   }
+  ],
+  "status": "draft",
+  "template": "residential_recurring",
+  "version": 1
+ }
 }

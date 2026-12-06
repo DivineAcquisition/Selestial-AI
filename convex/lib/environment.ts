@@ -46,6 +46,8 @@ export function deploymentName(env: Record<string, string | undefined> = process
  * It is never assumed to be a custom domain. On November 23, 2026 api.selestial.io was found serving the
  * client API, not HTTP actions, so every webhook and review-copy link built on it answered 404. Set
  * PUBLIC_API_ORIGIN=https://api.selestial.io only once that domain answers /health with 200.
+ * On December 6, 2026 it did (and /version answered 404): the domain now serves HTTP routes, and it is the public
+ * API's address (docs/developer/00-architecture.md §5).
  */
 export function publicApiOrigin(env: Record<string, string | undefined> = process.env): string | null {
   const set = env.PUBLIC_API_ORIGIN?.trim().replace(/\/+$/, "");

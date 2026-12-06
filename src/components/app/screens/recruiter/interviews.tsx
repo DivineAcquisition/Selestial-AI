@@ -66,7 +66,7 @@ export function InterviewsScreen() {
       <PageHeader title="Interviews" lead="Times you offer, the times applicants pick, and what you thought." />
       <div className="grid gap-5">
         <div className="flex flex-wrap gap-2 text-xs">
-          <Badge variant={board.calendar ? "success" : "outline"} size="sm">
+          <Badge variant={board.calendar ? "success" : "outline"} size="sm" className="h-auto max-w-full shrink whitespace-normal py-0.5 text-left">
             <CalendarIcon aria-hidden /> {board.calendar ? `Calendar: ${board.calendar}` : "No calendar connected: times you add here are the ones offered"}
           </Badge>
           <Badge variant="outline" size="sm">

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FINANCE_PATH, moment } from "@/lib/app/finance";
 import { cn } from "@/lib/utils";
+import { SaveLine, useUnsavedWarning } from "@/components/app/settings/save-bar";
 
 import { api } from "../../../../convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
@@ -217,7 +218,11 @@ function Reminders({ data }: { data: Settings }) {
   const { busy, error, run } = useRun();
   const [on, setOn] = useState(data.settings.remindersOn);
   const [replyTo, setReplyTo] = useState(data.settings.replyTo ?? "");
-  const [saved, setSaved] = useState(false);
+  // What was last saved here, so words the server tidies on save are not taken for a new edit.
+  const [savedAs, setSavedAs] = useState<string | null>(null);
+  const now = JSON.stringify([on, replyTo]);
+  const dirty = now !== (savedAs ?? JSON.stringify([data.settings.remindersOn, data.settings.replyTo ?? ""]));
+  const leave = useUnsavedWarning(dirty, undefined, "invoice reminders");
   return (
     <Section title="Invoices and reminders to customers" description="Selestial prepares; you approve every message before it goes">
       <form
@@ -226,8 +231,7 @@ function Reminders({ data }: { data: Settings }) {
           event.preventDefault();
           void run(async () => {
             await save({ companyId, remindersOn: on, replyTo: replyTo || null });
-            setSaved(true);
-            setTimeout(() => setSaved(false), 2500);
+            setSavedAs(now);
           });
         }}
       >
@@ -246,15 +250,12 @@ function Reminders({ data }: { data: Settings }) {
         </p>
         <FormError message={error} />
         <div className="flex items-center justify-end gap-3">
-          {saved ? (
-            <span role="status" className="inline-flex items-center gap-1 text-sm text-success-foreground">
-              <CheckCircle2 className="size-4" aria-hidden /> Saved
-            </span>
-          ) : null}
-          <Button type="submit" variant="default" disabled={busy}>
+          <SaveLine saving={busy} dirty={dirty} saved={savedAs !== null} failed={Boolean(error)} />
+          <Button type="submit" variant="default" disabled={busy || !dirty}>
             Save
           </Button>
         </div>
+        {leave}
       </form>
     </Section>
   );
@@ -272,8 +273,12 @@ function InvoiceSettings({ data }: { data: Settings }) {
   const [partial, setPartial] = useState(s.allowPartialPayments);
   const [prefix, setPrefix] = useState(s.invoicePrefix);
   const [note, setNote] = useState(s.invoiceNote ?? "");
-  const [saved, setSaved] = useState(false);
+  const [savedAs, setSavedAs] = useState<string | null>(null);
   const taxBps = tax.trim() === "" ? null : /^\d{1,2}(\.\d{1,2})?$/.test(tax.trim()) ? Math.round(Number(tax) * 100) : NaN;
+  const snapshot = (v: { taxBps: number | null; taxLabel: string; taxable: string[]; terms: number; partial: boolean; prefix: string; note: string }) => JSON.stringify({ ...v, taxable: [...v.taxable].sort() });
+  const now = snapshot({ taxBps, taxLabel, taxable, terms: Number(terms), partial, prefix, note });
+  const dirty = now !== (savedAs ?? snapshot({ taxBps: s.taxRateBps, taxLabel: s.taxLabel, taxable: s.taxableServiceIds, terms: s.paymentTermsDays, partial: s.allowPartialPayments, prefix: s.invoicePrefix, note: s.invoiceNote ?? "" }));
+  const leave = useUnsavedWarning(dirty, undefined, "invoice settings");
   return (
     <Section title="Invoices" description="Applied to new drafts. Issued invoices keep what they were made with.">
       <form
@@ -283,8 +288,7 @@ function InvoiceSettings({ data }: { data: Settings }) {
           if (Number.isNaN(taxBps)) return;
           void run(async () => {
             await save({ companyId, revision: s.revision, taxRateBps: taxBps, taxLabel, taxableServiceIds: taxable, paymentTermsDays: Number(terms), allowPartialPayments: partial, invoiceNote: note || null, invoicePrefix: prefix });
-            setSaved(true);
-            setTimeout(() => setSaved(false), 2500);
+            setSavedAs(now);
           });
         }}
       >
@@ -333,15 +337,12 @@ function InvoiceSettings({ data }: { data: Settings }) {
         </Field>
         <FormError message={error} />
         <div className="flex items-center justify-end gap-3">
-          {saved ? (
-            <span role="status" className="inline-flex items-center gap-1 text-sm text-success-foreground">
-              <CheckCircle2 className="size-4" aria-hidden /> Saved
-            </span>
-          ) : null}
-          <Button type="submit" variant="default" disabled={busy || Number.isNaN(taxBps)}>
+          <SaveLine saving={busy} dirty={dirty} saved={savedAs !== null} failed={Boolean(error)} />
+          <Button type="submit" variant="default" disabled={busy || !dirty || Number.isNaN(taxBps)}>
             Save invoice settings
           </Button>
         </div>
+        {leave}
       </form>
     </Section>
   );
@@ -355,7 +356,10 @@ function TeamPaySettings({ data }: { data: Settings }) {
   const { busy, error, run } = useRun();
   const [rows, setRows] = useState(() => data.tiers.map((t) => ({ id: t.id as string | null, name: t.name, percent: String(t.shareBps / 100), cleaners: t.cleaners })));
   const [tipsOn, setTipsOn] = useState(data.settings.tipsOn);
-  const [saved, setSaved] = useState(false);
+  const [savedAs, setSavedAs] = useState<string | null>(null);
+  const snapshot = (tiers: { id: string | null; name: string; percent: string }[], tips: boolean) => JSON.stringify([tips, tiers.map((r) => [r.id, r.name, Number(r.percent)])]);
+  const dirty = snapshot(rows, tipsOn) !== (savedAs ?? snapshot(data.tiers.map((t) => ({ id: t.id, name: t.name, percent: String(t.shareBps / 100) })), data.settings.tipsOn));
+  const leave = useUnsavedWarning(dirty, undefined, "team pay");
   const bad = rows.find((r) => !r.name.trim() || !/^\d{1,3}(\.\d{1,2})?$/.test(r.percent.trim()) || Number(r.percent) > 100);
   const change = (i: number, patch: Partial<(typeof rows)[number]>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
@@ -368,9 +372,9 @@ function TeamPaySettings({ data }: { data: Settings }) {
           void run(async () => {
             const result = await saveTiers({ companyId, tiers: rows.map((r) => ({ id: r.id, name: r.name, sharePercent: Number(r.percent) })) });
             if (tipsOn !== data.settings.tipsOn) await saveTips({ companyId, tipsOn });
-            setRows(result.tiers.map((t) => ({ id: t.id, name: t.name, percent: String(t.shareBps / 100), cleaners: rows.find((r) => r.id === t.id)?.cleaners ?? 0 })));
-            setSaved(true);
-            setTimeout(() => setSaved(false), 2500);
+            const next = result.tiers.map((t) => ({ id: t.id as string | null, name: t.name, percent: String(t.shareBps / 100), cleaners: rows.find((r) => r.id === t.id)?.cleaners ?? 0 }));
+            setRows(next);
+            setSavedAs(snapshot(next, tipsOn));
           });
         }}
       >
@@ -426,29 +430,36 @@ function TeamPaySettings({ data }: { data: Settings }) {
         </div>
         <FormError message={error ?? (bad ? "Give each tier a name and a share between 0% and 100%." : null)} />
         <div className="flex items-center justify-end gap-3">
-          {saved ? (
-            <span role="status" className="inline-flex items-center gap-1 text-sm text-success-foreground">
-              <CheckCircle2 className="size-4" aria-hidden /> Saved
-            </span>
-          ) : null}
-          <Button type="submit" variant="default" disabled={busy || Boolean(bad)}>
+          <SaveLine saving={busy} dirty={dirty} saved={savedAs !== null} failed={Boolean(error)} />
+          <Button type="submit" variant="default" disabled={busy || !dirty || Boolean(bad)}>
             Save team pay
           </Button>
         </div>
+        {leave}
       </form>
     </Section>
   );
 }
+
+/** An id for a category added here, in the form the server keeps (convex/expenses.ts saveCategories). */
+const newCategoryId = () => `cat-${crypto.randomUUID().slice(0, 8)}`;
 
 /** The categories expenses are filed under: rename, add, choose job cost or overhead, hide. A used category is hidden, never removed. */
 function ExpenseCategories({ data }: { data: Settings }) {
   const { companyId } = useCompany();
   const save = useMutation(api.expenses.saveCategories);
   const { busy, error, run } = useRun();
-  const [rows, setRows] = useState(() => data.settings.expenseCategories.map((c) => ({ ...c, hidden: Boolean(c.hidden) })));
+  // The saved categories, until edited. A new category gets its id here, in the form the server keeps, so a
+  // second save updates it instead of adding it again, even when it was edited while the first save ran.
+  const stored = data.settings.expenseCategories.map((c) => ({ ...c, hidden: Boolean(c.hidden) }));
+  const [edits, setEdits] = useState<typeof stored | null>(null);
   const [saved, setSaved] = useState(false);
-  const change = (i: number, patch: Partial<(typeof rows)[number]>) => (setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r))), setSaved(false));
+  const rows = edits ?? stored;
+  const setRows = (update: (list: typeof stored) => typeof stored) => setEdits(update(rows));
+  const change = (i: number, patch: Partial<(typeof rows)[number]>) => setRows((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const bad = rows.some((r) => !r.name.trim());
+  const dirty = edits !== null && JSON.stringify(edits) !== JSON.stringify(stored);
+  const leave = useUnsavedWarning(dirty, undefined, "expense categories");
   return (
     <Section title="Expense categories" description="Job costs can be linked to a visit and compared with Services' estimates; overhead is the cost of running the business">
       <form
@@ -456,15 +467,18 @@ function ExpenseCategories({ data }: { data: Settings }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (bad) return;
+          const sent = edits;
           void run(async () => {
             await save({ companyId, categories: rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, costKey: r.costKey, accountName: r.accountName, hidden: r.hidden || undefined })) });
+            // Typing that went on while the save ran is kept; otherwise show the list as saved.
+            setEdits((current) => (current === sent ? null : current));
             setSaved(true);
           });
         }}
       >
         <ul className="grid gap-2 lg:grid-cols-2 lg:gap-x-6">
           {rows.map((row, i) => (
-            <li key={row.id || `new-${i}`} className={cn("grid grid-cols-[minmax(0,1fr)_8.5rem_auto] items-center gap-2", row.hidden && "opacity-60")}>
+            <li key={row.id || `row-${i}`} className={cn("grid grid-cols-[minmax(0,1fr)_8.5rem_auto] items-center gap-2", row.hidden && "opacity-60")}>
               <TextInput aria-label="Category name" value={row.name} maxLength={40} onChange={(e) => change(i, { name: e.target.value })} />
               <Select value={row.kind} onValueChange={(next) => change(i, { kind: (next ?? "") as "job" | "overhead" })} options={[{ value: "job", label: "Job cost" }, { value: "overhead", label: "Overhead" }]} aria-label={`${row.name || "Category"} kind`} density="compact" />
               <Button size="xs" variant="ghost" aria-label={`${row.hidden ? "Show" : "Hide"} ${row.name || "this category"}`} onClick={() => change(i, { hidden: !row.hidden })}>
@@ -474,23 +488,20 @@ function ExpenseCategories({ data }: { data: Settings }) {
           ))}
         </ul>
         {rows.length < 60 ? (
-          <Button size="sm" variant="ghost" className="w-fit" onClick={() => setRows((list) => [...list, { id: "", name: "", kind: "overhead" as const, hidden: false }])}>
+          <Button size="sm" variant="ghost" className="w-fit" onClick={() => setRows((list) => [...list, { id: newCategoryId(), name: "", kind: "overhead" as const, hidden: false }])}>
             <Plus aria-hidden />
             Add a category
           </Button>
         ) : null}
-        <p className="text-xs text-muted-foreground">Hidden categories stay on the expenses already filed under them. Each category maps to a QuickBooks account for when that sync is built.</p>
+        <p className="text-xs text-muted-foreground">Hidden categories stay on the expenses already filed under them.</p>
         <FormError message={error ?? (bad ? "Give each category a name." : null)} />
         <div className="flex items-center justify-end gap-3">
-          {saved ? (
-            <span role="status" className="inline-flex items-center gap-1 text-sm text-success-foreground">
-              <CheckCircle2 className="size-4" aria-hidden /> Saved
-            </span>
-          ) : null}
-          <Button type="submit" variant="default" disabled={busy || bad}>
+          <SaveLine saving={busy} dirty={dirty} saved={saved} failed={Boolean(error)} />
+          <Button type="submit" variant="default" disabled={busy || !dirty || bad}>
             Save categories
           </Button>
         </div>
+        {leave}
       </form>
     </Section>
   );
