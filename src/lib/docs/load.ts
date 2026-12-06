@@ -1,6 +1,7 @@
 import "server-only";
 
 import { ConvexHttpClient } from "convex/browser";
+import { connection } from "next/server";
 import { cache } from "react";
 
 import { serverBackendUrl } from "@/lib/app/server-backend";
@@ -20,7 +21,8 @@ import type { ContentRow } from "../../../convex/lib/tutorials/content";
  * - With one configured, its publication state decides. If it can't be reached, this throws instead of guessing:
  *   showing the release defaults could bring back a page staff withdrew. Pages are regenerated every minute
  *   (`revalidate` on each route), and a failed regeneration keeps the last good page, so an outage never shows an
- *   unpublished page and rarely shows an error.
+ *   unpublished page and rarely shows an error. If it can't be reached while the site is being built, the page is
+ *   rendered at request time instead (connection() below), so a release whose backend ships after its site still builds.
  */
 export class DocsUnavailable extends Error {}
 
@@ -46,6 +48,10 @@ export const loadDocs = cache(async (): Promise<DocPage[]> => {
     );
     return resolvePublished({ states, contents, now });
   } catch (error) {
+    // While the site is built, the backend may not have this release's functions yet: on a production build
+    // Convex pushes them only after the site builds (scripts/build.mjs). Then the page waits for a request
+    // instead of failing the build or guessing. At request time this does nothing, and the error below stands.
+    await connection();
     throw new DocsUnavailable(error instanceof Error ? error.message : "unreachable");
   } finally {
     clearTimeout(timer);

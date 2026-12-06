@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { unstable_rethrow } from "next/navigation";
 
 import { SITE_ORIGIN } from "@/lib/constants";
 import { docsOrigin, loadDocs } from "@/lib/docs/load";
@@ -20,7 +21,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let guides: DocPage[] = [];
   try {
     guides = await loadDocs();
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     guides = [];
   }
   return [

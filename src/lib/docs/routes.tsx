@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 
 import { AudienceHome, DevelopersHome, DocView, findPage } from "@/components/docs/views";
 import { docsOrigin, loadDocs } from "@/lib/docs/load";
@@ -43,7 +43,8 @@ export function audienceRoutes(audience: DocAudience) {
     let pages;
     try {
       pages = await loadDocs();
-    } catch {
+    } catch (error) {
+      unstable_rethrow(error);
       return {};
     }
     const page = findPage(pages, audience, slug);

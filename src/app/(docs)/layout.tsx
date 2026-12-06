@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
 
 import { DocsShell } from "@/components/docs/shell";
 import { apiSearchEntries, docsNav } from "@/components/docs/views";
@@ -21,7 +22,8 @@ export default async function DocsLayout({ children }: { children: React.ReactNo
   let pages: DocPage[] = [];
   try {
     pages = await loadDocs();
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     pages = [];
   }
   return (

@@ -1,3 +1,5 @@
+import { unstable_rethrow } from "next/navigation";
+
 import { docsOrigin, loadDocs } from "@/lib/docs/load";
 
 import { llmsIndex } from "../../../convex/lib/docs/catalog";
@@ -9,7 +11,8 @@ export async function GET() {
   let pages;
   try {
     pages = await loadDocs();
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     return new Response("The documentation is unavailable right now.\n", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60" } });
   }
   const origin = docsOrigin();

@@ -1,3 +1,5 @@
+import { unstable_rethrow } from "next/navigation";
+
 import { docsOrigin, loadDocs } from "@/lib/docs/load";
 
 import { toMarkdown } from "../../../../../convex/lib/docs/catalog";
@@ -13,7 +15,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ aud
   let pages;
   try {
     pages = await loadDocs();
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     return new Response("The documentation is unavailable right now.\n", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "retry-after": "60" } });
   }
   const page = pages.find((row) => row.audience === audience && row.slug === slug);
