@@ -22,6 +22,7 @@ import { invitationForToken } from "./invitations";
 import { invoiceForToken } from "./finance/payLinks";
 import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
+import { publicId } from "./developer/keys";
 import { movedTo } from "./environment";
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
@@ -738,6 +739,67 @@ export function signedFileRoute(def: { verify: (request: Request, now: number) =
     const now = Date.now();
     if (!(await def.verify(request, now))) return new Response("Not found.", { status: 404 });
     return (await def.handler(ctx, request, now)) ?? new Response("Not found.", { status: 404 });
+  });
+}
+
+/** One request to the Selestial API, as the route handler is given it. The body is the raw text, unparsed. */
+export type ApiCall = {
+  requestId: string;
+  method: string;
+  pathname: string;
+  search: URLSearchParams;
+  authorization: string | null;
+  idempotencyKey: string | null;
+  contentType: string | null;
+  body: string | null;
+  /** The body was larger than the API accepts; it was not read. */
+  tooLarge: boolean;
+};
+export type ApiAnswer = { status: number; body: string; headers?: Record<string, string> };
+
+/**
+ * The Selestial API's HTTP entry (/v1/…, docs/developer/00-architecture.md). Every request gets a request id, a
+ * JSON answer that is never cached, and nothing from the request is logged here. The handler decides everything
+ * else through internal functions; the API never reaches a company function or a Convex function by name. A
+ * browser cannot call it: no CORS headers are ever sent, because API keys are server-side credentials.
+ */
+export function apiRoute(def: { maxBodyBytes: number; handler: (ctx: ActionCtx, call: ApiCall) => Promise<ApiAnswer> }): PublicHttpAction {
+  return httpAction(async (ctx, request) => {
+    const requestId = publicId("req");
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    const hasBody = request.method !== "GET" && request.method !== "HEAD";
+    let body: string | null = null;
+    let tooLarge = hasBody && Number.isFinite(declared) && declared > def.maxBodyBytes;
+    if (hasBody && !tooLarge) {
+      body = await request.text();
+      if (new TextEncoder().encode(body).length > def.maxBodyBytes) {
+        tooLarge = true;
+        body = null;
+      }
+    }
+    const moved = await forwardIfMoved(request, body ?? undefined);
+    if (moved) return moved;
+    const url = new URL(request.url);
+    let answer: ApiAnswer;
+    try {
+      answer = await def.handler(ctx, {
+        requestId,
+        method: request.method,
+        pathname: url.pathname,
+        search: url.searchParams,
+        authorization: request.headers.get("authorization"),
+        idempotencyKey: request.headers.get("idempotency-key"),
+        contentType: request.headers.get("content-type"),
+        body,
+        tooLarge,
+      });
+    } catch {
+      answer = { status: 500, body: JSON.stringify({ error: { type: "server_error", code: "internal_error", message: "Something went wrong on Selestial's side. Nothing was saved; try again with the same Idempotency-Key.", request_id: requestId } }) };
+    }
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Selestial-Request-Id": requestId, ...(answer.headers ?? {}) },
+    });
   });
 }
 

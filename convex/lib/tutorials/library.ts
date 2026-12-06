@@ -1,5 +1,5 @@
 /**
- * The help library (docs/support/00-architecture.md, Phase 2): eleven written guides to Selestial's own
+ * The help library (docs/support/00-architecture.md, Phase 2): thirteen written guides to Selestial's own
  * screens, answering the questions owners and their teams bring to Help & Support. Each has an audience, the
  * Help & Support area it answers, related links and the day its steps were last reviewed.
  *
@@ -18,6 +18,8 @@
 import type { Tutorial } from "./catalog";
 
 const REVIEWED = "2026-12-03";
+/** The developer access guides were checked against their screens on this day. */
+const REVIEWED_DEVELOPERS = "2026-12-06";
 
 /** In Selestial itself: no outside help article, so the in-product screen is the source. */
 const IN_PRODUCT = (title: string, url: string) => [{ title: `Selestial: ${title}`, url }];
@@ -450,6 +452,89 @@ export const LIBRARY_GUIDES: Tutorial[] = [
         { label: "Account health", href: "/app/help?tab=health" },
       ],
       reviewedOn: REVIEWED,
+    },
+  },
+  {
+    ...GUIDE,
+    id: "help-connect-integration",
+    title: "Connect your website or a partner through the API",
+    purpose: "Let your website's quote form, your careers page or an integration partner send inquiries and applications to your AI team, with only the access you choose.",
+    prerequisites: ["A paid Selestial plan.", "Developer access, which is by invitation: you ask for it in the first step."],
+    role: "The Owner.",
+    plan: "The API is included in paid plans. It never adds an agent your plan doesn't have: inquiries need Sales, applications need Recruiter.",
+    steps: [
+      "Open Settings, then Developer access. If access isn't on yet, describe under What would you like to connect? what should send to Selestial, choose who will build it, and choose Request developer access. Selestial replies in Help & Support.",
+      "Once access is on, choose Add a connection for something your own team builds, like your website. Give it a Name, tick only what it needs under What this connection can access, and choose Add connection.",
+      "For an integration partner, choose Connect a partner instead and enter the Partner code they gave you. Check the partner's name, tick what it may do for your company, and choose Connect with the partner's name on it.",
+      "Open API keys and choose Create a key. Pick the Connection, give it a Label, choose Test under Kind of key to try things first, keep the Permissions it needs, and choose Create key.",
+      "Copy the whole key with Copy API key and give it to your developer or partner securely. It's shown only once. Then choose I've stored it.",
+      "To hear about changes, open Webhooks and choose Add an endpoint. Enter the Endpoint address your developer gives you, tick the Events to send, choose Add endpoint, and pass on the signing secret shown once. Use Send test event to check it.",
+      "When the test works, create a Live key the same way. Usage & logs shows every request and why any was refused.",
+    ],
+    format: "A working connection on the Overview, with Last used showing when it last sent something.",
+    limitations: [
+      "A key belongs on a server. It must never go in website code, a link or an email.",
+      "The API only sends new inquiries and applications and reads their status. It can't book, charge, hire or tell an agent what to do.",
+      "Test keys aren't a separate sandbox: they use your real account but only make labelled test records. Nobody is contacted.",
+      "The starting limits are proposals and may change during the pilot.",
+    ],
+    sources: IN_PRODUCT("Developer access", "/app/settings/developers"),
+    action: { kind: "open", label: "Open Developer access", href: "/app/settings/developers" },
+    errors: [
+      { problem: "“Developer access isn't active for this company. Request access first.”", fix: "Ask for access on the Overview, or wait for Selestial's reply in Help & Support." },
+      { problem: "“The API is included in paid plans. Choose a plan in Plan & Usage first.”", fix: "Choose a paid plan in Plan & usage, then try again." },
+      { problem: "“No Selestial partner has that code. Check it with the partner.”", fix: "Ask the partner for their code again. It looks like P- followed by six letters or numbers." },
+      { problem: "“Webhook signing isn't set up on Selestial's side yet, so endpoints can't be added. Selestial has been told.”", fix: "Nothing to do on your side. Keys work meanwhile; add the endpoint later." },
+    ],
+    library: {
+      area: "developer_access",
+      audience: ["owner"],
+      related: [
+        { label: "Revoke an integration's access", href: "tutorial:help-revoke-integration" },
+        { label: "API keys", href: "/app/settings/developers/keys" },
+        { label: "Webhooks", href: "/app/settings/developers/webhooks" },
+      ],
+      reviewedOn: REVIEWED_DEVELOPERS,
+    },
+  },
+  {
+    ...GUIDE,
+    id: "help-revoke-integration",
+    title: "Revoke an integration's access",
+    purpose: "Stop a website, developer or partner from sending anything to your company, at once, or replace a key that may have leaked.",
+    prerequisites: [],
+    role: "The Owner. This works even while your plan is unpaid.",
+    plan: null,
+    steps: [
+      "Open Settings, then Developer access. Each connection shows What this connection can access and when it was Last used.",
+      "To stop a connection completely, choose Revoke access on its card, then Revoke access again to confirm. Its keys stop working at once, its webhooks are turned off and waiting deliveries are cancelled.",
+      "To take away only part of its access, choose Change permissions, untick what it should no longer do, and choose Save permissions. Every key of that connection loses it at once.",
+      "If a key may have leaked, open API keys and choose Revoke on that key, then Revoke key. Make a new key with Create a key and give it to your developer.",
+      "To replace a key without a gap, choose Rotate, then Make the new key. The old key keeps working for 24 hours, then stops.",
+      "To stop webhooks without revoking anything, open Webhooks and choose Turn off on the endpoint, or Remove to delete it.",
+      "Check Usage & logs: requests after revoking show as refused.",
+    ],
+    format: "The connection listed under Revoked connections, and refused requests in Usage & logs.",
+    limitations: [
+      "Revoking can't be undone. To connect the same website or partner again, make a new connection and key.",
+      "Records it already sent stay in Selestial and keep going through your normal process.",
+      "Revoking a partner for your company doesn't affect other companies it works with.",
+    ],
+    sources: IN_PRODUCT("Developer access", "/app/settings/developers"),
+    action: { kind: "open", label: "Open Developer access", href: "/app/settings/developers" },
+    errors: [
+      { problem: "“This connection was revoked. Make a new one instead.”", fix: "Revoked connections can't be changed. Choose Add a connection or Connect a partner." },
+      { problem: "“Only an active key can be rotated. Make a new key instead.”", fix: "Choose Create a key in API keys." },
+    ],
+    library: {
+      area: "developer_access",
+      audience: ["owner"],
+      related: [
+        { label: "Connect your website or a partner", href: "tutorial:help-connect-integration" },
+        { label: "Usage & logs", href: "/app/settings/developers/usage" },
+        { label: "Activity history", href: "/app/settings/activity" },
+      ],
+      reviewedOn: REVIEWED_DEVELOPERS,
     },
   },
 ];

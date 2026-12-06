@@ -15,7 +15,7 @@ import type { RecordedBy } from "../compliance/schema";
 import type { Actor } from "../events";
 import { SMS_CONSENT_WORDING } from "./form";
 
-const SOURCE_WORDS: Record<string, string> = { indeed: "Indeed", ziprecruiter: "ZipRecruiter", direct: "an email to the company", manual: "the company (entered by a person)", other: "a forwarded message" };
+const SOURCE_WORDS: Record<string, string> = { indeed: "Indeed", ziprecruiter: "ZipRecruiter", direct: "an email to the company", manual: "the company (entered by a person)", other: "a forwarded message", api: "the company's connected integration" };
 
 const asRecipient = (applicant: Pick<Doc<"applicants">, "_id">) => ({ kind: "applicant" as const, id: applicant._id });
 

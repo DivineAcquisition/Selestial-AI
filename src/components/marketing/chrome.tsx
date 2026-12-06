@@ -41,6 +41,7 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
       { href: "/#how-it-works", label: "How the agents coordinate" },
       { href: "/#platform", label: "Platform" },
       { href: "/integrations", label: "Integrations" },
+      { href: "/developers", label: "Developer API" },
       { href: "/#pricing", label: "Pricing" },
       { href: BOOK_CALL_PATH, label: "Book a call" },
     ],
