@@ -28,3 +28,28 @@ the tested logic (`quality-standards.ts`) but not the screen.
 ## Progress log
 
 (newest last)
+
+- **Dec 6, merge.** `main` kept; this session's additions ported onto `agentic` and pushed to `main` (`4e5332ef`).
+- **Dec 6, daily work and phones.**
+  - **Shorter activity lists on agent overviews.** A shared `ShowMore` (`agentic/more.tsx`): the newest few show,
+    and "Show N more updates" opens the rest in place. The rest stays in the page, hidden. It's used on Care, Quality,
+    Sales, Recruiter and Retention. One name for every agent's activity: "What Sales has been doing" and "What
+    Dispatch has been doing" (were "What Sales did", "What Dispatch did").
+  - **Sales Pipeline board.** On any content width under about 1,340 px (normal beside the sidebar), the five
+    columns overlapped: each column had a 16rem minimum, but the grid squeezed it narrower. The columns now keep 16rem
+    and the board scrolls sideways inside itself.
+  - **Pages that scrolled sideways on phones.** Screen-reader-only text inside a sideways-scrolling table or board
+    escaped the scroller, because no ancestor was positioned, and widened the whole page: Recruiter's application
+    forms by 194 px, the Live Jobs board by 152 px. One rule in `globals.css` makes every `overflow-x-auto` area
+    positioned, so its content stays inside it. It's in the base layer, so position utilities still win.
+  - **Long labels on phones.** Recruiter's interview calendar notice and the setup checklist's sentence badges now
+    wrap instead of spilling. The "Include in recruiting / Ignore / Open in Gmail" buttons wrap on a narrow row.
+  - **How this was found.** Every screen the tests render (92 screens) was drawn with the built CSS at 1280 px and
+    390 px (184 renders). Each render was checked for page-level sideways scrolling and for content spilling out
+    of its box. After the fixes, no render scrolls sideways.
+  - **Left for the other session**, in files its pending branch changes: HighLevel's confirm button (a 34 px spill on
+    phones), the coverage form (10 px), and the finance setup sentence "maps to a QuickBooks account for when that
+    sync is built", which describes something that isn't built.
+  - **Checks.** Typecheck clean; eslint clean on the changed files; 3,184 tests passed. One run had a single failure
+    in `convex/google.test.ts`, which passes on every run alone (4 of 4, with and without these changes) and isn't
+    touched here: a timing-sensitive test under load. All 32 browser interaction checks pass.

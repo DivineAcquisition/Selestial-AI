@@ -36,7 +36,8 @@ export const STATUS_WORDS: Record<string, { label: string; variant: "outline" | 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
   const entry = STATUS_WORDS[status] ?? STATUS_WORDS.draft;
   return (
-    <Badge variant={entry.variant} size="default">
+    // A label can be a sentence ("Not connected. Optional: …"), so it wraps on a narrow screen instead of spilling.
+    <Badge variant={entry.variant} size="default" className={label ? "h-auto max-w-full shrink whitespace-normal py-0.5 text-left" : undefined}>
       {status === "paused" ? <Pause aria-hidden /> : null}
       {label ?? entry.label}
     </Badge>
