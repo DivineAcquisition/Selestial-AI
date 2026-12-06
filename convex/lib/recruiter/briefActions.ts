@@ -20,8 +20,8 @@ type Ctx = MutationCtx & MemberAccess;
 export const MAX_FILES_PER_IMPORT = 50;
 
 /** An identical file this company already had read, whose reading can be reused. */
-export async function readBefore(ctx: MutationCtx & { companyId: Id<"companies"> }, sha256: string): Promise<Id<"applicantDocuments"> | null> {
-  const rows = await ctx.db.query("applicantDocuments").withIndex("by_company_sha", (q) => q.eq("companyId", ctx.companyId).eq("sha256", sha256)).take(20);
+export async function readBefore(ctx: MutationCtx, sha256: string, companyId: Id<"companies">): Promise<Id<"applicantDocuments"> | null> {
+  const rows = await ctx.db.query("applicantDocuments").withIndex("by_company_sha", (q) => q.eq("companyId", companyId).eq("sha256", sha256)).take(20);
   for (const row of rows) if ((row.status === "read" || row.status === "needs_attention" || row.status === "sensitive") && !row.sameAs && (row.status === "sensitive" || (await readingOf(ctx, row._id)))) return row._id;
   return null;
 }
@@ -95,7 +95,7 @@ export async function chatImport(ctx: Ctx, input: { conversationId: Id<"conversa
       note: stored.size > MAX_FILE_BYTES ? "This file is larger than 10 MB." : undefined,
       version: 1,
       current: true,
-      sameAs: (await readBefore(ctx, stored.sha256)) ?? undefined,
+      sameAs: (await readBefore(ctx, stored.sha256, ctx.companyId)) ?? undefined,
       attempts: 0,
       uploadedBy: ctx.member._id,
       createdAt: now,

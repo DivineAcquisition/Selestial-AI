@@ -214,7 +214,7 @@ function fill() {
 
 /** One applicant's brief and an import waiting for review, as the server returns them. */
 function fillBrief() {
-  const doc = (id: string, fileName: string, status: string, statusWords: string, extra: Record<string, unknown> = {}) => ({ _id: id, importId: "imp0", fileName, size: 182_000, status, statusWords, note: null, docType: status === "read" ? "Resume" : null, format: "pdf", sensitive: null, legibility: "clear", version: 1, current: true, replaces: null, duplicate: false, origin: "upload", canOpen: true, canRetry: false, canRemove: true, people: status === "read" ? 1 : null, dropped: 0, unclear: [], createdAt: T - DAY, readAt: T - DAY, ...extra });
+  const doc = (id: string, fileName: string, status: string, statusWords: string, extra: Record<string, unknown> = {}) => ({ _id: id, importId: "imp0", fileName, size: 182_000, status, statusWords, note: null, docType: status === "read" ? "Resume" : null, format: "pdf", sensitive: null, legibility: "clear", version: 1, current: true, replaces: null, duplicate: false, origin: "upload", canOpen: true, canRetry: false, scanWords: null, canRemove: true, people: status === "read" ? 1 : null, dropped: 0, unclear: [], createdAt: T - DAY, readAt: T - DAY, ...extra });
   const src = (fileName: string, quote: string, version = 1) => ({ documentId: "d1", version, fileName, quote, page: null, start: 0, end: quote.length, segment: 0, readBy: "text", gone: false });
   const item = (section: string, field: string, fieldLabel: string, value: string, basisWords: string, sources: unknown[], extra: Record<string, unknown> = {}) => ({ key: `${section}.${field}.${value}`, section, field, label: value, fieldLabel, value, detail: null, basis: basisWords === "Confirmed by owner" ? "owner_confirmed" : basisWords === "Recorded in interview notes" ? "interview_recorded" : "applicant_stated", basisWords, state: "current", alternatives: [], original: null, sources, at: T - DAY, note: null, ...extra });
   data["applicantBriefs:forApplication"] = {
@@ -222,7 +222,7 @@ function fillBrief() {
     applicant: { name: "Dana Cole" },
     isOwner: false,
     documents: [
-      doc("d1", "Dana-Cole-resume.pdf", "read", "Read", { version: 2, replaces: "d0" }),
+      doc("d1", "Dana-Cole-resume.pdf", "read", "Read", { version: 2, replaces: "d0", scanWords: "Checked for malware" }),
       doc("d2", "interview-notes.txt", "unreadable", "Couldn't read this file", { note: "This PDF is password-protected or locked. Save an unlocked copy and add it again." }),
       doc("d3", "Restricted file", "sensitive", "Kept for the Owner · not read", { canOpen: false, canRemove: false, note: "Kept for the Owner. Only the Owner can open it." }),
     ],
@@ -283,6 +283,7 @@ function fillBrief() {
     unread: 0,
     reading: 0,
     price: { ok: true, perFile: 1, credits: 0, words: "1 credit per file read. Files that can't be read, sensitive files and duplicates are not charged." },
+    fromDrive: [],
   };
 }
 
@@ -353,6 +354,7 @@ describe("Recruiter's screens", () => {
       "Add more files",
       "Dana-Cole-resume.pdf",
       "Ready to review",
+      "Checked for malware",
       "interview-notes.txt",
       "Couldn&#x27;t read this file",
       "This PDF is password-protected or locked.",
@@ -418,6 +420,19 @@ describe("Recruiter's screens", () => {
     search = "";
     for (const text of ["Let Recruiter read the paperwork", "Add resumes, applications, or interview notes. Recruiter will organize the information and identify what still needs clarification.", "Choose files", "or drag and drop them here", "Up to 50 files at a time.", "Role they applied for"]) expect(fresh, text).toContain(text);
     expect(fresh).not.toMatch(/Google Drive|scanned for viruses/i);
+    // With Google's chooser set up and Drive connected, the Owner can pick files there; files being fetched show as not read yet.
+    for (const [name, value] of Object.entries({ NEXT_PUBLIC_GOOGLE_CLIENT_ID: "id.apps.test", NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: "picker-key-test", NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: "123456" })) vi.stubEnv(name, value);
+    data["applicantBriefs:driveChooser"] = { email: "owner@alpha.test" };
+    (data["applicantBriefs:importDetail"] as { fromDrive: unknown[] }).fromDrive = [
+      { fileId: "d1", name: "Lee Wong resume.pdf", state: "fetching", problem: null },
+      { fileId: "d2", name: "cv.pdf", state: "failed", problem: "Selestial can't open this file through the company's Google Drive connection (owner@alpha.test). Pick it while signed in to that Google account." },
+    ];
+    search = "import=imp1";
+    const withDrive = html(<ApplicantsScreen />);
+    keep("applicant-import-drive", withDrive);
+    search = "";
+    vi.unstubAllEnvs();
+    for (const text of ["From Google Drive", "Sign in as owner@alpha.test", "Getting it from Google Drive · not read yet", "Couldn&#x27;t get this file from Google Drive", "Pick it while signed in to that Google account."]) expect(withDrive, text).toContain(text);
   });
 
   it("screening shows each criterion with the applicant's words, and a person decides", () => {

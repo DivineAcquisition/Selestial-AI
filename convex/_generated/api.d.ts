@@ -569,6 +569,7 @@ import type * as lib_recruiter_documentReading from "../lib/recruiter/documentRe
 import type * as lib_recruiter_drafting from "../lib/recruiter/drafting.js";
 import type * as lib_recruiter_fairness from "../lib/recruiter/fairness.js";
 import type * as lib_recruiter_fileLinks from "../lib/recruiter/fileLinks.js";
+import type * as lib_recruiter_fileScan from "../lib/recruiter/fileScan.js";
 import type * as lib_recruiter_findings from "../lib/recruiter/findings.js";
 import type * as lib_recruiter_form from "../lib/recruiter/form.js";
 import type * as lib_recruiter_formDefinition from "../lib/recruiter/formDefinition.js";
@@ -1420,6 +1421,7 @@ declare const fullApi: ApiFromModules<{
   "lib/recruiter/drafting": typeof lib_recruiter_drafting;
   "lib/recruiter/fairness": typeof lib_recruiter_fairness;
   "lib/recruiter/fileLinks": typeof lib_recruiter_fileLinks;
+  "lib/recruiter/fileScan": typeof lib_recruiter_fileScan;
   "lib/recruiter/findings": typeof lib_recruiter_findings;
   "lib/recruiter/form": typeof lib_recruiter_form;
   "lib/recruiter/formDefinition": typeof lib_recruiter_formDefinition;

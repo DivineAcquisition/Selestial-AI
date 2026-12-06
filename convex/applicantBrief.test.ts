@@ -9,10 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { docx, jpeg, pdf, text } from "../tests/applicantFiles";
-import { company, refusal } from "../tests/harness";
+import { addMember, company, refusal } from "../tests/harness";
 import { emailsTo, recruiterTestEnv, setup, type Setup } from "../tests/recruiterHarness";
 import { billing } from "../tests/setupBilling";
 import { RULES, setDocumentReaderForTests, type RawFact, type RawReading, type ReaderInput } from "./lib/recruiter/documentReading";
+import { setFileScannerForTests } from "./lib/recruiter/fileScan";
 import { mockEmails } from "./lib/messaging/email";
 import { mockChat } from "./lib/chat/model";
 import { toolsFor } from "./lib/chat/tools";
@@ -608,5 +609,202 @@ describe("Applicant Brief in Chat", () => {
     expect(offered("office")).not.toContain("read_applicant_brief");
     expect(offered("manager")).toEqual(expect.arrayContaining(["read_applicant_brief", "correct_applicant_brief", "prepare_applicant_brief"]));
     expect(toolsFor("owner", { plan: "operate" }, "marketing").map((tool) => tool.name)).not.toContain("read_applicant_brief");
+  });
+});
+
+describe("Applicant Brief from Google Drive", () => {
+  const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 7)));
+  const ENV = { GOOGLE_CLIENT_ID: "client-id.apps.test", GOOGLE_CLIENT_SECRET: "client-secret-not-real", MAILBOX_TOKEN_KEY: KEY, CONVEX_SITE_URL: "https://deployment.convex.site.test", APP_ORIGIN: "https://app.selestial.test" };
+  const b64url = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const RESUME_PDF = pdf(RESUME);
+  const DOC_AS_WORD = docx(["Maria Lopez", MARIA, "Availability: weekends"]);
+  type Fake = { mimeType: string; name: string; size?: number; status?: number; trashed?: boolean };
+  const calls: string[] = [];
+
+  /** Google, faked: sign-in, each file's details, and its bytes (a Google Doc only by export as Word). */
+  function fakeGoogle(files: Record<string, Fake>) {
+    calls.length = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push(url);
+        const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+        if (url.includes("oauth2.googleapis.com/token")) return json({ access_token: "access-1", refresh_token: "refresh-1", scope: "openid email https://www.googleapis.com/auth/drive.file", expires_in: 3600, id_token: `${b64url({ alg: "none" })}.${b64url({ sub: "sub-1", email: "owner@alpha.test" })}.sig` });
+        const id = /\/drive\/v3\/files\/([^/?]+)/.exec(url)?.[1];
+        const file = id ? files[id] : undefined;
+        if (!id || !file) return new Response(JSON.stringify({ error: "not faked" }), { status: 404 });
+        if (file.status) return new Response("{}", { status: file.status });
+        if (url.includes("/export?")) return url.includes("wordprocessingml") && file.mimeType === "application/vnd.google-apps.document" ? new Response(DOC_AS_WORD as BlobPart) : new Response("{}", { status: 400 });
+        if (url.includes("alt=media")) return new Response(RESUME_PDF as BlobPart);
+        return json({ id, name: file.name, mimeType: file.mimeType, size: file.size === undefined ? undefined : String(file.size), trashed: file.trashed, modifiedTime: "2026-12-01T10:00:00Z", webViewLink: `https://drive.google.com/file/d/${id}`, capabilities: { canDownload: true } });
+      }),
+    );
+  }
+
+  async function connectDrive(s: Setup) {
+    for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
+    const { url } = await s.as.mutation(api.google.startConnect, { companyId: s.companyId, feature: "drive" });
+    fakeGoogle({});
+    const response = await s.t.fetch(`/oauth/google/callback?state=${encodeURIComponent(new URL(url).searchParams.get("state")!)}&code=c`, { method: "GET" });
+    await s.as.mutation(api.google.confirmConnect, { companyId: s.companyId, token: new URL(response.headers.get("location")!).searchParams.get("pending")! });
+  }
+
+  const jobs = (s: Setup) => s.t.run(async (ctx) => (await ctx.db.query("googleJobs").collect()).filter((job) => job.kind === "applicant_file"));
+  async function runJobs(s: Setup) {
+    for (const job of await jobs(s)) {
+      if (job.status !== "queued") continue;
+      await s.t.run((ctx) => ctx.db.patch(job._id, { status: "running", attempts: job.attempts + 1 }));
+      await s.t.action(internal.googleWork.run, { jobId: job._id });
+    }
+  }
+  const detail = (s: Setup, importId: Id<"applicantImports">) => s.as.query(api.applicantBriefs.importDetail, { companyId: s.companyId, importId });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("adds files the Owner picked like uploads: fetched privately, kept once, nothing read or charged until Prepare", async () => {
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    reader(() => "fail");
+    expect(await s.as.query(api.applicantBriefs.driveChooser, { companyId: s.companyId })).toBeNull();
+    await connectDrive(s);
+    expect(await s.as.query(api.applicantBriefs.driveChooser, { companyId: s.companyId })).toEqual({ email: "owner@alpha.test" });
+    const applicationId = await profileApplicant(s);
+    const importId = await profileImport(s, applicationId);
+    const picked = [
+      { id: "resume-pdf-0001", name: "Maria resume.pdf", mimeType: "application/pdf" },
+      { id: "notes-gdoc-0001", name: "Interview notes", mimeType: "application/vnd.google-apps.document" },
+      { id: "pay-sheet-0001", name: "Pay rates", mimeType: "application/vnd.google-apps.spreadsheet" },
+    ];
+    const out = await s.as.mutation(api.applicantBriefs.addFromDrive, { companyId: s.companyId, importId, files: picked });
+    expect(out.queued).toBe(2);
+    expect(out.refused).toEqual([{ name: "Pay rates", why: expect.stringContaining("Only Google Docs") }]);
+    // Picking the same files again adds nothing.
+    expect((await s.as.mutation(api.applicantBriefs.addFromDrive, { companyId: s.companyId, importId, files: picked.slice(0, 2) })).queued).toBe(0);
+    expect((await detail(s, importId))!.fromDrive.map((f) => [f.name, f.state])).toEqual([
+      ["Maria resume.pdf", "fetching"],
+      ["Interview notes.docx", "fetching"],
+    ]);
+
+    fakeGoogle({ "resume-pdf-0001": { mimeType: "application/pdf", name: "Maria resume.pdf", size: RESUME_PDF.length }, "notes-gdoc-0001": { mimeType: "application/vnd.google-apps.document", name: "Interview notes" } });
+    await runJobs(s);
+    const view = (await detail(s, importId))!;
+    expect(view.fromDrive).toEqual([]);
+    expect(view.files.map((f) => [f.fileName, f.status])).toEqual([
+      ["Maria resume.pdf", "uploaded"],
+      ["Interview notes.docx", "uploaded"],
+    ]);
+    // Only reads at Google: details, the PDF's bytes, the Doc exported as Word. Nothing written, read by a model or charged.
+    expect(calls.filter((url) => url.includes("googleapis.com/drive")).every((url) => !url.includes("/upload/"))).toBe(true);
+    expect(calls.some((url) => url.includes("notes-gdoc-0001/export?mimeType=application%2Fvnd.openxmlformats"))).toBe(true);
+    expect(seen).toHaveLength(0);
+    expect(await executions(s)).toEqual([]);
+    const docs = await s.t.run(async (ctx) => (await ctx.db.query("applicantDocuments").collect()).map((doc) => doc.origin));
+    expect(docs).toEqual([expect.objectContaining({ kind: "drive", fileId: "resume-pdf-0001" }), expect.objectContaining({ kind: "drive", fileId: "notes-gdoc-0001" })]);
+
+    // A fetch that runs again (its answer was lost) adds the file once.
+    const [first] = await jobs(s);
+    await s.t.run((ctx) => ctx.db.patch(first._id, { status: "running" }));
+    await s.t.action(internal.googleWork.run, { jobId: first._id });
+    expect((await detail(s, importId))!.files).toHaveLength(2);
+  });
+
+  it("says plainly why a file couldn't be fetched, and keeps Drive to the Owner", async () => {
+    const s = await setup();
+    await connectDrive(s);
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-drive", "manager");
+    expect(await manager.query(api.applicantBriefs.driveChooser, { companyId: s.companyId })).toBeNull();
+    const importId = await s.as.mutation(api.applicantBriefs.startImport, { companyId: s.companyId, origin: "directory", clientKey: "drive-dir" });
+    expect(await refusal(manager.mutation(api.applicantBriefs.addFromDrive, { companyId: s.companyId, importId, files: [{ id: "someone-else-0001", name: "cv.pdf", mimeType: "application/pdf" }] }))).toBe("Not allowed.");
+    await s.as.mutation(api.applicantBriefs.addFromDrive, {
+      companyId: s.companyId,
+      importId,
+      files: [
+        { id: "someone-else-0001", name: "cv.pdf", mimeType: "application/pdf" },
+        { id: "too-big-file-0001", name: "scan.pdf", mimeType: "application/pdf" },
+      ],
+    });
+    fakeGoogle({ "too-big-file-0001": { mimeType: "application/pdf", name: "scan.pdf", size: 11 * 1024 * 1024 } });
+    await runJobs(s);
+    const view = (await detail(s, importId))!;
+    expect(view.files).toEqual([]);
+    expect(view.fromDrive).toEqual([
+      { fileId: "someone-else-0001", name: "cv.pdf", state: "failed", problem: expect.stringContaining("Pick it while signed in to that Google account") },
+      { fileId: "too-big-file-0001", name: "scan.pdf", state: "failed", problem: expect.stringContaining("larger than 10 MB") },
+    ]);
+    // The big file's bytes were never asked for.
+    expect(calls.some((url) => url.includes("too-big-file-0001?alt=media"))).toBe(false);
+    // Taken off the batch, it is gone; a person can still try one again.
+    await manager.mutation(api.applicantBriefs.dropDriveFile, { companyId: s.companyId, importId, fileId: "too-big-file-0001" });
+    await s.as.mutation(api.applicantBriefs.retryDriveFile, { companyId: s.companyId, importId, fileId: "someone-else-0001" });
+    expect((await detail(s, importId))!.fromDrive).toEqual([expect.objectContaining({ fileId: "someone-else-0001", state: "fetching" })]);
+  });
+});
+
+describe("Applicant Brief malware check", () => {
+  afterEach(() => setFileScannerForTests(null));
+  const docs = (s: Setup) => s.t.run((ctx) => ctx.db.query("applicantDocuments").collect());
+
+  it("reads only after a clean check, deletes a file with malware unread and uncharged, and doesn't read when the check fails", async () => {
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    const applicationId = await profileApplicant(s);
+    reader(() => reading({ applicants: [{ facts: [fact("contact", "name", "Maria Lopez", "Maria Lopez")] }] }));
+    const verdicts: ("clean" | "infected" | "failed")[] = ["clean", "infected", "failed"];
+    const scanned: number[] = [];
+    setFileScannerForTests(async (bytes) => {
+      scanned.push(bytes.length);
+      const next = verdicts.shift();
+      return next === "clean" ? { state: "clean", engine: "ClamAV 1.4.2/27512" } : next === "infected" ? { state: "infected", threats: ["Eicar-Signature"] } : { state: "failed", why: "The malware check didn't answer." };
+    });
+    const importId = await profileImport(s, applicationId);
+    await upload(s, importId, "clean.txt", text(RESUME.join("\n")));
+    await upload(s, importId, "eicar.txt", text("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"));
+    await upload(s, importId, "later.txt", text("Maria Lopez\nAvailability: weekends"));
+    await s.as.mutation(api.applicantBriefs.prepare, { companyId: s.companyId, importId });
+    await readAll(s);
+
+    expect(scanned).toHaveLength(3);
+    // Only the clean file reached the reader, and only it was charged.
+    expect(seen).toHaveLength(1);
+    expect((await executions(s)).map((row) => row.state)).toEqual(["completed"]);
+    const [clean, infected, unchecked] = await docs(s);
+    expect(clean).toMatchObject({ status: "read", scan: { state: "clean", engine: "ClamAV 1.4.2/27512" } });
+    expect(infected).toMatchObject({ status: "unreadable", scan: { state: "infected", threats: ["Eicar-Signature"] } });
+    expect(infected.note).toContain("Malware was found in this file (Eicar-Signature). It wasn't read or opened. It was deleted.");
+    expect(infected.storageId).toBeUndefined();
+    expect(unchecked).toMatchObject({ status: "needs_attention", note: expect.stringContaining("The malware check didn't answer. The file is kept and wasn't read.") });
+    expect(unchecked.scan).toBeUndefined();
+
+    const view = await brief(s, applicationId);
+    const row = (id: string) => view.documents.find((d) => d._id === id)!;
+    expect(row(clean._id)).toMatchObject({ scanWords: "Checked for malware", canOpen: true });
+    expect(row(infected._id)).toMatchObject({ scanWords: "Malware found", canOpen: false, canRetry: false });
+    expect(row(unchecked._id)).toMatchObject({ scanWords: null, canRetry: true });
+    expect(await s.t.query(internal.applicantBriefs.fileForLink, { documentId: infected._id })).toBeNull();
+
+    // Tried again, the file is checked again before it is read.
+    setFileScannerForTests(async () => ({ state: "clean", engine: "ClamAV 1.4.2/27512" }));
+    await s.as.mutation(api.applicantBriefs.retry, { companyId: s.companyId, documentId: unchecked._id });
+    await readAll(s);
+    expect((await docs(s))[2]).toMatchObject({ status: "read", scan: { state: "clean" } });
+  });
+
+  it("says nothing about malware when no scanner is set up", async () => {
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    const applicationId = await profileApplicant(s);
+    reader(() => reading({ applicants: [{ facts: [fact("contact", "name", "Maria Lopez", "Maria Lopez")] }] }));
+    const importId = await profileImport(s, applicationId);
+    await upload(s, importId, "resume.txt", text(RESUME.join("\n")));
+    await s.as.mutation(api.applicantBriefs.prepare, { companyId: s.companyId, importId });
+    await readAll(s);
+    const [doc] = await docs(s);
+    expect(doc.status).toBe("read");
+    expect(doc.scan).toBeUndefined();
+    expect((await brief(s, applicationId)).documents[0].scanWords).toBeNull();
   });
 });

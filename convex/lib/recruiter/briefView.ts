@@ -57,8 +57,10 @@ export function documentRow(doc: Doc<"applicantDocuments">, isOwner: boolean, ex
     replaces: doc.replaces ?? null,
     duplicate: Boolean(doc.sameAs),
     origin: doc.origin.kind,
-    canOpen: Boolean(doc.storageId) && !hidden && doc.status !== "removed" && doc.status !== "cancelled",
-    canRetry: RETRYABLE.includes(doc.status) && Boolean(doc.storageId),
+    canOpen: Boolean(doc.storageId) && !hidden && doc.status !== "removed" && doc.status !== "cancelled" && doc.scan?.state !== "infected",
+    canRetry: RETRYABLE.includes(doc.status) && Boolean(doc.storageId) && doc.scan?.state !== "infected",
+    /** Only what a malware check actually found; nothing when no check ran. */
+    scanWords: doc.scan?.state === "clean" ? "Checked for malware" : doc.scan?.state === "infected" ? "Malware found" : null,
     canRemove: doc.status !== "removed" && doc.status !== "cancelled" && (doc.status !== "sensitive" || isOwner),
     people: extra.people ?? null,
     dropped: extra.dropped ?? 0,

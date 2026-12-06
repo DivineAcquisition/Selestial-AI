@@ -29,6 +29,8 @@ import { addPart, currentMember, monthOf, setState, stateAfter, usageRow } from 
 import { finishDeferred, stepFromModel } from "./lib/chat/steps";
 import { capabilityOf, performWork, workAllowance } from "./lib/chat/work";
 import { describeRecord, toolSpecs, type RecordTable } from "./lib/chat/tools";
+import { cleanText, docxText, sniff, WORD_TYPE } from "./lib/recruiter/documentFiles";
+import { inflateRaw } from "./lib/recruiter/inflate";
 
 const TEXT_LIMIT = 120_000;
 /** A run whose worker has said nothing for this long is treated as interrupted. */
@@ -387,6 +389,23 @@ async function readAttachment(ctx: { storage: { get: (id: Id<"_storage">) => Pro
   }
 }
 
+/**
+ * A Word (.docx) file: its paragraphs are copied out here, by Selestial's own size-capped unzip, and only that
+ * text goes to the model, as data like any other attachment. Formatting, images and tracked changes are not read.
+ */
+async function readWordAttachment(ctx: { storage: { get: (id: Id<"_storage">) => Promise<Blob | null> } }, storageId: Id<"_storage">): Promise<{ text: string | null; note?: string }> {
+  const blob = await ctx.storage.get(storageId);
+  if (!blob) return { text: null, note: "The file is no longer stored." };
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (sniff(bytes, "file.docx").format !== "docx") return { text: null, note: "This isn't a Word (.docx) file. Save it again as .docx, or as a PDF." };
+  const opened = docxText(bytes, inflateRaw);
+  if (!opened.ok) return { text: null, note: opened.why };
+  const text = cleanText(opened.text);
+  if (!text) return { text: null, note: "The file has no text in it." };
+  const note = "Read as text: formatting and pictures aren't included.";
+  return text.length > ATTACHMENT_CHARS ? { text: `${text.slice(0, ATTACHMENT_CHARS)}\n[The rest of the file was not read: it is longer than ${ATTACHMENT_CHARS} characters.]`, note: `Only the first part was read. ${note}` } : { text, note };
+}
+
 export const execute = internalAction({
   args: { runId: v.id("chatRuns") },
   handler: async (ctx, args): Promise<null> => {
@@ -424,7 +443,8 @@ export const execute = internalAction({
             const blob = await ctx.storage.get(file.storageId);
             files.set(file.storageId, blob ? { text: kind === "pdf" ? "(Sent as a document.)" : "(Sent as an image.)", binary: { kind, mediaType: file.contentType, data: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) } } : { text: null, note: "The file is no longer stored." });
           }
-        } else files.set(file.storageId, await readAttachment(ctx, file.storageId));
+        } else if (file.contentType === WORD_TYPE) files.set(file.storageId, await readWordAttachment(ctx, file.storageId));
+        else files.set(file.storageId, await readAttachment(ctx, file.storageId));
       }
     }
     const current = loaded.history.find((message) => message.messageId === loaded.currentMessageId);

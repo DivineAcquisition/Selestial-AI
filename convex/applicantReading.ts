@@ -2,8 +2,9 @@
  * Reads one applicant file in the background (docs/recruiter/12-applicant-brief.md). Scheduled by
  * applicantBriefs.prepare and .retry, and by the sweep for a read that stopped; never by the browser.
  *
- * Order: check the file from its own bytes (type, empty, locked, damaged, too large) before anything is sent
- * or charged; reuse the reading of an identical file already read (no model, no charge); then hold one
+ * Order: check the file for malware where a scanner is set up (a file whose check failed is not read; one
+ * with malware is deleted and never read); check the file from its own bytes (type, empty, locked, damaged,
+ * too large) before anything is sent or charged; reuse the reading of an identical file already read (no model, no charge); then hold one
  * credit, read with Claude, check every fact against the text, and keep the result. The credit is charged
  * only when the file was read. A run whose attempt is no longer the file's current one changes nothing.
  */
@@ -17,9 +18,10 @@ import { usageMeter } from "./lib/ai/meter";
 import { reserveExecution } from "./lib/billing/reserve";
 import { cleanText, docxText, MAX_FILE_BYTES, MAX_IMAGE_BYTES, MAX_TEXT_CHARS, pdfEncrypted, pdfTruncated, sniff } from "./lib/recruiter/documentFiles";
 import { documentReader, readerConfigured, verify, type ReaderInput } from "./lib/recruiter/documentReading";
+import { fileScanner } from "./lib/recruiter/fileScan";
 import { inflateRaw } from "./lib/recruiter/inflate";
 
-type Stop = { status: "unreadable" | "unsupported" | "needs_attention"; note: string; retryable?: boolean };
+type Stop = { status: "unreadable" | "unsupported" | "needs_attention"; note: string; retryable?: boolean; malware?: string[] };
 type Started = { storageId: Id<"_storage">; fileName: string; role: string | null; sameAs: Id<"applicantDocuments"> | null; executionId: Id<"aiExecutions"> | null } | null;
 
 export const read = internalAction({
@@ -33,6 +35,10 @@ export const read = internalAction({
     if (!blob) return stop({ status: "unreadable", note: "The file is no longer stored. Add it again." });
     if (blob.size > MAX_FILE_BYTES) return stop({ status: "unreadable", note: "This file is larger than 10 MB. Save a smaller copy (fewer pages, or a lower-resolution photo) and add it again." });
     const bytes = new Uint8Array(await blob.arrayBuffer());
+    const scan = await fileScanner()(bytes);
+    if (scan.state === "failed") return stop({ status: "needs_attention", note: `${scan.why} The file is kept and wasn't read. Try again.`, retryable: true });
+    if (scan.state === "infected") return stop({ status: "unreadable", note: `Malware was found in this file (${scan.threats.join(", ")}). It wasn't read or opened.`, malware: scan.threats });
+    if (scan.state === "clean") await ctx.runMutation(internal.applicantBriefs.noteScan, { ...args, engine: scan.engine });
     const kind = sniff(bytes, started.fileName);
     if (kind.format === null) return stop({ status: bytes.length === 0 ? "unreadable" : "unsupported", note: kind.why });
 

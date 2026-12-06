@@ -30,11 +30,11 @@ editable, source-backed brief with the questions still open and the next useful 
 | Paid AI work | `openExecution` / `reserveExecution` / `finishExecution` (`convex/lib/billing`) |
 | Model calls | Anthropic SDK with structured output and server-side fallback, as receipts and photo reviews do; metered through `usageMeter` / `recordMeter` |
 | Contextual Chat | the Ask Selestial panel, with the application offered as context (`useOfferChatContext`) and starters that fill the composer; three Recruiter chat tools |
-| Google Drive | the existing Google Picker (`drive.file` scope) and Drive connection |
+| Google Drive | the existing Google Picker (`src/lib/app/google-picker.ts`, `drive.file` scope), the company's Drive connection and the Google job queue (`googleJobs`, kind `applicant_file`) |
 | Retention | `redactApplication` now also removes documents, readings, briefs and their history |
 
 Not present before: no document text extraction for applicant files (they were stored "as bytes and never
-parsed"), no virus scanning (none is claimed), no upload progress component, no applicant document
+parsed"), no malware scanning anywhere in Selestial, no upload progress component, no applicant document
 versions.
 
 ## How a file becomes a brief
@@ -42,8 +42,21 @@ versions.
 1. **Validate** (`applicantBriefs.registerUpload`): a fresh upload only, at most 10 MB, recorded once per
    `clientKey`. The type is decided from the file's own bytes, never the browser's word: PDF, DOCX, plain
    text, JPG, PNG. Anything else is kept as "Not a supported file" and never sent anywhere.
+   - **From Google Drive** (`applicantBriefs.addFromDrive`, Owners only): files picked in Google's own
+     chooser, signed in to the company's connected Google account. A format Selestial doesn't read is
+     refused by name before any fetch. Each file is a Google job (`googleExecutors.applicantFile`): its
+     details are checked (trash, downloads allowed, 10 MB), its bytes downloaded (a Google Doc exported as
+     Word), stored privately and added to the batch by `registerDriveFile`, the same `recordFile` as an
+     upload. Until then the batch lists it as "Getting it from Google Drive · not read yet", or why it
+     couldn't be fetched, with Try again and Remove. Only GETs reach Google. Nothing is read or charged
+     until Prepare.
 2. **Read** (`applicantReading.read`, an action in Convex's default runtime, one file at a time, scheduled
    1.5 s apart; never started by the browser):
+   - **Malware check** first, where a scanner is set up (`lib/recruiter/fileScan.ts`, the operator's own
+     ClamAV behind `scripts/file-scanner`). Clean: read, and the row says "Checked for malware". Malware:
+     never read, opened or charged; an uploaded or Drive file is deleted, and a file that is also the
+     applicant's attachment or a chat's stays there but can't be opened from the brief. The check failed:
+     not read; "Needs attention" with Try again. No scanner: nothing is checked and nothing says so.
    - TXT is decoded locally; DOCX is unzipped locally by Selestial's own size-capped inflate
      (`lib/recruiter/inflate.ts`, RFC 1951; a zip bomb is refused) and its paragraphs read from
      `word/document.xml`. An encrypted or legacy Office file, an encrypted PDF, an empty file and an image
@@ -128,17 +141,21 @@ No offer, decline or hiring decision is ever triggered by uploading or reading.
   before reading ten or more files. Leaving the page cancels uploads still in flight; files already uploaded
   stay in the batch and reading continues on the server.
 
-## Not built, on purpose
+## Limits
 
-- **Google Drive and email attachments.** Drive needs a file picker and a server-side download of the chosen
-  file under the company's Google connection; the connection here reads Calendar and Gmail only. Email
-  attachments already arrive on applications and can be read into the brief from the profile ("Read into the
-  brief" uses the same pipeline). No button is shown for Drive.
-- **Virus scanning.** Files are not scanned and nothing says they are. Files are never executed or rendered by
-  Selestial; PDFs open in the browser's viewer from a private, signed address, photos in an image tag, and
-  everything else downloads.
-- **Chat attachments in Word format.** Chat itself accepts PDF, images and text, so .docx is added on the
-  profile. A file read from Chat stays in that conversation's storage: deleting the chat deletes the file.
+- **Drive is the Owner's.** With `drive.file`, Google lets Selestial open only files picked while signed in to
+  the Google account the company connected, so only Owners see "From Google Drive". The chooser suggests
+  that account. A file picked in another account fails with words saying so. Folders aren't offered:
+  picking a folder doesn't grant the files in it.
+- **Email attachments** arrive on applications through the existing inbox and are read with "Read into the
+  brief" on the profile, through the same pipeline.
+- **Word in Chat.** Chat now accepts .docx up to 10 MB. Its text is copied out on the server
+  (`chatRuns.readWordAttachment`, the same unzip as the brief), and only that text reaches the model, as data.
+  Formatting and pictures aren't read. A file read from Chat stays in that conversation's storage: deleting
+  the chat deletes the file.
+- **Malware checks run when a file is read**, not on upload. Until then an uploaded file is opened only by the
+  person who added it or their team, in the browser's own viewer from a private signed address. Selestial
+  never runs or renders a file itself.
 
 ## Deployment requirements (not verifiable in tests)
 
@@ -148,6 +165,13 @@ No offer, decline or hiring decision is ever triggered by uploading or reading.
   with the rate card's words rather than run at an invented price.
 - `ACTION_LINK_SECRET` and `CONVEX_SITE_URL`: the signed 40-minute addresses for opening originals. Without
   them the brief still works and says the original can't be opened here.
+- Google Drive: `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` and
+  `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` at build time (the same chooser as Integrations), and Drive
+  connected by the Owner. Without them no Drive button is shown. The tests fake Google's API; Google's chooser
+  itself runs only in a browser.
+- Malware check: `FILE_SCAN_URL` (HTTPS) and `FILE_SCAN_TOKEN` on the Convex deployment, pointing at the
+  service in `scripts/file-scanner` (ClamAV, adapter, Caddy; see its README). The adapter was checked against a
+  real clamd; the official signature download needs that machine's network.
 
 ## Acceptance criteria (tested in `convex/applicantBrief.test.ts`)
 
@@ -157,4 +181,6 @@ contact; duplicate uploads and retries create no duplicate records or charges; c
 conflicts visible; applicants without a resume use the same flow; unsupported and sensitive files take their
 paths; other roles and other companies are refused; role review uses evidence states with no score;
 preparing and drafting send nothing; sending uses the existing workflow; processing survives navigation and
-a stuck read is recovered by the sweep.
+a stuck read is recovered by the sweep; Drive files are fetched once, refused with reasons, and nothing is read
+before Prepare; a file with malware is never read or charged and one whose check failed waits. Word in Chat is
+tested in `convex/chat.test.ts`, the scanner service in `scripts/file-scanner/server.test.mjs`.

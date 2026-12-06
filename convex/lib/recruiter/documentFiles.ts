@@ -13,6 +13,9 @@ export const MAX_TEXT_CHARS = 120_000;
 /** A .docx's document part may not inflate past this (a zip bomb is refused, not read). */
 const MAX_DOCX_XML_BYTES = 8 * 1024 * 1024;
 
+/** A Word .docx file's type. */
+export const WORD_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
 export const SUPPORTED_WORDS = "PDF, Word (.docx), plain text (.txt), JPG and PNG, up to 10 MB each";
 
 export type Sniffed = { format: Format; mimeType: string } | { format: null; why: string };
@@ -195,4 +198,24 @@ export function cleanText(text: string): string {
 /** A file name safe to show and store. */
 export function safeFileName(name: string): string {
   return name.replace(/[^\w .()@+-]+/g, "_").replace(/_{2,}/g, "_").trim().slice(0, 120) || "file";
+}
+
+const GOOGLE_DOC_TYPE = "application/vnd.google-apps.document";
+/** What Google Drive says a picked file is, for the formats Selestial reads. The bytes are still checked once downloaded. */
+const DRIVE_TYPES: Record<string, string> = {
+  "application/pdf": ".pdf",
+  [WORD_TYPE]: ".docx",
+  "text/plain": ".txt",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  [GOOGLE_DOC_TYPE]: ".docx",
+};
+
+/** A picked Drive file Selestial can read, with the name it is kept under (a Google Doc is exported as Word), or why not. */
+export function driveFileKind(mimeType: string, name: string): { ok: true; fileName: string; googleDoc: boolean } | { ok: false; why: string } {
+  const ext = DRIVE_TYPES[mimeType];
+  if (!ext) return { ok: false, why: mimeType.startsWith("application/vnd.google-apps.") ? "Only Google Docs are read from Google's own formats. Download a Sheet or Slides file as PDF first." : `Not a file Selestial reads. It reads ${SUPPORTED_WORDS}, and Google Docs.` };
+  const safe = safeFileName(name);
+  const googleDoc = mimeType === GOOGLE_DOC_TYPE;
+  return { ok: true, googleDoc, fileName: googleDoc && !/\.docx$/i.test(safe) ? `${safe.slice(0, 115)}.docx` : safe };
 }

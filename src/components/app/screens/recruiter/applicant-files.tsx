@@ -1,12 +1,13 @@
 "use client";
 
-import { useMutation } from "convex/react";
-import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf, useRun } from "@/components/app/form";
-import { FileImage, FileText, Lock, RotateCcw, Trash2, Upload, X } from "@/components/icons";
+import { FileImage, FileText, FolderOpen, Lock, RotateCcw, Trash2, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { pickerConfig, pickFromDrive } from "@/lib/app/google-picker";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -230,7 +231,7 @@ export type Uploads = ReturnType<typeof useApplicantUploads>;
  * Let Recruiter read the paperwork: choose files, or drop them here. The card is plain on purpose; the rows
  * under it carry each file's real state.
  */
-export function FileDrop({ uploads, compact = false, priceWords, disabled }: { uploads: Uploads; compact?: boolean; priceWords?: string | null; disabled?: boolean }) {
+export function FileDrop({ uploads, compact = false, priceWords, disabled, drive }: { uploads: Uploads; compact?: boolean; priceWords?: string | null; disabled?: boolean; /** Picking from Google Drive, when it is available to this person (DriveChooser). */ drive?: ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const choose = () => input.current?.click();
@@ -269,6 +270,7 @@ export function FileDrop({ uploads, compact = false, priceWords, disabled }: { u
         <Button size="sm" variant="outline" onClick={choose} disabled={disabled}>
           <Upload aria-hidden /> Add more files
         </Button>
+        {drive}
         <span className="text-xs text-muted-foreground">or drop them here · {LIMIT_WORDS}</span>
       </div>
     );
@@ -293,6 +295,7 @@ export function FileDrop({ uploads, compact = false, priceWords, disabled }: { u
         <Button size="md" variant="default" onClick={choose} disabled={disabled}>
           <Upload aria-hidden /> Choose files
         </Button>
+        {drive}
         <span className="hidden text-sm text-muted-foreground sm:inline">or drag and drop them here</span>
       </div>
       <p className="max-w-md text-xs text-muted-foreground">{LIMIT_WORDS}</p>
@@ -355,6 +358,83 @@ export function LocalRows({ uploads }: { uploads: Uploads }) {
   );
 }
 
+/**
+ * "From Google Drive": Google's own chooser, signed in to the company's connected Google account. Shown only
+ * when it can work end to end: the chooser is set up for this deployment, Drive is connected, and this person
+ * is the Owner (Selestial can open only files picked in that account). Picked files are fetched on the server
+ * and join the batch like uploads; nothing is read or charged until Prepare.
+ */
+export function DriveChooser({ ensureImport, size = "md", disabled }: { ensureImport: () => Promise<Id<"applicantImports"> | null>; size?: "sm" | "md"; disabled?: boolean }) {
+  const { companyId } = useCompany();
+  const source = useQuery(api.applicantBriefs.driveChooser, { companyId });
+  const add = useMutation(api.applicantBriefs.addFromDrive);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null);
+  if (!source || !pickerConfig()) return null;
+  const pick = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const picked = await pickFromDrive({ folders: false, loginHint: source.email });
+      if (!picked.length) return;
+      const importId = await ensureImport();
+      if (!importId) return;
+      const out = await add({ companyId, importId, files: picked });
+      const refused = out.refused.map((r) => `${r.name}: ${r.why}`).join(" ");
+      setNote({ text: [out.queued ? `Getting ${out.queued} file${out.queued === 1 ? "" : "s"} from Google Drive.` : "", refused].filter(Boolean).join(" ") || "Those files are already here.", error: out.refused.length > 0 && out.queued === 0 });
+    } catch (error) {
+      setNote({ text: messageOf(error), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button size={size} variant="outline" onClick={() => void pick()} loading={busy} disabled={disabled} title={`Sign in as ${source.email} in Google's chooser`}>
+        <FolderOpen aria-hidden /> From Google Drive
+      </Button>
+      {note ? (
+        <p role="status" className={cn("basis-full text-xs", note.error ? "text-destructive-foreground" : "text-muted-foreground")}>
+          {note.text}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+type DriveWaitingFile = { fileId: string; name: string; state: "fetching" | "failed"; problem: string | null };
+
+/** Files picked in Google Drive that are not documents yet: being fetched, or why they could not be. */
+export function DriveWaiting({ importId, files }: { importId: Id<"applicantImports">; files: DriveWaitingFile[] }) {
+  const { companyId, role } = useCompany();
+  const again = useMutation(api.applicantBriefs.retryDriveFile);
+  const drop = useMutation(api.applicantBriefs.dropDriveFile);
+  const { busy, error, run } = useRun();
+  if (files.length === 0) return null;
+  return (
+    <ul className="grid gap-1.5" aria-label="Files from Google Drive">
+      {files.map((file) => (
+        <li key={file.fileId} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+          <FileMark name={file.name} />
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <p className="truncate text-sm font-medium text-strong">{file.name}</p>
+            <p className={cn("text-xs", file.state === "failed" ? "text-destructive-foreground" : "text-muted-foreground")}>{file.state === "fetching" ? "Getting it from Google Drive · not read yet" : `Couldn't get this file from Google Drive · ${file.problem}`}</p>
+          </div>
+          {file.state === "failed" && role === "owner" ? (
+            <Button size="xs" variant="ghost" disabled={busy} onClick={() => void run(() => again({ companyId, importId, fileId: file.fileId }))}>
+              <RotateCcw aria-hidden /> Try again
+            </Button>
+          ) : null}
+          <Button size="xs" variant="ghost" disabled={busy} onClick={() => void run(() => drop({ companyId, importId, fileId: file.fileId }))} aria-label={`Remove ${file.name}`}>
+            <X aria-hidden />
+          </Button>
+        </li>
+      ))}
+      <FormError message={error} />
+    </ul>
+  );
+}
+
 /** Uploaded is not read: the server's own state of each file, in words. */
 export function docStateWords(doc: DocumentRow, batchSettled: boolean): string {
   if (doc.status === "read") return batchSettled ? "Ready to review" : "Organizing details";
@@ -395,6 +475,7 @@ export function DocumentLine({ doc, batchSettled = true, onOpen, onReplace, sele
             {doc.docType && doc.status === "read" ? ` · ${doc.docType}` : ""}
             {doc.people && doc.people > 1 ? ` · ${doc.people} people in it` : ""}
             {doc.duplicate ? " · same file as one read before, not charged again" : ""}
+            {doc.scanWords === "Checked for malware" ? ` · ${doc.scanWords}` : ""}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">

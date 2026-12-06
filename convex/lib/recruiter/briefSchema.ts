@@ -152,6 +152,8 @@ export const applicantBriefTables = {
     status: v.union(v.literal("open"), v.literal("reading"), v.literal("review"), v.literal("applied"), v.literal("discarded")),
     groups: v.array(groupValidator),
     problem: v.optional(v.string()),
+    /** Files picked in Google Drive that are still being fetched, each by its Google job. Gone from here once it is a document. */
+    driveFiles: v.optional(v.array(v.object({ fileId: v.string(), name: v.string(), jobId: v.id("googleJobs"), by: v.id("members") }))),
     clientKey: v.string(),
     conversationId: v.optional(v.id("conversations")),
     createdAt: v.number(),
@@ -193,6 +195,8 @@ export const applicantBriefTables = {
     current: v.boolean(),
     /** Read from an identical file already read; nothing was sent or charged. */
     sameAs: v.optional(v.id("applicantDocuments")),
+    /** The malware check's verdict (lib/recruiter/fileScan.ts). Absent: not checked, because no scanner is set up. */
+    scan: v.optional(v.object({ state: v.union(v.literal("clean"), v.literal("infected")), engine: v.optional(v.string()), threats: v.optional(v.array(v.string())), at: v.number() })),
     attempts: v.number(),
     executionId: v.optional(v.id("aiExecutions")),
     readingSince: v.optional(v.number()),

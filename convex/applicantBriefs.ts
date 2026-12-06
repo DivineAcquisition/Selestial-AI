@@ -13,7 +13,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { finishExecution, openExecution } from "./lib/billing/executions";
-import { managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
+import { managerMutation, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { activeConnection, requireFeature } from "./lib/google/connection";
+import { enabledFeatures } from "./lib/google/features";
+import { enqueue } from "./lib/google/jobs";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isManager, isOwner, roleOf } from "./lib/roles";
@@ -27,7 +30,7 @@ import { changeBriefFor, MAX_FILES_PER_IMPORT, queueReads, readBefore } from "./
 import { forgetFile, linkDocument, linksOf, readingOf, rebuildBrief, writeChanges } from "./lib/recruiter/briefRecords";
 import { DOCUMENT_TYPES, FORMATS, groupValidator, OTHER_ROLES, readFactValidator, SECTIONS, SENSITIVE_KINDS } from "./lib/recruiter/briefSchema";
 import { briefView, documentRow, readingPrice } from "./lib/recruiter/briefView";
-import { MAX_FILE_BYTES, safeFileName } from "./lib/recruiter/documentFiles";
+import { driveFileKind, MAX_FILE_BYTES, safeFileName } from "./lib/recruiter/documentFiles";
 import { signedApplicantFileUrl } from "./lib/recruiter/fileLinks";
 import { resolveContactTo } from "./lib/recruiter/contactResolve";
 import { routeApplication } from "./lib/recruiter/invitations";
@@ -89,48 +92,189 @@ export const registerUpload = managerMutation({
     if (batch.status === "applied" || batch.status === "discarded") throw userError("This batch is finished. Start a new one to add more files.");
     const file = await freshUpload(ctx, args.storageId);
     if (!file) throw userError("That upload can't be used. Add the file again.");
-    if (file.size > MAX_FILE_BYTES) {
-      await ctx.storage.delete(file._id);
-      throw userError("This file is larger than 10 MB. Save a smaller copy and add it again.");
-    }
-    const inBatch = await ctx.db.query("applicantDocuments").withIndex("by_import", (q) => q.eq("importId", batch._id)).take(MAX_FILES_PER_IMPORT + 1);
-    const live = inBatch.filter((doc) => doc.status !== "cancelled" && doc.status !== "removed");
-    const same = live.find((doc) => doc.sha256 === file.sha256);
-    if (same) {
-      await ctx.storage.delete(file._id);
-      return { documentId: same._id, duplicate: true };
-    }
-    if (live.length >= MAX_FILES_PER_IMPORT) {
-      await ctx.storage.delete(file._id);
-      throw userError(`Add at most ${MAX_FILES_PER_IMPORT} files at a time.`);
-    }
     if (args.replaces) {
       const older = await owned(ctx, args.replaces);
-      if (!batch.applicationId || !(await linksOf(ctx, { _id: batch.applicationId, companyId: ctx.companyId })).some((link) => link.documentId === older._id)) throw userError("Replace a file on this applicant's profile.");
+      if (!batch.applicationId || !(await linksOf(ctx, { _id: batch.applicationId, companyId: ctx.companyId })).some((link) => link.documentId === older._id)) {
+        await ctx.storage.delete(file._id);
+        throw userError("Replace a file on this applicant's profile.");
+      }
     }
-    const sameAs = await readBefore(ctx, file.sha256);
-    const now = Date.now();
-    const documentId = await ctx.db.insert("applicantDocuments", {
-      companyId: ctx.companyId,
-      importId: batch._id,
-      applicationId: batch.applicationId,
-      origin: batch.origin === "chat" ? { kind: "chat", conversationId: batch.conversationId } : { kind: "upload" },
-      storageId: file._id,
-      fileName: safeFileName(args.fileName),
-      size: file.size,
-      sha256: file.sha256,
-      clientKey: key,
-      status: "uploaded",
-      version: 1,
-      replaces: args.replaces,
-      current: true,
-      sameAs: sameAs ?? undefined,
-      attempts: 0,
-      uploadedBy: ctx.member._id,
-      createdAt: now,
-    });
-    await ctx.db.patch(batch._id, { status: batch.status === "review" ? "open" : batch.status, updatedAt: now });
-    return { documentId, duplicate: false };
+    const out = await recordFile(ctx, { batch, file, fileName: args.fileName, clientKey: key, origin: batch.origin === "chat" ? { kind: "chat", conversationId: batch.conversationId } : { kind: "upload" }, by: ctx.member._id, replaces: args.replaces });
+    if ("refused" in out) throw userError(out.refused);
+    return out;
+  },
+});
+
+type StoredFile = NonNullable<Awaited<ReturnType<typeof freshUpload>>>;
+
+/**
+ * Adds one stored file to a batch, the same way whichever way it arrived (uploaded, picked in Google Drive).
+ * The identical file twice in one batch is kept once; an identical file read before is read from that reading,
+ * with nothing sent or charged. A refused file's bytes are deleted.
+ */
+async function recordFile(ctx: MutationCtx, input: { batch: Doc<"applicantImports">; file: StoredFile; fileName: string; clientKey: string; origin: Doc<"applicantDocuments">["origin"]; by: Id<"members">; replaces?: Id<"applicantDocuments"> }): Promise<{ documentId: Id<"applicantDocuments">; duplicate: boolean } | { refused: string }> {
+  const { batch, file } = input;
+  if (file.size > MAX_FILE_BYTES) {
+    await ctx.storage.delete(file._id);
+    return { refused: "This file is larger than 10 MB. Save a smaller copy and add it again." };
+  }
+  const inBatch = await ctx.db.query("applicantDocuments").withIndex("by_import", (q) => q.eq("importId", batch._id)).take(MAX_FILES_PER_IMPORT + 1);
+  const live = inBatch.filter((doc) => doc.status !== "cancelled" && doc.status !== "removed");
+  const same = live.find((doc) => doc.sha256 === file.sha256);
+  if (same) {
+    await ctx.storage.delete(file._id);
+    return { documentId: same._id, duplicate: true };
+  }
+  if (live.length >= MAX_FILES_PER_IMPORT) {
+    await ctx.storage.delete(file._id);
+    return { refused: `Add at most ${MAX_FILES_PER_IMPORT} files at a time.` };
+  }
+  const sameAs = await readBefore(ctx, file.sha256, batch.companyId);
+  const now = Date.now();
+  const documentId = await ctx.db.insert("applicantDocuments", {
+    companyId: batch.companyId,
+    importId: batch._id,
+    applicationId: batch.applicationId,
+    origin: input.origin,
+    storageId: file._id,
+    fileName: safeFileName(input.fileName),
+    size: file.size,
+    sha256: file.sha256,
+    clientKey: input.clientKey,
+    status: "uploaded",
+    version: 1,
+    replaces: input.replaces,
+    current: true,
+    sameAs: sameAs ?? undefined,
+    attempts: 0,
+    uploadedBy: input.by,
+    createdAt: now,
+  });
+  await ctx.db.patch(batch._id, { status: batch.status === "review" ? "open" : batch.status, updatedAt: now });
+  return { documentId, duplicate: false };
+}
+
+// ── Google Drive ──────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Files the Owner picked in Google's own chooser (the company's Drive connection, drive.file: Selestial sees
+ * only what was picked). Each is fetched by a Google job and then added to the batch like an upload; nothing
+ * is read or charged until Prepare. A file Selestial can't read is refused here, by name, before any fetch.
+ */
+export const addFromDrive = ownerMutation({
+  args: { importId: v.id("applicantImports"), files: v.array(v.object({ id: v.string(), name: v.string(), mimeType: v.string() })) },
+  handler: async (ctx, args) => {
+    const batch = await owned(ctx, args.importId);
+    if (batch.status === "applied" || batch.status === "discarded") throw userError("This batch is finished. Start a new one to add more files.");
+    const connection = await requireFeature(ctx, ctx.companyId, "drive");
+    const inBatch = await ctx.db.query("applicantDocuments").withIndex("by_import", (q) => q.eq("importId", batch._id)).take(MAX_FILES_PER_IMPORT + 1);
+    const pending = [...(batch.driveFiles ?? [])];
+    let room = MAX_FILES_PER_IMPORT - inBatch.filter((doc) => doc.status !== "cancelled" && doc.status !== "removed").length - pending.length;
+    const refused: { name: string; why: string }[] = [];
+    let queued = 0;
+    for (const file of args.files.slice(0, MAX_FILES_PER_IMPORT)) {
+      const name = safeFileName(file.name);
+      if (!/^[\w-]{10,200}$/.test(file.id)) {
+        refused.push({ name, why: "Not a Google Drive file." });
+        continue;
+      }
+      const kind = driveFileKind(file.mimeType, file.name);
+      if (!kind.ok) {
+        refused.push({ name, why: kind.why });
+        continue;
+      }
+      if (pending.some((p) => p.fileId === file.id) || inBatch.some((doc) => doc.origin.kind === "drive" && doc.origin.fileId === file.id && doc.status !== "cancelled" && doc.status !== "removed")) continue;
+      if (room <= 0) {
+        refused.push({ name, why: `Add at most ${MAX_FILES_PER_IMPORT} files at a time.` });
+        continue;
+      }
+      const job = await enqueue(ctx, { companyId: ctx.companyId, connectionId: connection._id, kind: "applicant_file", key: driveKey(batch._id, file.id), payload: { importId: batch._id, fileId: file.id, email: connection.email }, requestedBy: ctx.member._id, again: true });
+      pending.push({ fileId: file.id, name: kind.fileName, jobId: job.jobId, by: ctx.member._id });
+      room -= 1;
+      queued += 1;
+    }
+    await ctx.db.patch(batch._id, { driveFiles: pending, status: batch.status === "review" && queued ? "open" : batch.status, updatedAt: Date.now() });
+    return { queued, refused };
+  },
+});
+
+/**
+ * Whether this person can pick applicant files from Google Drive now, and the Google account to sign in to in
+ * Google's chooser. Owners only: with drive.file Selestial can open only files picked while signed in to the
+ * company's connected Google account, which is the Owner's to use.
+ */
+export const driveChooser = managerQuery({
+  args: {},
+  handler: async (ctx): Promise<{ email: string } | null> => {
+    if (!isOwner(ctx.role)) return null;
+    const connection = await activeConnection(ctx, ctx.companyId, "drive");
+    if (!connection || connection.status !== "connected" || !enabledFeatures(connection.grantedScopes).includes("drive")) return null;
+    return { email: connection.email };
+  },
+});
+
+const driveKey = (importId: Id<"applicantImports">, fileId: string) => `applicant_file:${importId}:${fileId}`;
+
+/** Fetches a Drive file again after it could not be fetched. */
+export const retryDriveFile = ownerMutation({
+  args: { importId: v.id("applicantImports"), fileId: v.string() },
+  handler: async (ctx, args) => {
+    const batch = await owned(ctx, args.importId);
+    const entry = batch.driveFiles?.find((p) => p.fileId === args.fileId);
+    if (!entry || batch.status === "applied" || batch.status === "discarded") throw userError("That file is no longer waiting in this batch.");
+    const connection = await requireFeature(ctx, ctx.companyId, "drive");
+    const job = await enqueue(ctx, { companyId: ctx.companyId, connectionId: connection._id, kind: "applicant_file", key: driveKey(batch._id, args.fileId), payload: { importId: batch._id, fileId: args.fileId, email: connection.email }, requestedBy: ctx.member._id, again: true });
+    await ctx.db.patch(batch._id, { driveFiles: (batch.driveFiles ?? []).map((p) => (p.fileId === args.fileId ? { ...p, jobId: job.jobId } : p)), updatedAt: Date.now() });
+    return null;
+  },
+});
+
+/** Takes a Drive file off the batch before it was fetched. A fetch already running finds it gone and stops. */
+export const dropDriveFile = managerMutation({
+  args: { importId: v.id("applicantImports"), fileId: v.string() },
+  handler: async (ctx, args) => {
+    const batch = await owned(ctx, args.importId);
+    const entry = batch.driveFiles?.find((p) => p.fileId === args.fileId);
+    if (!entry) return null;
+    const job = await ctx.db.get(entry.jobId);
+    if (job && (job.status === "queued" || job.status === "uncertain")) await ctx.db.patch(job._id, { status: "cancelled", lastError: "Taken off the batch.", updatedAt: Date.now() });
+    await ctx.db.patch(batch._id, { driveFiles: (batch.driveFiles ?? []).filter((p) => p.fileId !== args.fileId), updatedAt: Date.now() });
+    return null;
+  },
+});
+
+/** Whether a Drive file is still wanted: its batch is open and the file is still waiting in it. */
+export const driveFileWanted = internalQuery({
+  args: { importId: v.id("applicantImports"), fileId: v.string() },
+  handler: async (ctx, args) => {
+    const batch = await ctx.db.get(args.importId);
+    return !!batch && batch.status !== "applied" && batch.status !== "discarded" && !!batch.driveFiles?.some((p) => p.fileId === args.fileId);
+  },
+});
+
+/** The Google job fetched a picked file: it joins the batch as a document, as an upload does. */
+export const registerDriveFile = internalMutation({
+  args: { importId: v.id("applicantImports"), fileId: v.string(), storageId: v.id("_storage"), fileName: v.string(), modifiedTime: v.optional(v.string()), webViewLink: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const batch = await ctx.db.get(args.importId);
+    const entry = batch?.driveFiles?.find((p) => p.fileId === args.fileId);
+    const file = await ctx.db.system.get(args.storageId);
+    if (!batch || !entry || !file || batch.status === "applied" || batch.status === "discarded") {
+      if (file) await ctx.storage.delete(args.storageId);
+      return { added: false };
+    }
+    const key = `drive:${batch._id}:${args.fileId}`;
+    const again = await ctx.db.query("applicantDocuments").withIndex("by_company_clientKey", (q) => q.eq("companyId", batch.companyId).eq("clientKey", key)).first();
+    let out: Awaited<ReturnType<typeof recordFile>>;
+    if (again) {
+      await ctx.storage.delete(args.storageId);
+      out = { documentId: again._id, duplicate: false };
+    } else out = await recordFile(ctx, { batch, file, fileName: args.fileName, clientKey: key, origin: { kind: "drive", fileId: args.fileId, modifiedTime: args.modifiedTime, webViewLink: args.webViewLink }, by: entry.by });
+    // A refusal after the fetch (too many files) stays on the batch as the job's failure, with its reason.
+    if ("refused" in out) return out;
+    const fresh = (await ctx.db.get(batch._id))!;
+    await ctx.db.patch(batch._id, { driveFiles: (fresh.driveFiles ?? []).filter((p) => p.fileId !== args.fileId), updatedAt: Date.now() });
+    return { added: !out.duplicate, duplicate: out.duplicate };
   },
 });
 
@@ -163,7 +307,7 @@ export const addApplicantAttachment = managerMutation({
       status: "uploaded",
       version: 1,
       current: true,
-      sameAs: (await readBefore(ctx, file.sha256)) ?? undefined,
+      sameAs: (await readBefore(ctx, file.sha256, ctx.companyId)) ?? undefined,
       attempts: 0,
       uploadedBy: ctx.member._id,
       createdAt: now,
@@ -317,13 +461,24 @@ export const openReading = internalMutation({
 
 const checkedFact = v.object({ ...readFactValidator.fields, start: v.number(), end: v.number(), segment: v.number() });
 
+/** The malware check passed for this attempt's bytes. */
+export const noteScan = internalMutation({
+  args: { documentId: v.id("applicantDocuments"), attempt: v.number(), engine: v.string() },
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.get(args.documentId);
+    if (!doc || doc.attempts !== args.attempt || doc.status !== "reading") return null;
+    await ctx.db.patch(doc._id, { scan: { state: "clean", engine: args.engine, at: Date.now() } });
+    return null;
+  },
+});
+
 export const saveReading = internalMutation({
   args: {
     documentId: v.id("applicantDocuments"),
     attempt: v.number(),
     executionId: v.optional(v.id("aiExecutions")),
     result: v.union(
-      v.object({ kind: v.literal("stopped"), status: v.union(v.literal("unreadable"), v.literal("unsupported"), v.literal("needs_attention")), note: v.string(), retryable: v.boolean() }),
+      v.object({ kind: v.literal("stopped"), status: v.union(v.literal("unreadable"), v.literal("unsupported"), v.literal("needs_attention")), note: v.string(), retryable: v.boolean(), malware: v.optional(v.array(v.string())) }),
       v.object({ kind: v.literal("copied"), from: v.id("applicantDocuments") }),
       v.object({
         kind: v.literal("read"),
@@ -354,7 +509,14 @@ export const saveReading = internalMutation({
     const now = Date.now();
     const done = { readingSince: undefined, executionId: args.executionId ?? doc.executionId };
 
-    if (result.kind === "stopped") {
+    if (result.kind === "stopped" && result.malware) {
+      // Malware: never read, never opened. Bytes only this document holds are deleted; a file that is also the
+      // applicant's own attachment or a chat's stays there, and this record can't open it.
+      const owns = doc.origin.kind === "upload" || doc.origin.kind === "drive";
+      if (owns && doc.storageId) await ctx.storage.delete(doc.storageId);
+      await ctx.db.patch(doc._id, { ...done, status: "unreadable", note: `${result.note}${owns ? " It was deleted." : ""}`.slice(0, 300), scan: { state: "infected", threats: result.malware, at: now }, storageId: owns ? undefined : doc.storageId });
+      await recordEvent(ctx, { companyId: doc.companyId, type: "applicant_brief.malware_found", actor: { kind: "system" }, subject: doc.applicationId ? { table: "applications", id: doc.applicationId } : { table: "companies", id: doc.companyId }, data: { threats: result.malware.join(", "), deleted: owns } });
+    } else if (result.kind === "stopped") {
       await ctx.db.patch(doc._id, { ...done, status: result.status, note: result.note.slice(0, 300) });
     } else if (result.kind === "copied") {
       const from = await ctx.db.get(result.from);
@@ -740,6 +902,12 @@ export const importDetail = managerQuery({
     }
     const unread = docs.filter((doc) => doc.status === "uploaded").length;
     const need = batch.needId ? await ctx.db.get(batch.needId) : null;
+    const fromDrive = [];
+    for (const entry of batch.driveFiles ?? []) {
+      const job = await ctx.db.get(entry.jobId);
+      const failed = !job || job.status === "failed" || job.status === "cancelled";
+      fromDrive.push({ fileId: entry.fileId, name: entry.name, state: failed ? ("failed" as const) : ("fetching" as const), problem: failed ? (job?.lastError ?? "It could not be fetched.") : null });
+    }
     return {
       _id: batch._id,
       origin: batch.origin,
@@ -751,6 +919,7 @@ export const importDetail = managerQuery({
       unread,
       reading: docs.filter((doc) => doc.status === "queued" || doc.status === "reading").length,
       price: readingPrice(unread),
+      fromDrive,
     };
   },
 });
@@ -762,7 +931,7 @@ export const documentView = managerQuery({
     const doc = await owned(ctx, args.documentId);
     if (doc.status === "sensitive" && !isOwner(ctx.role)) throw userError("Only the Owner can open this file.");
     const reading = doc.status === "sensitive" ? null : await readingOf(ctx, doc._id);
-    const url = doc.storageId ? await signedApplicantFileUrl(doc._id, Date.now()) : null;
+    const url = doc.storageId && doc.scan?.state !== "infected" ? await signedApplicantFileUrl(doc._id, Date.now()) : null;
     const older = doc.replaces ? await ctx.db.get(doc.replaces) : null;
     let changes = null;
     if (older && reading) {
@@ -772,7 +941,7 @@ export const documentView = managerQuery({
     return {
       document: documentRow(doc, isOwner(ctx.role), { people: reading?.people.length, dropped: reading?.dropped, unclear: reading?.unclear }),
       url,
-      urlProblem: doc.storageId && !url ? "The original can't be opened here: this deployment can't sign private file addresses (ACTION_LINK_SECRET and CONVEX_SITE_URL)." : null,
+      urlProblem: doc.scan?.state === "infected" ? "Malware was found in this file, so it can't be opened here." : doc.storageId && !url ? "The original can't be opened here: this deployment can't sign private file addresses (ACTION_LINK_SECRET and CONVEX_SITE_URL)." : null,
       method: reading?.method ?? null,
       segments: reading?.segments ?? [],
       changes,
@@ -808,7 +977,7 @@ export const fileForLink = internalQuery({
   handler: async (ctx, args) => {
     const id = ctx.db.normalizeId("applicantDocuments", args.documentId);
     const doc = id ? await ctx.db.get(id) : null;
-    if (!doc?.storageId || doc.status === "removed" || doc.status === "cancelled") return null;
+    if (!doc?.storageId || doc.status === "removed" || doc.status === "cancelled" || doc.scan?.state === "infected") return null;
     const mimeType = doc.format === "pdf" ? "application/pdf" : doc.format === "jpg" ? "image/jpeg" : doc.format === "png" ? "image/png" : doc.format === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : doc.format === "txt" ? "text/plain" : "application/octet-stream";
     return { storageId: doc.storageId, mimeType, fileName: doc.fileName };
   },

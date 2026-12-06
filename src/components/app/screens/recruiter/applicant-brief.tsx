@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { BriefView } from "../../../../../convex/lib/recruiter/briefView";
-import { DocumentLine, FileDrop, LocalRows, PrepareBar, useApplicantUploads } from "./applicant-files";
+import { DocumentLine, DriveChooser, DriveWaiting, FileDrop, LocalRows, PrepareBar, useApplicantUploads } from "./applicant-files";
 
 /**
  * Applicant Brief on an applicant's profile (docs/recruiter/12-applicant-brief.md). The files on one side, the
@@ -117,8 +117,9 @@ export function BriefWorkspace({ applicationId, now, timezone }: { applicationId
 
   const files = (
     <div className="grid content-start gap-3">
-      {empty ? <FileDrop uploads={uploads} priceWords={view.price.words} /> : <FileDrop uploads={uploads} compact />}
+      {empty ? <FileDrop uploads={uploads} priceWords={view.price.words} drive={<DriveChooser ensureImport={profile.ensure} />} /> : <FileDrop uploads={uploads} compact drive={<DriveChooser ensureImport={profile.ensure} size="sm" />} />}
       <LocalRows uploads={uploads} />
+      {batch ? <DriveWaiting importId={batch._id} files={batch.fromDrive} /> : null}
       {uploads.notice ? (
         <p className="text-xs text-muted-foreground" role="status">
           {uploads.notice}

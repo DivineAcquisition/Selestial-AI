@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { DocumentLine, FileDrop, LocalRows, PrepareBar, useApplicantUploads } from "./applicant-files";
+import { DocumentLine, DriveChooser, DriveWaiting, FileDrop, LocalRows, PrepareBar, useApplicantUploads } from "./applicant-files";
 import type { ApplicationRow } from "./shared";
 
 /**
@@ -43,7 +43,7 @@ export function ImportPanel({
   const [needId, setNeedId] = useState("");
   const starting = useRef<Promise<Id<"applicantImports">> | null>(null);
   const [clientKey] = useState(() => `directory:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`);
-  const uploads = useApplicantUploads(async () => {
+  const ensure = async () => {
     if (importId) return importId;
     if (!starting.current)
       starting.current = start({
@@ -56,7 +56,8 @@ export function ImportPanel({
         return id;
       });
     return starting.current;
-  });
+  };
+  const uploads = useApplicantUploads(ensure);
   if (importId && batch === undefined) return <Skeleton className="mb-5 h-64 rounded-2xl" />;
   const finished = batch?.status === "applied" || batch?.status === "discarded";
   const files = batch?.files ?? [];
@@ -99,8 +100,9 @@ export function ImportPanel({
           ) : batch?.role ? (
             <p className="text-sm text-muted-foreground">For {batch.role.title}</p>
           ) : null}
-          <FileDrop uploads={uploads} compact={files.length > 0 || uploads.items.length > 0} priceWords={batch?.price.words ?? "Reading costs are shown here before anything is read."} />
+          <FileDrop uploads={uploads} compact={files.length > 0 || uploads.items.length > 0} priceWords={batch?.price.words ?? "Reading costs are shown here before anything is read."} drive={<DriveChooser ensureImport={ensure} size={files.length > 0 || uploads.items.length > 0 ? "sm" : "md"} />} />
           <LocalRows uploads={uploads} />
+          {batch ? <DriveWaiting importId={batch._id} files={batch.fromDrive} /> : null}
           {uploads.notice ? (
             <p className="text-xs text-muted-foreground" role="status">
               {uploads.notice}
