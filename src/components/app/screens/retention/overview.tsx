@@ -8,6 +8,7 @@
 import { useMutation } from "convex/react";
 import Link from "next/link";
 
+import { ShowMore } from "@/components/app/agentic/more";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -226,9 +227,14 @@ export function RetentionOverviewScreen() {
 
         <Panel title="Recent outcomes" action={<span className="text-xs text-muted-foreground">Cases closed in the last 30 days</span>}>
           {overview.outcomes.length ? (
-            <ul className="grid gap-2">
-              {overview.outcomes.map((card) => (
-                <li key={card.caseId}>
+            <ShowMore
+              as="ul"
+              className="grid gap-2"
+              first={4}
+              noun="outcomes"
+              items={overview.outcomes}
+              itemKey={(card) => card.caseId}
+              render={(card) => (
                   <button type="button" onClick={() => open(card.caseId)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3.5 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
                     {card.outcome?.verified ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden /> : <span aria-hidden className="size-2 shrink-0 rounded-full border border-muted-foreground" />}
                     <span className="min-w-0 flex-1">
@@ -239,9 +245,8 @@ export function RetentionOverviewScreen() {
                       {card.outcome?.verified ? "Verified" : "Not verified"}
                     </Badge>
                   </button>
-                </li>
-              ))}
-            </ul>
+              )}
+            />
           ) : (
             <Empty title="No case has closed yet" body="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
           )}

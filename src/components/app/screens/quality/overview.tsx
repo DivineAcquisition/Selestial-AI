@@ -7,6 +7,7 @@
  */
 import { useMutation, useQuery } from "convex/react";
 
+import { ShowMore } from "@/components/app/agentic/more";
 import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -189,9 +190,13 @@ export function QualityOverviewScreen() {
               {overview.work.counts.running} running · {overview.work.counts.queued} queued · {overview.work.counts.blocked} waiting · {overview.work.counts.failed} could not finish
             </p>
             {overview.work.recent.length ? (
-              <ol className="grid gap-3">
-                {overview.work.recent.map((r) => (
-                  <li key={r.id} className="rounded-xl border border-border bg-background p-3.5">
+              <ShowMore
+                className="grid gap-3"
+                items={overview.work.recent}
+                noun="results"
+                itemKey={(r) => r.id}
+                render={(r) => (
+                  <div className="rounded-xl border border-border bg-background p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-strong">{RUN_WORDS[r.kind] ?? r.kind}</p>
                       <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -208,9 +213,9 @@ export function QualityOverviewScreen() {
                         </div>
                       </details>
                     ) : null}
-                  </li>
-                ))}
-              </ol>
+                  </div>
+                )}
+              />
             ) : (
               <Empty title="No work yet" body="Quality starts when a crew reports a visit done, evidence arrives, or a concern is reported." />
             )}

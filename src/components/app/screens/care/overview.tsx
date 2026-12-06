@@ -7,6 +7,7 @@
  */
 import { useMutation } from "convex/react";
 
+import { ShowMore } from "@/components/app/agentic/more";
 import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -180,9 +181,12 @@ export function CareOverviewScreen() {
         <Panel title="What Care has been doing">
           <div className="grid gap-3 p-4">
             {overview.activity.length ? (
-              <ol className="grid gap-2.5">
-                {overview.activity.map((a) => (
-                  <li key={`${a.requestId}:${a.at}`}>
+              <ShowMore
+                className="grid gap-2.5"
+                items={overview.activity}
+                noun="updates"
+                itemKey={(a) => `${a.requestId}:${a.at}`}
+                render={(a) => (
                     <button type="button" onClick={() => open(a.requestId)} className="grid w-full gap-0.5 rounded-xl border border-border bg-background px-3.5 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
                       <span className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-strong">{a.customer}</span>
@@ -190,9 +194,8 @@ export function CareOverviewScreen() {
                       </span>
                       <span className="text-sm text-foreground [overflow-wrap:anywhere]">{a.text}</span>
                     </button>
-                  </li>
-                ))}
-              </ol>
+                )}
+              />
             ) : (
               <Empty title="No work yet" body="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
             )}
