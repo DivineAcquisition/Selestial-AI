@@ -10,7 +10,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { COLUMN_IDS, moveFor } from "./lib/recruiter/board";
 import { literals } from "./lib/statuses";
 import { owned } from "./lib/access";
-import { companyMutation, companyQuery, managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
@@ -34,6 +34,10 @@ import { DAY } from "./lib/recruiter/settings";
 import { email, optionalText, text } from "./lib/text";
 import { refresh } from "./lib/recruiter/findings";
 import { resolveContactTo } from "./lib/recruiter/contactResolve";
+import { fileStatus, fileUrl, QUARANTINED, STATUS_WORDS } from "./lib/files/intake";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyMutation, companyQuery, managerMutation, managerQuery } = areaBuilders("recruiting");
 
 type Ctx = QueryCtx & MemberAccess;
 
@@ -105,7 +109,12 @@ export const get = companyQuery({
       contactEvidence: application.contact.evidence,
       facts: application.facts,
       form: session ? { ...completion(fields, session.answers), savedAt: session.savedAt, submittedAt: session.submittedAt ?? null, answers: fields.map((field) => ({ key: field.key, label: field.label, answer: answerWords(session.answers[field.key], field.kind) })) } : null,
-      attachments: attachments.map((file) => ({ attachmentId: file._id, kind: file.kind, fileName: file.fileName, size: file.size, uploadedAt: file.uploadedAt, verified: false as const })),
+      attachments: await Promise.all(
+        attachments.map(async (file) => {
+          const status = await fileStatus(ctx, file.storageId);
+          return { attachmentId: file._id, kind: file.kind, fileName: file.fileName, size: file.size, uploadedAt: file.uploadedAt, verified: false as const, check: status ? { status, words: STATUS_WORDS[status], usable: !QUARANTINED.includes(status) } : null };
+        }),
+      ),
       conversation,
       remindersSent: application.followUpsSent,
       screening,
@@ -125,7 +134,7 @@ function withoutPay<Terms extends { pay: unknown }>(terms: Terms): Omit<Terms, "
 /** A short-lived address for one of the applicant's files, for an Owner or Manager. */
 export const attachmentUrl = managerQuery({
   args: { attachmentId: v.id("applicantAttachments") },
-  handler: async (ctx, args) => ctx.storage.getUrl((await owned(ctx, args.attachmentId)).storageId),
+  handler: async (ctx, args) => fileUrl(ctx, (await owned(ctx, args.attachmentId)).storageId),
 });
 
 /** Screening: submitted applications with their criteria, evidence, gaps and recommendation. */

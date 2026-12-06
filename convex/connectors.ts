@@ -24,12 +24,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import {
-  companyQuery,
-  managerMutation,
-  managerQuery,
-  ownerMutation,
-} from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import {
   ConnectorError,
   type Fetcher,
@@ -67,6 +62,9 @@ import {
   secretsConfigured,
   unseal,
 } from "./lib/recruiter/secrets";
+
+/** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, managerMutation, managerQuery, ownerMutation } = areaBuilders("admin");
 
 const STATE_LIFE = 10 * 60 * 1000;
 const READ_LIFE = 24 * 60 * 60 * 1000;

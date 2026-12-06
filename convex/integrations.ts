@@ -8,7 +8,7 @@
  */
 import { v } from "convex/values";
 
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { publicApiOrigin } from "./lib/environment";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -24,6 +24,9 @@ import { highLevelApp, highLevelRedirect } from "./lib/highlevel/client";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
+
+/** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, ownerMutation } = areaBuilders("admin");
 
 export type LiveState = "connected" | "in_progress" | "ready" | "not_set_up";
 

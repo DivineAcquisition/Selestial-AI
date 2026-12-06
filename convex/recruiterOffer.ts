@@ -14,7 +14,7 @@ import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { attach, attachBody } from "./lib/billing/autumn";
 import { AUTUMN, PLANS, RECRUITER_INTRO } from "./lib/billing/catalog";
 import { syncAccount } from "./lib/billing/reserve";
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { DEMO_FOCUS_WORDS, keyHash } from "./lib/demo/booking";
@@ -22,6 +22,9 @@ import { introEligibility, introFor, linkedBooking, recruiterCheckoutOn, recruit
 import { appOrigin } from "./lib/invitations";
 import { rateCardAt } from "./lib/messagingBilling/rates";
 import { setupOf } from "./setup";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, ownerMutation } = areaBuilders("recruiting");
 
 const HOUR = 3_600_000;
 const SWITCH_BACKOFF = [1, 3, 6].map((hours) => hours * HOUR);

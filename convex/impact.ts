@@ -16,7 +16,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, billingState, verifiedPlan } from "./lib/billing/access";
 import { agentReleased, AGENT_CATALOG, companyIncludesAgent, planIncludesFeature, type AgentId } from "./lib/billing/catalog";
-import { ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { dayOf, fromAcceptance, fromBooking, fromEvent, fromExecution, fromMessage, fromReport, recordWork, voidWork, type WorkItem } from "./lib/impact/collect";
@@ -25,6 +25,9 @@ import { billingCycles, customRange, last30, PERIOD_KINDS, type Period, type Per
 import { AGENT_WORDS, EXCLUDED_V1, IMPACT_AGENTS, REGISTRY_VERSION, registry, ROLE_INFO, ROLES, taskById, type ImpactAgent } from "./lib/impact/registry";
 import { IMPACT_SOURCES, type ImpactSource } from "./lib/impact/schema";
 import { reconcile, type Spending } from "./lib/impact/spending";
+
+/** Reporting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerMutation, ownerQuery } = areaBuilders("reporting");
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;

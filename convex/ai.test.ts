@@ -131,7 +131,7 @@ describe("the AI layer", () => {
 
     it("stops honestly when Selestial staff switch chat off", async () => {
       const { t, as, companyId } = await setup();
-      const staff = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" };
+      const staff = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
       process.env.STAFF_BOOTSTRAP_EMAIL = staff.email;
       delete process.env.CHAT_MODEL;
       process.env.ANTHROPIC_API_KEY = "test";
@@ -168,7 +168,7 @@ describe("the AI layer", () => {
   });
 
   describe("choosing a chat model", () => {
-    const staff = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" };
+    const staff = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
 
     it("answers on the chosen model through OpenRouter, with the same tools, no data collection, and its own price", async () => {
       const { t, as, companyId } = await setup();

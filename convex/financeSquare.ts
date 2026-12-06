@@ -18,7 +18,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { ownerMutation, ownerQuery } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
@@ -42,6 +42,9 @@ import { currentSquareConnection, squareState } from "./lib/finance/squareState"
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { allow } from "./lib/rateLimit";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
+
+/** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerMutation, ownerQuery } = areaBuilders("finance");
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

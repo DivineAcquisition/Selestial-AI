@@ -60,7 +60,8 @@ export const view = portalQuery({
     const now = args.asOf;
     const workers = await workersOf(ctx, sub);
     const today = startOfLocalDay(now, tz);
-    const commitments = await commitmentsBetween(ctx, ctx.company, today, addLocalDays(today, 21, tz));
+    // No labels are shown here, so no customer is read (this is a page for someone outside the company).
+    const commitments = await commitmentsBetween(ctx, ctx.company, today, addLocalDays(today, 21, tz), false);
 
     const people = [];
     const jobs = [];

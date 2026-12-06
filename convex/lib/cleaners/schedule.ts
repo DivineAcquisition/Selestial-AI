@@ -23,32 +23,68 @@ export function jobLabel(job: Pick<Doc<"jobs">, "serviceType" | "startsAt">, cus
 }
 
 /**
- * Live jobs from `from` to `to`, and every offered or accepted assignment on them, by cleaner. `clientNames: false`
- * labels a job without the customer's name, for someone outside the company.
+ * Live jobs from `from` to `to`, and every offered or accepted assignment on them, by cleaner. `names: false`
+ * labels a job without the customer's name, for someone outside the company or a caller that shows no labels;
+ * `names: "later"` leaves the name out for now so the caller names only the commitments it shows
+ * (nameCommitments): looking up every held visit's customer took most of a second at a larger company.
+ *
+ * Read in a handful of calls whatever the company's size (docs/launch/capacity.md): the visits in the window in
+ * one range, the company's live offers and visits by their kept start in one range per status (a little either
+ * side, checked against the job itself), and a customer's name only for a visit someone holds. Reading the
+ * assignments visit by visit reached the backend's per-call read limit at about 2,000 visits in the window.
+ * A reschedule ends every live assignment and offers again at the new time, so the kept start follows the job.
  */
-export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, from: number, to: number, clientNames = true): Promise<Map<string, Commitment[]>> {
+export async function commitmentsBetween(ctx: Ctx, company: Doc<"companies">, from: number, to: number, names: boolean | "later" = true): Promise<Map<string, Commitment[]>> {
   const customers = new Map<string, string | null>();
   const out = new Map<string, Commitment[]>();
   // Every visit in the window, not the first 1,000: at a busy company a cleaner's later visits fell past them and
   // read as free time (platform review P2-066).
-  let read = 0;
-  for await (const job of ctx.db.query("jobs").withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", from).lt("startsAt", to))) {
-    if (++read > COMPANY_JOBS_LIMIT) break;
-    if (job.status === "cancelled") continue;
-    if (!customers.has(job.customerId)) customers.set(job.customerId, (await ctx.db.get(job.customerId))?.name ?? null);
-    const label = jobLabel(job, clientNames ? (customers.get(job.customerId) ?? null) : null, company.timezone);
-    const assignments = await ctx.db
+  const window = await ctx.db
+    .query("jobs")
+    .withIndex("by_company_start", (q) => q.eq("companyId", company._id).gte("startsAt", from).lt("startsAt", to))
+    .take(COMPANY_JOBS_LIMIT + 1);
+  const complete = window.length <= COMPANY_JOBS_LIMIT;
+  const jobs = new Map<string, Doc<"jobs">>(window.slice(0, COMPANY_JOBS_LIMIT).map((job) => [job._id, job]));
+  for (const status of ["offered", "accepted"] as const) {
+    const near = await ctx.db
       .query("assignments")
-      .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
-      .take(50);
-    for (const row of assignments) {
-      if (row.status !== "offered" && row.status !== "accepted") continue;
+      .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", status).gte("jobStartsAt", from - DAY).lt("jobStartsAt", to + DAY))
+      .take(COMPANY_JOBS_LIMIT);
+    // Offers kept from before the start was recorded on them.
+    const unknown = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_status_start", (q) => q.eq("companyId", company._id).eq("status", status).eq("jobStartsAt", undefined))
+      .take(500);
+    for (const row of [...near, ...unknown]) {
+      // A job outside the window read is outside the window, unless the window was too big to read whole.
+      const job = jobs.get(row.jobId) ?? (complete ? null : await ctx.db.get(row.jobId));
+      if (!job || job.companyId !== company._id || job.status === "cancelled" || job.startsAt < from || job.startsAt >= to) continue;
+      if (names === true && !customers.has(job.customerId)) customers.set(job.customerId, (await ctx.db.get(job.customerId))?.name ?? null);
+      // Formatting a day and time costs real time at this volume: a label left for later is made when it is named.
+      const label = names === "later" ? "" : jobLabel(job, customers.get(job.customerId) ?? null, company.timezone);
       const list = out.get(row.cleanerId) ?? [];
-      list.push({ jobId: job._id, assignmentId: row._id, startsAt: job.startsAt, endsAt: job.endsAt, label, status: row.status });
+      list.push({ jobId: job._id, assignmentId: row._id, startsAt: job.startsAt, endsAt: job.endsAt, label, status, ...(names === "later" ? { unnamed: { customerId: job.customerId, serviceType: job.serviceType } } : {}) });
       out.set(row.cleanerId, list);
     }
   }
   return out;
+}
+
+/**
+ * The most customers one call names. Past it a label says "a customer" rather than the read running out of time
+ * (docs/launch/capacity.md); it is reached only when hundreds of cleaners each have a conflict at once.
+ */
+export const NAMING_LIMIT = 600;
+
+/** Puts the customer's name into labels left unnamed by commitmentsBetween(…, "later"), reading each customer once. */
+export async function nameCommitments(ctx: Ctx, company: Doc<"companies">, list: Commitment[], cache: Map<string, string | null>): Promise<void> {
+  for (const row of list) {
+    if (!row.unnamed) continue;
+    const { customerId, serviceType } = row.unnamed;
+    if (!cache.has(customerId) && cache.size < NAMING_LIMIT) cache.set(customerId, (await ctx.db.get(customerId as Id<"customers">))?.name ?? null);
+    row.label = jobLabel({ serviceType, startsAt: row.startsAt }, cache.get(customerId) ?? null, company.timezone);
+    delete row.unnamed;
+  }
 }
 
 /**

@@ -67,6 +67,12 @@ export function capabilitiesOf(staff: { role: "admin" | "support" | "reviewer"; 
 export const SESSION_MS = 60 * 60 * 1000;
 /** Starting a session, switching to Manage and revealing content need a second factor this recent. */
 export const RECENT_VERIFICATION_MINUTES = 10;
+/** Any staff console read or write needs a second factor confirmed this recently (a working day). */
+export const STAFF_VERIFIED_SESSION_MINUTES = 12 * 60;
+/** Staff capabilities whose writes need a second factor confirmed in the last RECENT_VERIFICATION_MINUTES. */
+export function needsRecentVerification(capability: Capability | undefined, adminOnly: boolean | undefined): boolean {
+  return Boolean(adminOnly) || (capability !== undefined && CAPABILITY_LABELS[capability].sensitive);
+}
 /** An owner's grant of Manage access lasts this long unless they end it sooner. */
 export const GRANT_DEFAULT_HOURS = 24;
 export const GRANT_MAX_HOURS = 72;

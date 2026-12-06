@@ -10,12 +10,15 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { carryOut, type ActResult } from "./lib/recruiter/act";
 import { refresh } from "./lib/recruiter/findings";
 import { OPEN_FINDING } from "./lib/recruiter/schema";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, managerMutation } = areaBuilders("recruiting");
 
 const SOURCE: Record<string, string> = { indeed: "Indeed", ziprecruiter: "ZipRecruiter", direct: "Email", manual: "Added by hand", other: "Another site" };
 

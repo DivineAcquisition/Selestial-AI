@@ -161,7 +161,7 @@ describe("Company deletion", () => {
     const requestId = await t.run(async (ctx) => (await ctx.db.query("trustRequests").withIndex("by_reference", (q) => q.eq("reference", reference)).unique())!._id);
     const DESTROYER = { subject: "user_destroyer", email: "destroyer@selestial.example", name: "Dee Stroyer" };
     await staffWith(t, DESTROYER, ["records.destroy"]);
-    const view = await t.withIdentity({ ...DESTROYER, emailVerified: true }).query(api.companyDeletion.forRequest, { requestId });
+    const view = await t.withIdentity({ ...DESTROYER, emailVerified: true, fva: [1, 1] }).query(api.companyDeletion.forRequest, { requestId });
     const money = view!.preconditions.find((row) => row.key === "payments")!;
     expect(money.state).toBe("blocking");
     expect(money.detail).toMatch(/1 open dispute/);
@@ -179,7 +179,7 @@ describe("Restoration", () => {
     const t = start();
     const STAFF = { subject: "user_staff_restore", email: "staff@selestial.test", name: "Staff" };
     await staffWith(t, STAFF, ["outbound.suspend"]);
-    const staff = t.withIdentity({ ...STAFF, emailVerified: true });
+    const staff = t.withIdentity({ ...STAFF, emailVerified: true, fva: [1, 1] });
     const busy = await company(t, "owner_c", "Charlie");
     vi.setSystemTime(NOW + 60_000);
     const locked = await t.mutation(internal.restoration.lockDown, { reason: "Restored from the 03:00 backup" });

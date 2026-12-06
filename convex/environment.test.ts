@@ -159,7 +159,7 @@ describe("Which backend this is, and what a backend that is not production may d
 });
 
 describe("Staff controls need their capability", () => {
-  const STAFF = { subject: "user_ops", email: "ops@selestial.example", emailVerified: true, name: "Ops" };
+  const STAFF = { subject: "user_ops", email: "ops@selestial.example", emailVerified: true, name: "Ops", fva: [1, 1] };
   afterEach(() => {
     delete process.env.STAFF_BOOTSTRAP_EMAIL;
   });
@@ -167,7 +167,7 @@ describe("Staff controls need their capability", () => {
   test("emergency suspension needs outbound.suspend and a reason; a reviewer cannot", async () => {
     const t = start();
     const { companyId } = await company(t, "owner_a", "Alpha");
-    const reviewer = { subject: "user_rev", email: "rev@selestial.example", emailVerified: true, name: "Rev" };
+    const reviewer = { subject: "user_rev", email: "rev@selestial.example", emailVerified: true, name: "Rev", fva: [1, 1] };
     await t.run((ctx) => ctx.db.insert("staff", { userId: reviewer.subject, email: reviewer.email, name: "Rev", role: "reviewer", status: "active", addedAt: 0, addedBy: "console" }));
     expect(await refusal(t.withIdentity(reviewer).mutation(api.compliance.setSuspended, { companyId, suspended: true, note: "Carrier complaint under review" }))).toBe("Not allowed.");
     await staffWith(t, STAFF, []);
@@ -250,7 +250,7 @@ describe("custom domains", () => {
     const t = start();
     const STAFF = { subject: "user_staff_restore", email: "staff@selestial.test", name: "Staff" };
     await staffWith(t, STAFF, ["outbound.suspend"]);
-    const staff = t.withIdentity({ ...STAFF, emailVerified: true });
+    const staff = t.withIdentity({ ...STAFF, emailVerified: true, fva: [1, 1] });
     const plain = await company(t, "owner_a", "Alpha");
     const before = await company(t, "owner_b", "Bravo");
     const during = await company(t, "owner_c", "Charlie");

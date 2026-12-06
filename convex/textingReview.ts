@@ -18,6 +18,7 @@ import { recordEvent } from "./lib/events";
 import { checkPortability, countBrands, getMessagingProfile } from "./lib/messaging/telnyxAccount";
 import { telnyxWebhookUrl } from "./lib/messaging/telnyx";
 import { secretsConfigured } from "./lib/recruiter/secrets";
+import { withFactorEvidence } from "./lib/signInFactors";
 import { secondFactorAge, supportEnabled } from "./lib/support/access";
 import { deploymentName, environment, PRODUCTION_DEPLOYMENTS, publicApiOrigin } from "./lib/environment";
 import { capabilitiesOf } from "./lib/support/catalog";
@@ -285,8 +286,8 @@ export const readiness = staffQuery({
     add("tax_id_encryption", "Tax ID encryption", (await secretsConfigured()) ? "configured" : "not_configured", (await secretsConfigured()) ? "MAILBOX_TOKEN_KEY seals EINs." : "MAILBOX_TOKEN_KEY isn't set: saving an EIN is refused.");
     add("hosted_pages", "Hosted policy and sign-up pages", set("LINK_ORIGIN") && set("PUBLIC_FORM_SECRET") ? "configured" : "not_configured", `LINK_ORIGIN ${set("LINK_ORIGIN") ? "set" : "missing"}; PUBLIC_FORM_SECRET ${set("PUBLIC_FORM_SECRET") ? "set" : "missing"} (the Next.js app needs it too, which this check can't see).`);
     add("evidence_links", "Expiring evidence links", evidenceLinksReady() ? "configured" : "not_configured", evidenceLinksReady() ? "Evidence files open through signed addresses that expire within 15 minutes." : "ACTION_LINK_SECRET (32+ characters) or CONVEX_SITE_URL is missing: evidence files can't be opened.");
-    const age = secondFactorAge(await ctx.auth.getUserIdentity().then((identity) => identity!));
-    add("support_sessions", "Support-session sign-in claims", !supportEnabled() ? "not_configured" : age === null ? "failed" : "configured", !supportEnabled() ? "SUPPORT_ACCESS isn't on (the privacy notice must be updated first; see docs/operations/03-support-sessions.md)." : age === null ? "Your sign-in token has no fva claim, so every session start would be refused." : "Support is on, and your sign-in token carries the second-factor claim.");
+    const age = secondFactorAge(await withFactorEvidence(ctx, (await ctx.auth.getUserIdentity())!));
+    add("support_sessions", "Support-session sign-in claims", !supportEnabled() ? "not_configured" : age === null ? "failed" : "configured", !supportEnabled() ? "SUPPORT_ACCESS isn't on (the privacy notice must be updated first; see docs/operations/03-support-sessions.md)." : age === null ? "Your sign-in has not confirmed when it last used each factor (no fva claim, and no confirmed sign-in record), so every session start would be refused." : "Support is on, and your sign-in's factor times are known.");
     const settings = await ctx.db.query("tutorialSettings").take(500);
     const published = TUTORIALS.filter((tutorial) => (settings.find((row) => row.tutorialId === tutorial.id)?.state ?? tutorial.defaultState) === "published");
     const withMedia = published.filter((tutorial) => settings.find((row) => row.tutorialId === tutorial.id)?.media ?? tutorial.media);

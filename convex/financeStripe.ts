@@ -16,7 +16,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { bookingPaymentChanged } from "./lib/booking/payments";
-import { ownerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { requireFinance } from "./lib/finance/authority";
@@ -44,6 +44,9 @@ import { currentStripeAccount } from "./lib/finance/stripeState";
 import { appOrigin } from "./lib/invitations";
 import { allow } from "./lib/rateLimit";
 import { addRefundCredit, cancelStartedPayments } from "./finance";
+
+/** Finance area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { ownerMutation } = areaBuilders("finance");
 
 const SYSTEM: Actor = { kind: "system" };
 const MINUTE = 60_000;

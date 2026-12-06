@@ -17,7 +17,7 @@ import { mockEmailOutbox } from "./lib/email/provider";
 import { mockOutbox } from "./lib/messaging/provider";
 import { HOLD_MS, OVERDRAFT_FLOOR, refundCharge } from "./lib/messagingBilling/ledger";
 
-const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff" };
+const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] };
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 /** 10:00 in Chicago, outside quiet hours. */
 const MORNING = NOW + 4 * HOUR;

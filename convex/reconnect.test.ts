@@ -18,7 +18,7 @@ const DEV = "https://first-opossum-325.clerk.accounts.dev";
 const LIVE = "https://clerk.selestial.io";
 
 function who(subject: string, issuer: string, extra: Record<string, string | boolean> = {}) {
-  return { subject, issuer, tokenIdentifier: `${issuer}|${subject}`, email: "owner@novara.test", emailVerified: true, name: "Owner", ...extra };
+  return { subject, issuer, tokenIdentifier: `${issuer}|${subject}`, email: "owner@novara.test", emailVerified: true, name: "Owner", fva: [1, 1], ...extra };
 }
 
 describe("moving sign-in to a new service", () => {

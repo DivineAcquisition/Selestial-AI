@@ -143,7 +143,7 @@ describe("Platform SMS: sign-in codes from Clerk", () => {
 });
 
 describe("Platform SMS: Texting operations for staff", () => {
-  const STAFF = { subject: "user_staff_ops2", email: "ops2@selestial.example", emailVerified: true, name: "Ops" };
+  const STAFF = { subject: "user_staff_ops2", email: "ops2@selestial.example", emailVerified: true, name: "Ops", fva: [1, 1] };
   let undo = () => {};
   beforeEach(() => {
     undo = dispatchTestEnv();
@@ -197,7 +197,7 @@ describe("Platform SMS: replies to Selestial's numbers", () => {
 });
 
 describe("Platform SMS: urgent alerts to staff", () => {
-  const STAFF = { subject: "user_staff_ops", email: "ops@selestial.example", emailVerified: true, name: "Ops" };
+  const STAFF = { subject: "user_staff_ops", email: "ops@selestial.example", emailVerified: true, name: "Ops", fva: [1, 1] };
   let undo = () => {};
   beforeEach(() => {
     undo = dispatchTestEnv();

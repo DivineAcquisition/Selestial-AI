@@ -36,17 +36,14 @@ export const overview = companyQuery({
       .query("aiUsage")
       .withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId).gte("at", monthStart))
       .take(5000);
-    const byFeature = new Map<string, { calls: number; inputTokens: number; outputTokens: number; images: number; videoSeconds: number; knownMicros: number; unknownCost: number; errors: number }>();
+    // Counts only. Selestial's provider cost and token counts are internal economics (convex/economics.ts,
+    // staff only) and never leave through a company-facing function (convex/agentUsage.ts).
+    const byFeature = new Map<string, { calls: number; images: number; videoSeconds: number; errors: number }>();
     for (const row of rows) {
-      const current = byFeature.get(row.feature) ?? { calls: 0, inputTokens: 0, outputTokens: 0, images: 0, videoSeconds: 0, knownMicros: 0, unknownCost: 0, errors: 0 };
+      const current = byFeature.get(row.feature) ?? { calls: 0, images: 0, videoSeconds: 0, errors: 0 };
       current.calls += 1;
-      current.inputTokens += row.units.inputTokens ?? 0;
-      current.outputTokens += row.units.outputTokens ?? 0;
       current.images += row.units.images ?? 0;
       current.videoSeconds += row.units.videoSeconds ?? 0;
-      const cost = row.reconciledMicros ?? row.estimatedMicros;
-      if (cost === null || cost === undefined) current.unknownCost += row.outcome === "ok" ? 1 : 0;
-      else current.knownMicros += cost;
       if (row.outcome !== "ok") current.errors += 1;
       byFeature.set(row.feature, current);
     }

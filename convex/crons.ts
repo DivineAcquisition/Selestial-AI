@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 const crons = cronJobs();
 
 // Deadlines are kept by the system, not by a page someone has open.
+crons.interval("file intake: retry stuck checks, delete old quarantined files", { hours: 1 }, internal.fileChecks.sweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
 crons.interval("expire undecided approvals", { minutes: 15 }, internal.approvals.expireDue, {});
 crons.interval("setup records its later milestones", { hours: 1 }, internal.setupProgress.catchUp, {});

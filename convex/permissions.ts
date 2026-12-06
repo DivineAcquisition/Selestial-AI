@@ -11,7 +11,7 @@ import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { companyQuery, managerQuery, ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember } from "./lib/events";
 import { capabilityOf } from "./lib/controls/capabilities";
@@ -21,6 +21,9 @@ import { approverValidator, type PermissionSnapshot, type PolicySnapshot } from 
 import { ACTIONS, actionDef, levelValidator, PERSON_ONLY, rank, type ActionDef, type Level } from "./lib/permissionCatalog";
 import { roleOf } from "./lib/roles";
 import { cents } from "./lib/text";
+
+/** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, managerQuery, ownerMutation, ownerQuery } = areaBuilders("admin");
 
 export const list = companyQuery({
   args: {},

@@ -30,6 +30,7 @@ import { isManager } from "./lib/roles";
 import { literals } from "./lib/statuses";
 import { freshUpload } from "./lib/uploads";
 import { sources } from "./marketingResults";
+import { admitFile, fileUrl } from "./lib/files/intake";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const RESEARCH_DAILY_CAP = 20;
@@ -124,7 +125,7 @@ export const list = companyQuery({
           sourceUrl: r.sourceUrl ?? null,
           untrusted: r.untrusted,
           observedAt: r.observedAt,
-          fileUrl: r.storageId ? await ctx.storage.getUrl(r.storageId) : null,
+          fileUrl: r.storageId ? await fileUrl(ctx, r.storageId) : null,
         })),
       ),
       runs: runs.slice(0, 5).map((r) => ({ id: r._id, state: r.state, steps: r.steps, result: r.result ?? null, error: r.error ?? null, queuedAt: r.queuedAt, key: r.key })),
@@ -292,6 +293,11 @@ export const addUpload = managerMutation({
       // Answered rather than thrown, so that throwing the file away is not rolled back with the refusal.
       await ctx.storage.delete(args.storageId);
       return { refused: "Add a PNG, JPEG, WebP, PDF, text or CSV file of 10 MB or less." };
+    }
+    const admitted = await admitFile(ctx, { storageId: args.storageId, policy: "document", source: "marketing.research", companyId: ctx.companyId, fromLink: false });
+    if ("refused" in admitted) {
+      await ctx.storage.delete(args.storageId);
+      return { refused: admitted.refused };
     }
     const note = line(args.note, 1000);
     const now = Date.now();

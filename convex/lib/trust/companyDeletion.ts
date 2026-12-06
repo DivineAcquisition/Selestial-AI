@@ -139,6 +139,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("financeSettings", "The company's invoice settings."),
   del("statementLinks", "Links to cleaners' earnings statements."),
   del("expenses", "The company's own expense bookkeeping, held for the company; it had an export."),
+  del("fileChecks", "Intake records of uploaded files (type, size, hash, check result). The files are deleted with the records that keep them."),
   del("expenseReceipts", "Receipt files for the company's expenses."),
   del("expenseRules", "Rules for filing the company's expenses."),
   del("expenseImports", "Imported bank lines for the company's expenses."),

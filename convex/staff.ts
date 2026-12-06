@@ -8,7 +8,9 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { signedInQuery, staffFor, staffMutation, staffQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
-import { capabilitiesOf, capabilityValidator } from "./lib/support/catalog";
+import { withFactorEvidence } from "./lib/signInFactors";
+import { firstFactorAge, secondFactorAge, staffTwoStepMode } from "./lib/support/access";
+import { capabilitiesOf, capabilityValidator, RECENT_VERIFICATION_MINUTES, STAFF_VERIFIED_SESSION_MINUTES } from "./lib/support/catalog";
 import { email, text } from "./lib/text";
 import { staffRoleValidator } from "./lib/trust/staffSchema";
 import { endSessionsOf } from "./support";
@@ -19,8 +21,13 @@ export const me = signedInQuery({
   handler: async (ctx) => {
     const found = await staffFor(ctx, ctx);
     if (!found) return null;
-    if (found === "bootstrap") return { role: "admin" as const, name: ctx.name, email: ctx.email, capabilities: [...capabilitiesOf({ role: "admin" })] };
-    return { role: found.role, name: found.name, email: found.email, capabilities: [...capabilitiesOf(found)] };
+    // Minutes since this sign-in last confirmed its second factor (null: the token doesn't say; -1: never).
+    // The console uses it to ask for two-step before anything else; the server checks it on every call.
+    const raw = await ctx.auth.getUserIdentity();
+    const identity = raw ? await withFactorEvidence(ctx, raw) : null;
+    const twoStep = { age: identity ? secondFactorAge(identity) : null, firstFactorAge: identity ? firstFactorAge(identity) : null, mode: staffTwoStepMode(), sessionMinutes: STAFF_VERIFIED_SESSION_MINUTES, recentMinutes: RECENT_VERIFICATION_MINUTES };
+    if (found === "bootstrap") return { role: "admin" as const, name: ctx.name, email: ctx.email, capabilities: [...capabilitiesOf({ role: "admin" })], twoStep };
+    return { role: found.role, name: found.name, email: found.email, capabilities: [...capabilitiesOf(found)], twoStep };
   },
 });
 

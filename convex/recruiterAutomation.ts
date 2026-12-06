@@ -12,12 +12,15 @@ import { v } from "convex/values";
 import { byMember } from "./lib/events";
 import { authorityFor } from "./lib/authority";
 import { activeRateCard } from "./lib/billing/rateCards";
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { areaBuilders } from "./lib/builders";
 import { applyPolicy, LEVEL_WORDS, policyOf } from "./lib/controls/policy";
 import { actionDef } from "./lib/permissionCatalog";
 import { keepVersion } from "./lib/playbookHistory";
 import { replyDrafter } from "./lib/recruiter/drafting";
 import { recruiterSettings } from "./lib/recruiter/settings";
+
+/** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
+const { companyQuery, ownerMutation } = areaBuilders("recruiting");
 
 export const AUTOMATIONS = [
   {

@@ -15,8 +15,8 @@ import { addressHash, DELETED_COMPANY, DELETION_PLAN, PLACEHOLDER } from "./lib/
 import schema from "./schema";
 
 const DAY = 24 * 60 * 60 * 1000;
-const DESTROYER = { subject: "user_destroyer", email: "destroyer@selestial.example", name: "Dee Stroyer", emailVerified: true };
-const PLAIN_ADMIN = { subject: "user_plain", email: "plain@selestial.example", name: "Plain Admin", emailVerified: true };
+const DESTROYER = { subject: "user_destroyer", email: "destroyer@selestial.example", name: "Dee Stroyer", emailVerified: true, fva: [1, 1] };
+const PLAIN_ADMIN = { subject: "user_plain", email: "plain@selestial.example", name: "Plain Admin", emailVerified: true, fva: [1, 1] };
 
 let undo = () => {};
 beforeEach(() => {
