@@ -10,13 +10,12 @@ import { emailProvider } from "../messaging/email";
 import { messagingProvider } from "../messaging/provider";
 import { linkOrigin } from "../dispatch/links";
 import { CLEANERS, CLIENTS, SEED_VERSION, SERVICES } from "./dataset";
-import { DEMO_HOST, isLiveOrigin, modelChoice, presenterEmails, presenterEnvironment } from "./identity";
+import { DEMO_HOST, firewallInstalled, isLiveOrigin, modelChoice, presenterEmails, presenterEnvironment } from "./identity";
 import { SCENARIO_LIST } from "./scenarios";
 import { SCENARIOS } from "./schema";
 
 export type Check = { key: string; label: string; ok: boolean; detail: string; fix: string | null };
 
-const FIREWALL = Symbol.for("selestial.presenter.firewall");
 
 export async function readinessChecks(ctx: QueryCtx, input: { presenter: { email: string; emailVerified: boolean }; run: Doc<"presenterRuns"> | null }): Promise<{ ready: boolean; checks: Check[]; checkedAt: number }> {
   const checks: Check[] = [];
@@ -65,7 +64,7 @@ export async function readinessChecks(ctx: QueryCtx, input: { presenter: { email
   const email = emailProvider()?.name;
   const billing = autumnConfig();
   const models = ["SALES_MODEL", "CARE_MODEL", "RECRUITER_MODEL", "DISPATCH_MODEL", "MARKETING_MODEL", "QUALITY_MODEL", "RETENTION_MODEL", "CHAT_MODEL"].every((name) => modelChoice(name) === "mock");
-  const firewall = (globalThis.fetch as unknown as Record<symbol, unknown>)[FIREWALL] === true;
+  const firewall = firewallInstalled();
   const simulated = texting === "presenter-demo" && email === "presenter-demo" && billing?.secretKey === "am_sk_test_presenter_demo" && models && firewall;
   add("providers", "Simulated services", simulated, simulated ? "Texts and emails go to the demo outbox, billing answers from the demo's own example plan, agents use prepared responses, and every outside request is refused before it leaves." : `Texting: ${texting ?? "none"}. Email: ${email ?? "none"}. Billing: ${billing ? "simulated" : "none"}. Prepared responses: ${models ? "yes" : "no"}. Network firewall: ${firewall ? "on" : "off"}.`, "This backend's demo settings are not in force. Check PRESENTER_DEMO and DEMO_DEPLOYMENT.");
 

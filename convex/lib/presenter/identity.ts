@@ -126,8 +126,18 @@ export const DEMO_NO_NETWORK = "Refused: the presenter demo never reaches an out
 const FIREWALL = Symbol.for("selestial.presenter.firewall");
 type Guarded = typeof fetch & { [FIREWALL]?: true };
 
+let installed = false;
+/**
+ * Whether this backend's code wrapped the global fetch when it loaded. Queries read this rather than the global
+ * itself: a query may not fetch, and its runtime may show it a different `fetch`.
+ */
+export function firewallInstalled(): boolean {
+  return installed;
+}
+
 export function installFirewall(target: { fetch?: typeof fetch } = globalThis): void {
   const current = target.fetch as Guarded | undefined;
+  if (current && target === globalThis) installed = true;
   if (!current || current[FIREWALL]) return;
   const guarded = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     if (blocksExternal()) return Promise.reject(new Error(DEMO_NO_NETWORK));

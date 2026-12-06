@@ -16,7 +16,8 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY } from "../ai/registry";
 import type { UsageMeter } from "../ai/meter";
-import { modelChoice } from "../presenter/identity";
+import { isPresenterDemo, modelChoice } from "../presenter/identity";
+import { preparedCampaignDraft } from "../presenter/marketingDraft";
 
 export type DraftInput = {
   company: string;
@@ -68,7 +69,9 @@ const mock: MarketingDrafter = {
   async draft(input) {
     mockMarketingDrafter.calls += 1;
     mockMarketingDrafter.last = input;
-    return mockMarketingDrafter.draft ? mockMarketingDrafter.draft(input) : null;
+    if (mockMarketingDrafter.draft) return mockMarketingDrafter.draft(input);
+    // The presenter demo's prepared draft, labelled as prepared in the version's note (lib/presenter/marketingDraft.ts).
+    return isPresenterDemo() ? preparedCampaignDraft(input) : null;
   },
   async plan(input) {
     mockMarketingDrafter.calls += 1;

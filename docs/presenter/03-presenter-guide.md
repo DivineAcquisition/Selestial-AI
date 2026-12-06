@@ -13,13 +13,15 @@ A short guide for presenting Selestial with the private demo at `demo.selestial.
 4. For a recording: console › **Recording mode**. The console and notifications hide; the small **Demo
    workspace** strip stays. Click **Show presenter controls** in the strip (or press Shift+Alt+P) to bring the
    console back.
+5. Mind the clock (Juniper's, Central time): Recruiter's emails wait outside 8 AM–9 PM (quiet hours), and the
+   Quality scenario needs a visit that has not started yet, so it runs Mon–Sat 8:00–19:00 and Sun 10:00–15:00.
 
 ## What the audience sees
 
 The real product: the sidebar, departments, agent pages, records, approvals. The company is Juniper Cleaning
 Co., a fictional Austin cleaning business with 30 clients, 8 cleaners and 12 applicants, four weeks of history
 and two weeks of booked visits. Every message goes to the **Outbox** tab instead of a phone or a mailbox;
-payments are example records ("Demo data: simulated payment"); agents use prepared responses. Say so if asked:
+payments are example records ("Demo data: simulated payment"); agents use prepared responses (the console header says **AI: prepared responses, not a live model**). Say so if asked:
 "this is our demo workspace with a fictional company; nothing here texts a real person".
 
 ## Running a scenario

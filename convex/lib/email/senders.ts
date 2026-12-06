@@ -13,6 +13,7 @@
  * When a sender isn't configured, the answer says so in words and the message waits. It is never sent
  * from some other identity instead.
  */
+import { isPresenterDemo } from "../presenter/identity";
 
 const ADDRESS = /^[^\s@<>"(),;:]+@([a-z0-9-]+\.)+[a-z]{2,}$/i;
 
@@ -37,7 +38,8 @@ function env(name: string): string | undefined {
  * sender set still gets one, on the reserved .test domain. Real providers never get it.
  */
 const MOCK_ADDRESS = "messages@mail.selestial.test";
-const mock = () => env("EMAIL_PROVIDER")?.toLowerCase() === "mock";
+// The presenter demo sends nothing either (its email provider writes to the demo outbox), so it gets the same sender.
+const mock = () => env("EMAIL_PROVIDER")?.toLowerCase() === "mock" || isPresenterDemo();
 
 /** The domains this deployment sends from: the domains of its own configured sender addresses. */
 export function verifiedDomains(): string[] {

@@ -8,10 +8,11 @@ import { describe, expect, it } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { refusal, start } from "../tests/harness";
-import { outsider, presenter, resetAs, secondPresenter, settle, useDemoBackend } from "../tests/presenterHarness";
+import { outsider, presenter, resetAs, secondPresenter, settle, demoBackendForEachTest } from "../tests/presenterHarness";
 import { CLEANERS, CLIENTS, SEED_VERSION } from "./lib/presenter/dataset";
+import { DEMO_NO_NETWORK, installFirewall } from "./lib/presenter/identity";
 
-useDemoBackend();
+demoBackendForEachTest();
 const second = secondPresenter;
 
 describe("presenter access", () => {
@@ -31,7 +32,7 @@ describe("presenter access", () => {
     const t = start();
     process.env.DEMO_DEPLOYMENT = "some-other-deployment";
     expect(await t.withIdentity(presenter).query(api.presenter.status, {})).toMatchObject({ state: "unsafe", presenter: true, reason: expect.stringContaining("some-other-deployment") });
-    expect(await refusal(t.withIdentity(presenter).action(api.presenter.reset, { confirm: "RESET" }))).toBe("Not found.");
+    expect(await refusal(t.withIdentity(presenter).action(api.presenter.reset, { confirm: "RESET" }))).toContain("not configured safely");
     // Nobody can use the product on a backend whose demo settings are unsafe.
     expect(await refusal(t.withIdentity(presenter).mutation(api.companies.create, { name: "Juniper", timezone: "America/Chicago" }))).toContain("not configured safely");
   });
@@ -70,6 +71,10 @@ describe("reset", () => {
     // The presenter is the Owner and the company works in the ordinary app.
     const companies = await as.query(api.companies.mine, {});
     expect(companies.map((row: { name: string }) => row.name)).toEqual(["Juniper Cleaning Co."]);
+    // The readiness screen agrees.
+    const readiness = await as.query(api.presenter.readiness, {});
+    expect(readiness.checks.filter((row: { ok: boolean }) => !row.ok)).toEqual([]);
+    expect(readiness.ready).toBe(true);
     await t.run(async (ctx) => {
       const company = (await ctx.db.get(made.companyId))!;
       expect(company).toMatchObject({ plan: "expand", pausedAgents: [], excludeFromCounts: true });
@@ -78,6 +83,15 @@ describe("reset", () => {
       const assignments = (await ctx.db.query("assignments").collect()).filter((row) => row.companyId === made.companyId);
       expect(assignments.every((row) => row.status === "accepted")).toBe(true);
       expect(new Set(assignments.map((row) => row.jobId)).size).toBe(jobs.length);
+      // Clients' everyday texts reached Care through the texting webhook once the agents ran: real conversations.
+      const care = (await ctx.db.query("careRequests").collect()).filter((row) => row.companyId === made.companyId);
+      expect(care.length).toBeGreaterThanOrEqual(3);
+      // An applicant whose interview already happened has no "schedule an interview" task left.
+      const interviewTasks = (await ctx.db.query("tasks").collect()).filter((row) => row.companyId === made.companyId && row.key?.startsWith("recruiter.interview:") && row.status !== "done" && row.status !== "cancelled");
+      expect(interviewTasks.map((row) => row.title)).toEqual(["Schedule an interview with Maya Thompson"]);
+      // No Dispatch coverage task is left open on a staffed or finished visit.
+      const tasks = (await ctx.db.query("tasks").collect()).filter((row) => row.companyId === made.companyId);
+      expect(tasks.filter((row) => row.key?.startsWith("dispatch.cover:") && row.status !== "done" && row.status !== "cancelled")).toEqual([]);
       // No message reached a provider; anything sent went to the demo outbox.
       const messages = (await ctx.db.query("messages").collect()).filter((row) => row.companyId === made.companyId);
       expect(messages.filter((row) => row.status === "delivered")).toEqual([]);
@@ -172,7 +186,9 @@ describe("outside services on the demo", () => {
       expect(modelChoice("SALES_MODEL")).toBe("mock");
       const sent = await messagingProvider()!.send({ to: "+15125550110", body: "hello", idempotencyKey: "k" } as never);
       expect(sent).toMatchObject({ ok: false, retryable: false });
-      await expect(fetch("https://api.telnyx.com/v2/messages")).rejects.toThrow();
+      // The demo's own firewall refuses it (tests/networkGuard.ts swapped fetch after identity.ts wrapped it at import).
+      installFirewall();
+      await expect(fetch("https://api.telnyx.com/v2/messages")).rejects.toThrow(DEMO_NO_NETWORK);
       // The same settings on production keep production's own providers.
       Object.assign(process.env, { CONVEX_CLOUD_URL: "https://stoic-gazelle-731.convex.cloud", DEMO_DEPLOYMENT: "stoic-gazelle-731" });
       expect(messagingProvider()?.name).not.toBe("presenter-demo");
@@ -181,5 +197,22 @@ describe("outside services on the demo", () => {
       for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key];
       Object.assign(process.env, before);
     }
+  });
+});
+
+describe("a backend whose demo settings are unsafe", () => {
+  it("refuses link pages and agent steps too, not only sign-ins", async () => {
+    const t = start();
+    await resetAs(t);
+    const as = t.withIdentity(presenter);
+    await as.action(api.presenter.startScenario, { scenario: "dispatch" });
+    await settle(t);
+    const offer = (await as.query(api.presenter.outbox, {})).find((row) => row.body.includes("/c/offer/"))!;
+    const token = offer.body.match(/\/c\/offer\/([A-Za-z0-9_.-]+)/)![1].replace(/\.+$/, "");
+    process.env.DEMO_DEPLOYMENT = "not-this-one";
+    expect(await refusal(t.mutation(api.links.acceptOffer, { token }))).toContain("not configured safely");
+    const { agentMayAct } = await import("./lib/billing/access");
+    const verdict = await t.run(async (ctx) => agentMayAct(ctx, (await ctx.db.query("companies").first())!, "dispatch"));
+    expect(verdict).toMatchObject({ ok: false });
   });
 });

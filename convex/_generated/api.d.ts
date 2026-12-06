@@ -832,7 +832,6 @@ import type * as portal from "../portal.js";
 import type * as portalAccess from "../portalAccess.js";
 import type * as presenter from "../presenter.js";
 import type * as presenterCare from "../presenterCare.js";
-import type * as presenterMarketing from "../presenterMarketing.js";
 import type * as presenterQuality from "../presenterQuality.js";
 import type * as presenterRecruiter from "../presenterRecruiter.js";
 import type * as presenterRetention from "../presenterRetention.js";
@@ -1753,7 +1752,6 @@ declare const fullApi: ApiFromModules<{
   portalAccess: typeof portalAccess;
   presenter: typeof presenter;
   presenterCare: typeof presenterCare;
-  presenterMarketing: typeof presenterMarketing;
   presenterQuality: typeof presenterQuality;
   presenterRecruiter: typeof presenterRecruiter;
   presenterRetention: typeof presenterRetention;

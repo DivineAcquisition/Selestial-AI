@@ -11,7 +11,7 @@ import { v, type ObjectType, type PropertyValidators } from "convex/values";
 
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { action, httpAction, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { action as rawAction, httpAction, mutation as rawMutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { requireIdentity, requireMember } from "./access";
 import { linkForToken, linkState, noteLinkAction, type LinkAction, type LinkState } from "./dispatch/links";
 import { notAllowed, notFound, userError } from "./errors";
@@ -24,13 +24,38 @@ import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
 import { publicId } from "./developer/keys";
 import { movedTo } from "./environment";
-import { isPresenter, presenterEnvironment, type PresenterEnvironment } from "./presenter/identity";
+import { DEMO_UNSAFE, isPresenter, presenterEnvironment, type PresenterEnvironment } from "./presenter/identity";
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
 import { publicIdFor, type LinkKind } from "./sales/links";
 import { manageBasisHolds, recordSupportChange, redactingDb, requireSupport, type SupportContext, type SupportUse } from "./support/access";
 import { capabilitiesOf, type Capability } from "./support/catalog";
+
+/**
+ * Every public mutation and action Selestial registers is built here, so this is where a backend whose presenter
+ * demo settings are unsafe (convex/lib/presenter/identity.ts) refuses to change anything: member, link, portal,
+ * booking and public form writes alike. Off the demo, and on a correctly configured demo, it changes nothing.
+ */
+function refuseWhenUnsafe() {
+  if (presenterEnvironment().state === "unsafe") throw userError(DEMO_UNSAFE, "not_allowed");
+}
+const mutation = ((def: { args: unknown; handler: (ctx: MutationCtx, args: never) => unknown }) =>
+  rawMutation({
+    ...def,
+    handler: async (ctx: MutationCtx, args: never) => {
+      refuseWhenUnsafe();
+      return def.handler(ctx, args);
+    },
+  } as never)) as unknown as typeof rawMutation;
+const action = ((def: { args: unknown; handler: (ctx: ActionCtx, args: never) => unknown }) =>
+  rawAction({
+    ...def,
+    handler: async (ctx: ActionCtx, args: never) => {
+      refuseWhenUnsafe();
+      return def.handler(ctx, args);
+    },
+  } as never)) as unknown as typeof rawAction;
 
 type AnyValidators = Record<string, PropertyValidators[string]>;
 

@@ -127,17 +127,24 @@ export function PresenterConsole() {
   }
   return (
     <section aria-label="Presenter console" className="fixed bottom-4 left-4 z-50 flex max-h-[min(42rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-card text-sm shadow-2xl lg:left-[calc(var(--app-sidebar-width)+1rem)]">
-      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <span className="font-semibold text-strong">Presenter console</span>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">only you see this</span>
-        <div className="ml-auto flex items-center gap-1">
-          <Button size="xs" variant="ghost" onClick={() => setRecording(true)} title="Hide this console and notifications for a recording. The Demo workspace strip brings it back.">
-            Recording mode
-          </Button>
-          <Button size="xs" variant="ghost" onClick={() => setOpen(false)} aria-label="Collapse the presenter console">
-            Collapse
-          </Button>
+      <header className="border-b border-border px-3 py-2">
+        <div className="flex items-center gap-2">
+          <span className="whitespace-nowrap font-semibold text-strong">Presenter console</span>
+          <div className="ml-auto flex items-center gap-1">
+            <Button size="xs" variant="ghost" onClick={() => setRecording(true)} title="Hide this console and notifications for a recording. The Demo workspace strip brings it back.">
+              Recording mode
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => setOpen(false)} aria-label="Collapse the presenter console">
+              Collapse
+            </Button>
+          </div>
         </div>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
+          Only you see this ·{" "}
+          <span title="Agent wording comes from prepared, scenario-specific responses on this backend, not a live AI model, so every run reads the same and works when a model provider is down.">
+            AI: prepared responses, not a live model
+          </span>
+        </p>
       </header>
       <nav className="flex gap-1 border-b border-border px-2 py-1.5" aria-label="Presenter console sections">
         {(["scenarios", "outbox", "readiness", "run"] as const).map((key) => (
@@ -187,7 +194,7 @@ function Scenarios() {
             <button type="button" onClick={() => setChosen(row.id)} className="w-full rounded-lg border border-border p-2.5 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
               <span className="flex items-center gap-2 font-medium text-strong">
                 {row.title}
-                {row.state ? <span className="ml-auto text-[11px] font-normal text-muted-foreground">{row.state.status === "done" ? "Complete" : `Step ${row.state.step + 1} of ${row.steps.length}`}</span> : null}
+                {row.state ? <span className="ml-auto shrink-0 whitespace-nowrap text-[11px] font-normal text-muted-foreground">{row.state.status === "done" ? "Complete" : `Step ${row.state.step + 1} of ${row.steps.length}`}</span> : null}
               </span>
               <span className="mt-0.5 block text-xs text-muted-foreground">{row.summary}</span>
             </button>
@@ -367,7 +374,7 @@ function RunPanel() {
           {info.counts ? (
             <>
               <dt className="text-muted-foreground">Records</dt>
-              <dd className="text-strong">{Object.entries(info.counts).map(([kind, n]) => `${n} ${kind}`).join(", ")}</dd>
+              <dd className="text-strong">{Object.entries(info.counts).map(([kind, n]) => `${n} ${kind.replace(/([A-Z])/g, " $1").toLowerCase()}`).join(", ")}</dd>
             </>
           ) : null}
         </dl>

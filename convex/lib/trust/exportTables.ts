@@ -362,6 +362,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  presenterRuns: "Only on the private presenter demo backend: which presenter built a fictional demo company, and when it is reset.",
+  presenterScenarios: "Only on the private presenter demo backend: how far a presenter has stepped through a scripted demo.",
+  presenterOutbox: "Only on the private presenter demo backend: the simulated messages a fictional demo company would have sent; none left the system.",
   impactDaily: "Per-day totals of the Impact work, rebuilt from impactWork, which is exported.",
   economicsMonthly: "Selestial's internal account economics (its own provider costs and margins), derived from records listed here; not the company's data.",
   impactCoverage: "How far Selestial's Impact collector has read each record; nothing of the company's own.",

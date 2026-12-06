@@ -25,6 +25,7 @@ import { AGENTS } from "./lib/statuses";
 import { revisionOf } from "./lib/settings/business";
 import { addLocalDays, atLocalMinute, startOfLocalDay } from "./lib/time";
 import { deleteFile, storageIds } from "./lib/trust/companyDeletion";
+import { coverJob } from "./lib/dispatch/workflow";
 import { COMPANY, SEED_VERSION } from "./lib/presenter/dataset";
 import { seedBase } from "./lib/presenter/seed";
 import type { Kit } from "./lib/presenter/kit";
@@ -147,6 +148,17 @@ export const reset = presenterAction({
         for (const [kind, n] of Object.entries(made)) counts[kind] = (counts[kind] ?? 0) + n;
       }
       await ctx.runMutation(internal.presenter.finishRun, { runId: begun.runId, counts });
+      // Background that the agents handle live, as they would any other day's (Care answering clients' texts).
+      // The company is already usable; a problem here is noted in the run, not a failed reset.
+      for (const scenario of SCENARIO_LIST) {
+        if (!scenario.afterReady) continue;
+        try {
+          const made = await scenario.afterReady(makeKit(ctx, { runId: begun.runId, companyId, timezone: COMPANY.timezone, anchorDay: begun.anchorDay, smsNumber: prepared.smsNumber }, scenario.id, {}));
+          for (const [kind, n] of Object.entries(made)) counts[kind] = (counts[kind] ?? 0) + n;
+        } catch (error) {
+          console.error(`Presenter demo: ${scenario.id} background after reset`, error);
+        }
+      }
       return { runId: begun.runId, companyId, counts };
     } catch (error) {
       const problem = error instanceof Error ? error.message : String(error);
@@ -273,6 +285,9 @@ export const recordHistory = internalMutation({
       await ctx.db.patch(job._id, { status: "completed", completionReportedAt: visit.endsAt - 5 * 60_000, ...(visit.reviewed ? { completionReview: { decision: "closed" as const, by: owner._id, at: visit.endsAt + 86_400_000 } } : {}) });
     }
     for (const visit of args.upcoming) await accepted(visit, {});
+    // Dispatch settles each visit as it would after a real acceptance or completion, so no coverage task the
+    // creation opened stays behind ("nobody accepted", "start time has passed") on a visit that is staffed or done.
+    for (const visit of [...args.visits, ...args.upcoming]) await coverJob(ctx, visit.jobId);
     return null;
   },
 });
@@ -595,7 +610,8 @@ export const advance = presenterAction({
     for (const line of log) entries.push({ step: index, kind: "note", words: line });
     const done = index >= scenario.steps.length;
     if (moved || entries.length) await ctx.runMutation(internal.presenter.saveScenario, { runId: found.run.runId, scenario: args.scenario, step: index, status: done ? "done" : "running", refs, log: entries, restart: false, expectedStep: found.state.step });
-    return { moved, words: done ? `${words} The scenario is complete.`.trim() : words, done };
+    const sentence = words && !/[.!?]$/.test(words) ? `${words}.` : words;
+    return { moved, words: done ? `${sentence} The scenario is complete.`.trim() : words, done };
   },
 });
 

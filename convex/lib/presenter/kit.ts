@@ -73,6 +73,11 @@ export type Scenario = {
   agents: readonly string[];
   /** Background records this scenario's department needs in every run (applicants, reviews, campaigns). */
   seed?: (kit: Kit) => Promise<Record<string, number>>;
+  /**
+   * Background that needs the agents running: called once the run is ready and its agents are unpaused (for example
+   * clients' texts that Care answers as it would any other). Returns what it started, for the reset counts.
+   */
+  afterReady?: (kit: Kit) => Promise<Record<string, number>>;
   /** Makes the scenario's starting records, fresh. Returns what it made, for the log. */
   setup: (kit: Kit) => Promise<string>;
   steps: readonly Step[];

@@ -53,7 +53,7 @@ function reaches(file: string): boolean {
 
 describe("the presenter firewall", () => {
   it("is reached by every function file", () => {
-    const entries = readdirSync(ROOT).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith(".d.ts") && !["schema.ts", "auth.config.ts", "convex.config.ts", "crons.ts"].includes(name) && !name.startsWith("presenter"));
+    const entries = readdirSync(ROOT).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith(".d.ts") && !["schema.ts", "auth.config.ts", "convex.config.ts", "crons.ts"].includes(name));
     expect(entries.length).toBeGreaterThan(50);
     const missing = entries.filter((name) => !reaches(path.join(ROOT, name)));
     expect(missing).toEqual([]);

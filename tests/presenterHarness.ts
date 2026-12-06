@@ -24,7 +24,9 @@ export const secondPresenter = person("second");
 export const outsider = person("outsider");
 
 /** Puts the demo settings and fake time in place for each test of the file, and takes them away after. */
-export function useDemoBackend(now = DEMO_NOW) {
+export function demoBackendForEachTest(now = DEMO_NOW) {
+  // A reset builds a whole company through the product: far longer than vitest's 5-second default.
+  vi.setConfig({ testTimeout: 180_000 });
   let saved: Record<string, string | undefined> = {};
   beforeEach(() => {
     saved = Object.fromEntries(Object.keys(DEMO_ENV).map((key) => [key, process.env[key]]));

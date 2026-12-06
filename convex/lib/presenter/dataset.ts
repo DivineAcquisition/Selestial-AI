@@ -9,7 +9,7 @@
  * Changing anything here changes what a reset builds: bump SEED_VERSION, so readiness can tell a run made from
  * an older dataset.
  */
-export const SEED_VERSION = "juniper-2026-12-06.1";
+export const SEED_VERSION = "juniper-2026-12-06.2";
 
 export const COMPANY = {
   name: "Juniper Cleaning Co.",
