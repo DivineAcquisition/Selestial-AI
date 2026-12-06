@@ -12,6 +12,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { companyQuery, managerMutation } from "./lib/builders";
@@ -30,38 +31,62 @@ export const syncKey = (resourceId: Id<"googleResources">, at = Date.now(), buck
 
 const methodValidator = v.union(...EXTRACTION_METHODS.map((m) => v.literal(m)));
 
-async function driveSources(ctx: MutationCtx, companyId: Id<"companies">): Promise<Doc<"knowledgeSources">[]> {
-  return (await ctx.db.query("knowledgeSources").withIndex("by_company_updated", (q) => q.eq("companyId", companyId)).take(1000)).filter((s) => s.kind === "drive");
+/** Sources stopped per step; more continue in a scheduled step, so a large folder never exceeds a mutation's limits. */
+const STOP_PAGE = 200;
+
+type StopHow = { status: "removed" | "deleted" | "access_lost" | "disconnected"; note?: string };
+type StopWhich = { resourceId: Id<"googleResources"> } | { connectionId: Id<"googleConnections"> };
+
+function stopQuery(ctx: MutationCtx, which: StopWhich) {
+  return "resourceId" in which
+    ? ctx.db.query("knowledgeSources").withIndex("by_drive_resource", (q) => q.eq("drive.resourceId", which.resourceId))
+    : ctx.db.query("knowledgeSources").withIndex("by_drive_connection", (q) => q.eq("drive.connectionId", which.connectionId));
 }
 
-/** Stops every knowledge source a Drive choice brought in. Used when the choice is removed, deleted, unshared or disconnected. */
-export async function stopDriveChoice(ctx: MutationCtx, resource: Pick<Doc<"googleResources">, "_id" | "companyId">, status: "removed" | "deleted" | "access_lost" | "disconnected", note?: string): Promise<number> {
-  const reason = status === "deleted" ? "source_deleted" : status === "access_lost" ? "source_access_lost" : status === "disconnected" ? "source_disconnected" : "source_removed";
+/** One page of stopping. Returns how many were stopped, and schedules the next page when there is one. */
+async function stopPage(ctx: MutationCtx, which: StopWhich, how: StopHow, cursor: string | null): Promise<number> {
+  const reason = how.status === "deleted" ? "source_deleted" : how.status === "access_lost" ? "source_access_lost" : how.status === "disconnected" ? "source_disconnected" : "source_removed";
+  const page = await stopQuery(ctx, which).paginate({ cursor, numItems: STOP_PAGE });
   let stopped = 0;
-  for (const source of await driveSources(ctx, resource.companyId)) {
-    if (source.drive?.resourceId !== resource._id || source.status === "removed") continue;
+  for (const source of page.page) {
+    if (source.kind !== "drive" || source.status === "removed") continue;
+    if ("connectionId" in which && SOURCE_GONE.includes(source.status)) continue;
     // Already stopped for another reason (deleted, unshared): its text is gone; it now follows the choice's fate.
     if (SOURCE_GONE.includes(source.status)) {
-      if (status === "removed") await ctx.db.patch(source._id, { status, updatedAt: Date.now() });
+      if (how.status === "removed") await ctx.db.patch(source._id, { status: how.status, updatedAt: Date.now() });
       continue;
     }
-    await stopSource(ctx, source, status, reason);
-    if (note) await ctx.db.patch(source._id, { statusNote: note });
+    await stopSource(ctx, source, how.status, reason);
+    if (how.note) await ctx.db.patch(source._id, { statusNote: how.note });
     stopped += 1;
   }
+  if (!page.isDone) await ctx.scheduler.runAfter(0, internal.knowledgeDrive.stopMore, { ...which, ...how, cursor: page.continueCursor });
   return stopped;
+}
+
+export const stopMore = internalMutation({
+  args: {
+    resourceId: v.optional(v.id("googleResources")),
+    connectionId: v.optional(v.id("googleConnections")),
+    status: v.union(v.literal("removed"), v.literal("deleted"), v.literal("access_lost"), v.literal("disconnected")),
+    note: v.optional(v.string()),
+    cursor: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const which: StopWhich | null = args.resourceId ? { resourceId: args.resourceId } : args.connectionId ? { connectionId: args.connectionId } : null;
+    if (which) await stopPage(ctx, which, { status: args.status, note: args.note }, args.cursor);
+    return null;
+  },
+});
+
+/** Stops every knowledge source a Drive choice brought in. Used when the choice is removed, deleted, unshared or disconnected. */
+export async function stopDriveChoice(ctx: MutationCtx, resource: Pick<Doc<"googleResources">, "_id" | "companyId">, status: StopHow["status"], note?: string): Promise<number> {
+  return stopPage(ctx, { resourceId: resource._id }, { status, note }, null);
 }
 
 /** Google was disconnected: every Drive source of that connection stops, and its text is purged. */
 export async function stopDriveConnection(ctx: MutationCtx, connection: Pick<Doc<"googleConnections">, "_id" | "companyId">): Promise<number> {
-  let stopped = 0;
-  for (const source of await driveSources(ctx, connection.companyId)) {
-    if (source.drive?.connectionId !== connection._id || SOURCE_GONE.includes(source.status)) continue;
-    await stopSource(ctx, source, "disconnected", "source_disconnected");
-    await ctx.db.patch(source._id, { statusNote: "Google Drive was disconnected. Reconnect it and pick the file again to use it." });
-    stopped += 1;
-  }
-  return stopped;
+  return stopPage(ctx, { connectionId: connection._id }, { status: "disconnected", note: "Google Drive was disconnected. Reconnect it and pick the file again to use it." }, null);
 }
 
 // ── For the Drive worker (googleExecutors.knowledgeImport) ─────────────────────────────────────────
@@ -102,8 +127,9 @@ export const planFiles = internalMutation({
       read.push({ sourceId: existing._id, fileId: file.fileId });
     }
     if (args.complete) {
-      for (const source of await driveSources(ctx, resource.companyId)) {
-        if (source.drive?.resourceId !== resource._id || listed.has(source.drive.fileId) || SOURCE_GONE.includes(source.status)) continue;
+      // A folder holds at most MAX_FOLDER_FILES files, so its sources fit one read.
+      for (const source of await ctx.db.query("knowledgeSources").withIndex("by_drive_resource", (q) => q.eq("drive.resourceId", resource._id)).take(MAX_FOLDER_FILES * 2)) {
+        if (source.kind !== "drive" || !source.drive || listed.has(source.drive.fileId) || SOURCE_GONE.includes(source.status)) continue;
         // Deleted, trashed or moved out of the folder: with access to picked files only, Drive doesn't say which.
         // It is not "removed": that is a person's choice, and a file that comes back is used again.
         await stopSource(ctx, source, "deleted", "source_deleted");

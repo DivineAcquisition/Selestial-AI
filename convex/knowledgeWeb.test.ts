@@ -191,6 +191,25 @@ describe("a web page as a source", () => {
     expect(await view(s, d.sourceId)).toMatchObject({ status: "unsupported", statusNote: expect.stringMatching(/JavaScript/) });
   });
 
+  it("never stays reading: a reader that throws ends not-read, and one stuck part way is released by the daily pass", async () => {
+    const s = await setup();
+    setKnowledgeWebFetchForTests(async () => {
+      throw new Error("socket hang up");
+    });
+    const a = await s.as.mutation(api.knowledgeWeb.add, { companyId: s.companyId, url: "https://brightclean.com/faq" });
+    await settle(s.t);
+    const after = await view(s, a.sourceId);
+    expect(after.status).not.toBe("processing");
+    expect(after.status).not.toBe("queued");
+    expect(after.statusNote).toBeTruthy();
+
+    // A worker that stopped part way (outside Selestial's control) leaves "processing"; the daily pass releases it.
+    await s.t.run((ctx) => ctx.db.patch(a.sourceId, { status: "processing", updatedAt: NOW }));
+    vi.setSystemTime(NOW + 7 * 60 * 60 * 1000);
+    await s.t.mutation(internal.knowledgeMaintenance.company, { companyId: s.companyId });
+    expect(await view(s, a.sourceId)).toMatchObject({ status: expect.stringMatching(/^(failed|temporary_error)$/), statusNote: expect.stringMatching(/stopped before it finished/) });
+  });
+
   it("is for Owners and Managers", async () => {
     const s = await setup();
     expect(await refusal(s.officeAs.mutation(api.knowledgeWeb.add, { companyId: s.companyId, url: "https://brightclean.com/faq" }))).toBeTruthy();

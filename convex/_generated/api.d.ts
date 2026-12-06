@@ -145,6 +145,7 @@ import type * as knowledgeAgents from "../knowledgeAgents.js";
 import type * as knowledgeBase from "../knowledgeBase.js";
 import type * as knowledgeCalls from "../knowledgeCalls.js";
 import type * as knowledgeDrive from "../knowledgeDrive.js";
+import type * as knowledgeErasure from "../knowledgeErasure.js";
 import type * as knowledgeImprove from "../knowledgeImprove.js";
 import type * as knowledgeMaintenance from "../knowledgeMaintenance.js";
 import type * as knowledgePreview from "../knowledgePreview.js";
@@ -1044,6 +1045,7 @@ declare const fullApi: ApiFromModules<{
   knowledgeBase: typeof knowledgeBase;
   knowledgeCalls: typeof knowledgeCalls;
   knowledgeDrive: typeof knowledgeDrive;
+  knowledgeErasure: typeof knowledgeErasure;
   knowledgeImprove: typeof knowledgeImprove;
   knowledgeMaintenance: typeof knowledgeMaintenance;
   knowledgePreview: typeof knowledgePreview;

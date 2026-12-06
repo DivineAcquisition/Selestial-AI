@@ -11,20 +11,26 @@
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { verifiedPlan } from "./lib/billing/access";
+import { finishExecution } from "./lib/billing/executions";
 import { isFullPlan } from "./lib/billing/catalog";
 import { activeConnection } from "./lib/google/connection";
 import { enqueue } from "./lib/google/jobs";
 import { openReview, removePassages } from "./lib/knowledge/store";
-import { refreshCall } from "./knowledgeCalls";
 
 const DAY = 86_400_000;
 /** A source read by a person or a sync within this long is not read again by the daily pass. */
 const FRESH_MS = 20 * 60 * 60 * 1000;
 /** The day's reads are spread over this window, so one company's pages don't all go at once. */
 const SPREAD_MS = 2 * 60 * 60 * 1000;
+/** Web pages and calls read again per kind and state per day; the rest, oldest first, the next day. */
+const REREADS_PER_DAY = 200;
+/** A source "processing" this long was stopped part way (its worker failed): it is released, never left stuck. */
+const STUCK_MS = 6 * 60 * 60 * 1000;
+/** Entries checked per step for review dates and expiry; more continue in scheduled steps. */
+const ENTRY_PAGE = 200;
 
 /** The key of the daily Drive read: one per choice per day, so the pass never queues the same read twice. */
 export const dailySyncKey = (resourceId: string, at: number) => `knowledge_import:${resourceId}:day:${Math.floor(at / DAY)}`;
@@ -51,19 +57,27 @@ export async function rereadSources(ctx: MutationCtx, companyId: Doc<"companies"
   }
   let web = 0;
   let calls = 0;
-  for (const status of ["ready", "temporary_error"] as const) {
-    const rows = await ctx.db.query("knowledgeSources").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status)).take(500);
-    for (const source of rows) {
-      if ((source.syncedAt ?? source.createdAt) > now - FRESH_MS) continue;
-      // A call is read again from Selestial's own record of it: no network, so it happens here.
-      if (source.kind === "call") {
-        if ((await refreshCall(ctx, source)) !== "skipped") calls += 1;
-        continue;
+  // Oldest read first, by kind, so uploads (never re-read) can't crowd pages and calls out of the day's pass.
+  for (const kind of ["web", "call"] as const) {
+    for (const status of ["ready", "temporary_error"] as const) {
+      const rows = await ctx.db
+        .query("knowledgeSources")
+        .withIndex("by_company_kind_status_synced", (q) => q.eq("companyId", companyId).eq("kind", kind).eq("status", status).lt("syncedAt", now - FRESH_MS))
+        .take(REREADS_PER_DAY);
+      for (const source of rows) {
+        if ((source.syncedAt ?? source.createdAt) > now - FRESH_MS) continue;
+        const delay = ((web + calls) * 3 * 60_000) % SPREAD_MS;
+        if (kind === "call") {
+          // Read again from Selestial's own record of the call, each in its own step: a long transcript is a large write.
+          if (status !== "ready") continue;
+          await ctx.scheduler.runAfter(delay, internal.knowledgeCalls.refresh, { sourceId: source._id });
+          calls += 1;
+          continue;
+        }
+        await ctx.db.patch(source._id, { status: "queued", updatedAt: now });
+        await ctx.scheduler.runAfter(delay, internal.knowledgeWeb.read, { sourceId: source._id });
+        web += 1;
       }
-      if (source.kind !== "web") continue;
-      await ctx.db.patch(source._id, { status: "queued", updatedAt: now });
-      await ctx.scheduler.runAfter((web * 3 * 60_000) % SPREAD_MS, internal.knowledgeWeb.read, { sourceId: source._id });
-      web += 1;
     }
   }
   return { drive, web, calls };
@@ -79,28 +93,77 @@ export const sweep = internalMutation({
   },
 });
 
+/** One page of approved entries whose review date passed: each gets one "Due for review" item for that date. */
+async function duePage(ctx: MutationCtx, companyId: Id<"companies">, now: number, cursor: string | null): Promise<{ opened: number; cursor: string; done: boolean }> {
+  const page = await ctx.db.query("knowledgeEntries").withIndex("by_company_review_due", (q) => q.eq("companyId", companyId).gt("reviewDueAt", 0).lte("reviewDueAt", now)).paginate({ cursor, numItems: ENTRY_PAGE });
+  let opened = 0;
+  for (const entry of page.page) {
+    if (entry.status !== "approved" || entry.reviewDueAt === undefined) continue;
+    await openReview(ctx, { companyId, kind: "review_due", key: `due:${entry._id}:${entry.reviewDueAt}`, entryId: entry._id, detail: { kind: "review_due", dueAt: entry.reviewDueAt }, access: entry.access });
+    opened += 1;
+  }
+  return { opened, cursor: page.continueCursor, done: page.isDone };
+}
+
+/** One page of approved entries: those past their "effective until" date leave the search index. */
+async function expiryPage(ctx: MutationCtx, companyId: Id<"companies">, now: number, cursor: string | null): Promise<{ expired: number; cursor: string; done: boolean }> {
+  const page = await ctx.db.query("knowledgeEntries").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "approved")).paginate({ cursor, numItems: ENTRY_PAGE });
+  let expired = 0;
+  for (const entry of page.page) {
+    if (entry.effectiveUntil === undefined || entry.effectiveUntil > now) continue;
+    const indexed = await ctx.db.query("knowledgePassages").withIndex("by_company_entry", (q) => q.eq("companyId", companyId).eq("entryId", entry._id)).first();
+    if (!indexed) continue;
+    await removePassages(ctx, entry);
+    await openReview(ctx, { companyId, kind: "review_due", key: `expired:${entry._id}:${entry.effectiveUntil}`, entryId: entry._id, detail: { kind: "review_due", dueAt: entry.effectiveUntil, expired: true }, access: entry.access });
+    expired += 1;
+  }
+  return { expired, cursor: page.continueCursor, done: page.isDone };
+}
+
+/**
+ * Sources left "processing" by a worker that stopped part way (a crash, a timeout outside Selestial's control) are
+ * released: a paid read goes back to waiting for its go-ahead (nothing charged), anything else can be tried again.
+ */
+async function releaseStuck(ctx: MutationCtx, companyId: Id<"companies">, now: number): Promise<number> {
+  const rows = await ctx.db.query("knowledgeSources").withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "processing")).take(200);
+  let released = 0;
+  for (const source of rows) {
+    if (source.updatedAt > now - STUCK_MS) continue;
+    const extraction = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id)).order("desc").first();
+    if (extraction?.status === "extracting") {
+      if (extraction.executionId) await finishExecution(ctx, extraction.executionId, { ended: "failed" });
+      const retry = (extraction.credits ?? 0) > 0;
+      await ctx.db.patch(extraction._id, { status: retry ? "awaiting_confirmation" : "failed", executionId: undefined, error: "Reading stopped before it finished. Nothing was charged.", updatedAt: now });
+      await ctx.db.patch(source._id, { status: retry ? "awaiting_confirmation" : "failed", statusNote: `Reading stopped before it finished. Nothing was charged.${retry ? " You can give the go-ahead again." : ""}`, updatedAt: now });
+    } else {
+      const readBefore = extraction !== null && extraction.status !== "failed";
+      await ctx.db.patch(source._id, { status: readBefore ? "temporary_error" : "failed", statusNote: `Reading stopped before it finished.${readBefore ? " What was read before is kept, and it is read again tomorrow." : " Remove it and add it again."}`, updatedAt: now });
+    }
+    released += 1;
+  }
+  return released;
+}
+
 export const company = internalMutation({
   args: { companyId: v.id("companies") },
   handler: async (ctx, args) => {
     const now = Date.now();
-    const due = await ctx.db.query("knowledgeEntries").withIndex("by_company_review_due", (q) => q.eq("companyId", args.companyId).gt("reviewDueAt", 0).lte("reviewDueAt", now)).take(100);
-    let opened = 0;
-    for (const entry of due) {
-      if (entry.status !== "approved" || entry.reviewDueAt === undefined) continue;
-      await openReview(ctx, { companyId: args.companyId, kind: "review_due", key: `due:${entry._id}:${entry.reviewDueAt}`, entryId: entry._id, detail: { kind: "review_due", dueAt: entry.reviewDueAt }, access: entry.access });
-      opened += 1;
-    }
-    const approved = await ctx.db.query("knowledgeEntries").withIndex("by_company_status", (q) => q.eq("companyId", args.companyId).eq("status", "approved")).take(1000);
-    let expired = 0;
-    for (const entry of approved) {
-      if (entry.effectiveUntil === undefined || entry.effectiveUntil > now) continue;
-      const indexed = await ctx.db.query("knowledgePassages").withIndex("by_company_entry", (q) => q.eq("companyId", args.companyId).eq("entryId", entry._id)).first();
-      if (!indexed) continue;
-      await removePassages(ctx, entry);
-      await openReview(ctx, { companyId: args.companyId, kind: "review_due", key: `expired:${entry._id}:${entry.effectiveUntil}`, entryId: entry._id, detail: { kind: "review_due", dueAt: entry.effectiveUntil, expired: true }, access: entry.access });
-      expired += 1;
-    }
+    const due = await duePage(ctx, args.companyId, now, null);
+    if (!due.done) await ctx.scheduler.runAfter(0, internal.knowledgeMaintenance.moreEntries, { companyId: args.companyId, pass: "due", cursor: due.cursor, now });
+    const expiry = await expiryPage(ctx, args.companyId, now, null);
+    if (!expiry.done) await ctx.scheduler.runAfter(0, internal.knowledgeMaintenance.moreEntries, { companyId: args.companyId, pass: "expiry", cursor: expiry.cursor, now });
+    const released = await releaseStuck(ctx, args.companyId, now);
     const reread = await rereadSources(ctx, args.companyId, now);
-    return { opened, expired, reread };
+    return { opened: due.opened, expired: expiry.expired, released, reread };
+  },
+});
+
+/** The next page of review dates or expiry, for a company with more approved entries than one step reads. */
+export const moreEntries = internalMutation({
+  args: { companyId: v.id("companies"), pass: v.union(v.literal("due"), v.literal("expiry")), cursor: v.string(), now: v.number() },
+  handler: async (ctx, args) => {
+    const page = args.pass === "due" ? await duePage(ctx, args.companyId, args.now, args.cursor) : await expiryPage(ctx, args.companyId, args.now, args.cursor);
+    if (!page.done) await ctx.scheduler.runAfter(0, internal.knowledgeMaintenance.moreEntries, { ...args, cursor: page.cursor });
+    return null;
   },
 });

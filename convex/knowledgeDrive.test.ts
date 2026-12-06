@@ -277,6 +277,21 @@ describe("Google Drive as a knowledge source", () => {
     expect((await find(s, "nobody home lockout")).passages[0]).toMatchObject({ title: "Lockouts" });
   });
 
+  it("stops every Drive source on disconnect, however many, a page at a time", async () => {
+    const s = await journey();
+    const doc = await byLabel(s, "Policies");
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...source } = (await ctx.db.get(doc.id))!;
+      void _id;
+      void _creationTime;
+      for (let i = 0; i < 450; i += 1) await ctx.db.insert("knowledgeSources", { ...source, label: `Policies ${i}`, storageId: undefined });
+    });
+    await s.owner.as.mutation(api.google.disconnect, { companyId: s.owner.companyId, feature: "drive" });
+    await settle(s.t);
+    const left = await s.t.run(async (ctx) => (await ctx.db.query("knowledgeSources").collect()).filter((x) => x.kind === "drive" && x.status !== "disconnected").length);
+    expect(left).toBe(0);
+  });
+
   it("stops a file when its folder choice is removed, and when access to one file is lost", async () => {
     const s = await journey();
     const sheet = await byLabel(s, "Add-ons");

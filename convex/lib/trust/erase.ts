@@ -363,7 +363,7 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   }
   steps.push({ step: "Sales conversations", state: "done", detail: `${opportunities.length} inquir${opportunities.length === 1 ? "y" : "ies"} closed or cleared; the words of ${words} message${words === 1 ? "" : "s"} and what the customer told Sales removed; ${stopped} planned reminder${stopped === 1 ? "" : "s"} cancelled. Quotes keep their amounts, for the company's records.` });
   const knowledge = await eraseFromKnowledge(ctx, { companyId: ctx.companyId, name, replacement: ERASED_CUSTOMER, records: [customer._id, ...careRequests.map((r) => r._id), ...opportunities.map((o) => o._id)], ownWords: true });
-  steps.push({ step: "Company Knowledge", state: "done", detail: `${knowledge.blanked} unanswered question${knowledge.blanked === 1 ? "" : "s"} or reply suggestion${knowledge.blanked === 1 ? "" : "s"} from this client blanked and closed; the name was replaced in ${knowledge.renamed} other knowledge record${knowledge.renamed === 1 ? "" : "s"}. Approved entries keep the company's own words.` });
+  steps.push({ step: "Company Knowledge", state: "done", detail: `${knowledge.calls ? `${knowledge.calls} call${knowledge.calls === 1 ? "" : "s"} with this client stopped and ${knowledge.calls === 1 ? "its transcript" : "their transcripts"} deleted. ` : ""}Unanswered questions and reply suggestions made from this client's words are being blanked and closed, and the name replaced in other knowledge records, a few hundred at a time. Approved entries keep the company's own words.` });
 
   // Google Ads leads keep that a lead came in, not who it was. The click id goes, and a report not yet sent to Google
   // stops (platform review P4-072: the leads page showed her name, email and phone, and her click id was still reported).
@@ -608,8 +608,8 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
   for (const row of signIns) await ctx.db.delete(row._id);
   steps.push({ step: "Check-in locations and notes", state: "done", detail: `Location, delay reasons and completion notes cleared on ${located} assignment${located === 1 ? "" : "s"}; positions cleared on ${entries.length} time record${entries.length === 1 ? "" : "s"}; ${signIns.length} My Work sign-in${signIns.length === 1 ? "" : "s"} removed. The times are kept.` });
 
-  const knowledge = await eraseFromKnowledge(ctx, { companyId: ctx.companyId, name, replacement: ERASED_CLEANER, records: [cleaner._id], ownWords: false });
-  steps.push({ step: "Company Knowledge", state: "done", detail: `The name was replaced in ${knowledge.renamed} knowledge record${knowledge.renamed === 1 ? "" : "s"}. Instructions the cleaner suggested stay, as the company's.` });
+  await eraseFromKnowledge(ctx, { companyId: ctx.companyId, name, replacement: ERASED_CLEANER, records: [cleaner._id], ownWords: false });
+  steps.push({ step: "Company Knowledge", state: "done", detail: "The name is being replaced in knowledge records, a few hundred at a time. Instructions the cleaner suggested stay, as the company's." });
   const scrubbed = await scrubName(ctx, name, ERASED_CLEANER);
   steps.push({ step: "Name in tasks and approvals", state: "done", detail: `The name was replaced in ${scrubbed} task${scrubbed === 1 ? "" : "s"}, approval${scrubbed === 1 ? "" : "s"} or coverage note${scrubbed === 1 ? "" : "s"}.` });
 

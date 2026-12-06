@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from "fflate";
+import { strToU8, zipSync, zlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
 import { checkOrganized } from "./model";
@@ -86,6 +86,30 @@ describe("reading files", () => {
   it("counts PDF pages from the page tree and prices blocks of ten", () => {
     expect(pdfPageCount(strToU8("%PDF-1.7 << /Type /Pages /Kids [3 0 R] /Count 23 >> << /Type /Page >>"))).toBe(23);
     expect(pdfPageCount(strToU8("%PDF-1.7 compressed"))).toBeNull();
+  });
+
+  it("finds pages hidden in compressed object streams, and won't trust a count it can't check", () => {
+    const pdf = (dict: string, body: Uint8Array, visible = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>") => {
+      const head = strToU8(`%PDF-1.7\n${visible}\n5 0 obj << ${dict} /Length ${body.length} >> stream\n`);
+      const tail = strToU8("\nendstream endobj\n%%EOF");
+      const out = new Uint8Array(head.length + body.length + tail.length);
+      out.set(head);
+      out.set(body, head.length);
+      out.set(tail, head.length + body.length);
+      return out;
+    };
+    const pages = strToU8(Array.from({ length: 34 }, (_, i) => `<< /Type /Page /Parent ${i} 0 R >>`).join(" "));
+    // The visible tree claims 1 page; 34 sit in a compressed object stream.
+    expect(pdfPageCount(pdf("/Type /ObjStm /N 34 /First 10 /Filter /FlateDecode", zlibSync(pages)))).toBe(34);
+    // A filter Selestial doesn't unpack: the count can't be checked, so the hold is the maximum.
+    expect(pdfPageCount(pdf("/Type /ObjStm /N 34 /First 10 /Filter /LZWDecode", pages))).toBeNull();
+    // A name written with # escapes (/P#61ge is /Page).
+    expect(pdfPageCount(strToU8("%PDF-1.7 << /Type /Pages /Count 1 >> << /Type /P#61ge >> << /Type /P#61ge >>"))).toBeNull();
+    // A stream that unpacks past the budget is refused rather than unpacked whole.
+    expect(pdfPageCount(pdf("/Type /ObjStm /N 1 /First 10 /Filter /FlateDecode", zlibSync(new Uint8Array(30 * 1024 * 1024))))).toBeNull();
+  });
+
+  it("prices model reading in blocks of ten pages", () => {
     expect([1, 10, 11, 100].map(pageBlocks)).toEqual([1, 1, 2, 10]);
   });
 

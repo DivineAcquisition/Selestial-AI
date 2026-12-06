@@ -249,7 +249,12 @@ export const knowledgeTables = {
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_company_status", ["companyId", "status"])
-    .index("by_storage", ["storageId"]),
+    .index("by_storage", ["storageId"])
+    /** Every source a Drive choice or connection brought in, however old, for stopping them all. */
+    /** Web pages and calls due a daily re-read, oldest read first. */
+    .index("by_company_kind_status_synced", ["companyId", "kind", "status", "syncedAt"])
+    .index("by_drive_resource", ["drive.resourceId"])
+    .index("by_drive_connection", ["drive.connectionId"]),
 
   knowledgeExtractions: defineTable({
     companyId: v.id("companies"),
@@ -263,6 +268,13 @@ export const knowledgeTables = {
     pages: v.optional(v.number()),
     /** A recording's length in seconds: estimated before the go-ahead, then as measured when transcribed. */
     seconds: v.optional(v.number()),
+    /**
+     * A transcript that came back longer than the go-ahead covered. It is never shown, searched or drafted from:
+     * it waits for a go-ahead at the measured length, so ElevenLabs isn't paid twice, and is purged with the text.
+     */
+    heldTranscript: v.optional(v.object({ text: v.string(), seconds: v.number(), speakers: v.number(), language: v.optional(v.string()) })),
+    /** Failed paid attempts. After three, Selestial stops offering to try again. */
+    attempts: v.optional(v.number()),
     chars: v.optional(v.number()),
     /** Read by a model (PDF, image): shown as such, never as exact. */
     byModel: v.boolean(),

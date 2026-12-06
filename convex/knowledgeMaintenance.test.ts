@@ -1,7 +1,7 @@
 /** Review dates and expiry: knowledge is asked about when it is due, and leaves the index when it expires. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, start } from "../tests/harness";
+import { company, NOW, runSteps, start } from "../tests/harness";
 import { teach } from "../tests/knowledgeHarness";
 import { api, internal } from "./_generated/api";
 
@@ -53,5 +53,23 @@ describe("knowledge maintenance", () => {
     expect(passages).toHaveLength(0);
     const items = (await as.query(api.knowledgeBase.reviews, { companyId })).filter((i) => i.kind === "review_due");
     expect(items).toMatchObject([{ line: expect.stringMatching(/agents stopped using it/) }]);
+  });
+  it("reaches every due entry, however many, a page at a time", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-p", "Many Entries Cleaning");
+    const entryId = await teach(as, companyId, { collection: "policies", title: "Keys", body: "We keep client keys in a locked box, coded, never labelled with an address." });
+    await as.mutation(api.knowledgeBase.settings, { companyId, entryId, reviewEveryDays: 30 });
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...entry } = (await ctx.db.get(entryId))!;
+      void _id;
+      void _creationTime;
+      for (let i = 0; i < 449; i += 1) await ctx.db.insert("knowledgeEntries", { ...entry, title: `Keys ${i}` });
+    });
+
+    vi.setSystemTime(NOW + 31 * DAY);
+    await t.mutation(internal.knowledgeMaintenance.company, { companyId });
+    await runSteps(t, { "knowledgeMaintenance:moreEntries": internal.knowledgeMaintenance.moreEntries });
+    const due = await t.run(async (ctx) => (await ctx.db.query("knowledgeReviews").collect()).filter((r) => r.companyId === companyId && r.detail.kind === "review_due").length);
+    expect(due).toBe(450);
   });
 });

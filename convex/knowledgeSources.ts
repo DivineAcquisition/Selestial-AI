@@ -25,7 +25,7 @@ import { companyQuery, managerMutation } from "./lib/builders";
 import { careSettings } from "./lib/clientCare/settings";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { detectFormat, ExtractError, extractLocal, MAX_PDF_PAGES, MAX_RECORDING_BYTES, MAX_RECORDING_SECONDS, minuteBlocks, pageBlocks, pdfPageCount, recordingType, splitSections } from "./lib/knowledge/extract";
+import { detectFormat, ExtractError, extractLocal, MAX_PDF_PAGES, MAX_RECORDING_BYTES, MAX_SOURCE_BYTES, MAX_RECORDING_SECONDS, minuteBlocks, pageBlocks, pdfPageCount, recordingType, splitSections } from "./lib/knowledge/extract";
 import { organize, ORGANIZE_MAX_PARTS, ORGANIZE_PART_CHARS, readDocument, type DocumentFile, type DraftEntry } from "./lib/knowledge/model";
 import { policyFindings } from "./lib/knowledge/policy";
 import { EXTRACTION_METHODS, SOURCE_GONE, type ExtractionMethod, type HoldReason, type SourceStatus } from "./lib/knowledge/schema";
@@ -327,6 +327,11 @@ export const extract = internalAction({
       await ctx.runMutation(internal.knowledgeSources.awaitConfirmation, { sourceId: args.sourceId, revision: job.revision, method: "transcript", seconds, credits: minuteBlocks(seconds ?? MAX_RECORDING_SECONDS) });
       return null;
     }
+    // Checked before the bytes are loaded, so an oversized file can't run the reader out of memory.
+    if (job.size > MAX_SOURCE_BYTES) {
+      await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "unsupported", note: `This file is ${(job.size / 1048576).toFixed(1)} MB. Files up to ${MAX_SOURCE_BYTES / 1048576} MB can be read: split it and add the parts.` });
+      return null;
+    }
     const blob = await ctx.storage.get(job.storageId);
     if (!blob) {
       await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "failed", note: "The file couldn't be opened. Add it again." });
@@ -442,7 +447,7 @@ export async function saveReady(
   else extractionId = await ctx.db.insert("knowledgeExtractions", { companyId: source.companyId, sourceId: source._id, ...fields, createdAt: now });
   // Older readings of this source are no longer needed: their text goes.
   const older = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", source.companyId).eq("sourceId", source._id)).take(50);
-  for (const row of older) if (row._id !== extractionId && row.text !== undefined) await ctx.db.patch(row._id, { text: undefined, sections: undefined, status: row.status === "ready" ? "purged" : row.status });
+  for (const row of older) if (row._id !== extractionId && (row.text !== undefined || row.heldTranscript !== undefined)) await ctx.db.patch(row._id, { text: undefined, sections: undefined, heldTranscript: undefined, status: row.status === "ready" ? "purged" : row.status });
   if (source.storageId && !source.keepOriginal) {
     await ctx.storage.delete(source.storageId);
     await ctx.db.patch(source._id, { storageId: undefined });
@@ -507,7 +512,7 @@ export const toRead = internalQuery({
     if (!extraction || extraction.status !== "extracting" || !extraction.executionId) return null;
     const source = await ctx.db.get(extraction.sourceId);
     if (!source || source.status !== "processing" || !source.storageId) return null;
-    return { executionId: extraction.executionId, storageId: source.storageId, sourceId: source._id, method: extraction.method, revision: extraction.revision, label: source.label, contentType: source.contentType };
+    return { executionId: extraction.executionId, storageId: source.storageId, sourceId: source._id, method: extraction.method, revision: extraction.revision, label: source.label, contentType: source.contentType, held: extraction.heldTranscript ?? null };
   },
 });
 
@@ -518,10 +523,15 @@ export const readWithModel = internalAction({
     if (!job) return null;
     const reserved = await reserveExecution(ctx, job.executionId);
     if (!reserved.ok) {
-      await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: `${reserved.message}`, retryable: true });
+      await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: `${reserved.message}`, retryable: true, notAnAttempt: true });
       return null;
     }
     if (job.method === "transcript") {
+      // Already transcribed, and held back until the go-ahead covered its real length: not sent again.
+      if (job.held) {
+        await ctx.runMutation(internal.knowledgeSources.transcribed, { extractionId: args.extractionId, text: job.held.text, seconds: job.held.seconds, speakers: job.held.speakers, language: job.held.language, reused: true });
+        return null;
+      }
       const url = await ctx.storage.getUrl(job.storageId);
       const mimeType = recordingType(job.label, job.contentType);
       if (!url || !mimeType) {
@@ -530,7 +540,8 @@ export const readWithModel = internalAction({
       }
       const heard = await transcribe({ url, mimeType });
       if (!heard.ok) {
-        await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: heard.note, retryable: heard.kind !== "rejected_input" });
+        // A timeout may still be finished and billed by ElevenLabs, so it is metered even though nothing is charged.
+        await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: heard.note, retryable: heard.kind !== "rejected_input", providerMayHaveBilled: heard.kind === "timeout" || heard.kind === "uncertain" });
         return null;
       }
       await ctx.runMutation(internal.knowledgeSources.transcribed, { extractionId: args.extractionId, text: heard.transcript.text, seconds: heard.transcript.seconds, speakers: heard.transcript.speakers, language: heard.transcript.language ?? undefined });
@@ -553,17 +564,27 @@ export const readWithModel = internalAction({
   },
 });
 
+/** Paid attempts at one file before Selestial stops offering to try again. Each failure is free to the company. */
+const MAX_ATTEMPTS = 3;
+
 export const readEnded = internalMutation({
-  args: { extractionId: v.id("knowledgeExtractions"), note: v.string(), retryable: v.boolean(), model: v.optional(v.object({ provider: v.string(), model: v.string() })) },
+  args: { extractionId: v.id("knowledgeExtractions"), note: v.string(), retryable: v.boolean(), model: v.optional(v.object({ provider: v.string(), model: v.string() })), providerMayHaveBilled: v.optional(v.boolean()), notAnAttempt: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const extraction = await ctx.db.get(args.extractionId);
     if (!extraction || extraction.status !== "extracting") return null;
     if (extraction.executionId) await finishExecution(ctx, extraction.executionId, { ended: "failed" });
+    if (args.providerMayHaveBilled && extraction.method === "transcript") {
+      await recordUsage(ctx, { companyId: extraction.companyId, memberId: extraction.requestedBy, feature: "knowledge_read", capability: "transcribe", model: REGISTRY.transcribe.primary, units: { audioSeconds: extraction.seconds ?? MAX_RECORDING_SECONDS }, outcome: "uncertain" });
+    }
     const now = Date.now();
+    // Credits that couldn't be held (a billing refusal) isn't an attempt: nothing was sent to a provider.
+    const attempts = (extraction.attempts ?? 0) + (args.notAnAttempt ? 0 : 1);
+    const retryable = args.retryable && attempts < MAX_ATTEMPTS;
+    const note = (args.retryable && !retryable ? `${args.note} It failed ${MAX_ATTEMPTS} times, so Selestial stopped trying. Remove it and add it again later.` : args.note).slice(0, 400);
     // The go-ahead can be given again: a new execution is opened then.
-    await ctx.db.patch(extraction._id, { status: args.retryable ? "awaiting_confirmation" : "failed", executionId: undefined, error: args.note.slice(0, 400), updatedAt: now });
+    await ctx.db.patch(extraction._id, { status: retryable ? "awaiting_confirmation" : "failed", executionId: undefined, error: note, attempts, updatedAt: now });
     const source = await ctx.db.get(extraction.sourceId);
-    if (source && !SOURCE_GONE.includes(source.status)) await ctx.db.patch(source._id, { status: args.retryable ? "awaiting_confirmation" : "failed", statusNote: args.note.slice(0, 400), updatedAt: now });
+    if (source && !SOURCE_GONE.includes(source.status)) await ctx.db.patch(source._id, { status: retryable ? "awaiting_confirmation" : "failed", statusNote: note, updatedAt: now });
     return null;
   },
 });
@@ -573,29 +594,43 @@ export const readEnded = internalMutation({
  * recording with no speech in it is not charged at all.
  */
 export const transcribed = internalMutation({
-  args: { extractionId: v.id("knowledgeExtractions"), text: v.string(), seconds: v.number(), speakers: v.number(), language: v.optional(v.string()) },
+  args: { extractionId: v.id("knowledgeExtractions"), text: v.string(), seconds: v.number(), speakers: v.number(), language: v.optional(v.string()), reused: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const extraction = await ctx.db.get(args.extractionId);
     if (!extraction || extraction.status !== "extracting" || !extraction.executionId || extraction.method !== "transcript") return null;
     const source = await ctx.db.get(extraction.sourceId);
     const entry = REGISTRY.transcribe.primary;
-    await recordUsage(ctx, { companyId: extraction.companyId, memberId: extraction.requestedBy, feature: "knowledge_read", capability: "transcribe", model: entry, units: { audioSeconds: args.seconds }, outcome: "ok" });
+    if (!args.reused) await recordUsage(ctx, { companyId: extraction.companyId, memberId: extraction.requestedBy, feature: "knowledge_read", capability: "transcribe", model: entry, units: { audioSeconds: args.seconds }, outcome: "ok" });
     const text = args.text.trim().slice(0, 400_000);
-    if (!source || source.status !== "processing" || !text) {
+    const tooLong = args.seconds > MAX_RECORDING_SECONDS;
+    if (!source || source.status !== "processing" || !text || tooLong) {
       await finishExecution(ctx, extraction.executionId, { ended: "failed" });
-      const note = !text ? "No speech was found in this recording. Nothing was charged." : "Transcribing stopped.";
-      await ctx.db.patch(extraction._id, { status: "failed", error: note, updatedAt: Date.now() });
+      const note = tooLong ? "This recording is longer than 3 hours. Nothing was charged. Split it and add the parts." : !text ? "No speech was found in this recording. Nothing was charged." : "Transcribing stopped.";
+      await ctx.db.patch(extraction._id, { status: "failed", error: note, heldTranscript: undefined, updatedAt: Date.now() });
       if (source && source.status === "processing") await ctx.db.patch(source._id, { status: "failed", statusNote: note, updatedAt: Date.now() });
       return null;
     }
-    await finishExecution(ctx, extraction.executionId, { completedUnits: Math.min(minuteBlocks(args.seconds), extraction.credits ?? 1) });
+    // Longer than the go-ahead covered (the length came from the person's browser): nothing is charged and the
+    // words are held back, unseen, until someone agrees to the measured length. They are not transcribed again.
+    const blocks = minuteBlocks(args.seconds);
+    const agreed = extraction.credits ?? 1;
+    if (blocks > agreed) {
+      await finishExecution(ctx, extraction.executionId, { ended: "failed" });
+      const now = Date.now();
+      const minutes = Math.max(1, Math.round(args.seconds / 60));
+      const note = `This recording is ${minutes} minutes long, longer than the length its file reported, so it needs ${blocks} credits, not ${agreed}. Nothing was charged. Its words are ready and are shown once you agree to ${blocks} credits.`;
+      await ctx.db.patch(extraction._id, { status: "awaiting_confirmation", executionId: undefined, credits: blocks, seconds: args.seconds, heldTranscript: { text, seconds: args.seconds, speakers: args.speakers, language: args.language }, error: undefined, updatedAt: now });
+      await ctx.db.patch(source._id, { status: "awaiting_confirmation", mediaSeconds: args.seconds, statusNote: note, updatedAt: now });
+      return null;
+    }
+    await finishExecution(ctx, extraction.executionId, { completedUnits: Math.min(blocks, agreed) });
     const warnings = [
       "Transcribed by AI. Check names, prices, numbers and dates against the recording before approving.",
       ...(args.speakers > 1 ? [`${args.speakers} speakers are labelled Speaker 1, Speaker 2 and so on. Selestial doesn't know who they are.`] : []),
       "Spoken words wander. Drafts keep only what reads as a rule, an answer or a procedure; check nothing said in passing became a promise.",
     ];
     await saveReady(ctx, source, { revision: extraction.revision, method: "transcript", text, sections: [], warnings, byModel: true, uncertain: true, extractionId: extraction._id });
-    await ctx.db.patch(extraction._id, { seconds: args.seconds });
+    await ctx.db.patch(extraction._id, { seconds: args.seconds, heldTranscript: undefined });
     await ctx.db.patch(source._id, { mediaSeconds: args.seconds });
     return null;
   },
@@ -934,7 +969,7 @@ export async function stopSource(ctx: MutationCtx, source: Doc<"knowledgeSources
   for (const row of extractions) {
     if (row.executionId && row.status === "extracting") await finishExecution(ctx, row.executionId, { ended: "canceled" });
     if (row.draftExecutionId && row.drafting) await finishExecution(ctx, row.draftExecutionId, { ended: "canceled" });
-    await ctx.db.patch(row._id, { text: undefined, sections: undefined, status: "purged", drafting: false, updatedAt: now });
+    await ctx.db.patch(row._id, { text: undefined, sections: undefined, heldTranscript: undefined, status: "purged", drafting: false, updatedAt: now });
   }
   if (source.storageId) await ctx.storage.delete(source.storageId);
   await ctx.db.patch(source._id, { status, statusNote: undefined, storageId: undefined, updatedAt: now });
