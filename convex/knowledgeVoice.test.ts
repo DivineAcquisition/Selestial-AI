@@ -377,6 +377,24 @@ describe("calls HighLevel or Quo already transcribed", () => {
     expect(await s.t.run(async (ctx) => ctx.db.query("knowledgeErasures").collect())).toEqual([]);
   });
 
+  it("tells staff, by id only, about an erasure that keeps failing, and keeps retrying it", async () => {
+    const s = await setup();
+    const jobId = await s.t.run(async (ctx) => ctx.db.insert("knowledgeErasures", { companyId: s.companyId, name: "Dana Whitfield", replacement: "(erased client)", records: [], ownWords: true, phase: "versions", cursor: null, erasedGaps: [], resumed: 3, startedAt: NOW, updatedAt: NOW }));
+    await s.t.mutation(internal.operations.runCheck, { check: "knowledge_erasure" });
+    const incidents = await s.t.run(async (ctx) => (await ctx.db.query("incidents").collect()).filter((i) => i.kind === "knowledge_erasure_stalled"));
+    expect(incidents).toMatchObject([{ state: "needs_staff", companyId: s.companyId }]);
+    expect(JSON.stringify(incidents)).toContain(jobId);
+    expect(JSON.stringify(incidents)).not.toMatch(/Dana/);
+    // It finishes on a later retry, and the incident closes on the next check.
+    vi.setSystemTime(NOW + 20 * 60_000);
+    await s.t.mutation(internal.knowledgeErasure.resume, {});
+    await settle(s.t);
+    expect(await s.t.run(async (ctx) => ctx.db.get(jobId))).toBeNull();
+    await s.t.mutation(internal.operations.runCheck, { check: "knowledge_erasure" });
+    const after = await s.t.run(async (ctx) => (await ctx.db.query("incidents").collect()).filter((i) => i.kind === "knowledge_erasure_stalled"));
+    expect(after.every((i) => i.state === "resolved")).toBe(true);
+  });
+
   it("erases the client's name from every usage record, not only the newest, page by page", async () => {
     const s = await setup();
     const customerId = await s.t.run(async (ctx) => ctx.db.insert("customers", { companyId: s.companyId, name: "Dana Whitfield", kind: "home", status: "active", createdAt: 0 }));

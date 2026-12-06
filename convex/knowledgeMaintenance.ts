@@ -134,10 +134,18 @@ async function releaseStuck(ctx: MutationCtx, companyId: Id<"companies">, now: n
       if (source.updatedAt > now - STUCK_MS) continue;
       const extraction = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id)).order("desc").first();
       if (extraction?.status === "extracting" && (extraction.credits ?? 0) > 0) {
-        await endRead(ctx, extraction, { note: "Reading stopped before it finished. Nothing was charged. You can give the go-ahead again.", retryable: true, providerMayHaveBilled: true });
+        // Words already held for a longer recording mean the provider wasn't called this time.
+        await endRead(ctx, extraction, { note: "Reading stopped before it finished. Nothing was charged. You can give the go-ahead again.", retryable: true, providerMayHaveBilled: !extraction.heldTranscript });
       } else {
         if (extraction?.status === "extracting") await ctx.db.patch(extraction._id, { status: "failed", error: "Reading stopped before it finished.", updatedAt: now });
-        const readBefore = extraction !== null && extraction.status === "ready";
+        // An earlier reading that is still kept counts, whatever happened to the newest attempt.
+        const readBefore =
+          extraction?.status === "ready" ||
+          (await ctx.db
+            .query("knowledgeExtractions")
+            .withIndex("by_company_source", (q) => q.eq("companyId", companyId).eq("sourceId", source._id))
+            .filter((q) => q.eq(q.field("status"), "ready"))
+            .first()) !== null;
         // Calls are read again daily only when ready; pages and Drive files also when temporarily failed.
         const next = !readBefore ? "failed" : source.kind === "call" ? "ready" : "temporary_error";
         const note = !readBefore

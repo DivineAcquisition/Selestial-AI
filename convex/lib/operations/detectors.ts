@@ -13,6 +13,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { maskAddress } from "../cleaners/portal";
 import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
+import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -971,6 +972,38 @@ const platformSms: Detector = {
   },
 };
 
+/**
+ * An erasure of a client or cleaner from Company Knowledge whose step keeps failing. It is retried every hour and
+ * never given up; staff are told so a person can see why. The incident names the job's id, never the person.
+ */
+const knowledgeErasures: Detector = {
+  check: "knowledge_erasure",
+  everyMinutes: 60,
+  async scan(ctx) {
+    const rows = await ctx.db.query("knowledgeErasures").withIndex("by_updated").take(200);
+    return rows.filter((row) => row.resumed >= ERASURE_REPORT_AFTER).map((row) => ref("knowledgeErasures", row._id));
+  },
+  async evaluate(ctx, source) {
+    const job = await load(ctx, "knowledgeErasures", source);
+    if (!job || job.resumed < ERASURE_REPORT_AFTER) return null;
+    return {
+      key: `knowledge_erasure_stalled:${job._id}`,
+      kind: "knowledge_erasure_stalled",
+      area: "platform",
+      companyId: job.companyId,
+      severity: "high",
+      state: "needs_staff",
+      title: "Erasing a person from Company Knowledge keeps failing",
+      impact: `An erasure the company asked for has stopped ${job.resumed} times at its ${job.phase} step, so some of that person's details may still be in Company Knowledge. It is retried every hour.`,
+      nextAction: "Read the knowledgeErasure:step errors in the Convex logs for this job, fix the cause and let the hourly retry finish it.",
+      diagnostics: `Job ${job._id}, phase ${job.phase}, restarted ${job.resumed} times.`,
+      source,
+      since: job.startedAt,
+      attempts: job.resumed,
+    };
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -987,6 +1020,7 @@ export const DETECTORS: readonly Detector[] = [
   messagingBilling,
   messagingAttention,
   companyDeletions,
+  knowledgeErasures,
   providerHealth,
   platformSms,
 ];

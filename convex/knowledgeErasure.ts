@@ -8,14 +8,12 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { ERASE_PHASES, erasePage } from "./lib/knowledge/erase";
+import { ERASURE_REPORT_AFTER } from "./lib/knowledge/schema";
 
 /** Gap ids carried from the gaps phase to the replies phase. More are not expected. */
 const MAX_CARRIED = 5000;
 /** A job not moved on for this long stopped part way (a step failed): the hourly pass starts it again. */
 const STALLED_MS = 15 * 60 * 1000;
-/** After this many restarts a job is reported in the logs on every pass, until it finishes. */
-const REPORT_AFTER = 3;
-
 const phaseValidator = v.union(v.literal("calls"), v.literal("gaps"), v.literal("replies"), v.literal("uses"), v.literal("versions"), v.literal("previews"));
 
 export const step = internalMutation({
@@ -63,7 +61,7 @@ export const resume = internalMutation({
     for (const job of stalled) {
       const resumed = job.resumed + 1;
       // Ids only: the job holds the erased name, which never goes to a log.
-      if (resumed > REPORT_AFTER) console.error(`Company Knowledge erasure ${job._id} (company ${job.companyId}) has stopped ${resumed} times, at ${job.phase}.`);
+      if (resumed > ERASURE_REPORT_AFTER) console.error(`Company Knowledge erasure ${job._id} (company ${job.companyId}) has stopped ${resumed} times, at ${job.phase}.`);
       await ctx.db.patch(job._id, { resumed, updatedAt: now });
       await ctx.scheduler.runAfter(0, internal.knowledgeErasure.step, { jobId: job._id });
     }

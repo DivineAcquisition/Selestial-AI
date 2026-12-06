@@ -236,7 +236,9 @@ Every path ends in an entry waiting for an Owner or Manager. Nothing changes wha
   `knowledgeErasures` row (deleted with the company, never exported): the steps carry only its id, so
   the erased name never waits in the scheduler's arguments, and the row is deleted when the last page
   is done. A step that fails leaves the row; the hourly `knowledgeErasure.resume` starts it again from
-  its last page and logs it (ids only) after 3 restarts.
+  its last page. It is never given up: after 3 restarts it is logged (ids only) and the operations
+  check `knowledge_erasure` opens a staff incident naming the job, never the person. The row keeps the
+  name only so the erasure can finish; it goes when it does.
   - A client's open or closed gaps that point at them (or their care requests or inquiries) are
     blanked and closed. So are reply suggestions made from them.
   - Elsewhere their full name is replaced: in gaps, suggestions, corrections, usage labels, version

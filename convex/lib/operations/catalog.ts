@@ -53,6 +53,7 @@ export const CHECKS = [
   "messaging_billing",
   "messaging_attention",
   "company_deletion",
+  "knowledge_erasure",
   "provider_health",
   "platform_sms",
 ] as const;
@@ -98,6 +99,8 @@ export const KINDS = [
   // Company deletion (convex/companyDeletion.ts)
   "company_deletion_due",
   "company_deletion_failed",
+  // Erasing a person from Company Knowledge (convex/knowledgeErasure.ts).
+  "knowledge_erasure_stalled",
   // Selestial's own provider accounts (convex/providerHealth.ts).
   "telnyx_key_refused",
   "telnyx_unreachable",
@@ -144,6 +147,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   messaging_unmetered: "Messages are not being charged",
   company_deletion_due: "Company deletion due soon",
   company_deletion_failed: "Company deletion run failed",
+  knowledge_erasure_stalled: "Erasure from Company Knowledge keeps failing",
   early_offer_switch: "Early-user price not moved to $299",
   telnyx_key_refused: "Telnyx refuses Selestial's API key",
   telnyx_unreachable: "Telnyx not answering",
