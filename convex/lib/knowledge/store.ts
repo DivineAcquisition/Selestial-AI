@@ -3,6 +3,7 @@
  * that alters what is live (approve, archive, restrict, hold) rebuilds the entry's passages in the same write,
  * so there is never a moment in which withdrawn or restricted words can still be found.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { chunks } from "../ai/knowledge";
@@ -92,6 +93,8 @@ export async function ensureWorkspace(ctx: MutationCtx, companyId: Id<"companies
     ids.set(starter.key, await ctx.db.insert("knowledgeCollections", { companyId, name: starter.name, description: starter.description, starter: starter.key, order, createdAt: now }));
   }
   await migrateLegacy(ctx, companyId, ids.get("policies")!);
+  // The old search copies of that knowledge go: from now on it is read only through this workspace.
+  await ctx.scheduler.runAfter(0, internal.knowledge.purgeCompanyLegacyChunks, { companyId });
   return true;
 }
 
@@ -304,7 +307,7 @@ export async function approveVersion(ctx: MutationCtx, entry: Doc<"knowledgeEntr
   });
   const fresh = (await ctx.db.get(entry._id))!;
   await rebuildPassages(ctx, fresh);
-  await closeReviews(ctx, entry._id, ["proposal", "revision", "review_due"], { by: by.decidedBy, resolution: `Version ${version} approved.` });
+  await closeReviews(ctx, entry._id, ["proposal", "revision", "review_due", "correction", "suggestion"], { by: by.decidedBy, resolution: `Version ${version} approved.` });
   await recordEvent(ctx, { companyId: entry.companyId, type: "knowledge.entry_approved", actor: by.actor, subject: { table: "knowledgeEntries", id: entry._id }, data: { version } });
   if (!by.skipChecks) await checkAgainstOthers(ctx, fresh, row);
 }
@@ -317,7 +320,7 @@ export async function rejectVersion(ctx: MutationCtx, entry: Doc<"knowledgeEntri
   const now = Date.now();
   await ctx.db.patch(row._id, { state: "rejected", decidedBy: by.memberId, decidedAt: now, updatedAt: now, ...(by.note ? { note: by.note.slice(0, 600) } : {}) });
   await ctx.db.patch(entry._id, { status: entry.liveVersion ? entry.status : "draft", pendingVersion: undefined, updatedAt: now });
-  await closeReviews(ctx, entry._id, ["proposal", "revision"], { by: by.memberId, resolution: `Version ${version} sent back.`, dismissed: true });
+  await closeReviews(ctx, entry._id, ["proposal", "revision", "correction", "suggestion"], { by: by.memberId, resolution: `Version ${version} sent back.`, dismissed: true });
   await recordEvent(ctx, { companyId: entry.companyId, type: "knowledge.entry_rejected", actor: { kind: "member", memberId: by.memberId }, subject: { table: "knowledgeEntries", id: entry._id }, data: { version } });
 }
 
@@ -325,7 +328,7 @@ export async function archiveEntry(ctx: MutationCtx, entry: Doc<"knowledgeEntrie
   const now = Date.now();
   await ctx.db.patch(entry._id, { status: "archived", updatedAt: now });
   await removePassages(ctx, entry);
-  await closeReviews(ctx, entry._id, ["proposal", "revision", "conflict", "duplicate", "review_due", "source_lost"], { by: by.memberId, resolution: "Entry archived.", dismissed: true });
+  await closeReviews(ctx, entry._id, ["proposal", "revision", "conflict", "duplicate", "review_due", "source_lost", "correction", "suggestion"], { by: by.memberId, resolution: "Entry archived.", dismissed: true });
   await recordEvent(ctx, { companyId: entry.companyId, type: "knowledge.entry_archived", actor: { kind: "member", memberId: by.memberId }, subject: { table: "knowledgeEntries", id: entry._id } });
 }
 
@@ -387,6 +390,16 @@ export async function removePassages(ctx: MutationCtx, entry: Pick<Doc<"knowledg
   // The embeddings index may hold older passages; they are re-checked before use, and removed here too.
   const vectors = await ctx.db.query("knowledgeChunks").withIndex("by_company_source", (q) => q.eq("companyId", entry.companyId).eq("sourceKey", `entry:${entry._id}`)).take(500);
   for (const row of vectors) await ctx.db.delete(row._id);
+  await scheduleRecheck(ctx, entry.companyId);
+}
+
+/**
+ * What agents can find changed: kept test questions are re-checked a moment later (retrieval only, free). Several
+ * changes in a row, such as a Drive sync, are re-checked once.
+ */
+async function scheduleRecheck(ctx: MutationCtx, companyId: Id<"companies">): Promise<void> {
+  const kept = await ctx.db.query("knowledgeEvalQuestions").withIndex("by_company_reader", (q) => q.eq("companyId", companyId)).first();
+  if (kept) await ctx.scheduler.runAfter(30_000, internal.knowledgePreview.recheck, { companyId, since: Date.now() });
 }
 
 export async function rebuildPassages(ctx: MutationCtx, entry: Doc<"knowledgeEntries">): Promise<void> {
@@ -394,7 +407,9 @@ export async function rebuildPassages(ctx: MutationCtx, entry: Doc<"knowledgeEnt
   if (!isLive(entry)) return;
   const live = await versionOf(ctx, entry, entry.liveVersion!);
   if (!live) return;
-  const text = `${live.title}\n\n${live.summary ? `${live.summary}\n\n` : ""}${live.body}`;
+  // The summary only when it adds something: a summary taken from the body's first lines would repeat them.
+  const summary = live.summary && !live.body.trim().startsWith(live.summary.replace(/…$/, "").trim()) ? `${live.summary}\n\n` : "";
+  const text = `${live.title}\n\n${summary}${live.body}`;
   for (const [position, passage] of chunks(text).entries()) {
     await ctx.db.insert("knowledgePassages", { companyId: entry.companyId, entryId: entry._id, version: live.version, position, text: passage, access: entry.access });
   }

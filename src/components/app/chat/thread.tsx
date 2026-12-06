@@ -23,6 +23,7 @@ import {
   Hand,
   Hourglass,
   Info,
+  Lightbulb,
   Lock,
   RotateCcw,
   Sparkles,
@@ -344,6 +345,7 @@ function verbFor(message: Message, steps: Step[]): string {
 
 function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Message; thread: Thread; last: boolean; onChoice: (text: string) => void; onRetry: () => void }) {
   const [copied, setCopied] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
   const stepOf = (id: string) => thread.steps[id] as Step | undefined;
   const allSteps = message.parts.flatMap((part) => (part.kind === "step" ? [stepOf(part.stepId)].filter((step): step is Step => Boolean(step)) : []));
   const streaming = message.status === "streaming";
@@ -417,6 +419,11 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
                 {copied ? "Copied" : "Copy"}
               </button>
             ) : null}
+            {text && !correcting ? (
+              <button type="button" onClick={() => setCorrecting(true)} className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+                <Lightbulb className="size-3.5" aria-hidden /> Remember this for next time
+              </button>
+            ) : null}
             {last && thread.run?.canRetry ? (
               <button type="button" onClick={onRetry} className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
                 <RotateCcw className="size-3.5" aria-hidden /> Retry
@@ -424,8 +431,72 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
             ) : null}
           </div>
         ) : null}
+        {correcting ? <CorrectionForm messageId={message.messageId} onDone={() => setCorrecting(false)} /> : null}
       </div>
     </motion.li>
+  );
+}
+
+/**
+ * "Remember this for next time": what Selestial should say instead. It becomes an entry in Company knowledge's
+ * Needs review, beside what Selestial said; nothing changes until an Owner or Manager approves it.
+ */
+function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () => void }) {
+  const { companyId } = useCompany();
+  const correct = useMutation(api.knowledgeImprove.correct);
+  const [corrected, setCorrected] = useState("");
+  const [saved, setSaved] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (saved) {
+    return (
+      <div role="status" className="mt-2 grid gap-1 rounded-xl border border-brand-500/30 bg-brand-500/5 p-3 text-sm">
+        <p className="font-medium text-strong">Saved for review.</p>
+        <p className="text-muted-foreground">An Owner or Manager approves it before Selestial uses it.</p>
+        <div className="flex gap-3">
+          <Link href={`/app/knowledge/${saved}`} className="text-sm font-medium text-brand-600 hover:underline">
+            Open the entry
+          </Link>
+          <button type="button" onClick={onDone} className="text-sm text-muted-foreground hover:text-strong">
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="mt-2 grid gap-2 rounded-xl border border-border bg-card p-3"
+      aria-label="Remember this for next time"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setBusy(true);
+        setError(null);
+        correct({ companyId, messageId, corrected })
+          .then((made) => setSaved(made.entryId))
+          .catch((failure: unknown) => setError(messageOf(failure)))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <label className="grid gap-1 text-sm">
+        <span className="font-medium text-strong">What should Selestial say next time?</span>
+        <textarea value={corrected} onChange={(event) => setCorrected(event.target.value)} rows={4} maxLength={4000} className="rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-500" />
+      </label>
+      <p className="text-xs text-muted-foreground">Saved to Company knowledge for review. It can&apos;t change a Playbook setting, price or pay.</p>
+      {error ? (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={busy || !corrected.trim()}>
+          Save for review
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -85,7 +85,7 @@ that starts with it.
 | Other Google files (Forms, Drawings, Sites) | — | — | Refused with the reason |
 | PDF | Read by the document model (text layer and scans); flagged as AI-read | 1 credit per 10 pages | Built, needs `ANTHROPIC_API_KEY` |
 | PNG, JPEG, WebP | Visual interpretation by the image model; always flagged uncertain | 1 credit per image | Built, needs `ANTHROPIC_API_KEY` |
-| Web page | Fetched through the safe fetcher, HTML reduced to headings and text | Free | Phase 6 |
+| Web page (one public page, by address) | Fetched through the safe fetcher (`lib/web/fetchPublic.ts`), HTML reduced to text | Free | Built |
 | .doc, .xls, .ppt, .pptx, .rtf, audio, video | — | — | **Not supported**: refused with the reason. No transcription provider is connected. |
 
 ## 5. Retrieval (`convex/lib/knowledge/retrieve.ts`)
@@ -113,7 +113,7 @@ are not followed. Customer-facing output never includes source links, internal t
 |---|---|---|
 | Company Chat | `search_company_knowledge` tool and relevant passages with each message | The member's role |
 | Sales | Service inclusions, approved answers, expectations when wording replies | external |
-| Recruiter | Employment answers and onboarding instructions when drafting replies | external, Recruiter-only entries |
+| Recruiter | Employment answers and onboarding instructions when drafting replies; their figures count as approved when the draft is checked | external |
 | Dispatch | Visit instructions for the visit's service and property | team |
 | Quality | Applicable standards when reading a case's evidence | managers |
 | Care | Policy and approved answers when preparing a response | external |
@@ -153,3 +153,71 @@ settings, and a rule in a Playbook or a signed agreement still governs over a kn
 
 The legacy `googleDriveTexts` copies are no longer written or read; `googleDrive.purgeLegacyTexts`
 deletes what remains. The Chat tool that read them directly (`read_drive_knowledge`) is removed.
+
+## 9. Improving knowledge (`convex/lib/knowledge/improve.ts`, `convex/knowledgeImprove.ts`, `convex/knowledgePreview.ts`)
+
+Every path ends in an entry waiting for an Owner or Manager. Nothing changes what agents use before approval.
+
+- **Gaps**: when nothing approved answers a question that someone asked (Chat, Care, Recruiter), `consult`
+  opens one gap per question (`gapKey`) in Needs review. Asked again, its count, agents and records grow.
+  "Answer it" writes the answer as an entry (origin `gap`). An approver can "Save and approve" so agents use
+  it at once, or leave it waiting. The gap is resolved and linked to the entry.
+- **Corrections**: "Remember this for next time" on a Chat answer, available only to the person whose chat it
+  is. The corrected words become an entry in review (origin `correction`). The review item keeps
+  what Selestial said beside them. Its visibility is at least the corrector's role level, because the
+  answer may have held knowledge only that role may read.
+- **Cleaner suggestions**: "Suggest an instruction" on the visit page (job link and My Work), 10 a day.
+  The cleaner's words become an entry in the Standards collection (origin `field`). It applies to that
+  visit's property until widened, and its low-priority `suggestion` review is marked "from one visit".
+  Once approved, it shows on the crew's page for that property: visit guidance always includes approved
+  entries scoped to the visit's client or property, whatever their words.
+- Corrections and suggestions are settled by deciding their entry: approving, sending back or archiving
+  it closes the item. They cannot be dismissed on their own.
+- **Test what Selestial knows** (`/app/knowledge/test`): ask as Chat (with your own role's permissions)
+  or, for Owners and Managers, as any agent, with that agent's audience. One answer is 1 credit
+  (`knowledge_preview_answer`, the same as a Chat answer). When nothing approved applies, the result is
+  "nothing approved answers this" with no model call and no charge. A failure is never charged.
+  The test is recorded as a `preview` use and never opens a gap.
+- **No back door**: a stored test answer is shown only while every entry it cited is live at the version
+  it used and readable by the person looking. Otherwise the words are withheld. Answers are deleted after
+  30 days (cron), and are included in the Owner's export and in company deletion.
+- **Test questions**: a tested question can be kept (Owners and Managers, 50 per company), with the
+  entries its answer rested on. Kept questions are re-checked with retrieval only (free, no model, no usage
+  record) on "Check now" and automatically 30 seconds after any change to what is searchable (approval,
+  archive, hold, restore). A burst of changes is re-checked once.
+
+## 10. Expanded sources and maintenance (`convex/knowledgeWeb.ts`, `convex/knowledgeMaintenance.ts`)
+
+- **A web page**: an Owner or Manager gives the address of one public page. The rules:
+  - The address is normalized (`lib/knowledge/web.ts`): https only, no credentials or port, no
+    numeric or internal names.
+  - The page is read through `lib/web/fetchPublic.ts`, the same reader setup uses. Every DNS answer
+    must be public, checked again before each redirect. Redirects stay within the same site, at most 3.
+  - Only HTML is read, at most 1.5 MB in 8 seconds. Its links are not followed.
+  - Its text becomes a source like a pasted document, free. A page with almost no text is refused,
+    because it is likely built with JavaScript.
+  - "Read the page again" is free. Unchanged text changes nothing. Changed text works like a changed
+    Drive file. A 404 or 410 after a successful read stops the source, purges its text and holds its
+    approved entries.
+- **Suggestions from communications**: when a person writes to a client (`clientConversations.send`)
+  while a question from that client's work waits as an open gap from the last 14 days, the reply is
+  offered beside it as a `suggestion`. It is for Owners and Managers only, since it was written to one
+  client. "Use as the answer" makes an entry in review (origin `suggestion`), noted to remove the
+  client's details, and resolves the gap. Agent drafts are never offered.
+- **Review dates and expiry** (daily cron):
+  - An approved entry whose review date passed gets one "Due for review" item per date. Its words keep
+    working. "Still right" sets the next date.
+  - An entry past its "effective until" date leaves the search index (retrieval already ignored it)
+    with an item saying so.
+- **Erasing a client or cleaner** (`lib/knowledge/erase.ts`, called from `lib/trust/erase.ts`):
+  - A client's open or closed gaps that point at them (or their care requests or inquiries) are
+    blanked and closed. So are reply suggestions made from them.
+  - Elsewhere their full name is replaced: in gaps, suggestions, corrections, usage labels, version
+    provenance and test questions.
+  - Approved entries keep the company's own words. A cleaner's suggested instructions stay, with the
+    name replaced.
+- **Not supported**: voice notes, training recordings and video. No transcription provider is
+  connected, so they are refused with the reason, and a written copy or summary is asked for.
+- **Not scheduled**: Google Drive and web pages are re-read only on "Sync now" or "Read the page again".
+  A periodic re-read would read company files without a person asking each time, so it was not added
+  without the Owner's decision.

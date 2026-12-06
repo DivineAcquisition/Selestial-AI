@@ -240,6 +240,9 @@ const REVIEW_TITLES: Record<Doc<"knowledgeReviews">["kind"], string> = {
   review_due: "Due for review",
 };
 
+/** Items settled by deciding their entry (approve, send back, keep or archive), not by resolving the item. */
+const ENTRY_DECIDES = (r: Doc<"knowledgeReviews">) => r.kind === "proposal" || r.kind === "revision" || r.kind === "source_lost" || ((r.kind === "correction" || r.kind === "suggestion") && r.entryId !== undefined);
+
 const HOLD_WORDS: Record<NonNullable<Doc<"knowledgeEntries">["hold"]>["reason"], string> = {
   source_deleted: "The file was deleted from its source.",
   source_access_lost: "Selestial lost access to the file.",
@@ -287,7 +290,7 @@ export const reviews = companyQuery({
       else if (d.kind === "policy_proposal") line = `${d.label}: the Playbook says ${d.current}; the document says ${d.proposed}.`;
       else if (d.kind === "correction") line = d.corrected;
       else if (d.kind === "suggestion") line = d.text;
-      else if (d.kind === "review_due") line = "Its review date has passed. Confirm it is still right, or change it.";
+      else if (d.kind === "review_due") line = d.expired ? "Its \"effective until\" date has passed, so agents stopped using it. Change the dates, or archive it." : "Its review date has passed. Agents still use it. Confirm it is still right, or change it.";
       out.push({
         id: r._id,
         kind: r.kind,
@@ -300,7 +303,7 @@ export const reviews = companyQuery({
         other: other ? { id: other._id, title: other.title } : null,
         source: source && source.companyId === ctx.companyId && isManager(ctx.role) ? { id: source._id, label: source.label } : null,
         detail: d,
-        can: { resolve: canApprove(ctx.role, r.access) && !["proposal", "revision", "source_lost"].includes(r.kind), approve: canApprove(ctx.role, r.access) },
+        can: { resolve: canApprove(ctx.role, r.access) && !ENTRY_DECIDES(r), approve: canApprove(ctx.role, r.access) },
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       });
@@ -561,7 +564,12 @@ export const resolveReview = companyMutation({
     if (!review || review.companyId !== ctx.companyId || !canRead(ctx.role, review.access)) notFound();
     if (!canApprove(ctx.role, review.access)) throw userError("Owners and Managers resolve review items.", "not_allowed");
     if (review.status !== "open") return null;
-    if (review.kind === "proposal" || review.kind === "revision" || review.kind === "source_lost") throw userError("Approve, send back, keep or archive the entry itself.");
+    if (ENTRY_DECIDES(review)) throw userError("Approve, send back, keep or archive the entry itself.");
+    // "Still right": the next review is due one period from now.
+    if (review.kind === "review_due" && args.outcome === "resolved" && review.entryId) {
+      const entry = await ctx.db.get(review.entryId);
+      if (entry && entry.reviewEveryDays) await ctx.db.patch(entry._id, { reviewDueAt: Date.now() + entry.reviewEveryDays * 24 * 60 * 60 * 1000, updatedAt: Date.now() });
+    }
     await ctx.db.patch(review._id, { status: args.outcome, resolvedBy: ctx.member._id, resolvedAt: Date.now(), resolution: args.note?.slice(0, 600) ?? (args.outcome === "dismissed" ? "Dismissed." : "Resolved."), updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "knowledge.review_resolved", actor: byMember(ctx), subject: { table: "knowledgeReviews", id: review._id }, data: { kind: review.kind, outcome: args.outcome } });
     return null;

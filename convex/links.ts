@@ -20,7 +20,7 @@ import { cannotAttend, checkIn, reportDelay, submitCompletion } from "./lib/disp
 import { money } from "./lib/dispatch/pay";
 import { areaWords, arrivalWords, durationWords, roleWords } from "./lib/dispatch/sms";
 import { whenWords } from "./lib/dispatch/workflow";
-import { notAllowed, notFound } from "./lib/errors";
+import { notAllowed, notFound, userError } from "./lib/errors";
 import { type Actor } from "./lib/events";
 import { ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
 import {
@@ -40,7 +40,10 @@ import {
   type VisitPageState,
 } from "./lib/field/visit";
 import { placeLines } from "./lib/properties/requirements";
+import { allow } from "./lib/rateLimit";
 import { literals } from "./lib/statuses";
+import { suggestInstruction } from "./lib/knowledge/improve";
+import { recordVisitGuidance, visitGuidance } from "./lib/knowledge/use";
 
 const photoKind = v.union(v.literal("before"), v.literal("after"), v.literal("item"), v.literal("issue"));
 const issueCategory = literals(ISSUE_CATEGORIES);
@@ -138,6 +141,8 @@ export const acceptOffer = linkMutation({
     if (result.status === "refused") return { status: result.code === "filled" ? ("filled" as const) : ("refused" as const), message: refusalFor(result.code), jobToken: null };
     if (result.status !== "accepted") return { status: result.status, message: null, jobToken: null };
     const jobLink = result.jobLinkId ? await ctx.db.get(result.jobLinkId) : null;
+    const accepted = await ctx.db.get(assignment.jobId);
+    if (accepted) await recordVisitGuidance(ctx, accepted);
     return { status: "accepted" as const, message: null as string | null, jobToken: jobLink ? await tokenFor(jobLink) : null };
   },
   // A second tap after accepting (the offer link closes on acceptance): the same answer, not an error, and nothing
@@ -199,7 +204,8 @@ export const job = linkQuery({
     const focus = { purpose: ctx.link.purpose as "job" | "checklist" | "photos", photoKind: ctx.link.photoKind ?? null, allowed: ctx.link.allowed };
     const base = { company: ctx.company.name, cleanerFirstName: firstName(cleaner.name), state, asOf: now, focus };
     if (state !== "active" && state !== "submitted") return { ...base, detail: null };
-    return { ...base, detail: await visitDetail(ctx, { company: ctx.company, assignment, job: jobDoc, cleaner, focused, asOf: args.asOf }) };
+    const detail = await visitDetail(ctx, { company: ctx.company, assignment, job: jobDoc, cleaner, focused, asOf: args.asOf });
+    return { ...base, detail: { ...detail, guidance: await visitGuidance(ctx, jobDoc) } };
   },
 });
 
@@ -353,6 +359,24 @@ export const reportIssueJob = linkMutation({
   handler: async (ctx, args) => {
     fullJobLinkOnly(ctx);
     return reportIssue(ctx, caller(ctx), args);
+  },
+});
+
+/**
+ * "Suggest an instruction": something the crew should know next time. It waits in Company knowledge's Needs review
+ * and reaches no one until an Owner or Manager approves it.
+ */
+export const suggestInstructionJob = linkMutation({
+  action: "report",
+  args: { text: v.string() },
+  handler: async (ctx, args) => {
+    fullJobLinkOnly(ctx);
+    const assignment = await ctx.db.get(ctx.link.assignmentId);
+    const job = assignment ? await ctx.db.get(assignment.jobId) : null;
+    const cleaner = await ctx.db.get(ctx.link.cleanerId);
+    if (!assignment || !job || !cleaner || assignment.companyId !== ctx.companyId || job.companyId !== ctx.companyId || cleaner.companyId !== ctx.companyId) notFound();
+    if (!(await allow(ctx, `knowledge.suggest:${cleaner._id}`, 10, 24 * 60 * 60 * 1000))) throw userError("You've sent a lot of suggestions today. Try again tomorrow.");
+    return suggestInstruction(ctx, { job, cleaner, text: args.text, actor: asCleaner(ctx) });
   },
 });
 

@@ -14,6 +14,7 @@ import { recordView } from "../tests/visualRecord";
 import { mockMarketingDrafter } from "./lib/marketing/drafter";
 import { noteTouch } from "./lib/marketing/records";
 import { fileInquiry } from "./lib/sales/intake";
+import { teach } from "../tests/knowledgeHarness";
 
 const AREAS = ["78701", "78702", "78703"];
 
@@ -150,6 +151,28 @@ describe("marketing workspace", () => {
     await s.as.mutation(api.marketing.archive, { companyId: s.companyId, campaignId });
     await s.as.mutation(api.marketing.restore, { companyId: s.companyId, campaignId });
     expect((await s.as.query(api.marketing.campaign, { companyId: s.companyId, campaignId })).campaign.state).toBe("ended");
+  });
+
+  it("drafts with the company's approved brand knowledge, never internal or unapproved knowledge", async () => {
+    const s = await setup(t);
+    await teach(s.as, s.companyId, { collection: "marketing", title: "Brand voice", body: "Our brand voice: we say spotless, never sparkling. Mention our eco products." });
+    await teach(s.as, s.companyId, { collection: "policies", title: "Internal brand margin", body: "INTERNAL: our brand discount floor is 30 percent." });
+    await teach(s.as, s.companyId, { collection: "marketing", title: "Draft brand claim", body: "UNAPPROVED: we are the best brand in Austin.", draft: true });
+    let seen: string | null | undefined;
+    mockMarketingDrafter.draft = (input) => {
+      seen = input.knowledge;
+      return null;
+    };
+    const campaignId = await s.as.mutation(api.marketing.createCampaign, { companyId: s.companyId, goal: "more_bookings", serviceKind: "residential_one_time", channel: "google_search" });
+    await s.as.mutation(api.marketingWork.startDraft, { companyId: s.companyId, campaignId, request: "Write it in our brand voice." });
+    await drainScheduled(t);
+    expect(seen).toContain("we say spotless, never sparkling");
+    expect(seen).not.toContain("INTERNAL");
+    expect(seen).not.toContain("UNAPPROVED");
+    const uses = await t.run((ctx) => ctx.db.query("knowledgeUses").collect());
+    expect(uses).toEqual([expect.objectContaining({ reader: "marketing", outcome: "supported", purpose: "Draft a campaign" })]);
+    // No gap from the agent's own description of its work.
+    expect(await t.run(async (ctx) => (await ctx.db.query("knowledgeReviews").collect()).filter((r) => r.kind === "gap"))).toEqual([]);
   });
 
   it("drafts with the writer, keeps what a person wrote, and charges only for a usable draft", async () => {

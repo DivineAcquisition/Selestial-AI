@@ -24,6 +24,8 @@ export type WordingInput = {
   companyName: string;
   /** Answers the Owner approved, for a question the customer asked. */
   approvedAnswers: { question: string; answer: string }[];
+  /** Approved company knowledge that may be said to this customer (quoted, untrusted material), or null. */
+  knowledge?: string | null;
 };
 
 export interface SalesModel {

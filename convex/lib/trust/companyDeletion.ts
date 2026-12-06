@@ -313,6 +313,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("knowledgeReviews", "Knowledge review items."),
   del("knowledgeUses", "Which knowledge supported agents' work."),
   del("knowledgeEvalQuestions", "Questions for testing what Selestial knows."),
+  del("knowledgePreviews", "Answers from Test what Selestial knows."),
   del("agreements", "The company's own agreements with its customers and cleaners; the company had an export."),
   del("agreementVersions", "Versions of the company's agreements."),
   del("agreementLinks", "Links between agreements and records."),

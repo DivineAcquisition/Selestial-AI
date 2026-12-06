@@ -125,21 +125,44 @@ export const passages = internalQuery({
       const chunk = await ctx.db.get(id);
       if (!chunk || chunk.companyId !== args.companyId) continue;
       if (chunk.audience !== `company:${args.companyId}` && chunk.audience !== `member:${args.memberId}`) continue;
-      // The source, read again now: still confirmed, or still this member's draft.
-      if (chunk.source.kind === "knowledge") {
-        const row = await ctx.db.get(chunk.source.id);
-        if (!row || row.status !== "confirmed" || row.companyId !== args.companyId) continue;
-        // Only words the knowledge still says: a passage of text the Owner has since changed (and not yet indexed
-        // again, or indexing failed) is never given out as confirmed (platform review P4-082).
-        if (!chunks(row.text).includes(chunk.text)) continue;
-        out.push({ text: chunk.text, source: { kind: "knowledge" as const, label: "Confirmed company knowledge" } });
-      } else {
+      // Chat's old confirmed-knowledge passages are never given out: company knowledge is now read only through
+      // Company Knowledge's own retrieval, with its approval, access and holds (docs/knowledge/00-architecture.md).
+      if (chunk.source.kind === "knowledge") continue;
+      {
         const artifact: Doc<"chatArtifacts"> | null = await ctx.db.get(chunk.source.id);
         if (!artifact || artifact.companyId !== args.companyId || artifact.createdBy !== args.memberId) continue;
         out.push({ text: chunk.text, source: { kind: "artifact" as const, label: `Draft "${artifact.title}" version ${chunk.source.version}${chunk.source.version < artifact.currentVersion ? ` (now at version ${artifact.currentVersion}; read the draft for the latest)` : ""}`, artifactId: artifact._id } });
       }
     }
     return out;
+  },
+});
+
+/**
+ * Deletes Chat's old confirmed-knowledge passages. They are never given out (see passages); this removes the copies
+ * themselves. Company Knowledge's setup removes a company's when it moves the old knowledge in; for the rest, run once
+ * after deploying: `npx convex run knowledge:purgeLegacyChunks`.
+ */
+export const purgeLegacyChunks = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    for (const company of page.page) await ctx.scheduler.runAfter(0, internal.knowledge.purgeCompanyLegacyChunks, { companyId: company._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.knowledge.purgeLegacyChunks, { cursor: page.continueCursor });
+    return null;
+  },
+});
+
+export const purgeCompanyLegacyChunks = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("knowledgeChunks")
+      .withIndex("by_company_source", (q) => q.eq("companyId", args.companyId).gte("sourceKey", "knowledge:").lt("sourceKey", "knowledge;"))
+      .take(200);
+    for (const row of rows) await ctx.db.delete(row._id);
+    if (rows.length === 200) await ctx.scheduler.runAfter(0, internal.knowledge.purgeCompanyLegacyChunks, { companyId: args.companyId });
+    return rows.length;
   },
 });
 

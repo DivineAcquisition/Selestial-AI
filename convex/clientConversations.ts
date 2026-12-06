@@ -22,6 +22,7 @@ import { readProfile } from "./lib/compliance/profile";
 import { channelValidator, type Channel } from "./lib/compliance/schema";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { suggestFromReply } from "./lib/knowledge/improve";
 import { emailProvider } from "./lib/messaging/email";
 import { isManager } from "./lib/roles";
 import { literals } from "./lib/statuses";
@@ -257,6 +258,8 @@ export const send = companyMutation({
     await recordEvent(ctx, { companyId: ctx.companyId, type: `message.${status}`, actor: byMember(ctx), subject: { table: "messages", id: messageId }, data: { purpose: "customer_message", channel: args.channel, customerId: customer._id, ...(args.sendAt ? { scheduledFor: args.sendAt } : {}) } });
     if (status === "queued") await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId });
     else await ctx.scheduler.runAt(sendAt!, internal.messaging.deliver, { messageId });
+    // A person's own words to a client whose question Selestial couldn't answer: offered to approvers as a possible answer.
+    if (draftedBy === "person") await suggestFromReply(ctx, { companyId: ctx.companyId, customerId: customer._id, memberName: ctx.member.name, customerName: customer.name, body, messageId });
     return { messageId, status, sendAt: sendAt ?? null, words: status === "held" && !args.sendAt && !answer.ok ? answer.words : null };
   },
 });

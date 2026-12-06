@@ -14,6 +14,7 @@ export const KNOWLEDGE_TABS = [
 ] as const;
 
 export const entryPath = (id: string) => `${KNOWLEDGE_ROOT}/${id}`;
+export const TEST_PATH = `${KNOWLEDGE_ROOT}/test`;
 export const sourcePath = (id: string) => `${KNOWLEDGE_ROOT}/sources/${id}`;
 export const teachPath = (mode?: TeachMode) => (mode ? `${KNOWLEDGE_ROOT}/new?mode=${mode}` : `${KNOWLEDGE_ROOT}/new`);
 

@@ -160,4 +160,9 @@ crons.interval("field flags missing check-outs", { minutes: 30 }, internal.field
 // reconciled every six hours to catch what webhooks missed (convex/jobberSync.ts). Nothing is written to Jobber.
 crons.interval("jobber sync resumes and reconciles", { minutes: 10 }, internal.jobberSync.sweep, {});
 
+// Company Knowledge: Test what Selestial knows answers are deleted after 30 days (convex/knowledgePreview.ts).
+crons.interval("knowledge test answers expire", { hours: 6 }, internal.knowledgePreview.purgeOld, {});
+// Company Knowledge: review dates that passed open "Due for review"; expired entries leave the index (convex/knowledgeMaintenance.ts).
+crons.interval("knowledge review dates and expiry", { hours: 24 }, internal.knowledgeMaintenance.sweep, {});
+
 export default crons;

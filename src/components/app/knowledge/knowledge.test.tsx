@@ -24,6 +24,7 @@ const { TeachSelestial } = await import("@/components/app/knowledge/teach");
 const { NeedsReview } = await import("@/components/app/knowledge/review");
 const { AgentUsage } = await import("@/components/app/knowledge/usage");
 const { KnowledgeSource } = await import("@/components/app/knowledge/sources");
+const { TestKnowledge } = await import("@/components/app/knowledge/preview");
 
 const companyId = "company1" as Id<"companies">;
 const as = (role: Role, node: React.ReactNode) => renderToStaticMarkup(<CompanyProvider company={{ companyId, name: "Elm", timezone: "America/Chicago", role }}>{node}</CompanyProvider>);
@@ -141,5 +142,31 @@ describe("the Company knowledge workspace", () => {
     expect(html).toContain("Read it for 3 credits");
     expect(html).toContain("23 pages");
     expect(html).toContain("nothing is charged");
+  });
+});
+
+describe("Test what Selestial knows", () => {
+  const item = (over: Record<string, unknown> = {}) => ({ id: "p1", reader: "customer-care", readerLabel: "Care", question: "When do you arrive?", status: "answered", answer: "Within a two-hour window.", withheld: false, unsure: false, cited: [{ entryId: "e1", title: "Arrival window", version: 2 }], playbook: [], conflicts: [], note: null, charged: 1, kept: false, at: 1, ...over });
+
+  it("is linked from the workspace header", () => {
+    data["knowledgeBase:workspace"] = workspace();
+    expect(as("owner", <KnowledgeLayout>x</KnowledgeLayout>)).toContain('href="/app/knowledge/test"');
+  });
+
+  it("shows the answer with the entries and versions it rests on, the price, and kept questions for managers", () => {
+    data["knowledgePreview:list"] = { items: [item()], readers: [{ value: "chat", label: "Company Chat" }, { value: "customer-care", label: "Care" }], canKeep: true };
+    data["knowledgePreview:questions"] = [{ id: "q1", reader: "sales", readerLabel: "Sales", question: "Do you bring supplies?", expected: [{ entryId: "e2", title: "Supplies", live: false }], ok: false, checkedAt: 1 }];
+    const html = as("owner", <TestKnowledge />);
+    for (const words of ["Within a two-hour window.", "Arrival window", "version 2", "1 credit per answer", "Keep as a test question", "Test questions", "Needs a look", "Supplies (not in use)"]) expect(html, words).toContain(words);
+  });
+
+  it("hides an answer whose knowledge changed, says plainly when nothing approved answers, and offers Office no kept questions", () => {
+    data["knowledgePreview:list"] = { items: [item({ withheld: true, answer: null, cited: [] }), item({ id: "p2", status: "nothing", answer: null, cited: [], charged: 0, note: "Nothing approved answers this. Nothing was charged." })], readers: [{ value: "chat", label: "Company Chat" }], canKeep: false };
+    const html = as("office", <TestKnowledge />);
+    expect(html).toContain("the answer is hidden");
+    expect(html).not.toContain("Within a two-hour window.");
+    expect(html).toContain("Nothing approved answers this, so Care would say so");
+    expect(html).not.toContain("Test questions");
+    expect(html).not.toContain("Keep as a test question");
   });
 });

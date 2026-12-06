@@ -63,8 +63,9 @@ async function setup() {
 }
 type S = Awaited<ReturnType<typeof setup>>;
 
-async function approvedEntry(s: S, input: { collection: string; title: string; body: string }) {
+async function approvedEntry(s: S, input: { collection: string; title: string; body: string; access?: "managers" }) {
   const { entryId } = await s.as.mutation(api.knowledgeBase.create, { companyId: s.companyId, collectionId: s.col(input.collection), title: input.title, body: input.body, submit: true });
+  if (input.access) await s.as.mutation(api.knowledgeBase.settings, { companyId: s.companyId, entryId, access: input.access });
   await s.as.mutation(api.knowledgeBase.approve, { companyId: s.companyId, entryId, version: 1 });
   return entryId as Id<"knowledgeEntries">;
 }
@@ -118,7 +119,7 @@ describe("the Library and approval", () => {
     await s.manager.as.mutation(api.knowledgeBase.approve, { companyId: s.companyId, entryId: draftId, version: 1 });
     expect((await s.office.as.query(api.knowledgeBase.entry, { companyId: s.companyId, entryId: draftId })).state.key).toBe("approved");
 
-    const hiring = await approvedEntry(s, { collection: "hiring", title: "Interview steps", body: "Two interviews, then a paid trial shift." });
+    const hiring = await approvedEntry(s, { collection: "hiring", title: "Interview steps", body: "Two interviews, then a paid trial shift.", access: "managers" });
     expect(await refusal(s.office.as.query(api.knowledgeBase.entry, { companyId: s.companyId, entryId: hiring }))).toBe(NOT_FOUND);
     expect((await s.office.as.query(api.knowledgeBase.library, { companyId: s.companyId })).map((e) => e.title)).not.toContain("Interview steps");
     // Search does not leak it either.
@@ -157,7 +158,7 @@ describe("what agents may retrieve", () => {
     const s = await setup();
     await approvedEntry(s, { collection: "communication", title: "Pets policy", body: "Please secure pets before the team arrives." });
     await approvedEntry(s, { collection: "standards", title: "Pets procedure for the team", body: "Pets: close doors behind you and never let pets out." });
-    await approvedEntry(s, { collection: "hiring", title: "Pay review for pets allowance", body: "Pets allowance is reviewed yearly by managers." });
+    await approvedEntry(s, { collection: "hiring", title: "Pay review for pets allowance", body: "Pets allowance is reviewed yearly by managers.", access: "managers" });
     const care = await s.t.run((ctx) => retrieve(ctx, { companyId: s.companyId, reader: agent("customer-care", "external"), query: "pets", context: {}, now: NOW }));
     expect(care.passages.map((x) => x.title)).toEqual(["Pets policy"]);
     const chat = await s.t.run((ctx) => retrieve(ctx, { companyId: s.companyId, reader: { kind: "member", role: "office", memberId: s.office.memberId }, query: "pets", context: {}, now: NOW }));

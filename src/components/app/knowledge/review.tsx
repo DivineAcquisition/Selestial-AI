@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "convex/react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { GapAnswer } from "@/components/app/knowledge/gap";
+import { GapAnswer, UseSuggestion } from "@/components/app/knowledge/gap";
 import { Empty, StateBadge, ToneBadge } from "@/components/app/knowledge/shared";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -157,7 +157,7 @@ function ReviewCard({ item }: { item: Item }) {
         <div className="flex flex-wrap items-center gap-2">
           {item.entry && ["proposal", "revision", "source_lost", "review_due", "correction", "suggestion"].includes(item.kind) ? (
             <Link href={entryPath(item.entry.id)} className={buttonVariants({ variant: "primary", size: "sm" })}>
-              {item.kind === "source_lost" ? "Keep or archive" : "Review and approve"}
+              {item.kind === "source_lost" ? "Keep or archive" : item.kind === "review_due" ? "Open it" : "Review and approve"}
             </Link>
           ) : null}
           {d.kind === "policy_proposal" && PLAYBOOK_PATHS[d.target] ? (
@@ -166,10 +166,11 @@ function ReviewCard({ item }: { item: Item }) {
             </Link>
           ) : null}
           {d.kind === "gap" && item.can.approve ? <GapAnswer reviewId={item.id} question={d.question} /> : null}
+          {d.kind === "suggestion" && !item.entry && item.can.approve ? <UseSuggestion reviewId={item.id} /> : null}
           {item.can.resolve ? (
             <>
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => decide("resolved", d.kind === "policy_proposal" ? "Settled on the Playbook page." : undefined)}>
-                {d.kind === "policy_proposal" ? "Done" : "Resolved"}
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => decide("resolved", d.kind === "policy_proposal" ? "Settled on the Playbook page." : d.kind === "review_due" && !d.expired ? "Confirmed still right." : undefined)}>
+                {d.kind === "policy_proposal" ? "Done" : d.kind === "review_due" && !d.expired ? "Still right" : "Resolved"}
               </Button>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => decide("dismissed")}>
                 Dismiss

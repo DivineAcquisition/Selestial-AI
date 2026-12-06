@@ -71,6 +71,7 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
   const draft = useMutation(api.knowledgeSources.draft);
   const retry = useMutation(api.knowledgeSources.retry);
   const remove = useMutation(api.knowledgeSources.remove);
+  const readAgain = useMutation(api.knowledgeWeb.readAgain);
   const confirm = useConfirm();
   const { busy, error, run, setError } = useRun();
   if (source === undefined) return <Skeleton className="h-96 rounded-2xl" />;
@@ -122,6 +123,15 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
               <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => retry({ companyId, sourceId }))}>
                 Try reading it again
               </Button>
+            </div>
+          ) : null}
+
+          {source.kind === "web" && source.status !== "queued" && source.status !== "processing" ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => readAgain({ companyId, sourceId }))}>
+                Read the page again
+              </Button>
+              <span className="text-xs text-muted-foreground">Free. If the page changed, approved entries keep their words until you approve new versions.</span>
             </div>
           ) : null}
 

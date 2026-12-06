@@ -168,6 +168,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "knowledgeReviews", index: "by_company_status_updated" },
   { table: "knowledgeUses", index: "by_company_at" },
   { table: "knowledgeEvalQuestions", index: "by_company_reader" },
+  { table: "knowledgePreviews", index: "by_company_member_created" },
   { table: "chatUsage", index: "by_company_month" },
   // Company agreements (convex/lib/agreements/schema.ts). The export is the Owner's, so restricted documents are included.
   { table: "agreements", index: "by_company_updated" },

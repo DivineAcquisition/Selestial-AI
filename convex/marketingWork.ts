@@ -141,7 +141,7 @@ async function researchFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies
 
 export const draftContext = internalQuery({
   args: { runId: v.id("marketingRuns") },
-  handler: async (ctx, args): Promise<{ state: string; executionId: Id<"aiExecutions"> | null; input: DraftInput | null }> => {
+  handler: async (ctx, args): Promise<{ state: string; executionId: Id<"aiExecutions"> | null; input: DraftInput | null; about?: { companyId: Id<"companies">; record: { table: string; id: string; label: string }; serviceKeys: string[] } }> => {
     const run = await ctx.db.get(args.runId);
     if (!run || !run.campaignId) return { state: "missing", executionId: null, input: null };
     const [company, campaign] = await Promise.all([ctx.db.get(run.companyId), ctx.db.get(run.campaignId)]);
@@ -158,6 +158,7 @@ export const draftContext = internalQuery({
     return {
       state: run.state,
       executionId: run.executionId ?? null,
+      about: { companyId: company._id, record: { table: "marketingCampaigns", id: campaign._id, label: campaign.name }, serviceKeys: stages.goal.serviceKeys ?? [] },
       input: {
         company: company.name,
         channel: channel ? CHANNEL_WORDS[channel] : "not chosen",
@@ -239,9 +240,10 @@ export const runDraft = internalAction({
       return;
     }
     await ctx.runMutation(internal.marketingWork.progress, { runId: args.runId, index: 1 });
+    const knowledge = work.about ? await ctx.runMutation(internal.knowledgeAgents.consult, { companyId: work.about.companyId, agent: "marketing", audience: "external", query: [work.input.request, work.input.goal, ...work.input.services.map((s) => s.name)].join(" "), purpose: "Draft a campaign", recordGap: false, record: work.about.record, serviceKeys: work.about.serviceKeys }) : null;
     let output: unknown = null;
     try {
-      output = await drafter.draft(work.input);
+      output = await drafter.draft({ ...work.input, knowledge: knowledge?.cited ? knowledge.block : null });
     } catch {
       output = null;
     }
@@ -259,7 +261,7 @@ export const runDraft = internalAction({
 
 export const planContext = internalQuery({
   args: { runId: v.id("marketingRuns") },
-  handler: async (ctx, args): Promise<{ state: string; executionId: Id<"aiExecutions"> | null; input: PlanInput | null }> => {
+  handler: async (ctx, args): Promise<{ state: string; executionId: Id<"aiExecutions"> | null; input: PlanInput | null; about?: { companyId: Id<"companies">; record: { table: string; id: string; label: string }; serviceKeys: string[] } }> => {
     const run = await ctx.db.get(args.runId);
     if (!run || !run.month || !run.plan) return { state: "missing", executionId: null, input: null };
     const company = await ctx.db.get(run.companyId);
@@ -270,6 +272,7 @@ export const planContext = internalQuery({
     return {
       state: run.state,
       executionId: run.executionId ?? null,
+      about: { companyId: company._id, record: { table: "marketingRuns", id: run._id, label: `Content plan ${run.month}` }, serviceKeys: [] },
       input: {
         company: company.name,
         month: run.month,
@@ -366,9 +369,10 @@ export const runPlan = internalAction({
       return;
     }
     await ctx.runMutation(internal.marketingWork.progress, { runId: args.runId, index: 1 });
+    const knowledge = work.about ? await ctx.runMutation(internal.knowledgeAgents.consult, { companyId: work.about.companyId, agent: "marketing", audience: "external", query: [work.input.request, "brand voice positioning", ...work.input.services].join(" "), purpose: "Plan a month of posts", recordGap: false, record: work.about.record }) : null;
     let output: unknown = null;
     try {
-      output = await drafter.plan(work.input);
+      output = await drafter.plan({ ...work.input, knowledge: knowledge?.cited ? knowledge.block : null });
     } catch {
       output = null;
     }

@@ -18,7 +18,8 @@ import { canRead, isLive, terms } from "./store";
  * Who is asking, and where the words will go.
  * - A member (Company Chat, Test what Selestial knows): limited by their role.
  * - An agent: limited to entries listed for it, never Owner-only. `audience` is where its output goes:
- *   "external" (a client, applicant or cleaner reads it), "team" (any member), "managers" (Owners and Managers).
+ *   "external" (a client, lead or applicant reads it, or the public), "team" (any member, or the company's own
+ *   cleaners on a visit), "managers" (Owners and Managers).
  */
 export type Reader = { kind: "member"; role: Role; memberId: Id<"members"> } | { kind: "agent"; agent: Exclude<KnowledgeReader, "chat">; audience: "external" | "team" | "managers" };
 

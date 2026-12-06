@@ -149,7 +149,10 @@ function ChatTeach() {
       <p className="text-strong">
         Open Chat and explain it the way you would to a new manager, for example: <em>&ldquo;Teach Selestial our lockout policy: if a client isn&apos;t home…&rdquo;</em>
       </p>
-      <p className="text-muted-foreground">Selestial writes a draft entry from what you say and shows it in the conversation. Edit it there or open it here; it is used only after an Owner or Manager approves it.</p>
+      <p className="text-muted-foreground">
+        Selestial writes a draft entry from what you say and links to it in the conversation. Open the draft to check the words, then send it for approval. Nothing is used until an Owner or Manager approves it, and Chat can&apos;t change a Playbook setting, price or pay this way.
+      </p>
+      <p className="text-muted-foreground">Chat also answers from approved knowledge and cites the entries it used. When nothing approved answers a question, the question shows up in Needs review so you can teach it.</p>
       <Link href="/app/chat" className={cn(buttonVariants({ variant: "primary", size: "sm" }), "justify-self-start")}>
         Open Chat
       </Link>
@@ -221,6 +224,7 @@ export function SupportMatrix() {
     ["Excel (.xlsx), CSV", "Every visible sheet, with its column names on every row. Hidden sheets are skipped. Formulas are read as their last saved values.", "Free"],
     ["Text, Markdown, saved web pages", "The words; scripts, menus and page furniture are dropped.", "Free"],
     ["Google Docs and Sheets", "Read through Google Drive, like Word and Excel.", "Free"],
+    ["A public web page", "One page's text, read from its address. Its links aren't followed; pages behind a login or built with JavaScript can't be read.", "Free"],
     ["PDFs and photos of documents", "Read by AI, after you see the page count and agree to the credits. Unclear words are flagged for you.", "1 credit per 10 pages"],
     ["Drafting entries with Selestial", "Selestial organizes what was read into draft entries for review. Splitting by headings yourself is free.", "1 credit"],
     ["Older Word (.doc), Excel (.xls), PowerPoint, audio and video", "Not read. Save as .docx, .xlsx or PDF, or upload a transcript.", "—"],

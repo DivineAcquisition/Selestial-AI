@@ -277,6 +277,7 @@ export const KNOWLEDGE_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/knowledge/usage`, label: "Agent usage", purpose: "Which approved entries Chat and each agent cited, and where they found nothing to use." },
   { path: `${APP_ROOT}/knowledge/sources`, label: "Sources", purpose: "Uploads, pasted text, Google Drive files and web pages, with what was read from each. Owners and Managers." },
   { path: `${APP_ROOT}/knowledge/sources/[id]`, label: "Source", purpose: "One source: what was read, the go-ahead for AI reading, drafting entries from it, and removing it." },
+  { path: `${APP_ROOT}/knowledge/test`, label: "Test what Selestial knows", purpose: "Ask as Chat or an agent would be asked and see the answer from approved knowledge, with its sources; keep questions to re-check after changes." },
   { path: `${APP_ROOT}/knowledge/new`, label: "Teach Selestial", purpose: "Every way to add knowledge: write, Chat, upload, paste, Google Drive, a web page, templates, and voice notes (not read yet)." },
   { path: `${APP_ROOT}/knowledge/[id]`, label: "Entry", purpose: "One entry: its approved words, the draft being worked on, who uses it, where it applies, its source and its versions." },
 ];

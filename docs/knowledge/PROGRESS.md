@@ -44,21 +44,84 @@ folder with a Doc, a Sheet and a PDF through approval, unchanged and changed syn
 disconnect, a lost file, removing a choice, and Office being refused.
 
 Open:
-- No scheduled sync: Drive is re-read only on "Sync now" or a new choice.
-- `purgeLegacyTexts` exists but is not yet run for existing companies.
+- No scheduled sync: Drive is re-read only on "Sync now" or a new choice (see Phase 6, Open).
+- `googleDrive.purgeLegacyTexts` and `knowledge.purgeLegacyChunks` must be run once after deploying
+  (`npx convex run googleDrive:purgeLegacyTexts` and `npx convex run knowledge:purgeLegacyChunks`).
 - Not verified against the real Google APIs or the Picker in a browser.
 
-## Phase 4: Agents
+## Phase 4: Agents (done)
 
-Status: not started.
+Built:
+- One way in for everyone: `consult` in `convex/lib/knowledge/use.ts` retrieves with the reader's
+  permissions, records the use (entry ids and versions, purpose, a link to the record; never the words),
+  and opens or grows a gap in Needs review when nothing approved answers a question someone asked.
+  `convex/knowledgeAgents.ts` exposes it to agents whose work runs in actions.
+- Company Chat: `search_company_knowledge` (citations [K1], Playbook facts, conflicts, "nothing approved")
+  and `propose_company_knowledge` (a draft the person opens and sends for approval). Chat's old Memory,
+  its `knowledge` query and `decideKnowledge` are gone; old memory moves into Company Knowledge on first
+  use and its old search copies are deleted (`knowledge.purgeLegacyChunks`). Company documents search
+  now covers drafts only.
+- Sales: approved knowledge reaches the reply wording; the wording check still refuses any figure the
+  draft did not have.
+- Recruiter: hiring knowledge reaches applicant replies; approved knowledge counts as approved text for
+  the reply check; an unanswerable applicant question opens a blocking gap.
+- Marketing: brand and service knowledge reaches drafts and plans, adding no claims.
+- Quality: approved standards are given to the reader as context, marked "not evidence".
+- Retention: guidance that applies is added to the recovery case once, for the person handling it.
+- Care: a general client question gets approved knowledge that may answer it on the care case, for the
+  person replying; it is never sent to the client by itself. Nothing found opens a blocking gap.
+- Dispatch: the cleaner's visit page (link and My Work) shows "Company standards for this visit", read
+  live each time, so archived or restricted entries disappear at once. Recorded when the cleaner accepts.
+- Hiring starter collection is now readable by everyone and usable externally by Recruiter and Chat.
 
-## Phase 5: Improvement
+Verified by tests: chat, ai, knowledgeBase, marketing, clientCare, dispatchCore, qualityAgent,
+recruiterFindings, salesAgentSafety, retentionAgent; full suite 3,220 passed.
 
-Status: not started.
+Limits:
+- Sales sends customer questions to a person, so knowledge only shapes automated wording.
+- Care, Retention and Quality give knowledge to people or as context; they never send it on their own.
+- Not verified against the live model.
 
-## Phase 6: Expanded sources
+## Phase 5: Improvement (done)
 
-Status: not started.
+Built (architecture section 9):
+- Gaps answered inline in Needs review ("Answer it", then "Save and approve" or "Save for approval").
+- "Remember this for next time" on Chat answers: a correction in review, beside what Selestial said.
+- "Suggest an instruction" on the cleaner's visit page (job link and My Work): a low-priority suggestion,
+  scoped to that property, shown to the crew there once approved.
+- Test what Selestial knows at `/app/knowledge/test`, linked from the workspace header: 1 credit per
+  answer, free when nothing approved applies, never charged on failure; stored answers withheld once their
+  knowledge changes or is restricted, deleted after 30 days.
+- Kept test questions, re-checked for free on demand and after knowledge changes.
+
+Verified by tests: `convex/knowledgePreview.test.ts` (6), `convex/knowledgeImprove.test.ts` (6, including
+the cleaner's link journey to the crew page), `knowledge.test.tsx` (Test page), dispatchCore.
+
+Not verified: the preview answer against the live model; the Chat correction form and the visit page's
+suggestion card in a browser (no component test renders Chat's thread).
+
+## Phase 6: Expanded sources and maintenance (done)
+
+Built (architecture section 10):
+- A web page as a source (Teach Selestial, "A web page"), with the safe reader now shared with setup
+  (`lib/web/fetchPublic.ts`), and "Read the page again" on its source page.
+- Suggestions from communications: a person's reply to a client offered beside that client's open
+  question, for Owners and Managers, with "Use as the answer".
+- Daily review-date and expiry sweep; "Still right" on Due for review items.
+- Voice and video stay unsupported, refused with the reason.
+- Erasing a client blanks and closes the gaps and reply suggestions made from their words, and
+  replaces their name in other knowledge records. Erasing a cleaner replaces their name.
+
+Verified by tests: `convex/knowledgeWeb.test.ts` (5: address rules; read, draft and approve; unchanged,
+changed and gone re-reads; private address, off-site redirect, non-HTML and script-only pages; Office
+refused), `convex/knowledgeMaintenance.test.ts` (2), `clientConversations.test.ts` (reply suggestion; erasure blanks it and the gap),
+`setupWebsite.test.ts` unchanged after the move.
+
+Not verified: reading real websites (all network calls were faked); the pages in a browser.
+
+Open (decisions for the Owner, not built):
+- Scheduled re-reading of Drive files and web pages.
+- Transcribing voice notes and recordings (needs a provider and a price).
 
 ## How to resume
 

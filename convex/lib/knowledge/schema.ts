@@ -114,7 +114,8 @@ export const reviewDetailValidator = v.union(
   v.object({ kind: v.literal("correction"), original: v.string(), corrected: v.string(), context: v.string() }),
   /** A suggestion from a cleaner, Quality, Dispatch or a conversation. */
   v.object({ kind: v.literal("suggestion"), from: v.string(), text: v.string(), evidence: v.array(v.object({ table: v.string(), id: v.string(), label: v.string() })), uncertainty: v.string() }),
-  v.object({ kind: v.literal("review_due"), dueAt: v.number() }),
+  /** Its review date passed, or (`expired`) its "effective until" date did and it left the index. */
+  v.object({ kind: v.literal("review_due"), dueAt: v.number(), expired: v.optional(v.boolean()) }),
 );
 export type ReviewDetail = typeof reviewDetailValidator.type;
 
@@ -308,6 +309,31 @@ export const knowledgeTables = {
   })
     .index("by_company_at", ["companyId", "at"])
     .index("by_company_reader_at", ["companyId", "reader", "at"]),
+
+  /**
+   * Test what Selestial knows: one question and the answer a chosen reader would give. The answer is shown only
+   * while every entry it rests on is still live and readable by the person looking, and is deleted after 30 days.
+   */
+  knowledgePreviews: defineTable({
+    companyId: v.id("companies"),
+    memberId: v.id("members"),
+    reader: literals(KNOWLEDGE_READERS),
+    question: v.string(),
+    status: v.union(v.literal("answering"), v.literal("answered"), v.literal("nothing"), v.literal("failed")),
+    answer: v.optional(v.string()),
+    unsure: v.optional(v.boolean()),
+    cited: v.array(v.object({ entryId: v.id("knowledgeEntries"), version: v.number(), title: v.string() })),
+    /** Entries retrieval found, whether or not the answer used them. */
+    found: v.array(v.id("knowledgeEntries")),
+    playbook: v.array(v.string()),
+    conflicts: v.array(v.string()),
+    note: v.optional(v.string()),
+    executionId: v.optional(v.id("aiExecutions")),
+    charged: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_company_member_created", ["companyId", "memberId", "createdAt"])
+    .index("by_created", ["createdAt"]),
 
   /** Representative questions, re-run after a source changes to catch regressions. */
   knowledgeEvalQuestions: defineTable({

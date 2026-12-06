@@ -42,6 +42,9 @@ const KNOWLEDGE_WORDS: Record<string, string> = {
   "knowledge.source_synced": "checked a knowledge source for changes",
   "knowledge.source_lost": "lost access to a knowledge source",
   "knowledge.review_resolved": "resolved a knowledge review",
+  "knowledge.gap_answered": "answered a question Selestial couldn't",
+  "knowledge.correction_saved": "asked Selestial to remember a correction",
+  "knowledge.suggestion_received": "suggested an instruction from a visit",
   "knowledge.policy_applied": "applied a Playbook update proposed from company knowledge",
   "knowledge.collection_changed": "changed a knowledge collection",
 };
