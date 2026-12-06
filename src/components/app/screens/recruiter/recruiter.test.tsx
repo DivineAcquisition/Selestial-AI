@@ -444,6 +444,7 @@ describe("Recruiter's screens", () => {
     const loose = html(<ApplicantsScreen />);
     search = "";
     expect(loose).toContain("1 file here has nobody in it, so it wasn&#x27;t added to anyone. Remove it above, or discard the rest of this import.");
+    expect(loose).not.toContain("Apply 0 decisions");
     const list = html(<ApplicantsScreen />);
     expect(list).toContain("1 file with nobody in it");
     expect(list).not.toContain("0 people to review");
