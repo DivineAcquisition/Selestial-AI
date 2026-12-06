@@ -168,9 +168,10 @@ function Editor({ entry, onDone }: { entry: Entry; onDone: () => void }) {
   const changed = !start || title !== start.title || summary !== start.summary || body !== start.body;
   const fillIn = /\[FILL IN/i.test(`${title} ${summary} ${body}`);
 
-  const persist = async () => {
-    if (!changed) return;
-    await save({ companyId, entryId: entry.id, title, summary, body, expected: working?.revision });
+  /** Saves this person's edits first; returns the revision they are now looking at. */
+  const persist = async (): Promise<number | undefined> => {
+    if (!changed) return working?.revision;
+    return (await save({ companyId, entryId: entry.id, title, summary, body, expected: working?.revision })).revision;
   };
 
   return (
@@ -227,11 +228,11 @@ function Editor({ entry, onDone }: { entry: Entry; onDone: () => void }) {
           ) : null}
           {entry.can.approve && working ? (
             <>
-              <Button size="sm" disabled={busy || fillIn} onClick={() => run(async () => { await persist(); await approve({ companyId, entryId: entry.id, version: working.version, note: note || undefined }); })}>
+              <Button size="sm" disabled={busy || fillIn} onClick={() => run(async () => { const revision = await persist(); await approve({ companyId, entryId: entry.id, version: working.version, revision, note: note || undefined }); })}>
                 Approve version {working.version}
               </Button>
               {working.state === "in_review" ? (
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => reject({ companyId, entryId: entry.id, version: working.version, note: note || undefined }))}>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => reject({ companyId, entryId: entry.id, version: working.version, revision: working.revision, note: note || undefined }))}>
                   Send back
                 </Button>
               ) : null}
