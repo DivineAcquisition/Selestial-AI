@@ -41,6 +41,10 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
     return new NextResponse(decision.message, { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "x-robots-tag": NOINDEX } });
   }
 
+  // A page's Markdown copy is at its own address plus ".md" (/using-selestial/approvals.md); one route serves them all.
+  const markdown = /^\/(using-selestial|developers)\/([a-z0-9-]+)\.md$/.exec(pathname);
+  if (markdown) return NextResponse.rewrite(new URL(`/docs-export/${markdown[1] === "developers" ? "developers" : "product"}/${markdown[2]}`, request.url));
+
   // Until sign-in is connected there is no session to check, and the pages say so themselves.
   const connected = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
   // The founding host's root shows the founding page. It holds no session, so Clerk is not consulted.

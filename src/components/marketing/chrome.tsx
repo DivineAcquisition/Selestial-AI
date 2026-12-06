@@ -5,14 +5,15 @@ import { Logo } from "@/components/brand/logo";
 import { SiteNav } from "@/components/marketing/site-nav";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { Button, type ButtonSize } from "@/components/ui/button";
-import { BOOK_CALL_PATH, FOOTER, NAV } from "@/lib/marketing/content";
+import { BOOK_CALL_PATH, FOOTER, HOME_SECTIONS, NAV, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingPageGutter, marketingShell } from "@/lib/marketing/ui";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "@/lib/marketing/agent-pages";
+import { plainHref } from "@/lib/marketing/nav";
 import { cn } from "@/lib/utils";
 
 const ctaShape = "h-12! rounded-[8px]! before:rounded-[7px]!";
 
-/** "Get early access". Every one of these goes to the Book a call page. */
+/** The primary call to action. Every one of these goes to the Book a call page; the conversion fires on its confirmation page. */
 export function EarlyAccessLink({ position, size = "xl", className, children }: { position: string; size?: ButtonSize; className?: string; children: ReactNode }) {
   return (
     <Button variant="gradient" size={size} className={cn(ctaShape, className)} render={<Link href={BOOK_CALL_PATH} data-cta-position={position} />}>
@@ -37,12 +38,13 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
     id: "product",
     title: "Product",
     links: [
-      { href: "/#see-it-work", label: "See it work" },
-      { href: "/#how-it-works", label: "How the agents coordinate" },
-      { href: "/#platform", label: "Platform" },
+      { href: `/#${HOME_SECTIONS.demo}`, label: "See it work" },
+      { href: `/#${HOME_SECTIONS.coordination}`, label: "How the agents coordinate" },
+      { href: `/#${HOME_SECTIONS.control}`, label: "You stay in control" },
+      { href: `/#${HOME_SECTIONS.platform}`, label: "The workspace" },
       { href: "/integrations", label: "Integrations" },
-      { href: "/developers", label: "Developer API" },
-      { href: "/#pricing", label: "Pricing" },
+      { href: `/#${HOME_SECTIONS.setup}`, label: "Getting set up" },
+      { href: `/#${HOME_SECTIONS.pricing}`, label: "Pricing" },
       { href: BOOK_CALL_PATH, label: "Book a call" },
     ],
   },
@@ -52,10 +54,14 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
     links: [{ href: "/agents", label: "All agents" }, ...AGENT_PAGE_IDS.map((id) => ({ href: agentPagePath(id), label: AGENT_PAGES[id].status === "live" ? AGENT_PAGES[id].name : `${AGENT_PAGES[id].name} (soon)` }))],
   },
   {
-    id: "company",
-    title: "Company",
+    id: "resources",
+    title: "Resources",
     links: [
-      { href: "/#philosophy", label: "Our philosophy" },
+      { href: "/using-selestial", label: "Using Selestial" },
+      { href: "/walkthroughs", label: "Walkthroughs" },
+      { href: "/developers", label: "Developers" },
+      { href: "/changelog", label: "What’s new" },
+      { href: "/using-selestial/get-help", label: "Help" },
       { href: "mailto:support@selestial.io", label: "Contact" },
       { href: "/sign-in", label: "Sign in" },
     ],
@@ -89,8 +95,8 @@ const footerLink = "rounded text-sm text-muted-foreground transition-colors hove
 
 function FooterLink({ href, label }: { href: string; label: string }) {
   if (href === "cookies") return <CookiePreferencesLink className={cn(footerLink, "text-left")} />;
-  // In-page and mail links stay plain anchors so the browser scrolls and opens them as usual.
-  if (href.startsWith("/#") || href.startsWith("mailto:") || href === "/sign-in") {
+  // In-page, mail and docs links stay plain anchors so the browser scrolls, opens mail or follows the docs host.
+  if (plainHref(href) || href === "/sign-in") {
     return (
       <a href={href} className={footerLink}>
         {label}
@@ -115,9 +121,10 @@ export function SiteFooter({ entity }: { entity?: { name: string; address: strin
         <div className="col-span-2 sm:col-span-3 lg:col-span-1">
           <Logo />
           <p className="mt-3 text-sm text-strong">{FOOTER.tagline}</p>
-          <p className="mt-6 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.note}</p>
+          <p className="mt-6 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.availability}</p>
+          <p className="mt-2 max-w-xs text-xs leading-relaxed text-muted-foreground">{FOOTER.note}</p>
           <EarlyAccessLink position="footer" size="lg" className="mt-5">
-            Get early access
+            {PRIMARY_CTA.short}
           </EarlyAccessLink>
         </div>
         {FOOTER_COLUMNS.map((column) => (

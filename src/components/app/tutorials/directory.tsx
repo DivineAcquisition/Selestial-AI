@@ -6,12 +6,16 @@
  * uses the same dialog as everywhere else. Unpublished tutorials are not listed; the platforms' own help
  * centers and migration help are offered beside the list instead.
  */
+import { useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
 import { PageHeader } from "@/components/app/shell";
 import { BookOpen, ExternalLink, LifeBuoy, PlayCircle, Search } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { api } from "../../../../convex/_generated/api";
+import { AUDIENCE_INFO, collectionById } from "../../../../convex/lib/docs/model";
+import { PRODUCT_PAGES } from "../../../../convex/lib/docs/product";
 import { PLATFORM_WORDS, TASK_WORDS, type Platform } from "../../../../convex/lib/tutorials/catalog";
 import { audienceWords, isSetupGuide, lengthWords, supportHref, useTutorials } from "./host";
 import { GettingStarted } from "./setup-help";
@@ -51,6 +55,7 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
       {embedded ? null : <PageHeader title="Help & tutorials" lead="Short videos for setting up Selestial, and for moving your records in from another system." />}
       <GettingStarted placement="help" />
       <HelpLibrary />
+      <AgentGuides />
       <h2 className="mt-2 font-display text-lg font-semibold text-strong">Moving your records</h2>
       <div className="grid gap-3">
         <label className="relative block">
@@ -135,6 +140,49 @@ function HelpLibrary() {
                 <span className="text-xs text-muted-foreground">{guide.overdue ? "Written steps · due for review" : "Written steps"}</span>
               </span>
             </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The Using Selestial pages written for the documentation (agents, approvals, cleaner links, getting help), when
+ * published: the same publication state the public docs read, so both always show the same approved pages. They
+ * open in the documentation, in a new tab.
+ */
+function AgentGuides() {
+  const publication = useQuery(api.docs.publication, {});
+  const pages = useMemo(() => {
+    if (!publication) return [];
+    const states = new Map(publication.states.map((row) => [row.id, row.state]));
+    return PRODUCT_PAGES.filter((page) => page.visibility === "public" && (states.get(page.id) ?? page.defaultState) === "published");
+  }, [publication]);
+  if (!pages.length) return null;
+  return (
+    <section className="grid gap-3" aria-labelledby="docs-guides">
+      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="docs-guides" className="font-display text-lg font-semibold text-strong">
+          Agents and everyday work
+        </h2>
+        <a href={AUDIENCE_INFO.product.path} target="_blank" rel="noopener" className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 hover:underline">
+          All documentation
+          <ExternalLink className="size-3.5" aria-hidden />
+        </a>
+      </div>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {pages.map((page) => (
+          <li key={page.id}>
+            <a href={`${AUDIENCE_INFO.product.path}/${page.slug}`} target="_blank" rel="noopener" className="flex h-full w-full items-start gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
+              <BookOpen className="mt-0.5 size-5 shrink-0 text-brand-300" aria-hidden />
+              <span className="grid gap-1">
+                <span className="text-xs text-muted-foreground">{collectionById(page.collection)?.title}</span>
+                <span className="font-medium text-strong">{page.title}</span>
+                <span className="text-sm text-muted-foreground">{page.summary}</span>
+                <span className="text-xs text-muted-foreground">Opens the documentation in a new tab</span>
+              </span>
+            </a>
           </li>
         ))}
       </ul>
