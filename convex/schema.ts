@@ -14,6 +14,7 @@ import { aiTables } from "./lib/ai/schema";
 import { knowledgeTables } from "./lib/knowledge/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
 import { demoTables } from "./lib/demo/schema";
+import { presenterTables } from "./lib/presenter/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
 import { impactTables } from "./lib/impact/schema";
 import { bookingTables } from "./lib/booking/schema";
@@ -1343,6 +1344,7 @@ export default defineSchema({
   ...billingTables,
   ...cancellationTables,
   ...demoTables,
+  ...presenterTables,
   ...messagingTables,
   ...impactTables,
   // Services (convex/lib/services/schema.ts).

@@ -14,6 +14,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import { noticeInApp } from "./lib/activation/notices";
 import { ownerMutation, ownerQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, notFound, userError } from "./lib/errors";
+import { requireIdentity } from "./lib/access";
 import { byMember, recordEvent } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
 import { activeGrant, ensureSupportMember, manageBasisHolds, openIncidentFor, requireRecentVerification, sessionOpen, supportEnabled } from "./lib/support/access";
@@ -27,9 +28,7 @@ const HOUR = 60 * MINUTE;
 const REVEAL_MS = 15 * MINUTE;
 
 async function identityOf(ctx: QueryCtx | MutationCtx) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) notFound();
-  return identity;
+  return requireIdentity(ctx);
 }
 
 /** The caller's own open session, or "Not found." for anyone else's. */

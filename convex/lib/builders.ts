@@ -6,12 +6,12 @@
  * of caller-supplied validators. Each builder states its exact registered type instead, so the generated
  * `api` keeps every argument and return type. The validators still run.
  */
-import type { PublicHttpAction, RegisteredMutation, RegisteredQuery, UserIdentity } from "convex/server";
+import type { PublicHttpAction, RegisteredAction, RegisteredMutation, RegisteredQuery, UserIdentity } from "convex/server";
 import { v, type ObjectType, type PropertyValidators } from "convex/values";
 
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { httpAction, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { action, httpAction, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { requireIdentity, requireMember } from "./access";
 import { linkForToken, linkState, noteLinkAction, type LinkAction, type LinkState } from "./dispatch/links";
 import { notAllowed, notFound, userError } from "./errors";
@@ -24,6 +24,7 @@ import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
 import { publicId } from "./developer/keys";
 import { movedTo } from "./environment";
+import { isPresenter, presenterEnvironment, type PresenterEnvironment } from "./presenter/identity";
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
@@ -253,6 +254,74 @@ export function signedInMutation<V extends AnyValidators, R>(def: {
   return mutation({
     args: def.args,
     handler: async (ctx: MutationCtx, args: ObjectType<V>) => def.handler({ ...ctx, ...signedIn(await requireIdentity(ctx)) }, args),
+  } as any);
+}
+
+// ── The presenter demo (convex/lib/presenter, docs/presenter/00-architecture.md) ──────────────────
+
+/**
+ * For an authorized presenter on the presenter demo backend only. Anywhere else (production, the test backend,
+ * a backend whose demo settings are unsafe) it is "Not found.", as if it did not exist, and so is anyone who is
+ * not on the deployment's DEMO_PRESENTERS list with a confirmed email.
+ */
+function requirePresenterDemo() {
+  if (presenterEnvironment().state !== "demo") notFound();
+}
+
+export function presenterQuery<V extends AnyValidators, R>(def: { args: V; handler: (ctx: QueryCtx & SignedIn, args: ObjectType<V>) => R }): RegisteredQuery<"public", ObjectType<V>, R> {
+  return query({
+    args: def.args,
+    handler: async (ctx: QueryCtx, args: ObjectType<V>) => {
+      requirePresenterDemo();
+      return def.handler({ ...ctx, ...signedIn(await requireIdentity(ctx)) }, args);
+    },
+  } as any);
+}
+
+export function presenterMutation<V extends AnyValidators, R>(def: { args: V; handler: (ctx: MutationCtx & SignedIn, args: ObjectType<V>) => R }): RegisteredMutation<"public", ObjectType<V>, R> {
+  return mutation({
+    args: def.args,
+    handler: async (ctx: MutationCtx, args: ObjectType<V>) => {
+      requirePresenterDemo();
+      return def.handler({ ...ctx, ...signedIn(await requireIdentity(ctx)) }, args);
+    },
+  } as any);
+}
+
+/**
+ * An action for an authorized presenter on the presenter demo backend: a reset, which builds the fictional
+ * company through the product's own functions as the presenter (the functions it calls check the presenter
+ * again, each one), and advancing a scenario. The only public action Selestial registers.
+ */
+export function presenterAction<V extends AnyValidators, R>(def: { args: V; handler: (ctx: ActionCtx & SignedIn, args: ObjectType<V>) => Promise<R> }): RegisteredAction<"public", ObjectType<V>, Promise<R>> {
+  return action({
+    args: def.args,
+    handler: async (ctx: ActionCtx, args: ObjectType<V>) => {
+      requirePresenterDemo();
+      const identity = await ctx.auth.getUserIdentity();
+      if (!identity || !isPresenter(identity)) notFound();
+      return def.handler({ ...ctx, ...signedIn(identity) }, args);
+    },
+  } as any) as RegisteredAction<"public", ObjectType<V>, Promise<R>>;
+}
+
+/**
+ * Whether this backend is the presenter demo, for the app to decide whether to show the demo indicator and the
+ * presenter console. It answers on every backend and never throws, so production's app never breaks on it: off
+ * the demo it says only "off". A backend whose demo settings are unsafe tells its reason to a presenter only.
+ */
+export function presenterProbe<R>(def: { handler: (ctx: QueryCtx, probe: { environment: PresenterEnvironment; presenter: SignedIn | null }) => R }): RegisteredQuery<"public", Record<string, never>, R> {
+  return query({
+    args: {},
+    handler: async (ctx: QueryCtx) => {
+      const environment = presenterEnvironment();
+      if (environment.state === "off") return def.handler(ctx, { environment: { state: "off" }, presenter: null });
+      const identity = await ctx.auth.getUserIdentity();
+      const presenter = identity && isPresenter(identity) ? signedIn(identity) : null;
+      // Someone who isn't a presenter learns nothing about the configuration.
+      if (!presenter && environment.state === "unsafe") return def.handler(ctx, { environment: { state: "unsafe", reason: "" }, presenter: null });
+      return def.handler(ctx, { environment, presenter });
+    },
   } as any);
 }
 

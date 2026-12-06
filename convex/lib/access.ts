@@ -2,14 +2,22 @@ import type { UserIdentity } from "convex/server";
 
 import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { notFound } from "./errors";
+import { notFound, userError } from "./errors";
+import { DEMO_UNSAFE, presenterGate } from "./presenter/identity";
 
 type Ctx = QueryCtx | MutationCtx;
 
-/** Identity always comes from the session token (ctx.auth). It is never accepted as an argument. */
+/**
+ * Identity always comes from the session token (ctx.auth). It is never accepted as an argument.
+ * On the presenter demo backend only authorized presenters get past here, and on a demo backend whose
+ * settings are unsafe nobody does (convex/lib/presenter/identity.ts). Everywhere else this changes nothing.
+ */
 export async function requireIdentity(ctx: Ctx): Promise<UserIdentity> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) notFound();
+  const gate = presenterGate(identity);
+  if (gate === "closed") throw userError(DEMO_UNSAFE, "not_allowed");
+  if (gate === "not_presenter") notFound();
   return identity;
 }
 

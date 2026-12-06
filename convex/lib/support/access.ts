@@ -18,6 +18,7 @@ import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { maskAddress } from "../cleaners/portal";
 import { notFound, userError } from "../errors";
+import { requireIdentity } from "../access";
 import { capabilitiesOf, HIDDEN_WORDS, RECENT_VERIFICATION_MINUTES, REDACTED_FIELDS, SUPPORT_EMAIL, SUPPORT_NAME, type Capability } from "./catalog";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -107,8 +108,7 @@ export function sessionOpen(session: Doc<"supportSessions">, now: number): boole
 /** The checks every call in a support session passes. Returns what the company function runs as. */
 export async function requireSupport(ctx: Ctx, companyId: Id<"companies">, sessionId: Id<"supportSessions">) {
   if (!supportEnabled()) notFound();
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) notFound();
+  const identity = await requireIdentity(ctx);
   const staff = await activeStaff(ctx, identity);
   if (!staff) notFound();
   const session = await ctx.db.get(sessionId);

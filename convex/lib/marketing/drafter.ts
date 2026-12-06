@@ -16,6 +16,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY } from "../ai/registry";
 import type { UsageMeter } from "../ai/meter";
+import { modelChoice } from "../presenter/identity";
 
 export type DraftInput = {
   company: string;
@@ -243,14 +244,14 @@ function claude(apiKey: string, meter?: UsageMeter): MarketingDrafter {
 
 /** `meter` counts the writer's model calls for Selestial's cost records (lib/ai/meter.ts). */
 export function marketingDrafter(meter?: UsageMeter): MarketingDrafter | null {
-  const choice = process.env.MARKETING_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("MARKETING_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   return choice === "claude" && key ? claude(key, meter) : null;
 }
 
 export function drafterConfigured(): boolean {
-  const choice = process.env.MARKETING_MODEL?.trim().toLowerCase();
+  const choice = modelChoice("MARKETING_MODEL")?.trim().toLowerCase();
   return choice === "mock" || (choice === "claude" && Boolean(process.env.ANTHROPIC_API_KEY?.trim()));
 }
 

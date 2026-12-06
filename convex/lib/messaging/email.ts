@@ -6,6 +6,7 @@
  */
 import { emailProvider as sharedEmailProvider } from "../email/provider";
 import type { SendResult } from "./provider";
+import { blocksExternal, DEMO_NOT_SENT, isPresenterDemo } from "../presenter/identity";
 
 export type EmailInput = {
   to: string;
@@ -59,6 +60,14 @@ export const mockEmailProvider: EmailProvider = {
   },
 };
 
+/** The presenter demo's email door: never sends (see messagingProvider's presenterProvider). */
+const presenterEmailProvider: EmailProvider = {
+  name: "presenter-demo",
+  async send() {
+    return { ok: false, retryable: false, problem: DEMO_NOT_SENT };
+  },
+};
+
 /** Selestial's notices to members, as the mock sent them: kept apart from mail to customers and applicants. */
 export const mockNotices: (EmailInput & { result: "accepted" | "failed" | "bounced" | "threw" })[] = [];
 
@@ -78,6 +87,7 @@ const mockNoticeProvider: EmailProvider = {
 
 /** The provider Selestial's notices to members go through: the shared one, or the notice mock in tests. */
 export function noticeEmailProvider(): EmailProvider | null {
+  if (blocksExternal()) return emailProvider();
   return process.env.EMAIL_PROVIDER?.trim().toLowerCase() === "mock" ? mockNoticeProvider : emailProvider();
 }
 
@@ -94,6 +104,9 @@ export function plainHtml(text: string): string {
  * that sends member invitations. Null means email is not connected, including Resend set up only half.
  */
 export function emailProvider(): EmailProvider | null {
+  // The presenter demo simulates email (convex/messaging.ts deliver hands it to the demo outbox); unsafe demo settings: none.
+  if (isPresenterDemo()) return presenterEmailProvider;
+  if (blocksExternal()) return null;
   const name = process.env.EMAIL_PROVIDER?.trim().toLowerCase();
   if (name === "mock") return mockEmailProvider;
   const shared = sharedEmailProvider();

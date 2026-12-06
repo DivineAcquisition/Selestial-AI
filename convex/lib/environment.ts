@@ -17,6 +17,8 @@
  * Code run with no deployment at all (the test harness) has no name and is left as it is.
  */
 
+import { blocksExternal, DEMO_NOT_SENT } from "./presenter/identity";
+
 /** The live backend. Keep scripts/build.mjs's copy the same (convex/environment.test.ts checks). */
 export const PRODUCTION_DEPLOYMENTS: readonly string[] = ["stoic-gazelle-731"];
 
@@ -98,8 +100,12 @@ export function testRecipientAllowed(to: string): boolean {
 
 export const NOT_SENT_ON_TEST = "Not sent: this is not the production backend, and the address is not on its TEST_RECIPIENTS list.";
 
-/** Null when this send may go; otherwise why it may not. */
+/**
+ * Null when this send may go; otherwise why it may not. The presenter demo, and a backend whose demo settings
+ * are unsafe, send nothing to anyone, TEST_RECIPIENTS included (convex/lib/presenter/identity.ts).
+ */
 export function sendBlocked(to: string): string | null {
+  if (blocksExternal()) return DEMO_NOT_SENT;
   if (!isNonProduction()) return null;
   return testRecipientAllowed(to) ? null : NOT_SENT_ON_TEST;
 }
