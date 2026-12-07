@@ -66,6 +66,8 @@ const OOO_SUBJECT = /(out of (the )?office|automatic reply|auto(matic)?[- ]?repl
 const OOO_TEXT = /(out of (the )?office|\bon (vacation|holiday|leave|pto|parental leave|maternity leave)\b|away from (the |my )?(office|desk)|limited access to (my )?e-?mail|(will|i'?ll) be (back|returning)|(back|returning) (in the office )?(on|monday|tuesday|wednesday|thursday|friday|next)|i am currently (away|out))/i;
 const AUTOMATED = /(this is an automated|automated (message|response|reply)|do not reply to this (e-?mail|message)|automatically generated|we (have )?received your (e-?mail|message|request|inquiry)|ticket (number|#|id)|your (request|ticket|case) (has been|was|is) (received|created|logged)|thank you for (contacting|your e-?mail|reaching out)[^.\n]{0,80}(will|shall) (respond|reply|get back|be in touch))/i;
 const UNSUBSCRIBE = /(\bunsubscribe\b|\bremove me\b|\btake (me|us) off\b|\bopt(ed)?[- ]?out\b|\bstop (e-?mailing|contacting|sending|writing)\b|\bdo not (contact|e-?mail|write)\b|\bdon'?t (contact|e-?mail|write to) (me|us)\b|\bno more e-?mails?\b|\bremove (us|my (e-?mail|address))\b|\boff your (mailing )?list\b|\bstop\s*$)/i;
+/** The whole subject is the request: what a mail program's Unsubscribe button sends, or a person typing it. */
+const OPT_OUT_SUBJECT = /^\s*(re:\s*)?(unsubscribe|remove me|remove|stop|opt[- ]?out)\s*$/i;
 const NOT_INTERESTED = /(\bnot interested\b|\bno,? thanks?\b|\bno thank you\b|\bwe(?:'re| are) (all )?(set|good|covered)\b|\balready (have|use|work with) (a |an |our )?(cleaning|janitorial|cleaner|cleaners|company|service|vendor|provider|contract|team)\b|\bhappy with (our|the) (current|existing)\b|\b(we )?(don'?t|do not) need\b|\bno need\b|\bnot (a )?(good )?fit\b|\bpass on this\b|\bnot looking\b|\bin-?house\b)/i;
 /** Said in so many words. When Prospector has asked when they'd start, a contract's end date is the answer, not a no. */
 const NOT_NOW_SAID = /(\bnot (right )?now\b|\bnot at (this|the) (time|moment)\b|\bat (this|the) (time|moment),? (we|i) (are|am|'re) not\b|\bmaybe (later|another time)\b|\b(check|circle|follow) back\b|\breach (back )?out (again )?(in|next|after|later)\b|\btry (us|me) (again )?(in|next|later)\b|\bdown the road\b)/i;
@@ -107,6 +109,11 @@ export function readReply(input: { text: string; subject: string; from: string; 
 
   // What a mail server or a mail program wrote is not the person speaking.
   if (DSN_FROM.test(sender) || (input.automatic && DSN_SUBJECT.test(subject))) return reading("delivery_failure", "A mail server's notice that the email wasn't delivered.");
+  // An opt-out is honoured however it arrives, before an out-of-office or automatic reply is set aside. A mail
+  // program's own Unsubscribe button (the List-Unsubscribe mailto) sends subject "unsubscribe" in an email marked
+  // automatic, often "automatically generated"; a person may ask to be taken off the list inside an out-of-office
+  // note. Words alone count only from a person, so an auto-responder's footer ("unsubscribe from these alerts") doesn't.
+  if (OPT_OUT_SUBJECT.test(subject) || (!input.automatic && UNSUBSCRIBE.test(words))) return reading("unsubscribe", "Asked not to be contacted.");
   if (OOO_SUBJECT.test(subject) || (OOO_TEXT.test(words) && (input.automatic || words.length < 600))) return reading("out_of_office", "An out-of-office reply.");
   if (input.automatic || AUTOMATED.test(words)) return reading("automated", "An automatic reply, not the person.");
 
