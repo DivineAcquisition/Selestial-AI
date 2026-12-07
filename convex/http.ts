@@ -68,7 +68,7 @@ import { sendPlatformText } from "./platformSms";
 import { parseEvent, signingProvider, verifyBody } from "./lib/agreements/signing";
 import { photoRequestValid } from "./lib/dispatch/photoLinks";
 import { telnyxEvent, verifyTelnyx } from "./lib/messaging/telnyx";
-import { parseEvent as parseStripeEvent, verifyStripeSignature } from "./lib/finance/stripe";
+import { invoiceOfCharge, parseEvent as parseStripeEvent, verifyStripeSignature } from "./lib/finance/stripe";
 import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
@@ -302,14 +302,30 @@ http.route({
       }
       // A partner payout transfer Stripe reversed: the payout is marked returned and its balance is available again (convex/partners.ts).
       if (parsed.type === "transfer.reversed") {
-        const transfer = parsed.data?.object as { id?: unknown } | undefined;
-        if (typeof transfer?.id === "string") await ctx.runMutation(internal.partners.transferReversedEvent, { transferId: transfer.id.slice(0, 100) });
+        const transfer = parsed.data?.object as { id?: unknown; amount?: unknown; amount_reversed?: unknown; reversed?: unknown } | undefined;
+        // A partial reversal arrives as the same event: the amounts say which it was (convex/partners.ts transferReversed).
+        if (typeof transfer?.id === "string")
+          await ctx.runMutation(internal.partners.transferReversedEvent, {
+            transferId: transfer.id.slice(0, 100),
+            ...(typeof transfer.amount === "number" && typeof transfer.amount_reversed === "number" ? { amountCents: Math.round(transfer.amount), reversedCents: Math.round(transfer.amount_reversed), full: transfer.reversed === true } : {}),
+          });
         return;
       }
-      if (parsed.type !== "charge.refunded" || typeof parsed.id !== "string" || typeof object?.invoice !== "string" || typeof object.amount_refunded !== "number") return;
+      if (parsed.type !== "charge.refunded" || typeof parsed.id !== "string" || typeof object?.amount_refunded !== "number") return;
+      // Newer Stripe API versions (2025-03-31 "basil" on) no longer put the invoice on a charge: it is looked up from the
+      // charge's payment, the same way disputes are (convex/lib/finance/stripe.ts invoiceOfCharge). A charge that paid no
+      // invoice is not a plan or top-up payment and is ignored, as before.
+      const charge = object as { id?: unknown; invoice?: unknown; payment_intent?: unknown };
+      const invoiceId =
+        typeof charge.invoice === "string"
+          ? charge.invoice
+          : typeof charge.id === "string"
+            ? await invoiceOfCharge(charge.id.slice(0, 100), typeof charge.payment_intent === "string" ? charge.payment_intent.slice(0, 100) : undefined)
+            : null;
+      if (!invoiceId) return;
       // Refunds stay visible in acquisition records, against the payment they refund (convex/acquisition.ts).
-      await ctx.runMutation(internal.acquisition.refundSeen, { eventId: parsed.id.slice(0, 100), invoiceId: object.invoice.slice(0, 100), refundedCents: object.amount_refunded, currency: typeof object.currency === "string" ? object.currency : "usd", at: typeof parsed.created === "number" ? parsed.created * 1000 : Date.now() });
-      await ctx.runMutation(internal.messagingFunds.paymentEventReceived, { invoiceId: object.invoice.slice(0, 100), eventId: parsed.id.slice(0, 100), kind: "refund", cents: Math.round(object.amount_refunded) });
+      await ctx.runMutation(internal.acquisition.refundSeen, { eventId: parsed.id.slice(0, 100), invoiceId: invoiceId.slice(0, 100), refundedCents: object.amount_refunded, currency: typeof object.currency === "string" ? object.currency : "usd", at: typeof parsed.created === "number" ? parsed.created * 1000 : Date.now() });
+      await ctx.runMutation(internal.messagingFunds.paymentEventReceived, { invoiceId: invoiceId.slice(0, 100), eventId: parsed.id.slice(0, 100), kind: "refund", cents: Math.round(object.amount_refunded) });
     },
   }),
 });
