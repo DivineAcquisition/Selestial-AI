@@ -12,10 +12,12 @@
  *
  * The worker then holds the credits with Autumn (reserveExecution), does the work, and settles the receipt once:
  * what was completed is charged, the rest is released. A retry finds the receipt by key: a settled one is
- * reused, and a pending one is never called again blindly. Provider cost is recorded beside the credits.
+ * reused, and a pending or released one is never called again blindly. Only a receipt settled as failed (the work
+ * did not happen and nothing was charged) is opened again, as a new try. Provider cost is recorded beside the credits.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { pricing } from "../billing/access";
 import { finishExecution, openExecution } from "../billing/executions";
 import type { Task } from "../billing/rateCards";
 import { monthOf } from "./settings";
@@ -77,9 +79,32 @@ export async function receiptByKey(ctx: Ctx, companyId: Id<"companies">, key: st
     .first();
 }
 
+/** The shared execution's key for one try at a step. A try after one that did nothing gets a key of its own. */
+const executionKey = (key: string, attempt: number) => (attempt > 1 ? `prospector:${key}#${attempt}` : `prospector:${key}`);
+const LIVE: ReadonlySet<string> = new Set(["pending", "reserving", "reserved"]);
+
+/**
+ * The first try, from `from`, whose execution key is free or still live. A key whose execution ended (failed,
+ * cancelled, refused by billing) can't hold credits again, so the try after it uses the next key. Bounded.
+ */
+async function nextAttempt(ctx: MutationCtx, companyId: Id<"companies">, key: string, from: number): Promise<number> {
+  for (let attempt = from; attempt < from + 5; attempt += 1) {
+    const execution = await ctx.db
+      .query("aiExecutions")
+      .withIndex("by_company_key", (q) => q.eq("companyId", companyId).eq("key", executionKey(key, attempt)))
+      .first();
+    if (!execution || (LIVE.has(execution.state) && !execution.block)) return attempt;
+  }
+  return from + 5;
+}
+
 /**
  * Opens one metered step. `units` of `task` are priced on the card in force; a task with no approved price
  * cannot run, and the answer says so in words.
+ *
+ * A receipt settled as failed did no work and charged nothing (the provider was down, billing refused the hold),
+ * so the same step opens it again, as a new try with its own execution. Any other receipt is the step already
+ * made, or possibly made: it is answered as repeated and never charged twice.
  */
 export async function openCharge(
   ctx: MutationCtx,
@@ -99,12 +124,24 @@ export async function openCharge(
   },
 ): Promise<Opened> {
   const existing = await receiptByKey(ctx, input.company._id, input.key);
-  if (existing) return { ok: true, receipt: existing, repeated: true };
+  if (existing && existing.status !== "failed") return { ok: true, receipt: existing, repeated: true };
   const now = Date.now();
   const month = monthOf(input.company, now);
+  const spend = await spendRow(ctx, input.company._id, month);
+  const committed = (spend?.used ?? 0) + (spend?.reserved ?? 0);
+  const capRefusal = (credits: number): Opened => ({
+    ok: false,
+    code: "cap",
+    reason: `Prospector has used or set aside ${committed} of its ${input.cap}-credit limit this month, and this needs ${credits}. It waits until next month, or until you raise the limit in Adjust strategy.`,
+  });
+  // Prospector's own cap first, at the card's price: a refusal leaves nothing open under this step's key, so the
+  // step opens as usual once the Owner raises the limit or the month turns.
+  const price = pricing(input.task, input.units);
+  if (price.ok && committed + price.credits > input.cap) return capRefusal(price.credits);
+  const attempt = await nextAttempt(ctx, input.company._id, input.key, existing ? (existing.attempts ?? 1) + 1 : 1);
   const opened = await openExecution(ctx, {
     company: input.company,
-    key: `prospector:${input.key}`,
+    key: executionKey(input.key, attempt),
     agent: "prospector",
     task: input.task,
     units: input.units,
@@ -113,17 +150,30 @@ export async function openCharge(
     link: { label: "Prospector", path: "/app/agents/prospector" },
   });
   if (!opened.ok) return { ok: false, code: "billing", reason: opened.message };
-  const spend = await spendRow(ctx, input.company._id, month);
-  const committed = (spend?.used ?? 0) + (spend?.reserved ?? 0);
+  // Checked again at the execution's own price (a live execution found by key keeps the price it was opened at).
   if (committed + opened.credits > input.cap) {
-    await finishExecution(ctx, opened.executionId, { ended: "canceled" });
-    return {
-      ok: false,
-      code: "cap",
-      reason: `Prospector has used or set aside ${committed} of its ${input.cap}-credit limit this month, and this needs ${opened.credits}. It waits until next month, or until you raise the limit in Adjust strategy.`,
-    };
+    if (!opened.repeated) await finishExecution(ctx, opened.executionId, { ended: "canceled" });
+    return capRefusal(opened.credits);
   }
   await adjust(ctx, input.company._id, month, { reserved: opened.credits });
+  if (existing) {
+    // The earlier try did nothing and charged nothing: the same receipt is opened again for this try.
+    await ctx.db.patch(existing._id, {
+      task: input.task,
+      units: input.units,
+      month,
+      ...(input.runId ? { runId: input.runId } : {}),
+      status: "pending",
+      reservedCredits: opened.credits,
+      credits: 0,
+      executionId: opened.executionId,
+      attempts: attempt,
+      note: undefined,
+      at: now,
+      settledAt: undefined,
+    });
+    return { ok: true, receipt: (await ctx.db.get(existing._id))!, repeated: false };
+  }
   const receiptId = await ctx.db.insert("prospectorReceipts", {
     companyId: input.company._id,
     key: input.key,
@@ -140,6 +190,7 @@ export async function openCharge(
     reservedCredits: opened.credits,
     credits: 0,
     executionId: opened.executionId,
+    ...(attempt > 1 ? { attempts: attempt } : {}),
     at: now,
   });
   return { ok: true, receipt: (await ctx.db.get(receiptId))!, repeated: false };

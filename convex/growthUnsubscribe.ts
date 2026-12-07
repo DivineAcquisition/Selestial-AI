@@ -20,13 +20,17 @@ export const info = publicQuery({
   handler: async (ctx, args) => {
     const message = await growthMessageForToken(ctx, args.token);
     if (!message) return null;
-    return { off: await isSuppressed(ctx, message.to ?? null, "email") };
+    // Erased at the person's request: the address went, and stays suppressed (lib/growth/dataRights.ts keepSuppressed).
+    if (!message.to) return { off: true };
+    return { off: await isSuppressed(ctx, message.to, "email") };
   },
 });
 
 async function stop(ctx: MutationCtx, token: string, via: "page" | "one_click"): Promise<{ ok: true } | { ok: false; why: string }> {
   const message = await growthMessageForToken(ctx, token);
-  if (!message || !message.to) return { ok: false, why: INVALID };
+  if (!message) return { ok: false, why: INVALID };
+  // Erased: every address the person was known by is already suppressed, and there is nothing left to change.
+  if (!message.to) return { ok: true };
   // Already done: a second press, or the mail program and the page both, changes nothing.
   if (await isSuppressed(ctx, message.to, "email")) return { ok: true };
   await suppress(ctx, message.to, "email", via === "one_click" ? "Unsubscribed with the mail program's button" : "Unsubscribed from the link in a Growth email", message.prospectId);

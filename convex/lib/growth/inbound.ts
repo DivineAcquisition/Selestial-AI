@@ -63,12 +63,18 @@ export async function receiveGrowthSms(ctx: MutationCtx, args: { to: string; fro
     .withIndex("by_phone_key", (q) => q.eq("phoneKey", from))
     .filter((q) => q.eq(q.field("mergedInto"), undefined))
     .first();
+  // A stakeholder's text is filed on their company's thread, but it stays theirs (contactId): it is never the main
+  // contact's basis to be texted, and its STOP or START is for the stakeholder's own number and consent.
+  let contact: Doc<"growthContacts"> | null = null;
   if (!prospect) {
     const stakeholder = await ctx.db
       .query("growthContacts")
       .withIndex("by_phone", (q) => q.eq("phone", from))
       .first();
-    if (stakeholder) prospect = await ctx.db.get(stakeholder.prospectId);
+    if (stakeholder) {
+      prospect = await ctx.db.get(stakeholder.prospectId);
+      if (prospect) contact = stakeholder;
+    }
   }
   if (!prospect) {
     // Someone texted Selestial first: a new prospect, sourced honestly.
@@ -83,6 +89,7 @@ export async function receiveGrowthSms(ctx: MutationCtx, args: { to: string; fro
   const messageId = await ctx.db.insert("growthMessages", {
     conversationId: conv._id,
     prospectId: prospect._id,
+    ...(contact ? { contactId: contact._id } : {}),
     direction: "inbound",
     channel: "sms",
     author: { kind: "contact" },
@@ -96,10 +103,11 @@ export async function receiveGrowthSms(ctx: MutationCtx, args: { to: string; fro
     ...((args.media ?? 0) > 0 ? { attachments: [{ name: `${args.media} picture(s)`, contentType: "image/*", size: 0, state: "refused" as const, reason: "Pictures sent to Growth aren't stored. Ask them to email it if it's needed." }] } : {}),
   });
   await touchConversation(ctx, conv._id, { direction: "inbound", body, at, needsReply: !optOut && args.keyword !== "start" });
-  if (optOut) await setConsent(ctx, prospect._id, "sms", "revoked", { source: "reply_stop", note: `Texted “${body.slice(0, 60)}”`, messageId });
-  if (args.keyword === "start" && prospect.consent.sms === "revoked") {
-    await ctx.db.patch(prospect._id, { consent: { ...prospect.consent, sms: "unknown" } });
-    await ctx.db.insert("growthConsentEvents", { prospectId: prospect._id, channel: "sms", state: "unknown", source: "inbound_message", note: "Texted START: the opt-out is lifted, but consent must still be recorded before automated texts", messageId, at });
+  if (optOut) await setConsent(ctx, prospect._id, "sms", "revoked", { source: "reply_stop", note: `Texted “${body.slice(0, 60)}”`, messageId, ...(contact ? { contactId: contact._id } : {}) });
+  if (args.keyword === "start" && (contact ?? prospect).consent.sms === "revoked") {
+    if (contact) await ctx.db.patch(contact._id, { consent: { ...contact.consent, sms: "unknown" }, updatedAt: Date.now() });
+    else await ctx.db.patch(prospect._id, { consent: { ...prospect.consent, sms: "unknown" } });
+    await ctx.db.insert("growthConsentEvents", { prospectId: prospect._id, ...(contact ? { contactId: contact._id } : {}), channel: "sms", state: "unknown", source: "inbound_message", note: "Texted START: the opt-out is lifted, but consent must still be recorded before automated texts", messageId, at });
     const row = await ctx.db
       .query("growthSuppressions")
       .withIndex("by_address", (q) => q.eq("address", from).eq("channel", "sms"))
@@ -141,11 +149,14 @@ export async function receiveGrowthEmail(ctx: MutationCtx, args: { providerId: s
     .query("growthContacts")
     .withIndex("by_prospect", (q) => q.eq("prospectId", prospect._id))
     .take(20);
-  const known = normalEmail(prospect.email) === sender || stakeholders.some((c) => normalEmail(c.email) === sender);
+  // As with texts: a stakeholder's email stays theirs, and their "unsubscribe" stops email to them, not the main contact.
+  const contact = normalEmail(prospect.email) === sender ? null : (stakeholders.find((c) => normalEmail(c.email) === sender) ?? null);
+  const known = normalEmail(prospect.email) === sender || contact !== null;
   const verified = known && !args.failedAuthentication;
   const messageId = await ctx.db.insert("growthMessages", {
     conversationId: conv._id,
     prospectId: prospect._id,
+    ...(contact ? { contactId: contact._id } : {}),
     direction: "inbound",
     channel: "email",
     author: { kind: "contact" },
@@ -165,7 +176,7 @@ export async function receiveGrowthEmail(ctx: MutationCtx, args: { providerId: s
     await openTask(ctx, prospect._id, args.failedAuthentication ? "An email on this thread failed the sender checks" : `An email arrived from ${sender}, not an address on this record`, "reply", { messageId, detail: "Read it and decide whether it's them before answering." });
     return { taken: true, why: "unverified_sender" };
   }
-  if (optOut) await setConsent(ctx, prospect._id, "email", "revoked", { source: "reply_stop", note: "Replied asking to unsubscribe", messageId });
+  if (optOut) await setConsent(ctx, prospect._id, "email", "revoked", { source: "reply_stop", note: "Replied asking to unsubscribe", messageId, ...(contact ? { contactId: contact._id } : {}) });
   await afterInbound(ctx, prospect, messageId, "email", optOut, at);
   return { taken: true, why: "growth" };
 }

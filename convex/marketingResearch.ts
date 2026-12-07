@@ -34,6 +34,11 @@ import { admitFile, fileUrl } from "./lib/files/intake";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const RESEARCH_DAILY_CAP = 20;
+/**
+ * A research run still open this long after it started stopped without saying so: longer than a keyword job's
+ * retries take (googleWork.ts), far longer than a site check. Asking again then starts afresh.
+ */
+const RUN_STALE_MS = 3 * 60 * 60 * 1000;
 const ADS_SCOPE = "https://www.googleapis.com/auth/adwords";
 export const SITE_STEPS = ["Open the page", "Read it as data", "Save what was found"] as const;
 export const KEYWORD_STEPS = ["Ask Google's Keyword Planner", "Save the ideas"] as const;
@@ -332,20 +337,50 @@ export const remove = managerMutation({
 
 // ── Background research, with visible steps ──────────────────────────────────────────────────────────
 
+/** Ends a research run that won't finish on its own: failed, with why, at the step it had reached. */
+async function endRun(ctx: MutationCtx, run: Doc<"marketingRuns">, why: string, now: number) {
+  const reached = Math.max(0, run.steps.findIndex((s) => s.state === "running"));
+  await ctx.db.patch(run._id, { state: "failed", steps: stepped(run.steps, reached, "failed", now, why), error: why.slice(0, 300), finishedAt: now });
+}
+
+/**
+ * Each request is its own run, so each counts toward the daily limit: asking again for the same check or the same
+ * words is another use of the page fetch or of the shared Google Ads developer token. Asking while the same work is
+ * still under way finds that run and starts nothing.
+ */
 async function startRun(ctx: Ctx, key: string, labels: readonly string[]) {
   const now = Date.now();
   const held = await ctx.db
     .query("marketingRuns")
     .withIndex("by_company_key", (q) => q.eq("companyId", ctx.companyId).eq("key", key))
+    .order("desc")
     .first();
-  if (held && (held.state === "queued" || held.state === "running")) return { runId: held._id, repeated: true };
+  if (held && (held.state === "queued" || held.state === "running")) {
+    if (now - (held.startedAt ?? held.queuedAt) < RUN_STALE_MS) return { runId: held._id, repeated: true };
+    await endRun(ctx, held, "It stopped without finishing.", now);
+  }
   await underCap(ctx, ctx.companyId, now);
   const steps = stepped(waitingSteps(labels, now), 0, "running", now);
-  if (held) {
-    await ctx.db.patch(held._id, { state: "running", steps, attempts: held.attempts + 1, error: undefined, result: undefined, queuedAt: now, startedAt: now, finishedAt: undefined, requestedBy: ctx.member._id });
-    return { runId: held._id, repeated: false };
-  }
   return { runId: await ctx.db.insert("marketingRuns", { companyId: ctx.companyId, kind: "research", key, state: "running", steps, origin: "member", requestedBy: ctx.member._id, attempts: 1, queuedAt: now, startedAt: now }), repeated: false };
+}
+
+/**
+ * A keyword ideas job that will never run (Google disconnected, its access gone, or given up on) ends its research
+ * run as failed, which would otherwise stay running for good. Called where Google jobs are cancelled or fail
+ * (google.ts stopConnection, googleWork.ts finish); any other kind of job is left alone.
+ */
+export async function keywordJobEnded(ctx: MutationCtx, job: Doc<"googleJobs">, why: string | undefined): Promise<void> {
+  if (job.kind !== "marketing_keywords") return;
+  let runId: unknown;
+  try {
+    runId = (JSON.parse(job.payload) as { runId?: unknown }).runId;
+  } catch {
+    return;
+  }
+  const id = typeof runId === "string" ? ctx.db.normalizeId("marketingRuns", runId) : null;
+  const run = id ? await ctx.db.get(id) : null;
+  if (!run || run.companyId !== job.companyId || run.kind !== "research" || (run.state !== "queued" && run.state !== "running")) return;
+  await endRun(ctx, run, `No keyword ideas came back: ${line(why ?? "Google wasn't asked.", 200)}`, Date.now());
 }
 
 /** Checks the company's own website or booking page: one GET per hop, HTTPS on a public name only. */

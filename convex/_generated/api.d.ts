@@ -120,6 +120,7 @@ import type * as googleWork from "../googleWork.js";
 import type * as growth from "../growth.js";
 import type * as growthAi from "../growthAi.js";
 import type * as growthCampaigns from "../growthCampaigns.js";
+import type * as growthDataRights from "../growthDataRights.js";
 import type * as growthImports from "../growthImports.js";
 import type * as growthInbox from "../growthInbox.js";
 import type * as growthJourneys from "../growthJourneys.js";
@@ -456,6 +457,7 @@ import type * as lib_google_serviceAccount from "../lib/google/serviceAccount.js
 import type * as lib_google_syncSoon from "../lib/google/syncSoon.js";
 import type * as lib_growth_ai from "../lib/growth/ai.js";
 import type * as lib_growth_aiGuard from "../lib/growth/aiGuard.js";
+import type * as lib_growth_dataRights from "../lib/growth/dataRights.js";
 import type * as lib_growth_identity from "../lib/growth/identity.js";
 import type * as lib_growth_importer from "../lib/growth/importer.js";
 import type * as lib_growth_inbound from "../lib/growth/inbound.js";
@@ -1110,6 +1112,7 @@ declare const fullApi: ApiFromModules<{
   growth: typeof growth;
   growthAi: typeof growthAi;
   growthCampaigns: typeof growthCampaigns;
+  growthDataRights: typeof growthDataRights;
   growthImports: typeof growthImports;
   growthInbox: typeof growthInbox;
   growthJourneys: typeof growthJourneys;
@@ -1446,6 +1449,7 @@ declare const fullApi: ApiFromModules<{
   "lib/google/syncSoon": typeof lib_google_syncSoon;
   "lib/growth/ai": typeof lib_growth_ai;
   "lib/growth/aiGuard": typeof lib_growth_aiGuard;
+  "lib/growth/dataRights": typeof lib_growth_dataRights;
   "lib/growth/identity": typeof lib_growth_identity;
   "lib/growth/importer": typeof lib_growth_importer;
   "lib/growth/inbound": typeof lib_growth_inbound;

@@ -49,6 +49,13 @@ export function isPrivateAddress(address: string): boolean {
     if (ip === "::" || ip === "::1") return true;
     const mapped = ip.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
     if (mapped) return isPrivateAddress(mapped[1]);
+    // The same IPv4-mapped (::ffff:7f00:1) or IPv4-compatible (::7f00:1) address written in hex: read as IPv4.
+    const hex = ip.match(/^[0:]*:(?:ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hex) {
+      const high = parseInt(hex[1], 16);
+      const low = parseInt(hex[2], 16);
+      return isPrivateAddress(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+    }
     return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(ip) || ip.startsWith("2001:db8") || ip.startsWith("64:ff9b");
   }
   const parts = ip.split(".").map(Number);

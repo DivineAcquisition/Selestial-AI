@@ -8,11 +8,12 @@
 import { eraseFromKnowledge } from "../knowledge/erase";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { assignmentLinks, revokeLink } from "../dispatch/links";
 import { revokePortalLink } from "../cleaners/portal";
 import { normalAddress } from "../compliance/recipients";
-import type { Actor } from "../events";
+import { recordEvent, type Actor } from "../events";
+import { OPEN_ACTION_STATUSES } from "../jobber/schema";
 import { setStage, SYSTEM, view } from "../sales/agentOpportunity";
 
 export const ERASED_CUSTOMER = "Erased customer";
@@ -206,6 +207,118 @@ async function eraseHighLevelCopies(ctx: Ctx, erasing: Id<"customers">, phone: s
   return { messages, contacts: contacts.length };
 }
 
+// ── Jobber ────────────────────────────────────────────────────────────────────────────────────────
+
+/** A Jobber record's personal fields as erasure leaves them: blank now, and kept blank on every later read from Jobber. */
+export function erasedJobberFields(kind: "client" | "property" | "user") {
+  if (kind === "property") return { address: { line1: "Erased address" } };
+  return { name: kind === "client" ? ERASED_CUSTOMER : ERASED_CLEANER, companyName: undefined, email: undefined, phone: undefined, address: undefined };
+}
+
+/** Whether the Owner erased this client (dataRights.eraseCustomer keeps a deletion record of it). */
+export async function customerErased(ctx: { db: QueryCtx["db"] }, customer: Doc<"customers">): Promise<boolean> {
+  const rows = await ctx.db
+    .query("deletionRecords")
+    .withIndex("by_company_subject", (q) => q.eq("companyId", customer.companyId).eq("subject.id", customer._id))
+    .take(10);
+  return rows.some((row) => row.subject.kind === "customer");
+}
+
+/**
+ * The Jobber client Selestial kept about an erased client, and its properties: name, contact details and addresses
+ * blanked, and the rows marked erased. They stay, so her work in Jobber still points somewhere; the sync keeps them
+ * blank and never writes Jobber's details back to her or makes a new client from them (convex/jobberSync.ts).
+ * Returns the properties blanked.
+ */
+export async function eraseJobberClient(ctx: MutationCtx, record: Doc<"jobberRecords">): Promise<number> {
+  const now = Date.now();
+  await ctx.db.patch(record._id, { ...erasedJobberFields("client"), erasedAt: record.erasedAt ?? now });
+  const children = await ctx.db
+    .query("jobberRecords")
+    .withIndex("by_company_parent_client", (q) => q.eq("companyId", record.companyId).eq("parent.clientId", record.jobberId))
+    .take(MAX_ROWS);
+  let properties = 0;
+  for (const child of children) {
+    if (child.kind !== "property") continue;
+    await ctx.db.patch(child._id, { ...erasedJobberFields("property"), erasedAt: child.erasedAt ?? now });
+    properties += 1;
+  }
+  return properties;
+}
+
+/** Every Jobber client linked to her (Settings › Jobber listed her name, email, phone and addresses). */
+async function eraseJobberCopies(ctx: Ctx, customerId: Id<"customers">): Promise<{ clients: number; properties: number }> {
+  const clients = await ctx.db
+    .query("jobberRecords")
+    .withIndex("by_company_customer_kind", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customerId).eq("kind", "client"))
+    .take(MAX_ROWS);
+  let properties = 0;
+  for (const record of clients) properties += await eraseJobberClient(ctx, record);
+  // What agents noticed in Jobber's records is worked out again, naming her as erased.
+  if (clients.length) await ctx.scheduler.runAfter(0, internal.jobberFindings.refresh, { companyId: ctx.companyId });
+  return { clients: clients.length, properties };
+}
+
+const FOLLOW_UP_STOPPED = "Not done: the client's details were erased.";
+
+/**
+ * The quote follow-ups agents prepared for her from Jobber (convex/jobberActions.ts prepareFromFindings). Every one
+ * loses its drafted words ("Hi Avery, …"). One that hasn't gone is cancelled and its approval closed, so nobody can
+ * approve or send it; a message it already handed over and still waiting is stopped. One that went stays recorded,
+ * without its words. The approval's summary names her in full, and scrubName rewrites it.
+ */
+async function stopJobberFollowUps(ctx: Ctx, customer: Doc<"customers">): Promise<{ stopped: number; blanked: number }> {
+  const rows = await ctx.db
+    .query("jobberActions")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+    .take(MAX_ROWS);
+  const full = customer.name.trim();
+  const now = Date.now();
+  let stopped = 0;
+  let blanked = 0;
+  for (const action of rows) {
+    if (action.change.kind !== "quote_follow_up") continue;
+    let went = false;
+    if (action.messageId) {
+      const message = await ctx.db.get(action.messageId);
+      if (message && (message.status === "queued" || message.status === "held")) await ctx.db.patch(message._id, { status: "not_sent", problem: "The customer's details were erased before it went.", body: "Erased.", to: undefined, subject: undefined });
+      else if (message && message.status !== "not_sent") went = true;
+    }
+    const open = OPEN_ACTION_STATUSES.includes(action.status) && !went;
+    const result = full.length >= 3 ? replaceName(action.result, full, ERASED_CUSTOMER) : action.result;
+    await ctx.db.patch(action._id, {
+      change: { kind: "quote_follow_up", channel: action.change.channel, body: "Erased." },
+      ...(open ? { status: "cancelled" as const, result: FOLLOW_UP_STOPPED, leaseUntil: undefined, updatedAt: now } : { result }),
+    });
+    blanked += 1;
+    if (!open) continue;
+    stopped += 1;
+    const approval = action.approvalId ? await ctx.db.get(action.approvalId) : null;
+    if (approval?.status === "pending") await ctx.db.patch(approval._id, { status: "expired", note: `No longer needed: ${FOLLOW_UP_STOPPED}`, decidedAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "jobber.action_cancelled", actor: { kind: "system" }, subject: { table: "companies", id: ctx.companyId }, data: { kind: action.kind, actionId: action._id } });
+  }
+  return { stopped, blanked };
+}
+
+/**
+ * The Jobber team member confirmed as this cleaner: name and contact details blanked, kept blank through later reads.
+ * A team member only suggested as her loses the suggestion: nobody confirmed it is her, so it is not erased.
+ */
+async function eraseJobberTeamMember(ctx: Ctx, cleanerId: Id<"cleaners">): Promise<number> {
+  const users = await ctx.db
+    .query("jobberRecords")
+    .withIndex("by_company_kind_jobber", (q) => q.eq("companyId", ctx.companyId).eq("kind", "user"))
+    .take(MAX_ROWS);
+  let erased = 0;
+  for (const row of users) {
+    if (row.cleanerId === cleanerId) {
+      await ctx.db.patch(row._id, { ...erasedJobberFields("user"), erasedAt: row.erasedAt ?? Date.now() });
+      erased += 1;
+    } else if (row.suggestedCleanerId === cleanerId) await ctx.db.patch(row._id, { suggestedCleanerId: undefined });
+  }
+  return erased;
+}
+
 export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">): Promise<EraseStep[]> {
   const steps: EraseStep[] = [];
   const name = customer.name;
@@ -286,7 +399,7 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
     .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
     .take(MAX_ROWS);
   for (const property of properties) {
-    await ctx.db.patch(property._id, { label: undefined, address: { line1: "Erased address", city: "", region: "", postalCode: "" }, accessInstructions: undefined, parking: undefined, crewNotes: undefined, clientNotes: undefined, officeNotes: undefined, details: undefined, status: "archived" });
+    await ctx.db.patch(property._id, { label: undefined, address: { line1: "Erased address", city: "", region: "", postalCode: "" }, accessInstructions: undefined, parking: undefined, crewNotes: undefined, clientNotes: undefined, officeNotes: undefined, details: undefined, geo: undefined, geoMiss: undefined, status: "archived" });
   }
   steps.push({ step: "Properties", state: "done", detail: `${properties.length} address${properties.length === 1 ? "" : "es"} and access instructions removed.` });
 
@@ -297,8 +410,8 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   let cleared = 0;
   for (const job of jobs) {
     const cancelReason = replaceName(job.cancelReason, name, ERASED_CUSTOMER);
-    if (job.instructions !== undefined || cancelReason !== job.cancelReason) {
-      await ctx.db.patch(job._id, { instructions: undefined, cancelReason });
+    if (job.instructions !== undefined || job.customerAccess !== undefined || cancelReason !== job.cancelReason) {
+      await ctx.db.patch(job._id, { instructions: undefined, customerAccess: undefined, cancelReason });
       cleared += 1;
     }
   }
@@ -409,6 +522,13 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   const highlevel = await eraseHighLevelCopies(ctx, customer._id, phone, email);
   if (highlevel.messages || highlevel.contacts) {
     steps.push({ step: "HighLevel", state: "done", detail: `${highlevel.messages} message${highlevel.messages === 1 ? "" : "s"} read from HighLevel blanked and ${highlevel.contacts} HighLevel contact link${highlevel.contacts === 1 ? "" : "s"} removed. HighLevel's own copy stays in the company's sub-account.` });
+  }
+  const jobber = await eraseJobberCopies(ctx, customer._id);
+  const followUps = await stopJobberFollowUps(ctx, customer);
+  if (jobber.clients || followUps.blanked) {
+    const copies = jobber.clients ? `Name, email, phone and addresses removed from ${jobber.clients} Jobber client record${jobber.clients === 1 ? "" : "s"} and ${jobber.properties} Jobber propert${jobber.properties === 1 ? "y" : "ies"} kept in Selestial; later reads from Jobber don't bring them back. Jobber's own copy stays in the company's Jobber account.` : "";
+    const drafts = followUps.blanked ? `The words of ${followUps.blanked} quote follow-up${followUps.blanked === 1 ? "" : "s"} prepared for this client removed; ${followUps.stopped} not yet sent ${followUps.stopped === 1 ? "was" : "were"} cancelled, and can't be approved or sent.` : "";
+    steps.push({ step: "Jobber", state: "done", detail: [copies, drafts].filter(Boolean).join(" ") });
   }
   steps.push({ step: "Action links", state: "done", detail: `${quoteLinks} quote link${quoteLinks === 1 ? "" : "s"} closed.` });
 
@@ -607,6 +727,10 @@ export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, ac
     .take(MAX_ROWS);
   for (const row of signIns) await ctx.db.delete(row._id);
   steps.push({ step: "Check-in locations and notes", state: "done", detail: `Location, delay reasons and completion notes cleared on ${located} assignment${located === 1 ? "" : "s"}; positions cleared on ${entries.length} time record${entries.length === 1 ? "" : "s"}; ${signIns.length} My Work sign-in${signIns.length === 1 ? "" : "s"} removed. The times are kept.` });
+  const jobberUsers = await eraseJobberTeamMember(ctx, cleaner._id);
+  if (jobberUsers) {
+    steps.push({ step: "Jobber", state: "done", detail: `Name, email and phone removed from ${jobberUsers} Jobber team member record${jobberUsers === 1 ? "" : "s"} kept in Selestial; later reads from Jobber don't bring them back. Jobber's own copy stays in the company's Jobber account.` });
+  }
 
   await eraseFromKnowledge(ctx, { companyId: ctx.companyId, name, replacement: ERASED_CLEANER, records: [cleaner._id], ownWords: false });
   steps.push({ step: "Company Knowledge", state: "done", detail: "The name is being replaced in knowledge records, a few hundred at a time. Instructions the cleaner suggested stay, as the company's." });

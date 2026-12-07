@@ -147,9 +147,14 @@ export const developerTables = {
     opportunityId: v.optional(v.id("salesOpportunities")),
     applicationId: v.optional(v.id("applications")),
     roleId: v.optional(v.string()),
-    /** The status the API last reported, and since when. */
+    /**
+     * The status the API last reported. `statusAt` orders the half-hourly sweep (a check that finds no change moves it
+     * to the back of the line), so when the status really changed is kept in `changedAt`; missing on older rows until
+     * their next check or change.
+     */
     status: v.string(),
     statusAt: v.number(),
+    changedAt: v.optional(v.number()),
     /** Still able to change status: swept now and then in case a change raised no event. */
     open: v.boolean(),
     createdAt: v.number(),
