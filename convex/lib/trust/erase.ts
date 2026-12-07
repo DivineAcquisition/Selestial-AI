@@ -12,7 +12,8 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { assignmentLinks, revokeLink } from "../dispatch/links";
 import { revokePortalLink } from "../cleaners/portal";
 import { normalAddress } from "../compliance/recipients";
-import type { Actor } from "../events";
+import { recordEvent, type Actor } from "../events";
+import { OPEN_ACTION_STATUSES } from "../jobber/schema";
 import { setStage, SYSTEM, view } from "../sales/agentOpportunity";
 
 export const ERASED_CUSTOMER = "Erased customer";
@@ -258,6 +259,47 @@ async function eraseJobberCopies(ctx: Ctx, customerId: Id<"customers">): Promise
   return { clients: clients.length, properties };
 }
 
+const FOLLOW_UP_STOPPED = "Not done: the client's details were erased.";
+
+/**
+ * The quote follow-ups agents prepared for her from Jobber (convex/jobberActions.ts prepareFromFindings). Every one
+ * loses its drafted words ("Hi Avery, …"). One that hasn't gone is cancelled and its approval closed, so nobody can
+ * approve or send it; a message it already handed over and still waiting is stopped. One that went stays recorded,
+ * without its words. The approval's summary names her in full, and scrubName rewrites it.
+ */
+async function stopJobberFollowUps(ctx: Ctx, customer: Doc<"customers">): Promise<{ stopped: number; blanked: number }> {
+  const rows = await ctx.db
+    .query("jobberActions")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
+    .take(MAX_ROWS);
+  const full = customer.name.trim();
+  const now = Date.now();
+  let stopped = 0;
+  let blanked = 0;
+  for (const action of rows) {
+    if (action.change.kind !== "quote_follow_up") continue;
+    let went = false;
+    if (action.messageId) {
+      const message = await ctx.db.get(action.messageId);
+      if (message && (message.status === "queued" || message.status === "held")) await ctx.db.patch(message._id, { status: "not_sent", problem: "The customer's details were erased before it went.", body: "Erased.", to: undefined, subject: undefined });
+      else if (message && message.status !== "not_sent") went = true;
+    }
+    const open = OPEN_ACTION_STATUSES.includes(action.status) && !went;
+    const result = full.length >= 3 ? replaceName(action.result, full, ERASED_CUSTOMER) : action.result;
+    await ctx.db.patch(action._id, {
+      change: { kind: "quote_follow_up", channel: action.change.channel, body: "Erased." },
+      ...(open ? { status: "cancelled" as const, result: FOLLOW_UP_STOPPED, leaseUntil: undefined, updatedAt: now } : { result }),
+    });
+    blanked += 1;
+    if (!open) continue;
+    stopped += 1;
+    const approval = action.approvalId ? await ctx.db.get(action.approvalId) : null;
+    if (approval?.status === "pending") await ctx.db.patch(approval._id, { status: "expired", note: `No longer needed: ${FOLLOW_UP_STOPPED}`, decidedAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "jobber.action_cancelled", actor: { kind: "system" }, subject: { table: "companies", id: ctx.companyId }, data: { kind: action.kind, actionId: action._id } });
+  }
+  return { stopped, blanked };
+}
+
 /**
  * The Jobber team member confirmed as this cleaner: name and contact details blanked, kept blank through later reads.
  * A team member only suggested as her loses the suggestion: nobody confirmed it is her, so it is not erased.
@@ -482,8 +524,11 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
     steps.push({ step: "HighLevel", state: "done", detail: `${highlevel.messages} message${highlevel.messages === 1 ? "" : "s"} read from HighLevel blanked and ${highlevel.contacts} HighLevel contact link${highlevel.contacts === 1 ? "" : "s"} removed. HighLevel's own copy stays in the company's sub-account.` });
   }
   const jobber = await eraseJobberCopies(ctx, customer._id);
-  if (jobber.clients) {
-    steps.push({ step: "Jobber", state: "done", detail: `Name, email, phone and addresses removed from ${jobber.clients} Jobber client record${jobber.clients === 1 ? "" : "s"} and ${jobber.properties} Jobber propert${jobber.properties === 1 ? "y" : "ies"} kept in Selestial; later reads from Jobber don't bring them back. Jobber's own copy stays in the company's Jobber account.` });
+  const followUps = await stopJobberFollowUps(ctx, customer);
+  if (jobber.clients || followUps.blanked) {
+    const copies = jobber.clients ? `Name, email, phone and addresses removed from ${jobber.clients} Jobber client record${jobber.clients === 1 ? "" : "s"} and ${jobber.properties} Jobber propert${jobber.properties === 1 ? "y" : "ies"} kept in Selestial; later reads from Jobber don't bring them back. Jobber's own copy stays in the company's Jobber account.` : "";
+    const drafts = followUps.blanked ? `The words of ${followUps.blanked} quote follow-up${followUps.blanked === 1 ? "" : "s"} prepared for this client removed; ${followUps.stopped} not yet sent ${followUps.stopped === 1 ? "was" : "were"} cancelled, and can't be approved or sent.` : "";
+    steps.push({ step: "Jobber", state: "done", detail: [copies, drafts].filter(Boolean).join(" ") });
   }
   steps.push({ step: "Action links", state: "done", detail: `${quoteLinks} quote link${quoteLinks === 1 ? "" : "s"} closed.` });
 

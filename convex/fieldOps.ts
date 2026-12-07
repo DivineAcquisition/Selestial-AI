@@ -36,6 +36,7 @@ import { fileUrl } from "./lib/files/intake";
 
 type Ctx = QueryCtx & MemberAccess;
 const byMember = (ctx: MemberAccess) => ({ kind: "member" as const, memberId: ctx.member._id });
+const DAY = 86_400_000;
 
 /** The company's coverage as it is configured, for the map's layer. Circles are drawn; ZIP lists are listed, never drawn as shapes. */
 function coverageLayer(company: Doc<"companies">) {
@@ -289,6 +290,9 @@ export const retryReview = managerMutation({
 /**
  * The customer's link for one visit: arrival window, status, how to prepare, a way to send access details,
  * a reschedule request, and feedback. Issued and shown to the person; nothing is sent from here.
+ *
+ * Its days (the company's link days, at least 3) count from the visit's scheduled end, so a link shared weeks
+ * ahead still works on the day and for feedback afterwards. Never sooner than counting them from today.
  */
 export const shareVisitLink = managerMutation({
   fullPlan: true,
@@ -296,7 +300,12 @@ export const shareVisitLink = managerMutation({
   handler: async (ctx, args) => {
     const job = await owned(ctx, args.jobId);
     if (job.status === "cancelled") throw userError("This visit was cancelled.");
-    const link = await issueCareLink(ctx, { companyId: ctx.companyId, purpose: "visit", customerId: job.customerId, propertyId: job.propertyId, jobId: job._id, days: Math.max(retentionSettings(ctx.company).linkDays, 3), actor: byMember(ctx) });
+    const days = Math.max(retentionSettings(ctx.company).linkDays, 3);
+    const issued = await issueCareLink(ctx, { companyId: ctx.companyId, purpose: "visit", customerId: job.customerId, propertyId: job.propertyId, jobId: job._id, days, actor: byMember(ctx) });
+    // From the visit's scheduled end (every visit has one); never from before its start.
+    const fromVisit = Math.max(job.startsAt, job.endsAt) + days * DAY;
+    if (fromVisit > issued.expiresAt) await ctx.db.patch(issued._id, { expiresAt: fromVisit });
+    const link = { ...issued, expiresAt: Math.max(issued.expiresAt, fromVisit) };
     const url = await careLinkUrl(link);
     if (!url) {
       await revokeCareLink(ctx, link, "Links are not set up.", byMember(ctx));

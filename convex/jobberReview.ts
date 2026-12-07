@@ -3,12 +3,14 @@
  * for a person to decide, and the Jobber team members waiting to be matched to cleaners. Read-only here; the
  * decisions are jobberSync.resolveClient and jobberSync.linkTeamMember.
  *
- * Amounts are shown to Owners and Managers only, without a currency sign: Jobber's currency isn't read yet.
+ * Amounts are shown to the Owner, and to Managers whose areas include Finance, as other money in Selestial is
+ * (convex/lib/areas.ts). Without a currency sign: Jobber's currency isn't read yet.
  */
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { companyQuery } from "./lib/builders";
+import { memberMayUse } from "./lib/areas";
+import { companyQuery, type MemberAccess } from "./lib/builders";
 import { kindsOf, recordKindValidator } from "./lib/jobber/schema";
 
 const LIST_LIMIT = 200;
@@ -20,6 +22,11 @@ function names(ctx: { db: QueryCtx["db"] }) {
     if (!seen.has(id)) seen.set(id, ((await ctx.db.get(id)) as Doc<"customers"> | Doc<"cleaners"> | null)?.name ?? null);
     return seen.get(id) ?? null;
   };
+}
+
+/** The Owner, or a Manager whose areas include Finance. Office never; a Manager kept out of Finance neither. */
+function seesJobberMoney(ctx: Pick<MemberAccess, "member" | "role">): boolean {
+  return ctx.role === "owner" || (ctx.role === "manager" && memberMayUse(ctx.member, ctx.role, "finance"));
 }
 
 const amount = (cents?: number) => (cents === undefined ? null : (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -105,7 +112,7 @@ export const records = companyQuery({
       limited = rows.length > LIST_LIMIT;
       rows = rows.slice(0, LIST_LIMIT).sort((a, b) => (b.jobberUpdatedAt ?? b.fetchedAt) - (a.jobberUpdatedAt ?? a.fetchedAt));
     }
-    const money = ctx.role === "owner" || ctx.role === "manager";
+    const money = seesJobberMoney(ctx);
     return {
       kinds: kindsOf(connection?.jobberSetup),
       total: connection?.sync?.counts?.[args.kind] ?? null,

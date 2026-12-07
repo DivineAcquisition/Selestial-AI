@@ -247,7 +247,9 @@ export const jobberTables = {
     .index("by_company_status", ["companyId", "status", "updatedAt"])
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_record_status", ["record.recordId", "status"])
-    .index("by_connection_status", ["connectionId", "status"]),
+    .index("by_connection_status", ["connectionId", "status"])
+    /** Everything prepared for one client: erasing the client stops and blanks it (convex/lib/trust/erase.ts). */
+    .index("by_company_customer", ["companyId", "customerId"]),
 
   /**
    * The companies Selestial invites to keep Jobber in sync (docs/integrations/jobber/phase-5.md). Selestial's
