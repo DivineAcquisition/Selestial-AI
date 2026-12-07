@@ -12,7 +12,7 @@
  */
 import { isAuthPath } from "./auth/routes";
 
-export const HOST_ROLES = ["public", "app", "link", "admin", "founding", "docs", "status"] as const;
+export const HOST_ROLES = ["public", "app", "link", "admin", "founding", "docs", "partners", "status"] as const;
 export type HostRole = (typeof HOST_ROLES)[number];
 
 /** The setting that names each host. Each holds an origin, such as https://app.selestial.io. */
@@ -29,6 +29,12 @@ export const HOST_SETTINGS: Record<HostRole, string> = {
    */
   founding: "FOUNDING_ORIGIN",
   docs: "DOCS_ORIGIN",
+  /**
+   * The partners host, https://partners.selestial.io: Selestial Partners, the affiliate program. Its root shows the
+   * program page (/partners) and each portal page sits at the root (/dashboard is /partners/dashboard). Without
+   * the setting every page is still reachable under /partners on any host.
+   */
+  partners: "PARTNERS_ORIGIN",
   status: "STATUS_ORIGIN",
 };
 
@@ -62,6 +68,17 @@ export const ACCESS_HOME_PATH = "/ai-team";
 export const ACCESS_BOOK_PATH = "/ai-team/book";
 /** On the access host, the address people see for the booking page. */
 const ACCESS_BOOK_ADDRESS = "/book-a-call";
+
+/** Selestial Partners: every page lives under this path in the app; the partners host shows them at its root. */
+export const PARTNERS_PATH = "/partners";
+/** Partner link redirects (src/app/r/[code]/route.ts): served on every host, so a link works wherever it points. */
+export const REFERRAL_LINK_PATH = "/r";
+
+/** /partners/dashboard on the partners host is /dashboard; /partners is /. */
+export function partnersAddress(pathname: string): string {
+  if (pathname === PARTNERS_PATH) return "/";
+  return pathname.startsWith(`${PARTNERS_PATH}/`) ? pathname.slice(PARTNERS_PATH.length) : pathname;
+}
 
 /** Where the staff host opens: the staff dashboard. */
 export const ADMIN_LANDING = "/staff";
@@ -132,7 +149,7 @@ export function roleOfHost(host: string, map: HostMap): HostRole | null {
 }
 
 /** Which host a path belongs to. "shared" paths are served on every host. */
-export type PathRole = "public" | "app" | "link" | "admin" | "founding" | "docs" | "shared";
+export type PathRole = "public" | "app" | "link" | "admin" | "founding" | "docs" | "partners" | "shared";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -147,6 +164,9 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, "/tutorials")) return "shared";
   // Google's and QuickBooks' return after an Owner allows access, passed straight through to the backend (next.config.ts).
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
+  // A partner's referral link records the visit and sends the person to an approved page, wherever it was opened.
+  if (under(path, REFERRAL_LINK_PATH)) return "shared";
+  if (under(path, PARTNERS_PATH)) return "partners";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its
   // live status (the claim itself continues on the workspace host).
   if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
@@ -187,7 +207,7 @@ export function decide(request: HostRequest, map: HostMap): Decision {
 
   const path = roleOfPath(request.pathname);
   // The founding page is a public marketing page, and the documentation is public reading: both indexable on their own host.
-  const noindex = role !== "public" && role !== "founding" && role !== "docs";
+  const noindex = role !== "public" && role !== "founding" && role !== "docs" && !(role === "partners" && (request.pathname === "/" || request.pathname === ""));
   // The access host never takes a sign-in return: those belong to the workspace host.
   if (role === "founding" && under(request.pathname, "/oauth")) return { kind: "not_found", message: "Not found." };
   if (path === "shared") return { kind: "next", noindex };
@@ -207,8 +227,19 @@ export function decide(request: HostRequest, map: HostMap): Decision {
       if (under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding")) return { kind: "not_found", message: "Not found." };
       return { kind: "redirect", to: `${origin}${accessAddress(pathname)}${request.search ?? ""}` };
     }
+    if (to === "partners") return { kind: "redirect", to: `${origin}${partnersAddress(pathname)}${request.search ?? ""}` };
     return { kind: "redirect", to: `${origin}${pathname}${request.search ?? ""}` };
   };
+
+  if (role === "partners") {
+    const at = request.pathname === "" ? "/" : request.pathname;
+    // One address per page: /partners/x asked for on this host is shown at /x.
+    if (path === "partners") return safe ? { kind: "redirect", to: `${map.partners}${partnersAddress(at)}${request.search ?? ""}` } : { kind: "not_found", message: "Not found." };
+    // Sign-in and the workspace belong to the workspace host.
+    if (path === "app" || path === "admin" || path === "link" || path === "docs" || path === "founding") return send(path, at);
+    // Everything else on this host is a partner page, shown from /partners.
+    return { kind: "rewrite", to: at === "/" ? PARTNERS_PATH : `${PARTNERS_PATH}${at}`, noindex };
+  }
 
   if (role === "founding") {
     const at = request.pathname === "" ? "/" : request.pathname;
@@ -270,7 +301,7 @@ function accessAddress(pathname: string): string {
 export function indexable(host: string, map: HostMap): boolean {
   if (!map.public) return true;
   const role = roleOfHost(host, map);
-  return role === "public" || role === "founding" || role === "docs";
+  return role === "public" || role === "founding" || role === "docs" || role === "partners";
 }
 
 /**
@@ -284,6 +315,7 @@ export function hrefFor(href: string, map: HostMap): string {
   const path = roleOfPath(pathname);
   if (path === "shared" || under(pathname, FOUNDING_PATH) || under(pathname, "/api/founding")) return href;
   if (path === "founding") return map.founding ? `${map.founding}${accessAddress(pathname)}${href.slice(pathname.length)}` : href;
+  if (path === "partners") return map.partners ? `${map.partners}${partnersAddress(pathname)}${href.slice(pathname.length)}` : href;
   const origin = map[path];
   return origin ? `${origin}${href}` : href;
 }

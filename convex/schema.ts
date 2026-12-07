@@ -27,6 +27,7 @@ import { clientsTables, communicationValidator, propertyDetailsValidator, proper
 import { trustTables } from "./lib/trust/schema";
 import { approverValidator, controlsTables } from "./lib/controls/schema";
 import { staffTables } from "./lib/trust/staffSchema";
+import { partnerTables } from "./lib/partners/schema";
 import { v } from "convex/values";
 
 import { actorValidator, eventDataValidator, subjectValidator } from "./lib/events";
@@ -1450,6 +1451,9 @@ export default defineSchema({
 
   // ── Agent Controls: policy history and money allowances (convex/lib/controls/schema.ts) ─────────
   ...controlsTables,
+
+  // ── Selestial Partners: affiliate identity, attribution, commission ledger, payouts (convex/lib/partners/schema.ts)
+  ...partnerTables,
 
   // ── Playbook versions: each Playbook save with the stored settings before and after it ────────
   playbookVersions: defineTable({

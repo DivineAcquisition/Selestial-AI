@@ -377,6 +377,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  partnerReferrals: "Selestial Partners: which partner referred the company. Selestial's commission record about a third party (the partner), not the company's own data.",
+  partnerCommissions: "Selestial Partners: commissions Selestial paid a partner on the company's payments. Selestial's accounting with the partner, not the company's data.",
   presenterRuns: "Only on the private presenter demo backend: which presenter built a fictional demo company, and when it is reset.",
   presenterScenarios: "Only on the private presenter demo backend: how far a presenter has stepped through a scripted demo.",
   presenterOutbox: "Only on the private presenter demo backend: the simulated messages a fictional demo company would have sent; none left the system.",

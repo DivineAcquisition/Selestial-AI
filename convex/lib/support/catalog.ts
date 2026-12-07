@@ -52,6 +52,16 @@ export const CAPABILITIES = [
   "growth.senders",
   /** See Growth revenue, MRR, cash and costs. */
   "growth.finance",
+  /** Selestial Partners (convex/partners.ts): see partners, applications, referrals, the ledger and payouts. */
+  "growth.partners",
+  /** Approve, reject or suspend partners, place holds, and correct a referral's partner. Granted per person. */
+  "growth.partnerReview",
+  /** Add manual commission adjustments and write-offs. Granted per person. */
+  "growth.partnerLedger",
+  /** Publish program rules and pause all payouts. Granted per person. */
+  "growth.partnerRules",
+  /** Prepare and release payout batches. Granted per person. */
+  "growth.partnerPayouts",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 export const capabilityValidator = literals(CAPABILITIES);
@@ -73,12 +83,17 @@ export const CAPABILITY_LABELS: Record<Capability, { label: string; detail: stri
   "growth.export": { label: "Growth: export and merge", detail: "Export contacts, merge duplicates and associate a prospect with a Selestial account.", sensitive: true },
   "growth.senders": { label: "Growth: senders and rules", detail: "Change the Growth sender identity, approved knowledge, sending windows, limits and budgets.", sensitive: true },
   "growth.finance": { label: "Growth: revenue", detail: "See Growth revenue, MRR, collected cash and known provider costs.", sensitive: false },
+  "growth.partners": { label: "Partners: read", detail: "See Selestial Partners: applications, partners, referrals, commissions and payouts.", sensitive: false },
+  "growth.partnerReview": { label: "Partners: review and attribution", detail: "Approve, reject or suspend partners, place payout holds, and correct which partner a referral belongs to.", sensitive: true },
+  "growth.partnerLedger": { label: "Partners: adjust commissions", detail: "Add manual commission adjustments and write-offs, each with a reason.", sensitive: true },
+  "growth.partnerRules": { label: "Partners: program rules", detail: "Publish program rules after legal review and pause every payout.", sensitive: true },
+  "growth.partnerPayouts": { label: "Partners: release payouts", detail: "Prepare and release monthly payout batches that send money.", sensitive: true },
   "onboarding.evidence": { label: "Onboarding evidence and notes", detail: "Open texting-setup evidence files, record Selestial's internal review of them, write internal notes and track onboarding exceptions. In a workspace, only inside a support session; changes need Manage.", sensitive: false },
 };
 
 /** What each staff role holds without a grant. Reviewers work the request queues and open no workspace. */
 export const ROLE_CAPABILITIES: Record<"admin" | "support" | "reviewer" | "growth", readonly Capability[]> = {
-  admin: ["workspace.view", "records.edit", "agents.recover", "outbound.suspend", "onboarding.evidence", "support.requests", "guides.edit", "growth.read", "growth.edit", "growth.send", "growth.publish", "growth.export", "growth.senders", "growth.finance"],
+  admin: ["workspace.view", "records.edit", "agents.recover", "outbound.suspend", "onboarding.evidence", "support.requests", "guides.edit", "growth.read", "growth.edit", "growth.send", "growth.publish", "growth.export", "growth.senders", "growth.finance", "growth.partners"],
   support: ["workspace.view", "records.edit", "agents.recover", "onboarding.evidence", "support.requests", "guides.edit"],
   reviewer: ["onboarding.evidence"],
   /**
