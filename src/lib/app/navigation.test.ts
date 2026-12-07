@@ -95,7 +95,7 @@ describe("the navigation definition", () => {
     // Company knowledge joined Company on December 6, 2026 (docs/knowledge/00-architecture.md).
     expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Chat", "Services", "Clients", "Cleaners", "Agreements", "Knowledge", "Finance", "Reports"]);
     // Help & Support sits just above Settings (December 2, 2026).
-    expect(FOOTER_ITEMS.map((item) => item.label)).toEqual(["Help & Support", "Settings"]);
+    expect(FOOTER_ITEMS.map((item) => item.label)).toEqual(["Help & Support", "Refer & earn", "Settings"]);
   });
 
   it("uses stable ids that are unique and separate from the labels", () => {
