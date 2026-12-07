@@ -140,7 +140,10 @@ settings, and a rule in a Playbook or a signed agreement still governs over a kn
 - Draft, upload, import, teach: any member (`companyMutation`, full plan).
 - Approve, archive, change access or applicability, decide reviews: Owners and Managers; Owner-only
   entries: the Owner.
-- Sources (Drive, sync, remove): Owners and Managers. Connecting Google stays the Owner's.
+- Sources (Drive, sync, remove): Owners and Managers. Connecting Google stays the Owner's. Sources are the
+  Owner's and Managers': others see none. An entry read below Manager (`knowledgeBase.entry`) carries no source
+  (its label, kind, status, link and revision are `null`), the same as `knowledgeSources.list`, `source` and
+  `originalUrl`.
 - Restricting an entry takes effect in the same write: its passages are rebuilt or removed at once.
 
 ## 8. Google Drive lifecycle (`convex/knowledgeDrive.ts`, `knowledgeImport` executor)

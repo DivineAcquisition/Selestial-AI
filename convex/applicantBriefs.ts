@@ -12,6 +12,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
+import { memberMayUse } from "./lib/areas";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { activeConnection, requireFeature } from "./lib/google/connection";
@@ -19,6 +20,7 @@ import { enabledFeatures } from "./lib/google/features";
 import { enqueue } from "./lib/google/jobs";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { fileStatus, QUARANTINED, servable, STATUS_WORDS as INTAKE_WORDS } from "./lib/files/intake";
 import { isManager, isOwner, roleOf } from "./lib/roles";
 import { liveTaskByKey, openTask } from "./lib/taskState";
 import { setPermission } from "./lib/compliance/permissions";
@@ -50,6 +52,18 @@ const STUCK_MS = 15 * MINUTE;
 const PENDING: readonly Doc<"applicantDocuments">["status"][] = ["uploaded", "queued", "reading"];
 
 const clientKey = (value: string) => text(value, "The upload key", 80);
+
+/**
+ * Why file intake keeps this file from being read or opened, or null. An applicant's upload is checked by intake
+ * (docs/operations/09-file-intake.md): one it quarantined, because the virus check flagged it or it isn't the type it
+ * says, is never served, so it is never read into a brief or opened from one either.
+ */
+async function intakeRefusal(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<string | null> {
+  const status = await fileStatus(ctx, storageId);
+  return status && QUARANTINED.includes(status) ? INTAKE_WORDS[status] : null;
+}
+
+const notReadWords = (refusal: string) => `${refusal}. It wasn't read, and it can't be opened.`;
 
 // ── Imports and uploads ────────────────────────────────────────────────────────────────────────────
 
@@ -295,6 +309,8 @@ export const addApplicantAttachment = managerMutation({
     if (already && already.status !== "removed" && already.status !== "cancelled") throw userError("That file is already in the brief.");
     const file = await ctx.db.system.get(attachment.storageId);
     if (!file) throw userError("That file is no longer stored.");
+    // A file intake quarantined is added as a file that wasn't read, saying why: it is never read or opened here.
+    const refused = await intakeRefusal(ctx, attachment.storageId);
     const now = Date.now();
     const importId = await ctx.db.insert("applicantImports", { companyId: ctx.companyId, createdBy: ctx.member._id, origin: "profile", applicationId: application._id, needId: application.needId, status: "open", groups: [], clientKey: key, createdAt: now, updatedAt: now });
     await ctx.db.insert("applicantDocuments", {
@@ -307,15 +323,17 @@ export const addApplicantAttachment = managerMutation({
       size: file.size,
       sha256: file.sha256,
       clientKey: `${key}:file`,
-      status: "uploaded",
+      status: refused ? "unreadable" : "uploaded",
+      ...(refused ? { note: notReadWords(refused) } : {}),
       version: 1,
       current: true,
-      sameAs: (await readBefore(ctx, file.sha256, ctx.companyId)) ?? undefined,
+      sameAs: refused ? undefined : ((await readBefore(ctx, file.sha256, ctx.companyId)) ?? undefined),
       attempts: 0,
       uploadedBy: ctx.member._id,
       createdAt: now,
     });
-    await queueReads(ctx, importId);
+    if (refused) await settleImport(ctx, importId);
+    else await queueReads(ctx, importId);
     return importId;
   },
 });
@@ -414,10 +432,17 @@ export const startReading = internalMutation({
   handler: async (ctx, args) => {
     const doc = await ctx.db.get(args.documentId);
     if (!doc || doc.status !== "queued" || doc.attempts !== args.attempt || !doc.storageId) return null;
-    // Permissions are checked again now, not only when the file was added.
+    // Permissions are checked again now, not only when the file was added: the role and the Recruiting area.
     const member = await ctx.db.get(doc.uploadedBy);
-    if (!member || member.status !== "active" || member.companyId !== doc.companyId || !isManager(roleOf(member.role))) {
+    if (!member || member.status !== "active" || member.companyId !== doc.companyId || !isManager(roleOf(member.role)) || !memberMayUse(member, roleOf(member.role), "recruiting")) {
       await ctx.db.patch(doc._id, { status: "needs_attention", note: "The person who added this file no longer has access. An Owner or Manager can try again.", readingSince: undefined });
+      await settleImport(ctx, doc.importId);
+      return null;
+    }
+    // Intake's check of an upload can finish after the file was added: one it quarantined since is never read.
+    const refused = await intakeRefusal(ctx, doc.storageId);
+    if (refused) {
+      await ctx.db.patch(doc._id, { status: "unreadable", note: notReadWords(refused), readingSince: undefined });
       await settleImport(ctx, doc.importId);
       return null;
     }
@@ -966,7 +991,8 @@ export const documentView = managerQuery({
     const doc = await owned(ctx, args.documentId);
     if (doc.status === "sensitive" && !isOwner(ctx.role)) throw userError("Only the Owner can open this file.");
     const reading = doc.status === "sensitive" ? null : await readingOf(ctx, doc._id);
-    const url = doc.storageId && doc.scan?.state !== "infected" ? await signedApplicantFileUrl(doc._id, Date.now()) : null;
+    const refused = doc.storageId ? await intakeRefusal(ctx, doc.storageId) : null;
+    const url = doc.storageId && doc.scan?.state !== "infected" && !refused ? await signedApplicantFileUrl(doc._id, Date.now()) : null;
     const older = doc.replaces ? await ctx.db.get(doc.replaces) : null;
     let changes = null;
     if (older && reading) {
@@ -976,7 +1002,7 @@ export const documentView = managerQuery({
     return {
       document: documentRow(doc, isOwner(ctx.role), { people: reading?.people.length, dropped: reading?.dropped, unclear: reading?.unclear }),
       url,
-      urlProblem: doc.scan?.state === "infected" ? "Malware was found in this file, so it can't be opened here." : doc.storageId && !url ? "The original can't be opened here: this deployment can't sign private file addresses (ACTION_LINK_SECRET and CONVEX_SITE_URL)." : null,
+      urlProblem: doc.scan?.state === "infected" ? "Malware was found in this file, so it can't be opened here." : refused ? `${refused}, so it can't be opened here.` : doc.storageId && !url ? "The original can't be opened here: this deployment can't sign private file addresses (ACTION_LINK_SECRET and CONVEX_SITE_URL)." : null,
       method: reading?.method ?? null,
       segments: reading?.segments ?? [],
       changes,
@@ -1006,13 +1032,14 @@ export const history = managerQuery({
 
 // ── Internal ──────────────────────────────────────────────────────────────────────────────────────
 
-/** For the signed file route: the stored file of a document that still has one. */
+/** For the signed file route: the stored file of a document that still has one, unless file intake quarantined it. */
 export const fileForLink = internalQuery({
   args: { documentId: v.string() },
   handler: async (ctx, args) => {
     const id = ctx.db.normalizeId("applicantDocuments", args.documentId);
     const doc = id ? await ctx.db.get(id) : null;
     if (!doc?.storageId || doc.status === "removed" || doc.status === "cancelled" || doc.scan?.state === "infected") return null;
+    if (!(await servable(ctx, doc.storageId))) return null;
     const mimeType = doc.format === "pdf" ? "application/pdf" : doc.format === "jpg" ? "image/jpeg" : doc.format === "png" ? "image/png" : doc.format === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : doc.format === "txt" ? "text/plain" : "application/octet-stream";
     return { storageId: doc.storageId, mimeType, fileName: doc.fileName };
   },

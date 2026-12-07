@@ -1,6 +1,5 @@
 "use client";
 
-import { ReferEarnLink } from "@/components/partners/refer-earn";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -25,6 +24,7 @@ import {
   Hand,
   HouseIcon,
   InsightsIcon,
+  GiftIcon,
   LifeBuoy,
   LightningIcon,
   PriceTagIcon,
@@ -71,6 +71,7 @@ const ITEM_ICON: Record<NavItemId, LucideIcon> = {
   finance: Wallet,
   reports: InsightsIcon,
   help: LifeBuoy,
+  referrals: GiftIcon,
   settings: GearIcon,
 };
 
@@ -636,8 +637,6 @@ export function Sidebar({
             </li>
           ))}
         </ul>
-        {/* Selestial Partners, for Owners only; dismissible (src/components/partners/refer-earn.tsx). */}
-        <ReferEarnLink show={role === "owner"} />
       </nav>
     </div>
   );

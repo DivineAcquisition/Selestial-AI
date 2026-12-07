@@ -18,7 +18,7 @@ import { sendBlocked } from "./lib/environment";
 import { userError } from "./lib/errors";
 import { emailProvider } from "./lib/messaging/email";
 import { messagingProvider } from "./lib/messaging/provider";
-import { checkSend, isAutomated, isCustomerMessage, policyInput, queueMessage, touchConversation } from "./lib/growth/outbound";
+import { checkSend, isAutomated, journeyOf, policyInput, queueMessage, touchConversation } from "./lib/growth/outbound";
 import { decide } from "./lib/growth/policy";
 import { audit, cancelQueued, conversationOf, ensureConversation, growthEvent, growthSettings, pauseEnrollments, setConsent, suppress } from "./lib/growth/records";
 import { growthEmailSender, growthSmsSender, replyAddress, senderStatus } from "./lib/growth/senders";
@@ -265,8 +265,28 @@ export const claim = internalMutation({
       return null;
     }
     const automated = isAutomated(m.author);
+    // A journey's message goes only while its journey is on ("live needs both" the journey and Growth), its
+    // enrollment hasn't ended, and the prospect is still in the stages its step was written for: all read again now,
+    // since a message can wait in the queue for hours (retries, the sending window, spacing, the daily cap).
+    const origin = await journeyOf(ctx, m);
+    if (origin) {
+      const { journey, enrollment, step } = origin;
+      const hold = !journey
+        ? "The journey that wrote this no longer exists"
+        : journey.mode === "off"
+          ? "The journey was turned off"
+          : enrollment?.state === "exited"
+            ? `The journey ended for them: ${enrollment.exitReason ?? "exited"}`
+            : step && step.stages.length > 0 && !step.stages.includes(p.stage)
+              ? `The opportunity moved on (now ${p.stage.replace(/_/g, " ")})`
+              : null;
+      if (hold) {
+        await settle("blocked", hold);
+        return null;
+      }
+    }
     const settings = await growthSettings(ctx);
-    const verdict = decide(await policyInput(ctx, p, m.channel, { automated, plannedAt: automated ? m.createdAt : undefined, customerMessage: await isCustomerMessage(ctx, m), settings, now }));
+    const verdict = decide(await policyInput(ctx, p, m.channel, { automated, plannedAt: automated ? m.createdAt : undefined, customerMessage: origin?.customer ?? false, settings, now }));
     if (verdict.kind === "block") {
       await settle("blocked", verdict.why, verdict.checks);
       return null;
@@ -276,8 +296,8 @@ export const claim = internalMutation({
       await ctx.scheduler.runAt(verdict.until, internal.growthInbox.deliver, { messageId: m._id });
       return null;
     }
-    // An automated message in a dry run is recorded, never sent.
-    if (automated && settings.automation === "dry_run") {
+    // An automated message in a dry run (Growth's, or its own journey's) is recorded, never sent.
+    if (automated && (settings.automation === "dry_run" || origin?.journey?.mode === "dry_run")) {
       await ctx.db.patch(m._id, { status: "dry_run", checks: verdict.checks, problem: "Dry run: checked and recorded, not sent" });
       return null;
     }

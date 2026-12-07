@@ -11,9 +11,10 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { applyPolicy, policyOf } from "../controls/policy";
 import { userError } from "../errors";
 import { byMember, recordEvent } from "../events";
+import { rank } from "../permissionCatalog";
 import { agentState, requireWorkspace } from "./access";
 import { enqueueRun, wakeBlocked } from "./runs";
-import { cleanCustom, cleanLimits, cleanTargets, settingsOf, strategyHash, strategySentence, widenings, type Scope } from "./settings";
+import { cleanCustom, cleanLimits, cleanTargets, COMMERCIAL_CATEGORIES, settingsOf, strategyHash, strategySentence, widenings, type Scope } from "./settings";
 import { customSegmentValidator, MODE_WORDS, modeValidator, roleValidator } from "./spec";
 import type { Who } from "./workspace";
 
@@ -62,7 +63,10 @@ export async function serviceNames(ctx: Ctx, companyId: Id<"companies">, ids: re
   return out;
 }
 
-/** The parts of a strategy a person typed, cleaned: only this company's services, only confirmed claims. */
+/**
+ * The parts of a strategy a person typed, cleaned: only this company's active commercial services (Prospector
+ * approaches businesses, so a residential service is never offered), only confirmed claims.
+ */
 export async function cleanStrategy(ctx: Ctx, company: Doc<"companies">, args: ObjectType<typeof strategyArgs>) {
   const customSegments = cleanCustom(args.customSegments);
   const targets = cleanTargets(args.targets, customSegments);
@@ -70,7 +74,7 @@ export async function cleanStrategy(ctx: Ctx, company: Doc<"companies">, args: O
   const services: Id<"services">[] = [];
   for (const id of [...new Set(args.serviceIds)].slice(0, 20)) {
     const row = await ctx.db.get(id);
-    if (row && row.companyId === company._id && row.status === "active") services.push(id);
+    if (row && row.companyId === company._id && row.status === "active" && (COMMERCIAL_CATEGORIES as readonly string[]).includes(row.category)) services.push(id);
   }
   const marketing = await ctx.db
     .query("marketingSetups")
@@ -110,7 +114,8 @@ export async function previewStrategy(ctx: Ctx, company: Doc<"companies">, args:
   if (!clean.senderName || clean.postalAddress.length < 10) throw userError("Every prospecting email must carry your business name and a postal address.");
   const before: Scope = { mode: row.mode, targets: row.targets, limits: row.limits, excludedPostalCodes: row.excludedPostalCodes, serviceIds: row.serviceIds, claims: row.claims, minEmployees: row.minEmployees, maxEmployees: row.maxEmployees };
   const after: Scope = { mode: clean.mode, targets: clean.targets, limits: clean.limits, excludedPostalCodes: clean.excludedPostalCodes, serviceIds: clean.serviceIds, claims: clean.claims, minEmployees: clean.minEmployees, maxEmployees: clean.maxEmployees };
-  return { row, clean, after, wider: widenings(before, after, clean.customSegments) };
+  // Sources are compared for widening (turning one on is the Owner's choice) but kept out of the confirmed hash.
+  return { row, clean, after, wider: widenings({ ...before, sources: row.sources }, { ...after, sources: clean.sources }, clean.customSegments) };
 }
 
 /** The saved strategy as Adjust strategy would send it back: the starting point for a change made in Chat. */
@@ -157,11 +162,16 @@ export async function adjustStrategyAs(ctx: MutationCtx & Who, args: StrategyArg
   if (wider.length && !confirmWidening) return { applied: false as const, preview: wider };
   const now = Date.now();
   await ctx.db.patch(row._id, { ...clean, minEmployees: clean.minEmployees, maxEmployees: clean.maxEmployees, updatedAt: now });
-  // A new mode changes the permission to write the same way onboarding set it; narrowing never raises a level.
+  // A new mode changes the permission to write the same way onboarding set it; narrowing never raises a level. An
+  // action the Owner turned Off in Agent Controls stays Off when a manager (or anyone) switches to Focused.
   if (clean.mode !== row.mode) {
     const level = clean.mode === "focused" ? ("propose" as const) : ("execute_and_report" as const);
     const policy = await policyOf(ctx, ctx.company);
-    const permissions = OUTREACH_ACTIONS.map((key) => ({ ...policy.permissions.find((p) => p.action === key)!, level, until: undefined }));
+    const permissions = OUTREACH_ACTIONS.map((key) => {
+      const current = policy.permissions.find((p) => p.action === key)!;
+      const next = clean.mode === "focused" && rank(current.level) < rank(level) ? current.level : level;
+      return { ...current, level: next, until: undefined };
+    });
     await applyPolicy(ctx, ctx.company, { kind: "permission", summary: `Prospector switched to ${MODE_WORDS[clean.mode].label}`, permissions, by: ctx.member._id, actor: byMember(ctx) });
   }
   if (wider.length) {

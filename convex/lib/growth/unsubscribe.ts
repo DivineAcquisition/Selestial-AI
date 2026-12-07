@@ -68,7 +68,8 @@ export async function growthMessageForToken(ctx: Pick<QueryCtx, "db">, token: st
   if (!same(token.slice(dot + 1), await sign(raw, key))) return null;
   const id = ctx.db.normalizeId("growthMessages", raw);
   const message = id ? await ctx.db.get(id) : null;
-  return message && message.direction === "outbound" && message.channel === "email" && message.to ? message : null;
+  // An erased message (convex/growthDataRights.ts) has no recipient left; the caller says its emails are already off.
+  return message && message.direction === "outbound" && message.channel === "email" ? message : null;
 }
 
 const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

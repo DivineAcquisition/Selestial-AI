@@ -139,6 +139,7 @@ export const list = companyQuery({
 
 /** A person says a finding doesn't need anything. It stays dismissed even if the records still show it. */
 export const dismiss = managerMutation({
+  fullPlan: true,
   args: { findingId: v.id("jobberFindings") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.findingId);

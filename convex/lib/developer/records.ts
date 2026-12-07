@@ -60,7 +60,7 @@ export function recordView(record: Doc<"apiRecords">, status: string): Record<st
     external_id: record.externalId ?? null,
     ...(record.type === "application" ? { role_id: record.roleId ?? null } : {}),
     status,
-    status_changed_at: new Date(status === record.status ? record.statusAt : Date.now()).toISOString(),
+    status_changed_at: new Date(status === record.status ? (record.changedAt ?? record.statusAt) : Date.now()).toISOString(),
     created_at: new Date(record.createdAt).toISOString(),
     livemode: record.mode === "live",
   };
@@ -106,7 +106,7 @@ export async function syncRecord(ctx: MutationCtx, record: Doc<"apiRecords">): P
     return false;
   }
   const now = Date.now();
-  await ctx.db.patch(record._id, { status, statusAt: now, open: !isFinal(status) });
+  await ctx.db.patch(record._id, { status, statusAt: now, changedAt: now, open: !isFinal(status) });
   const fresh = (await ctx.db.get(record._id))!;
   await emitEvent(ctx, fresh, record.type === "inquiry" ? "inquiry.status_changed" : "application.status_changed", eventData(fresh, status, record.status));
   return true;

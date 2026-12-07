@@ -10,7 +10,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { UsageMeter } from "./lib/ai/meter";
-import { knownModel, RATES_VERSION, type Capability } from "./lib/ai/registry";
+import { capabilityOf, knownModel, RATES_VERSION, type Capability } from "./lib/ai/registry";
 import { recordUsage } from "./lib/ai/usage";
 import type { Feature } from "./lib/ai/schema";
 import { billingState } from "./lib/billing/access";
@@ -36,6 +36,8 @@ export const record = internalMutation({
     feature: v.optional(v.union(v.literal("agent_work"), v.literal("setup_read"), v.literal("recruiter_mail"))),
     executionId: v.optional(v.id("aiExecutions")),
     calls: v.array(callValidator),
+    /** The routing rule and path that chose the models (lib/ai/routing.ts `routeLabel`), when one did. */
+    route: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const execution = args.executionId ? await ctx.db.get(args.executionId) : null;
@@ -49,7 +51,8 @@ export const record = internalMutation({
       const id = await recordUsage(ctx, {
         companyId,
         feature: (args.feature ?? "agent_work") as Feature,
-        capability: "classify" as Capability,
+        // The capability the answering model serves, so an advanced reading is never filed as classification.
+        capability: capabilityOf(call.provider, call.model) ?? ("classify" as Capability),
         model: { provider: call.provider, model: call.model, rates },
         units: call.ok ? { inputTokens: call.inputTokens, outputTokens: call.outputTokens, cacheReadTokens: call.cacheReadTokens } : {},
         outcome: call.ok ? "ok" : "error",
@@ -64,6 +67,7 @@ export const record = internalMutation({
         env,
         requestId: call.requestId,
         rateVersion: entry ? RATES_VERSION : undefined,
+        route: args.route?.slice(0, 120),
         ...(estimate === null ? { estimatedMicros: null } : {}),
       });
     }
@@ -74,7 +78,7 @@ export const record = internalMutation({
  * Records a run's meter after the work. Never throws: losing a cost record must not fail the Owner's work, and
  * a run whose record failed shows as missing cost in staff economics.
  */
-export async function recordMeter(ctx: ActionCtx, meter: UsageMeter | undefined, input: { companyId?: Id<"companies">; agent: string; task: string; executionId?: Id<"aiExecutions">; feature?: "agent_work" | "setup_read" | "recruiter_mail" }) {
+export async function recordMeter(ctx: ActionCtx, meter: UsageMeter | undefined, input: { companyId?: Id<"companies">; agent: string; task: string; executionId?: Id<"aiExecutions">; feature?: "agent_work" | "setup_read" | "recruiter_mail"; route?: string }) {
   if (!meter || !meter.calls.length) return;
   try {
     await ctx.runMutation(internal.agentUsage.record, { ...input, calls: meter.calls.splice(0, meter.calls.length) });

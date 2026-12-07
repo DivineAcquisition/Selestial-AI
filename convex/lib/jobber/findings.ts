@@ -301,7 +301,8 @@ async function gaps(ctx: Records, now: number, agents: JobberAgent[]): Promise<D
   }
   const upcoming = await visitsBetween(ctx, now, now + COVERAGE_DAYS * DAY, 1000);
   const soon = new Set(upcoming.map((v) => v.parent.clientId).filter(Boolean));
-  const unreachable = clients.filter((c) => soon.has(c.jobberId) && !c.email && !c.phone);
+  // An erased client's details are gone on purpose (convex/lib/trust/erase.ts), not missing.
+  const unreachable = clients.filter((c) => soon.has(c.jobberId) && !c.email && !c.phone && !c.erasedAt);
   if (unreachable.length) {
     out.push({
       key: "contact_missing",

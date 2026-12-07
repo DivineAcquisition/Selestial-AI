@@ -196,17 +196,34 @@ export async function endBreak(ctx: MutationCtx, loaded: Loaded, input: { via: T
 
 // ── Corrections ───────────────────────────────────────────────────────────────────────────────────
 
+/** How far ahead of the server's clock a recorded time may be, for a cleaner and the office alike: a phone running fast. */
+const FUTURE_LEEWAY = 5 * MINUTE;
+
 function checkTimes(job: Doc<"jobs">, startedAt: number | undefined, endedAt: number | undefined, now: number) {
   for (const at of [startedAt, endedAt]) {
     if (at === undefined) continue;
     if (!Number.isFinite(at)) throw userError("That time is not valid.");
-    if (at > now + 5 * MINUTE) throw userError("A time can't be in the future.");
+    if (at > now + FUTURE_LEEWAY) throw userError("A time can't be in the future.");
     if (at < job.startsAt - 6 * HOUR || at > job.endsAt + 24 * HOUR) throw userError("That time is too far from the visit. Check the date.");
   }
   if (startedAt !== undefined && endedAt !== undefined) {
     if (endedAt <= startedAt) throw userError("The end has to be after the start.");
     if (endedAt - startedAt > MAX_SESSION_HOURS * HOUR) throw userError(`A session can't be longer than ${MAX_SESSION_HOURS} hours.`);
   }
+}
+
+/**
+ * A session or break that was never recorded may not overlap one of the same kind that was, on this cleaner's
+ * record for the visit: Team Pay would count the same minutes twice. Checked when it is asked for and again when
+ * it is approved, against the record as it is then. An open session runs on, so anything after its start overlaps.
+ */
+async function refuseOverlapping(ctx: Ctx, assignment: Pick<Doc<"assignments">, "_id" | "companyId">, kind: "work" | "break", startedAt: number, endedAt: number, timezone: string) {
+  const recorded = await assignmentEntries(ctx, assignment);
+  const clash = recorded.find((row) => row.kind === kind && row.startedAt < endedAt && (row.endedAt === undefined || row.endedAt > startedAt));
+  if (!clash) return;
+  const what = kind === "work" ? "work session" : "break";
+  const span = clash.endedAt === undefined ? `since ${clock(clash.startedAt, timezone)}, still open` : `${clock(clash.startedAt, timezone)} to ${clock(clash.endedAt, timezone)}`;
+  throw userError(`That time overlaps a ${what} already recorded on this visit (${span}). Correct that ${what} instead, or give a time that doesn't overlap it.`);
 }
 
 /**
@@ -232,6 +249,7 @@ export async function requestCorrection(
   const endedAt = input.endedAt ?? entry?.endedAt;
   if (input.startedAt === undefined && input.endedAt === undefined) throw userError("Give the time that should change.");
   checkTimes(loaded.job, startedAt, endedAt, now);
+  if (!entry) await refuseOverlapping(ctx, loaded.assignment, input.kind, startedAt!, endedAt!, loaded.company.timezone);
   const pending = (
     await ctx.db
       .query("timeCorrections")
@@ -270,6 +288,8 @@ async function apply(ctx: MutationCtx, correction: Doc<"timeCorrections">, now: 
     return { before, after, entryId: entry._id };
   }
   const after = { startedAt: correction.requested.startedAt!, endedAt: correction.requested.endedAt! };
+  const company = await ctx.db.get(correction.companyId);
+  await refuseOverlapping(ctx, { _id: correction.assignmentId, companyId: correction.companyId }, correction.kind, after.startedAt, after.endedAt, company?.timezone ?? "UTC");
   const entryId = await ctx.db.insert("timeEntries", { companyId: correction.companyId, jobId: correction.jobId, assignmentId: correction.assignmentId, cleanerId: correction.cleanerId, kind: correction.kind, startedAt: after.startedAt, endedAt: after.endedAt, startVia: "office", endVia: "office", revision: 1, createdAt: now, updatedAt: now });
   return { after, entryId };
 }
@@ -303,7 +323,8 @@ export async function officeCorrect(
     entry = await ctx.db.get(input.entryId);
     if (!entry || entry.companyId !== loaded.company._id || entry.assignmentId !== loaded.assignment._id) throw userError("That time entry is not part of this visit.", "not_found");
   } else if (input.startedAt === undefined || input.endedAt === undefined) throw userError("Give both the start and the end.");
-  checkTimes(loaded.job, input.startedAt ?? entry?.startedAt, input.endedAt ?? entry?.endedAt, now + 24 * HOUR);
+  // The office is held to the cleaner's rule: nothing more than a few minutes ahead of now.
+  checkTimes(loaded.job, input.startedAt ?? entry?.startedAt, input.endedAt ?? entry?.endedAt, now);
   const correctionId = await ctx.db.insert("timeCorrections", { companyId: loaded.company._id, jobId: loaded.job._id, assignmentId: loaded.assignment._id, cleanerId: loaded.cleaner._id, entryId: entry?._id, entryRevision: entry?.revision, kind: entry?.kind ?? input.kind, requested: { startedAt: input.startedAt, endedAt: input.endedAt }, reason, status: "pending", via: "office", byMember: input.memberId, requestedAt: now });
   const correction = (await ctx.db.get(correctionId))!;
   const applied = await apply(ctx, correction, now);

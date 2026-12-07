@@ -11,13 +11,17 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { REGISTRY } from "./lib/ai/registry";
 import { accountFor, billingState, BLOCK_WORDS, pricing, verifiedPlan } from "./lib/billing/access";
+import { monthSpend } from "./lib/billing/executions";
 import { AGENT_CATALOG, agentReleased, companyIncludesAgent, planIncludesFeature, RETIRED_AGENT_NAMES } from "./lib/billing/catalog";
+import { cyclePace } from "./lib/billing/pace";
 import { TASKS, type Task } from "./lib/billing/rateCards";
 import { companyQuery, ownerQuery } from "./lib/builders";
 
 const DAY = 86_400_000;
 const STALE_MS = 15 * 60_000;
 const ACTIVE = new Set(["reserving", "reserved"]);
+/** Work this large or larger is listed under "Coming up" while it holds credits. */
+const UPCOMING_MIN = 10;
 
 type Execution = Doc<"aiExecutions">;
 type AgentKey = Execution["agent"];
@@ -165,6 +169,22 @@ export const usage = ownerQuery({
       }
     }
 
+    // The same estimate as a range with a verdict, for "Will this cycle's credits last?" (lib/billing/pace.ts).
+    const pace = credits && !updating && overview.usedThisCycle !== null && overview.available !== null ? cyclePace({ now, cycleStart: cycles[0].from, nextResetAt: credits.nextResetAt, used: overview.usedThisCycle, available: overview.available, firstUseAt: firstUse }) : null;
+    // Larger pieces of work holding credits right now, so a big generation is never a surprise.
+    const upcoming = rows
+      .filter((row) => (ACTIVE.has(row.state) || row.state === "pending") && row.credits >= UPCOMING_MIN)
+      .sort((a, b) => b.credits - a.credits)
+      .slice(0, 5)
+      .map((row) => ({ id: row._id, label: `${agentLabel(row.agent)} · ${TASKS[row.task].label}`, credits: row.credits, held: ACTIVE.has(row.state) }));
+    // Creative Studio's own monthly limit, when the Owner set one (Spending controls › per-agent budgets).
+    const creativeLimit = account?.controls?.agentBudgets?.studio;
+    const creative = planIncludesFeature(plan, "creative_studio")
+      ? // The very number the budget is enforced on: this calendar month (UTC), work still opening counted at its
+        // estimate. Read on its own, since the rows above start at the chosen range, not the month.
+        { limit: creativeLimit ?? null, used: await monthSpend(ctx, ctx.companyId, now, (row) => row.agent === "studio") }
+      : null;
+
     // ── 3. Where credits went ──
     const done = charged(inRange);
     const total = done.reduce((sum, row) => sum + (row.charged ?? 0), 0);
@@ -228,6 +248,9 @@ export const usage = ownerQuery({
       series,
       previous,
       forecast,
+      pace,
+      upcoming,
+      creative,
       byAgent,
       byTask,
       delivered: [...delivered.values()].sort((a, b) => b.credits - a.credits),

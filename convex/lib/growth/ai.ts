@@ -46,7 +46,9 @@ export async function callModel(model: ModelEntry, prompt: string): Promise<Mode
   return { answer: cleanAnswer(JSON.parse(text)), inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens, model: model.model };
 }
 
-/** Estimated cost in units of $0.0001, from the registry's published rates. */
-export function costUnits(model: ModelEntry, inputTokens: number, outputTokens: number): number {
-  return Math.round(((inputTokens * (model.rates.inputPerMTok ?? 0) + outputTokens * (model.rates.outputPerMTok ?? 0)) / 1_000_000) * 10_000);
+/** Estimated cost in units of $0.0001, from the registry's published rates. Null when a rate is unknown: an unknown cost is never counted as zero. */
+export function costUnits(model: ModelEntry, inputTokens: number, outputTokens: number): number | null {
+  const { inputPerMTok, outputPerMTok } = model.rates;
+  if ((inputTokens > 0 && inputPerMTok == null) || (outputTokens > 0 && outputPerMTok == null)) return null;
+  return Math.round(((inputTokens * (inputPerMTok ?? 0) + outputTokens * (outputPerMTok ?? 0)) / 1_000_000) * 10_000);
 }

@@ -21,9 +21,9 @@ import { drafterConfigured, STARTING_PLAYBOOK } from "./lib/marketing/drafter";
 import { measure, readFunnel } from "./lib/marketing/funnel";
 import { launchPackage, type LaunchPackage } from "./lib/marketing/launch";
 import { capacityAhead, opportunities, ratingOf, recentJobs } from "./lib/marketing/opportunities";
-import { bookingPageUrl, kindsFromServices, newTrackingCode, servicesOf, setupOf } from "./lib/marketing/records";
+import { bookingPageUrl, campaignsLaunchedAs, kindsFromServices, newTrackingCode, ruleContext, servicesOf, setupOf } from "./lib/marketing/records";
 import { createCampaignFor, HANDOFF_NAMES, handoffView, handOffFor } from "./lib/marketing/workspace";
-import { cleanStage, completeness, markAfterSave } from "./lib/marketing/stages";
+import { claimStageProblems, cleanStage, completeness, markAfterSave } from "./lib/marketing/stages";
 import {
   audienceStageValidator,
   CAMPAIGN_STATE_WORDS,
@@ -616,6 +616,8 @@ const cleanIds = (values: readonly string[] | undefined, label: string) => {
 /**
  * A person says they launched the approved version themselves, and gives the ids they copied from the platform so
  * results can be read and matched. Selestial checks nothing on the platform here and never changes the campaign.
+ * The approved version's claims are checked again against the claims confirmed now, and a campaign id another
+ * campaign of the company already has is refused.
  */
 export const markLaunched = managerMutation({
   fullPlan: true,
@@ -638,8 +640,25 @@ export const markLaunched = managerMutation({
     if (!approved) throw userError("Approve the campaign before recording its launch.");
     const channel = approved.stages.channel.channel;
     if (!channel) throw userError("The approved version has no channel.");
+    // The claims check approval ran, again, against the claims confirmed now: a claim removed since approval stops
+    // the launch from being recorded. Correcting the ids of the version already recorded as launched is not a launch.
+    if (row.launch?.version !== approved.number) {
+      const claims = claimStageProblems(approved.stages, await ruleContext(ctx, ctx.company, approved.stages.creative.assetIds));
+      if (claims.length) {
+        const named = claims
+          .slice(0, 2)
+          .map((p) => `${STAGE_WORDS[p.stage].label}: ${p.words}`)
+          .join(" ");
+        throw userError(`A claim in the approved version no longer holds. ${named} Edit the campaign and approve it again, then record its launch.`);
+      }
+    }
     const platform = channel.startsWith("meta") ? "meta" : channel.startsWith("google") ? "google" : "none";
     const [campaignId] = cleanIds(args.externalCampaignId ? [args.externalCampaignId] : [], "campaign ids");
+    // One campaign per ad platform campaign id in a company, so results and leads for it are matched to one campaign.
+    if (campaignId) {
+      const taken = (await campaignsLaunchedAs(ctx, ctx.companyId, campaignId)).find((c) => c._id !== row._id);
+      if (taken) throw userError(`Campaign id ${campaignId} is already recorded for another campaign, "${taken.name}". Each campaign in the ad platform has its own id: check the one you copied.`);
+    }
     const adSets = cleanIds(args.externalAdSetIds, "ad set or ad group ids");
     const ads = cleanIds(args.externalAdIds, "ad ids");
     const accountRaw = (args.accountId ?? "").replace(/^act_/, "");

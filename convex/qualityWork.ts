@@ -18,7 +18,8 @@ import { reserveExecution } from "./lib/billing/reserve";
 import { addEntry } from "./lib/quality/cases";
 import { assembleEvidence } from "./lib/quality/evidence";
 import { checkedReaderFindings, recordSuggestions } from "./lib/quality/findings";
-import { citable, qualityReader } from "./lib/quality/reader";
+import { citable, qualityReader, type ReaderOutput } from "./lib/quality/reader";
+import { SIGNAL_WORDS } from "./lib/ai/routing";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { moveCase } from "./lib/quality/cases";
 import { agentState, enqueueQualityRun, finishRun, leaseRun, MAX_ATTEMPTS, nextAttemptAfter } from "./lib/quality/runs";
@@ -258,7 +259,7 @@ export const interpretBegin = internalMutation({
 });
 
 export const interpretApply = internalMutation({
-  args: { runId: v.id("qualityRuns"), output: v.union(v.null(), v.object({ findings: v.any(), summary: v.string() })), reader: v.string(), read: v.boolean(), note: v.optional(v.string()) },
+  args: { runId: v.id("qualityRuns"), output: v.union(v.null(), v.object({ findings: v.any(), summary: v.string() })), reader: v.string(), read: v.boolean(), note: v.optional(v.string()), deeper: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "running") return null;
@@ -277,6 +278,8 @@ export const interpretApply = internalMutation({
     const { known } = citable(assembled.sections);
     const checked = checkedReaderFindings(args.output.findings, known);
     const added = await recordSuggestions(ctx, row, checked.kept, args.reader);
+    // Read twice: a first reading, then a deeper one on an objective signal. Still one charge.
+    if (args.deeper) await addEntry(ctx, row, { kind: "agent", text: `Read twice: a first reading, then a deeper reading because ${args.deeper}. Charged as one reading.`, actor: SYSTEM });
     if (args.output.summary) await addEntry(ctx, row, { kind: "agent", basis: "analysis", text: `An AI reader's summary (a suggestion, not a finding): ${args.output.summary.slice(0, 700)}`, actor: QUALITY });
     if (checked.dropped.length) await addEntry(ctx, row, { kind: "agent", text: `${checked.dropped.length} of the reader's suggestions were not kept: ${[...new Set(checked.dropped.map((d) => d.reason))].join("; ")}.`, actor: SYSTEM });
     return finishRun(ctx, run, { status: "done", result: `${added} suggested ${added === 1 ? "finding" : "findings"} added for a person to review.`, checked: ["The visit's evidence, each line by its id"], found: checked.kept.map((k) => k.statement).slice(0, 4), next: added ? ["A person reviews the suggested findings."] : [] });
@@ -295,14 +298,22 @@ export const interpret = internalAction({
       await ctx.runMutation(internal.qualityWork.interpretApply, { runId: args.runId, output: null, reader: "rules", read: false, note: !reader ? "no AI reader is connected" : held && !held.ok ? held.message : undefined });
       return null;
     }
-    let output: { findings: unknown; summary: string } | null = null;
+    let output: ReaderOutput | null = null;
     try {
       output = await reader.read(started.input);
     } catch {
       output = null;
     }
-    await recordMeter(ctx, meter, { agent: "quality", task: "quality.review", executionId: started.executionId });
-    await ctx.runMutation(internal.qualityWork.interpretApply, { runId: args.runId, output, reader: reader.name, read: output !== null, note: output === null ? "the AI reader did not answer" : undefined });
+    // Every call of the task (a first reading and any deeper one) is recorded against the one charge.
+    await recordMeter(ctx, meter, { agent: "quality", task: "quality.review", executionId: started.executionId, route: output?.route?.label });
+    await ctx.runMutation(internal.qualityWork.interpretApply, {
+      runId: args.runId,
+      output: output ? { findings: output.findings, summary: output.summary } : null,
+      reader: output?.route?.model ?? reader.name,
+      read: output !== null,
+      note: output === null ? "the AI reader did not answer" : undefined,
+      deeper: output?.route?.escalated && output.route.signal ? SIGNAL_WORDS[output.route.signal] : undefined,
+    });
     return null;
   },
 });

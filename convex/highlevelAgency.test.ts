@@ -124,7 +124,10 @@ describe("Installs made by an agency", () => {
     });
     for (const connection of await connections(s)) await s.t.action(internal.highlevel.check, { connectionId: connection._id });
     expect(fake.agencyRefreshes).toBe(1);
-    expect(fake.minted).toEqual(["LOC1", "LOC2", "LOC1", "LOC2"]);
+    // The two installs run as background jobs that can finish in either order; the two checks above run in turn.
+    expect(fake.minted).toHaveLength(4);
+    expect(fake.minted.slice(0, 2).sort()).toEqual(["LOC1", "LOC2"]);
+    expect(fake.minted.slice(2)).toEqual(["LOC1", "LOC2"]);
     expect((await connections(s)).every((c) => c.status === "connected")).toBe(true);
   });
 

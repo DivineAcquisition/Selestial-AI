@@ -34,6 +34,11 @@ const REFRESH_LEASE = 30_000;
 const SYSTEM = { kind: "system" as const };
 
 export const HISTORY_DAYS = 30;
+/**
+ * How many granted scopes are kept. An app can be granted many more than Selestial uses (one production install
+ * had more than 60), and cutting the list short dropped scopes that capabilities depend on, such as opportunities.
+ */
+const MAX_SCOPES = 300;
 
 type Connection = Doc<"highlevelConnections">;
 
@@ -110,7 +115,7 @@ async function saveInstall(ctx: MutationCtx, args: InstallArgs): Promise<string>
   // One sub-account per company: a different one needs the current one disconnected first.
   if (mine && mine.locationId !== args.locationId) return "different_location";
   const now = Date.now();
-  const health = { status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN_CAPABILITIES, opportunities: mine?.capabilities.opportunities ?? "not_used", appointments: mine?.capabilities.appointments ?? "not_used" }, scopes: args.scopes.slice(0, 60) };
+  const health = { status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN_CAPABILITIES, opportunities: mine?.capabilities.opportunities ?? "not_used", appointments: mine?.capabilities.appointments ?? "not_used" }, scopes: args.scopes.slice(0, MAX_SCOPES) };
   const connectionId = mine
     ? (await ctx.db.patch(mine._id, health), mine._id)
     : await ctx.db.insert("highlevelConnections", { companyId: args.companyId, locationId: args.locationId, ...health, setup: { ...DEFAULT_SETUP, agents: [...DEFAULT_SETUP.agents] }, connectedAt: now, connectedBy: args.memberId, readFrom: now });
@@ -212,7 +217,7 @@ export const holdInstall = internalMutation({
     const sealedRefresh = await seal(args.refreshToken, pendingBinding(args.locationId));
     const sealedAccess = await seal(args.accessToken, pendingBinding(args.locationId));
     if (!sealedRefresh || !sealedAccess) return "failed";
-    await ctx.db.insert("highlevelPendingInstalls", { claimHash: args.claimHash, locationId: args.locationId, locationName: args.locationName, scopes: args.scopes.slice(0, 60), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, expiresAt: now + PENDING_LIFE, createdAt: now });
+    await ctx.db.insert("highlevelPendingInstalls", { claimHash: args.claimHash, locationId: args.locationId, locationName: args.locationName, scopes: args.scopes.slice(0, MAX_SCOPES), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, expiresAt: now + PENDING_LIFE, createdAt: now });
     return "held";
   },
 });
@@ -301,7 +306,7 @@ export const agencyInstalled = internalMutation({
     const sealedAccess = await seal(args.accessToken, agencyBinding(args.agencyId));
     if (!sealedRefresh || !sealedAccess) return "failed";
     // The newest install's token replaces the agency's earlier one; sub-accounts already connected through it carry on.
-    const tokens = { scopes: args.scopes.slice(0, 60), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, refreshingUntil: undefined };
+    const tokens = { scopes: args.scopes.slice(0, MAX_SCOPES), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, refreshingUntil: undefined };
     const prior = await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", args.agencyId)).first();
     if (prior) await ctx.db.patch(prior._id, { ...tokens, generation: prior.generation + 1, updatedAt: now });
     else await ctx.db.insert("highlevelAgencies", { agencyId: args.agencyId, ...tokens, generation: 1, createdAt: now });
@@ -650,8 +655,11 @@ export const check = internalAction({
       await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "ok", locationName: location.name, ...(location.phone ? { locationPhone: location.phone } : {}), capabilities: { messages: "available", calls, transcripts, contacts: "available" } });
     } catch (error) {
       const refused = error instanceof HighLevelError && error.kind === "unauthorized";
+      // What HighLevel said, never a token or message content: the reason is shown to the Owner and kept in the logs.
+      const said = error instanceof HighLevelError ? error.message : "Selestial couldn't read HighLevel's answer.";
+      console.warn(`highlevel check ${args.connectionId}: ${error instanceof HighLevelError ? error.kind : "error"}: ${said}`);
       if (!refused && args.daily) return null;
-      await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: refused ? "refused" : "unreachable", problem: refused ? "HighLevel ended Selestial's access. Reconnect HighLevel." : "HighLevel could not be reached. Selestial tries again shortly." });
+      await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: refused ? "refused" : "unreachable", problem: refused ? `HighLevel ended Selestial's access. Reconnect HighLevel. (${said})`.slice(0, 300) : `HighLevel could not be reached. Selestial tries again shortly. (${said})`.slice(0, 300) });
     }
     return null;
   },
@@ -770,6 +778,20 @@ const QUALITY_STATUS = { checking: "checking", connected: "connected", needs_att
  * Keeps Quality's row for this connection in step: created when Quality is one of the agents and the connection is
  * active, its health mirrored, and ended when Quality is no longer allowed or the connection ends.
  */
+/**
+ * Company deletion's first step: each live connection ends as a disconnect does, so its tokens go at once and an
+ * agency's token that no other company uses goes with them (a credential never outlives the companies it serves).
+ */
+export async function disconnectHighLevelForDeletion(ctx: MutationCtx, companyId: Id<"companies">): Promise<number> {
+  let ended = 0;
+  for (const connection of await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", companyId)).take(10)) {
+    if (connection.status === "disconnected") continue;
+    await endConnection(ctx, connection, SYSTEM, "highlevel.disconnected", "disconnected");
+    ended += 1;
+  }
+  return ended;
+}
+
 export async function mirrorToQuality(ctx: MutationCtx, connectionId: Id<"highlevelConnections">): Promise<null> {
     const connection = await ctx.db.get(connectionId);
     if (!connection) return null;

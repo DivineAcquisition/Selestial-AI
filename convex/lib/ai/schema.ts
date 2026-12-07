@@ -63,6 +63,8 @@ export const aiTables = {
     requestId: v.optional(v.string()),
     /** Which published rates estimatedMicros used (lib/ai/registry.ts), so a later rate change never rewrites it. */
     rateVersion: v.optional(v.string()),
+    /** The routing rule and the tiers taken (lib/ai/routing.ts), so a first pass and its escalation read as one task. */
+    route: v.optional(v.string()),
     at: v.number(),
   })
     .index("by_company_at", ["companyId", "at"])

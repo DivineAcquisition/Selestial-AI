@@ -185,7 +185,7 @@ export const assess = internalAction({
       return "model_failed";
     }
     const cost = costUnits(model, result.inputTokens, result.outputTokens);
-    const usage = { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, costMicros: cost };
+    const usage = { model: result.model, inputTokens: result.inputTokens, outputTokens: result.outputTokens, ...(cost !== null ? { costMicros: cost } : {}) };
     const known = new Set(m.knowledge.map((k) => k.id));
     for (const id of result.answer.knowledgeUsed) if (known.has(id)) references.push({ table: id === "booking_link" ? "growthSettings" : "growthKnowledge", id, label: m.knowledge.find((k) => k.id === id)!.title });
     if (result.answer.decision === "no_action" && !draftMode) {

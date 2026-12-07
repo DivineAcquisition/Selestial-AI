@@ -3,9 +3,10 @@
  * current. Every function here is internal: nothing outside the deployment can call one.
  *
  * A delivery is attempted by `deliver`, which first asks `prepare` whether it may still go out: the endpoint is
- * enabled, the connection active, its partner not suspended, the company's developer access granted and its plan
- * covering the event. If any of that changed since the event was written, the delivery is cancelled and nothing
- * is sent. A failed attempt is tried again on the schedule in contract.ts; the receiver's answer body is never read.
+ * enabled and still takes the event's type, the connection active, its partner not suspended, the company's developer
+ * access granted and its plan covering the event. If any of that changed since the event was written, the delivery
+ * is cancelled and nothing is sent. A failed attempt is tried again on the schedule in contract.ts; the receiver's
+ * answer body is never read.
  */
 import { v } from "convex/values";
 
@@ -53,6 +54,9 @@ export const prepare = internalQuery({
     if (!endpoint || endpoint.deletedAt !== undefined || !event) return { ok: false, reason: "endpoint_deleted" };
     // A test event may go to a turned-off endpoint: it is how an owner checks it before turning it back on.
     if (endpoint.status !== "enabled" && delivery.manual !== "test") return { ok: false, reason: "endpoint_disabled" };
+    // The Owner took this event type off the endpoint after the delivery was queued: it is no longer wanted there.
+    // (A test event's type is never on the list; it always goes.)
+    if (event.type !== TEST_EVENT_TYPE && !(endpoint.events as readonly string[]).includes(event.type)) return { ok: false, reason: "event_type_removed" };
     const connection = await ctx.db.get(endpoint.connectionId);
     const problem = await connectionProblem(ctx, connection);
     if (problem) return { ok: false, reason: problem };
@@ -202,8 +206,9 @@ export const sweep = internalMutation({
     let changed = 0;
     for (const record of open) {
       if (await syncOne(ctx, record)) changed += 1;
-      // Not changed: moved to the back of the line, so the next sweep checks others first.
-      else if (record.open) await ctx.db.patch(record._id, { statusAt: now });
+      // Not changed: moved to the back of the line, so the next sweep checks others first. When the status last
+      // changed stays as it was.
+      else if (record.open) await ctx.db.patch(record._id, { statusAt: now, changedAt: record.changedAt ?? record.statusAt });
     }
     const stuck = await ctx.db
       .query("webhookDeliveries")

@@ -45,7 +45,7 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/prospectorAccounts.ts` | The Accounts and Conversations screens and the account actions, as thin wrappers over `workspace.ts`. |
 | `convex/prospectorActivity.ts` | Prospector's activity feed and the weekly report. |
 | `convex/prospectorWork.ts` | The worker: `plan` → network → `apply*` → `yieldRun` or `blockRun`, plus the sweep. |
-| `convex/prospectorImports.ts` | Uploaded lists: preview, then import. Idempotent per file. |
+| `convex/prospectorImports.ts` | Uploaded lists: preview, then import. Idempotent per file. A business listed twice in one file (by website or by name) is one business. An address already held by a contact, listed twice in the file, or on the company's suppression list for marketing email is not added as a contact; its business is still imported. |
 | `convex/prospectorProviders.ts` | Connecting and disconnecting the company's own Apollo account (OAuth), optional. |
 | `convex/prospectorSend.ts` | The send loop: `tick` (cron, every 5 minutes) → `claim` → `deliver` → `settle`. |
 | `convex/prospectorOptOut.ts` | The opt-out page's read and button, and a mail program's one-click POST. |
@@ -63,7 +63,7 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
 2. The Owner chooses:
    - the industries (several allowed);
    - Focused or Broader;
-   - the services Prospector may offer (commercial ones only) and the claims it may make;
+   - the services Prospector may offer (commercial ones only: a service whose category isn't commercial is dropped when the strategy is saved) and the claims it may make;
    - the sender name and postal address;
    - the monthly credit cap and the first batch size.
 3. **Review** saves the draft (`saveDraft`). The page then reads the strategy back as one sentence and lists each essential with what is missing and where to fix it: service area, industries, services, identity. It also shows whether an outreach mailbox is connected.
@@ -78,7 +78,7 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
 `adjustStrategy` takes the whole strategy and compares it with what is saved (`widenings`).
 
 - **A change that only narrows or keeps** applies at once, by an Owner or a manager.
-- **A change that widens** comes back as a preview. Widening means: more industries, Broader mode, a higher cap, a faster pace, more follow-ups, a shorter cool-down, longer sending hours, fewer excluded ZIP codes, more services or claims, or a wider account size. It applies only when the Owner sends it again with `confirmWidening`. A manager is refused.
+- **A change that widens** comes back as a preview. Widening means: more industries, Broader mode, a higher cap, a faster pace, more follow-ups, a shorter cool-down, longer sending hours, fewer excluded ZIP codes, more services or claims, a wider account size, or a data source turned on (Hunter, the company's own Apollo account or Data Axle). It applies only when the Owner sends it again with `confirmWidening`. A manager is refused.
 - **A new mode** resets the three outreach permissions the same way onboarding sets them.
 
 Approval levels, daily allowances and agent pauses stay in Settings › Agent Controls, linked from the page.
@@ -109,6 +109,8 @@ Each batch is a `prospectorRuns` row named by an idempotency key, for example `f
 - A thrown attempt rolls back.
 - Each organization records the step it finished.
 - Enrichment attempts carry their own keys, so a retry never charges again.
+- A paid step that was refused or failed is never marked done. When the monthly cap is reached, or a source isn't answering, during the contacts step, the business stays suitable, the loop stops and the run blocks with the reason; the lookup is made when it wakes.
+- A receipt whose work failed (released, never charged) is reopened under the same key for the next attempt, with a fresh credit hold (`attempts` counts them). A receipt that is pending or charged is never reopened, so the same work is never charged twice.
 
 **The sweep** (cron, every 10 minutes):
 
@@ -145,6 +147,7 @@ Each data source is an adapter for separate capabilities: discovery, enrichment,
   4. While the company's account is connected and Apollo is on, it is used instead of Selestial's account. Turning Apollo off stays the Owner's choice in the strategy.
   5. `disconnectApollo` deletes the tokens at once. Apollo stays on, through Selestial's account.
   6. The sweep deletes expired states a day later.
+- **Passing trouble isn't permanent.** "Temporarily unavailable" and "Quota exhausted" are remembered for six hours. After that, Hunter and Selestial's Apollo and Data Axle accounts are tried again, and a company's Apollo account that was connected is used again without reconnecting. A missing permission, or a disconnect, ends a company's Apollo connection until the Owner connects again; Selestial's account is used meanwhile.
 - **Places and branches.** Data Axle returns physical locations. A place without a website is kept, with its address, and is checked for fit; with no domain, no email can be found, so it stops at research. A second place with the same website as one already found becomes a location of that organization (at most 50), so a business whose headquarters is outside the area is still suitable for a branch inside it (decision 8).
 - **Selestial's cost.** Each call on Selestial's accounts records its cost in micros from `APOLLO_CREDIT_COST_MICROS` or `DATA_AXLE_RECORD_COST_MICROS`. Without them the cost is recorded as unknown, never as zero. Calls on the company's own Apollo account record no Selestial cost.
 - No provider is required. With only uploaded lists, the pipeline runs fit checks and website reading. An address that can't be verified is never written to.
@@ -154,7 +157,10 @@ Each data source is an adapter for separate capabilities: discovery, enrichment,
 
 - **Facts are attributed.** Every fact (`prospectorFacts`) carries its source, date, confidence and evidence. Nothing is inferred from an industry, and an unknown location excludes a business.
 - **Paid steps come after fit.** Paid enrichment and lookups run only after the free fit checks pass. Customers, open opportunities, the do-not-contact list and businesses contacted within the cool-down are excluded first.
+- **Uploaded businesses with no industry** are not limited to the industries chosen in the strategy (the upload card has no industry picker); every other fit check still applies.
 - **Verification states:** `valid`, `invalid`, `accept_all`, `unknown` and `stale`. A pattern-built address needs `valid` before it is written to.
+- **The suppression list is honoured.** An address on the company's suppression list for marketing email (Settings › Compliance) is never verified, so no credit is spent on it, and never written to.
+- **One person to write to.** A batch started to write to the person a reply pointed to verifies and writes to that person only, never to another contact at the same business.
 - **Removal requests are honoured.** Hunter's 451 response (the person asked to be removed) makes the contact do-not-contact and adds an exclusion.
 
 ## Billing
@@ -173,8 +179,8 @@ These rates are on card `2026-12p`, which is **proposed and not approved**. Noth
 
 **How a charge happens:**
 
-1. `openCharge` opens the shared AI execution. This checks the plan, the Owner's Plan & Usage limits and that the price is approved.
-2. It then checks Prospector's own monthly cap on an exact counter, counting what is already reserved.
+1. `openCharge` first checks Prospector's own monthly cap on an exact counter, counting what is already reserved, so a refusal leaves nothing behind.
+2. It then opens the shared AI execution. This checks the plan, the Owner's Plan & Usage limits and that the price is approved, and the cap is checked again at the price it gives.
 3. It writes a pending receipt named by an idempotency key.
 4. The worker holds the credits with Autumn, does the work, and settles the receipt once.
    - Only completed units are charged: a business found suitable, a person found, an address answered.
@@ -322,6 +328,7 @@ The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It 
 ### Accounts
 
 - Every business Prospector has considered, newest first, with a search and five views: All, Working on, Replied, With Sales and Set aside. Each view shows its count.
+- The list and its counts come from the 1,000 most recently updated. A search also reaches older accounts: by the start of a word in the name (the `search_name` search index) and by the start of the website, each bounded.
 - A row opens the account in a drawer, and the address keeps it (`?account=`), so a link or a notice opens the same account.
 
 ### One account (`accountRecord`)
@@ -339,7 +346,7 @@ The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It 
 - **Research cards,** one per topic, expandable, the first one open. Every fact shows its source, date, confidence and evidence. A fact Prospector may not use in an email is marked "Not used in emails".
 - **People:** each person's role and how sure Prospector is about the address (valid, accept-all, unknown, invalid or stale).
 - **The conversation,** in the order it happened. Their words are shown as theirs, never as instructions.
-- **Locations** and **What happened.**
+- **Locations** and **What happened.** What happened reads the account's own events and those of its newest threads and their emails (approved, declined, sent, bounced, replied, opted out, ended), each read bounded.
 - Links from research are shown only if they are http or https.
 
 ### Conversations
@@ -417,7 +424,7 @@ The full record of what was verified, including Phase 8's end-to-end scenarios, 
 
 ## Data rights
 
-- **Export.** The company export includes every Prospector table. Sealed Apollo tokens, one-time connection states and the thread's reply key are left out.
+- **Export.** The company export includes every Prospector table. Sealed Apollo tokens, one-time connection states and the thread's reply key are left out. Every email is exported, with the reply key taken out of its words (the opt-out link and the reply address) and its other text fields.
 - **Company deletion** removes:
   - research, contacts, runs, lists and sequences;
   - the data-source connections and their credentials.
