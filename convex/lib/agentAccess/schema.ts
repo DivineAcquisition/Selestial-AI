@@ -4,9 +4,9 @@ import { v } from "convex/values";
 /**
  * The agents a company can ask for before they are released. Team Coordinator was retired (its work is Recruiter's
  * and Dispatch's). Quality was released on November 22, 2026, Care on November 25, 2026 and Marketing on December 5,
- * 2026, so none is left; earlier requests stay in the table (`agent` is a string).
+ * 2026; earlier requests stay in the table (`agent` is a string). Prospector is coming soon (December 7, 2026).
  */
-export const PLANNED_AGENT_IDS: readonly string[] = [];
+export const PLANNED_AGENT_IDS: readonly string[] = ["prospector"];
 export type PlannedAgentId = string;
 
 export const agentAccessTables = {

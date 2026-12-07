@@ -104,7 +104,8 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
       setReviewing(true);
     });
   const missing = onboarding.essentials.filter((item) => !item.ok);
-  const level = draft.mode === "focused" ? "Ask me first" : "Act and notify me";
+  // Either mode: the Owner's one check is the first-email review (docs/prospector/01-decisions.md, decision 7).
+  const level = "Act and notify me";
 
   return (
     <>
@@ -180,7 +181,7 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
                     <p className="font-medium text-strong">What you are agreeing to</p>
                     <p className="text-foreground">
                       First emails, follow-ups and answers to basic questions are set to <span className="font-medium text-strong">{level}</span> in Agent Controls.{" "}
-                      {draft.mode === "focused" ? "You'll approve each first email before it goes." : "They go within your limits and you're told what went."} You can change this there at any time.
+                      Nothing is sent until you review Prospector&apos;s first email: approve it as written or edit it first. Once you approve it, the rest go within your limits and you&apos;re told what went. You can set any of them to Ask me first there at any time.
                     </p>
                     <p className="text-foreground">
                       Prospector may use up to <span className="font-medium text-strong">{plural(draft.limits.monthlyCreditCap, "Selestial Credit")}</span> a month, and starts with one batch of {plural(draft.limits.firstBatch, "business", "businesses")}.

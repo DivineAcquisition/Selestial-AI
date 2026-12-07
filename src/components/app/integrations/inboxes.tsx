@@ -17,6 +17,7 @@ import { messageOf } from "@/components/app/form";
 import { AlertTriangle, CheckCircle2, Lock, Mail, Plug } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { comingSoonAgent } from "@/lib/app/coming-soon";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -69,7 +70,8 @@ function PurposePicker({ value, onChange, disabled }: { value: Purpose[]; onChan
   return (
     <fieldset className="grid gap-2" disabled={disabled}>
       <legend className="mb-1 text-sm font-medium text-strong">What is this inbox for?</legend>
-      {PURPOSES.map((p) => {
+      {/* An agent that is coming soon (Prospector's Outreach) isn't offered, unless this inbox already has it, so it can be taken off. */}
+      {PURPOSES.filter((p) => !comingSoonAgent(p.agent) || value.includes(p.id)).map((p) => {
         const on = value.includes(p.id);
         return (
           <label key={p.id} className={cn("flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors", on ? "border-brand-500/50 bg-brand-500/5" : "border-border hover:bg-muted/50")}>

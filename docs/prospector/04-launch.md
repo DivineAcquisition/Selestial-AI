@@ -8,12 +8,28 @@ How it is built: `02-architecture.md`. What was verified: `03-verification.md`. 
 
 ## Where it stands
 
+**Coming soon.** By the Owner's decision of December 7, 2026, Prospector is not released. The build stays in the product, switched off:
+
+- **The backend.** `AGENT_PROFILES.prospector.built` is false (`convex/lib/departments.ts`), so the billing catalog treats it as not released. Every Prospector function refuses with "not released yet": onboarding, research, sending, replies and Chat. No plan or purchase turns it on. An email approved before the switch stays unsent (`convex/prospector.test.ts`, "while coming soon").
+- **The app.** Its name in the sidebar opens a coming-soon page with an early-access request (`src/lib/app/coming-soon.ts`), and its four tab addresses lead there. Settings › Gmail no longer offers the Outreach purpose, and Chat offers no Prospector starters.
+- **The public site.** `/agents/prospector` says "Coming soon", with the same words as the in-app page. The Help page "Let Prospector open commercial conversations" is kept as a draft.
+- **Still on, on purpose.** The opt-out page for recipients (`/p/unsubscribe`) keeps working, whatever the release state.
+- **Its tests.** They switch Prospector on for their own file with `releaseAgentForTests` (`convex/lib/billing/catalog.ts`), so the workflows stay tested as they will run.
+
+**To release it:**
+
+1. Set `built: true`.
+2. In `src/lib/app/navigation.ts`, mark the overview and tabs `LIVE` and add `workflow: "built"`.
+3. Remove `COMING_SOON.prospector`, take `"prospector"` out of `PLANNED_AGENT_IDS`, and delete its `SOON_EXTRAS` entry. Then move that entry back into the public site's released list with `status: "live"`.
+4. Point the five pages under `src/app/(product)/app/agents/prospector` back at their screens. Each page says which one.
+5. Publish the Help page, restore its Chat starters, and update the tests that name the released agents.
+
 The build is complete and tested end to end against fixtures. It runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, the coss/Base UI design system), and adds no database, CRM or deployment.
 
 **It cannot write to anyone in production yet.** Three outside approvals stand between the build and a first real email:
 
 1. **Rate card 2026-12p.** Without the Owner's approval, no paid step runs: no research, email lookups or verification.
-2. **Hunter or Apollo.** Without one of them approving Selestial, no address can be verified, and Prospector never writes to an unverified address.
+2. **Hunter or Apollo.** Without one of them approving Selestial's in-product use, no address can be verified, and Prospector never writes to an unverified address.
 3. **Google's verification of the `gmail.send` scope**, for sending from companies' mailboxes.
 
 Until then, a company can confirm Prospector and upload lists. Prospector runs the free fit checks and reads businesses' own websites. Every account shows why it can't go further.
@@ -24,7 +40,7 @@ Until then, a company can confirm Prospector and upload lists. Prospector runs t
 | --- | --- |
 | 1. Audit and decisions | `00-audit.md`, covering what existed and the provider and sending findings, and `01-decisions.md`, the Owner's nine decisions. |
 | 2. Registration, permissions, data model, onboarding | **Registration:** Prospector in the sidebar, Agent Controls, permissions, the billing catalog (Operate and existing Expand), help, and the Outreach inbox purpose. **Onboarding:** its own, prefilled from the company's records, with the strategy read back as one sentence. The Owner explicitly confirms outreach authority and the monthly cap; general onboarding authorizes nothing. **Data rights:** deletion and export for every table. |
-| 3. Providers, imports, discovery, research | **Providers:** adapters with honest states. Hunter is platform-funded, Apollo is the company's own OAuth account, and Data Axle isn't called until licensed. **Uploads:** CSV lists with a preview, working with no paid source. **Research:** a durable, leased worker. Free fit checks come before any paid step. Websites are read politely (robots.txt, home page and one contact page). Facts carry their source, date, confidence and evidence. |
+| 3. Providers, imports, discovery, research | **Providers:** adapters with honest states. Hunter, Apollo and Data Axle are provided by Selestial (decision 10); a company may optionally connect its own Apollo account. None is called until its agreement is confirmed. **Uploads:** CSV lists with a preview, working with no paid source. **Research:** a durable, leased worker. Free fit checks come before any paid step. Websites are read politely (robots.txt, home page and one contact page). Facts carry their source, date, confidence and evidence. |
 | 4. Contacts and verification | **Contacts:** the five steps: identify, role, find, verify, eligibility. **Verification states:** `valid`, `invalid`, `accept_all`, `unknown`, `stale`. **One contact per organization at a time.** **Exclusions:** customers, open opportunities, the do-not-contact list and the 90-day cool-down. |
 | 5. Sending readiness and outreach | **Sending:** from the company's connected Gmail only, never Resend. **Pre-send gate:** entitlement, the three pauses, suppression, authority, the mailbox, the recipient's hours and the daily limit, all in the transaction that hands the email over. **Approval:** each first email in Focused mode. **Follow-ups:** threaded, at 3 and 7 business days. **Opting out:** one-click opt-out and List-Unsubscribe. **Bounces:** limits and the bounce pause. **Safety:** `TEST_RECIPIENTS` on non-production backends. |
 | 6. Replies and the Sales handoff | **Arrival:** replies come in at the thread's reply address and in the mailbox itself, and each is handled once. **Reading:** the twelve reply categories by rules, and a reply pauses the whole organization. **Qualifying:** decision 5. A price, a walkthrough or a request for a person goes to Sales at once. **The handoff:** through Sales' own intake with a full context note. Later replies go to the Sales conversation. |
@@ -47,8 +63,9 @@ Until then, a company can confirm Prospector and upload lists. Prospector runs t
 | --- | --- | --- | --- |
 | Rate card **2026-12p**: business researched 2 credits, email found 2, email verified 1, email written by AI 1, reply read by AI 1 | Proposed, not approved | Every paid step. Without it Prospector does only free work. | `BILLING_RATE_CARD=2026-12p` |
 | **Hunter**: written approval to use the API inside Selestial (not as a standalone finder) | Not granted yet | Discovery, email finding and verification, funded by Selestial inside each company's cap | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE=approved`, `HUNTER_CREDIT_COST_MICROS` |
-| **Apollo**: API Reseller agreement and OAuth app registration | Not granted | Companies connecting their own Apollo account (searches cost them no Selestial Credits) | `APOLLO_CLIENT_ID`, `APOLLO_CLIENT_SECRET`, `APOLLO_PARTNER_USE=approved` |
-| **Data Axle** licence | Not signed | A third discovery source | Not configured; no call is made |
+| **Apollo**: API Reseller agreement allowing Selestial's key to serve every company | Not granted | Discovery, research and contact finding through Selestial's Apollo account, inside each company's cap | `APOLLO_API_KEY`, `APOLLO_PLATFORM_USE=approved`, `APOLLO_CREDIT_COST_MICROS` |
+| **Apollo** OAuth app registration (optional) | Not granted | Companies connecting their own Apollo account (searches cost them no Selestial Credits) | `APOLLO_CLIENT_ID`, `APOLLO_CLIENT_SECRET`, `APOLLO_PARTNER_USE=approved` |
+| **Data Axle** licence covering in-product use for many customers, **and** checking the request and field names in `providers/dataAxle.ts` against the licensed account's documentation, then one low-volume search by hand | Not signed; mapping unverified (the technical docs answered 403) | Local business locations, including branches of businesses headquartered elsewhere | `DATA_AXLE_API_TOKEN`, `DATA_AXLE_PLATFORM_USE=approved`, `DATA_AXLE_RECORD_COST_MICROS`, `DATA_AXLE_BASE` if not the default |
 | **Google verification of `gmail.send`** (a sensitive scope: Google review, about 10 days, no CASA) | The OAuth app the hiring inbox uses is not yet verified | Sending from companies' Gmail at scale. Unverified apps show a warning and are capped by Google. | Google Cloud console |
 | **Google approval of `gmail.readonly`** (a restricted scope: CASA assessment, repeated yearly) | Not started | The mailbox reader, which catches replies sent to the mailbox's own address, and bounces | Google Cloud console and CASA |
 | **The reply domain**: `SALES_REPLY_DOMAIN` with the receiving domain's inbound webhook | Used by Sales; confirm it is set in production | Replies to the thread's reply address. This is the main reply path until `gmail.readonly` is approved. | `SALES_REPLY_DOMAIN`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` (receiving only) |
@@ -62,7 +79,9 @@ Everything is server side, on the Convex deployment. Nothing is `NEXT_PUBLIC`, a
 | --- | --- |
 | `BILLING_RATE_CARD` | Paid steps (above) |
 | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE`, `HUNTER_CREDIT_COST_MICROS` | Hunter |
-| `APOLLO_CLIENT_ID`, `APOLLO_CLIENT_SECRET`, `APOLLO_PARTNER_USE` | Apollo |
+| `APOLLO_API_KEY`, `APOLLO_PLATFORM_USE`, `APOLLO_CREDIT_COST_MICROS` | Apollo through Selestial's account |
+| `APOLLO_CLIENT_ID`, `APOLLO_CLIENT_SECRET`, `APOLLO_PARTNER_USE` | A company's own Apollo account (optional) |
+| `DATA_AXLE_API_TOKEN`, `DATA_AXLE_PLATFORM_USE`, `DATA_AXLE_RECORD_COST_MICROS`, `DATA_AXLE_BASE` | Data Axle |
 | Google OAuth app (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), with `gmail.send` | Sending |
 | `MAILBOX_TOKEN_KEY` | Sealing mailbox and Apollo tokens |
 | `CONVEX_SITE_URL` (https) | The one-click opt-out link. Without it, emails carry only the mailto opt-out. |
@@ -122,7 +141,7 @@ When a window is full, the screen says so: Accounts asks you to search, and the 
    - the handoff.
    No real business is contacted as a test.
 6. Counsel reviews the footer and the kept records.
-7. Nothing else switches on. Prospector is already available on Operate and Expand. Until steps 1–4 are done, it does only free work and says why on each account.
+7. Release it (see "To release it" above). It is then available on Operate and Expand. Until steps 1–4 are done, it does only free work and says why on each account.
 
 ## Security
 

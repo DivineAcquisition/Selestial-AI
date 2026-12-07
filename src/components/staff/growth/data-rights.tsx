@@ -67,7 +67,7 @@ function RequestRow({ row }: { row: Request }) {
         </Badge>
       </div>
       <p className="text-sm text-muted-foreground">
-        {row.staffName}, {formatWhen(row.createdAt)}. Found {row.found.prospects} prospect, {row.found.contacts} contact and {row.found.partners} partner record{row.found.partners === 1 ? "" : "s"}
+        {row.staffName}, {formatWhen(row.createdAt)}. Found {row.found.prospects} prospect{row.found.prospects === 1 ? "" : "s"}, {row.found.contacts} contact{row.found.contacts === 1 ? "" : "s"} and {row.found.partners} partner record{row.found.partners === 1 ? "" : "s"}
         {row.kind === "erasure" ? `; ${row.changed} row${row.changed === 1 ? "" : "s"} erased or blanked so far` : ""}.
         {row.progress ? ` Step ${row.progress.done + 1} of ${row.progress.total}${row.progress.current ? ` (${row.progress.current})` : ""}.` : ""}
       </p>
@@ -81,7 +81,11 @@ function Holdings({ data }: { data: Found }) {
   return (
     <Panel title={`What Selestial holds for ${data.key.value}`}>
       {none ? (
-        <EmptyState title="Nothing in Growth or Partners has this address or number." body={data.suppressions.length ? "It is on the suppression list below, so it is never messaged." : undefined} />
+        data.history.some((row) => row.kind === "erasure" && row.state === "stalled") ? (
+          <EmptyState title="An erasure for this address stopped partway." body="The records it searches by are already blanked, so nothing shows here. Resume it below to finish erasing their history." />
+        ) : (
+          <EmptyState title="Nothing in Growth or Partners has this address or number." body={data.suppressions.length ? "It is on the suppression list below, so it is never messaged." : undefined} />
+        )
       ) : (
         <div className="grid gap-4 text-sm">
           {data.prospects.length ? (
@@ -209,7 +213,9 @@ function ErasePanel({ data, typed }: { data: Found; typed: string }) {
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState("");
   const [result, setResult] = useState<string | null>(null);
-  const nothing = data.prospects.length + data.contacts.length + data.partners.length + data.hiddenPartners === 0;
+  // A stopped erasure blanked the addresses this lookup searches by, so it may find nothing left: it can still be resumed.
+  const resumable = data.history.some((row) => row.kind === "erasure" && row.state === "stalled");
+  const nothing = data.prospects.length + data.contacts.length + data.partners.length + data.hiddenPartners === 0 && !resumable;
   const start = async () => {
     setResult(null);
     if (confirm.trim() !== "ERASE") return setError("Type ERASE to confirm.");
@@ -253,7 +259,7 @@ function ErasePanel({ data, typed }: { data: Found; typed: string }) {
         </Field>
         <div>
           <Button variant="destructive-outline" disabled={busy || nothing || !data.can.erase || Boolean(data.blocked)} onClick={() => void start()}>
-            <Trash2 className="size-4" aria-hidden /> Erase…
+            <Trash2 className="size-4" aria-hidden /> {resumable ? "Resume erasure…" : "Erase…"}
           </Button>
         </div>
         <FormError message={error} />

@@ -3,7 +3,7 @@
  * convex/prospector.test.ts; every provider and business is a fixture on `.example` domains and Gmail is the fake from
  * tests/fakeGoogle.ts.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -16,6 +16,12 @@ import { authorityFor } from "./lib/authority";
 import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
 import { seal } from "./lib/recruiter/secrets";
 import { blankSpec } from "./lib/services/spec";
+import { releaseAgentForTests } from "./lib/billing/catalog";
+
+// Prospector is coming soon (the Owner's decision of December 7, 2026): these tests run its workflows as they will
+// run once released (convex/prospector.test.ts checks that, unreleased, it starts and sends nothing).
+beforeAll(() => releaseAgentForTests("prospector"));
+afterAll(() => releaseAgentForTests("prospector", false));
 
 const AREAS = ["78701", "78702", "78703"];
 
@@ -54,9 +60,18 @@ async function answers(s: S, change: Record<string, unknown> = {}) {
   } as Record<string, unknown>;
 }
 
+/**
+ * Confirms the strategy. These tests are about sending once the Owner has reviewed Prospector's first email (decision 7;
+ * the review itself is tested in convex/prospector.test.ts), so the review is recorded as passed here.
+ */
 async function confirm(s: S, change: Record<string, unknown> = {}) {
   const args = await answers(s, change);
-  return s.as.mutation(api.prospector.confirm, { ...args, acknowledged: true } as never) as Promise<{ runId: Id<"prospectorRuns">; already: boolean }>;
+  const result = (await s.as.mutation(api.prospector.confirm, { ...args, acknowledged: true } as never)) as { runId: Id<"prospectorRuns">; already: boolean };
+  await s.t.run(async (ctx) => {
+    const row = (await ctx.db.query("prospectorSettings").collect()).find((r) => r.companyId === s.companyId)!;
+    await ctx.db.patch(row._id, { firstEmailApprovedAt: Date.now() });
+  });
+  return result;
 }
 
 async function settle(t: T, runId: Id<"prospectorRuns">) {

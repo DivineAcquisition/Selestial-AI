@@ -22,8 +22,8 @@ export const DEMO_WELCOME_VIDEO: VideoSource = { kind: "wistia", mediaId: "liyug
 export const RECRUITER_VIDEO: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Selestial Recruiter in two minutes" };
 
 /**
- * /ai-team: the campaign's sales video. NOT SUPPLIED YET (a release dependency, docs/marketing/ai-team-campaign.md).
- * Until it is, the page shows its unpublished preview panel. Never set this to the pre-call video (liyugmddy3):
- * that one is for people who have already booked.
+ * /ai-team: the campaign's sales video (Wistia media 5lrpfxz8cn, from the embed code supplied on December 7, 2026),
+ * Malik's VSL with the app walkthroughs cut in. Never set this to the pre-call video (liyugmddy3): that one is for
+ * people who have already booked.
  */
-export const AI_TEAM_VSL: VideoSource = { kind: "none" };
+export const AI_TEAM_VSL: VideoSource = { kind: "wistia", mediaId: "5lrpfxz8cn", title: "Automate your cleaning business with an AI team" };

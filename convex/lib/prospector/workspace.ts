@@ -418,7 +418,7 @@ export async function handToSalesAs(ctx: MutationCtx & Who, args: { organization
 
 /**
  * Write to someone a prospect pointed to. The address is verified first, like any other, and the first email is
- * prepared under Agent Controls as usual: in Focused mode it waits for approval.
+ * prepared as usual: it waits for the first-email review if none was approved yet, and for approval under Ask me first.
  */
 export async function writeToReferredAs(ctx: MutationCtx & Who, args: { organizationId: Id<"prospectorOrganizations">; contactId: Id<"prospectorContacts"> }): Promise<{ runId: Id<"prospectorRuns"> }> {
   const org = await orgFor(ctx, ctx.companyId, args.organizationId);

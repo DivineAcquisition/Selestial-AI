@@ -513,6 +513,44 @@ export const retrySync = staffMutation({
   },
 });
 
+/**
+ * Integration issues › "Retry all": every parked GHL sync (needs attention or failed) is run again, once per
+ * prospect. The prospect's newest job is reopened; an older parked job for the same prospect is closed as superseded,
+ * because the newest job sends the prospect's current record and covers it.
+ */
+export const retryProblemSyncs = staffMutation({
+  capability: "growth.edit",
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const seen = new Set<Id<"prospects">>();
+    let retried = 0;
+    let superseded = 0;
+    for (const state of ["needs_attention", "failed"] as const) {
+      const rows = await ctx.db
+        .query("acquisitionSyncJobs")
+        .withIndex("by_state_next", (q) => q.eq("state", state))
+        .take(200);
+      for (const row of rows) {
+        const newest = await ctx.db
+          .query("acquisitionSyncJobs")
+          .withIndex("by_prospect", (q) => q.eq("prospectId", row.prospectId))
+          .order("desc")
+          .first();
+        if (newest && newest._id !== row._id) {
+          await ctx.db.patch(row._id, { state: "completed", completedAt: now, lastError: "Superseded by a newer sync for this prospect.", updatedAt: now });
+          superseded += 1;
+          continue;
+        }
+        if (seen.has(row.prospectId) || !(await ctx.db.get(row.prospectId))) continue;
+        seen.add(row.prospectId);
+        if (await queueSync(ctx, row.prospectId)) retried += 1;
+      }
+    }
+    return { retried, superseded };
+  },
+});
+
 // ── Settings (admins change; all staff read) ──────────────────────────────────────────────────────
 
 export const settings = staffQuery({

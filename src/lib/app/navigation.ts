@@ -487,15 +487,15 @@ export const AGENTS: readonly AgentNav[] = [
     description: "Your AI commercial acquisition agent",
     responsibility: "Finds suitable commercial accounts, writes to the people who buy cleaning, answers basic questions and hands qualified interest to Sales.",
     backendAgent: "prospector",
-    workflow: "built",
-    overview: LIVE,
-    // Overview, Accounts, Conversations and Activity. The rules tab reads "Playbook" like every agent's; its page is
-    // "Adjust strategy" (the owner's words), at the strategy address.
+    // Coming soon (the Owner's decision of December 7, 2026): built and tested, not released. Its name opens the
+    // coming-soon page; each tab's address leads there too, so the sidebar lists none of them. Released, it has
+    // Overview, Accounts, Conversations and Activity, all LIVE. The rules tab reads "Playbook" like every agent's;
+    // its page is "Adjust strategy" (the owner's words), at the strategy address.
     tabs: [
-      ["accounts", "Accounts", LIVE],
-      ["conversations", "Conversations", LIVE],
-      ["activity", "Activity", LIVE],
-      ["strategy", "Playbook", LIVE],
+      ["accounts", "Accounts", COMING_SOON_PAGE],
+      ["conversations", "Conversations", COMING_SOON_PAGE],
+      ["activity", "Activity", COMING_SOON_PAGE],
+      ["strategy", "Playbook", COMING_SOON_PAGE],
     ],
   }),
   agent({

@@ -150,4 +150,37 @@ describe("acquisition workspace", () => {
     const company_ = await t.run((ctx) => ctx.db.get(companyId));
     expect(company_!.pausedAgents).toEqual([]);
   });
+  it("retries parked GHL syncs once per prospect, reopening the job instead of adding another", async () => {
+    const t = start();
+    const prospectId = await seedProspect(t);
+    await settle(t);
+    const jobs = () => t.run((ctx) => ctx.db.query("acquisitionSyncJobs").collect());
+    // GHL isn't configured, so the first sync parks.
+    expect((await jobs()).map((j) => j.state)).toEqual(["needs_attention"]);
+    // An older, superseded parked job for the same prospect (as left behind before reopening existed).
+    const stale = await t.run((ctx) => ctx.db.insert("acquisitionSyncJobs", { prospectId, state: "needs_attention", attempts: 1, nextAttemptAt: NOW - HOUR, requestedAt: NOW - HOUR, updatedAt: NOW - HOUR, lastError: "old" }));
+    await staffWith(t, ADMIN, []);
+    const staff = t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
+    // After the GHL cutover nothing is sent, so "Retry all" says none was retried and the parked job stays.
+    const cutover = await t.run(async (ctx) => {
+      const { DEFAULT_SETTINGS } = await import("./lib/growth/policy");
+      return ctx.db.insert("growthSettings", { key: "main", ...DEFAULT_SETTINGS, ghl: "retired", updatedAt: NOW });
+    });
+    expect(await staff.mutation(api.acquisitionWorkspace.retryProblemSyncs, {})).toEqual({ retried: 0, superseded: 1 });
+    await t.run(async (ctx) => {
+      await ctx.db.delete(cutover);
+      await ctx.db.patch(stale, { state: "needs_attention", completedAt: undefined });
+    });
+    expect(await staff.mutation(api.acquisitionWorkspace.retryProblemSyncs, {})).toEqual({ retried: 1, superseded: 1 });
+    await settle(t);
+    const after = await jobs();
+    expect(after).toHaveLength(2);
+    expect(after.find((j) => j._id === stale)!.state).toBe("completed");
+    // Still not configured: the reopened job parks again, as the one entry for this prospect.
+    expect((await staff.query(api.acquisitionWorkspace.issues, {})).jobs).toHaveLength(1);
+    // Once GHL setup is there, a retry runs the same job (exercised by "Sync now" on the prospect too).
+    await staff.mutation(api.acquisitionWorkspace.retrySync, { prospectId });
+    expect((await jobs()).filter((j) => j.state === "queued")).toHaveLength(1);
+    expect(await jobs()).toHaveLength(2);
+  });
 });

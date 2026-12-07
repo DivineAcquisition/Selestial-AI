@@ -135,7 +135,8 @@ const list = (items: string[]) => (items.length <= 1 ? (items[0] ?? "") : `${ite
 export function strategySentence(input: { targets: string[]; customSegments: CustomSegment[]; mode: Mode; serviceNames: string[] }): string {
   const who = input.targets.length ? list(input.targets.map((t) => targetLabel(t, input.customSegments).toLowerCase())) : "the businesses you choose";
   const offer = input.serviceNames.length ? `, offering ${list(input.serviceNames.slice(0, 3))}` : "";
-  const how = input.mode === "focused" ? "You approve each first email before it goes." : "First emails go within your limits, and you're told what went.";
+  // Both modes: the Owner reviews Prospector's first email, then the rest go within the limits (decision 7).
+  const how = "You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went.";
   return `Prospector will research ${who} within your service area and approach the people who buy cleaning there, using your approved business details${offer}. ${how}`;
 }
 
@@ -196,7 +197,7 @@ export function cleanCustom(rows: readonly CustomSegment[]): CustomSegment[] {
  */
 export type Scope = Pick<Settings, "mode" | "targets" | "limits" | "excludedPostalCodes" | "serviceIds" | "claims"> & { minEmployees?: number; maxEmployees?: number; sources?: Settings["sources"] };
 
-const SOURCE_NAMES: Record<keyof Settings["sources"], string> = { hunter: "Hunter (Selestial's account, paid from your Prospector limit)", apollo: "your own Apollo account", dataAxle: "Data Axle" };
+const SOURCE_NAMES: Record<keyof Settings["sources"], string> = { hunter: "Hunter (Selestial's account, paid from your Prospector limit)", apollo: "Apollo (Selestial's account, or yours when connected)", dataAxle: "Data Axle" };
 
 export function strategyHash(scope: Scope): string {
   const stable = {
@@ -255,7 +256,8 @@ export async function draftRow(ctx: Ctx, company: Doc<"companies">, now: number)
     limits: defaultLimits(),
     ...(suggested.senderName ? { senderName: suggested.senderName } : {}),
     ...(suggested.postalAddress ? { postalAddress: suggested.postalAddress } : {}),
-    sources: { hunter: true, apollo: false, dataAxle: false },
+    // Selestial provides every source (decision 10); each is used only once it can be, and each can be turned off.
+    sources: { hunter: true, apollo: true, dataAxle: true },
     prefilled: suggested.from,
     createdAt: now,
     updatedAt: now,

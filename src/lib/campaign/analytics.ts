@@ -7,7 +7,7 @@
  *   CTA click             ai_team_cta_clicked { position }            analytics only, never a conversion
  *   calendar shown        ai_team_calendar_shown { provider }          analytics only
  *   calendar failed       ai_team_calendar_failed { provider }         analytics only
- *   video                 ai_team_video_started / _completed           once the campaign video exists
+ *   video                 ai_team_video_started / _completed           from the campaign video's player
  *   confirmed booking     Meta Pixel "Schedule" + booking_confirmed     ONLY from the pre-call page, once the
  *                         calendar's own webhook has confirmed the booking (api.demoBookings.view). A click, a
  *                         calendar load or answered questions never count. eventID = schedule_<opaque ref>, the

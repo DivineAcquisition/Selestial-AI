@@ -29,6 +29,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { authorityFor } from "./lib/authority";
 import { recordEvent } from "./lib/events";
 import { blocksExternal, DEMO_NOT_SENT } from "./lib/presenter/identity";
+import { workspaceState } from "./lib/prospector/access";
 import { checkBeforeSend } from "./lib/prospector/gate";
 import { handOffOrAsk } from "./lib/prospector/handoff";
 import { outreachMailboxOf } from "./lib/prospector/mailbox";
@@ -100,6 +101,9 @@ type Claimed = {
   kind: "first" | "follow_up" | "answer";
 };
 
+/** How soon a thread that waits because Prospector isn't available to the company is looked at again. */
+const WAIT_UNAVAILABLE = 60 * 60 * 1000;
+
 export const claim = internalMutation({
   args: { sequenceId: v.id("prospectorSequences") },
   handler: async (ctx, args): Promise<Claimed | null> => {
@@ -120,6 +124,15 @@ export const claim = internalMutation({
     // One email in flight per thread.
     if (messages.some((row) => row.state === "sending")) return null;
     let message = messages.find((row) => row.state === "queued") ?? null;
+    // Prospector isn't available to this company (not released yet, or not on its plan): the thread waits as it is,
+    // saying why, as the send check would. Nothing is written, filed for approval or handed to Sales meanwhile.
+    const workspace = workspaceState(company);
+    if (!workspace.ok) {
+      await ctx.db.patch(sequence._id, { nextSendAt: now + WAIT_UNAVAILABLE, updatedAt: now });
+      if (message && message.problem !== workspace.reason) await ctx.db.patch(message._id, { problem: workspace.reason.slice(0, 300) });
+      if (org.nextAction !== workspace.reason) await ctx.db.patch(org._id, { nextAction: workspace.reason.slice(0, 200), updatedAt: now });
+      return null;
+    }
 
     if (!message && sequence.state === "answering") {
       // They didn't answer Prospector's questions in time: Sales takes the interest with what Prospector has.
@@ -163,9 +176,10 @@ export const claim = internalMutation({
         if (org.nextAction !== gate.words) await ctx.db.patch(org._id, { nextAction: gate.words.slice(0, 200), updatedAt: now });
         return null;
       case "approval":
-        // Agent Controls now says Ask me first, and nobody approved this email: it waits for a person.
+        // Agent Controls now says Ask me first, and nobody approved this email: it waits for a person. Or no first email
+        // has been reviewed yet and none is waiting for the Owner: this one becomes the first-email review.
         await ctx.db.patch(message._id, { state: "awaiting_approval", problem: undefined });
-        await askToSend(ctx, { companyId: company._id, sequenceId: sequence._id, org, contact, to: message.to!, subject: message.subject, body: message.body, step: message.step, now, answer: message.kind === "answer" });
+        await askToSend(ctx, { companyId: company._id, sequenceId: sequence._id, org, contact, to: message.to!, subject: message.subject, body: message.body, step: message.step, now, answer: message.kind === "answer", firstReview: gate.firstReview === true });
         return null;
       case "stop":
         await endThread(ctx, sequence, gate.reason, gate.words, now);

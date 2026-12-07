@@ -8,6 +8,8 @@
  *  2. Suppression: the person or business opted out, bounced, replied, went to Sales, became a customer, or is on
  *     the do-not-contact list or the company's suppression list; the address is no longer the verified one.
  *  3. Authority: Agent Controls' level for first emails or follow-ups. Ask me first needs this exact email approved.
+ *     And the first-email review (decision 7): until the Owner has approved one of Prospector's first emails, no
+ *     first email goes. One waits for the Owner as the review; the others wait for it.
  *  4. Budget: sending from the company's own mailbox costs no Selestial Credits (lib/billing/rateCards.ts), so there
  *     is nothing to reserve here; paid research was reserved against the monthly cap before it ran.
  *  5. The mailbox, the recipient's sending hours, the mailbox's daily limit and its bounce record.
@@ -15,7 +17,7 @@
  * Pure reads: the caller acts on the answer.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import { activeSuppressions, blockingSuppression } from "../compliance/permissions";
 import { agentState, outreachState } from "./access";
@@ -32,11 +34,31 @@ const HOUR = 60 * 60 * 1000;
 const RECHECK = HOUR;
 /** Why an email waits while its account is paused; resuming the account releases what waits for this alone. */
 export const ACCOUNT_PAUSED = "Paused for this account.";
+/** Why a first email waits while the Owner's review of Prospector's first email is open; deciding it releases them. */
+export const REVIEW_WAIT = "Waiting for you to review Prospector's first email.";
+
+/**
+ * Where the company's first-email review stands (decision 7). "approved": the Owner approved one of Prospector's first
+ * emails, so first emails go within the limits. "open": one waits for the Owner now. "none": the next first email
+ * Prospector prepares, or the next one held, is filed as the review.
+ */
+export async function reviewState(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<{ state: "approved" | "none" } | { state: "open"; approvalId: Id<"approvals"> }> {
+  const settings = await ctx.db
+    .query("prospectorSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+  if (settings?.firstEmailApprovedAt !== undefined) return { state: "approved" };
+  const pointer = settings?.firstReviewApprovalId;
+  if (!pointer) return { state: "none" };
+  // A pointer to an approval no longer waiting opens nothing: the next first email becomes the review.
+  const approval = await ctx.db.get(pointer);
+  return approval && approval.status === "pending" && approval.companyId === companyId ? { state: "open", approvalId: pointer } : { state: "none" };
+}
 
 export type Gate =
   | { kind: "send" }
   | { kind: "later"; at: number; words: string }
-  | { kind: "approval" }
+  | { kind: "approval"; firstReview?: boolean }
   | { kind: "stop"; reason: StopReason; words: string }
   | { kind: "too_many_bounces"; words: string };
 
@@ -147,6 +169,12 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
   if (authority.kind === "paused") return { kind: "later", at: now + RECHECK, words: "Prospector is paused in Agent Controls." };
   if (authority.kind === "unavailable") return { kind: "later", at: now + RECHECK, words: authority.why };
   if (authority.kind !== "level" || authority.level === "off") return { kind: "stop", reason: "owner", words: `${answer ? "Answers to replies" : first ? "First emails" : "Follow-ups"} are turned off in Agent Controls, so this one wasn't sent.` };
+  // The first-email review: nothing goes before the Owner approves one of Prospector's first emails.
+  if (first) {
+    const review = await reviewState(ctx, company._id);
+    if (review.state === "open") return { kind: "later", at: now + RECHECK, words: REVIEW_WAIT };
+    if (review.state === "none") return { kind: "approval", firstReview: true };
+  }
   if (authority.level === "propose" && message.approvedAt === undefined) return { kind: "approval" };
 
   // 5. The mailbox, the hours where the recipient is, and today's limit.

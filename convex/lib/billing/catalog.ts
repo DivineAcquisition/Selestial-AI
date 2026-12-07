@@ -101,6 +101,7 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
  *   quality, customer-care   released: each follows its own built flag in lib/departments.
  *   marketing   released December 5, 2026: campaign drafts, launch packages, content plans and read-only results
  *               (docs/marketing/00-architecture.md). It follows its built flag in lib/departments.
+ *   prospector  coming soon (December 7, 2026): built and tested, not released. It follows its built flag in lib/departments.
  */
 const RELEASED: Record<AgentId, boolean> = {
   dispatch: AGENT_PROFILES.dispatch.built,
@@ -112,13 +113,23 @@ const RELEASED: Record<AgentId, boolean> = {
   quality: AGENT_PROFILES.quality.built,
   // Released with its workflows on November 25, 2026 (docs/care/00-architecture.md).
   "customer-care": AGENT_PROFILES["customer-care"].built,
-  // Commercial acquisition (docs/prospector/02-architecture.md). Released with its workflows; what it can do on a
-  // deployment still depends on its data providers and the company's outreach mailbox, each shown as it is.
+  // Commercial acquisition (docs/prospector/02-architecture.md). Coming soon: built and tested, not released
+  // (the Owner's decision of December 7, 2026). It follows its built flag in lib/departments.
   prospector: AGENT_PROFILES.prospector.built,
 };
 
+/**
+ * Tests of an agent's workflows that run before the agent is released (Prospector's) switch it on for the test file
+ * only. Nothing outside a test calls this, and no Convex function exposes it.
+ */
+const releasedForTests = new Set<AgentId>();
+export function releaseAgentForTests(agent: AgentId, released = true): void {
+  if (released) releasedForTests.add(agent);
+  else releasedForTests.delete(agent);
+}
+
 export function agentReleased(agent: AgentId): boolean {
-  return RELEASED[agent];
+  return RELEASED[agent] || releasedForTests.has(agent);
 }
 
 /** Platform features that differ by plan. Everything not listed here is in both plans. */

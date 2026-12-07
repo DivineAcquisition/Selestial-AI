@@ -36,7 +36,7 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/lib/prospector/schedule.ts` | Recipient time zones, weekday send windows and business-day follow-ups. |
 | `convex/lib/prospector/credits.ts` | Receipts, the monthly cap counter and settlement (see Billing). |
 | `convex/lib/prospector/runs.ts` | Durable runs with idempotency keys, leases and wake-ups. |
-| `convex/lib/prospector/providers/*` | Adapters: Hunter, Apollo, Data Axle (not configured). One transport, honest states. |
+| `convex/lib/prospector/providers/*` | Adapters: Hunter, Apollo, Data Axle, all provided by Selestial (decision 10). One transport, honest states. |
 | `convex/lib/prospector/strategy.ts` | The strategy's arguments and validation, `previewStrategy` (what a change would widen, without writing), `adjustStrategyAs` and `findMoreAs`. The page and Chat both call these. |
 | `convex/lib/prospector/workspace.ts` | Accounts and one account's record, Conversations, and what a person can do to an account: pause, resume, hand to Sales, don't contact, write to someone a reply pointed to. The screens and Chat both call these. |
 | `convex/lib/prospector/outcomes.ts` | The outcomes Prospector is measured on, and walkthroughs counted only when Sales booked them with a time. |
@@ -46,7 +46,7 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/prospectorActivity.ts` | Prospector's activity feed and the weekly report. |
 | `convex/prospectorWork.ts` | The worker: `plan` → network → `apply*` → `yieldRun` or `blockRun`, plus the sweep. |
 | `convex/prospectorImports.ts` | Uploaded lists: preview, then import. Idempotent per file. A business listed twice in one file (by website or by name) is one business. An address already held by a contact, listed twice in the file, or on the company's suppression list for marketing email is not added as a contact; its business is still imported. |
-| `convex/prospectorProviders.ts` | Connecting and disconnecting the company's own Apollo account (OAuth). |
+| `convex/prospectorProviders.ts` | Connecting and disconnecting the company's own Apollo account (OAuth), optional. |
 | `convex/prospectorSend.ts` | The send loop: `tick` (cron, every 5 minutes) → `claim` → `deliver` → `settle`. |
 | `convex/prospectorOptOut.ts` | The opt-out page's read and button, and a mail program's one-click POST. |
 | `convex/prospectorInbox.ts` | The narrow reader of the outreach mailbox: `sweep` (cron, every 10 minutes) → `sync` → `triage` (headers only) → `file`. |
@@ -69,7 +69,7 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
 3. **Review** saves the draft (`saveDraft`). The page then reads the strategy back as one sentence and lists each essential with what is missing and where to fix it: service area, industries, services, identity. It also shows whether an outreach mailbox is connected.
 4. **Confirm and start** (`confirm`, Owner only, `acknowledged: true`):
    - Records the confirmation: the summary, the outreach level, the cap and a strategy hash.
-   - Sets first emails, follow-ups and replies in Agent Controls: Focused → Ask me first, Broader → Act and notify me.
+   - Sets first emails, follow-ups and replies in Agent Controls to Act and notify me, in either mode. The Owner's check is the first-email review (below and decision 7): nothing is sent before it.
    - Queues one bounded `first_batch` run.
    - Asked twice, it does nothing new.
 
@@ -79,7 +79,7 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
 
 - **A change that only narrows or keeps** applies at once, by an Owner or a manager.
 - **A change that widens** comes back as a preview. Widening means: more industries, Broader mode, a higher cap, a faster pace, more follow-ups, a shorter cool-down, longer sending hours, fewer excluded ZIP codes, more services or claims, a wider account size, or a data source turned on (Hunter, the company's own Apollo account or Data Axle). It applies only when the Owner sends it again with `confirmWidening`. A manager is refused.
-- **A new mode** resets the three outreach permissions the same way onboarding sets them.
+- **A new mode**, changed by the Owner, sets the three outreach permissions the way onboarding does (Act and notify me), except that switching to Focused never raises a level the Owner lowered. A manager's change of mode leaves the levels as they are.
 
 Approval levels, daily allowances and agent pauses stay in Settings › Agent Controls, linked from the page.
 
@@ -136,18 +136,20 @@ Each data source is an adapter for separate capabilities: discovery, enrichment,
 | Source | Funding | State until configured |
 | --- | --- | --- |
 | Hunter | Selestial's account, inside the company's Prospector cap | Awaiting access until `HUNTER_PLATFORM_USE=approved` (Hunter's written approval for in-product use). Key: `HUNTER_API_KEY`, server side only. |
-| Apollo | The company's own account, over OAuth | Not configured until `APOLLO_CLIENT_ID` and `APOLLO_CLIENT_SECRET` are set. Awaiting access until `APOLLO_PARTNER_USE=approved`. Tokens are sealed. |
-| Data Axle | Not configured | No call is made until a licence is signed. |
+| Apollo | Selestial's account (`APOLLO_API_KEY`, sent as `x-api-key`), inside the company's Prospector cap. Optional: the company's own account over OAuth, used in Selestial's place and on the company's Apollo credits | Not configured until `APOLLO_API_KEY` is set. Awaiting access until `APOLLO_PLATFORM_USE=approved` (the reseller agreement for multi-customer use). The company's OAuth connection needs `APOLLO_CLIENT_ID`, `APOLLO_CLIENT_SECRET` and `APOLLO_PARTNER_USE=approved`; its tokens are sealed. |
+| Data Axle | Selestial's licence (`DATA_AXLE_API_TOKEN`, sent as `X-AUTH-TOKEN`), discovery only | Not configured until the token is set. Awaiting access until `DATA_AXLE_PLATFORM_USE=approved`. The request and field mapping (`searchBody`, `placeOf` in `providers/dataAxle.ts`) are unverified and must be checked against the licensed account's documentation first. |
 | Uploaded lists | Free | Always available. |
 
 - **Connecting Apollo** (`convex/prospectorProviders.ts`, Owner only):
   1. Adjust strategy offers "Connect your Apollo account" once Apollo shows Available.
   2. `startApollo` keeps only a hash of a one-time state, valid for 15 minutes, in `prospectorOAuthStates`.
   3. `GET /oauth/apollo/callback` uses that state once, and only for someone who is still the Owner. It exchanges the code on the server and stores the tokens sealed to the company.
-  4. Connecting makes Apollo usable. Turning it on as a source stays the Owner's choice in the strategy: turning any source on is a widening.
-  5. `disconnectApollo` deletes the tokens at once and turns the source off.
+  4. While the company's account is connected and Apollo is on, it is used instead of Selestial's account. Turning Apollo off stays the Owner's choice in the strategy.
+  5. `disconnectApollo` deletes the tokens at once. Apollo stays on, through Selestial's account.
   6. The sweep deletes expired states a day later.
-- **Passing trouble isn't permanent.** "Temporarily unavailable" and "Quota exhausted" are remembered for six hours. After that, Hunter is tried again, and a company's Apollo account that was connected is used again without reconnecting. A missing permission, or a disconnect, still ends an Apollo connection until the Owner connects again.
+- **Passing trouble isn't permanent.** "Temporarily unavailable" and "Quota exhausted" are remembered for six hours. After that, Hunter and Selestial's Apollo and Data Axle accounts are tried again, and a company's Apollo account that was connected is used again without reconnecting. A missing permission, or a disconnect, ends a company's Apollo connection until the Owner connects again; Selestial's account is used meanwhile.
+- **Places and branches.** Data Axle returns physical locations. A place without a website is kept, with its address, and is checked for fit; with no domain, no email can be found, so it stops at research. A second place with the same website as one already found becomes a location of that organization (at most 50), so a business whose headquarters is outside the area is still suitable for a branch inside it (decision 8).
+- **Selestial's cost.** Each call on Selestial's accounts records its cost in micros from `APOLLO_CREDIT_COST_MICROS` or `DATA_AXLE_RECORD_COST_MICROS`. Without them the cost is recorded as unknown, never as zero. Calls on the company's own Apollo account record no Selestial cost.
 - No provider is required. With only uploaded lists, the pipeline runs fit checks and website reading. An address that can't be verified is never written to.
 - There is no unrestricted scraping. The only pages read are a business's own home page and at most one contact page, through the safe fetcher, honouring robots.txt.
 
@@ -182,7 +184,8 @@ These rates are on card `2026-12p`, which is **proposed and not approved**. Noth
 3. It writes a pending receipt named by an idempotency key.
 4. The worker holds the credits with Autumn, does the work, and settles the receipt once.
    - Only completed units are charged: a business found suitable, a person found, an address answered.
-   - Searches on the company's own Apollo account cost no Selestial Credits.
+   - Finding businesses (Apollo, Data Axle, Hunter Discover) is never charged in credits; Selestial's cost is recorded.
+   - Research and lookups on Selestial's Apollo account are charged like Hunter's. On the company's own Apollo account they cost no Selestial Credits.
    - Provider cost is recorded beside the credits, in micros.
 
 ## Outreach
@@ -204,7 +207,18 @@ These rates are on card `2026-12p`, which is **proposed and not approved**. Noth
 6. Focused mode's weekly ceiling
 7. The claims check and the CAN-SPAM essentials, with the opt-out link written into the email
 
-Focused mode files each first email as a `prospector_outreach` approval. Approving it re-checks the email's stamp and schedules it in the recipient's next weekday window. Broader mode queues it directly.
+### The first-email review (decision 7)
+
+Until the Owner has approved one of Prospector's first emails (`prospectorSettings.firstEmailApprovedAt` and `firstEmailApprovedBy`), the company has one review open at a time (`firstReviewApprovalId`):
+
+- The first first email prepared, in either mode, is filed as a `prospector_outreach` approval with `firstReview: true` ("Review Prospector's first email to …"). The Owner gets the usual approval notice.
+- Other first emails prepared meanwhile are scheduled as usual, and the gate holds them ("Waiting for you to review Prospector's first email.", looked at again hourly). If no review is open when one comes due, the gate files that one as the review.
+- Only the Owner decides it (`ownerDecides` in `convex/approvals.ts`), whatever Agent Controls' routing says, and never in bulk. A manager sees the email read-only.
+- The Owner may edit it first (`prospector.reviseFirstEmail`): a one-line subject of up to 150 characters and a body of up to 5,000 that still carries the postal address, the business-offer line, a way to opt out and the thread's exact opt-out link. The edit updates the email and the approval's stamp, so approving sends exactly the edited words. Only that email changes.
+- **Approved and carried out:** the review is done for good. What it held is released to the next check, and from then on first emails, follow-ups and answers go within the limits, unless the Owner set one to Ask me first.
+- **Skipped, handled another way, expired, set aside with its thread, or not carried out:** the review closes, what it held is released, and the next first email due becomes the review.
+
+Under Ask me first, each first email is filed as an ordinary `prospector_outreach` approval, which a manager may decide. Approving re-checks the email's stamp and schedules it in the recipient's next weekday window; before the review is approved it still waits for it. Otherwise the first email is queued directly.
 
 ### Immediately before each send (`checkBeforeSend`)
 
@@ -217,7 +231,7 @@ Preparing an email decides nothing about sending it. In the same transaction tha
    - is on the company's suppression list for marketing email, which every Selestial sender shares;
    - became a customer;
    - or the person's address changed after the email was written.
-3. **Authority**, as Agent Controls says now. Off ends the thread. Ask me first needs this exact email approved.
+3. **Authority**, as Agent Controls says now. Off ends the thread. A first email waits while the first-email review is open, and with none open and none approved it becomes the review. Ask me first needs this exact email approved.
 4. **Budget.** Sending from the company's own mailbox costs no Selestial Credits, so nothing is reserved here.
 5. **The mailbox, the hours and the limit.**
    - The mailbox must be working.
@@ -304,7 +318,7 @@ A reply from someone who had asked not to be contacted is never answered by Pros
   - thanks them;
   - answers a services question from published services, or a credentials question only with claims the Owner confirmed;
   - asks for what is still open, and says the team will follow up.
-  It names no price and promises no time. Agent Controls' level for "answer a prospect" applies: Ask me first (Focused) files it for approval for 2 days; unanswered, the conversation goes to Sales. The send loop and the gate send it in the same thread.
+  It names no price and promises no time. Agent Controls' level for "answer a prospect" applies: Ask me first, where the Owner set it, files it for approval for 2 days; unanswered, the conversation goes to Sales. The send loop and the gate send it in the same thread.
 - When they answer those questions, a reply that only gives details ("about 12,000 sq ft, nightly; our contract ends in March") is them going on with the conversation, not a "not now".
 - If they don't write back within 3 business days of an answer, the conversation goes to Sales with what Prospector has.
 
@@ -333,7 +347,7 @@ The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It 
 - **The header:** the business, where it stands, and what is waiting for a person.
 - **Actions,** each asked twice before it acts. Managers and the Owner only:
   - **Hand to Sales.** Done at once, with everything Prospector knows, whatever Agent Controls says, because a person decided.
-  - **Write to the person they pointed to.** The address is verified first, like any other. The email is prepared under Agent Controls as usual, so in Focused mode it waits for approval.
+  - **Write to the person they pointed to.** The address is verified first, like any other. The email is prepared as usual: it waits for the first-email review if none was approved yet, and for approval under Ask me first.
   - **Pause or resume** Prospector for this business alone. Nothing is prepared or sent there while it is paused. On resume, a follow-up that was held for the pause is sent again at the next allowed time, not an hour later.
   - **Don't contact.** The thread ends, and the domain (or the name, if there is no domain) goes on Prospector's do-not-contact list. A reason is optional.
   - Handing off, don't contact and writing to a referral close Prospector's open tasks about the business.
@@ -408,7 +422,8 @@ The full record of what was verified, including Phase 8's end-to-end scenarios, 
   - prefill without authorization, and isolation;
   - confirming once, which queues one bounded run;
   - the uploaded-list path end to end, without paid providers;
-  - the Hunter path, with exact charges and the Focused approval;
+  - the Hunter path, with exact charges and the first email waiting for review;
+  - the first-email review, in both modes: one review, the Owner's alone and never in bulk; other first emails held meanwhile; the Owner's edit checked for the postal address, the opt-out link and the subject, and sent exactly as edited; the rest, follow-ups included, going without asking once it is approved; a skipped review passing to the next first email, and an expired one closing; and Ask me first in Agent Controls still asking for each email after the review;
   - the monthly cap stopping paid work before the call;
   - widening previewed and confirmed by the Owner only;
   - sending from the company's own mailbox (a fake Gmail): approvals, the daily limit, the Reply-To and List-Unsubscribe headers, follow-up dates in business days, threading, stopping on a reply, holds for a missing or broken mailbox, weekends and pauses, the opt-out link end to end, the shared suppression list, and the `TEST_RECIPIENTS` guard;
@@ -438,6 +453,8 @@ All configuration is server side; nothing is `NEXT_PUBLIC`.
 - `HUNTER_API_KEY`
 - `HUNTER_PLATFORM_USE`
 - `HUNTER_CREDIT_COST_MICROS`
+- `APOLLO_API_KEY`, `APOLLO_PLATFORM_USE`, `APOLLO_CREDIT_COST_MICROS`
+- `DATA_AXLE_API_TOKEN`, `DATA_AXLE_PLATFORM_USE`, `DATA_AXLE_RECORD_COST_MICROS`, `DATA_AXLE_BASE` (optional, https only)
 - `APOLLO_CLIENT_ID`
 - `APOLLO_CLIENT_SECRET`
 - `APOLLO_PARTNER_USE`

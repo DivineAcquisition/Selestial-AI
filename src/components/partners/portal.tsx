@@ -6,6 +6,7 @@
  * Partner access is its own record: no company workspace, no staff access.
  */
 import { Logo } from "@/components/brand/logo";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { ArrowSquareOut, CheckCircle, Clock, Copy, CurrencyDollar, Gear, House, Info, Lifebuoy, Link as LinkIcon, ListChecks, Megaphone, SignOut, Wallet, WarningCircle } from "@phosphor-icons/react";
 import { useClerk } from "@clerk/nextjs";
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
@@ -147,7 +148,7 @@ function Banner({ tone, children }: { tone: "info" | "warning" | "success"; chil
   );
 }
 
-const button = "inline-flex items-center justify-center gap-2 rounded-lg bg-[#6838ef] px-4 py-2 text-sm font-medium text-white hover:bg-[#5126c7] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+const button = buttonVariants({ variant: "gradient" });
 const quiet = "inline-flex items-center justify-center gap-2 rounded-lg border border-[#e4ddfb] bg-white px-3 py-2 text-sm font-medium text-[#3f1d9e] hover:bg-[#f8f9fc] disabled:opacity-60";
 const field = "mt-1 w-full rounded-lg border border-[#ddd6f3] bg-white px-3 py-2 text-sm outline-none focus:border-[#6838ef] focus:ring-2 focus:ring-[#eee8ff]";
 

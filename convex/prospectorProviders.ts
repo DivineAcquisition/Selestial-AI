@@ -132,7 +132,10 @@ export async function apolloCallback(ctx: ActionCtx, params: URLSearchParams): P
   return afterApollo("connected", taken.returnOrigin);
 }
 
-/** Stops using Apollo at once: the stored tokens are deleted and the source is turned off. */
+/**
+ * Stops using the company's own Apollo account at once: the stored tokens are deleted. Apollo stays a source, now
+ * through Selestial's own account (decision 10), unless the Owner turns it off in the strategy.
+ */
 export const disconnectApollo = ownerMutation({
   args: {},
   handler: async (ctx) => {
@@ -145,11 +148,6 @@ export const disconnectApollo = ownerMutation({
     for (const credential of credentials) await ctx.db.delete(credential._id);
     const now = Date.now();
     await ctx.db.patch(row._id, { state: "available", problem: undefined, account: undefined, connectedAt: undefined, connectedBy: undefined, updatedAt: now });
-    const settings = await ctx.db
-      .query("prospectorSettings")
-      .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
-      .first();
-    if (settings?.sources.apollo) await ctx.db.patch(settings._id, { sources: { ...settings.sources, apollo: false }, updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.provider_disconnected", actor: byMember(ctx), subject: { table: "prospectorProviders", id: row._id }, data: { provider: "apollo" } });
     return null;
   },

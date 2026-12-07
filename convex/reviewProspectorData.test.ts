@@ -3,7 +3,7 @@
  * P4-100): Prospector's data, research, imports, handoff and workspace. All network traffic goes to the `.example`
  * fixtures in tests/prospectorFixtures.ts; keys are fake.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -13,6 +13,12 @@ import { homeSpec, publish } from "../tests/salesHarness";
 import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
 import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
 import { blankSpec } from "./lib/services/spec";
+import { releaseAgentForTests } from "./lib/billing/catalog";
+
+// Prospector is coming soon (the Owner's decision of December 7, 2026): these tests run its workflows as they will
+// run once released (convex/prospector.test.ts checks that, unreleased, it starts and sends nothing).
+beforeAll(() => releaseAgentForTests("prospector"));
+afterAll(() => releaseAgentForTests("prospector", false));
 
 const AREAS = ["78701", "78702", "78703"];
 const DAY = 24 * 60 * 60 * 1000;
@@ -315,8 +321,10 @@ describe("Prospector and the company's own Apollo account", () => {
     await connectApollo(s);
     await confirm(s);
     const manager = await addMember(t, s.as, s.companyId, "manager-review", "manager");
-    const base = await answers(s);
-    expect(base.sources.apollo).toBe(false);
+    // Apollo is on by default (decision 10); the Owner turns it off, which only narrows, and a manager may not turn it back on.
+    const base = { ...(await answers(s)), sources: { hunter: true, apollo: false, dataAxle: true } };
+    await s.as.mutation(api.prospector.adjustStrategy, base as never);
+    expect((await s.as.query(api.prospector.onboarding, { companyId: s.companyId })).settings!.sources.apollo).toBe(false);
     await manager.mutation(api.prospector.adjustStrategy, { ...base, sources: { ...base.sources, apollo: true } } as never).catch(() => null);
     const after = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
     expect(after.settings!.sources.apollo).toBe(false);

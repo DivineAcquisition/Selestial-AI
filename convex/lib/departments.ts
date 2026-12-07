@@ -13,7 +13,7 @@ export type Department = { id: DepartmentId; name: string; purpose: string; agen
 /**
  * The three departments. They are departments, not lifecycle stages. Marketing joined Growth on December 5,
  * 2026 (docs/marketing/00-architecture.md). Team Coordinator was retired: Team is Recruiter alone, with the shared
- * Cleaners workspace. Prospector joined Growth on December 7, 2026 (docs/prospector/02-architecture.md). The sidebar's own list of all eight is
+ * Cleaners workspace. Prospector joined Growth on December 7, 2026, coming soon (docs/prospector/02-architecture.md). The sidebar's own list of all eight is
  * src/lib/app/navigation.ts, and a test keeps the two in agreement.
  */
 export const DEPARTMENTS: readonly Department[] = [
@@ -64,7 +64,9 @@ export const AGENT_PROFILES: Record<Agent, { name: string; responsibility: strin
     name: "Prospector",
     responsibility: "Commercial acquisition: finding suitable businesses, identifying who buys cleaning, writing to them from the company's own mailbox, answering basic questions and qualifying replies. Qualified interest is handed to Sales.",
     completion: "A qualified commercial opportunity handed to Sales with its full context, a clear decline or opt-out respected, or an account set aside for a stated reason.",
-    built: true,
+    // Coming soon, by the Owner's decision of December 7, 2026: the workflows are built and tested, but Prospector is
+    // not released, so no company can start it and nothing is researched or sent (docs/prospector/04-launch.md).
+    built: false,
   },
   quality: {
     name: "Quality",
