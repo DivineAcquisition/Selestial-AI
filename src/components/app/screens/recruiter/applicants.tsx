@@ -170,10 +170,18 @@ export function ApplicantsScreen() {
           </div>
         </div>
         <p className="mb-3 text-xs text-muted-foreground">Drag a card, or use &quot;Move to&quot; on it. Each move does what its button does, after you confirm. Applying, Screening and Onboarding fill up by themselves as applicants finish steps.</p>
-        <PipelineBoard rows={onBoard} openId={openId} onOpen={(id) => setOpen(id)} canMove={role !== "office"} />
-        {openId ? (
-          <div className="mt-5">{detail(openId)}</div>
-        ) : null}
+        {/* On a wide screen the applicant opens beside the board, which keeps its own sideways scroll; on a
+            narrower one, or on its wide Documents tab, it opens below it, as before. */}
+        <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId && tab !== "documents" ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]" : "")}>
+          <div className="min-w-0">
+            <PipelineBoard rows={onBoard} openId={openId} onOpen={(id) => setOpen(id)} canMove={role !== "office"} />
+          </div>
+          {openId ? (
+            <aside aria-label="Applicant" className={tab === "documents" ? "min-w-0" : "min-w-0 @4xl/main:sticky @4xl/main:top-20 @4xl/main:max-h-[calc(100dvh-6rem)] @4xl/main:overflow-y-auto"}>
+              {detail(openId)}
+            </aside>
+          ) : null}
+        </div>
       </>
     );
   }

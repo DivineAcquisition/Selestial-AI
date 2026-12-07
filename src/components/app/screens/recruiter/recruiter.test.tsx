@@ -531,6 +531,21 @@ describe("Recruiter's application forms and board", () => {
     for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Send application"]) expect(page, text).toContain(text);
   });
 
+  it("on the board, an opened applicant sits beside the board on a wide screen, and below it on the Documents tab", () => {
+    fill();
+    search = "layout=board&open=a2";
+    const page = html(<ApplicantsScreen />);
+    keep("applicants-board-open", page);
+    search = "layout=board&open=a2&tab=documents";
+    const documents = html(<ApplicantsScreen />);
+    search = "";
+    expect(page).toContain('aria-label="Applicant"');
+    expect(page).toContain("@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]");
+    expect(page.indexOf('data-testid="board"')).toBeLessThan(page.indexOf('aria-label="Applicant"'));
+    expect(page).toContain("Dana Cole");
+    expect(documents).not.toContain("@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]");
+  });
+
   it("application forms list the forms, which role uses which, and the public links", () => {
     fillForms();
     const page = html(<FormsHome />);

@@ -44,6 +44,14 @@ Decided with the owner on December 7, 2026: **Home leads with what needs the own
     composer for the person to send;
   - application questions, which go to Recruiter's setup chat.
 
+**Applicant panel on the board (R2)**
+- From a content width of 56rem (`@4xl`, the list view's own breakpoint), an opened applicant sits beside the
+  board instead of below it. The board keeps its sideways scroll in its own column. The panel stays in view
+  while the page scrolls, and scrolls inside itself.
+- The Documents tab, which needs the full width, still opens below the board, matching the list view.
+  Narrow screens are unchanged.
+- Checked rendered at 1280, 1000 (about a desktop with the sidebar) and 390 px: no sideways scroll.
+
 ## Reused, not rebuilt
 - Activation and the configuration workers, unchanged.
 - Approvals: `overview.decisions` and `approvals.decide`.
@@ -55,8 +63,6 @@ No new tables, libraries or design tokens were added.
 ## Not done yet (honest gaps)
 - **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
   links to the Applicants filter instead.
-- **Applicant panel:** unchanged. It can now be deep-linked with `?open=`, but it still opens below the
-  board on wide screens (R2).
 - **Shared components:** `EmptyState` and status-pill consolidation (S1) were not done.
 - **Not checked signed in:** nothing here was tried in a signed-in browser against a backend. Screens were
   checked rendered from test fixtures at 1280 px and 390 px, with no sideways scroll.
