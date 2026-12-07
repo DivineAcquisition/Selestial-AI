@@ -25,8 +25,8 @@ export const AFTER_SIGN_IN = "/app";
 /** The query parameter that carries where to go after signing in. */
 export const NEXT_PARAM = "next";
 
-/** The only places a "next" may point: the workspace, and an invitation. */
-const ALLOWED_PREFIXES = ["/app", "/work", "/staff", "/invite/"] as const;
+/** The only places a "next" may point: the workspace, an invitation, and the partner portal. */
+const ALLOWED_PREFIXES = ["/app", "/work", "/staff", "/invite/", "/partners"] as const;
 
 /**
  * A destination from the address bar is never trusted. It is used only when it is a plain path

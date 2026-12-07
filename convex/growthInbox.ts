@@ -16,13 +16,13 @@ import { internalAction, internalMutation, type QueryCtx } from "./_generated/se
 import { staffMutation, staffQuery } from "./lib/builders";
 import { sendBlocked } from "./lib/environment";
 import { userError } from "./lib/errors";
-import { plainHtml } from "./lib/messaging/email";
 import { emailProvider } from "./lib/messaging/email";
 import { messagingProvider } from "./lib/messaging/provider";
 import { checkSend, isAutomated, isCustomerMessage, policyInput, queueMessage, touchConversation } from "./lib/growth/outbound";
 import { decide } from "./lib/growth/policy";
 import { audit, cancelQueued, conversationOf, ensureConversation, growthEvent, growthSettings, pauseEnrollments, setConsent, suppress } from "./lib/growth/records";
 import { growthEmailSender, growthSmsSender, replyAddress, senderStatus } from "./lib/growth/senders";
+import { growthEmail, growthUnsubscribeFor } from "./lib/growth/unsubscribe";
 import { activity } from "./lib/prospects/records";
 import { capabilitiesOf } from "./lib/support/catalog";
 
@@ -392,7 +392,11 @@ export const deliver = internalAction({
         return "failed";
       }
       const subject = claimed.subject ?? "Selestial";
-      const result = await provider.send({ to: claimed.to, from: claimed.from, fromName: "", replyTo: claimed.replyTo ?? "", subject, text: claimed.body, html: plainHtml(claimed.body), idempotencyKey: claimed.idempotencyKey, attempt: claimed.attempt });
+      // Every Growth email ends with who sent it, Selestial's postal address and how to stop (CAN-SPAM), and
+      // carries the one-click Unsubscribe header. The stored message keeps only what the person wrote.
+      const optOut = await growthUnsubscribeFor(args.messageId);
+      const mail = growthEmail(claimed.body, optOut?.pageUrl ?? null);
+      const result = await provider.send({ to: claimed.to, from: claimed.from, fromName: "", replyTo: claimed.replyTo ?? "", subject, text: mail.text, html: mail.html, idempotencyKey: claimed.idempotencyKey, attempt: claimed.attempt, ...(optOut && Object.keys(optOut.headers).length ? { headers: optOut.headers } : {}) });
       if (result.ok) {
         await ctx.runMutation(internal.growthInbox.settle, { messageId: args.messageId, outcome: result.delivered ? "delivered" : "sent", provider: provider.name, providerMessageId: result.providerMessageId });
         return "sent";

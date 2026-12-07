@@ -10,6 +10,7 @@
  * Webhooks only say which object changed. The object itself is always read back from Stripe, so an
  * event arriving late, twice or out of order can never move a record backwards.
  */
+import { transferReversed as partnerTransferReversed } from "./partners";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -674,12 +675,30 @@ export const webhookReceived = internalMutation({
       .unique();
     if (seen) return { handled: false };
     await ctx.db.insert("providerReceipts", { provider: "stripe", eventId: event.id, receivedAt: Date.now() });
+    // Selestial Partners: a payout transfer Stripe reversed (an event on Selestial's own account, convex/partners.ts).
+    if (event.type === "transfer.reversed" && event.objectType === "transfer" && event.objectId) {
+      await partnerTransferReversed(ctx, event.objectId);
+      return { handled: true };
+    }
     if (!event.account) return { handled: false };
     const row = await ctx.db
       .query("stripeAccounts")
       .withIndex("by_account", (q) => q.eq("accountId", event.account!))
       .first();
-    if (!row) return { handled: false };
+    if (!row) {
+      // A partner's Express payout account: readiness is read back from Stripe, never taken from the event.
+      if (event.type === "account.updated") {
+        const partner = await ctx.db
+          .query("partners")
+          .withIndex("by_stripe_account", (q) => q.eq("stripeAccountId", event.account!))
+          .first();
+        if (partner) {
+          await ctx.scheduler.runAfter(0, internal.partners.syncPartnerAccount, { stripeAccountId: event.account });
+          return { handled: true };
+        }
+      }
+      return { handled: false };
+    }
 
     if (event.type === "account.updated") {
       await ctx.scheduler.runAfter(0, internal.financeStripe.syncAccount, { rowId: row._id });
