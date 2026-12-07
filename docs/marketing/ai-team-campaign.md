@@ -28,7 +28,7 @@ copy of the main site, which is what it did on December 2, 2026. Set in producti
 | | `/ai-team` (new campaign page) | `/demo/confirmed` (existing pre-call page) |
 |---|---|---|
 | For | Cleaning company owners who haven't booked | People who have booked |
-| Video | The campaign sales VSL (`AI_TEAM_VSL`, **not supplied yet**) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
+| Video | The campaign sales VSL, Wistia `5lrpfxz8cn` (`AI_TEAM_VSL`) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
 | Calendar | iClosed, always | None |
 | Booking details | — | iClosed's call-details widget (iClosed bookings) and Selestial's appointment card (webhook-verified) |
 
@@ -137,7 +137,7 @@ see it in Staff › Setup funnel › Demo bookings. Never shown to prospects; no
 | PageView + ViewContent(platform) | `/ai-team`, Pixel via `Trackers` | No |
 | `ai_team_cta_clicked {position}` | every Build My AI Team button | No |
 | `ai_team_calendar_shown / _failed {provider}` | booking section | No |
-| `ai_team_video_started / _completed` | once the VSL exists | No |
+| `ai_team_video_started / _completed` | the VSL player | No |
 | Booking started | **not measured** — no reliable provider signal | — |
 | Pixel `Schedule`, eventID `schedule_<ref>` + `booking_confirmed` | `/demo/confirmed`, only when the calendar's webhook confirmed the booking, within 48 h | **Yes** |
 
@@ -149,7 +149,7 @@ consent record captured at booking time. Lead-score sync back to iClosed/GHL is 
 
 ## Launch checklist
 
-- [ ] Supply the campaign VSL and set `AI_TEAM_VSL` in `src/lib/demo/video.ts` (never `liyugmddy3`).
+- [x] Supply the campaign VSL and set `AI_TEAM_VSL` in `src/lib/demo/video.ts` (never `liyugmddy3`): Wistia `5lrpfxz8cn`, December 7, 2026.
 - [x] Set `FOUNDING_ORIGIN=https://access.selestial.io` in Vercel production (December 2, 2026).
 - [ ] iClosed steps 1–5 above; `ICLOSED_WEBHOOK_SECRET` on Convex.
 - [ ] Optional: GHL questions and webhook body, to score main-site bookings too.
