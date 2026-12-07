@@ -16,7 +16,11 @@ export type Failure = {
 
 export type Address = { line1?: string; city?: string; state?: string; postalCode?: string; country?: string; lat?: number; lng?: number };
 
-export type FoundCompany = { name: string; domain: string; ref?: string };
+/**
+ * A business a discovery source returned. `domain` is empty when the source knows the place but not a website
+ * (Data Axle lists many local businesses with none); such a row needs an address to be kept at all.
+ */
+export type FoundCompany = { name: string; domain: string; ref?: string; address?: Address; phone?: string; employees?: number };
 
 export type CompanyDetails = {
   name: string;
@@ -45,7 +49,7 @@ export type FoundPerson = {
 
 export type Usage = { providerUnits: number; costMicros?: number };
 
-export type DiscoverAnswer = { kind: "ok"; companies: FoundCompany[] } | Failure;
+export type DiscoverAnswer = ({ kind: "ok"; companies: FoundCompany[] } & Partial<Usage>) | Failure;
 export type EnrichAnswer = ({ kind: "ok"; company: CompanyDetails } & Usage) | ({ kind: "not_found" } & Usage) | Failure;
 export type PeopleAnswer = ({ kind: "ok"; people: FoundPerson[] } & Usage) | ({ kind: "none" } & Usage) | Failure;
 /** "pending": the provider is still checking; ask again later without paying again. "claimed": the person asked the provider to remove them. */

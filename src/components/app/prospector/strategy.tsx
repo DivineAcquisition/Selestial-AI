@@ -25,7 +25,7 @@ import { argsOf, draftFrom, StrategyFields, type ProviderView, type StrategyDraf
 
 /** What Apollo's return to this page means, in words (convex/prospectorProviders.ts afterApollo). */
 const APOLLO_RESULT: Record<string, { tone: "info" | "warning"; words: string }> = {
-  connected: { tone: "info", words: "Apollo is connected. Turn it on below and save to let Prospector search it; its searches use your Apollo credits." },
+  connected: { tone: "info", words: "Your Apollo account is connected. While Apollo is on below, Prospector searches with it instead of Selestial's, and its searches use your Apollo credits." },
   declined: { tone: "warning", words: "Apollo wasn't connected: access was declined on Apollo's page." },
   expired: { tone: "warning", words: "That connection link expired, or was started by someone who is no longer the Owner. Start again." },
   failed: { tone: "warning", words: "Apollo couldn't be connected. Nothing was stored. Try again shortly." },
@@ -80,7 +80,6 @@ function Strategy({ onboarding }: { onboarding: Onboarding }) {
             onClick={() =>
               void run(async () => {
                 await disconnectApollo({ companyId });
-                setDraft((d) => ({ ...d, sources: { ...d.sources, apollo: false } }));
               })
             }
           >

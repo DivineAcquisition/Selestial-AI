@@ -275,7 +275,7 @@ export const sourceKindValidator = literals(SOURCES);
 export const SOURCE_WORDS: Record<SourceKind, string> = {
   upload: "Your uploaded list",
   hunter: "Hunter",
-  apollo: "Your Apollo account",
+  apollo: "Apollo",
   data_axle: "Data Axle",
   website: "The business's own website",
   manual: "Added by your team",

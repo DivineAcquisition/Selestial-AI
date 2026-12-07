@@ -72,6 +72,11 @@ async function adjust(ctx: MutationCtx, companyId: Id<"companies">, month: strin
   });
 }
 
+/** Selestial's cost of a provider call that isn't charged to the company (finding businesses), kept for margins. */
+export async function recordProviderCost(ctx: MutationCtx, companyId: Id<"companies">, month: string, costMicros: number): Promise<void> {
+  if (costMicros > 0) await adjust(ctx, companyId, month, { costMicros });
+}
+
 export async function receiptByKey(ctx: Ctx, companyId: Id<"companies">, key: string): Promise<Doc<"prospectorReceipts"> | null> {
   return ctx.db
     .query("prospectorReceipts")
