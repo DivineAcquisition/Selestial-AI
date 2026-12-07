@@ -65,10 +65,10 @@ async function requirePartner(ctx: QueryCtx, userId: string): Promise<Doc<"partn
 async function isPayingCustomer(ctx: QueryCtx, userId: string): Promise<boolean> {
   const memberships = await ctx.db
     .query("members")
-    .filter((q) => q.eq(q.field("userId"), userId))
+    .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(20);
   for (const m of memberships) {
-    if (m.role !== "owner") continue;
+    if (m.role !== "owner" || m.status !== "active") continue;
     const paid = await ctx.db
       .query("revenueEvents")
       .withIndex("by_company", (q) => q.eq("companyId", m.companyId))
@@ -294,7 +294,7 @@ export const invitation = signedInQuery({
       .query("members")
       .withIndex("by_company_user", (q) => q.eq("companyId", args.companyId).eq("userId", ctx.userId))
       .first();
-    if (member?.role !== "owner") return none;
+    if (member?.role !== "owner" || member.status !== "active") return none;
     const paid = await ctx.db
       .query("revenueEvents")
       .withIndex("by_company", (q) => q.eq("companyId", args.companyId))
