@@ -383,4 +383,39 @@ describe("staff and payouts", () => {
     const audits = await t.run((ctx) => ctx.db.query("partnerAudit").collect());
     expect(audits.filter((x) => x.kind === "payout_returned")).toHaveLength(1);
   });
+  it("a partial reversal releases nothing (no second payment) and is left to staff", async () => {
+    const t = start();
+    const a = await activePartner(t, "alice");
+    const owner = t.withIdentity(person("newco"));
+    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    await paidEvent(t, companyId, "in_1", 29900, "first_payment");
+    const money = await staff(t, ["growth.partners", "growth.partnerReview", "growth.partnerRules", "growth.partnerPayouts"]);
+    await money.mutation(api.partners.setProgram, { published: true, reason: "ok" });
+    await money.mutation(api.partners.approveForPayout, { partnerId: a.partnerId, reason: "ok" });
+    await t.run(async (ctx) => ctx.db.patch(a.partnerId, { stripeAccountId: "acct_partner", payoutsEnabled: true }));
+    vi.advanceTimersByTime(31 * DAY_MS);
+    const batch = await money.mutation(api.partners.prepareBatch, { period: "2027-02" });
+    await money.mutation(api.partners.releaseBatch, { batchId: batch.batchId, reason: "Feb" });
+    await settle(t);
+    const payout = (await t.run((ctx) => ctx.db.query("partnerPayouts").first()))!;
+    const before = (await a.as.query(api.partners.overview, {}))!.totals;
+
+    const partial = { transferId: payout.stripeTransferId!, amountCents: payout.cents, reversedCents: 2000, full: false };
+    await t.mutation(internal.partners.transferReversedEvent, partial);
+    await t.mutation(internal.partners.transferReversedEvent, partial);
+    await settle(t);
+    const after = (await t.run((ctx) => ctx.db.get(payout._id)))!;
+    expect(after.status).toBe(payout.status);
+    expect(after.problem).toMatch(/reversed \$20\.00 of this/);
+    expect((await a.as.query(api.partners.overview, {}))!.totals).toEqual(before);
+    const audits = await t.run((ctx) => ctx.db.query("partnerAudit").collect());
+    expect(audits.filter((x) => x.kind === "payout_partially_reversed")).toHaveLength(1);
+    expect(audits.filter((x) => x.kind === "payout_returned")).toHaveLength(0);
+
+    // Reversed in full later: now it is returned, once.
+    await t.mutation(internal.partners.transferReversedEvent, { ...partial, reversedCents: payout.cents, full: true });
+    await settle(t);
+    expect((await t.run((ctx) => ctx.db.get(payout._id)))!.status).toBe("returned");
+    expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ availableCents: 7475, processingCents: 0, paidCents: 0 });
+  });
 });

@@ -39,7 +39,7 @@ function SectionHeading({ id, eyebrowText, title, count, action }: { id: string;
         <p className={eyebrow}>{eyebrowText}</p>
         <h2 id={id} className="mt-1 font-heading text-xl tracking-tight text-strong">
           {title}
-          {count ? <span className="ml-2 rounded-full bg-warning px-2 py-0.5 align-middle text-xs font-semibold text-white tabular-nums">{count}</span> : null}
+          {count ? <span className="ml-2 rounded-full bg-warning px-2 py-0.5 align-middle text-xs font-semibold text-black tabular-nums">{count}</span> : null}
         </h2>
       </div>
       {action}

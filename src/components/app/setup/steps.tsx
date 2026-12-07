@@ -71,7 +71,7 @@ export function OutcomeStep({ form, update, outcomes }: { form: Form; update: (p
     return (
       <>
         <StepHeading id="step-heading" eyebrow="Step 1 · Your outcome" title={only.title} lead="Your plan includes Recruiter, so setup starts with hiring. Nothing about dispatch, pricing or booking is asked." />
-        <p className="rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-strong">{only.first}</p>
+        <p className="rounded-xl border border-brand-500/30 bg-brand-500/10 px-4 py-3 text-sm text-strong">{only.first}</p>
       </>
     );
   }

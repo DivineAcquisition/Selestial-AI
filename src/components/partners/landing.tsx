@@ -100,7 +100,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
                 <Sparkle size={14} weight="fill" aria-hidden /> The Selestial cash referral program
               </p>
               <h1 className={cn(display, "text-balance text-[2.5rem] leading-[1.05] sm:text-5xl md:text-[3.5rem] md:leading-[1.03]")}>
-                Introduce owners to their <span className="bg-gradient-to-r from-[#8e6df6] via-[#6838ef] to-[#5126c7] bg-clip-text text-transparent">AI team</span>. Earn cash when they join.
+                Introduce owners to their <span className="bg-gradient-to-r from-[#8e6df6] via-[#6838ef] to-[#5126c7] bg-clip-text text-transparent">AI team</span>. Earn cash when they become paying customers.
               </h1>
               <p className={cn(lead, "mt-5 max-w-xl text-lg")}>
                 {commissionSentence(published)} Free to join, and you don&rsquo;t need a Selestial subscription.

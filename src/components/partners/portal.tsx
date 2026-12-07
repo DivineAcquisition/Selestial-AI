@@ -16,7 +16,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { clerkPublishableKey, convexUrl } from "@/lib/app/config";
 import { AUTH, withNext } from "@/lib/auth/routes";
-import { DESTINATION_OPTIONS, money } from "@/lib/partners/content";
+import { DESTINATION_OPTIONS, money, payoutDay } from "@/lib/partners/content";
+import { RULES_V1 } from "../../../convex/lib/partners/rules";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -398,12 +399,13 @@ export function DashboardPage() {
   if (!data || !me.partner) return null;
   const main = links ? linkUrl(origin, links.code) : "";
   const isNew = data.referrals.length === 0 && data.commissions.length === 0;
-  const next = !me.partner.hasPayoutAccount || !me.partner.payoutsEnabled ? { text: "Set up payouts with Stripe so we can pay you when commissions become available.", cta: "Set up payouts", to: href("/payouts") } : isNew ? { text: "Share your link with a cleaning-business owner who could use Selestial.", cta: "Get sharing ideas", to: href("/resources") } : null;
+  const canBePaid = RULES_V1.countries.includes(me.partner.country);
+  const next = canBePaid && (!me.partner.hasPayoutAccount || !me.partner.payoutsEnabled) ? { text: "Set up payouts with Stripe so we can pay you when commissions become available.", cta: "Set up payouts", to: href("/payouts") } : isNew ? { text: "Share your link with a cleaning-business owner who could use Selestial.", cta: "Get sharing ideas", to: href("/resources") } : null;
   return (
     <div className="grid gap-6">
       <div>
         <h1 className="text-2xl font-semibold">{isNew ? `Welcome, ${me.partner.name.split(" ")[0]}` : "Overview"}</h1>
-        <p className="mt-1 text-sm text-[#5b5472]">Next payout date: {date(data.nextPayoutAt)}.{data.payoutBlocked ? ` ${data.payoutBlocked}` : ""}</p>
+        {data.rules.published ? <p className="mt-1 text-sm text-[#5b5472]">Payouts are prepared once a month; the next is around {payoutDay(data.nextPayoutAt)}.{data.payoutBlocked ? ` ${data.payoutBlocked}` : ""}</p> : null}
       </div>
       {!data.rules.published ? <Banner tone="info">The program terms are being finalized. Referrals and commissions are tracked now; payouts start once the terms are published.</Banner> : null}
       <Panel title="Your referral link" action={<NextLink className="text-sm font-medium text-[#5126c7]" href={href("/resources")}>More links</NextLink>}>
@@ -633,7 +635,7 @@ function PayoutSetup({ partner, blocked, nextPayoutAt }: { partner: { country: s
             Stripe collects and verifies your identity, bank account and tax details (Form W-9). Selestial never sees your bank details. You can share your link and earn commissions before this is done; payouts need it.
           </p>
           {partner.payoutProblem ? <div className="mt-3"><Banner tone="warning">{partner.payoutProblem}</Banner></div> : null}
-          {blocked ? <p className="mt-3 text-sm"><strong>Why there&rsquo;s no payout yet:</strong> {blocked}</p> : <p className="mt-3 text-sm">Your available balance is scheduled for the payout on {date(nextPayoutAt)}.</p>}
+          {blocked ? <p className="mt-3 text-sm"><strong>Why there&rsquo;s no payout yet:</strong> {blocked}</p> : <p className="mt-3 text-sm">Your available balance goes into the next monthly payout, prepared around {payoutDay(nextPayoutAt)}.</p>}
           {error ? <div className="mt-3"><Banner tone="warning">{error}</Banner></div> : null}
           <button type="button" className={`${button} mt-4`} onClick={() => void open()} disabled={busy}>
             <ArrowSquareOut size={16} /> {busy ? "Opening Stripe…" : !partner.hasPayoutAccount ? "Set up payouts with Stripe" : partner.payoutsEnabled ? "Update payout details" : "Continue Stripe setup"}

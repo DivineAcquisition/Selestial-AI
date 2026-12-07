@@ -12,6 +12,11 @@ The code is in `convex/lib/billing/` and `convex/billing.ts`. The Owner's screen
 Messaging (texts and business email, paid from a prepaid messaging balance) is described in
 [03-messaging-billing.md](03-messaging-billing.md), with the phase 1 audit in [02-messaging-audit.md](02-messaging-audit.md).
 
+Proposed plans (Essentials, Operate, Expand), task-specific model routing, per-task budgets, the plan
+workload simulator and the Usage pace card are in [06-cost-controls.md](06-cost-controls.md); the
+simulator's output is [07-plan-simulation.md](07-plan-simulation.md). Nothing there changes what any company
+has today: routing is off until `AI_ROUTING` names a policy, and the proposed plans are not in the catalog.
+
 ## Status: what works and what is not configured
 
 | Area | State |

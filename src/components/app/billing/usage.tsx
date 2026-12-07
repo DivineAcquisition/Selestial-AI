@@ -11,7 +11,8 @@ import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AgentRoster, CreditRing, HeroCard, HeroStat, type RosterRow } from "@/components/app/billing/visuals";
-import { MessageSquareText, Sparkles, TrendingUp, type LucideIcon } from "@/components/icons";
+import { Badge } from "@/components/ui/badge";
+import { MessageSquareText, Palette, Sparkles, TrendingUp, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -130,15 +131,111 @@ function Overview({ data }: { data: Usage }) {
                 {overview.purchased?.expiresAt ? `, first expiry ${date(overview.purchased.expiresAt)}` : ""}, used after monthly credits.
               </p>
             </div>
-            {data.forecast ? (
-              <p className="flex items-start gap-2 text-sm text-muted-foreground">
-                <TrendingUp aria-hidden className="mt-0.5 size-4 shrink-0 text-brand-600" />
-                <span>{data.forecast}</span>
-              </p>
-            ) : null}
           </div>
         </div>
       </HeroCard>
+      <CyclePace data={data} />
+    </section>
+  );
+}
+
+const PACE_BADGE = {
+  too_early: { label: "Estimate not ready", variant: "outline" },
+  fits: { label: "On pace", variant: "success" },
+  tight: { label: "Close to the limit", variant: "warning" },
+  over: { label: "Likely to run short", variant: "error" },
+} as const;
+
+/** "Will this cycle's credits last?": the pace as a range with a verdict, larger work holding credits, and Creative Studio's limit. */
+export function CyclePace({ data }: { data: Pick<Usage, "pace" | "upcoming" | "creative"> }) {
+  const { pace, upcoming, creative } = data;
+  if (!pace && !upcoming.length && !creative) return null;
+  const scale = pace && pace.state !== "too_early" ? Math.max(pace.allowance, pace.high) * 1.08 : 0;
+  const at = (value: number) => `${Math.min(100, (value / Math.max(1, scale)) * 100)}%`;
+  return (
+    <section aria-labelledby="usage-pace" className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="usage-pace" className="flex items-center gap-2 font-heading text-base tracking-tight text-strong">
+          <TrendingUp aria-hidden className="size-4 text-brand-300" />
+          Will this cycle&apos;s credits last?
+        </h3>
+        {pace ? <Badge variant={PACE_BADGE[pace.state].variant}>{PACE_BADGE[pace.state].label}</Badge> : null}
+      </div>
+      {pace ? <p className="text-sm text-muted-foreground">{pace.words}</p> : null}
+      {pace && pace.state !== "too_early" ? (
+        <div>
+          <div className="relative h-3 rounded-full bg-muted" role="img" aria-label={`Estimated use ${n(pace.low)} to ${n(pace.high)} credits against ${n(pace.allowance)} available this cycle`}>
+            <div
+              className={cn("absolute inset-y-0 rounded-full", pace.state === "fits" ? "bg-gradient-to-r from-[#b39eff] to-brand-500" : pace.state === "tight" ? "bg-warning/70" : "bg-destructive/70")}
+              style={{ left: at(pace.low), width: `calc(${at(pace.high)} - ${at(pace.low)})`, minWidth: "0.5rem" }}
+            />
+            <div aria-hidden className="absolute -inset-y-1 w-0.5 rounded bg-strong" style={{ left: at(pace.allowance) }} />
+          </div>
+          <div className="mt-1.5 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden className={cn("inline-block h-2 w-3 rounded-full", pace.state === "fits" ? "bg-brand-500" : pace.state === "tight" ? "bg-warning/70" : "bg-destructive/70")} />
+              Estimated this cycle: <span className="tabular-nums text-strong">{pace.low === pace.high ? n(pace.low) : `${n(pace.low)}–${n(pace.high)}`}</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden className="inline-block h-3 w-0.5 rounded bg-strong" />
+              Available this cycle: <span className="tabular-nums text-strong">{n(pace.allowance)}</span>
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">An estimate from this cycle&apos;s pace so far, not a promise. Busy weeks, imports and hiring pushes change it.</p>
+        </div>
+      ) : null}
+      {pace && (pace.state === "tight" || pace.state === "over") ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="primary" render={<Link href="/app/settings/billing?tab=billing#top-ups" />}>
+            Buy credits
+          </Button>
+          <Button size="sm" variant="outline" render={<Link href="/app/settings/billing?tab=plan" />}>
+            Compare plans
+          </Button>
+          <span className="text-xs text-muted-foreground">If credits run out, records, schedules and manual work keep working; only new AI work pauses.</span>
+        </div>
+      ) : null}
+      {upcoming.length || creative ? (
+        <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+          {upcoming.length ? (
+            <div>
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Larger work in progress</h4>
+              <ul className="mt-2 grid gap-1.5">
+                {upcoming.map((row) => (
+                  <li key={row.id} className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="min-w-0 truncate text-strong">{row.label}</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {n(row.credits)} credits {row.held ? "held" : "estimated"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {creative ? (
+            <div>
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <Palette aria-hidden className="size-3.5" />
+                Creative Studio this month
+              </h4>
+              <p className="mt-2 text-sm text-strong">
+                {creative.limit !== null ? (
+                  <>
+                    <span className="tabular-nums">{n(creative.used)}</span> of <span className="tabular-nums">{n(creative.limit)}</span> credits used
+                  </>
+                ) : (
+                  <>
+                    <span className="tabular-nums">{n(creative.used)}</span> credits used, no limit set
+                  </>
+                )}
+              </p>
+              <a href="#spending" className="mt-1 inline-block text-xs font-medium text-brand-300 underline underline-offset-2">
+                {creative.limit !== null ? "Change the limit" : "Set an optional limit"}
+              </a>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -766,6 +766,10 @@ describe("billing", () => {
       expect(view.series.reduce((sum, day) => sum + day.total, 0)).toBe(2);
       // No forecast without real history.
       expect(view.forecast).toBeNull();
+      // The pace card says so in words instead of guessing; nothing large is holding credits; Creative Studio is on Operate.
+      expect(view.pace).toMatchObject({ state: "too_early" });
+      expect(view.upcoming).toEqual([]);
+      expect(view.creative).toEqual({ limit: null, used: 0 });
       expect(view.activity).toHaveLength(2);
       expect(view.activity[0]).toMatchObject({ agent: "Company Chat", origin: "From Company Chat", action: "Chat response", status: "Completed", credits: 1, initiatedBy: "owner-a" });
       const filtered = await s.as.query(api.billingUsage.usage, { companyId: s.companyId, status: "Failed" });
@@ -775,6 +779,33 @@ describe("billing", () => {
       expect(detail.history.map((step) => step.kind)).toEqual(["estimated", "held", "completed", "charged"]);
       expect(view.communication).toMatchObject({ sms: { total: 0 }, email: { total: 0 }, voice: null });
       expect(view.priceList?.free.join(" ")).toMatch(/cleaner text-message links/);
+    });
+
+    it("shows Creative Studio's month as its budget counts it, whatever range is on screen", async () => {
+      const DAY = 86_400_000;
+      const s = await setup();
+      billing.seed(s.companyId, { plan: "operate", grant: 5000 });
+      await sync(s.t, s.companyId);
+      const open = (key: string) =>
+        s.t.run(async (ctx) => {
+          const { openExecution } = await import("./lib/billing/executions");
+          const opened = await openExecution(ctx, { company: (await ctx.db.get(s.companyId))!, key, agent: "studio", feature: "creative_studio", task: "image_generation", units: 3, autonomous: false });
+          return opened.ok ? opened.executionId : null;
+        });
+      // 1 March: an image batch is charged 20 credits.
+      const early = (await open("early"))!;
+      await s.t.run((ctx) => ctx.db.patch(early, { state: "completed", charged: 20, completedUnits: 2 }));
+      // 21 March, in a cycle that began on the 16th: another batch is opening (30 credits held at its estimate).
+      vi.setSystemTime(NOW + 20 * DAY);
+      await s.t.run(async (ctx) => {
+        const account = (await ctx.db.query("billingAccounts").collect()).find((row) => row.companyId === s.companyId)!;
+        await ctx.db.patch(account._id, { credits: { ...account.credits!, nextResetAt: NOW + 46 * DAY } });
+      });
+      await open("late");
+      const spent = await s.t.run(async (ctx) => (await import("./lib/billing/executions")).monthSpend(ctx, s.companyId, Date.now(), (row) => row.agent === "studio"));
+      expect(spent).toBe(50);
+      const view = await s.as.query(api.billingUsage.usage, { companyId: s.companyId });
+      expect(view.connected && view.creative).toEqual({ limit: null, used: 50 });
     });
 
     it("says 'Updating usage' instead of an unverified zero, and keeps spending details to the Owner", async () => {

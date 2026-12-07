@@ -14,7 +14,9 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
-import { REGISTRY } from "../ai/registry";
+import { REGISTRY, type ModelEntry } from "../ai/registry";
+import { escalationSignal, routeFor, routeLabel, tierModel, type PolicyId, type Signal, type Tier } from "../ai/routing";
+import { roughTokens, TaskBudget } from "../ai/taskBudget";
 import type { QualitySource } from "./schema";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
@@ -26,7 +28,12 @@ export type ReaderInput = {
   /** The company's approved standards for this kind of visit, as quoted material. Context, never evidence. */
   standards?: string | null;
 };
-export type ReaderOutput = { findings: unknown; summary: string };
+export type ReaderOutput = {
+  findings: unknown;
+  summary: string;
+  /** How it was read (lib/ai/routing.ts): for Selestial's own cost records only, never shown to a company. */
+  route?: { label: string; model: string; escalated: boolean; signal: Signal | null };
+};
 
 export interface QualityReader {
   name: string;
@@ -80,32 +87,102 @@ const SCHEMA = {
 export const readerText = (text: string) => text.replace(/<\/?(evidence|report|line|company_standards)[^>]*>/gi, "").slice(0, 1500);
 const strip = readerText;
 
-function claude(apiKey: string, meter?: UsageMeter): QualityReader {
-  const entry = REGISTRY.reasoning.primary;
+export type Attempt = { kind: "ok"; output: ReaderOutput } | { kind: "refused" } | { kind: "failed"; signal: Signal | null };
+
+/** The request the reader sends: the same words for every model, so a model change never changes what is asked. */
+export function readerPrompt(input: ReaderInput): string {
+  const lines = input.evidence.slice(0, 80).map((e) => `<line id="${e.id.replace(/"/g, "")}" basis="${e.basis}">${strip(`${e.label}: ${e.text}`)}</line>`).join("\n");
+  return `Read this visit's evidence and suggest findings.\n<evidence>\n${lines}\n</evidence>\n<report>\n${strip(input.report ?? "No report: this came from the completion review.")}\n</report>${input.standards ? `\n<company_standards note="The company's approved standards, for what was expected. Not evidence: never cite them as a finding's evidence.">\n${input.standards.replace(/<\/?(evidence|report|line|company_standards)[^>]*>/gi, "").slice(0, 8000)}\n</company_standards>` : ""}`;
+}
+
+const MAX_OUTPUT = 4000;
+
+function claudeAttempt(apiKey: string, entry: ModelEntry, meter?: UsageMeter): (input: ReaderInput) => Promise<Attempt> {
   const client = new Anthropic({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch });
+  return async (input) => {
+    try {
+      const response = await client.beta.messages.create({
+        model: entry.model,
+        max_tokens: MAX_OUTPUT,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+        system: READER_RULES,
+        messages: [{ role: "user", content: readerPrompt(input) }],
+      } as never);
+      const message = response as unknown as { stop_reason: string; content: { type: string; text?: string }[] };
+      if (message.stop_reason === "refusal") return { kind: "refused" };
+      if (message.stop_reason === "max_tokens") return { kind: "failed", signal: "truncated" };
+      if (message.stop_reason !== "end_turn") return { kind: "failed", signal: null };
+      const parsed = JSON.parse(message.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as { findings?: unknown; summary?: unknown };
+      if (!Array.isArray(parsed.findings)) return { kind: "failed", signal: "schema_failure" };
+      return { kind: "ok", output: { findings: parsed.findings, summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 800) : "" } };
+    } catch (error) {
+      // An answer that does not parse is a format failure; an API error is not something a bigger model fixes.
+      return { kind: "failed", signal: error instanceof SyntaxError ? "schema_failure" : null };
+    }
+  };
+}
+
+/** More evidence lines than this makes a case complex by definition: it starts on the deeper reader. */
+export const COMPLEX_EVIDENCE_LINES = 40;
+
+/**
+ * What a first reading shows that justifies a deeper one, from the reading itself and never from what the
+ * model says about its own confidence: findings that cite ids it was not given (or nothing, for a finding
+ * that claims something happened), and findings that record conflicting evidence.
+ */
+export function qualitySignals(output: ReaderOutput, input: ReaderInput): Signal[] {
+  const ids = new Set(input.evidence.map((line) => line.id));
+  const signals: Signal[] = [];
+  const findings = Array.isArray(output.findings) ? (output.findings as { category?: unknown; sourceIds?: unknown; conflicting?: unknown }[]) : null;
+  if (!findings) return ["schema_failure"];
+  const claims = (row: { category?: unknown }) => row.category !== "insufficient_evidence" && row.category !== "no_issue_established";
+  if (findings.some((row) => !Array.isArray(row.sourceIds) || row.sourceIds.some((id) => !ids.has(String(id))) || (claims(row) && row.sourceIds.length === 0))) signals.push("unverified_quotes");
+  if (findings.some((row) => Array.isArray(row.conflicting) && row.conflicting.length > 0)) signals.push("conflicting_evidence");
+  return signals;
+}
+
+/**
+ * One case read under the routing policy: a first reading, and a deeper one only on an objective signal and
+ * only while the task's budget allows it. A refusal is final. With the policy's flag off this is exactly the
+ * old behavior: one reading on the advanced model.
+ */
+export async function routedQualityRead(
+  attempt: (entry: ModelEntry, input: ReaderInput) => Promise<Attempt>,
+  input: ReaderInput,
+  options: { meter?: UsageMeter; flags?: ReadonlySet<PolicyId> } = {},
+): Promise<ReaderOutput | null> {
+  const route = routeFor("quality_review", { complex: input.evidence.length > COMPLEX_EVIDENCE_LINES }, options.flags);
+  const first = route.model ?? tierModel("advanced");
+  const budget = new TaskBudget(route.limits);
+  const prompt = readerPrompt(input);
+  const firstTry = await attempt(first, input);
+  if (firstTry.kind === "refused") return null;
+  const observed: Signal[] = firstTry.kind === "ok" ? qualitySignals(firstTry.output, input) : firstTry.signal ? [firstTry.signal] : [];
+  const signal = escalationSignal(route, observed);
+  const done = (output: ReaderOutput, path: Tier[], model: ModelEntry, escalatedOn: Signal | null): ReaderOutput => ({ ...output, route: { label: routeLabel(route, path, escalatedOn), model: model.model, escalated: path.length > 1, signal: escalatedOn } });
+  if (!signal || !route.escalateTo) return firstTry.kind === "ok" ? done(firstTry.output, [route.tier], first, null) : null;
+  if (options.meter) budget.absorb(options.meter.calls);
+  else budget.spend({ calls: 1, inputTokens: roughTokens(prompt) });
+  if (!budget.allowsCall({ inputTokens: roughTokens(prompt) + roughTokens(READER_RULES), maxOutputTokens: MAX_OUTPUT, escalation: true }).ok) return firstTry.kind === "ok" ? done(firstTry.output, [route.tier], first, null) : null;
+  budget.spend({ escalations: 1 });
+  const deeper = tierModel(route.escalateTo === "economical" || route.escalateTo === "balanced" ? route.escalateTo : "advanced");
+  const second = await attempt(deeper, input);
+  if (second.kind === "ok") return done(second.output, [route.tier, route.escalateTo], deeper, signal);
+  // A deeper reading that fails or declines leaves the first reading, which is still checked finding by finding.
+  return firstTry.kind === "ok" && second.kind === "failed" ? done(firstTry.output, [route.tier], first, null) : null;
+}
+
+function claude(apiKey: string, meter?: UsageMeter): QualityReader {
+  const attempts = new Map<string, (input: ReaderInput) => Promise<Attempt>>();
+  const attemptOn = (entry: ModelEntry, input: ReaderInput) => {
+    if (!attempts.has(entry.model)) attempts.set(entry.model, claudeAttempt(apiKey, entry, meter));
+    return attempts.get(entry.model)!(input);
+  };
   return {
-    name: entry.model,
-    async read(input) {
-      const lines = input.evidence.slice(0, 80).map((e) => `<line id="${e.id.replace(/"/g, "")}" basis="${e.basis}">${strip(`${e.label}: ${e.text}`)}</line>`).join("\n");
-      try {
-        const response = await client.beta.messages.create({
-          model: entry.model,
-          max_tokens: 4000,
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
-          system: READER_RULES,
-          messages: [{ role: "user", content: `Read this visit's evidence and suggest findings.\n<evidence>\n${lines}\n</evidence>\n<report>\n${strip(input.report ?? "No report: this came from the completion review.")}\n</report>${input.standards ? `\n<company_standards note="The company's approved standards, for what was expected. Not evidence: never cite them as a finding's evidence.">\n${input.standards.replace(/<\/?(evidence|report|line|company_standards)[^>]*>/gi, "").slice(0, 8000)}\n</company_standards>` : ""}` }],
-        } as never);
-        const message = response as unknown as { stop_reason: string; content: { type: string; text?: string }[] };
-        if (message.stop_reason !== "end_turn") return null;
-        const parsed = JSON.parse(message.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as { findings?: unknown; summary?: unknown };
-        return { findings: parsed.findings ?? [], summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 800) : "" };
-      } catch {
-        // An API error, a refusal or an answer that does not parse: the rules' findings stand.
-        return null;
-      }
-    },
+    name: REGISTRY.reasoning.primary.model,
+    read: (input) => routedQualityRead(attemptOn, input, { meter }),
   };
 }
 
