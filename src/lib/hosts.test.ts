@@ -408,10 +408,19 @@ describe("the partners host", () => {
     expect(get("www.example.test", "/partners/dashboard", P)).toEqual(goesTo("https://partners.example.test/dashboard"));
     expect(get("www.example.test", "/partners", P)).toEqual(goesTo("https://partners.example.test/"));
   });
-  it("sends sign-in to the workspace host and serves referral links everywhere", () => {
+  it("sends sign-in to the workspace host and serves referral links only on the partners host", () => {
     expect(get("partners.example.test", "/login", P, "?next=%2Fpartners%2Fdashboard")).toEqual(goesTo("https://app.example.test/login?next=%2Fpartners%2Fdashboard"));
-    expect(get("partners.example.test", "/r/abc-123456", P)).toEqual(serves(true));
-    expect(get("www.example.test", "/r/abc-123456", P)).toEqual(serves(false));
+    expect(get("partners.example.test", "/r/abc-123456", P, "?to=pricing&l=x")).toEqual(serves(true));
+    for (const host of ["www.example.test", "app.example.test", "admin.example.test", "docs.example.test"]) {
+      expect(get(host, "/r/abc-123456", P, "?to=pricing")).toEqual(goesTo("https://partners.example.test/r/abc-123456?to=pricing"));
+      expect(get(host, "/partners/join", P)).toEqual(goesTo("https://partners.example.test/join"));
+    }
+    // Hosts no setting names (another domain, a deployment address) send them there too.
+    expect(get("beta.example.test", "/r/abc-123456", P)).toEqual(goesTo("https://partners.example.test/r/abc-123456"));
+    expect(get("beta.example.test", "/partners", P)).toEqual(goesTo("https://partners.example.test/"));
+    expect(hrefFor("/r/abc-123456", P)).toBe("https://partners.example.test/r/abc-123456");
+    // Before the partners host is set, links work wherever they were opened.
+    expect(get("www.example.test", "/r/abc-123456")).toEqual(serves(false));
   });
   it("is reachable under /partners before the host is set", () => {
     expect(get("www.example.test", "/partners/dashboard")).toEqual(serves(false));

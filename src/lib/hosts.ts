@@ -71,7 +71,8 @@ const ACCESS_BOOK_ADDRESS = "/book-a-call";
 
 /** Selestial Partners: every page lives under this path in the app; the partners host shows them at its root. */
 export const PARTNERS_PATH = "/partners";
-/** Partner link redirects (src/app/r/[code]/route.ts): served on every host, so a link works wherever it points. */
+/** Partner link redirects (src/app/r/[code]/route.ts): served on the partners host, at the same address. Once the
+ * partners host is set, a link opened on any other host is sent there first, so the visit is recorded on one host. */
 export const REFERRAL_LINK_PATH = "/r";
 
 /** /partners/dashboard on the partners host is /dashboard; /partners is /. */
@@ -164,9 +165,8 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, "/tutorials")) return "shared";
   // Google's and QuickBooks' return after an Owner allows access, passed straight through to the backend (next.config.ts).
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
-  // A partner's referral link records the visit and sends the person to an approved page, wherever it was opened.
-  if (under(path, REFERRAL_LINK_PATH)) return "shared";
-  if (under(path, PARTNERS_PATH)) return "partners";
+  // Selestial Partners: the program, the portal and partners' referral links.
+  if (under(path, PARTNERS_PATH) || under(path, REFERRAL_LINK_PATH)) return "partners";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its
   // live status (the claim itself continues on the workspace host).
   if (under(path, FOUNDING_PATH) || under(path, "/api/founding") || under(path, ACCESS_HOME_PATH) || under(path, RECRUITER_OFFER_PATH)) return "founding";
@@ -201,6 +201,8 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     // DOCS_ORIGIN, so they still serve it themselves.
     const safe = request.method === undefined || request.method === "GET" || request.method === "HEAD";
     if (map.docs && safe && isDocsPath(request.pathname)) return { kind: "redirect", to: `${map.docs}${request.pathname}${request.search ?? ""}` };
+    // The same for Selestial Partners: its pages and referral links open only on the partners host once it is set.
+    if (map.partners && safe && roleOfPath(request.pathname) === "partners") return { kind: "redirect", to: `${map.partners}${partnersAddress(request.pathname)}${request.search ?? ""}` };
     // A host no setting names: local development, previews. Everything else stays reachable.
     return { kind: "next", noindex: false };
   }
@@ -233,6 +235,8 @@ export function decide(request: HostRequest, map: HostMap): Decision {
 
   if (role === "partners") {
     const at = request.pathname === "" ? "/" : request.pathname;
+    // Referral links are served here at their own address.
+    if (under(at, REFERRAL_LINK_PATH)) return { kind: "next", noindex };
     // One address per page: /partners/x asked for on this host is shown at /x.
     if (path === "partners") return safe ? { kind: "redirect", to: `${map.partners}${partnersAddress(at)}${request.search ?? ""}` } : { kind: "not_found", message: "Not found." };
     // Sign-in and the workspace belong to the workspace host.
