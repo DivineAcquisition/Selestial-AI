@@ -115,12 +115,6 @@ export const claim = internalMutation({
       await endThread(ctx, sequence, "superseded", "The account or the person is gone, so nothing more was sent.", now);
       return null;
     }
-    // Prospector isn't available to this company (not released yet, or not on its plan): the thread waits as it is.
-    // Nothing is written, filed for approval or handed to Sales meanwhile; it is looked at again in an hour.
-    if (!workspaceState(company).ok) {
-      await ctx.db.patch(sequence._id, { nextSendAt: now + WAIT_UNAVAILABLE, updatedAt: now });
-      return null;
-    }
     const messages = (
       await ctx.db
         .query("prospectorMessages")
@@ -130,6 +124,15 @@ export const claim = internalMutation({
     // One email in flight per thread.
     if (messages.some((row) => row.state === "sending")) return null;
     let message = messages.find((row) => row.state === "queued") ?? null;
+    // Prospector isn't available to this company (not released yet, or not on its plan): the thread waits as it is,
+    // saying why, as the send check would. Nothing is written, filed for approval or handed to Sales meanwhile.
+    const workspace = workspaceState(company);
+    if (!workspace.ok) {
+      await ctx.db.patch(sequence._id, { nextSendAt: now + WAIT_UNAVAILABLE, updatedAt: now });
+      if (message && message.problem !== workspace.reason) await ctx.db.patch(message._id, { problem: workspace.reason.slice(0, 300) });
+      if (org.nextAction !== workspace.reason) await ctx.db.patch(org._id, { nextAction: workspace.reason.slice(0, 200), updatedAt: now });
+      return null;
+    }
 
     if (!message && sequence.state === "answering") {
       // They didn't answer Prospector's questions in time: Sales takes the interest with what Prospector has.
