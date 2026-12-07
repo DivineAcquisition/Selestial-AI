@@ -19,6 +19,7 @@ import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
 import type { Claim } from "../marketing/spec";
 import { compose, missingEssentials } from "./compose";
+import { doNotContact } from "./gate";
 import { optOutUrl } from "./optout";
 import { nextWindow, zoneFor } from "./schedule";
 import { ANGLES, DEFAULTS, type Angle } from "./spec";
@@ -227,6 +228,9 @@ export async function prepareFollowUp(
   const { company, settings, sequence, org, contact, now } = input;
   const step = sequence.sent + 1;
   if (!contact.email) return { kind: "held", words: "No email address to write to." };
+  // Added to the do-not-contact or suppression list since the last email: no follow-up, and no approval asked for one.
+  const listed = await doNotContact(ctx, company._id, contact.email.toLowerCase(), org);
+  if (listed) return { kind: "held", words: listed.words };
   const existing = (
     await ctx.db
       .query("prospectorMessages")

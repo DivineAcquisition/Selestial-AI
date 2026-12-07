@@ -1,5 +1,5 @@
 /**
- * Platform review (P1-010, P1-011, P2-098, P2-099, P3-093): Prospector's sending, opt-outs and limits. Setup follows
+ * Platform review (P1-010, P1-011, P2-098, P2-099, P2-102, P3-093, P3-094): Prospector's sending, opt-outs and limits. Setup follows
  * convex/prospector.test.ts; every provider and business is a fixture on `.example` domains and Gmail is the fake from
  * tests/fakeGoogle.ts.
  */
@@ -281,6 +281,43 @@ describe("Prospector sending, opt-outs and limits", { timeout: 30_000 }, () => {
     vi.setSystemTime(maple.sequence.nextSendAt!);
     await sendDue();
     expect((await threadOf("Maple Offices")).messages.filter((row) => row.kind === "follow_up").map((row) => row.state)).toEqual([]);
+    expect(google.state.sent).toHaveLength(1);
+  });
+
+  // P2-102. Before the repair: the Owner's pause of all messaging ("every outgoing text and email … whoever prepared it")
+  // held texts but not Prospector's emails, which went out during the pause.
+  it("holds Prospector's emails while the Owner has paused messaging, and sends them on resume", async () => {
+    twoOffices();
+    fx.discover = fx.discover.slice(0, 1);
+    const s = await setup(t);
+    const { runId } = await confirm(s, { mode: "broader" });
+    await settle(t, runId);
+    await connectOutreach(s);
+    await s.as.mutation(api.companies.pauseMessaging, { companyId: s.companyId });
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    const held = await threadOf("Maple Offices");
+    expect(held.messages.map((row) => row.state)).toEqual(["queued"]);
+    await s.as.mutation(api.companies.resumeMessaging, { companyId: s.companyId });
+    vi.setSystemTime(held.sequence.nextSendAt! + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+  });
+
+  // P3-094. Before the repair: a follow-up was written and filed for approval for someone added to the do-not-contact
+  // list after the first email; the send gate stopped it only after a person had approved it.
+  it("asks no approval for a follow-up to someone added to the do-not-contact list", async () => {
+    const { s, maple } = await mapleWrittenTo();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("prospectorExclusions", { companyId: s.companyId, kind: "email", value: "jordan.reyes@maple-offices.example", reason: "Asked by phone", addedBy: { kind: "reply" }, createdAt: Date.now() });
+    });
+    vi.setSystemTime(maple.sequence.nextSendAt!);
+    await sendDue();
+    expect(await pendingApprovals()).toEqual([]);
+    const after = await threadOf("Maple Offices");
+    expect(after.messages.filter((row) => row.kind === "follow_up")).toEqual([]);
+    expect(after.sequence.state).toBe("stopped");
     expect(google.state.sent).toHaveLength(1);
   });
 });

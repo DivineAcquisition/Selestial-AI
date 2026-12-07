@@ -14,7 +14,7 @@
  *
  * Pure reads: the caller acts on the answer.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import { activeSuppressions, blockingSuppression } from "../compliance/permissions";
@@ -49,6 +49,24 @@ export type GateInput = {
   now: number;
 };
 
+/**
+ * The company's do-not-contact list (address, its domain, the business's domain or name) and its suppression list
+ * for marketing email. Null when the address may be written to.
+ */
+export async function doNotContact(ctx: Pick<MutationCtx, "db">, companyId: Id<"companies">, address: string, org: Pick<Doc<"prospectorOrganizations">, "domain" | "nameKey">): Promise<{ reason: "not_eligible" | "opted_out"; words: string } | null> {
+  const emailDomain = domainOf(address);
+  for (const [kind, value] of [["email", address], ["domain", emailDomain], ["domain", org.domain ?? null], ["name", org.nameKey]] as const) {
+    if (!value) continue;
+    const listed = await ctx.db
+      .query("prospectorExclusions")
+      .withIndex("by_company_kind_value", (q) => q.eq("companyId", companyId).eq("kind", kind).eq("value", value))
+      .first();
+    if (listed) return { reason: "not_eligible", words: "On your do-not-contact list." };
+  }
+  if (blockingSuppression(await activeSuppressions(ctx, companyId, "email", address), "marketing")) return { reason: "opted_out", words: "On your suppression list for marketing email." };
+  return null;
+}
+
 export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promise<Gate> {
   const { company, settings, message, org, contact, mailbox, now } = input;
   const answer = message.kind === "answer";
@@ -57,6 +75,8 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
   // 1. Entitlement and pauses: the email waits, unchanged.
   const agent = agentState(company, settings);
   if (!agent.ok) return { kind: "later", at: now + RECHECK, words: agent.reason };
+  // The Owner's pause holds every outgoing text and email to contacts, whoever prepared it (companies.pauseMessaging).
+  if (company.messagingPause) return { kind: "later", at: now + RECHECK, words: "Messaging is paused by the Owner. This email waits and goes when messaging resumes." };
   if (first) {
     const outreach = outreachState(company, settings, now);
     if (!outreach.ok) return { kind: "later", at: Math.max(settings.outreachPausedUntil ?? 0, now + RECHECK), words: outreach.reason };
@@ -74,16 +94,8 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
   // They wrote from this address, so an answer needs no verification of it; everything else does.
   const eligible = answer ? { ok: true, reason: "" } : eligibility(contact, now);
   if (!eligible.ok) return { kind: "stop", reason: "not_eligible", words: eligible.reason };
-  const emailDomain = domainOf(address);
-  for (const [kind, value] of [["email", address], ["domain", emailDomain], ["domain", org.domain ?? null], ["name", org.nameKey]] as const) {
-    if (!value) continue;
-    const listed = await ctx.db
-      .query("prospectorExclusions")
-      .withIndex("by_company_kind_value", (q) => q.eq("companyId", company._id).eq("kind", kind).eq("value", value))
-      .first();
-    if (listed) return { kind: "stop", reason: "not_eligible", words: "On your do-not-contact list." };
-  }
-  if (blockingSuppression(await activeSuppressions(ctx, company._id, "email", address), "marketing")) return { kind: "stop", reason: "opted_out", words: "On your suppression list for marketing email." };
+  const listed = await doNotContact(ctx, company._id, address, org);
+  if (listed) return { kind: "stop", ...listed };
   const customer = await ctx.db
     .query("customers")
     .withIndex("by_company_email", (q) => q.eq("companyId", company._id).eq("email", address))
