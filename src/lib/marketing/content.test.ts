@@ -128,8 +128,9 @@ describe("the announcement and the hero label", () => {
   it("state the approved early offer from the catalog, with no counter or deadline", () => {
     expect(ANNOUNCEMENT.text).toContain(dollars(EARLY_OFFER.monthlyCents));
     expect(ANNOUNCEMENT.text).toContain(`first ${EARLY_OFFER.months} months`);
-    expect(ANNOUNCEMENT.text).toContain(`first ${EARLY_OFFER.places} companies`);
+    expect(ANNOUNCEMENT.text.toLowerCase()).toContain(`first ${EARLY_OFFER.places} companies`);
     expect(ANNOUNCEMENT.short).toContain(dollars(EARLY_OFFER.monthlyCents));
+    expect(ANNOUNCEMENT.short).toContain(`first ${EARLY_OFFER.months} months`);
     expect(`${ANNOUNCEMENT.text} ${ANNOUNCEMENT.short}`).not.toMatch(/left|ends|hurry|today only|\d+ of \d+/i);
     expect(ANNOUNCEMENT.link.href).toBe(`/#${PRICING.id}`);
     // The id follows the offer, so a changed offer is shown again to people who closed the old one.
