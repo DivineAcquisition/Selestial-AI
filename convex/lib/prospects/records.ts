@@ -140,9 +140,10 @@ export async function transition(ctx: MutationCtx, prospectId: Id<"prospects">, 
 }
 
 /** The GoHighLevel outbox: one open job per prospect. */
-export async function queueSync(ctx: MutationCtx, prospectId: Id<"prospects">) {
+/** Queues a GoHighLevel sync for the prospect. False when nothing was queued: after the GHL cutover nothing is sent. */
+export async function queueSync(ctx: MutationCtx, prospectId: Id<"prospects">): Promise<boolean> {
   // After the GHL cutover (Staff › Growth › Settings) nothing is sent to GoHighLevel. Its ids stay on the record.
-  if ((await growthSettings(ctx)).ghl === "retired") return;
+  if ((await growthSettings(ctx)).ghl === "retired") return false;
   const now = Date.now();
   const open = await ctx.db
     .query("acquisitionSyncJobs")
@@ -152,7 +153,7 @@ export async function queueSync(ctx: MutationCtx, prospectId: Id<"prospects">) {
   if (open && (open.state === "queued" || open.state === "working")) {
     // A newer change while a send is in flight: the job runs again after it.
     await ctx.db.patch(open._id, { requestedAt: now, updatedAt: now });
-    return;
+    return true;
   }
   if (open && (open.state === "needs_attention" || open.state === "failed")) {
     // The prospect's latest job is parked (setup missing, or out of retries): reopen it rather than adding a second
@@ -160,11 +161,12 @@ export async function queueSync(ctx: MutationCtx, prospectId: Id<"prospects">) {
     await ctx.db.patch(open._id, { state: "queued", attempts: 0, nextAttemptAt: now, requestedAt: now, updatedAt: now });
     await ctx.db.patch(prospectId, { syncState: "queued" });
     await ctx.scheduler.runAfter(0, internal.prospectSync.run, { jobId: open._id });
-    return;
+    return true;
   }
   const jobId = await ctx.db.insert("acquisitionSyncJobs", { prospectId, state: "queued", attempts: 0, nextAttemptAt: now, requestedAt: now, updatedAt: now });
   await ctx.db.patch(prospectId, { syncState: "queued" });
   await ctx.scheduler.runAfter(0, internal.prospectSync.run, { jobId });
+  return true;
 }
 
 export async function cancelMessages(ctx: MutationCtx, prospectId: Id<"prospects">, reason: string, filter?: (row: Doc<"prospectMessages">) => boolean) {

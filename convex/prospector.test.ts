@@ -1552,6 +1552,27 @@ describe("Prospector · sending from the company's own mailbox", () => {
     }
   });
 
+  it("while coming soon: a thread already going writes no follow-up and files no approval", async () => {
+    const { s } = await mapleWrittenTo("broader");
+    await askFirst(s, "prospector.send_follow_up");
+    releaseAgentForTests("prospector", false);
+    try {
+      const due = (await threadOf("Maple Offices")).sequence.nextSendAt!;
+      vi.setSystemTime(due + 60_000);
+      await sendDue();
+      await sendDue();
+      const maple = await threadOf("Maple Offices");
+      // Only the first email exists; the follow-up was neither written nor filed, and the thread waits an hour.
+      expect(maple.messages.filter((m) => m.direction === "out")).toHaveLength(1);
+      expect(await pendingApprovals()).toHaveLength(0);
+      expect(maple.sequence).toMatchObject({ state: "active", sent: 1 });
+      expect(maple.sequence.nextSendAt!).toBeGreaterThan(Date.now());
+      expect(google.state.sent).toHaveLength(1);
+    } finally {
+      releaseAgentForTests("prospector");
+    }
+  });
+
   it("end to end: asks a mailbox that says 'not now' again a few times, never sends twice, and says so when it gives up", async () => {
     const s = await mapleReady("broader");
     // Gmail's "slow down" (429): the email waits and is asked again 15 minutes later.

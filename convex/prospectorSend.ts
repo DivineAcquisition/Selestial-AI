@@ -29,6 +29,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { authorityFor } from "./lib/authority";
 import { recordEvent } from "./lib/events";
 import { blocksExternal, DEMO_NOT_SENT } from "./lib/presenter/identity";
+import { workspaceState } from "./lib/prospector/access";
 import { checkBeforeSend } from "./lib/prospector/gate";
 import { handOffOrAsk } from "./lib/prospector/handoff";
 import { outreachMailboxOf } from "./lib/prospector/mailbox";
@@ -100,6 +101,9 @@ type Claimed = {
   kind: "first" | "follow_up" | "answer";
 };
 
+/** How soon a thread that waits because Prospector isn't available to the company is looked at again. */
+const WAIT_UNAVAILABLE = 60 * 60 * 1000;
+
 export const claim = internalMutation({
   args: { sequenceId: v.id("prospectorSequences") },
   handler: async (ctx, args): Promise<Claimed | null> => {
@@ -109,6 +113,12 @@ export const claim = internalMutation({
     const [company, settings, org, contact] = await Promise.all([ctx.db.get(sequence.companyId), settingsOf(ctx, sequence.companyId), ctx.db.get(sequence.organizationId), ctx.db.get(sequence.contactId)]);
     if (!company || !settings || !org || !contact) {
       await endThread(ctx, sequence, "superseded", "The account or the person is gone, so nothing more was sent.", now);
+      return null;
+    }
+    // Prospector isn't available to this company (not released yet, or not on its plan): the thread waits as it is.
+    // Nothing is written, filed for approval or handed to Sales meanwhile; it is looked at again in an hour.
+    if (!workspaceState(company).ok) {
+      await ctx.db.patch(sequence._id, { nextSendAt: now + WAIT_UNAVAILABLE, updatedAt: now });
       return null;
     }
     const messages = (

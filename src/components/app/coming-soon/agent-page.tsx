@@ -148,9 +148,13 @@ function RequestAccess({ agent }: { agent: ComingSoonAgent }) {
           <div className="grid content-start gap-3 rounded-xl border border-success/40 bg-success/[0.07] p-4" role="status">
             <p className="flex items-center gap-2 text-sm font-semibold text-strong">
               <BellRing aria-hidden className="size-4 text-success-foreground" />
-              You&apos;re on the early access list
+              {mine?.status === "declined" ? "Your request is on file" : "You're on the early access list"}
             </p>
-            <p className="text-sm text-muted-foreground">We&apos;ll tell your company&apos;s Owner when {agent.name} is ready to try. You don&apos;t need to do anything else.</p>
+            <p className="text-sm text-muted-foreground">
+              {mine?.status === "declined"
+                ? `Selestial isn't inviting companies to try ${agent.name} yet. Your request stays on file, and we'll tell your company's Owner if that changes.`
+                : `We'll tell your company's Owner when ${agent.name} is ready to try. You don't need to do anything else.`}
+            </p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
                 Change what I&apos;d use it for
@@ -188,7 +192,7 @@ function RequestAccess({ agent }: { agent: ComingSoonAgent }) {
             </fieldset>
             <label className="grid gap-1 text-sm font-medium text-strong">
               Anything else we should know? (optional)
-              <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={3} placeholder="For example: we lose a few customers a month to missed tasks, and want every visit checked." className="rounded-lg border border-border bg-background px-3 py-2 text-sm font-normal text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand-500" />
+              <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={3} placeholder={agent.notePlaceholder ?? "For example: what you'd want it to take off your plate first."} className="rounded-lg border border-border bg-background px-3 py-2 text-sm font-normal text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand-500" />
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="submit" variant="primary" loading={busy} disabled={mine === undefined}>

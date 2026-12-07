@@ -31,6 +31,8 @@ export type ComingSoonAgent = {
   /** Parts already usable today, with where to find them. */
   availableNow?: { label: string; detail: string; path: string }[];
   plan: string;
+  /** An example for the early-access note, in this agent's own terms. */
+  notePlaceholder?: string;
 };
 
 /**
@@ -60,6 +62,7 @@ export const COMING_SOON: Partial<Record<AgentId, ComingSoonAgent>> = {
       { tab: "Playbook", title: "Your mailbox, your limits", detail: "You choose the industries, the monthly credit limit and the permission to write. Emails go on weekdays at a careful pace, with your business name, address and a way to opt out.", mock: "calendar" },
     ],
     plan: "Not released yet. We'll say what it comes with when it is.",
+    notePlaceholder: "For example: we have two crews free on weekday evenings and want more office contracts.",
   },
 };
 

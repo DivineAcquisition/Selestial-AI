@@ -161,6 +161,16 @@ describe("acquisition workspace", () => {
     const stale = await t.run((ctx) => ctx.db.insert("acquisitionSyncJobs", { prospectId, state: "needs_attention", attempts: 1, nextAttemptAt: NOW - HOUR, requestedAt: NOW - HOUR, updatedAt: NOW - HOUR, lastError: "old" }));
     await staffWith(t, ADMIN, []);
     const staff = t.withIdentity(person(ADMIN.subject, { email: ADMIN.email, name: ADMIN.name }));
+    // After the GHL cutover nothing is sent, so "Retry all" says none was retried and the parked job stays.
+    const cutover = await t.run(async (ctx) => {
+      const { DEFAULT_SETTINGS } = await import("./lib/growth/policy");
+      return ctx.db.insert("growthSettings", { key: "main", ...DEFAULT_SETTINGS, ghl: "retired", updatedAt: NOW });
+    });
+    expect(await staff.mutation(api.acquisitionWorkspace.retryProblemSyncs, {})).toEqual({ retried: 0, superseded: 1 });
+    await t.run(async (ctx) => {
+      await ctx.db.delete(cutover);
+      await ctx.db.patch(stale, { state: "needs_attention", completedAt: undefined });
+    });
     expect(await staff.mutation(api.acquisitionWorkspace.retryProblemSyncs, {})).toEqual({ retried: 1, superseded: 1 });
     await settle(t);
     const after = await jobs();

@@ -544,8 +544,7 @@ export const retryProblemSyncs = staffMutation({
         }
         if (seen.has(row.prospectId) || !(await ctx.db.get(row.prospectId))) continue;
         seen.add(row.prospectId);
-        await queueSync(ctx, row.prospectId);
-        retried += 1;
+        if (await queueSync(ctx, row.prospectId)) retried += 1;
       }
     }
     return { retried, superseded };
