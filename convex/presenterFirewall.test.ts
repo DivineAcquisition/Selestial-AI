@@ -95,6 +95,9 @@ describe("the presenter firewall", () => {
     expect(inNextServer({ NEXT_RUNTIME: "nodejs" })).toBe(true);
     expect(inNextServer({ NEXT_RUNTIME: "edge" })).toBe(true);
     expect(inNextServer({})).toBe(false);
+    // Convex evaluating the schema during a deploy refuses any read of the settings: still the backend, never a throw.
+    const refusing = new Proxy({}, { get: () => { throw new Error("Environment variables unsupported when evaluating schema"); } });
+    expect(inNextServer(refusing)).toBe(false);
     const saved = { fetch: globalThis.fetch, runtime: process.env.NEXT_RUNTIME };
     const plain = (async () => new Response("ok")) as typeof fetch;
     try {

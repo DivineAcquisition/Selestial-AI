@@ -152,9 +152,16 @@ export function installFirewall(target: { fetch?: typeof fetch } = globalThis): 
  * deployment lists in convex/lib/environment.ts). The firewall is the backend's: the site's requests (server actions
  * calling the backend, address lookups) are not its business, and the site can't tell production from the demo by
  * CONVEX_CLOUD_URL, so a demo setting copied onto a Vercel project by mistake would otherwise refuse all of them.
+ *
+ * This runs as the file loads. Where settings can't be read then (Convex evaluating the schema during a deploy
+ * refuses any read of process.env), it is not the site's server: the firewall is installed, as it always was.
  */
-export function inNextServer(env: Record<string, string | undefined> = process.env): boolean {
-  return Boolean(env.NEXT_RUNTIME);
+export function inNextServer(env?: Record<string, string | undefined>): boolean {
+  try {
+    return Boolean((env ?? process.env).NEXT_RUNTIME);
+  } catch {
+    return false;
+  }
 }
 
 if (!inNextServer()) installFirewall();
