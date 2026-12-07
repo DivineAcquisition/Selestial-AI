@@ -186,6 +186,8 @@ export type SidebarState = {
   department: DepartmentId;
   /** The agents whose tabs are open. Any number may be open at once. */
   expanded: AgentId[];
+  /** The department was picked by the person, or by a page they opened, rather than left at the default. */
+  chosen?: true;
 };
 
 export function initialSidebarState(): SidebarState {
@@ -202,10 +204,10 @@ export function parseSidebarState(raw: string | null | undefined): SidebarState 
   const fallback = initialSidebarState();
   if (!raw) return fallback;
   try {
-    const value = JSON.parse(raw) as { department?: unknown; expanded?: unknown };
+    const value = JSON.parse(raw) as { department?: unknown; expanded?: unknown; chosen?: unknown };
     const department = (DEPARTMENT_IDS as readonly unknown[]).includes(value.department) ? (value.department as DepartmentId) : fallback.department;
     const expanded = Array.isArray(value.expanded) ? AGENT_IDS.filter((id) => (value.expanded as unknown[]).includes(id)) : [];
-    return { department, expanded };
+    return { department, expanded, ...(value.chosen === true ? { chosen: true as const } : {}) };
   } catch {
     return fallback;
   }
@@ -220,7 +222,15 @@ export function serializeSidebarState(state: SidebarState): string {
  * is on stays where it is, and the caller must not navigate.
  */
 export function selectDepartment(state: SidebarState, department: DepartmentId): SidebarState {
-  return { ...state, department };
+  return { ...state, department, chosen: true };
+}
+
+/**
+ * The department tab to show. A company whose plan opens Recruiter alone starts on Team, where Recruiter
+ * is, until the person picks another tab or opens another department's page.
+ */
+export function shownDepartment(state: SidebarState, recruiterOnly: boolean): DepartmentId {
+  return recruiterOnly && !state.chosen ? "team" : state.department;
 }
 
 /**
@@ -241,7 +251,7 @@ export function syncToPath(state: SidebarState, pathname: string): SidebarState 
   const { agent, department } = activeFor(pathname);
   if (!agent || !department) return state;
   if (state.department === department && state.expanded.includes(agent)) return state;
-  return { department, expanded: AGENT_IDS.filter((id) => id === agent || state.expanded.includes(id)) };
+  return { department, expanded: AGENT_IDS.filter((id) => id === agent || state.expanded.includes(id)), chosen: true };
 }
 
 // ── Badges ──────────────────────────────────────────────────────────────────────────────────────────

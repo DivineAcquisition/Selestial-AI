@@ -140,6 +140,11 @@ No new tables, libraries or design tokens were added.
 **Needs you above the getting-started cards**
 - Home now reads: greeting, any urgent issue cards, Needs you, then setup's leftovers (moving from another system, "Your workspace isn't built yet", Getting started guides), then In progress. A new owner sees the decision area right after the greeting; the build-my-workspace card is still the next card down. Checked in the unit test and in the signed-in browser run.
 
+**Sidebar on a Recruiter-only plan (N1)**
+- The agent tabs start on Team, where Recruiter is, instead of Operations. Picking another tab, or opening another department's page, is remembered as before and wins from then on.
+- The other built agents read "View only · needs Operate" instead of looking like working agents. They stay links: the plan still lets their records be viewed and exported, and the page banner says how to upgrade.
+- Covered by unit tests on the sidebar state. Not seen in a browser: a Recruiter-only plan is written only from the billing provider, which the local test backend does not have.
+
 ## Not done yet (honest gaps)
 - **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
   links to the Applicants filter instead.

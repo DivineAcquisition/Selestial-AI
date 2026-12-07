@@ -25,6 +25,8 @@ All findings come from reading the code on December 7, 2026. Nothing below was m
 | R3 | Recruiter Overview does not answer "working on / completed / needs you / ask next" in one place. | Agent visibility | Reference agent overview built on the shared work sections. | Existing queries |
 | R4 | Decisions / Offers / Onboarding views drop search and filters. | Locate an applicant | Keep search across views. | None |
 | R5 | ~~Attachments always say "not verified".~~ Deliberate: reading a file is not a person verifying it. The read state is shown beside it. | — | No change. | — |
+| N1 | On a Recruiter-only plan the sidebar opens on Operations and lists Sales, Dispatch, Quality and the rest like any working agent; nothing says their records are view-only until the page banner. | Find Recruiter; plan fit | Start on Team until the person picks a tab or opens another department's page; mark the other built agents "View only · needs Operate". They stay reachable, since their records can still be viewed and exported. | `planScope` |
+| N2 | "Search · Not built yet" sits in the top list. | Honest states | Left as is: it is labelled honestly, is not a link, and removing it would hide a planned place people ask about. | — |
 | S1 | About 10 local `Empty` components and 7 local status pills. | Consistency | One `EmptyState` and one `WorkStatus` in `agentic`; migrate only the scoped surfaces. | None |
 | S2 | `chatRuns` has no public execution-history query. | Chat execution visibility | Out of scope for the first release; chat already persists step state per message. | — |
 
