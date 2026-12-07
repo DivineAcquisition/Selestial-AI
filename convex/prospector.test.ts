@@ -319,6 +319,18 @@ describe("Prospector · the company's own Apollo account", () => {
   const stateOf = (url: string) => new URLSearchParams(url.slice(url.indexOf("?") + 1)).get("state")!;
   const callback = (query: string) => t.fetch(`/oauth/apollo/callback?${query}`, { method: "GET" });
 
+  it("keeps a lapsed connection ended when Selestial's own Apollo account later hits a passing problem", async () => {
+    const s = await company(t, "owner-lapsed", "Juniper Commercial Cleaning");
+    const { apolloLinked, connectionOf, noteProviderState } = await import("./lib/prospector/providers/index");
+    await t.run((ctx) => ctx.db.insert("prospectorProviders", { companyId: s.companyId, provider: "apollo", funding: "company", state: "missing_permission", problem: "Apollo no longer lets Selestial search. Reconnect Apollo.", connectedAt: Date.now() - 86_400_000, updatedAt: Date.now() - 3_600_000 }));
+    // Selestial's account, now carrying Apollo work, runs into its quota: that is noted, but the company's ended
+    // connection must not read as connected again, nor lose the words that say how to fix it.
+    await t.run((ctx) => noteProviderState(ctx, s.companyId, "apollo", "quota_exhausted", "Selestial's Apollo quota is reached."));
+    const row = (await t.run((ctx) => connectionOf(ctx, s.companyId, "apollo")))!;
+    expect(row).toMatchObject({ state: "missing_permission", problem: "Apollo no longer lets Selestial search. Reconnect Apollo." });
+    expect(apolloLinked(row)).toBe(false);
+  });
+
   it("connects only once Apollo approved Selestial, keeps the tokens sealed, and uses a state once, for the Owner", async () => {
     const s = await setup(t);
     await s.as.mutation(api.prospector.start, { companyId: s.companyId });

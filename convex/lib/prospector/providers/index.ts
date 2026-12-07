@@ -108,7 +108,7 @@ export async function providerViews(ctx: Ctx, companyId: Id<"companies">, source
 /** A platform source's own state, then anything this company's recent work learned about it (a quota reached, an outage). */
 function learned(platform: { state: ProviderState; words: string }, row: Doc<"prospectorProviders"> | null): { state: ProviderState; words: string } {
   if (platform.state !== "available" || !row || row.state === "available" || row.state === "connected") return platform;
-  return row.updatedAt > Date.now() - 6 * 60 * 60 * 1000 ? { state: row.state, words: row.problem ?? platform.words } : platform;
+  return row.updatedAt > Date.now() - OUTAGE_MS ? { state: row.state, words: row.problem ?? platform.words } : platform;
 }
 
 /** The usable sources for one capability, the company's own account first (it costs no Selestial Credits). */
@@ -124,6 +124,12 @@ export function sourcesFor(views: readonly ProviderView[], capability: Capabilit
 export async function noteProviderState(ctx: MutationCtx, companyId: Id<"companies">, provider: Provider, state: ProviderState, problem?: string): Promise<void> {
   const row = await connectionOf(ctx, companyId, provider);
   const now = Date.now();
+  // A company connection that has already ended (lapsed, refused) isn't used, so a passing problem noted now is
+  // Selestial's account's: it never brings the ended connection back (apolloLinked), and what ended it stays said.
+  if (provider === "apollo" && row?.connectedAt !== undefined && !apolloLinked(row) && PASSING.has(state)) {
+    await ctx.db.patch(row._id, { checkedAt: now });
+    return;
+  }
   if (row) await ctx.db.patch(row._id, { state, problem: problem?.slice(0, 300), checkedAt: now, updatedAt: now });
   else await ctx.db.insert("prospectorProviders", { companyId, provider, funding: PROVIDER_INFO[provider].funding, state, ...(problem ? { problem: problem.slice(0, 300) } : {}), checkedAt: now, updatedAt: now });
 }
