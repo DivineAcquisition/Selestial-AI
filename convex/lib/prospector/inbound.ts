@@ -97,7 +97,7 @@ export async function receiveReply(ctx: MutationCtx, input: Arrival): Promise<Re
   let reading = readReply({ text: input.text, subject: input.subject, from: input.from, automatic: input.automatic, asked });
   // A bounce notice counts only when it is plainly about this thread: found in it, or naming the address written to.
   if (reading.category === "delivery_failure" && !input.inThread && !(contact.email && input.text.toLowerCase().includes(contact.email.toLowerCase()))) reading = { ...reading, category: "automated", why: "A mail server's notice that doesn't name this thread's address." };
-  if (!theirs && !["delivery_failure", "out_of_office", "automated"].includes(reading.category)) {
+  if (!theirs && !["delivery_failure", "out_of_office", "automated", "unsubscribe"].includes(reading.category)) {
     const why = input.failedAuthentication ? `An email claiming to be from ${sender ?? "them"} didn't pass the sender checks.` : `From ${sender ?? "an unknown sender"}, not ${contact.email ?? "the person written to"}.`;
     reading = { category: "needs_review", why: `${why} A person reads it.`, wantsPerson: false, answerable: null };
   }
@@ -126,7 +126,7 @@ export async function receiveReply(ctx: MutationCtx, input: Arrival): Promise<Re
 
   // Sales owns the business now: the reply belongs to its conversation.
   if (org.owner === "sales" || org.stage === "handed_off") return toSales(ctx, org, message, theirs, input);
-  if (limited) return { taken: true, why: "limited", category: reading.category };
+  if (limited && reading.category !== "unsubscribe") return { taken: true, why: "limited", category: reading.category };
   await act(ctx, { company, org, contact, sequence, message, reading, theirs, now });
   return { taken: true, why: "reply", category: reading.category };
 }
@@ -195,6 +195,8 @@ async function act(ctx: MutationCtx, c: Context): Promise<void> {
     }
     case "unsubscribe":
       await applyOptOut(ctx, sequence, "reply");
+      // From another address or one that failed the sender checks: honoured all the same, and a person sees why.
+      if (!c.theirs) await taskForPerson(ctx, { org, key: `prospector:reply:${c.message._id}`, title: `${org.name}: an opt-out from another address`, nextAction: `An email from ${c.message.from ?? "another address"} asked not to be contacted, so ${contact.email ?? "the person written to"} was opted out. Check it was meant.`, now });
       return;
     case "not_now":
     case "not_interested": {
