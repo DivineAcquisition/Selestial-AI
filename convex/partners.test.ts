@@ -181,6 +181,47 @@ describe("attribution and commission", () => {
   });
 });
 
+describe("chargebacks", () => {
+  async function referred(t: T) {
+    vi.stubEnv("AUTUMN_SECRET_KEY", "am_sk_test_only_0123456789");
+    const a = await activePartner(t, "alice");
+    const owner = t.withIdentity(person("newco"));
+    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    await paidEvent(t, companyId, "in_1", 29900, "first_payment");
+    return a;
+  }
+
+  it("a lost dispute reverses the commission once; a later win restores it", async () => {
+    const t = start();
+    const a = await referred(t);
+    const lost = { disputeId: "dp_1", invoiceId: "in_1", status: "lost", amountCents: 31000 };
+    expect(await t.mutation(internal.partners.disputeClosed, lost)).toBe("reversed");
+    expect(await t.mutation(internal.partners.disputeClosed, lost)).toBe("duplicate");
+    expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ pendingCents: 0, reversedCents: 7475 });
+    expect(await t.mutation(internal.partners.disputeClosed, { ...lost, status: "won" })).toBe("reinstated");
+    expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ pendingCents: 7475, reversedCents: 0 });
+    await settle(t);
+  });
+
+  it("a partial lost dispute reverses its share, and one after payout becomes a negative balance", async () => {
+    const t = start();
+    const a = await referred(t);
+    expect(await t.mutation(internal.partners.disputeClosed, { disputeId: "dp_1", invoiceId: "in_1", status: "lost", amountCents: 10000 })).toBe("reversed");
+    expect((await t.run((ctx) => ctx.db.query("partnerCommissions").first()))!.reversedCents).toBe(2500);
+    // Pretend it was paid, then a second dispute on the same invoice is lost.
+    await t.run(async (ctx) => {
+      const c = await ctx.db.query("partnerCommissions").first();
+      const payoutId = await ctx.db.insert("partnerPayouts", { partnerId: a.partnerId, batchId: await ctx.db.insert("partnerPayoutBatches", { status: "released", period: "2027-02", preparedBy: (await ctx.db.query("staff").first())!._id, createdAt: 0 }), cents: 4975, status: "transferred", idempotencyKey: "k", stripeAccountId: "acct", attempts: 1, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(c!._id, { payoutId, payoutStatus: "transferred" });
+    });
+    expect(await t.mutation(internal.partners.disputeClosed, { disputeId: "dp_2", invoiceId: "in_1", status: "lost", amountCents: 29900 })).toBe("reversed");
+    expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ availableCents: -4975, paidCents: 4975 });
+    expect(await t.mutation(internal.partners.disputeClosed, { disputeId: "dp_3", invoiceId: "in_404", status: "lost", amountCents: 100 })).toBe("no_commission");
+    expect(await t.mutation(internal.partners.disputeClosed, { disputeId: "dp_4", invoiceId: "in_1", status: "warning_closed", amountCents: 100 })).toBe("ignored");
+    await settle(t);
+  });
+});
+
 describe("staff and payouts", () => {
   it("financial actions need their own capability", async () => {
     const t = start();
@@ -251,6 +292,5 @@ describe("staff and payouts", () => {
     await settle(t);
     expect(await t.run((ctx) => ctx.db.query("partnerPayouts").first())).toMatchObject({ status: "failed", problem: "Insufficient funds" });
     expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ availableCents: 7475, processingCents: 0 });
-    void internal;
   });
 });

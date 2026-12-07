@@ -24,7 +24,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { serverMutation, signedInAction, signedInMutation, signedInQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
-import { accountFacts, createAccountLink, createPartnerAccount, createTransfer, listTransfersByGroup, retrieveAccount, stripeConfig } from "./lib/finance/stripe";
+import { accountFacts, createAccountLink, createPartnerAccount, createTransfer, invoiceOfCharge, listTransfersByGroup, retrieveAccount, stripeConfig } from "./lib/finance/stripe";
+import { billingState } from "./lib/billing/access";
 import { PARTNER_CHANNELS, DESTINATION_KEYS } from "./lib/partners/schema";
 import { balances, chooseAttribution, DAY_MS, decideCommission, nextPayoutDate, normalizeCampaign, normalizeCode, payoutCheck, reversalCents, RULES_V1, type ProgramRules } from "./lib/partners/rules";
 import { literals } from "./lib/statuses";
@@ -32,6 +33,11 @@ import { text } from "./lib/text";
 
 /** Terms version a partner agrees to. Raised whenever the published terms change. */
 export const PARTNER_TERMS_VERSION = 1;
+
+function billingEnv(): "sandbox" | "production" | null {
+  const state = billingState();
+  return state.connected ? state.env : null;
+}
 
 const RULES_BY_VERSION: Record<number, ProgramRules> = { 1: RULES_V1 };
 
@@ -457,27 +463,91 @@ async function reverseForRefund(ctx: MutationCtx, refund: Doc<"revenueEvents">, 
     .withIndex("by_env_invoice", (q) => q.eq("env", refund.env).eq("invoiceRef", invoiceRef))
     .first();
   if (!commission || commission.referralId !== referral._id) return "no_commission";
-  const sourceRef = `refund:${refund._id}`;
+  return reverseCommission(ctx, commission, { sourceRef: `refund:${refund._id}`, collectedCents: refund.valueCents, what: "Refund", refs: [refund._id] });
+}
+
+/**
+ * Takes back the share of a commission that a refund or lost dispute took from Selestial. Before payout it comes
+ * off the commission; after payout it is a negative ledger line netted from future earnings. Idempotent by sourceRef.
+ */
+async function reverseCommission(ctx: MutationCtx, commission: Doc<"partnerCommissions">, source: { sourceRef: string; collectedCents: number; what: "Refund" | "Lost dispute"; refs: string[] }): Promise<string> {
   const seen = await ctx.db
     .query("partnerAdjustments")
-    .withIndex("by_source", (q) => q.eq("sourceRef", sourceRef))
+    .withIndex("by_source", (q) => q.eq("sourceRef", source.sourceRef))
     .first();
   if (seen) return "duplicate";
   const after = await reversedAfterPayout(ctx, commission._id);
-  const cents = reversalCents({ commissionCents: commission.cents, eligibleCents: commission.eligibleCents, refundedCents: refund.valueCents, alreadyReversedCents: commission.reversedCents + after });
+  const cents = reversalCents({ commissionCents: commission.cents, eligibleCents: commission.eligibleCents, refundedCents: source.collectedCents, alreadyReversedCents: commission.reversedCents + after });
   if (cents <= 0) return "nothing_to_reverse";
+  const amount = `$${(cents / 100).toFixed(2)}`;
   if (!commission.payoutId) {
     await ctx.db.patch(commission._id, { reversedCents: commission.reversedCents + cents });
-    // Recorded as an audit line too, so the source is traceable even though the commission carries the amount.
-    await audit(ctx, { by: { kind: "system" }, partnerId: commission.partnerId, kind: "reversal", reason: `Refund reversed $${(cents / 100).toFixed(2)} before payout.`, refs: [commission._id, refund._id, sourceRef] });
-    // Keep a zero marker so the same refund is never applied twice.
-    await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reversal", cents: 0, reason: `Refund before payout: $${(cents / 100).toFixed(2)} taken from the commission.`, commissionId: commission._id, sourceRef, by: { kind: "system" }, at: Date.now() });
+    // A zero marker keeps the source traceable and stops the same event being applied twice.
+    await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reversal", cents: 0, commissionCents: cents, reason: `${source.what} before payout: ${amount} taken from the commission.`, commissionId: commission._id, sourceRef: source.sourceRef, by: { kind: "system" }, at: Date.now() });
   } else {
-    await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reversal", cents: -cents, reason: "Refund after payout: netted from future earnings.", commissionId: commission._id, sourceRef, by: { kind: "system" }, at: Date.now() });
+    await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reversal", cents: -cents, reason: `${source.what} after payout: netted from future earnings.`, commissionId: commission._id, sourceRef: source.sourceRef, by: { kind: "system" }, at: Date.now() });
   }
+  await audit(ctx, { by: { kind: "system" }, partnerId: commission.partnerId, kind: "reversal", reason: `${source.what} reversed ${amount}.`, refs: [commission._id, source.sourceRef, ...source.refs] });
   await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: commission.partnerId, kind: "commission_reversed", commissionId: commission._id });
   return "reversed";
 }
+
+/**
+ * A chargeback on a plan payment closed (Stripe's charge.dispute.closed on Selestial's billing account, convex/http.ts).
+ * Lost: the disputed share of the commission is reversed, like a refund. Won: anything reversed for this dispute is
+ * reinstated. Other outcomes (warning_closed, inquiries) change nothing.
+ */
+export const disputeClosed = internalMutation({
+  args: { disputeId: v.string(), invoiceId: v.string(), status: v.string(), amountCents: v.number() },
+  handler: async (ctx, args): Promise<string> => {
+    const env = billingEnv();
+    if (!env) return "billing_off";
+    const commission = await ctx.db
+      .query("partnerCommissions")
+      .withIndex("by_env_invoice", (q) => q.eq("env", env).eq("invoiceRef", args.invoiceId))
+      .first();
+    if (!commission) return "no_commission";
+    const lostRef = `dispute:${args.disputeId}:lost`;
+    if (args.status === "lost") {
+      // The disputed amount includes any tax; the commission base doesn't, so it is capped at the eligible amount.
+      return reverseCommission(ctx, commission, { sourceRef: lostRef, collectedCents: Math.min(args.amountCents, commission.eligibleCents), what: "Lost dispute", refs: [args.disputeId] });
+    }
+    if (args.status !== "won") return "ignored";
+    const lost = await ctx.db
+      .query("partnerAdjustments")
+      .withIndex("by_source", (q) => q.eq("sourceRef", lostRef))
+      .first();
+    if (!lost) return "nothing_reversed";
+    const wonRef = `dispute:${args.disputeId}:won`;
+    const again = await ctx.db
+      .query("partnerAdjustments")
+      .withIndex("by_source", (q) => q.eq("sourceRef", wonRef))
+      .first();
+    if (again) return "duplicate";
+    // Reinstate exactly what was reversed: off the commission if it was taken there, else as a positive line.
+    const cents = lost.cents === 0 ? (lost.commissionCents ?? 0) : -lost.cents;
+    if (cents <= 0) return "nothing_reversed";
+    if (lost.cents === 0 && !commission.payoutId) {
+      await ctx.db.patch(commission._id, { reversedCents: Math.max(0, commission.reversedCents - cents) });
+      await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reinstatement", cents: 0, commissionCents: -cents, reason: `Dispute won: $${(cents / 100).toFixed(2)} restored to the commission.`, commissionId: commission._id, sourceRef: wonRef, by: { kind: "system" }, at: Date.now() });
+    } else {
+      await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reinstatement", cents, reason: "Dispute won: reversed commission restored.", commissionId: commission._id, sourceRef: wonRef, by: { kind: "system" }, at: Date.now() });
+    }
+    await audit(ctx, { by: { kind: "system" }, partnerId: commission.partnerId, kind: "reinstatement", reason: `Dispute won: $${(cents / 100).toFixed(2)} restored.`, refs: [commission._id, args.disputeId] });
+    return "reinstated";
+  },
+});
+
+/** Finds the plan invoice a disputed charge paid, from Stripe, then records the outcome. */
+export const disputeEvent = internalAction({
+  args: { disputeId: v.string(), chargeId: v.string(), paymentIntentId: v.optional(v.string()), status: v.string(), amountCents: v.number() },
+  handler: async (ctx, args): Promise<string> => {
+    if (args.status !== "lost" && args.status !== "won") return "ignored";
+    const invoiceId = await invoiceOfCharge(args.chargeId, args.paymentIntentId);
+    if (!invoiceId) return "no_invoice";
+    return ctx.runMutation(internal.partners.disputeClosed, { disputeId: args.disputeId, invoiceId, status: args.status, amountCents: args.amountCents });
+  },
+});
 
 // ── Partner: dashboard ──────────────────────────────────────────────────────────────────────────
 

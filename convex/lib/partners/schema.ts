@@ -123,6 +123,8 @@ export const partnerTables = {
     kind: v.union(v.literal("reversal"), v.literal("reinstatement"), v.literal("manual"), v.literal("write_off")),
     /** Signed cents: negative takes from the partner. */
     cents: v.number(),
+    /** On a zero line: the amount taken off (or put back on) the commission itself, before payout. */
+    commissionCents: v.optional(v.number()),
     reason: v.string(),
     commissionId: v.optional(v.id("partnerCommissions")),
     /** Idempotency: the Stripe refund/dispute event or staff request this came from. */

@@ -14,7 +14,7 @@ Code: `convex/partners.ts`, `convex/partnerNotices.ts`, `convex/lib/partners/`, 
 ## Before launch (blockers)
 1. **Legal review** of `/partners/terms`, `/partners/privacy`, disclosure guidance and the `selestial_ref` cookie (add it to the Cookies and Tracking page). Then set `NEXT_PUBLIC_PARTNERS_TERMS_PUBLISHED=1` and publish in Staff › Growth › Partners. Until both, no rates are shown publicly and no payout can be prepared.
 2. **Stripe**: confirm Connect Express is enabled on Selestial's platform account for US recipients with the `transfers` capability, confirm current Express pricing (per active account / per payout fees) and 1099 handling in the Stripe dashboard, and keep enough USD balance to fund transfers. Subscribe the Connect webhook endpoint (`/webhooks/stripe`) to `account.updated` (Connected accounts) and `transfer.reversed` (Account).
-3. **Disputes**: `charge.dispute.*` on Selestial's billing account is not yet recorded in `revenueEvents`; until it is, lost disputes must be reversed by a staff adjustment.
+3. **Disputes**: add `charge.dispute.closed` to the billing webhook endpoint (`/webhooks/stripe-billing`). A lost dispute reverses the disputed share (capped at the commission's base); a win restores anything reversed for that dispute. The plan invoice is read from Stripe (the charge, or its payment intent's invoice payment).
 4. **Staff grants**: give named people `growth.partners`, `growth.partnerReview`, `growth.partnerLedger`, `growth.partnerRules`, `growth.partnerPayouts` (sensitive ones require a recent second factor).
 
 ## Domain and auth

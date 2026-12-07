@@ -280,6 +280,14 @@ http.route({
         return;
       }
       const object = parsed.data?.object;
+      // A chargeback on a plan payment closed: a lost one reverses the referring partner's commission (convex/partners.ts).
+      if (parsed.type === "charge.dispute.closed") {
+        const dispute = parsed.data?.object as { id?: unknown; charge?: unknown; payment_intent?: unknown; status?: unknown; amount?: unknown } | undefined;
+        if (typeof dispute?.id === "string" && typeof dispute.charge === "string" && typeof dispute.status === "string" && typeof dispute.amount === "number") {
+          await ctx.runAction(internal.partners.disputeEvent, { disputeId: dispute.id.slice(0, 100), chargeId: dispute.charge.slice(0, 100), ...(typeof dispute.payment_intent === "string" ? { paymentIntentId: dispute.payment_intent.slice(0, 100) } : {}), status: dispute.status.slice(0, 40), amountCents: Math.round(dispute.amount) });
+        }
+        return;
+      }
       if (parsed.type !== "charge.refunded" || typeof parsed.id !== "string" || typeof object?.invoice !== "string" || typeof object.amount_refunded !== "number") return;
       // Refunds stay visible in acquisition records, against the payment they refund (convex/acquisition.ts).
       await ctx.runMutation(internal.acquisition.refundSeen, { eventId: parsed.id.slice(0, 100), invoiceId: object.invoice.slice(0, 100), refundedCents: object.amount_refunded, currency: typeof object.currency === "string" ? object.currency : "usd", at: typeof parsed.created === "number" ? parsed.created * 1000 : Date.now() });
