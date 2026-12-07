@@ -770,6 +770,20 @@ const QUALITY_STATUS = { checking: "checking", connected: "connected", needs_att
  * Keeps Quality's row for this connection in step: created when Quality is one of the agents and the connection is
  * active, its health mirrored, and ended when Quality is no longer allowed or the connection ends.
  */
+/**
+ * Company deletion's first step: each live connection ends as a disconnect does, so its tokens go at once and an
+ * agency's token that no other company uses goes with them (a credential never outlives the companies it serves).
+ */
+export async function disconnectHighLevelForDeletion(ctx: MutationCtx, companyId: Id<"companies">): Promise<number> {
+  let ended = 0;
+  for (const connection of await ctx.db.query("highlevelConnections").withIndex("by_company", (q) => q.eq("companyId", companyId)).take(10)) {
+    if (connection.status === "disconnected") continue;
+    await endConnection(ctx, connection, SYSTEM, "highlevel.disconnected", "disconnected");
+    ended += 1;
+  }
+  return ended;
+}
+
 export async function mirrorToQuality(ctx: MutationCtx, connectionId: Id<"highlevelConnections">): Promise<null> {
     const connection = await ctx.db.get(connectionId);
     if (!connection) return null;
