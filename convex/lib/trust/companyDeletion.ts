@@ -528,8 +528,52 @@ export const DELETION_PLAN: readonly TablePlan[] = [
 
 export const PLAN_BY_TABLE: ReadonlyMap<string, TablePlan> = new Map(DELETION_PLAN.map((plan) => [plan.table, plan]));
 
-/** Fields of the companies row cleared when it becomes a tombstone. Its id stays, so retained rows point at it. */
-export const COMPANY_TOMBSTONE_CLEARS = ["dispatch", "dispatchPolicy", "recruiter", "cleaners", "retention", "sales", "businessSettings", "setupKey", "createdBy", "payTiers", "aiFeatures", "fieldOps", "clientCare"] as const;
+/**
+ * Fields of the companies row cleared when it becomes a tombstone. Its id stays, so retained rows point at it.
+ * Every settings object goes: each can hold the Owner's words, people's names, phone numbers or member ids.
+ */
+export const COMPANY_TOMBSTONE_CLEARS = [
+  "dispatch",
+  "dispatchPolicy",
+  "recruiter",
+  "cleaners",
+  "retention",
+  "quality",
+  "fieldOps",
+  "clientCare",
+  "sales",
+  "businessSettings",
+  "settingsRevision",
+  "controlsRevision",
+  "setupKey",
+  "createdBy",
+  "messagingPause",
+  "foundingProfile",
+  "payTiers",
+  "aiFeatures",
+  "security",
+  "ownershipOffer",
+] as const;
+
+/**
+ * Every other field of the companies row, and why the tombstone keeps it: its id and redacted name, deletion
+ * bookkeeping, and what billing reads. Each field of the table belongs in exactly one of the two lists
+ * (convex/zzAuditDefaultsB.test.ts checks), so a new companies field fails that check until it is decided here.
+ */
+export const COMPANY_TOMBSTONE_KEEPS: Readonly<Record<string, string>> = {
+  name: "Replaced with DELETED_COMPANY: what staff screens and retained records show.",
+  timezone: "Required. The company's clock, the one its retained records were dated on. Not personal.",
+  pausedAgents: "Set to every agent, so nothing can act for the company.",
+  closingAt: "Deletion bookkeeping: no member, agent or link page can act once it is set.",
+  deletedAt: "Deletion bookkeeping: when the deletion finished.",
+  suspendedAt: "Set at deletion if not already: nothing is sent for the company.",
+  billingLockedAt: "Billing: set and cleared only by billing (convex/billingLock.ts).",
+  plan: "Billing: the verified plan, written only by billing sync; Staff › Account Economics shows it.",
+  agentBonuses: "Billing: the early-user Quality grant, written only by billing sync.",
+  excludeFromCounts: "Keeps a test or demo company out of public counts. Not personal.",
+  servicesMigratedAt: "Marks the one-time services migration done, so it never runs on the tombstone.",
+  createdAt: "Required. When the company was created. Not personal.",
+};
 
 // ── Scrubbing a row against its validator ─────────────────────────────────────────────────────────
 

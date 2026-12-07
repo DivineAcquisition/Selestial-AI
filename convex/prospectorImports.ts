@@ -7,11 +7,17 @@
  *  - A row gains no consent from being on a list: whatever the list says about permission is not stored, and every
  *    business still goes through the fit checks, verification and the Owner's permission to write.
  *  - The company's customers, its open opportunities and its do-not-contact list are never imported as prospects.
+ *  - A business listed twice (by its website or its name) is kept once. An address that another business already has,
+ *    or that is on the company's suppression list for marketing email, is left off: the business is kept without it.
+ *  - Rows sent without an industry (the upload card has no picker) are the company's own choice: the fit checks
+ *    treat them as within the strategy, and still check the area, customers, size and everything else.
  */
 import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 import { managerMutation } from "./lib/builders";
+import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireWorkspace } from "./lib/prospector/access";
@@ -41,6 +47,20 @@ const rowValidator = v.object({
 
 const clean = (value: string | undefined, max: number) => value?.replace(/\s+/g, " ").trim().slice(0, max) || undefined;
 
+/** Whether a business of this company already has this address as a contact. */
+async function contactWith(ctx: QueryCtx, companyId: Id<"companies">, email: string): Promise<boolean> {
+  const row = await ctx.db
+    .query("prospectorContacts")
+    .withIndex("by_company_email", (q) => q.eq("companyId", companyId).eq("email", email))
+    .first();
+  return row !== null;
+}
+
+/** Whether the address is on the company's suppression list for marketing email (which every Selestial sender honours). */
+async function suppressed(ctx: QueryCtx, companyId: Id<"companies">, email: string): Promise<boolean> {
+  return blockingSuppression(await activeSuppressions(ctx, companyId, "email", email), "marketing") !== null;
+}
+
 export const importRows = managerMutation({
   args: { key: v.string(), fileName: v.string(), target: v.optional(v.string()), rows: v.array(rowValidator), dryRun: v.boolean() },
   handler: async (ctx, args) => {
@@ -58,10 +78,16 @@ export const importRows = managerMutation({
 
     const known = await knownRecords(ctx, ctx.companyId);
     const now = Date.now();
+    // Each kept business by its domain and by its name: a row matching either is the same business (as the database
+    // check below and saveDiscovered match it), so one listed with and without a website is kept once.
     const seen = new Set<string>();
+    // Addresses already given to a business earlier in this file: one person is verified and written to once.
+    const seenEmails = new Set<string>();
     const skipped: { row: number; reason: string }[] = [];
     const keep: { index: number; name: string; nameKey: string; domain: string | null; email: string | null; contactName?: string; title?: string; phone?: string; address: Record<string, string>; employees?: number }[] = [];
     let duplicates = 0;
+    // Addresses left off a kept business: already a contact here, or on the company's suppression list.
+    let addressesLeftOut = 0;
     for (const [index, row] of args.rows.entries()) {
       const number = index + 2; // The header is row 1.
       const name = clean(row.name, 160);
@@ -90,12 +116,12 @@ export const importRows = managerMutation({
         skipped.push({ row: number, reason: "On your do-not-contact list." });
         continue;
       }
-      const dedupe = domain ?? `name:${nameKey}`;
-      if (seen.has(dedupe)) {
+      const keys = [...(domain ? [domain] : []), `name:${nameKey}`];
+      if (keys.some((dedupe) => seen.has(dedupe))) {
         duplicates += 1;
         continue;
       }
-      seen.add(dedupe);
+      for (const dedupe of keys) seen.add(dedupe);
       const already =
         (domain
           ? await ctx.db
@@ -120,9 +146,17 @@ export const importRows = managerMutation({
       if (postalCode) address.postalCode = postalCode.slice(0, 10);
       if (Object.keys(address).length) address.country = "US";
       const employees = Number((row.employees ?? "").replace(/[^0-9]/g, ""));
-      keep.push({ index: number, name, nameKey, domain, email, contactName: clean(row.contactName, 120), title: clean(row.title, 120), phone: clean(row.phone, 40), address, ...(Number.isFinite(employees) && employees > 0 ? { employees } : {}) });
+      // The business is kept either way; only the address is left off it. An address another business here already
+      // has (in this file or before) would be verified, charged and written to twice; one on the company's suppression
+      // list for marketing email is never written to, so it isn't imported and no credits are spent verifying it.
+      const usableEmail = email && !seenEmails.has(email) && !(await contactWith(ctx, ctx.companyId, email)) && !(await suppressed(ctx, ctx.companyId, email)) ? email : null;
+      if (email) {
+        if (!usableEmail) addressesLeftOut += 1;
+        seenEmails.add(email);
+      }
+      keep.push({ index: number, name, nameKey, domain, email: usableEmail, contactName: clean(row.contactName, 120), title: clean(row.title, 120), phone: clean(row.phone, 40), address, ...(Number.isFinite(employees) && employees > 0 ? { employees } : {}) });
     }
-    const summary = { rows: args.rows.length, kept: keep.length, duplicates, skipped: skipped.slice(0, 200) };
+    const summary = { rows: args.rows.length, kept: keep.length, duplicates, skipped: skipped.slice(0, 200), addressesLeftOut };
     if (args.dryRun) return { importId: null, ...summary, already: false, preview: keep.slice(0, 20).map((row) => ({ name: row.name, domain: row.domain, email: row.email, city: row.address.city ?? null })) };
 
     const importId = await ctx.db.insert("prospectorImports", { companyId: ctx.companyId, key, fileName: clean(args.fileName, 160) ?? "list.csv", rows: summary.rows, kept: summary.kept, duplicates, skipped: summary.skipped, ...(target ? { target } : {}), importedBy: ctx.member._id, createdAt: now });

@@ -198,6 +198,8 @@ optional AI compose), task, wait, end; each with a delay, the stages it is for a
   an explicit admin action (type SEND). A dry run records the message and its checks with status `dry_run` and is
   never sent; dry-run enrollments are separate rows and never block a live one.
 - **Pauses**: a reply, a takeover or a per-contact pause pauses enrollments; the emergency stop holds every send.
+  A live message step that comes due under the stop is never skipped: it waits on its step, is checked again every
+  15 minutes, and sends once the stop is lifted (a dry run still records "would not send").
   Booking, payment and closing end the sequences they make out of date.
 
 ## iClosed and calls
@@ -269,6 +271,7 @@ Crons: Growth delivery sweep and journey kick (5 minutes), lifecycle sweep (hour
 ## Emergency stops
 
 - **Global**: Settings or the header's Stop button (`growth.edit`) holds every Growth send, a person's included,
-  until someone with `growth.publish` lifts it. Queued messages are blocked at their send time.
+  until someone with `growth.publish` lifts it. Queued messages are blocked at their send time. A journey step
+  that comes due while it is on waits (checked again every 15 minutes) and runs after it is lifted.
 - **Per contact**: pause automation (journeys and AI) or take over the conversation.
 - **Per journey**: turn it off (active enrollments exit) or to dry run.

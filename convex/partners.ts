@@ -81,13 +81,17 @@ async function hasStandingPlanPayment(ctx: QueryCtx, companyId: Id<"companies">)
   });
 }
 
+/** A sign-in's memberships, read through the members by_user index (never a scan of the whole table). */
+async function membershipsOf(ctx: QueryCtx, userId: string, limit: number): Promise<Doc<"members">[]> {
+  return ctx.db
+    .query("members")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(limit);
+}
+
 /** Whether this sign-in owns a company that has a verified, unrefunded plan payment: a paying customer. */
 async function isPayingCustomer(ctx: QueryCtx, userId: string): Promise<boolean> {
-  const memberships = await ctx.db
-    .query("members")
-    .filter((q) => q.eq(q.field("userId"), userId))
-    .take(20);
-  for (const m of memberships) {
+  for (const m of await membershipsOf(ctx, userId, 20)) {
     if (m.role !== "owner") continue;
     if (await hasStandingPlanPayment(ctx, m.companyId)) return true;
   }
@@ -95,11 +99,17 @@ async function isPayingCustomer(ctx: QueryCtx, userId: string): Promise<boolean>
 }
 
 async function ownsAnyCompany(ctx: QueryCtx, userId: string): Promise<Id<"companies">[]> {
-  const rows = await ctx.db
-    .query("members")
-    .filter((q) => q.eq(q.field("userId"), userId))
-    .take(50);
-  return rows.map((m) => m.companyId);
+  return (await membershipsOf(ctx, userId, 50)).map((m) => m.companyId);
+}
+
+/**
+ * Whether a sign-in is an active teammate of the partner: an active member of a company the partner's own sign-in
+ * is an active member of. The company just created is left out (the partner is never in it).
+ */
+async function isPartnersTeammate(ctx: QueryCtx, partnerUserId: string, userId: string, newCompanyId: Id<"companies">): Promise<boolean> {
+  const partnerCompanies = new Set((await membershipsOf(ctx, partnerUserId, 50)).filter((m) => m.status === "active").map((m) => m.companyId));
+  if (partnerCompanies.size === 0) return false;
+  return (await membershipsOf(ctx, userId, 50)).some((m) => m.status === "active" && m.companyId !== newCompanyId && partnerCompanies.has(m.companyId));
 }
 
 function randomToken(bytes = 18): string {
@@ -132,8 +142,9 @@ export function maskLabel(name: string): string {
   return tail ? `${masked} ${tail}` : masked;
 }
 
-async function audit(ctx: MutationCtx, row: Omit<Doc<"partnerAudit">, "_id" | "_creationTime" | "at">) {
-  await ctx.db.insert("partnerAudit", { ...row, reason: row.reason.slice(0, 500), at: Date.now() });
+/** Records a program event. Its id names that occurrence, so a notice about it is keyed by it (partnerNotices.send). */
+async function audit(ctx: MutationCtx, row: Omit<Doc<"partnerAudit">, "_id" | "_creationTime" | "at">): Promise<Id<"partnerAudit">> {
+  return ctx.db.insert("partnerAudit", { ...row, reason: row.reason.slice(0, 500), at: Date.now() });
 }
 
 // ── Partner: joining and profile ────────────────────────────────────────────────────────────────
@@ -267,8 +278,8 @@ async function createPartner(ctx: MutationCtx & { userId: string; issuer: string
     createdAt: now,
     updatedAt: now,
   });
-  await audit(ctx, { by: { kind: "partner", partnerId }, partnerId, kind: customer ? "joined_customer" : "applied", reason: `${customer ? "Paying customer: active at once." : "Application received."} Joined ${via === "app" ? "in the Selestial app" : "on the partner portal"}; terms version ${PARTNER_TERMS_VERSION}.` });
-  await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId, kind: customer ? "welcome_active" : "application_received" });
+  const auditId = await audit(ctx, { by: { kind: "partner", partnerId }, partnerId, kind: customer ? "joined_customer" : "applied", reason: `${customer ? "Paying customer: active at once." : "Application received."} Joined ${via === "app" ? "in the Selestial app" : "on the partner portal"}; terms version ${PARTNER_TERMS_VERSION}.` });
+  await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId, kind: customer ? "welcome_active" : "application_received", occurrence: auditId });
   return partnerId;
 }
 
@@ -428,9 +439,11 @@ export async function lockReferral(ctx: MutationCtx, args: { companyId: Id<"comp
   if (!chosen) return null;
   const partner = await ctx.db.get(chosen.partnerId as Id<"partners">);
   if (!partner || partner.status !== "active") return null;
-  // Self-referral: the partner's own sign-in creating a company, or already a member of other companies that paid.
+  // Self-referral: the partner's own sign-in creating a company, or an active teammate at a company the partner
+  // belongs to. Not new business either: a sign-in already a member of other companies that paid.
   let ineligibleReason: string | undefined;
   if (partner.userId === args.userId) ineligibleReason = "Self-referral";
+  else if (await isPartnersTeammate(ctx, partner.userId, args.userId, args.companyId)) ineligibleReason = "Self-referral: a teammate of the partner";
   else {
     const companies = await ownsAnyCompany(ctx, args.userId);
     for (const companyId of companies) {
@@ -779,8 +792,10 @@ async function storeAccountFacts(ctx: MutationCtx, args: { stripeAccountId: stri
     .first();
   if (!partner) return "unknown";
   const wasEnabled = partner.payoutsEnabled;
-  await ctx.db.patch(partner._id, { payoutsEnabled: args.payoutsEnabled, payoutDetailsSubmitted: args.detailsSubmitted, payoutProblem: args.problem, payoutCheckedAt: Date.now(), updatedAt: Date.now() });
-  if (wasEnabled && !args.payoutsEnabled) await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: partner._id, kind: "payout_setup_incomplete" });
+  const checkedAt = Date.now();
+  await ctx.db.patch(partner._id, { payoutsEnabled: args.payoutsEnabled, payoutDetailsSubmitted: args.detailsSubmitted, payoutProblem: args.problem, payoutCheckedAt: checkedAt, updatedAt: checkedAt });
+  // Each time payouts stop working is its own notice, named by the check that found it.
+  if (wasEnabled && !args.payoutsEnabled) await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: partner._id, kind: "payout_setup_incomplete", occurrence: `checked-${checkedAt}` });
   return "saved";
 }
 
@@ -911,9 +926,10 @@ export const review = staffMutation({
     if (!allowed[args.decision].includes(partner.status)) throw userError(`A ${partner.status.replace("_", " ")} partner can't be changed that way.`);
     // Suspension keeps every earned balance; payouts are blocked (payoutCheck) and nothing new is earned (onRevenueEvent) while suspended.
     await ctx.db.patch(partner._id, { status: next[args.decision], statusNote: args.decision === "request_changes" || args.decision === "reject" ? reason : undefined, updatedAt: Date.now() });
-    await audit(ctx, { by: { kind: "staff", staffId: ctx.staff._id }, partnerId: partner._id, kind: `review_${args.decision}`, reason });
+    const auditId = await audit(ctx, { by: { kind: "staff", staffId: ctx.staff._id }, partnerId: partner._id, kind: `review_${args.decision}`, reason });
     const notice = { approve: "approved", request_changes: "changes_requested", reject: "rejected", suspend: "suspended", reinstate: "approved" } as const;
-    await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: partner._id, kind: notice[args.decision] });
+    // Keyed by this review's audit row: a second request for changes (or a reinstatement after an approval) sends again.
+    await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: partner._id, kind: notice[args.decision], occurrence: auditId });
   },
 });
 

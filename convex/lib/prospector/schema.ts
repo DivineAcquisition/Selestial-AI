@@ -197,7 +197,9 @@ export const prospectorTables = {
     .index("by_company_name", ["companyId", "nameKey"])
     .index("by_company_opportunity", ["companyId", "opportunityId"])
     .index("by_managed_by", ["managedBy"])
-    .index("by_run", ["runId", "stage"]),
+    .index("by_run", ["runId", "stage"])
+    // Accounts search, so an account outside the most recently updated is still found by its name.
+    .searchIndex("search_name", { searchField: "name", filterFields: ["companyId"] }),
 
   prospectorLocations: defineTable({
     companyId: v.id("companies"),
@@ -387,6 +389,11 @@ export const prospectorTables = {
     /** What came back, in a few words, for the account page. Never the provider's raw error. */
     note: v.optional(v.string()),
     executionId: v.optional(v.id("aiExecutions")),
+    /**
+     * Tries at this step, when more than one: a receipt settled as failed did nothing and charged nothing, so the
+     * step opens it again with a new execution (lib/prospector/credits.ts). Absent: the first try.
+     */
+    attempts: v.optional(v.number()),
     at: v.number(),
     settledAt: v.optional(v.number()),
   })

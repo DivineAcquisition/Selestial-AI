@@ -6,7 +6,8 @@
  * growthStepRuns row keyed enrollment:step, so a repeated run never repeats a step. A worker takes a short lease on
  * the enrollment before it runs a step. Every step is checked again when it runs: the step's stages and conditions,
  * then the send-time policy (consent, suppression, pause, takeover, stage, replies, limits, window). A message step
- * queues a growthMessages row that convex/growthInbox.ts delivers (and checks once more).
+ * queues a growthMessages row that convex/growthInbox.ts delivers (and checks once more). Under the emergency stop a
+ * live message step waits, as it does for the sending window, and runs once the stop is lifted.
  *
  * Dry runs: an enrollment in dry_run mode records what each step would do (a "dry_run" message row and step run)
  * and never sends. It has its own occurrence, so it never blocks a later live enrollment.
@@ -27,6 +28,8 @@ import { STAGE_KEYS, salesSequencesAllowed } from "./lib/prospects/pipeline";
 
 const MINUTE = 60_000;
 const LEASE_MS = 2 * MINUTE;
+/** A live step held by the emergency stop is checked again this often, so it goes soon after the stop is lifted. */
+const STOP_RECHECK_MS = 15 * MINUTE;
 
 function token(): string {
   const bytes = new Uint8Array(8);
@@ -201,7 +204,10 @@ export const runStep = internalMutation({
       await advance(ctx, e, steps, e.stepIndex);
       return "escalated";
     }
-    const verdict = await checkSend(ctx, p, channel, { automated: true, plannedAt: e.updatedAt, customerMessage: customer });
+    let verdict = await checkSend(ctx, p, channel, { automated: true, plannedAt: e.updatedAt, customerMessage: customer });
+    // The emergency stop holds a live step; it never skips it. The step waits on this enrollment and is checked again
+    // after STOP_RECHECK_MS (the kick finds it due), so it goes once the stop is lifted. A dry run still records it.
+    if (mode === "live" && verdict.kind === "block" && verdict.checks.some((c) => c.rule === "global_stop" && !c.ok)) verdict = { kind: "wait", until: now + STOP_RECHECK_MS, checks: verdict.checks, why: verdict.why };
     if (verdict.kind === "wait") {
       await finishRun("waiting", verdict.why, { checks: verdict.checks, preview: body.text.slice(0, 500) });
       await ctx.db.patch(e._id, { nextRunAt: verdict.until, lease: undefined, updatedAt: now });

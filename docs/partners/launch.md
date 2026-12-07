@@ -5,7 +5,8 @@ Code: `convex/partners.ts`, `convex/partnerNotices.ts`, `convex/lib/partners/`, 
 
 ## Confirmed program rules (version 1, `convex/lib/partners/rules.ts`)
 - 25% of collected plan revenue (after discounts, without tax) on the referred company's first 3 paid plan invoices. Recruiter and Operate. No top-ups.
-- Last partner click within 60 days wins; locked at company creation. Existing customers and self-referrals ineligible; existing leads only by staff attribution.
+- Last partner click within 60 days wins; locked at company creation. Existing customers and self-referrals ineligible; existing leads only by staff attribution. A self-referral is the partner's own sign-in, or an active member of any company the partner is an active member of ("Self-referral: a teammate of the partner").
+- Notices (`convex/partnerNotices.ts`): one email per occurrence, keyed by the audit row that caused it. A second "changes requested" (or a reinstatement after an approval) sends again; a retry of the same occurrence never sends twice. Commission emails stay at most one a day.
 - Paying customers active at once; external promoters need approval. One-time staff review before first payout.
 - Only an active partner earns. While staff have a partner suspended (or in any other non-active state), invoices their referrals pay book no commission; reinstating resumes earning from the next paid invoice, with nothing back-filled. Commissions already earned are kept (payouts are blocked while suspended) and still reverse on a refund or lost dispute.
 - 30-day hold; monthly payout on the 15th; $50 minimum; USD, US only; Stripe Connect Express; staff release every batch.

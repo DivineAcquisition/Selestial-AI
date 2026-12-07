@@ -106,7 +106,8 @@ export type Verdict = { verdict: "suitable" | "not_suitable" | "unknown"; checks
 
 /**
  * The checks for one business. Pure, given what was read: `locations` are its places (the headquarters counts
- * when it has none), `targets` the strategy's industries.
+ * when it has none), `targets` the strategy's industries. A business with no industry came from a list the company
+ * uploaded without naming one, and counts as within the strategy.
  */
 export function checkFit(
   org: Pick<Doc<"prospectorOrganizations">, "name" | "nameKey" | "domain" | "target" | "address" | "employees" | "coolDownUntil" | "stage">,
@@ -127,7 +128,15 @@ export function checkFit(
   const unknown = answers.every((a) => a.inside === null);
   checks.push(inside ? { key: "area", ok: true, words: inside.words } : !places.length || unknown ? { key: "area", ok: null, words: answers[0]?.words ?? "No address yet, so it can't be placed in your service area." } : { key: "area", ok: false, words: answers[0]!.words });
 
-  checks.push(org.target && input.targets.includes(org.target) ? { key: "target", ok: true, words: "One of the industries you chose." } : { key: "target", ok: false, words: "Not one of the industries you chose." });
+  // Only a list the company uploaded without naming an industry has none: the company chose those businesses itself,
+  // so they are within the strategy (as the send gate, gate.ts outsideStrategy, already treats them).
+  checks.push(
+    org.target === undefined
+      ? { key: "target", ok: true, words: "From your own list, so not limited to the industries you chose." }
+      : input.targets.includes(org.target)
+        ? { key: "target", ok: true, words: "One of the industries you chose." }
+        : { key: "target", ok: false, words: "Not one of the industries you chose." },
+  );
 
   const domain = org.domain ?? null;
   const customer = known.customerNames.has(org.nameKey) || (domain !== null && known.customerDomains.has(domain));
