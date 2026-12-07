@@ -650,8 +650,11 @@ export const check = internalAction({
       await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: "ok", locationName: location.name, ...(location.phone ? { locationPhone: location.phone } : {}), capabilities: { messages: "available", calls, transcripts, contacts: "available" } });
     } catch (error) {
       const refused = error instanceof HighLevelError && error.kind === "unauthorized";
+      // What HighLevel said, never a token or message content: the reason is shown to the Owner and kept in the logs.
+      const said = error instanceof HighLevelError ? error.message : "Selestial couldn't read HighLevel's answer.";
+      console.warn(`highlevel check ${args.connectionId}: ${error instanceof HighLevelError ? error.kind : "error"}: ${said}`);
       if (!refused && args.daily) return null;
-      await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: refused ? "refused" : "unreachable", problem: refused ? "HighLevel ended Selestial's access. Reconnect HighLevel." : "HighLevel could not be reached. Selestial tries again shortly." });
+      await ctx.runMutation(internal.highlevel.checked, { connectionId: args.connectionId, outcome: refused ? "refused" : "unreachable", problem: refused ? `HighLevel ended Selestial's access. Reconnect HighLevel. (${said})`.slice(0, 300) : `HighLevel could not be reached. Selestial tries again shortly. (${said})`.slice(0, 300) });
     }
     return null;
   },

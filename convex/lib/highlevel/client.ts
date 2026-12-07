@@ -76,6 +76,20 @@ export function installUrlFor(app: HighLevelApp, redirect: string, state: string
   return url.toString();
 }
 
+/**
+ * HighLevel's own words for a refused request (its `message`, a string or a list), shortened, for the Owner and the
+ * logs. Error answers name the field or rule at fault, not message content.
+ */
+export async function answerWords(response: Response): Promise<string> {
+  try {
+    const data = (await response.json()) as { message?: unknown; error?: unknown };
+    const raw = Array.isArray(data.message) ? data.message.filter((m) => typeof m === "string").join("; ") : typeof data.message === "string" ? data.message : typeof data.error === "string" ? data.error : "";
+    return raw.replace(/[\u0000-\u001f]+/g, " ").replace(/Bearer\s+\S+/gi, "Bearer …").trim().slice(0, 160);
+  } catch {
+    return "";
+  }
+}
+
 export class HighLevelError extends Error {
   constructor(
     public kind: "unauthorized" | "not_found" | "rate_limited" | "unavailable" | "invalid",
@@ -197,7 +211,10 @@ export async function locationTokenFrom(agencyAccess: string, agencyId: string, 
   }
   const response = await timed(fetcher, `${HL_BASE}/oauth/locationToken`, { method: "POST", headers: { Authorization: `Bearer ${agencyAccess}`, Version: "2021-07-28", "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ companyId: agencyId, locationId }).toString() });
   if (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 404) throw new HighLevelError("unauthorized", "HighLevel no longer lets Selestial open this sub-account. Install the app on it again.");
-  if (!response.ok) throw new HighLevelError("unavailable", `HighLevel answered ${response.status}. Try again in a few minutes.`);
+  if (!response.ok) {
+    const words = await answerWords(response);
+    throw new HighLevelError("unavailable", `HighLevel answered ${response.status} when asked for the sub-account's token${words ? `: ${words}` : ""}.`);
+  }
   const raw = (await response.json()) as Record<string, unknown>;
   const access = typeof raw.access_token === "string" ? raw.access_token : null;
   if (!access) throw new HighLevelError("invalid", "HighLevel did not return a token for the sub-account.");
@@ -422,7 +439,10 @@ export function highLevelClient(accessToken: string, version: string | null, fet
       }
       if (response.status === 401 || response.status === 403) throw new HighLevelError("unauthorized", "HighLevel refused Selestial's access. Install the app again.");
       if (response.status === 404) throw new HighLevelError("not_found", "HighLevel has no such record.");
-      if (!response.ok) throw new HighLevelError("unavailable", `HighLevel answered ${response.status}.`);
+      if (!response.ok) {
+        const words = await answerWords(response);
+        throw new HighLevelError("unavailable", `HighLevel answered ${response.status} to ${path.split("?")[0]}${words ? `: ${words}` : ""}.`);
+      }
       return response.json();
     }
     throw new HighLevelError("rate_limited", "HighLevel is limiting requests right now. Reading resumes on the next sync.");
