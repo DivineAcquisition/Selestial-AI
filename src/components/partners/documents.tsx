@@ -3,14 +3,16 @@
  * (convex/lib/partners/rules.ts) and are a DRAFT for legal review until NEXT_PUBLIC_PARTNERS_TERMS_PUBLISHED=1.
  * They are not legal advice and are not approved terms until Selestial's counsel has reviewed them.
  */
+import { Logo } from "@/components/brand/logo";
 import { money, partnerHref, percent, RULES, termsPublished } from "@/lib/partners/content";
 
 function Doc({ title, children, draft }: { title: string; children: React.ReactNode; draft?: boolean }) {
   return (
     <div className="min-h-screen bg-[#f8f9fc] text-[#211a35]">
       <div className="mx-auto max-w-3xl px-5 py-12">
-        <a href={partnerHref("/")} className="text-sm font-medium text-[#5126c7]">
-          ← Selestial Partners
+        <a href={partnerHref("/")} className="inline-flex items-center gap-2.5" aria-label="Back to Selestial Partners">
+          <Logo />
+          <span className="rounded-full border border-[#d9cffd] bg-white px-2 py-0.5 text-xs font-semibold text-[#5126c7]">Partners</span>
         </a>
         <h1 className="mt-4 text-3xl font-semibold">{title}</h1>
         {draft ? <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="note">Draft for review. These terms are not yet in effect and nothing here is a promise of payment. Payouts begin only once final terms are published.</p> : null}

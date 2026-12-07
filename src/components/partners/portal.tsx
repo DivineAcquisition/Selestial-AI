@@ -5,6 +5,7 @@
  * (convex/lib/partners/rules.ts); nothing here adds, estimates or rounds money beyond formatting.
  * Partner access is its own record: no company workspace, no staff access.
  */
+import { Logo } from "@/components/brand/logo";
 import { ArrowSquareOut, CheckCircle, Clock, Copy, CurrencyDollar, Gear, House, Info, Lifebuoy, Link as LinkIcon, ListChecks, Megaphone, SignOut, Wallet, WarningCircle } from "@phosphor-icons/react";
 import { useClerk } from "@clerk/nextjs";
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
@@ -76,9 +77,9 @@ function SignedInShell({ children, needsPartner = true }: { children: React.Reac
     <div className="min-h-screen bg-[#f8f9fc] text-[#211a35]">
       <header className="border-b border-[#ece8f7] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <NextLink href={href(active ? "/dashboard" : "")} className="flex items-center gap-2 font-semibold">
-            <span aria-hidden className="inline-block size-6 rounded-md bg-gradient-to-br from-[#8e6df6] to-[#5126c7]" />
-            Selestial <span className="font-normal text-[#5126c7]">Partners</span>
+          <NextLink href={href(active ? "/dashboard" : "")} className="flex items-center gap-2.5" aria-label="Selestial Partners">
+            <Logo />
+            <span className="rounded-full border border-[#d9cffd] bg-[#faf9ff] px-2 py-0.5 text-xs font-semibold text-[#5126c7]">Partners</span>
           </NextLink>
           <div className="flex items-center gap-1 text-sm">
             <NextLink href={href("/help")} className="rounded-lg p-2 text-[#5b5472] hover:bg-[#f8f9fc]" aria-label="Help">

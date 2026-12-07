@@ -30,6 +30,7 @@ import { PARTNER_CHANNELS, DESTINATION_KEYS } from "./lib/partners/schema";
 import { balances, chooseAttribution, DAY_MS, decideCommission, nextPayoutDate, normalizeCampaign, normalizeCode, payoutCheck, reversalCents, RULES_V1, type ProgramRules } from "./lib/partners/rules";
 import { literals } from "./lib/statuses";
 import { text } from "./lib/text";
+import { appOrigin } from "./lib/invitations";
 
 /** Terms version a partner agrees to. Raised whenever the published terms change. */
 export const PARTNER_TERMS_VERSION = 1;
@@ -135,6 +136,8 @@ export const me = signedInQuery({
       email: ctx.email,
       termsVersion: PARTNER_TERMS_VERSION,
       rulesPublished: rules.status === "published",
+      /** The commission terms, only once published: draft numbers are never shown as an offer. */
+      rules: rules.status === "published" ? { rateBps: rules.rateBps, paidInvoices: rules.paidInvoices, holdDays: rules.holdDays, minimumPayoutCents: rules.minimumPayoutCents, payoutDayOfMonth: rules.payoutDayOfMonth, attributionDays: rules.attributionDays, countries: rules.countries } : null,
       partner: partner
         ? {
             id: partner._id,
@@ -209,29 +212,50 @@ export const join = signedInMutation({
     const existing = await partnerOf(ctx, ctx.userId);
     if (existing) return existing._id;
     if (args.acceptTerms !== PARTNER_TERMS_VERSION) throw userError("The program terms changed. Read them again and agree to continue.");
-    const profile = cleanProfile(args);
-    const customer = await isPayingCustomer(ctx, ctx.userId);
-    const now = Date.now();
-    const partnerId = await ctx.db.insert("partners", {
-      userId: ctx.userId,
-      issuer: ctx.issuer,
-      email: ctx.email,
-      ...profile,
-      code: await uniqueCode(ctx, profile.publicName ?? profile.name),
-      source: customer ? "customer" : "external",
-      status: customer ? "active" : "applied",
-      approvedForPayout: false,
-      termsVersion: PARTNER_TERMS_VERSION,
-      payoutsEnabled: false,
-      payoutDetailsSubmitted: false,
-      createdAt: now,
-      updatedAt: now,
-    });
-    await audit(ctx, { by: { kind: "partner", partnerId }, partnerId, kind: customer ? "joined_customer" : "applied", reason: customer ? "Paying customer: active at once." : "Application received." });
-    await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId, kind: customer ? "welcome_active" : "application_received" });
-    return partnerId;
+    return createPartner(ctx, cleanProfile(args), "portal");
   },
 });
+
+/**
+ * "Get my referral link" inside the Selestial app (/app/referrals). The same partner record as the portal: one per
+ * sign-in, owned by the person, never by their company, so teammates never share or see each other's earnings.
+ * Only what is missing is asked: the name comes from the sign-in, and the country decides payout eligibility.
+ * Repeated clicks, retries and other tabs return the same partner; an existing portal partner is returned as is.
+ */
+export const activate = signedInMutation({
+  args: { acceptTerms: v.number(), country: v.string(), name: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    if (!ctx.emailVerified) throw userError("Confirm your email address before joining.");
+    const existing = await partnerOf(ctx, ctx.userId);
+    if (existing) return existing._id;
+    if (args.acceptTerms !== PARTNER_TERMS_VERSION) throw userError("The program terms changed. Read them again and agree to continue.");
+    const name = args.name?.trim() || ctx.name?.trim() || ctx.email.split("@")[0];
+    return createPartner(ctx, cleanProfile({ name, kind: "individual", channels: ["other"], country: args.country }), "app");
+  },
+});
+
+async function createPartner(ctx: MutationCtx & { userId: string; issuer: string; email: string }, profile: ReturnType<typeof cleanProfile>, via: "portal" | "app"): Promise<Id<"partners">> {
+  const customer = await isPayingCustomer(ctx, ctx.userId);
+  const now = Date.now();
+  const partnerId = await ctx.db.insert("partners", {
+    userId: ctx.userId,
+    issuer: ctx.issuer,
+    email: ctx.email,
+    ...profile,
+    code: await uniqueCode(ctx, profile.publicName ?? profile.name),
+    source: customer ? "customer" : "external",
+    status: customer ? "active" : "applied",
+    approvedForPayout: false,
+    termsVersion: PARTNER_TERMS_VERSION,
+    payoutsEnabled: false,
+    payoutDetailsSubmitted: false,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await audit(ctx, { by: { kind: "partner", partnerId }, partnerId, kind: customer ? "joined_customer" : "applied", reason: `${customer ? "Paying customer: active at once." : "Application received."} Joined ${via === "app" ? "in the Selestial app" : "on the partner portal"}; terms version ${PARTNER_TERMS_VERSION}.` });
+  await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId, kind: customer ? "welcome_active" : "application_received" });
+  return partnerId;
+}
 
 /** Update the profile, or resubmit an application staff asked to change. */
 export const updateProfile = signedInMutation({
@@ -246,6 +270,45 @@ export const updateProfile = signedInMutation({
     if (partner.status === "changes_requested") patch.status = "applied";
     await ctx.db.patch(partner._id, patch);
     return partner._id;
+  },
+});
+
+/** How much verified agent work makes a gentle Refer & earn invitation appropriate, and over what window. */
+export const INVITATION_MIN_TASKS = 25;
+export const INVITATION_WINDOW_DAYS = 14;
+
+/**
+ * Whether to show the occasional "Refer & earn" invitation on Home. Only after a verified useful outcome: the
+ * company's AI team completed real work recently (impactWork rows, never voided ones), the person is the Owner of
+ * a paying company, isn't a partner yet, and the terms are published. It says how much work, in plain words.
+ * Frequency and dismissal are kept on the browser (src/components/app/referrals/invitation.tsx).
+ */
+export const invitation = signedInQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const none = { show: false as const };
+    const { rules } = await program(ctx);
+    if (rules.status !== "published") return none;
+    if (await partnerOf(ctx, ctx.userId)) return none;
+    const member = await ctx.db
+      .query("members")
+      .withIndex("by_company_user", (q) => q.eq("companyId", args.companyId).eq("userId", ctx.userId))
+      .first();
+    if (member?.role !== "owner") return none;
+    const paid = await ctx.db
+      .query("revenueEvents")
+      .withIndex("by_company", (q) => q.eq("companyId", args.companyId))
+      .filter((q) => q.eq(q.field("kind"), "first_payment"))
+      .first();
+    if (!paid) return none;
+    const since = Date.now() - INVITATION_WINDOW_DAYS * DAY_MS;
+    const work = await ctx.db
+      .query("impactWork")
+      .withIndex("by_company_completed", (q) => q.eq("companyId", args.companyId).gte("completedAt", since))
+      .take(500);
+    const done = work.filter((w) => w.voidedAt === undefined).reduce((sum, w) => sum + w.quantity, 0);
+    if (done < INVITATION_MIN_TASKS) return none;
+    return { show: true as const, tasks: done, days: INVITATION_WINDOW_DAYS, rateBps: rules.rateBps, paidInvoices: rules.paidInvoices };
   },
 });
 
@@ -609,6 +672,7 @@ export const overview = signedInQuery({
         .slice(0, 200)
         .map((c) => ({
           id: c._id,
+          referralId: c.referralId,
           label: referrals.find((r) => r._id === c.referralId)?.label ?? "Referred business",
           ordinal: c.ordinal,
           eligibleCents: c.eligibleCents,
@@ -681,8 +745,8 @@ function portalOrigin(): string {
  * Returns Stripe's URL. The return page proves nothing: refreshPayoutStatus asks Stripe.
  */
 export const startPayoutSetup = signedInAction({
-  args: {},
-  handler: async (ctx): Promise<string> => {
+  args: { returnTo: v.optional(v.literal("app")) },
+  handler: async (ctx, args): Promise<string> => {
     const partner = await ctx.runQuery(internal.partners.partnerForSetup, { userId: ctx.identity.subject });
     if (!partner) notFound();
     if (partner.status !== "active") throw userError("Payout setup opens once your partner account is active.");
@@ -695,8 +759,11 @@ export const startPayoutSetup = signedInAction({
       accountId = made.data.id;
       await ctx.runMutation(internal.partners.saveAccount, { partnerId: partner._id, stripeAccountId: accountId });
     }
-    const origin = portalOrigin();
-    const link = await createAccountLink({ accountId, refreshUrl: `${origin}/payouts/setup/refresh`, returnUrl: `${origin}/payouts/setup/return` });
+    // From the app, Stripe brings the person back to Refer & earn; the return itself proves nothing (refreshPayoutStatus).
+    const app = args.returnTo === "app" ? appOrigin() : null;
+    if (args.returnTo === "app" && !app) throw userError("Payout setup isn't available yet.", "limit");
+    const urls = app ? { refreshUrl: `${app}/app/referrals?payout=refresh`, returnUrl: `${app}/app/referrals?payout=return` } : { refreshUrl: `${portalOrigin()}/payouts/setup/refresh`, returnUrl: `${portalOrigin()}/payouts/setup/return` };
+    const link = await createAccountLink({ accountId, ...urls });
     if (link.kind !== "ok") throw userError("Stripe couldn't open payout setup. Try again in a few minutes.", "limit");
     return link.data.url;
   },

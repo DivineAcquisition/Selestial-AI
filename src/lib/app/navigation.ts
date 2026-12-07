@@ -93,7 +93,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "reports" | "help" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "reports" | "help" | "referrals" | "settings";
 
 export type NavItem = Destination & {
   id: NavItemId;
@@ -246,6 +246,16 @@ export const FOOTER_ITEMS: readonly NavItem[] = [
     availability: LIVE,
     minimumRole: "office",
     accessNote: "Everyone sees their own requests. The Owner sees the company's; a Manager sees them except billing and access requests others opened.",
+  },
+  {
+    id: "referrals",
+    label: "Refer & earn",
+    section: "footer",
+    purpose: "Your own Selestial Partners referral link, the businesses you referred, your commissions and cash payouts. Personal to you, not your company.",
+    path: `${APP_ROOT}/referrals`,
+    availability: LIVE,
+    minimumRole: "office",
+    accessNote: "Each person sees only their own partner account; teammates never see each other's earnings.",
   },
   {
     id: "settings",
