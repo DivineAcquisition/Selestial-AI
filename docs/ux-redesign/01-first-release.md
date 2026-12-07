@@ -117,8 +117,12 @@ No new tables, libraries or design tokens were added.
 **Recruiter-plan owners who sign up normally (O2)**
 - No route change needed: setup already offers only hiring on a Recruiter-only plan, and context questions follow the chosen outcome, so pricing, booking and dispatch questions are not asked. The `/app/recruiter-start` path still works.
 
+**Essentials shows what is known (O5)**
+- The company name, the time zone given when the company was created, and a confirmed location now show as confirmed rows with "Change", not as fields to fill again.
+- A field opens only when the value is missing or not usable: no time zone, a time zone the list doesn't know, or a location only found on the website (still unconfirmed).
+- "Which areas do you serve?" stays a separate, optional Sales/Booking question: it describes the service area, which is not the same as where the company is based.
+
 ## Not done yet (honest gaps)
-- **O5 (known values asked again in Essentials)** is not done yet.
 - **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
   links to the Applicants filter instead.
 - **Shared components, outside this scope:** the other `Empty` copies and local pills (Services, Finance,
