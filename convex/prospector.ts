@@ -15,6 +15,7 @@ import { applyPolicy, LEVEL_WORDS, policyOf } from "./lib/controls/policy";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { agentState, outreachState, requireWorkspace, workspaceState } from "./lib/prospector/access";
+import { allowanceOf, mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
 import { spendOf } from "./lib/prospector/credits";
 import { enqueueRun, wakeBlocked } from "./lib/prospector/runs";
 import {
@@ -138,12 +139,7 @@ export const onboarding = companyQuery({
   args: {},
   handler: async (ctx) => {
     const [row, suggested] = await Promise.all([settingsOf(ctx, ctx.companyId), suggestionsFor(ctx, ctx.company)]);
-    const outreachInbox = (
-      await ctx.db
-        .query("mailboxConnections")
-        .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
-        .take(20)
-    ).find((inbox) => inbox.canSend && inbox.status !== "disconnected" && (inbox.purposes ?? []).includes("outreach"));
+    const outreachInbox = await outreachMailboxOf(ctx, ctx.companyId);
     const providers = await providerViews(ctx, ctx.companyId, row?.sources ?? null);
     const policy = await policyOf(ctx, ctx.company);
     const levels = Object.fromEntries(policy.permissions.filter((p) => p.action.startsWith("prospector.")).map((p) => [p.action, { level: p.level, words: LEVEL_WORDS[p.level] }]));
@@ -176,7 +172,7 @@ export const onboarding = companyQuery({
       modes: (["focused", "broader"] as const).map((key) => ({ key, ...MODE_WORDS[key] })),
       sentence: current ? strategySentence({ targets: current.targets, customSegments: current.customSegments, mode: current.mode, serviceNames: await serviceNames(ctx, ctx.companyId, current.serviceIds) }) : null,
       essentials: current ? await essentials(ctx, ctx.company, current) : [],
-      outreachInbox: outreachInbox ? { address: outreachInbox.address, working: outreachInbox.status === "connected" } : null,
+      outreachInbox: outreachInbox ? { address: outreachInbox.address, working: mailboxView(outreachInbox).ok } : null,
       levels,
       providers: providers.map((view) => ({ provider: view.provider, name: view.name, funding: view.funding, capabilities: view.capabilities, state: view.state, stateWords: view.stateWords, words: view.words, enabled: view.enabled, usable: view.usable, account: view.account, connectable: view.connectable })),
       isOwner: ctx.role === "owner",
@@ -214,9 +210,23 @@ export const overview = companyQuery({
     // A walkthrough counts only once it is saved on Calendar with a time (decision 6), on an opportunity Prospector sourced.
     const walkthroughs = (await walkthroughsBooked(ctx, ctx.companyId, orgs)).count;
     const spend = await spendOf(ctx, ctx.company, row.limits.monthlyCreditCap, now);
+    // Sending: the mailbox's health, today's limit and what is waiting to go (decision 9).
+    const mailbox = await outreachMailboxOf(ctx, ctx.companyId);
+    const inbox = mailboxView(mailbox);
+    const allowance = mailbox && inbox.ok ? await allowanceOf(ctx, { companyId: ctx.companyId, address: mailbox.address, limits: row.limits, zone: ctx.company.timezone, now }) : null;
+    const threads = async (state: "scheduled" | "awaiting_approval" | "active") =>
+      (
+        await ctx.db
+          .query("prospectorSequences")
+          .withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", state))
+          .take(500)
+      ).length;
+    const [scheduled, awaitingApproval, following] = await Promise.all([threads("scheduled"), threads("awaiting_approval"), threads("active")]);
     const blockers: { key: string; words: string; href?: string }[] = [];
     if (!agent.ok) blockers.push({ key: agent.code, words: agent.reason });
+    else if (!outreach.ok) blockers.push({ key: outreach.code, words: outreach.reason });
     if (batch?.status === "blocked" && batch.blockedReason) blockers.push({ key: "run", words: batch.blockedReason });
+    if (!inbox.ok && scheduled + following + awaitingApproval > 0) blockers.push({ key: "mailbox", words: inbox.words, href: "/app/settings/integrations" });
     const names = await serviceNames(ctx, ctx.companyId, row.serviceIds);
     return {
       started: true as const,
@@ -246,6 +256,13 @@ export const overview = companyQuery({
       limits: row.limits,
       blockers,
       outreachPausedUntil: row.outreachPausedUntil ?? null,
+      sending: {
+        mailbox: inbox,
+        today: allowance ? { sent: allowance.sentToday, limit: allowance.limit, ramped: allowance.ramped, words: allowance.words } : null,
+        scheduled,
+        awaitingApproval,
+        following,
+      },
     };
   },
 });
@@ -378,7 +395,7 @@ export const pauseOutreach = managerMutation({
     if (!row) throw userError("Prospector hasn't been set up.");
     const days = Math.max(1, Math.min(90, Math.floor(args.days)));
     const until = Date.now() + days * 24 * 60 * 60 * 1000;
-    await ctx.db.patch(row._id, { outreachPausedUntil: until, outreachPausedBy: ctx.member._id, updatedAt: Date.now() });
+    await ctx.db.patch(row._id, { outreachPausedUntil: until, outreachPausedBy: ctx.member._id, outreachPauseReason: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.outreach_paused", actor: byMember(ctx), subject: { table: "prospectorSettings", id: row._id }, data: { days, until } });
     return until;
   },
@@ -389,7 +406,7 @@ export const resumeOutreach = managerMutation({
   handler: async (ctx) => {
     const row = await settingsOf(ctx, ctx.companyId);
     if (!row) throw userError("Prospector hasn't been set up.");
-    await ctx.db.patch(row._id, { outreachPausedUntil: undefined, outreachPausedBy: undefined, updatedAt: Date.now() });
+    await ctx.db.patch(row._id, { outreachPausedUntil: undefined, outreachPausedBy: undefined, outreachPauseReason: undefined, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.outreach_resumed", actor: byMember(ctx), subject: { table: "prospectorSettings", id: row._id } });
     await wakeBlocked(ctx, ctx.companyId);
     return null;

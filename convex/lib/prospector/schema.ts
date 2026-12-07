@@ -126,6 +126,8 @@ export const prospectorTables = {
     /** Pausing new outreach only: research, replies and the handoff continue. The agent-wide pause is the company's. */
     outreachPausedUntil: v.optional(v.number()),
     outreachPausedBy: v.optional(v.id("members")),
+    /** Why Prospector paused new outreach itself (too many bounces), in words. Absent when a person paused it. */
+    outreachPauseReason: v.optional(v.string()),
     firstRunId: v.optional(v.id("prospectorRuns")),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -447,10 +449,17 @@ export const prospectorTables = {
     problem: v.optional(v.string()),
     /** The provider idempotency key and id; "unconfirmed" is never sent again. */
     idempotencyKey: v.optional(v.string()),
+    /** When a person approved exactly this email (Ask me first). Without it, an email under that level is never sent. */
+    approvedAt: v.optional(v.number()),
+    /** Send attempts that the mailbox answered "not now" to; bounded (convex/prospectorSend.ts). */
+    attempts: v.optional(v.number()),
+    /** When the send was handed to the mailbox. A message still "sending" long after is marked unconfirmed. */
+    claimedAt: v.optional(v.number()),
     providerMessageId: v.optional(v.string()),
     from: v.optional(v.string()),
     to: v.optional(v.string()),
     sendAfter: v.optional(v.number()),
+    /** When it was handed to the mailbox; kept once sent, cleared if the mailbox didn't take it. */
     sentAt: v.optional(v.number()),
     receivedAt: v.optional(v.number()),
     /** An inbound reply's classification, its reasons and what was done. */
@@ -464,7 +473,9 @@ export const prospectorTables = {
     .index("by_sequence", ["sequenceId", "createdAt"])
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_state", ["companyId", "state"])
-    .index("by_provider_message", ["providerMessageId"]),
+    .index("by_provider_message", ["providerMessageId"])
+    .index("by_company_sent", ["companyId", "sentAt"])
+    .index("by_state_claimed", ["state", "claimedAt"]),
 
   prospectorImports: defineTable({
     companyId: v.id("companies"),
@@ -487,7 +498,7 @@ export const prospectorTables = {
     /** Lower case; a name is its nameKey. */
     value: v.string(),
     reason: v.string(),
-    addedBy: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("reply") })),
+    addedBy: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("reply") }), v.object({ kind: v.literal("unsubscribe") })),
     createdAt: v.number(),
   })
     .index("by_company_kind_value", ["companyId", "kind", "value"])

@@ -15,7 +15,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { PauseCircleIcon, Play, Search, Settings2 } from "@/components/icons";
+import { Mail, PauseCircleIcon, Play, Search, Settings2, TriangleAlert } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -194,10 +194,62 @@ function Started({ overview: o }: { overview: StartedOverview }) {
 
             <Panel title="Outreach">
               <div className="grid gap-3">
-                <p className="text-sm text-foreground">
+                <p className="flex items-start gap-2 text-sm">
+                  {o.sending.mailbox.ok ? <Mail className="mt-0.5 size-4 shrink-0 text-success-foreground" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />}
+                  <span className={cn("min-w-0", o.sending.mailbox.ok ? "text-foreground" : "text-strong")}>
+                    {o.sending.mailbox.words}
+                    {!o.sending.mailbox.ok && canManage ? (
+                      <>
+                        {" "}
+                        <Link className="font-medium text-brand-300 hover:underline" href="/app/settings/integrations">
+                          {o.sending.mailbox.state === "none" ? "Connect a mailbox" : "Reconnect it"}
+                        </Link>
+                      </>
+                    ) : null}
+                  </span>
+                </p>
+                {o.sending.today ? (
+                  <div className="grid gap-1.5">
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="text-muted-foreground">Today&apos;s limit</span>
+                      <span className="tabular-nums text-strong">
+                        {o.sending.today.sent} of {o.sending.today.limit} new businesses
+                      </span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+                      <div className="h-full rounded-full bg-brand-400" style={{ width: `${Math.min(100, (o.sending.today.sent / Math.max(1, o.sending.today.limit)) * 100)}%` }} />
+                    </div>
+                    {!o.sending.today.ramped ? <p className="text-xs text-muted-foreground">Rises to {o.limits.dailyNewAfterRamp} a day after two weeks with few bounces.</p> : null}
+                  </div>
+                ) : null}
+                {o.sending.scheduled + o.sending.awaitingApproval + o.sending.following > 0 ? (
+                  <ul className="grid gap-1 text-sm">
+                    {o.sending.awaitingApproval ? (
+                      <li className="flex items-baseline justify-between gap-3">
+                        <Link className="font-medium text-brand-300 hover:underline" href="/app/approvals">
+                          Waiting for your approval
+                        </Link>
+                        <span className="tabular-nums text-strong">{o.sending.awaitingApproval}</span>
+                      </li>
+                    ) : null}
+                    {o.sending.scheduled ? (
+                      <li className="flex items-baseline justify-between gap-3">
+                        <span className="text-muted-foreground">First emails scheduled</span>
+                        <span className="tabular-nums text-strong">{o.sending.scheduled}</span>
+                      </li>
+                    ) : null}
+                    {o.sending.following ? (
+                      <li className="flex items-baseline justify-between gap-3">
+                        <span className="text-muted-foreground">Waiting for a reply, follow-up due</span>
+                        <span className="tabular-nums text-strong">{o.sending.following}</span>
+                      </li>
+                    ) : null}
+                  </ul>
+                ) : null}
+                <p className="text-sm text-muted-foreground">
                   {outreachPaused
                     ? `New first emails are paused until ${whenLabel(o.outreachPausedUntil!, now, timezone)}. Research, replies and handoffs continue.`
-                    : `Up to ${plural(o.limits.dailyNew, "new business", "new businesses")} a weekday, ${o.limits.sendStartHour}:00 to ${o.limits.sendEndHour}:00 in each recipient's time zone, with ${plural(o.limits.followUps, "follow-up")} if nobody replies.`}
+                    : `Weekdays, ${o.limits.sendStartHour}:00 to ${o.limits.sendEndHour}:00 in each recipient's time zone, with ${plural(o.limits.followUps, "follow-up")} if nobody replies. Every email is checked again just before it goes.`}
                 </p>
                 {canManage ? (
                   <div className="flex flex-wrap gap-2">

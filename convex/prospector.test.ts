@@ -4,7 +4,7 @@
  * Every provider and website here is a fixture on a `.example` domain (tests/prospectorFixtures.ts): no test reaches
  * Hunter, Apollo, a real website or a real person. Billing runs against the Autumn stand-in and the test rate card.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -14,6 +14,8 @@ import { homeSpec, publish } from "../tests/salesHarness";
 import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
 import { authorityFor } from "./lib/authority";
 import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
+import { seal } from "./lib/recruiter/secrets";
+import { fakeGoogle } from "../tests/fakeGoogle";
 import { blankSpec } from "./lib/services/spec";
 
 const AREAS = ["78701", "78702", "78703"];
@@ -359,5 +361,271 @@ describe("Prospector · the company's own Apollo account", () => {
     expect(await t.run(async (ctx) => (await ctx.db.query("prospectorProviderCredentials").collect()).length)).toBe(0);
     const after = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
     expect(after.providers.find((row) => row.provider === "apollo")!.state).toBe("available");
+  });
+});
+
+describe("Prospector · sending from the company's own mailbox", () => {
+  const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 11)));
+  const ENV = { GOOGLE_CLIENT_ID: "client-id.apps.test", GOOGLE_CLIENT_SECRET: "client-secret-not-real", MAILBOX_TOKEN_KEY: KEY, CONVEX_SITE_URL: "https://deployment.convex.site.test", APP_ORIGIN: "https://app.selestial.test", HUNTER_API_KEY: "hunter-fixture-key", HUNTER_PLATFORM_USE: "approved" };
+  const OUTREACH = "outreach@juniper-cleaning.example";
+  // Monday 1 March 2027, 10:00 in Austin: inside sending hours where every fixture business is.
+  const MONDAY_10AM = Date.UTC(2027, 2, 1, 16, 0);
+  let t: T;
+  let fx: Fixtures;
+  let google: ReturnType<typeof fakeGoogle>;
+  beforeEach(() => {
+    // Only the clock is fake: the scheduler's own timers run as usual.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(MONDAY_10AM);
+    t = start();
+    fx = fixtures();
+    setProspectorTransportForTests(prospectorTransport(fx));
+    Object.assign(process.env, ENV);
+    google = fakeGoogle({ email: OUTREACH });
+    vi.stubGlobal("fetch", google.fetch);
+  });
+  afterEach(async () => {
+    await drainScheduled(t);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    setProspectorTransportForTests(null);
+    for (const key of [...Object.keys(ENV), "CONVEX_CLOUD_URL", "TEST_RECIPIENTS"]) delete process.env[key];
+  });
+
+  /** Two offices in the area, each with one verified buyer of cleaning. */
+  function twoOffices() {
+    fx.discover = [
+      { domain: "maple-offices.example", organization: "Maple Offices" },
+      { domain: "cedar-suites.example", organization: "Cedar Suites" },
+    ];
+    fx.companies = {
+      "maple-offices.example": { name: "Maple Offices", street: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", employees: 40 },
+      "cedar-suites.example": { name: "Cedar Suites", city: "Austin", state: "TX", postalCode: "78702", employees: 25 },
+    };
+    fx.people = {
+      "maple-offices.example": [{ first: "Jordan", last: "Reyes", email: "jordan.reyes@maple-offices.example", position: "Facilities Manager" }],
+      "cedar-suites.example": [{ first: "Avery", last: "Kim", email: "avery.kim@cedar-suites.example", position: "Office Manager" }],
+    };
+    fx.verify = { "jordan.reyes@maple-offices.example": "valid", "avery.kim@cedar-suites.example": "valid" };
+    fx.sites["maple-offices.example"] = { home: page("Maple Offices", "Office space downtown.") };
+    fx.sites["cedar-suites.example"] = { home: page("Cedar Suites", "Executive suites.") };
+  }
+
+  /** The Owner's own Gmail, connected for Outreach with permission to send. */
+  async function connectOutreach(s: S, status: "connected" | "expired" = "connected") {
+    return t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!;
+      const connectionId = await ctx.db.insert("mailboxConnections", { companyId: s.companyId, provider: "gmail", address: OUTREACH, sources: [], processFrom: Date.now(), status, failures: 0, canSend: true, purposes: ["outreach"], createdBy: owner._id, createdAt: Date.now() });
+      await ctx.db.insert("mailboxCredentials", { companyId: s.companyId, connectionId, sealedRefreshToken: (await seal("refresh-secret-token", connectionId))!, scopes: ["https://www.googleapis.com/auth/gmail.send"], createdAt: Date.now() });
+      return connectionId;
+    });
+  }
+
+  const threadOf = async (name: string) => {
+    const org = await t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.name === name)!);
+    const sequence = await t.run(async (ctx) => (await ctx.db.query("prospectorSequences").collect()).find((row) => row.organizationId === org._id)!);
+    const messages = await t.run(async (ctx) => (await ctx.db.query("prospectorMessages").collect()).filter((row) => row.sequenceId === sequence._id).sort((a, b) => a.step - b.step));
+    return { org, sequence, messages };
+  };
+  const pendingApprovals = () => t.run(async (ctx) => (await ctx.db.query("approvals").collect()).filter((row) => row.proposal?.kind === "prospector_outreach" && row.status === "pending"));
+  /** Approves every email waiting, then lets the clock reach the next sending minute. */
+  async function approveAll(s: S) {
+    for (const approval of await pendingApprovals()) await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
+    vi.setSystemTime(Date.now() + 60_000);
+  }
+  /** Where `at` falls for a business in Austin: the date and the hour. */
+  const austin = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).format(new Date(at));
+  /** One run of the send loop at the current time, and the work it handed out. */
+  async function sendDue() {
+    const result = await t.mutation(internal.prospectorSend.tick, {});
+    for (let i = 0; i < 4; i += 1) await drainScheduled(t);
+    return result;
+  }
+  const decoded = (i: number) => google.state.sent[i]!.decoded;
+
+  it("sends only what was approved, from the Owner's Gmail, inside sending hours and today's limit, with a way out", async () => {
+    twoOffices();
+    const s = await setup(t);
+    const limits = (await answers(s) as { limits: Record<string, number> }).limits;
+    const { runId } = await confirm(s, { limits: { ...limits, dailyNew: 1, dailyNewAfterRamp: 1 } });
+    expect((await settle(t, runId)).counts).toMatchObject({ suitable: 2, verified: 2, prepared: 2 });
+    // Without a mailbox the batch says so; nothing can be sent.
+    expect((await t.run((ctx) => ctx.db.get(runId)))!.steps.find((step) => step.key === "send")).toMatchObject({ state: "blocked" });
+
+    // Waiting for approval: the loop sends nothing, whatever the time.
+    await connectOutreach(s);
+    expect(await sendDue()).toMatchObject({ handed: 0 });
+    expect(google.state.sent).toHaveLength(0);
+
+    await approveAll(s);
+    expect(await sendDue()).toMatchObject({ handed: 2 });
+    // Today's limit is one new business: one email went, the other waits for tomorrow's window.
+    expect(google.state.sent).toHaveLength(1);
+    const first = decoded(0);
+    expect(first).toContain(`From: "Juniper Commercial Cleaning" <${OUTREACH}>`);
+    expect(first).toMatch(/Subject: Cleaning for (Maple Offices|Cedar Suites)/);
+    const maple = await threadOf("Maple Offices");
+    const cedar = await threadOf("Cedar Suites");
+    const [went, waits] = first.includes("jordan.reyes@maple-offices.example") ? [maple, cedar] : [cedar, maple];
+    // The way out: in the words and in the header a mail program's own Unsubscribe button uses.
+    const link = `https://deployment.convex.site.test/prospector/unsubscribe?t=${went.sequence.replyKey}`;
+    expect(first).toContain(`List-Unsubscribe: <${link}>, <mailto:${OUTREACH}?subject=unsubscribe>`);
+    expect(first).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+    expect(went.messages[0]!.body).toContain(link);
+    expect(went.messages[0]).toMatchObject({ state: "sent", from: OUTREACH, providerMessageId: "sent-1" });
+    expect(went.sequence).toMatchObject({ state: "active", sent: 1, threadId: "t" });
+    expect(went.org.stage).toBe("contacted");
+    // The first follow-up: three business days later (Thursday), at the same time of day where they are.
+    expect(austin(went.sequence.nextSendAt!)).toBe("2027-03-04, 10");
+    expect(waits.sequence.state).toBe("scheduled");
+    expect(waits.messages[0]!.state).toBe("queued");
+    expect(waits.org.nextAction).toMatch(/Today's limit of 1 new businesses is reached/);
+    expect(austin(waits.sequence.nextSendAt!)).toBe("2027-03-02, 08");
+
+    // The Overview shows the mailbox, today's limit and the batch's real progress.
+    const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
+    expect(overview.started && overview.sending).toMatchObject({ mailbox: { state: "connected", ok: true }, today: { sent: 1, limit: 1 }, scheduled: 1, following: 1 });
+    expect(overview.started && overview.run!.steps.find((step) => step.key === "send")).toMatchObject({ state: "running", detail: "1 first email sent from your mailbox" });
+
+    // Running the loop again at once sends nothing twice.
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+  });
+
+  it("writes each follow-up when it is due, in the same thread, and stops when they reply", async () => {
+    twoOffices();
+    fx.discover = fx.discover.slice(0, 1);
+    const s = await setup(t);
+    const { runId } = await confirm(s);
+    await settle(t, runId);
+    await connectOutreach(s);
+    await approveAll(s);
+    await sendDue();
+    let maple = await threadOf("Maple Offices");
+    expect(maple.sequence.sent).toBe(1);
+    // Gmail keeps the first email in its thread.
+    google.state.messages.push({ id: "m-1", threadId: "t", from: `Juniper Commercial Cleaning <${OUTREACH}>`, subject: "Cleaning for Maple Offices", messageIdHeader: "<first@selestial.prospector>", receivedAt: Date.now(), text: "", attachments: [] });
+
+    // Thursday: the follow-up is written now and, under Ask me first, waits for approval.
+    vi.setSystemTime(maple.sequence.nextSendAt!);
+    await sendDue();
+    maple = await threadOf("Maple Offices");
+    expect(maple.sequence.state).toBe("awaiting_approval");
+    expect(maple.messages[1]).toMatchObject({ step: 2, kind: "follow_up", state: "awaiting_approval", subject: "Re: Cleaning for Maple Offices" });
+    expect((await pendingApprovals())[0]).toMatchObject({ action: "prospector.send_follow_up" });
+    expect(google.state.sent).toHaveLength(1);
+
+    await approveAll(s);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+    expect(google.state.sent[1]!.threadId).toBe("t");
+    expect(decoded(1)).toContain("Subject: Re: Cleaning for Maple Offices");
+    expect(decoded(1)).toContain("In-Reply-To: <first@selestial.prospector>");
+    maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "active", sent: 2 });
+
+    // They reply before the last follow-up: it is approved, but the thread is read first and nothing goes.
+    google.state.messages.push({ id: "m-2", threadId: "t", from: "Jordan Reyes <jordan.reyes@maple-offices.example>", subject: "Re: Cleaning for Maple Offices", receivedAt: Date.now(), text: "Can you send pricing?", attachments: [] });
+    vi.setSystemTime(maple.sequence.nextSendAt!);
+    await sendDue();
+    await approveAll(s);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+    maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "replied" });
+    expect(maple.messages[2]!.state).toBe("cancelled");
+    expect(maple.org.stage).toBe("replied");
+    expect(maple.org.coolDownUntil).toBeGreaterThan(Date.now());
+  });
+
+  it("holds an email for a missing mailbox, sending hours and a pause, and honours an opt-out from the link", async () => {
+    twoOffices();
+    fx.discover = fx.discover.slice(0, 1);
+    const s = await setup(t);
+    const { runId } = await confirm(s);
+    await settle(t, runId);
+    await approveAll(s);
+
+    // No outreach mailbox: the email waits, unchanged, and the Overview says why.
+    await sendDue();
+    let maple = await threadOf("Maple Offices");
+    expect(maple.messages[0]!.state).toBe("queued");
+    expect(maple.org.nextAction).toMatch(/No outreach mailbox/);
+    const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
+    expect(overview.started && overview.blockers.find((b) => b.key === "mailbox")).toMatchObject({ href: "/app/settings/integrations" });
+
+    // A mailbox that needs reconnecting is no better.
+    const connectionId = await connectOutreach(s, "expired");
+    vi.setSystemTime(maple.sequence.nextSendAt!);
+    await sendDue();
+    expect((await threadOf("Maple Offices")).org.nextAction).toMatch(/needs reconnecting/);
+    await t.run((ctx) => ctx.db.patch(connectionId, { status: "connected" }));
+
+    // Saturday: outside sending hours, it waits for Monday 8:00 where they are.
+    vi.setSystemTime(Date.UTC(2027, 2, 6, 16, 0));
+    await t.run((ctx) => ctx.db.patch(maple.sequence._id, { nextSendAt: Date.now() }));
+    await sendDue();
+    maple = await threadOf("Maple Offices");
+    expect(austin(maple.sequence.nextSendAt!)).toBe("2027-03-08, 08");
+
+    // Paused for a week by a manager: first emails wait until it ends.
+    vi.setSystemTime(Date.UTC(2027, 2, 8, 15, 0));
+    await s.as.mutation(api.prospector.pauseOutreach, { companyId: s.companyId, days: 7 });
+    await sendDue();
+    maple = await threadOf("Maple Offices");
+    expect(maple.org.nextAction).toMatch(/New outreach is paused until/);
+    expect(google.state.sent).toHaveLength(0);
+    await s.as.mutation(api.prospector.resumeOutreach, { companyId: s.companyId });
+
+    // The link: a browser is sent to the page, which asks first; only the page's button or a one-click POST opts out.
+    const key = maple.sequence.replyKey;
+    const opened = await t.fetch(`/prospector/unsubscribe?t=${key}`, { method: "GET" });
+    expect(opened.status).toBe(302);
+    // The key travels in the fragment, so it never reaches a server log.
+    expect(opened.headers.get("Location")).toMatch(new RegExp(`^https://[^/]+/p/unsubscribe#${key}$`));
+    expect(await t.query(api.prospectorOptOut.unsubscribeInfo, { token: key })).toEqual({ company: "Juniper Commercial Cleaning", done: false });
+    expect(await t.query(api.prospectorOptOut.unsubscribeInfo, { token: "0".repeat(32) })).toBeNull();
+    expect((await t.fetch(`/prospector/unsubscribe?t=${key}`, { method: "POST" })).status).toBe(200);
+    expect(await t.query(api.prospectorOptOut.unsubscribeInfo, { token: key })).toEqual({ company: "Juniper Commercial Cleaning", done: true });
+
+    maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "opted_out" });
+    expect(maple.messages[0]!.state).toBe("cancelled");
+    expect(maple.org.stage).toBe("do_not_contact");
+    const suppressions = await t.run((ctx) => ctx.db.query("suppressions").collect());
+    expect(suppressions).toEqual([expect.objectContaining({ companyId: s.companyId, channel: "email", address: "jordan.reyes@maple-offices.example", scope: "marketing", reason: "unsubscribe" })]);
+    const exclusions = await t.run((ctx) => ctx.db.query("prospectorExclusions").collect());
+    expect(exclusions).toEqual([expect.objectContaining({ kind: "email", value: "jordan.reyes@maple-offices.example", addedBy: { kind: "unsubscribe" } })]);
+    // A second press changes nothing, and nothing is ever sent to them.
+    await t.fetch(`/prospector/unsubscribe?t=${key}`, { method: "POST" });
+    expect(await t.run((ctx) => ctx.db.query("suppressions").collect())).toHaveLength(1);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+  });
+
+  it("acts within its limits without asking in Broader mode, and checks suppression and the backend's test recipients just before sending", async () => {
+    twoOffices();
+    const s = await setup(t);
+    const { runId } = await confirm(s, { mode: "broader" });
+    await settle(t, runId);
+    await connectOutreach(s);
+    // Broader: nothing waits for approval; first emails are scheduled for the next window.
+    expect(await pendingApprovals()).toHaveLength(0);
+    expect((await threadOf("Maple Offices")).sequence.state).toBe("scheduled");
+
+    // Cedar's buyer asked another of the company's senders to stop: the company's suppression list is checked.
+    await t.run((ctx) => ctx.db.insert("suppressions", { companyId: s.companyId, channel: "email", address: "avery.kim@cedar-suites.example", scope: "marketing", reason: "unsubscribe", at: Date.now() }));
+    // A backend that is not production writes only to its test recipients.
+    process.env.CONVEX_CLOUD_URL = "https://quiet-otter-123.convex.cloud";
+    process.env.TEST_RECIPIENTS = "someone@test-recipients.example";
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    const cedar = await threadOf("Cedar Suites");
+    expect(cedar.sequence).toMatchObject({ state: "stopped", stopReason: "opted_out" });
+    expect(cedar.messages[0]!.state).toBe("cancelled");
+    const maple = await threadOf("Maple Offices");
+    expect(maple.messages[0]).toMatchObject({ state: "failed", problem: expect.stringContaining("not on its TEST_RECIPIENTS list") });
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "failed" });
   });
 });

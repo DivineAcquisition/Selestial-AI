@@ -30,6 +30,7 @@ import { prospectingArea } from "./lib/prospector/area";
 import { openCharge, releaseStale, settleCharge } from "./lib/prospector/credits";
 import { choosePerson, eligibility, mapVerification, needsVerification, originOf, rolesFor, titlesFor } from "./lib/prospector/contacts";
 import { checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
+import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
 import { openSequenceOf, prepareFirstEmail } from "./lib/prospector/outreach";
 import { apolloDiscover, apolloEnrichCompany, apolloPeople, apolloToken } from "./lib/prospector/providers/apollo";
 import { hunterDiscover, hunterEnrichCompany, hunterDomainSearch, hunterVerify } from "./lib/prospector/providers/hunter";
@@ -429,12 +430,7 @@ async function prepareStep(ctx: MutationCtx, run: Run, company: Doc<"companies">
 
 /** The last two steps mirror the outreach this batch prepared; the send path moves them on as emails go. */
 async function sendStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, now: number): Promise<void> {
-  const inbox = (
-    await ctx.db
-      .query("mailboxConnections")
-      .withIndex("by_company", (q) => q.eq("companyId", company._id))
-      .take(20)
-  ).find((row) => row.canSend && row.status === "connected" && (row.purposes ?? []).includes("outreach"));
+  const inbox = mailboxView(await outreachMailboxOf(ctx, company._id));
   let waiting = 0;
   let scheduled = 0;
   for (const stage of ["ready", "contacted"] as const) {
@@ -450,7 +446,7 @@ async function sendStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, n
     fresh = await setStep(ctx, fresh, "watch", "skipped", "No emails out yet");
   } else {
     const parts = [waiting ? `${waiting} waiting for your approval` : null, scheduled ? `${scheduled} scheduled in sending hours` : null].filter(Boolean).join(", ");
-    fresh = await setStep(ctx, fresh, "send", inbox ? "running" : "blocked", inbox ? parts : `${parts}. Waiting for your outreach inbox: connect one in Settings › Integrations`);
+    fresh = await setStep(ctx, fresh, "send", inbox.ok ? "running" : "blocked", inbox.ok ? parts : `${parts}. ${inbox.words}`);
     fresh = await setStep(ctx, fresh, "watch", "waiting", "Starts when the first email goes");
   }
   await finishRun(ctx, run._id, { status: "done", result: resultWords(fresh) });

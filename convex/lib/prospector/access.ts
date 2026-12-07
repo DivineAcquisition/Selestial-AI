@@ -30,11 +30,12 @@ export function agentState(company: Doc<"companies">, settings: Pick<Doc<"prospe
 }
 
 /** New first emails: the agent's state, then the outreach pause. */
-export function outreachState(company: Doc<"companies">, settings: Pick<Doc<"prospectorSettings">, "status" | "outreachPausedUntil"> | null, now: number): State {
+export function outreachState(company: Doc<"companies">, settings: Pick<Doc<"prospectorSettings">, "status" | "outreachPausedUntil" | "outreachPauseReason"> | null, now: number): State {
   const agent = agentState(company, settings);
   if (!agent.ok) return agent;
   if (settings?.outreachPausedUntil !== undefined && settings.outreachPausedUntil > now) {
-    return { ok: false, code: "outreach_paused", reason: `New outreach is paused until ${new Date(settings.outreachPausedUntil).toUTCString().slice(0, 16)}. Replies and research continue.` };
+    const until = new Date(settings.outreachPausedUntil).toUTCString().slice(0, 16);
+    return { ok: false, code: "outreach_paused", reason: settings.outreachPauseReason ? `${settings.outreachPauseReason} New outreach is paused until ${until} unless you resume it. Replies and research continue.` : `New outreach is paused until ${until}. Replies and research continue.` };
   }
   return { ok: true };
 }

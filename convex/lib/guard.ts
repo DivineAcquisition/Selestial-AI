@@ -51,6 +51,8 @@ export const PUBLIC_QUERY_FILES = [
   "convex/demoBookings.ts",
   // The documentation: which pages are published and the help guides' published words. No company, no staff name, no draft.
   "convex/docs.ts",
+  // The opt-out page for a Prospector email: only the sending company's public name and whether it's done, for a valid thread key.
+  "convex/prospectorOptOut.ts",
 ] as const;
 
 /** A `publicQuery` anywhere except the reviewed files is a violation. */

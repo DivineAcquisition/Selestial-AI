@@ -121,6 +121,13 @@ const started: StartedOverview = {
   limits,
   blockers: [{ key: "run", words: "No email verification source is available yet." }],
   outreachPausedUntil: null,
+  sending: {
+    mailbox: { state: "connected", address: "outreach@juniper-cleaning.example", ok: true, words: "Sending from outreach@juniper-cleaning.example, your own mailbox." },
+    today: { sent: 3, limit: 15, ramped: false, words: "3 of 15 new businesses today; rises to 30 after two clean weeks." },
+    scheduled: 1,
+    awaitingApproval: 2,
+    following: 0,
+  },
 } as unknown as StartedOverview;
 
 beforeEach(() => {
@@ -176,13 +183,30 @@ describe("Prospector Overview", () => {
     expect(page).toContain("Pause Prospector");
     expect(page).toContain("Adjust strategy");
     expect(page).toContain("Uploads cost no credits");
+    // Sending: the company's own mailbox, today's limit and what is queued.
+    expect(page).toContain("Sending from outreach@juniper-cleaning.example, your own mailbox.");
+    expect(page).toContain("3 of 15 new businesses");
+    expect(page).toContain("Rises to 30 a day after two weeks with few bounces.");
+    expect(page).toContain("Waiting for your approval");
+    expect(page).not.toContain("Waiting for a reply");
     expect(page).not.toMatch(/\d+%/);
     expect(mutate).not.toHaveBeenCalled();
   });
 
+  it("says plainly when there is no mailbox to send from", () => {
+    const none = { state: "none", address: null, ok: false, words: "No outreach mailbox. Emails are prepared and wait until you connect one in Settings › Integrations." };
+    data = { "prospector:overview": { ...started, sending: { ...started.sending, mailbox: none, today: null } } };
+    const page = text(render("owner", <ProspectorOverviewScreen />));
+    expect(page).toContain("No outreach mailbox.");
+    expect(page).toContain("Connect a mailbox");
+    expect(page).not.toContain("new businesses");
+  });
+
   it("gives office staff no controls", () => {
-    data = { "prospector:overview": started };
+    const none = { state: "none", address: null, ok: false, words: "No outreach mailbox." };
+    data = { "prospector:overview": { ...started, sending: { ...started.sending, mailbox: none } } };
     const page = text(render("office", <ProspectorOverviewScreen />));
+    expect(page).not.toContain("Connect a mailbox");
     expect(page).not.toContain("Find more");
     expect(page).not.toContain("Pause Prospector");
     expect(page).not.toContain("Choose a CSV file");

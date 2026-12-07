@@ -19,8 +19,9 @@ import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
 import type { Claim } from "../marketing/spec";
 import { compose, missingEssentials } from "./compose";
+import { optOutUrl } from "./optout";
 import { nextWindow, zoneFor } from "./schedule";
-import { DEFAULTS, type Angle } from "./spec";
+import { ANGLES, DEFAULTS, type Angle } from "./spec";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const APPROVAL_DAYS = 7;
@@ -108,6 +109,9 @@ export async function prepareFirstEmail(
       .take(50)
   ).filter((fact) => fact.usable && fact.kind === "fact" && fact.confidence !== "low");
   const firstName = contact.name?.split(/\s+/)[0];
+  // The thread's key exists before the email does: its opt-out link is part of the words the Owner approves.
+  const replyKey = randomKey();
+  const unsubscribeUrl = optOutUrl(replyKey);
   const composed = compose({
     org: { name: org.name, target: org.target, city: org.address?.city },
     contact: { ...(firstName ? { firstName } : {}), role: contact.role },
@@ -117,6 +121,7 @@ export async function prepareFirstEmail(
     facts: facts.map((fact) => ({ id: fact._id, statement: fact.statement, topic: fact.topic })),
     step: 1,
     ...(input.angle ? { angle: input.angle } : {}),
+    ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
   });
   if ("error" in composed) return { kind: "held", words: composed.error };
   const problems = composed.problems;
@@ -134,7 +139,7 @@ export async function prepareFirstEmail(
     state: ask ? "awaiting_approval" : "scheduled",
     sent: 0,
     ...(ask ? {} : { nextSendAt: sendAt }),
-    replyKey: randomKey(),
+    replyKey,
     angle: composed.angle,
     factIds: composed.factIds as Id<"prospectorFacts">[],
     startedAt: now,
@@ -159,18 +164,102 @@ export async function prepareFirstEmail(
   });
   await ctx.db.patch(org._id, { activeContactId: contact._id, nextAction: ask ? "First email waiting for your approval." : "First email scheduled for the next sending window.", updatedAt: now });
   if (!ask) return { kind: "scheduled", sequenceId, sendAt };
-
-  const who = [contact.name, contact.title].filter(Boolean).join(", ") || contact.email;
-  const approvalId = await requestApproval(ctx, {
-    companyId: company._id,
-    action: "prospector.send_outreach",
-    summary: `Send a first email to ${who} at ${org.name}`,
-    reason: `${org.name} passed the fit checks for your strategy, and ${contact.email} was verified. You asked to approve each first email.`,
-    decideBy: now + APPROVAL_DAYS * DAY,
-    authorizes: `This one email, exactly as written, to ${contact.email}, from your outreach inbox in the next sending window. Follow-ups wait for their own approval.`,
-    ifWaiting: "Nothing is sent. If nobody decides within a week, it is set aside.",
-    proposal: { kind: "prospector_outreach", sequenceId, stamp: stampOf(contact.email, composed.subject, composed.body) },
-  });
-  await ctx.db.patch(sequenceId, { approvalId });
+  const approvalId = await askToSend(ctx, { companyId: company._id, sequenceId, org, contact, to: contact.email, subject: composed.subject, body: composed.body, step: 1, now });
   return { kind: "awaiting_approval", sequenceId, approvalId };
+}
+
+/**
+ * Files "send this email" for a person to decide, bound to exactly these words and this recipient, and holds the
+ * thread until they do. Used for first emails and follow-ups under Ask me first.
+ */
+export async function askToSend(
+  ctx: MutationCtx,
+  input: { companyId: Id<"companies">; sequenceId: Id<"prospectorSequences">; org: Doc<"prospectorOrganizations">; contact: Doc<"prospectorContacts">; to: string; subject: string; body: string; step: number; now: number },
+): Promise<Id<"approvals">> {
+  const { org, contact, to, now } = input;
+  const who = [contact.name, contact.title].filter(Boolean).join(", ") || to;
+  const first = input.step <= 1;
+  const approvalId = await requestApproval(ctx, {
+    companyId: input.companyId,
+    action: first ? "prospector.send_outreach" : "prospector.send_follow_up",
+    summary: first ? `Send a first email to ${who} at ${org.name}` : `Send follow-up ${input.step - 1} to ${who} at ${org.name}`,
+    reason: first ? `${org.name} passed the fit checks for your strategy, and ${to} was verified. You asked to approve each first email.` : `${org.name} hasn't replied to the earlier email${input.step > 2 ? "s" : ""}. You asked to approve each follow-up.`,
+    decideBy: now + APPROVAL_DAYS * DAY,
+    authorizes: first
+      ? `This one email, exactly as written, to ${to}, from your outreach inbox in the next sending window. Follow-ups wait for their own approval.`
+      : `This one follow-up, exactly as written, to ${to}, in the same thread from your outreach inbox, in the next sending window. It isn't sent if they reply first.`,
+    ifWaiting: "Nothing is sent. If nobody decides within a week, it is set aside.",
+    proposal: { kind: "prospector_outreach", sequenceId: input.sequenceId, stamp: stampOf(to, input.subject, input.body) },
+  });
+  await ctx.db.patch(input.sequenceId, { state: "awaiting_approval", approvalId, nextSendAt: undefined, updatedAt: now });
+  await ctx.db.patch(org._id, { nextAction: first ? "First email waiting for your approval." : `Follow-up ${input.step - 1} waiting for your approval.`, updatedAt: now });
+  return approvalId;
+}
+
+export type FollowUp = { kind: "queued"; message: Doc<"prospectorMessages"> } | { kind: "awaiting_approval" } | { kind: "held"; words: string };
+
+/**
+ * The next follow-up in a thread nobody has answered, written when it is due (so a reply that arrived meanwhile is
+ * seen first) from the same approach, with no new facts or claims. Ask me first files it for approval; otherwise
+ * it is queued, and the send path checks everything again before it goes.
+ */
+export async function prepareFollowUp(
+  ctx: MutationCtx,
+  input: { company: Doc<"companies">; settings: Doc<"prospectorSettings">; sequence: Doc<"prospectorSequences">; org: Doc<"prospectorOrganizations">; contact: Doc<"prospectorContacts">; level: "propose" | "execute"; now: number },
+): Promise<FollowUp> {
+  const { company, settings, sequence, org, contact, now } = input;
+  const step = sequence.sent + 1;
+  if (!contact.email) return { kind: "held", words: "No email address to write to." };
+  const existing = (
+    await ctx.db
+      .query("prospectorMessages")
+      .withIndex("by_sequence", (q) => q.eq("sequenceId", sequence._id))
+      .take(20)
+  ).find((row) => row.direction === "out" && row.step === step && row.state !== "cancelled" && row.state !== "failed");
+  if (existing?.state === "queued") return { kind: "queued", message: existing };
+  if (existing) return existing.state === "awaiting_approval" ? { kind: "awaiting_approval" } : { kind: "held", words: "This follow-up is already on its way." };
+
+  // A follow-up makes no claim and states no fact: it only refers back to the first email.
+  const { services } = await offerOf(ctx, settings);
+  const firstName = contact.name?.split(/\s+/)[0];
+  const unsubscribeUrl = optOutUrl(sequence.replyKey);
+  const angle = (ANGLES as readonly string[]).includes(sequence.angle) ? (sequence.angle as Angle) : undefined;
+  const composed = compose({
+    org: { name: org.name, target: org.target, city: org.address?.city },
+    contact: { ...(firstName ? { firstName } : {}), role: contact.role },
+    sender: { name: settings.senderName ?? "", postalAddress: settings.postalAddress ?? "" },
+    services,
+    claims: [],
+    facts: [],
+    step,
+    ...(angle ? { angle } : {}),
+    ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
+  });
+  if ("error" in composed) return { kind: "held", words: composed.error };
+  if (composed.problems.length) return { kind: "held", words: `The follow-up didn't pass the claims check: ${composed.problems.map((p) => p.words).join(" ")}`.slice(0, 300) };
+  const missing = missingEssentials(composed.body, { name: settings.senderName ?? "", postalAddress: settings.postalAddress ?? "" });
+  if (missing.length || !settings.senderName || !settings.postalAddress) return { kind: "held", words: `The follow-up is missing ${missing.length ? missing.join(" and ") : "your business name and postal address"}.` };
+
+  const ask = input.level === "propose";
+  const messageId = await ctx.db.insert("prospectorMessages", {
+    companyId: company._id,
+    sequenceId: sequence._id,
+    organizationId: org._id,
+    contactId: contact._id,
+    direction: "out",
+    step,
+    kind: "follow_up",
+    subject: composed.subject,
+    body: composed.body,
+    state: ask ? "awaiting_approval" : "queued",
+    to: contact.email,
+    claims: [],
+    factIds: [],
+    createdAt: now,
+  });
+  if (ask) {
+    await askToSend(ctx, { companyId: company._id, sequenceId: sequence._id, org, contact, to: contact.email, subject: composed.subject, body: composed.body, step, now });
+    return { kind: "awaiting_approval" };
+  }
+  return { kind: "queued", message: (await ctx.db.get(messageId))! };
 }

@@ -25,6 +25,8 @@
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
  * GET  /notify/unsubscribe       the same address opened in a browser: sent on to the app's page, which asks first.
+ * POST /prospector/unsubscribe   the Unsubscribe button on a Prospector email (List-Unsubscribe-Post), with the thread's key.
+ * GET  /prospector/unsubscribe   the opt-out link in a Prospector email: sent on to /p/unsubscribe, which asks first.
  *
  * The Selestial API (convex/developerApi.ts; docs/developer/00-architecture.md) is not a provider webhook: it is
  * the one place customers' and partners' own servers call in, with an API key the Owner made.
@@ -109,6 +111,16 @@ const unsubscribeRoute = oneClickUnsubscribe({
 });
 http.route({ path: "/notify/unsubscribe", method: "POST", handler: unsubscribeRoute });
 http.route({ path: "/notify/unsubscribe", method: "GET", handler: unsubscribeRoute });
+
+// Prospector's emails (convex/prospectorOptOut.ts): the mail program's one-click POST opts out; a browser is sent to the page, which asks first.
+const prospectorUnsubscribe = oneClickUnsubscribe({
+  post: async (ctx, token) => {
+    await ctx.runMutation(internal.prospectorOptOut.oneClick, { token });
+  },
+  page: (token) => `${siteOrigin()}/p/unsubscribe#${token}`,
+});
+http.route({ path: "/prospector/unsubscribe", method: "POST", handler: prospectorUnsubscribe });
+http.route({ path: "/prospector/unsubscribe", method: "GET", handler: prospectorUnsubscribe });
 
 /**
  * Clerk, Selestial's sign-in service (docs/sms/00-architecture.md §4.6). Needs CLERK_WEBHOOK_SECRET (Svix,

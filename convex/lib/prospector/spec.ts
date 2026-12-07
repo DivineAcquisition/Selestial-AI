@@ -374,7 +374,11 @@ export type Operation = (typeof OPERATIONS)[number];
 
 export const SEQUENCE_STATES = ["awaiting_approval", "scheduled", "active", "stopped", "completed"] as const;
 export type SequenceState = (typeof SEQUENCE_STATES)[number];
-export const STOP_REASONS = ["replied", "opted_out", "bounced", "paused", "handed_off", "owner", "declined", "superseded", "not_eligible"] as const;
+/**
+ * Why a thread ended early. "unconfirmed": a send whose outcome nobody knows (it may have gone), so Prospector never
+ * writes again by itself; "failed": the mailbox refused it for good.
+ */
+export const STOP_REASONS = ["replied", "opted_out", "bounced", "paused", "handed_off", "owner", "declined", "superseded", "not_eligible", "unconfirmed", "failed"] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
 
 export const MESSAGE_STATES = ["draft", "awaiting_approval", "queued", "sending", "sent", "unconfirmed", "failed", "cancelled", "received"] as const;

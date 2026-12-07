@@ -283,7 +283,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "prospectorProviders", index: "by_company_provider" },
   { table: "prospectorReceipts", index: "by_company_key" },
   { table: "prospectorSpend", index: "by_company_month" },
-  { table: "prospectorSequences", index: "by_company_state", omit: ["replyKey"], why: "Half of the address replies come back to; with it, anyone could post into the thread." },
+  { table: "prospectorSequences", index: "by_company_state", omit: ["replyKey"], why: "Half of the address replies come back to, and the key in the opt-out link: with it, anyone could post into the thread or opt the person out." },
   { table: "prospectorMessages", index: "by_company_created" },
   { table: "prospectorImports", index: "by_company_key" },
   { table: "prospectorExclusions", index: "by_company_created" },
