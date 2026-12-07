@@ -19,7 +19,7 @@ import { isFullPlan } from "./lib/billing/catalog";
 import { CATEGORY_CHOICES, FACTS, factsOf, isFactKey, stateFact } from "./lib/setup/facts";
 import { checkedNeed } from "./hiringNeeds";
 import { allowedQuestions, contextFor, outcomesFor, isKnownStep, KEPT_ANSWERS, normalizeStep, progress, stepsFor, unanswered, type Known } from "./lib/setup/path";
-import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, ordered, planSummary, summarize, type BuildItem } from "./lib/setup/build";
+import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, missingConnections, ordered, planSummary, summarize, type BuildItem } from "./lib/setup/build";
 import { safeSetupPath, setupDestination } from "./lib/setup/routes";
 import { snapshotOf } from "./lib/activation/snapshot";
 import { planFor, type Snapshot } from "./lib/activation/plan";
@@ -411,6 +411,7 @@ export const buildStatus = companyQuery({
       }
     }
     const { lead, rest } = ordered(outcome, items);
+    const { known } = await knownOf(ctx, ctx.company, setup);
     return {
       started: true as const,
       outcome,
@@ -420,7 +421,7 @@ export const buildStatus = companyQuery({
       included: activation && activation.companyId === ctx.companyId ? activation.secondary : [],
       headline: leadHeadline(outcome, lead),
       counts: summarize(items),
-      plan: planSummary(items),
+      plan: planSummary(items, missingConnections(outcome, setup.secondary, known.records.hiringInbox)),
       /** The batch's own words about credits and allowances, stored when it started. */
       allowance: activation && activation.companyId === ctx.companyId ? { credits: activation.budget.ceilingCredits, words: activation.budget.allowance } : null,
       lead,

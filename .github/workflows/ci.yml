@@ -140,9 +140,14 @@ jobs:
       - if: steps.key.outputs.run == 'true'
         name: Journeys
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
+      - if: steps.key.outputs.run == 'true'
+        name: Redesign journeys (setup, Home, Recruiter)
+        run: REDESIGN_JOURNEYS_REPORT=redesign-journeys.json node tests/backend/redesign-journeys.mjs
       - if: always() && steps.key.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: backend-journeys
-          path: journeys.json
+          path: |
+            journeys.json
+            redesign-journeys.json
           if-no-files-found: ignore

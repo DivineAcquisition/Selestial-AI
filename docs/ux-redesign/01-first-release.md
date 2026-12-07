@@ -62,6 +62,45 @@ Decided with the owner on December 7, 2026: **Home leads with what needs the own
 - Home's no-decisions and week states, the activity feed, the setup result, and Recruiter's overview empties
   now use `EmptyState`.
 
+## Signed-in verification (December 7, 2026)
+
+**How it ran**
+- `tests/backend/redesign-journeys.mjs` ran with real Clerk development tokens (`first-opossum-325`; the
+  script refuses any other instance) against a local Convex backend running this branch. No provider keys
+  were set, so nothing was sent.
+- The existing 13 journeys (`tests/backend/journeys.mjs`) were run on the same backend and also passed.
+- Test people were removed afterwards.
+
+**What passed (9 journeys)**
+
+| Journey from the brief | Result |
+|---|---|
+| A full-platform user starts with recruiting | Only hiring questions are asked; progress saves per step; an older tab is refused |
+| An existing user keeps their progress | Save and exit opens the workspace; step, answers and confirmed facts are kept |
+| Missing integrations produce clear next steps | The missing hiring inbox is named in the closing plan with "Connect one"; the rest of the build still ran |
+| Finishing setup grants nothing | Every agent permission is identical before and after Build |
+| Home's work opens real records | Every decision and in-progress line carries a record to open |
+| The owner finds an applicant and their next step | The added applicant is listed, with a stage and next action |
+| Human approval stays enforced | An offer is refused until a person has reviewed the applicant and it awaits a decision |
+| A restricted user is refused | Office can't save setup or add applicants; a Manager can't build; Office can't read the applicant brief that a Manager can |
+
+**Found and fixed while writing them**
+- The closing plan said nothing about a missing hiring inbox. Setup leaves the inbox work out of the build
+  when no inbox exists, so the owner was never told.
+- `missingConnections` (`lib/setup/build.ts`) now names it, with the step to connect or reconnect.
+
+**Not run signed in**
+- **A Recruiter-only new user.** The plan is written only from the billing provider's record, which a
+  throwaway backend has no key for. Adding a way around that would be a backdoor in production code. The
+  rule is proved in `convex/setup.test.ts` instead.
+- **Document-processing failure and recovery, and a chat action's result.** These are covered by the
+  existing convex-test suites, not by new signed-in journeys.
+
+**In CI**
+- The step was added to "Backend journeys", but that job has never run here: the `CLERK_SECRET_KEY`
+  Actions secret (the development instance's key) is not set, so it passes after printing a warning.
+- Until the secret is added, a green "Backend journeys" check means nothing ran.
+
 ## Reused, not rebuilt
 - Activation and the configuration workers, unchanged.
 - Approvals: `overview.decisions` and `approvals.decide`.
@@ -76,8 +115,9 @@ No new tables, libraries or design tokens were added.
 - **Shared components, outside this scope:** the other `Empty` copies and local pills (Services, Finance,
   Agreements, Marketing, Retention, Care and others) still use their own. Move them when those screens are
   redesigned.
-- **Not checked signed in:** nothing here was tried in a signed-in browser against a backend. Screens were
-  checked rendered from test fixtures at 1280 px and 390 px, with no sideways scroll.
+- **Screens not seen signed in:** the backend journeys below ran signed in, but the screens themselves
+  were not driven in a signed-in browser. They were checked rendered from test fixtures at 1280 px and 390 px,
+  with no sideways scroll.
 - **Not measured:** no usability before/after was measured with owners. Task counts:
   - a Recruiter-only owner's first step goes from 6 choices to 0;
   - the Home decisions are the first section instead of the third.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, ordered, planSummary, summarize, type BuildItem } from "./build";
+import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, missingConnections, ordered, planSummary, summarize, type BuildItem } from "./build";
 
 const card = (kind: "services" | "booking", status: Parameters<typeof fromCard>[0]["status"], items = 1) => fromCard({ kind, status, items: Array.from({ length: items }, (_, i) => ({ label: `${kind} ${i}`, href: `/app/${kind}/${i}`, status: "ready", detail: "Draft", flags: [] })), missing: status === "needs_info" ? [{ words: "Add your ZIP codes.", href: "/app/setup/business#availability" }] : [], error: status === "failed" ? "It broke." : null });
 const task = (template: string, state: Parameters<typeof fromTask>[0]["state"], outputs = 0) =>
@@ -43,5 +43,14 @@ describe("One honest picture of Build", () => {
     expect(plan.needs.map((row) => row.title)).toEqual([items[1].title, "dispatch.coverage_review"]);
     expect(plan.needs[1].action).toEqual({ label: "Add a job", href: "/app/schedule" });
     expect(plan.failed).toEqual([items[0].title]);
+  });
+
+  it("names a missing hiring inbox in the plan when recruiting is a priority, and nothing otherwise", () => {
+    expect(missingConnections("sales", [], "none")).toEqual([]);
+    expect(missingConnections("recruiter", [], "connected")).toEqual([]);
+    const [none] = missingConnections("sales", ["recruiter"], "none");
+    expect(none).toMatchObject({ title: "Hiring inbox", action: { label: "Connect one", href: "/app/agents/recruiter/hiring-setup#inbox" } });
+    expect(missingConnections("recruiter", [], "broken")[0].action!.label).toBe("Reconnect it");
+    expect(planSummary([], [none]).needs).toEqual([none]);
   });
 });
