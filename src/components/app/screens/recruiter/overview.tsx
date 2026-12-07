@@ -304,6 +304,13 @@ function AskRecruiter({ canSetUp }: { canSetUp: boolean }) {
             </Button>
           </li>
         ) : null}
+        {chat ? (
+          <li>
+            <Button variant="outline" className="h-auto w-full justify-start py-2.5 text-left whitespace-normal" onClick={() => chat.ask("How many applicants are at each stage, and which ones are waiting on me?")}>
+              Ask where everyone is in the pipeline
+            </Button>
+          </li>
+        ) : null}
         {canSetUp ? (
           <li>
             <Button variant="outline" className="h-auto w-full justify-start py-2.5 text-left whitespace-normal" render={<Link href="/app/agents/recruiter/setup" />}>

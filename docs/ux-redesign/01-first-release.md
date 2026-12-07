@@ -151,9 +151,16 @@ No new tables, libraries or design tokens were added.
 - Fixed: the sign-in confirmation ran on every full page load and, after 30 in an hour, failed on every page. It now runs once per tab until the session or factors change. The sweep went from 13 page loads with errors to none.
 - The menu, search, phone sheet and role filtering needed no change.
 
+**Chat can list applicants by stage**
+- New read-only Company Chat tool `list_applicants` (`convex/lib/chat/applicantListTools.ts`): applicants in one stage, or those waiting on a person, with role, stage, next step and who acts next, in the Applicants page's own words, plus counts per stage. It links to Applicants.
+- It keeps to the same access as the page: refused to a member whose areas leave out Recruiting, and closed when the plan does not include Recruiter. It returns names, roles and stages only, never applicants' messages or answers.
+- Recruiter's overview gains "Ask where everyone is in the pipeline", which prefills the chat and sends nothing.
+- Tests: `convex/applicantListTool.test.ts`.
+- Fixed while adding it: `find_records` (applicants by name) and `inspect_application` did not check the member's areas, so an Office member limited to Operations could read applicants through chat. Both now refuse in the same words as the pages. Other Recruiter chat tools (applicant briefs, role setup, offers) still check role only; a review of those is left open.
+
 ## Not done yet (honest gaps)
-- **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
-  links to the Applicants filter instead.
+- **Missing in chat:** bulk reminders for unfinished applications. Chat can now list applicants by stage
+  (below), but it does not send anything in bulk; reminders stay Recruiter's, on its own schedule.
 - **Shared components, outside this scope:** the other `Empty` copies and local pills (Services, Finance,
   Agreements, Marketing, Retention, Care and others) still use their own. Move them when those screens are
   redesigned.
