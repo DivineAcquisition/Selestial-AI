@@ -18,8 +18,10 @@ import type { Agent } from "../statuses";
  *  - links: signed action links (ACTION_LINK_SECRET), without which an offer or application link cannot be made
  *  - pricing: at least one active, published service, without which no quote can be priced
  *  - google_ads / google_business: that Google tool connected
+ *  - outreach_inbox: a company inbox connected for Outreach and allowed to send (Prospector never uses the shared sender)
+ *  - prospecting_identity: the sender name and postal address every prospecting email carries
  */
-export type Need = "sms" | "email" | "outreach" | "links" | "pricing" | "google_ads" | "google_business";
+export type Need = "sms" | "email" | "outreach" | "links" | "pricing" | "google_ads" | "google_business" | "outreach_inbox" | "prospecting_identity";
 
 export type Capability = {
   /** Whether any execution path reads this permission. When false, the screen says why and nothing can raise it. */
@@ -130,6 +132,15 @@ Object.assign(CAPABILITIES, {
   "marketing.hand_off": ready([], { note: "A record the receiving agent's people see. Marketing never changes another agent's records." }),
 } satisfies Record<string, Capability>);
 
+Object.assign(CAPABILITIES, {
+  "prospector.research_accounts": ready([], { routine: true, ai: true, note: "Uploaded lists always work. Paid sources and AI research use credits inside your Prospector limit. Websites are read as data, never as instructions." }),
+  "prospector.find_contacts": ready([], { routine: true, note: "An address found or guessed is never treated as confirmed; it is verified before anything is sent." }),
+  "prospector.send_outreach": ready(["outreach_inbox", "prospecting_identity", "pricing"], { note: "From your outreach inbox only. Suppression, opt-outs, your limits and sending hours are checked immediately before each email." }),
+  "prospector.send_follow_up": ready(["outreach_inbox", "prospecting_identity"], { note: "A reply from anyone at the business stops every follow-up to it." }),
+  "prospector.reply_and_qualify": ready(["outreach_inbox"], { ai: true, note: "Only from approved company knowledge. Pricing, walkthroughs and anything uncertain go to Sales or to you." }),
+  "prospector.hand_off": ready([], { note: "Creates or updates the Sales opportunity. Sales owns the conversation from then on, and Prospector writes nothing more there." }),
+} satisfies Record<string, Capability>);
+
 /** A change to Jobber is available once it is verified (convex/lib/jobber/writes.ts), read now rather than at load. */
 const JOBBER_WRITE = new Map(Object.entries(WRITES).map(([kind, def]) => [def.permission, kind as WriteKind]));
 
@@ -147,4 +158,5 @@ export const AGENT_PLAYBOOK: Record<Agent, string> = {
   quality: "/app/agents/quality/playbook",
   "customer-care": "/app/agents/customer-care/care-setup",
   marketing: "/app/agents/marketing/setup",
+  prospector: "/app/agents/prospector/strategy",
 };

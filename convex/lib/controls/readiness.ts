@@ -52,6 +52,9 @@ export type Facts = {
   pricing: boolean;
   google: { ads: boolean; business: boolean };
   plan: Record<Agent, { ok: boolean; words: string | null }>;
+  /** Prospector's sending: an inbox connected for Outreach that may send, and the name and postal address its email carries. */
+  outreachInbox: { ok: boolean; words: string };
+  prospectingIdentity: boolean;
 };
 
 /** Everything the checks need, read once per request. */
@@ -72,6 +75,16 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: nu
         .withIndex("by_company_feature", (q) => q.eq("companyId", company._id).eq("feature", feature))
         .take(5)
     ).some((row) => row.status === "connected");
+  const inboxes = await ctx.db
+    .query("mailboxConnections")
+    .withIndex("by_company", (q) => q.eq("companyId", company._id))
+    .take(20);
+  const outreachInboxes = inboxes.filter((row) => row.canSend && row.status !== "disconnected" && (row.purposes ?? []).includes("outreach"));
+  const workingOutreach = outreachInboxes.find((row) => row.status === "connected");
+  const prospector = await ctx.db
+    .query("prospectorSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", company._id))
+    .first();
   const verdict = (agent: Agent) => {
     const v = agentVerdict(company, agent);
     return v.ok ? { ok: true, words: null } : { ok: false, words: v.message };
@@ -84,7 +97,13 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: nu
     links: linksConfigured(),
     pricing: service !== null,
     google: { ads: await google("ads"), business: await google("business_profile") },
-    plan: { dispatch: verdict("dispatch"), sales: verdict("sales"), recruiter: verdict("recruiter"), retention: verdict("retention"), quality: verdict("quality"), "customer-care": verdict("customer-care"), marketing: verdict("marketing") },
+    outreachInbox: workingOutreach
+      ? { ok: true, words: `your outreach inbox (${workingOutreach.address})` }
+      : outreachInboxes[0]
+        ? { ok: false, words: `${outreachInboxes[0].address} needs reconnecting before Prospector can send from it.` }
+        : { ok: false, words: "No inbox is connected for Outreach, so Prospector can research and prepare but not send." },
+    prospectingIdentity: Boolean(prospector?.senderName?.trim() && prospector.postalAddress?.trim()),
+    plan: { dispatch: verdict("dispatch"), sales: verdict("sales"), recruiter: verdict("recruiter"), retention: verdict("retention"), quality: verdict("quality"), "customer-care": verdict("customer-care"), marketing: verdict("marketing"), prospector: verdict("prospector") },
   };
 }
 
@@ -106,6 +125,10 @@ export function checkNeed(need: Need, facts: Facts): Check {
       return { need, ok: facts.pricing, words: facts.pricing ? "published prices" : "No service has published prices yet, so nothing can be quoted from your rules.", ...(facts.pricing ? {} : { next: { label: "Publish your services and prices", href: "/app/services" } }) };
     case "google_ads":
       return { need, ok: facts.google.ads, words: facts.google.ads ? "Google Ads" : "Google Ads isn't connected.", ...(facts.google.ads ? {} : { next: { label: "Connect Google Ads", href: "/app/settings/integrations?tool=ads" } }) };
+    case "outreach_inbox":
+      return { need, ok: facts.outreachInbox.ok, words: facts.outreachInbox.words, ...(facts.outreachInbox.ok ? {} : { next: { label: "Connect an outreach inbox", href: "/app/settings/integrations?tool=inbox" } }) };
+    case "prospecting_identity":
+      return { need, ok: facts.prospectingIdentity, words: facts.prospectingIdentity ? "your sender name and postal address" : "Prospecting email must carry your business name and a postal address, and none is set.", ...(facts.prospectingIdentity ? {} : { next: { label: "Add them in Adjust strategy", href: "/app/agents/prospector/strategy" } }) };
     case "google_business":
       return { need, ok: facts.google.business, words: facts.google.business ? "Google Business Profile" : "Google Business Profile isn't connected.", ...(facts.google.business ? {} : { next: { label: "Connect Google Business Profile", href: "/app/settings/integrations?tool=business_profile" } }) };
   }

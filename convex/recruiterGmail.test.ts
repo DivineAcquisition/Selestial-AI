@@ -12,7 +12,7 @@ import { confirmGmail, flush, HOUR, indeedApplication, MONDAY_10AM, recruiterTes
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { senderWithName } from "./lib/email/provider";
-import { gmailConnector, rawMessage, sendFromGmail } from "./lib/recruiter/gmail";
+import { gmailConnector, rawMessage, sendFromGmail, threadSenders } from "./lib/recruiter/gmail";
 import { MailboxAuthError } from "./lib/recruiter/mailbox";
 import { seal, unseal } from "./lib/recruiter/secrets";
 
@@ -168,8 +168,49 @@ describe("the Gmail connector", () => {
     expect(decoded).not.toContain("Reply-To");
     expect(decoded.endsWith("Hello\r\nThere")).toBe(true);
     const google = fakeGoogle();
-    expect(await sendFromGmail({ token: "access-1", raw, fetch: google.fetch })).toEqual({ ok: true, providerMessageId: "sent-1", delivered: false });
+    // Gmail's thread id comes back too, so a later email can be threaded under this one.
+    expect(await sendFromGmail({ token: "access-1", raw, fetch: google.fetch })).toEqual({ ok: true, providerMessageId: "sent-1", delivered: false, threadId: "t" });
     expect(await sendFromGmail({ token: "revoked", raw, fetch: google.fetch })).toMatchObject({ ok: false, retryable: false, problem: expect.stringContaining("Reconnect") });
+  });
+
+  it("adds only plain one-line extra headers, never one that replaces an address or the body's", () => {
+    const raw = rawMessage({
+      from: "outreach@alpha-cleaning.test",
+      fromName: "Alpha Cleaning",
+      to: "jordan@example.test",
+      subject: "Cleaning for your offices",
+      text: "Hello",
+      messageId: "msg_2",
+      idDomain: "selestial.prospector",
+      headers: {
+        "List-Unsubscribe": "<https://deployment.convex.site.test/prospector/unsubscribe?t=abc>, <mailto:outreach@alpha-cleaning.test?subject=unsubscribe>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        Bcc: "x@evil.test",
+        "Content-Type": "text/html",
+        "X-Note\r\nBcc": "y@evil.test",
+        "X-Folded": "fine\r\nBcc: z@evil.test",
+        "X-Long": "a".repeat(901),
+      },
+    });
+    const decoded = new TextDecoder().decode(Uint8Array.from(atob(raw.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+    const head = decoded.split("\r\n\r\n")[0].split("\r\n");
+    expect(head).toContain("List-Unsubscribe: <https://deployment.convex.site.test/prospector/unsubscribe?t=abc>, <mailto:outreach@alpha-cleaning.test?subject=unsubscribe>");
+    expect(head).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+    expect(head).toContain("Message-ID: <msg_2@selestial.prospector>");
+    expect(head.filter((line) => /^bcc:/i.test(line))).toEqual([]);
+    expect(head.filter((line) => /^content-type:/i.test(line))).toEqual(['Content-Type: text/plain; charset="UTF-8"']);
+    expect(head.find((line) => line.startsWith("X-Folded:"))).toBe("X-Folded: fine Bcc: z@evil.test");
+    expect(head.some((line) => line.startsWith("X-Long") || line.startsWith("X-Note"))).toBe(false);
+  });
+
+  it("reads who wrote in a thread, and says nothing it can't know", async () => {
+    const google = fakeGoogle();
+    google.state.messages.push({ id: "m-1", threadId: "t-9", from: "Alpha Cleaning <outreach@alpha-cleaning.test>", subject: "Cleaning", receivedAt: 1, text: "", attachments: [] });
+    google.state.messages.push({ id: "m-2", threadId: "t-9", from: "Jordan <jordan@example.test>", subject: "Re: Cleaning", receivedAt: 2, text: "Yes", attachments: [] });
+    expect(await threadSenders({ token: "access-1", threadId: "t-9", fetch: google.fetch })).toEqual(["Alpha Cleaning <outreach@alpha-cleaning.test>", "Jordan <jordan@example.test>"]);
+    // An unknown thread is not an empty one.
+    expect(await threadSenders({ token: "access-1", threadId: "gone", fetch: google.fetch })).toBeNull();
+    await expect(threadSenders({ token: "revoked", threadId: "t-9", fetch: google.fetch })).rejects.toBeInstanceOf(MailboxAuthError);
   });
 });
 

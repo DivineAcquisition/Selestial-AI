@@ -120,6 +120,17 @@ export const ACTIONS: readonly ActionDef[] = [
   action("marketing.gather_research", "marketing", "Gather research from your records, reviews, keyword ideas, your website and what you upload", "execute", { outsider: false }),
   action("marketing.hand_off", "marketing", "Hand a capacity, lead or customer question to Sales, Dispatch, Retention, Quality, Care or Recruiter", "execute", { outsider: false }),
 
+  // Prospector (convex/lib/prospector; docs/prospector/01-decisions.md). Research and contact finding reach no one
+  // outside the company. Every email to a business is an outsider action and starts on Ask me first; the Owner's
+  // Prospector confirmation is what may raise first emails, follow-ups and answers to "Act and notify me" (decision 7).
+  // Cold email never runs without reporting: its ceiling is Act and notify me.
+  action("prospector.research_accounts", "prospector", "Find and research commercial businesses in your service area for the industries you chose (uses credits within your Prospector limit)", "execute", { outsider: false }),
+  action("prospector.find_contacts", "prospector", "Identify who buys cleaning at a suitable business, and find and verify their work email (uses credits within your Prospector limit)", "execute", { outsider: false }),
+  action("prospector.send_outreach", "prospector", "Send a first email to a new commercial contact from your outreach inbox", "execute_and_report", { ceiling: "execute_and_report" }),
+  action("prospector.send_follow_up", "prospector", "Send up to the follow-ups your strategy allows when a first email gets no reply", "execute_and_report", { ceiling: "execute_and_report" }),
+  action("prospector.reply_and_qualify", "prospector", "Answer a prospect's basic question from approved company knowledge and ask what Sales needs to know", "execute_and_report", { ceiling: "execute_and_report" }),
+  action("prospector.hand_off", "prospector", "Hand qualified interest to Sales with its full context; Sales then owns the conversation", "execute", { outsider: false }),
+
   action("recruiter.acknowledge_and_collect", "recruiter", "Acknowledge, answer questions, request missing details", "execute"),
   // An owner opt-in (decided November 15 and confirmed November 22, 2026): only a published fixed requirement, decided in code from the answers.
   action("recruiter.decline_fixed_requirement", "recruiter", "Decline an applicant who doesn't meet a published fixed requirement (decided from their answers, never on judgment)", "execute_and_report"),

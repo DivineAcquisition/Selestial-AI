@@ -162,7 +162,7 @@ export function highlevelWaits(route: Extract<SmsRoute, { kind: "highlevel" }>, 
 }
 
 const AGENT_ORIGIN: readonly Origin[] = ["agent", "dispatch", "follow_up", "win_back", "recruiting"];
-const AGENT_WORDS: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing" };
+const AGENT_WORDS: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing", prospector: "Prospector" };
 
 /**
  * Whether an automated send may go to this conversation given who owns it. Operational texts (a job offer, a

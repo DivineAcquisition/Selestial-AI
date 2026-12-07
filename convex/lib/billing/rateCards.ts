@@ -14,7 +14,7 @@
  * happen in production.
  */
 
-export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading"] as const;
+export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading", "prospector_account_research", "prospector_email_lookup", "prospector_email_verification", "prospector_message_draft", "prospector_reply_reading"] as const;
 export type Task = (typeof TASK_IDS)[number];
 
 export const TASKS: Record<Task, { label: string; unit: string; available: boolean }> = {
@@ -128,6 +128,31 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
     unit: "One applicant file (resume, application, interview notes, certificate) read into an applicant brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged, and a retry of the same file is not charged twice.",
     available: true,
   },
+  prospector_account_research: {
+    label: "Prospector account researched",
+    unit: "One commercial business checked against your strategy and researched for outreach (its public website read by AI, its facts recorded with their sources). Businesses set aside by the free checks (outside your area, already a customer, excluded) are not charged.",
+    available: true,
+  },
+  prospector_email_lookup: {
+    label: "Prospector email found",
+    unit: "One work email found for one contact through a paid data source. A search that finds nothing is not charged, and an address from your own list or the business's website is free.",
+    available: true,
+  },
+  prospector_email_verification: {
+    label: "Prospector email verified",
+    unit: "One email address checked with a verification service before Prospector writes to it. Answers the service does not charge for (it couldn't check) are not charged, and a recent answer is reused rather than bought again.",
+    available: true,
+  },
+  prospector_message_draft: {
+    label: "Prospector email written",
+    unit: "One outreach email or follow-up written by AI for one contact from verified facts and approved claims. Emails composed from your approach without AI are free; sending is not a credit charge.",
+    available: true,
+  },
+  prospector_reply_reading: {
+    label: "Prospector reply read",
+    unit: "One reply from a business read by AI to classify it and, within your permission, answer it. Opt-outs, bounces and auto-replies recognized without AI are free.",
+    available: true,
+  },
 };
 
 /** The exact setup a media rate covers. Work outside it has no published price, so it cannot run. */
@@ -177,6 +202,11 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_preview_answer: 1,
       knowledge_transcription: 1,
       applicant_document_reading: 1,
+      prospector_account_research: 2,
+      prospector_email_lookup: 2,
+      prospector_email_verification: 1,
+      prospector_message_draft: 1,
+      prospector_reply_reading: 1,
     },
   },
   {
@@ -211,6 +241,12 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_transcription: null,
       /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
       applicant_document_reading: null,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -250,6 +286,12 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_transcription: null,
       /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
       applicant_document_reading: null,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -289,6 +331,12 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_transcription: null,
       /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
       applicant_document_reading: null,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -327,6 +375,12 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_transcription: null,
       /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
       applicant_document_reading: null,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -365,6 +419,12 @@ export const RATE_CARDS: readonly RateCard[] = [
       knowledge_transcription: null,
       /** Applicant Brief did not exist when this card was approved: applicant files are not read by AI on it. */
       applicant_document_reading: null,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -399,6 +459,12 @@ export const RATE_CARDS: readonly RateCard[] = [
       care_message_reading: null,
       /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
       applicant_document_reading: 1,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
       /** Company Knowledge is priced on 2026-12k, which includes this card's rates. */
       knowledge_document_draft: null,
       knowledge_page_reading: null,
@@ -438,6 +504,64 @@ export const RATE_CARDS: readonly RateCard[] = [
       care_message_reading: null,
       /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
       applicant_document_reading: 1,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
+      /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
+      knowledge_document_draft: 1,
+      /** Each started block of 10 PDF pages, or one image, read by AI. */
+      knowledge_page_reading: 1,
+      /** One test answer, priced as a standard Chat answer. */
+      knowledge_preview_answer: 1,
+      /** Each started 10 minutes of a recording transcribed, charged for its measured length. */
+      knowledge_transcription: 1,
+    },
+    specs: {
+      image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
+      image_edit: { sizes: ["1024x1024"], describe: "Standard quality, 1024 × 1024, one edited image per charge." },
+      video_generation: { durations: [6], describe: "One 6-second clip at the standard resolution with the model's default audio. Other lengths have no published price yet." },
+    },
+    startingAt: { video_generation: true },
+  },
+  {
+    version: "2026-12p",
+    fixture: false,
+    note: "PROPOSED, not approved. The 2026-12k rates unchanged, plus Prospector (docs/prospector/01-decisions.md, decision 3): 2 credits per business researched, 2 per email found through a paid source, 1 per email verified, 1 per email written by AI and 1 per reply read by AI. Nothing Prospector does is charged until the Owner approves these and puts the card in force by setting BILLING_RATE_CARD to 2026-12p. Until then Prospector runs only its free work: uploaded lists, the free fit checks and emails composed from its approach.",
+    rates: {
+      chat_response_standard: 1,
+      chat_response_advanced: 5,
+      hiring_message_reading: 1,
+      image_generation: 20,
+      image_edit: 15,
+      video_generation: 200,
+      applicant_evaluation: null,
+      follow_up_draft: null,
+      dispatch_exception_analysis: null,
+      retention_assessment: null,
+      quality_review: null,
+      agreement_draft: null,
+      /** One campaign's content, or one month's content plan, drafted by Marketing and saved. */
+      campaign_generation: 10,
+      research_brief: 10,
+      sales_message_reading: 1,
+      hiring_reply_draft: 1,
+      /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
+      care_message_reading: null,
+      /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
+      applicant_document_reading: 1,
+      /** One business researched: its public site read by AI and its facts recorded. Free checks first. */
+      prospector_account_research: 2,
+      /** One email found through Hunter; nothing found is not charged. Hunter's Email Finder costs one Hunter credit. */
+      prospector_email_lookup: 2,
+      /** One address verified; Hunter's verifier costs half a Hunter credit, and "unknown" is free. */
+      prospector_email_verification: 1,
+      /** One email written by AI from verified facts and approved claims. */
+      prospector_message_draft: 1,
+      /** One reply read by AI. */
+      prospector_reply_reading: 1,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
       /** Each started block of 10 PDF pages, or one image, read by AI. */

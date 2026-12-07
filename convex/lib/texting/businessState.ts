@@ -49,14 +49,14 @@ export function blockersOf(input: StateInput): Blocker[] {
   if (input.outOfFunds) out.push({ key: "funds", words: "Your messaging balance is empty. Texts wait with their words kept until you add funds.", action: { label: "Add funds to continue", href: "/app/settings/billing?tab=messaging" }, severity: "blocks" });
   if (input.request?.status === "interrupted") out.push({ key: "interrupted", words: "The carriers paused your registration. Texts from your number wait until it's resolved.", action: { label: "See what's happening", href: SETUP_HREF }, severity: "blocks" });
   if (input.quo && input.quo.useForNew && input.quo.status !== "ready" && input.quo.status !== "disconnected") out.push({ key: "quo", words: "Your Quo connection has a problem, so texts through it wait.", action: { label: "Open Quo settings", href: "/app/settings/integrations/quo" }, severity: nativeReady(input) ? "partial" : "blocks" });
-  // Marketing never texts, so its pause says nothing about texting.
-  const texting = AGENTS.filter((agent) => agent !== "marketing");
+  // Marketing and Prospector never text, so their pauses say nothing about texting.
+  const texting = AGENTS.filter((agent) => agent !== "marketing" && agent !== "prospector");
   const paused = texting.filter((agent) => input.company.pausedAgents.includes(agent));
   if (paused.length) out.push({ key: "agents_paused", words: `${paused.length === texting.length ? "Every agent is" : `${paused.map((a) => AGENT_NAMES[a]).join(", ")} ${paused.length === 1 ? "is" : "are"}`} paused, so ${paused.length === 1 ? "it texts" : "they text"} nothing on ${paused.length === 1 ? "its" : "their"} own. People can still send.`, action: { label: "Agent permissions", href: "/app/settings/agents" }, severity: "partial" });
   return out;
 }
 
-export const AGENT_NAMES: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing" };
+export const AGENT_NAMES: Record<Agent, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing", prospector: "Prospector" };
 
 export function stateOf(input: StateInput): BusinessState {
   const sendable = nativeReady(input) || quoReady(input);
@@ -107,8 +107,8 @@ export function nextActionOf(state: BusinessState, blockers: Blocker[]): { label
 
 /** Which connection carries each agent's new texts, or none, and whether the agent is paused. */
 export function workflowRoutes(input: StateInput): { agent: Agent; name: string; via: "quo" | "selestial" | "none"; paused: boolean }[] {
-  // Marketing prepares campaigns and never texts anyone, so it has no route.
-  return AGENTS.filter((agent) => agent !== "marketing").map((agent) => {
+  // Marketing prepares campaigns and never texts anyone; Prospector writes by email only. Neither has a route.
+  return AGENTS.filter((agent) => agent !== "marketing" && agent !== "prospector").map((agent) => {
     const viaQuo = quoReady(input) && (input.quo!.agents as readonly string[]).includes(agent);
     const via = viaQuo ? "quo" : nativeReady(input) ? "selestial" : "none";
     return { agent, name: AGENT_NAMES[agent], via, paused: input.company.pausedAgents.includes(agent) };
