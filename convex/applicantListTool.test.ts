@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addMember, company, NOW, start, type T } from "../tests/harness";
 import type { Doc, Id } from "./_generated/dataModel";
 import { APPLICANT_LIST_TOOLS, stageFrom, whoActs } from "./lib/chat/applicantListTools";
-import { ALL_TOOLS as TOOLS } from "./lib/chat/tools";
+import { ALL_TOOLS as TOOLS, areaBlock, toolArea, toolsFor } from "./lib/chat/tools";
 
 type Stage = Doc<"applications">["stage"];
 
@@ -84,5 +84,20 @@ describe("Company Chat: list_applicants", () => {
     expect(stageFrom("nope")).toBeNull();
     expect(whoActs({ withPersonSince: undefined, questionSince: NOW, nextAction: undefined })).toBe("the applicant");
     expect(whoActs({ withPersonSince: undefined, questionSince: undefined, nextAction: { what: "x", by: "recruiter" } })).toBe("Recruiter");
+  });
+
+  it("keeps every Recruiter chat tool inside Recruiting, except onboarding reminders, which are Operations'", () => {
+    const opsOnly = { areas: ["operations"] };
+    const offered = toolsFor("manager", { plan: "operate" }, undefined, opsOnly).map((tool) => tool.name);
+    for (const tool of TOOLS.filter((row) => row.specialist === "recruiter" && row.name !== "prepare_onboarding_reminders")) {
+      expect(toolArea(tool)).toBe("recruiting");
+      expect(offered).not.toContain(tool.name);
+      expect(areaBlock(opsOnly, "manager", tool)).toContain("Recruiting");
+    }
+    expect(offered).toContain("prepare_onboarding_reminders");
+    // Owners and members with no areas set keep every tool.
+    const recruiterTool = TOOLS.find((row) => row.name === "list_applicants")!;
+    expect(areaBlock(opsOnly, "owner", recruiterTool)).toBeNull();
+    expect(areaBlock({}, "manager", recruiterTool)).toBeNull();
   });
 });

@@ -156,7 +156,7 @@ No new tables, libraries or design tokens were added.
 - It keeps to the same access as the page: refused to a member whose areas leave out Recruiting, and closed when the plan does not include Recruiter. It returns names, roles and stages only, never applicants' messages or answers.
 - Recruiter's overview gains "Ask where everyone is in the pipeline", which prefills the chat and sends nothing.
 - Tests: `convex/applicantListTool.test.ts`.
-- Fixed while adding it: `find_records` (applicants by name) and `inspect_application` did not check the member's areas, so an Office member limited to Operations could read applicants through chat. Both now refuse in the same words as the pages. Other Recruiter chat tools (applicant briefs, role setup, offers) still check role only; a review of those is left open.
+- Fixed while adding it: `find_records` (applicants by name) and `inspect_application` did not check the member's areas, so an Office member limited to Operations could read applicants through chat. Both now refuse in the same words as the pages. Then closed for every Recruiter chat tool: each tool now has an access area (Recruiter's default to Recruiting), checked in one place beside the role check, both when the model calls a tool and when a person approves one. A tool outside the member's areas is no longer offered to the model at all. Onboarding reminders go to cleaners, so they count as Operations. Finance's chat tools are Owner-only, and Owners are never limited by areas.
 
 ## The other agents follow Recruiter's order
 - Sales, Dispatch, Quality, Retention and Care now put **Needs you** ahead of their count tiles. Dispatch's
@@ -168,6 +168,8 @@ No new tables, libraries or design tokens were added.
   tools, `list_quality_cases` and `list_retention_cases`. Nothing is sent until the person sends it.
 - Checked signed in (`tests/e2e/redesign-screens.mjs`, 14 checks pass): on each of the five overviews, Needs
   you comes before the counts, Ask appears only where a tool backs it, and the page logs no errors.
+
+- Not a defect: in the full-page screenshots the floating "Your team" bar appears over a panel part-way down the page. That is where a fixed element lands in a full-page capture. On screen it sits in the corner, and every page keeps room under its last row for it.
 
 ## Not done yet (honest gaps)
 - **Missing in chat:** bulk reminders for unfinished applications. Chat can now list applicants by stage

@@ -147,7 +147,7 @@ export const load = internalQuery({
         person: personContext(now.member, now.role, company.timezone),
         focus: conversation ? await conversationFocus(ctx, conversation) : null,
       }),
-      tools: toolSpecs(now.role, company, conversation?.origin?.kind === "recruiter_setup" ? "recruiter" : conversation?.origin?.kind === "marketing" ? "marketing" : undefined),
+      tools: toolSpecs(now.role, company, conversation?.origin?.kind === "recruiter_setup" ? "recruiter" : conversation?.origin?.kind === "marketing" ? "marketing" : undefined, now.member),
       history,
       currentMessageId: userMessage._id,
       companyId: company._id,
