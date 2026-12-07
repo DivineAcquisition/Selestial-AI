@@ -135,6 +135,7 @@ import {
   Palette as PhPalette,
   Quotes as PhQuotes,
   Wallet as PhWallet,
+  Gift as PhGift,
   Warning as PhWarning,
   WarningCircle as PhWarningCircle,
   WifiSlash as PhWifiSlash,
@@ -357,6 +358,7 @@ export const User = wrap(PhUser, "User", true);
 export const UserX = wrap(PhUserMinus, "UserX", true);
 export const Users = wrap(PhUsers, "Users", true);
 export const Wallet = wrap(PhWallet, "Wallet", true);
+export const GiftIcon = wrap(PhGift, "GiftIcon", true);
 export const WifiOff = wrap(PhWifiSlash, "WifiOff", true);
 export const WifiOffIcon = wrap(PhWifiSlash, "WifiOffIcon", true);
 export const WrenchIcon = wrap(PhWrench, "WrenchIcon", true);

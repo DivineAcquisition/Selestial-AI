@@ -14,6 +14,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
 import { AgentsWorking } from "@/components/app/activation/home";
 import { OverviewView } from "@/components/app/overview/overview-view";
+import { ReferInvitation } from "@/components/app/referrals/invitation";
 import type { PickedReason } from "@/components/app/reason-picker";
 import type { ScheduleView } from "@/components/app/overview/schedule-table";
 import { useNow } from "@/components/app/use-now";
@@ -95,6 +96,7 @@ export function OverviewScreen() {
         </>
       }
       attention={<IssueCards place="home" />}
+      footer={<ReferInvitation />}
       recruiterOnly={scope?.recruiterOnly === true}
     />
   );
