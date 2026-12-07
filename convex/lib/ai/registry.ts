@@ -103,6 +103,18 @@ export function knownModel(provider: string, model: string): ModelEntry | null {
   return null;
 }
 
+/**
+ * The capability a model answers for, for labeling its cost record. The first match in a fixed order: the
+ * economical, balanced and advanced text capabilities first, so Sonnet reads as chat and Opus as reasoning.
+ */
+export function capabilityOf(provider: string, model: string): Capability | null {
+  for (const capability of ["classify", "chat", "reasoning", ...CAPABILITIES] as Capability[]) {
+    const entry = REGISTRY[capability];
+    if ([entry.primary, ...entry.fallbacks].some((row) => row.provider === provider && row.model === model)) return capability;
+  }
+  return null;
+}
+
 const SONNET: ModelEntry = { provider: "anthropic", model: "claude-sonnet-5-5", verification: docs("Anthropic model overview and SDK reference"), rates: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1 }, timeoutMs: 120_000 };
 const HAIKU: ModelEntry = { provider: "anthropic", model: "claude-haiku-5-5", verification: docs("Anthropic model overview"), rates: { inputPerMTok: 0.1, outputPerMTok: 0.5 }, timeoutMs: 60_000 };
 const OPUS: ModelEntry = { provider: "anthropic", model: "claude-opus-5-5", verification: docs("Anthropic model overview"), rates: { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 }, timeoutMs: 180_000 };

@@ -766,6 +766,10 @@ describe("billing", () => {
       expect(view.series.reduce((sum, day) => sum + day.total, 0)).toBe(2);
       // No forecast without real history.
       expect(view.forecast).toBeNull();
+      // The pace card says so in words instead of guessing; nothing large is holding credits; Creative Studio is on Operate.
+      expect(view.pace).toMatchObject({ state: "too_early" });
+      expect(view.upcoming).toEqual([]);
+      expect(view.creative).toEqual({ limit: null, used: 0 });
       expect(view.activity).toHaveLength(2);
       expect(view.activity[0]).toMatchObject({ agent: "Company Chat", origin: "From Company Chat", action: "Chat response", status: "Completed", credits: 1, initiatedBy: "owner-a" });
       const filtered = await s.as.query(api.billingUsage.usage, { companyId: s.companyId, status: "Failed" });

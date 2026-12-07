@@ -199,6 +199,9 @@ describe("the Usage tab", () => {
     ],
     previous: [0, 0, 0],
     forecast: null,
+    pace: null,
+    upcoming: [],
+    creative: null,
     byAgent: [
       { key: "chat", label: "Company Chat", units: 3, credits: 3, share: 50 },
       { key: "recruiter", label: "Recruiter", units: 3, credits: 3, share: 50 },

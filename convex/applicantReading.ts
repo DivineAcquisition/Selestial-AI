@@ -78,7 +78,8 @@ export const read = internalAction({
 
     const meter = usageMeter();
     const outcome = await documentReader()(input, { role: started.role }, meter.fetch);
-    await recordMeter(ctx, meter, { agent: "recruiter", task: "recruiter.applicant_file_read", executionId: opened.executionId });
+    // Every call (a first reading and any deeper one) is recorded against the file's one charge.
+    await recordMeter(ctx, meter, { agent: "recruiter", task: "recruiter.applicant_file_read", executionId: opened.executionId, route: outcome.ok ? outcome.route : undefined });
     if (!outcome.ok) return stop({ status: outcome.state === "refused" ? "unreadable" : "needs_attention", note: outcome.why, retryable: outcome.state !== "refused" }, opened.executionId);
 
     const checked = verify(outcome.reading, localText);
