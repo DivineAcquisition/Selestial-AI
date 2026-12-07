@@ -1074,6 +1074,12 @@ export async function transferReversed(ctx: MutationCtx, transferId: string): Pr
   await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: payout.partnerId, kind: "payout_failed", payoutId: payout._id });
 }
 
+/** Stripe's transfer.reversed on Selestial's billing webhook (convex/http.ts). Applied once: a returned payout stays returned. */
+export const transferReversedEvent = internalMutation({
+  args: { transferId: v.string() },
+  handler: async (ctx, { transferId }) => transferReversed(ctx, transferId),
+});
+
 /** Partners with a negative balance for longer than the review period, for the staff queue. */
 export const reviewQueue = staffQuery({
   args: {},

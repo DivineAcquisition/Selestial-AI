@@ -293,4 +293,30 @@ describe("staff and payouts", () => {
     expect(await t.run((ctx) => ctx.db.query("partnerPayouts").first())).toMatchObject({ status: "failed", problem: "Insufficient funds" });
     expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ availableCents: 7475, processingCents: 0 });
   });
+  it("a transfer Stripe reverses is returned once and its balance is available again", async () => {
+    const t = start();
+    const a = await activePartner(t, "alice");
+    const owner = t.withIdentity(person("newco"));
+    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    await paidEvent(t, companyId, "in_1", 29900, "first_payment");
+    const money = await staff(t, ["growth.partners", "growth.partnerReview", "growth.partnerRules", "growth.partnerPayouts"]);
+    await money.mutation(api.partners.setProgram, { published: true, reason: "ok" });
+    await money.mutation(api.partners.approveForPayout, { partnerId: a.partnerId, reason: "ok" });
+    await t.run(async (ctx) => ctx.db.patch(a.partnerId, { stripeAccountId: "acct_partner", payoutsEnabled: true }));
+    vi.advanceTimersByTime(31 * DAY_MS);
+    const batch = await money.mutation(api.partners.prepareBatch, { period: "2027-02" });
+    await money.mutation(api.partners.releaseBatch, { batchId: batch.batchId, reason: "Feb" });
+    await settle(t);
+    const payout = await t.run((ctx) => ctx.db.query("partnerPayouts").first());
+    expect(payout!.stripeTransferId).toBeTruthy();
+
+    await t.mutation(internal.partners.transferReversedEvent, { transferId: payout!.stripeTransferId! });
+    await t.mutation(internal.partners.transferReversedEvent, { transferId: payout!.stripeTransferId! });
+    await t.mutation(internal.partners.transferReversedEvent, { transferId: "tr_unknown" });
+    await settle(t);
+    expect(await t.run((ctx) => ctx.db.query("partnerPayouts").first())).toMatchObject({ status: "returned" });
+    expect((await a.as.query(api.partners.overview, {}))!.totals).toMatchObject({ availableCents: 7475, processingCents: 0, paidCents: 0 });
+    const audits = await t.run((ctx) => ctx.db.query("partnerAudit").collect());
+    expect(audits.filter((x) => x.kind === "payout_returned")).toHaveLength(1);
+  });
 });

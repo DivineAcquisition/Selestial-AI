@@ -288,6 +288,12 @@ http.route({
         }
         return;
       }
+      // A partner payout transfer Stripe reversed: the payout is marked returned and its balance is available again (convex/partners.ts).
+      if (parsed.type === "transfer.reversed") {
+        const transfer = parsed.data?.object as { id?: unknown } | undefined;
+        if (typeof transfer?.id === "string") await ctx.runMutation(internal.partners.transferReversedEvent, { transferId: transfer.id.slice(0, 100) });
+        return;
+      }
       if (parsed.type !== "charge.refunded" || typeof parsed.id !== "string" || typeof object?.invoice !== "string" || typeof object.amount_refunded !== "number") return;
       // Refunds stay visible in acquisition records, against the payment they refund (convex/acquisition.ts).
       await ctx.runMutation(internal.acquisition.refundSeen, { eventId: parsed.id.slice(0, 100), invoiceId: object.invoice.slice(0, 100), refundedCents: object.amount_refunded, currency: typeof object.currency === "string" ? object.currency : "usd", at: typeof parsed.created === "number" ? parsed.created * 1000 : Date.now() });
