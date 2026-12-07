@@ -65,7 +65,7 @@ async function requirePartner(ctx: QueryCtx, userId: string): Promise<Doc<"partn
 async function isPayingCustomer(ctx: QueryCtx, userId: string): Promise<boolean> {
   const memberships = await ctx.db
     .query("members")
-    .filter((q) => q.eq(q.field("userId"), userId))
+    .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(20);
   for (const m of memberships) {
     if (m.role !== "owner") continue;
@@ -82,7 +82,7 @@ async function isPayingCustomer(ctx: QueryCtx, userId: string): Promise<boolean>
 async function ownsAnyCompany(ctx: QueryCtx, userId: string): Promise<Id<"companies">[]> {
   const rows = await ctx.db
     .query("members")
-    .filter((q) => q.eq(q.field("userId"), userId))
+    .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(50);
   return rows.map((m) => m.companyId);
 }
@@ -1129,13 +1129,28 @@ export const sendPayout = internalAction({
   },
 });
 
-/** Stripe reversed a payout transfer (convex/financeStripe.ts): the payout is returned and its lines are available again. */
-export async function transferReversed(ctx: MutationCtx, transferId: string): Promise<void> {
+/**
+ * Stripe reversed a payout transfer (convex/financeStripe.ts, convex/http.ts). Only a full reversal returns the payout
+ * and makes its lines available again. Stripe sends the same event for a partial reversal: then the partner kept part
+ * of the money, so nothing is released (releasing would pay the whole amount again). It is recorded on the payout and
+ * in the audit for staff to settle with an adjustment. `reversal` is what the event's transfer said; absent (an older
+ * caller), the reversal is taken as full, as before.
+ */
+export async function transferReversed(ctx: MutationCtx, transferId: string, reversal?: { amountCents: number; reversedCents: number; full: boolean }): Promise<void> {
   const payout = await ctx.db
     .query("partnerPayouts")
     .withIndex("by_transfer", (q) => q.eq("stripeTransferId", transferId))
     .first();
   if (!payout || payout.status === "returned") return;
+  const full = !reversal || reversal.full || reversal.reversedCents >= reversal.amountCents;
+  if (!full) {
+    const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+    const problem = `Stripe reversed ${dollars(reversal!.reversedCents)} of this ${dollars(reversal!.amountCents)} transfer. Staff settle the difference with an adjustment.`;
+    if (payout.problem === problem) return;
+    await ctx.db.patch(payout._id, { problem });
+    await audit(ctx, { by: { kind: "system" }, partnerId: payout.partnerId, kind: "payout_partially_reversed", reason: problem, refs: [payout._id, transferId] });
+    return;
+  }
   await setPayoutStatus(ctx, payout, "returned", { problem: "The transfer was returned. Your balance is available again." });
   await audit(ctx, { by: { kind: "system" }, partnerId: payout.partnerId, kind: "payout_returned", reason: "Stripe reversed the transfer.", refs: [payout._id, transferId] });
   await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: payout.partnerId, kind: "payout_failed", payoutId: payout._id });
@@ -1143,8 +1158,9 @@ export async function transferReversed(ctx: MutationCtx, transferId: string): Pr
 
 /** Stripe's transfer.reversed on Selestial's billing webhook (convex/http.ts). Applied once: a returned payout stays returned. */
 export const transferReversedEvent = internalMutation({
-  args: { transferId: v.string() },
-  handler: async (ctx, { transferId }) => transferReversed(ctx, transferId),
+  args: { transferId: v.string(), amountCents: v.optional(v.number()), reversedCents: v.optional(v.number()), full: v.optional(v.boolean()) },
+  handler: async (ctx, { transferId, amountCents, reversedCents, full }) =>
+    transferReversed(ctx, transferId, amountCents !== undefined && reversedCents !== undefined ? { amountCents, reversedCents, full: full === true } : undefined),
 });
 
 /** Partners with a negative balance for longer than the review period, for the staff queue. */

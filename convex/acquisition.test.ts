@@ -34,8 +34,18 @@ function stripeTransport(input: RequestInfo | URL): Promise<Response> {
     const row = invoices.get(decodeURIComponent(invoice[1]));
     return Promise.resolve(row ? new Response(JSON.stringify(row), { status: 200 }) : new Response(JSON.stringify({ error: { message: "No such invoice" } }), { status: 404 }));
   }
+  // Newer API versions: a charge names only its payment intent; the invoice payment links it to the invoice.
+  const charge = /^\/v1\/charges\/([^/]+)$/.exec(url.pathname);
+  if (charge) return Promise.resolve(new Response(JSON.stringify({ id: decodeURIComponent(charge[1]), payment_intent: `pi_for_${decodeURIComponent(charge[1])}` }), { status: 200 }));
+  if (url.pathname === "/v1/invoice_payments") {
+    const intent = url.searchParams.get("payment[payment_intent]") ?? "";
+    const invoice = chargeInvoices.get(intent);
+    return Promise.resolve(new Response(JSON.stringify({ data: invoice ? [{ invoice }] : [] }), { status: 200 }));
+  }
   return Promise.resolve(new Response(JSON.stringify({ error: { message: "unknown" } }), { status: 404 }));
 }
+/** Payment intent → invoice, for refund events shaped like newer API versions (no invoice on the charge). */
+const chargeInvoices = new Map<string, string>();
 
 type MetaCall = { url: string; body: { data: Record<string, unknown>[]; access_token?: string; test_event_code?: string }; raw: string };
 let metaCalls: MetaCall[] = [];
@@ -98,6 +108,7 @@ describe("Selestial's acquisition tracking", () => {
     process.env.META_TEST_EVENT_CODE = "TEST123";
     billing.state.defaultPlan = null;
     invoices = new Map();
+    chargeInvoices.clear();
     stripeDown = false;
     metaCalls = [];
     metaAnswers = [];
@@ -277,6 +288,19 @@ describe("Selestial's acquisition tracking", () => {
       await deliver(t, refund(3900, "evt_ref_2"));
       expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund").map((row) => row.amountCents)).toEqual([1000, 2900]);
       expect((await rows(t, "metaEvents")).map((row) => row.eventName).filter((name) => name === "Purchase")).toHaveLength(1);
+    });
+
+    it("records a refund whose charge no longer names its invoice (Stripe API 2025-03-31 and later)", async () => {
+      const { t, companyId } = await paying();
+      await onPlan(t, companyId, "recruiter");
+      await deliver(t, paidEvent(companyId, { id: "in_basil", amount_paid: 3900 }));
+      chargeInvoices.set("pi_for_ch_basil", "in_basil");
+      const refund = { id: "evt_ref_basil", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { id: "ch_basil", payment_intent: "pi_for_ch_basil", amount_refunded: 1500, currency: "usd" } } };
+      expect(await deliver(t, refund)).toBe(200);
+      expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund").map((row) => row.amountCents)).toEqual([1500]);
+      // A charge that paid no invoice (not a plan payment) is still ignored.
+      expect(await deliver(t, { ...refund, id: "evt_ref_other", data: { object: { id: "ch_other", payment_intent: "pi_for_ch_other", amount_refunded: 500, currency: "usd" } } })).toBe(200);
+      expect((await rows(t, "revenueEvents")).filter((row) => row.kind === "refund")).toHaveLength(1);
     });
 
     it("records a cancellation when Autumn shows the plan has ended", async () => {
