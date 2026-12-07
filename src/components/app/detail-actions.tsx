@@ -367,10 +367,15 @@ type ProspectorEmailView = NonNullable<NonNullable<Detail["approval"]>["email"]>
  * The email a Prospector approval would send, as it stands. On the first-email review the Owner may edit it before
  * approving; the edit changes this email only, and approving then sends exactly the edited words.
  */
-function ProspectorEmail({ email, approvalId }: { email: ProspectorEmailView; approvalId: Id<"approvals"> }) {
+function ProspectorEmail({ email, approvalId, decided = false, onEditing }: { email: ProspectorEmailView; approvalId: Id<"approvals">; decided?: boolean; onEditing?: (editing: boolean) => void }) {
   const { companyId } = useCompany();
   const revise = useMutation(api.prospector.reviseFirstEmail);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingState] = useState(false);
+  // The decision controls wait while the email is being edited, so approving can't send words the Owner was changing.
+  const setEditing = (next: boolean) => {
+    setEditingState(next);
+    onEditing?.(next);
+  };
   const [subject, setSubject] = useState(email.subject);
   const [body, setBody] = useState(email.body);
   const { busy, error, run } = useRun();
@@ -382,7 +387,7 @@ function ProspectorEmail({ email, approvalId }: { email: ProspectorEmailView; ap
   return (
     <section aria-label="The email" className="grid min-w-0 gap-2 rounded-xl border border-border bg-muted/60 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-muted-foreground">{email.firstReview ? "Prospector's first email, for your review" : "The email, exactly as it would go"}</p>
+        <p className="text-xs font-semibold text-muted-foreground">{email.firstReview ? (decided ? "Prospector's first email, as it was reviewed" : email.canEdit ? "Prospector's first email, for your review" : "Prospector's first email, for the Owner's review") : decided ? "The email, as it was decided" : "The email, exactly as it would go"}</p>
         {email.canEdit && !editing ? (
           <Button variant="outline" size="sm" onClick={open}>
             Edit email
@@ -435,7 +440,8 @@ function ApprovalActions({ detail, now }: { detail: Detail; now: number }) {
   const { busy, error, run } = useRun();
   const approval = detail.approval!;
   const approvalId = detail.ref.id as Id<"approvals">;
-  const email = approval.email ? <ProspectorEmail key={`${approval.email.subject}\n${approval.email.body}`} email={approval.email} approvalId={approvalId} /> : null;
+  const [editingEmail, setEditingEmail] = useState(false);
+  const email = approval.email ? <ProspectorEmail key={`${approval.email.subject}\n${approval.email.body}`} email={approval.email} approvalId={approvalId} decided={!approval.canDecide} onEditing={setEditingEmail} /> : null;
   if (!approval.canDecide)
     return (
       <div className="grid gap-3">
@@ -459,27 +465,33 @@ function ApprovalActions({ detail, now }: { detail: Detail; now: number }) {
         {approval.carriesOut ? "Approving carries the proposal out right away, after checking it is still valid." : "Approving records your decision. Carrying it out is still on a person."}
       </p>
       <FormError message={error} />
-      <div className="flex flex-wrap items-start gap-2">
-        <HoldButton label="Hold to approve" holdingLabel="Keep holding" busy={busy} onConfirm={() => void run(() => decide({ companyId, approvalId, decision: "approved" }))} />
-        <ReasonPicker
-          label="Handle myself"
-          question="What will you do instead?"
-          reasons={approval.reasons.change}
-          confirm="I will handle it"
-          otherPlaceholder="What will you do instead?"
-          onSubmit={(picked) => decide({ companyId, approvalId, decision: "changed", ...picked })}
-        />
-        <ReasonPicker
-          label={approval.jobId ? "Skip this cleaner, try the next" : "Skip this proposal"}
-          question="Why skip it? Optional, but it tells the agent what to avoid."
-          reasons={approval.reasons.skip}
-          confirm="Skip"
-          required={false}
-          variant="ghost"
-          onSubmit={(picked) => decide({ companyId, approvalId, decision: "skipped", ...picked })}
-        />
-      </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">Handling it yourself keeps the visit with you until you hand it back. Skipping tells the agent not to ask this cleaner for this visit and to try the next one.</p>
+      {editingEmail ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Save or discard your edit to the email before deciding.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-start gap-2">
+          <HoldButton label="Hold to approve" holdingLabel="Keep holding" busy={busy} onConfirm={() => void run(() => decide({ companyId, approvalId, decision: "approved" }))} />
+          <ReasonPicker
+            label="Handle myself"
+            question="What will you do instead?"
+            reasons={approval.reasons.change}
+            confirm="I will handle it"
+            otherPlaceholder="What will you do instead?"
+            onSubmit={(picked) => decide({ companyId, approvalId, decision: "changed", ...picked })}
+          />
+          <ReasonPicker
+            label={approval.jobId ? "Skip this cleaner, try the next" : "Skip this proposal"}
+            question="Why skip it? Optional, but it tells the agent what to avoid."
+            reasons={approval.reasons.skip}
+            confirm="Skip"
+            required={false}
+            variant="ghost"
+            onSubmit={(picked) => decide({ companyId, approvalId, decision: "skipped", ...picked })}
+          />
+        </div>
+      )}
+      {approval.jobId ? <p className="text-xs leading-relaxed text-muted-foreground">Handling it yourself keeps the visit with you until you hand it back. Skipping tells the agent not to ask this cleaner for this visit and to try the next one.</p> : null}
       {approval.jobId ? (
         <div className="border-t border-border pt-3">
           <p className="mb-2 text-sm font-medium text-strong">Alternatives</p>
