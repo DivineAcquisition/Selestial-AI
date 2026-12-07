@@ -31,9 +31,38 @@ export type OverviewData = {
 
 const MAX_DECISIONS = 4;
 
+function SectionHeading({ id, eyebrowText, title, count, action }: { id: string; eyebrowText: string; title: string; count?: number; action?: React.ReactNode }) {
+  return (
+    <div className="mb-3 flex items-end justify-between gap-3">
+      <div>
+        <p className={eyebrow}>{eyebrowText}</p>
+        <h2 id={id} className="mt-1 font-heading text-xl tracking-tight text-strong">
+          {title}
+          {count ? <span className="ml-2 rounded-full bg-warning px-2 py-0.5 align-middle text-xs font-semibold text-white tabular-nums">{count}</span> : null}
+        </h2>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** A link to a destination the navigation knows. When it does not resolve, nothing is drawn: never a silent link back Home. */
+function NavLink({ to, children }: { to: Parameters<typeof linkTo>[0]; children: React.ReactNode }) {
+  const href = linkTo(to);
+  if (!href) return null;
+  return (
+    <Link href={href} className="inline-flex min-h-6 items-center gap-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
+      {children}
+      <ArrowRight className="size-3" aria-hidden />
+    </Link>
+  );
+}
+
 /**
- * The Overview: is today covered, what needs my decision, is the business improving. On a phone the
- * decisions come before the schedule; on a desk they sit beside it.
+ * Home, the owner's daily operating view, in the order an owner acts on it (decided December 7, 2026):
+ * what needs you, what the agents are working on, what just happened, and what is coming up. Measures sit
+ * last and link to Reports. A Recruiter-only company sees only what its plan includes: no schedule,
+ * coverage or revenue it cannot use.
  */
 export function OverviewView({
   data,
@@ -48,6 +77,7 @@ export function OverviewView({
   approveError,
   checklist,
   attention,
+  recruiterOnly = false,
 }: {
   data: OverviewData;
   /** "Your agents are working": the Owner's first agent work, when there is any (activation). */
@@ -64,11 +94,19 @@ export function OverviewView({
   checklist?: React.ReactNode;
   /** Problems affecting the company's work and what Selestial is doing about them (components/app/issues). */
   attention?: React.ReactNode;
+  /** The verified plan is Recruiter only (billing.planScope): Home shows the Team department and no operations. */
+  recruiterOnly?: boolean;
 }) {
-  const { now, timezone, today, decisions, schedule, team, activity, week } = data;
-  const presence: Presence[] = (team ?? []).flatMap((department) => department.agents.map((agent) => ({ agent: agent.agent, name: agent.name, state: agent.state, line: presenceLine(agent, now, timezone) })));
+  const { now, timezone, today, decisions, schedule, activity, week } = data;
+  // Agents that are not built have nothing to show on a daily view; a Recruiter-only plan shows its own department.
+  const team = (data.team ?? [])
+    .filter((department) => !recruiterOnly || department.agents.some((agent) => agent.agent === "recruiter"))
+    .map((department) => ({ ...department, agents: department.agents.filter((agent) => agent.state !== "not_built") }))
+    .filter((department) => department.agents.length > 0);
+  const presence: Presence[] = team.flatMap((department) => department.agents.map((agent) => ({ agent: agent.agent, name: agent.name, state: agent.state, line: presenceLine(agent, now, timezone) })));
+  const measured = (week ?? []).filter((measure) => measure.state === "measured");
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       {today ? (
         <Briefing firstName={data.firstName} now={now} timezone={timezone} lastChangeAt={today.lastChangeAt} statements={today.briefing} presence={presence} onOpen={onLink} />
       ) : (
@@ -79,114 +117,95 @@ export function OverviewView({
 
       {checklist}
 
-      {agentsWorking}
-
-      {today ? (
-        <IndicatorRow indicators={today.indicators} now={now} onSchedule={() => onLink({ kind: "view", view: "schedule_today" })} onDecisions={() => onLink({ kind: "view", view: "decisions" })} />
-      ) : (
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {Array.from({ length: 4 }, (_, index) => (
-            <Skeleton key={index} className="h-24 rounded-2xl" />
-          ))}
-        </div>
-      )}
-
-      <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <section id="decisions" className="order-1 scroll-mt-20 @4xl/main:order-2" aria-labelledby="decisions-title">
-          <div className="mb-3 flex items-end justify-between gap-3">
-            <div>
-              <p className={eyebrow}>Where you decide</p>
-              <h2 id="decisions-title" className="mt-1 font-heading text-xl tracking-tight text-strong">
-                Needs your decision{decisions && decisions.length > 0 ? <span className="ml-2 rounded-full bg-warning px-2 py-0.5 align-middle text-xs font-semibold text-white tabular-nums">{decisions.length}</span> : null}
-              </h2>
-            </div>
-            {decisions && decisions.length > MAX_DECISIONS ? (
-              <Link href={linkTo("approvals") ?? "/app"} className="inline-flex items-center gap-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
-                See all {decisions.length}
-                <ArrowRight className="size-3" aria-hidden />
-              </Link>
-            ) : null}
-          </div>
-          <div className="grid gap-3">
-            {decisions === undefined ? (
-              <Skeleton className="h-48 rounded-2xl" />
-            ) : decisions.length === 0 ? (
-              <NoDecisions />
-            ) : (
-              decisions
-                .slice(0, MAX_DECISIONS)
-                .map((decision) => (
-                  <DecisionCard
-                    key={decision.ref.id}
-                    decision={decision}
-                    now={now}
-                    timezone={timezone}
-                    busy={approving === decision.ref.id}
-                    error={approveError?.id === decision.ref.id ? approveError.message : null}
-                    onApprove={onApprove}
-                    onSkip={onSkip}
-                    onOpen={onOpen}
-                  />
-                ))
-            )}
-          </div>
-        </section>
-
-        <div id="schedule" className="order-2 grid scroll-mt-20 gap-5 @4xl/main:order-1">
-          <Panel title="Service schedule" action={<ViewSwitch view={view} onChange={onView} />} flush>
-            {schedule ? (
-              <ScheduleTable
-                visits={schedule.visits}
-                dayStarts={schedule.dayStarts}
+      <section id="decisions" className="scroll-mt-20" aria-labelledby="decisions-title">
+        <SectionHeading
+          id="decisions-title"
+          eyebrowText="Where you decide"
+          title="Needs you"
+          count={decisions?.length}
+          action={decisions && decisions.length > MAX_DECISIONS ? <NavLink to="approvals">See all {decisions.length}</NavLink> : null}
+        />
+        {decisions === undefined ? (
+          <Skeleton className="h-32 rounded-2xl" />
+        ) : decisions.length === 0 ? (
+          <NoDecisions />
+        ) : (
+          <div className="grid gap-3 @3xl/main:grid-cols-2">
+            {decisions.slice(0, MAX_DECISIONS).map((decision) => (
+              <DecisionCard
+                key={decision.ref.id}
+                decision={decision}
                 now={now}
                 timezone={timezone}
+                busy={approving === decision.ref.id}
+                error={approveError?.id === decision.ref.id ? approveError.message : null}
+                onApprove={onApprove}
+                onSkip={onSkip}
                 onOpen={onOpen}
-                emptyHint={
-                  <Link href={linkTo("dispatch.schedule") ?? "/app"} className="font-medium text-brand-300 underline-offset-4 hover:underline">
-                    Add a visit on the Schedule page
-                  </Link>
-                }
               />
-            ) : (
-              <div className="grid gap-2 p-5">
-                <Skeleton className="h-10" />
-                <Skeleton className="h-10" />
-                <Skeleton className="h-10" />
-              </div>
-            )}
-          </Panel>
-          <Panel title="Live activity" action={<span className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="live-pulse size-2 rounded-full bg-success" aria-hidden />Every action, as it happens</span>}>
-            {activity ? <ActivityFeed events={activity} now={now} timezone={timezone} onOpen={onOpen} /> : <Skeleton className="h-40" />}
-          </Panel>
-        </div>
-      </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {agentsWorking}
 
       <section aria-labelledby="team-title">
-        <div className="mb-3">
-          <p className={eyebrow}>What we’re handling</p>
-          <h2 id="team-title" className="mt-1 font-heading text-xl tracking-tight text-strong">
-            Your team at work
-          </h2>
-        </div>
-        {team ? <TeamAtWork departments={team} now={now} timezone={timezone} onOpen={onOpen} /> : <Skeleton className="h-44 rounded-2xl" />}
+        <SectionHeading id="team-title" eyebrowText="What your agents are handling" title="In progress" />
+        {data.team === undefined ? (
+          <Skeleton className="h-44 rounded-2xl" />
+        ) : (
+          <TeamAtWork departments={team} now={now} timezone={timezone} onOpen={onOpen} />
+        )}
       </section>
 
-      <section aria-labelledby="week-title">
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div>
-            <p className={eyebrow}>Is the business improving</p>
-            <h2 id="week-title" className="mt-1 font-heading text-xl tracking-tight text-strong">
-              This week
-            </h2>
-          </div>
-          <Link href={linkTo("reports") ?? "/app"} className="inline-flex items-center gap-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
-            Open Reports
-            <ArrowRight className="size-3" aria-hidden />
-          </Link>
-        </div>
-        {week ? <WeekMeasures measures={week} /> : <Skeleton className="h-28 rounded-2xl" />}
-        <p className="mt-2 text-xs text-muted-foreground">The last seven days against the seven before. Booked revenue, completed revenue and cash collected are kept apart; only completed revenue can be measured so far.</p>
+      <section aria-labelledby="activity-title">
+        <SectionHeading id="activity-title" eyebrowText="What just happened" title="Recent activity" />
+        <Panel>{activity ? <ActivityFeed events={activity} now={now} timezone={timezone} onOpen={onOpen} /> : <Skeleton className="h-40" />}</Panel>
       </section>
+
+      {recruiterOnly ? null : (
+        <section id="schedule" className="scroll-mt-20" aria-labelledby="schedule-title">
+          <SectionHeading id="schedule-title" eyebrowText="What's coming" title="Up next" action={<ViewSwitch view={view} onChange={onView} />} />
+          <div className="grid gap-3">
+            {today ? <IndicatorRow indicators={today.indicators} onSchedule={() => onLink({ kind: "view", view: "schedule_today" })} /> : <Skeleton className="h-24 rounded-2xl" />}
+            <Panel flush>
+              {schedule ? (
+                <ScheduleTable
+                  visits={schedule.visits}
+                  dayStarts={schedule.dayStarts}
+                  now={now}
+                  timezone={timezone}
+                  onOpen={onOpen}
+                  emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
+                />
+              ) : (
+                <div className="grid gap-2 p-5">
+                  <Skeleton className="h-10" />
+                  <Skeleton className="h-10" />
+                  <Skeleton className="h-10" />
+                </div>
+              )}
+            </Panel>
+          </div>
+        </section>
+      )}
+
+      {recruiterOnly ? null : (
+        <section aria-labelledby="week-title">
+          <SectionHeading id="week-title" eyebrowText="Is the business improving" title="This week" action={<NavLink to="reports">Open Reports</NavLink>} />
+          {week === undefined ? (
+            <Skeleton className="h-28 rounded-2xl" />
+          ) : measured.length ? (
+            <>
+              <WeekMeasures measures={week} compact />
+              <p className="mt-2 text-xs text-muted-foreground">The last seven days against the seven before. Measures that can&apos;t be counted yet are listed in Reports.</p>
+            </>
+          ) : (
+            <p className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">Nothing can be measured for this week yet. Reports says what each measure needs.</p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

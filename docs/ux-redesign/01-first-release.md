@@ -1,0 +1,70 @@
+# UX redesign: first release (onboarding, Home, Recruiter)
+
+Decided with the owner on December 7, 2026: **Home leads with what needs the owner.**
+
+## What changed, and why
+
+**Onboarding (`/app/setup`)**
+- Setup offers only the first outcomes the verified plan can produce (`lib/setup/path.ts` `outcomesFor`,
+  `setup.state.scope`). Recruiter-only companies get hiring chosen for them, with one sentence saying why.
+  They are no longer offered Sales, Dispatch or pricing as a first result that would only say "Choose a plan".
+  The backend enforces this in `setup.save` and `setup.build`. A Sales priority saved before the plan was
+  known is not built.
+- Additional priorities outside the plan stay allowed on purpose. They wait as "not in your plan" and can
+  be started after an upgrade (`recruiterUpgrade.test.ts`).
+- The result screen ends with **Your plan from here**. It is read from the stored states of the work setup
+  started (`lib/setup/build.ts` `planSummary`), plus the batch's own credit ceiling and allowance words:
+  - working now;
+  - ready for your review;
+  - needs a connection or an answer, each with its own next step;
+  - stopped;
+  - credits;
+  - what stays with you.
+
+  A blocked item stops nothing else. Nothing grants sending authority, publishes, or turns on a paid feature.
+
+**Home (`/app`)**
+- The order is Needs you, In progress, Recent activity, Up next, This week.
+- The decision count appears once, in Needs you, plus the header pill. The duplicate decisions tile and the
+  "Payments due — Not set up yet" placeholder are gone.
+- Agents that are not built are not listed as work. This week shows only measured numbers, or says that
+  nothing can be measured yet, and links to Reports.
+- Recruiter-only companies see their own department, with no schedule, coverage or revenue.
+- Links whose destination does not resolve are no longer drawn, instead of silently pointing back to Home.
+- The pulsing "Every action, as it happens" mark was removed: it suggested work even when none was running.
+
+**Recruiter overview**
+- The page is laid out around the four questions: **Needs you** (to decide or do, ready to send),
+  **Working on** (scheduled follow-ups, staffing requests), **Completed** (last 7 days), and **Ask Recruiter**.
+- **Find an applicant** and the pipeline counts sit at the top, so records are never below the work.
+  Applicants now accepts `?q=` (search) and `?who=` (who acts next), so these links open a filtered list.
+- **Ask Recruiter** offers only requests that work today:
+  - two structured views (waiting on me; at the interview step);
+  - a chat question about one applicant, using `find_records` and `inspect_application`, put in the
+    composer for the person to send;
+  - application questions, which go to Recruiter's setup chat.
+
+## Reused, not rebuilt
+- Activation and the configuration workers, unchanged.
+- Approvals: `overview.decisions` and `approvals.decide`.
+- `recruiterFindings`, `applications.list`, and the chat store's `ask`.
+- The shared `Panel`, `PipelineFlow`, `DecisionCard`, `TeamAtWork` and `ActivityFeed`.
+
+No new tables, libraries or design tokens were added.
+
+## Not done yet (honest gaps)
+- **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
+  links to the Applicants filter instead.
+- **Applicant panel:** unchanged. It can now be deep-linked with `?open=`, but it still opens below the
+  board on wide screens (R2).
+- **Shared components:** `EmptyState` and status-pill consolidation (S1) were not done.
+- **Not checked signed in:** nothing here was tried in a signed-in browser against a backend. Screens were
+  checked rendered from test fixtures at 1280 px and 390 px, with no sideways scroll.
+- **Not measured:** no usability before/after was measured with owners. Task counts:
+  - a Recruiter-only owner's first step goes from 6 choices to 0;
+  - the Home decisions are the first section instead of the third.
+
+## Patterns to apply to other agents next
+1. Overview in four parts: Needs you, Working on, Completed, Ask. Each card opens its record.
+2. A way to find records at the top of every agent page.
+3. "Ask" lists only requests the agent's tools can finish. Everything else becomes a link to a structured view.

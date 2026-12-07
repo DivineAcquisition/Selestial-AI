@@ -61,7 +61,19 @@ function Why({ children }: { children: React.ReactNode }) {
 
 const OUTCOME_ICON: Record<Priority, typeof Megaphone> = { sales: Megaphone, dispatch: CalendarCheck, recruiter: UserPlusIcon, retention: HandHeart, pricing: Coins, booking: LayoutGrid };
 
-export function OutcomeStep({ form, update }: { form: Form; update: (patch: Patch) => void }) {
+export function OutcomeStep({ form, update, outcomes }: { form: Form; update: (patch: Patch) => void; outcomes: Priority[] }) {
+  const offered = PRIORITY_INFO.filter((item) => outcomes.includes(item.id));
+  // A plan that opens one agent (Recruiter only) has one outcome: it is chosen, and the step says why rather
+  // than offering choices that would only end in "Choose a plan".
+  if (offered.length === 1) {
+    const only = offered[0];
+    return (
+      <>
+        <StepHeading id="step-heading" eyebrow="Step 1 · Your outcome" title={only.title} lead="Your plan includes Recruiter, so setup starts with hiring. Nothing about dispatch, pricing or booking is asked." />
+        <p className="rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-strong">{only.first}</p>
+      </>
+    );
+  }
   return (
     <>
       <StepHeading id="step-heading" eyebrow="Step 1 · Your outcome" title="What would you like Selestial to help you accomplish first?" lead="Pick one. You can add more priorities after your first result." />
@@ -71,7 +83,7 @@ export function OutcomeStep({ form, update }: { form: Form; update: (patch: Patc
         columns={2}
         value={form.priority}
         onValueChange={(id) => update({ priority: id, secondary: form.secondary.filter((value) => value !== id) })}
-        options={PRIORITY_INFO.map((item) => {
+        options={offered.map((item) => {
           const Icon = OUTCOME_ICON[item.id];
           return { value: item.id, label: item.title, description: item.hint, icon: <Icon className="size-5" /> };
         })}

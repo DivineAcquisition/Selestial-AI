@@ -64,11 +64,12 @@ export function ApplicantsScreen() {
   const rows = useQuery(api.applications.list, { companyId });
   const initialStep = params.get("step");
   const [step, setStep] = useState<number | null>(initialStep !== null && Number.isInteger(Number(initialStep)) ? Number(initialStep) : null);
-  const [search, setSearch] = useState("");
+  // Links from Home, Recruiter's overview and chat can open the list already searched or filtered.
+  const [search, setSearch] = useState(() => (params.get("q") ?? "").slice(0, 100));
   const [showClosed, setShowClosed] = useState(false);
   const [roleFilter, setRoleFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
-  const [whoFilter, setWhoFilter] = useState("");
+  const [whoFilter, setWhoFilter] = useState(() => (WHO.some((entry) => entry.value === params.get("who")) ? params.get("who")! : ""));
   const openId = params.get("open") as Id<"applications"> | null;
   const view: View = (VIEWS.find((entry) => entry.id === params.get("view"))?.id ?? "all") as View;
   const layout: "board" | "list" = params.get("layout") === "board" ? "board" : "list";

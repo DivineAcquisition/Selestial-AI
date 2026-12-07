@@ -247,3 +247,24 @@ export function leadHeadline(_outcome: Priority, lead: BuildItem | null): string
   if (lead.state === "published") return `${lead.title} is live`;
   return READY_HEADLINE[lead.key] ?? `${lead.title} is ready`;
 }
+
+/**
+ * The plan shown at the end of setup, from the build's own stored states: what is working now, what waits for
+ * the owner's review, and what needs a connection or an answer. Nothing here is a promise beyond those states;
+ * what stays with the owner is said by the screen from the outcome, because it is fixed by the agents' rules.
+ */
+export type PlanSummary = {
+  working: string[];
+  forReview: string[];
+  needs: { title: string; words: string; action: { label: string; href: string } | null }[];
+  failed: string[];
+};
+
+export function planSummary(items: BuildItem[]): PlanSummary {
+  return {
+    working: items.filter((item) => item.state === "preparing").map((item) => item.title),
+    forReview: items.filter((item) => item.state === "ready").map((item) => item.title),
+    needs: items.filter((item) => item.state === "needs_input" || item.state === "waiting_connection").map((item) => ({ title: item.title, words: item.words, action: item.action })),
+    failed: items.filter((item) => item.state === "failed").map((item) => item.title),
+  };
+}

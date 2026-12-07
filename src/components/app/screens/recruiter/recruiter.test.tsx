@@ -300,13 +300,14 @@ function keep(name: string, markup: string) {
 }
 
 describe("Recruiter's screens", () => {
-  it("the overview leads with a brief from the records, then findings, messages ready to send, follow-ups and outcomes", () => {
+  it("the overview answers what needs you, what Recruiter is working on, what it completed, and what to ask next", () => {
     fill();
     const page = html(<RecruiterOverviewScreen />);
     keep("overview", page);
     for (const text of [
       "Recruiter found three new applicants. Two are ready for an application link, one needs a contact method, and one is due a reminder.",
-      "New findings",
+      "Needs you",
+      "To decide or do",
       "Ready to send",
       "Send application link",
       "Edit message",
@@ -318,12 +319,18 @@ describe("Recruiter's screens", () => {
       "Include in recruiting",
       "Open in Gmail",
       "Scheduled follow-ups · 1",
-      "Recent outcomes",
+      "Working on",
+      "Completed",
       "Sent · delivery not confirmed",
-      "Hiring pipeline",
+      "Find an applicant",
+      "Ask Recruiter",
+      "Show applicants waiting on me",
       "Two cleaners needed for Saturday",
     ])
       expect(page, text).toContain(text);
+    // The four questions come in that order, with the way to applicants above them.
+    const order = ["Find an applicant", "Needs you", "Working on", "Completed", "Ask Recruiter"].map((text) => page.indexOf(text));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
     // No generic decisions queue, and no technical service names on the overview.
     for (const text of ["Waiting on a decision", "Reader:", "resend", "claude"]) expect(page, text).not.toContain(text);
   });

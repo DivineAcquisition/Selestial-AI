@@ -13,6 +13,23 @@ import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
 import { answeredBy, NO_RECORDS, normalizeStep, pricingPath, progress, stepsFor, toAsk, unanswered, type Known } from "./lib/setup/path";
 
 describe("Company setup", () => {
+  it("offers a Recruiter-only plan hiring alone, and refuses outcomes the plan does not include", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-r", "Roster Cleaning");
+    // Without a verified plan every outcome is still offered.
+    expect((await as.query(api.setup.state, { companyId })).scope).toEqual({ recruiterOnly: false, outcomes: ["sales", "dispatch", "recruiter", "retention", "pricing", "booking"] });
+    // A Sales priority chosen before the plan was known is not built once the plan is Recruiter only.
+    const { revision } = await as.mutation(api.setup.save, { companyId, expectedRevision: 0, step: "outcome", priority: "sales" });
+    await t.run(async (ctx) => ctx.db.patch(companyId, { plan: "recruiter" }));
+    expect((await as.query(api.setup.state, { companyId })).scope).toEqual({ recruiterOnly: true, outcomes: ["recruiter"] });
+    expect(await refusal(as.mutation(api.setup.build, { companyId, expectedRevision: revision }))).toContain("Recruiter only");
+    expect(await refusal(as.mutation(api.setup.save, { companyId, expectedRevision: revision, step: "outcome", priority: "dispatch" }))).toContain("Recruiter only");
+    await as.mutation(api.setup.save, { companyId, expectedRevision: revision, step: "essentials", priority: "recruiter", secondary: [] });
+    const questions = (await as.query(api.setup.questions, { companyId }))!;
+    // Only hiring questions: nothing about pricing, booking or the schedule.
+    expect(questions.questions.map((row) => row.id).every((id) => id.startsWith("hiring.") || id.startsWith("workforce."))).toBe(true);
+  });
+
   it("starts a new company on the outcome, saves each stage, and resumes where the owner left off", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
