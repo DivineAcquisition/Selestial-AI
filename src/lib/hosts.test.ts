@@ -395,3 +395,27 @@ describe("the founding host", () => {
     expect(decide({ host: "selestial-git-branch.vercel.app", pathname: "/founding" }, WITH)).toEqual(serves(false));
   });
 });
+
+describe("the partners host", () => {
+  const P = hostMap({ ...SETTINGS, PARTNERS_ORIGIN: "https://partners.example.test" });
+  it("shows the program page at its root and portal pages at their short address", () => {
+    expect(get("partners.example.test", "/", P)).toEqual({ kind: "rewrite", to: "/partners", noindex: false });
+    expect(get("partners.example.test", "/dashboard", P)).toEqual({ kind: "rewrite", to: "/partners/dashboard", noindex: true });
+    expect(get("partners.example.test", "/terms", P)).toEqual({ kind: "rewrite", to: "/partners/terms", noindex: true });
+  });
+  it("keeps one address per page", () => {
+    expect(get("partners.example.test", "/partners/join", P, "?a=1")).toEqual(goesTo("https://partners.example.test/join?a=1"));
+    expect(get("www.example.test", "/partners/dashboard", P)).toEqual(goesTo("https://partners.example.test/dashboard"));
+    expect(get("www.example.test", "/partners", P)).toEqual(goesTo("https://partners.example.test/"));
+  });
+  it("sends sign-in to the workspace host and serves referral links everywhere", () => {
+    expect(get("partners.example.test", "/login", P, "?next=%2Fpartners%2Fdashboard")).toEqual(goesTo("https://app.example.test/login?next=%2Fpartners%2Fdashboard"));
+    expect(get("partners.example.test", "/r/abc-123456", P)).toEqual(serves(true));
+    expect(get("www.example.test", "/r/abc-123456", P)).toEqual(serves(false));
+  });
+  it("is reachable under /partners before the host is set", () => {
+    expect(get("www.example.test", "/partners/dashboard")).toEqual(serves(false));
+    expect(hrefFor("/partners/payouts", P)).toBe("https://partners.example.test/payouts");
+    expect(hrefFor("/partners/payouts", FULL)).toBe("/partners/payouts");
+  });
+});
