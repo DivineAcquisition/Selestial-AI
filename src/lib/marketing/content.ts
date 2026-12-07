@@ -86,8 +86,8 @@ export const HERO = {
 export const ANNOUNCEMENT = {
   id: `early-offer-${PLAN_FACTS.early.price}-${PLAN_FACTS.early.months}`,
   label: "Early access",
-  text: `Early-user price: ${PLAN_FACTS.early.price} a month for your first ${PLAN_FACTS.early.months} months, for the first ${PLAN_FACTS.early.places} companies.`,
-  short: `${PLAN_FACTS.early.price}/month for your first ${PLAN_FACTS.early.months} months.`,
+  text: `First ${PLAN_FACTS.early.places} companies: ${PLAN_FACTS.early.price}/month for your first ${PLAN_FACTS.early.months} months.`,
+  short: `${PLAN_FACTS.early.price}/month, first ${PLAN_FACTS.early.months} months.`,
   link: { href: "/#pricing", label: "See pricing" },
   dismiss: "Dismiss announcement",
 } as const;
