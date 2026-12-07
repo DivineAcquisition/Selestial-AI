@@ -17,7 +17,6 @@ const BY_PREFIX: readonly [string, PageStarters][] = [
   [`${ROOT}/agents/sales/book`, { label: "This booking", starters: ["What is still missing before this booking can be confirmed?", "Check this price against our published services."] }],
   [`${ROOT}/agents/sales/booking-forms`, { label: "Booking Forms", starters: ["What would a customer see when booking our most popular service online?", "Which of our services aren't bookable online yet?"] }],
   [`${ROOT}/agents/sales`, { label: "Sales", starters: ["Which opportunities need me today?", "Summarize quotes that haven't had an answer yet."] }],
-  [`${ROOT}/agents/prospector`, { label: "Prospector", starters: ["Which replies to Prospector need me, and why?", "Which accounts did Prospector hand to Sales this month, and where do they stand?"] }],
   [`${ROOT}/agents/marketing`, { label: "Marketing", starters: ["Draft a campaign brief to fill open weekday capacity.", "Draft three ad headlines for our recurring home cleaning."] }],
   [`${ROOT}/agents/retention`, { label: "Retention", starters: ["Which customers need attention this week, and why?", "Draft a check-in message for a customer who skipped two visits."] }],
   [`${ROOT}/agents/dispatch/playbook`, { label: "Dispatch playbook", starters: ["Build a room-by-room checklist for a standard home cleaning.", "Explain what happens when a cleaner declines a visit."] }],

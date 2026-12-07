@@ -283,7 +283,10 @@ describe("billing", () => {
       for (const agent of ["dispatch", "recruiter", "sales", "retention", "customer-care"] as const) expect(agentVerdict(company, agent)).toEqual({ ok: true });
       expect(agentVerdict({ plan: "operate" }, "customer-care")).toEqual({ ok: true });
       const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
-      expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care", "prospector"]);
+      // Prospector is coming soon (the Owner's decision of December 7, 2026): on Operate and Expand once released, on none before.
+      expect(agentVerdict(company, "prospector")).toMatchObject({ ok: false, block: "not_released" });
+      expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care"]);
+      expect(view.catalog.agents.find((row) => row.agent === "prospector")).toMatchObject({ released: false, operate: true, expand: true, here: false });
       expect(view.catalog.agents.map((row) => row.agent)).not.toContain("team-coordinator");
     });
 

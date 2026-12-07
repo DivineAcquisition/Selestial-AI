@@ -31,9 +31,11 @@ describe("proposed plans", () => {
     expect(words.some((w) => w.startsWith("essentials|blocking") && w.includes("not a plan in the live catalog"))).toBe(true);
     expect(words.some((w) => w.startsWith("essentials|blocking") && w.includes("not decided"))).toBe(true);
     expect(words.some((w) => w.startsWith("expand|decision") && w.includes("10,000") && w.includes("12,000"))).toBe(true);
-    // Prospector made Operate seven agents and Expand eight.
+    // Prospector made Operate seven agents and Expand eight in the catalog. It is coming soon (December 7, 2026), so
+    // seven are released and Expand's eight can't all be given yet.
     expect(words.some((w) => w.startsWith("operate|decision") && w.includes("7 agents") && w.includes("the proposal says 6"))).toBe(true);
-    expect(words.some((w) => w.startsWith("expand") && w.includes("agents"))).toBe(false);
+    expect(words.some((w) => w.startsWith("expand|decision") && w.includes("agents"))).toBe(false);
+    expect(words.some((w) => w.startsWith("expand|blocking") && w.includes("8 agents, but only 7 are released"))).toBe(true);
     expect(words.some((w) => w.startsWith("operate|note") && w.includes("four AI agents"))).toBe(true);
   });
 

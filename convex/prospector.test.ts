@@ -4,7 +4,7 @@
  * Every provider and website here is a fixture on a `.example` domain (tests/prospectorFixtures.ts): no test reaches
  * Hunter, Apollo, a real website or a real person. Billing runs against the Autumn stand-in and the test rate card.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -13,6 +13,7 @@ import { addMember, company, drainScheduled, refusal, start, type T } from "../t
 import { homeSpec, publish } from "../tests/salesHarness";
 import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
 import { authorityFor } from "./lib/authority";
+import { releaseAgentForTests } from "./lib/billing/catalog";
 import { agentStage } from "./lib/sales/agentOpportunity";
 import { composeNotice } from "./lib/notify/compose";
 import { PROSPECTOR_TOOLS } from "./lib/chat/prospectorTools";
@@ -73,6 +74,11 @@ async function settle(t: T, runId: Id<"prospectorRuns">) {
   }
   throw new Error("The batch never settled.");
 }
+
+// Prospector is coming soon (the Owner's decision of December 7, 2026): its workflows are tested as they will run once
+// released. The last end-to-end test checks that, unreleased, it starts and sends nothing.
+beforeAll(() => releaseAgentForTests("prospector"));
+afterAll(() => releaseAgentForTests("prospector", false));
 
 async function orgNamed(t: T, companyId: Id<"companies">, name: string) {
   return t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.companyId === companyId && row.name === name) ?? null);
@@ -1204,6 +1210,28 @@ describe("Prospector · sending from the company's own mailbox", () => {
     await sendDue();
     expect(google.state.sent).toHaveLength(2);
     expect(google.state.sent[1]!.threadId).toBe("t");
+  });
+
+  it("while coming soon: starts nothing, sends nothing, not even an email approved before, and offers early access instead", async () => {
+    const s = await mapleReady("broader");
+    releaseAgentForTests("prospector", false);
+    try {
+      // An email approved while Prospector was on stays where it is: nothing goes, whatever the time.
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      await sendDue();
+      await sendDue();
+      expect(google.state.sent).toHaveLength(0);
+      expect((await threadOf("Maple Offices")).messages[0]!.state).toBe("queued");
+      expect(await refusal(s.as.mutation(api.prospector.findMore, { companyId: s.companyId }))).toMatch(/not released yet/);
+      // Another company can't start it, and can ask for early access, which turns nothing on.
+      const other = await setup(t, "owner-q", "Cedar Facility Services");
+      expect(await refusal(other.as.mutation(api.prospector.start, { companyId: other.companyId }))).toMatch(/not released yet/);
+      await other.as.mutation(api.agentAccess.request, { companyId: other.companyId, agent: "prospector", uses: [] });
+      expect(await other.as.query(api.agentAccess.mine, { companyId: other.companyId, agent: "prospector" })).toMatchObject({ requested: true, mine: true });
+      expect(await other.as.query(api.prospector.onboarding, { companyId: other.companyId })).toMatchObject({ status: "not_started", workspace: { ok: false, code: "not_released" } });
+    } finally {
+      releaseAgentForTests("prospector");
+    }
   });
 
   it("end to end: asks a mailbox that says 'not now' again a few times, never sends twice, and says so when it gives up", async () => {

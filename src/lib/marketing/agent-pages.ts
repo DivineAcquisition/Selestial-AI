@@ -225,37 +225,25 @@ const LIVE: Omit<AgentPage, "plan">[] = [
       { agent: "sales", what: "The leads its campaigns bring in, with what they were promised" },
       { agent: "recruiter", what: "When there isn't the crew for more work" },
     ],
-  },  {
-    id: "prospector",
-    name: "Prospector",
-    department: "Growth",
-    status: "live",
+  },
+];
+
+/**
+ * What a coming-soon agent's public page says beyond its in-app words. Prospector is coming soon (the Owner's decision
+ * of December 7, 2026): it is built, so its page says what it hands over and what stays with the company.
+ */
+const SOON_EXTRAS: Partial<Record<AgentPageId, Pick<AgentPage, "headline" | "bringsToYou" | "handoffs">>> = {
+  prospector: {
     headline: "Commercial conversations for the capacity you have.",
-    pitch: "Finds suitable businesses inside your service area, works out who buys cleaning there, verifies their address and writes to them from your own mailbox, within the targets, limits and permission you confirm. Interested replies go to Sales with everything Prospector learned; Sales books the walkthrough, prices and closes.",
-    scene: {
-      trigger: { title: "Room for more commercial work", detail: "You confirm the industries, the limits and the permission to write" },
-      work: ["Finds offices, clinics and properties in your service area", "Checks fit and records where each fact came from", "Identifies the buyer and verifies the address before anything is written"],
-      outcomes: [
-        { title: "Personal first emails", detail: "From your own mailbox, approved by you or within your limits" },
-        { title: "Replies answered and qualified", detail: "A reply stops the sequence; opt-outs are honoured at once" },
-        { title: "Handed to Sales", detail: "With the account, the person and the whole conversation" },
-      ],
-    },
-    capabilities: [
-      { title: "Research with sources", detail: "Every fact about an account says where it came from and when. Nothing is guessed from an industry, and paid lookups wait until a business passes the fit checks.", mock: "list" },
-      { title: "Verified people, one thread", detail: "Finds the person who buys cleaning, verifies the address, and writes to one person per organization. Customers, open opportunities and your do-not-contact list are never approached.", mock: "checklist" },
-      { title: "Your mailbox, your limits", detail: "Weekdays, in each recipient's time zone, at a careful daily pace, with your business name and address in every email and a way to opt out.", mock: "calendar" },
-      { title: "Measured on conversations", detail: "Qualified positive replies, walkthroughs booked through Sales and handoffs. Revenue stays with Sales.", mock: "bars" },
-    ],
     bringsToYou: ["The targets, the monthly credit limit and the permission to write, before it starts", "Any change that widens who it approaches or what it spends", "Pricing, walkthroughs and proposals: those go to Sales"],
     handoffs: [
       { agent: "sales", what: "Qualified interest, with the account's research and the whole conversation" },
       { agent: "marketing", what: "Your confirmed claims, which are the only ones it makes" },
     ],
   },
-];
+};
 
-/** Agents not released yet use the words of their in-app coming-soon page. None is left today. */
+/** Agents not released yet use the words of their in-app coming-soon page (src/lib/app/coming-soon.ts). */
 const SOON: Omit<AgentPage, "plan">[] = Object.values(COMING_SOON)
   .filter((soon): soon is NonNullable<typeof soon> => Boolean(soon) && (AGENT_PAGE_IDS as readonly string[]).includes(soon!.id))
   .map((soon) => ({
@@ -269,6 +257,7 @@ const SOON: Omit<AgentPage, "plan">[] = Object.values(COMING_SOON)
     capabilities: soon.capabilities.map(({ title, detail, mock }) => ({ title, detail, mock })),
     bringsToYou: ["Anything outside the permissions you set", "Every decision that costs you money"],
     handoffs: [],
+    ...SOON_EXTRAS[soon.id as AgentPageId],
   }));
 
 /** Whether a company gets the agent comes from the billing catalog (src/lib/marketing/catalog.ts), never from page copy. */

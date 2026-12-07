@@ -17,7 +17,7 @@ vi.mock("convex/react", () => ({
 
 const { ComingSoonAgentPage } = await import("./agent-page");
 
-/** Every agent is released today, so the page is checked with a made-up one. */
+/** The page is checked with a made-up agent, so its words can change without touching this test. */
 const EXAMPLE: ComingSoonAgent = {
   id: "marketing",
   name: "Example agent",
@@ -37,7 +37,7 @@ const render = () =>
   );
 
 describe("coming-soon agent pages", () => {
-  it("cover exactly the agents not built yet, which the backend accepts requests for, on the plan the catalog says", () => {
+  it("cover exactly the agents not built yet, which the backend accepts requests for, promising no plan before release", () => {
     const planned = AGENTS.filter((agent) => agent.workflow === "planned").map((agent) => agent.id).sort();
     expect(Object.keys(COMING_SOON).sort()).toEqual(planned);
     expect([...PLANNED_AGENT_IDS].sort()).toEqual(planned);
@@ -45,7 +45,9 @@ describe("coming-soon agent pages", () => {
       const nav = AGENTS.find((row) => row.id === agent.id)!;
       // Each capability lives under a tab the sidebar already shows for that agent.
       for (const capability of agent.capabilities) expect(nav.tabs.map((tab) => tab.label), `${agent.id}: ${capability.tab}`).toContain(capability.tab);
-      expect(AGENT_CATALOG[agent.id].plans).toEqual(["expand"]);
+      // The catalog already says which plans will include it; the page promises none before release.
+      expect(AGENT_CATALOG[agent.id].plans.length, agent.id).toBeGreaterThan(0);
+      expect(agent.plan, agent.id).not.toMatch(/Operate|Expand|Recruiter/);
       expect(agent.plan).toMatch(/Not released yet/);
     }
   });

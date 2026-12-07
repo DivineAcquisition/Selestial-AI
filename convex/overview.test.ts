@@ -125,8 +125,9 @@ describe("the Overview", () => {
     const dispatch = team.agents.find((row) => row.agent === "dispatch")!;
     expect(dispatch).toMatchObject({ state: "clear", department: { id: "operations" } });
     expect(dispatch.recentOutcomes[0].outcome).toContain("Rosa");
-    // Every agent the backend knows is built now; Retention has nothing open, which is not the same as "not built".
-    expect(team.agents.filter((row) => row.state === "not_built").map((row) => row.agent)).toEqual([]);
+    // Every agent the backend knows is built except Prospector, which is coming soon (December 7, 2026); Retention has
+    // nothing open, which is not the same as "not built".
+    expect(team.agents.filter((row) => row.state === "not_built").map((row) => row.agent)).toEqual(["prospector"]);
     expect(team.agents.find((row) => row.agent === "retention")).toMatchObject({ state: "clear", department: { id: "growth" } });
   });
 

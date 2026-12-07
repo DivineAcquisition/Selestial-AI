@@ -8,6 +8,22 @@ How it is built: `02-architecture.md`. What was verified: `03-verification.md`. 
 
 ## Where it stands
 
+**Coming soon.** By the Owner's decision of December 7, 2026, Prospector is not released. The build stays in the product, switched off:
+
+- **The backend.** `AGENT_PROFILES.prospector.built` is false (`convex/lib/departments.ts`), so the billing catalog treats it as not released. Every Prospector function refuses with "not released yet": onboarding, research, sending, replies and Chat. No plan or purchase turns it on. An email approved before the switch stays unsent (`convex/prospector.test.ts`, "while coming soon").
+- **The app.** Its name in the sidebar opens a coming-soon page with an early-access request (`src/lib/app/coming-soon.ts`), and its four tab addresses lead there. Settings › Gmail no longer offers the Outreach purpose, and Chat offers no Prospector starters.
+- **The public site.** `/agents/prospector` says "Coming soon", with the same words as the in-app page. The Help page "Let Prospector open commercial conversations" is kept as a draft.
+- **Still on, on purpose.** The opt-out page for recipients (`/p/unsubscribe`) keeps working, whatever the release state.
+- **Its tests.** They switch Prospector on for their own file with `releaseAgentForTests` (`convex/lib/billing/catalog.ts`), so the workflows stay tested as they will run.
+
+**To release it:**
+
+1. Set `built: true`.
+2. In `src/lib/app/navigation.ts`, mark the overview and tabs `LIVE` and add `workflow: "built"`.
+3. Remove `COMING_SOON.prospector`, take `"prospector"` out of `PLANNED_AGENT_IDS`, and delete its `SOON_EXTRAS` entry. Then move that entry back into the public site's released list with `status: "live"`.
+4. Point the five pages under `src/app/(product)/app/agents/prospector` back at their screens. Each page says which one.
+5. Publish the Help page, restore its Chat starters, and update the tests that name the released agents.
+
 The build is complete and tested end to end against fixtures. It runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, the coss/Base UI design system), and adds no database, CRM or deployment.
 
 **It cannot write to anyone in production yet.** Three outside approvals stand between the build and a first real email:
@@ -122,7 +138,7 @@ When a window is full, the screen says so: Accounts asks you to search, and the 
    - the handoff.
    No real business is contacted as a test.
 6. Counsel reviews the footer and the kept records.
-7. Nothing else switches on. Prospector is already available on Operate and Expand. Until steps 1–4 are done, it does only free work and says why on each account.
+7. Release it (see "To release it" above). It is then available on Operate and Expand. Until steps 1–4 are done, it does only free work and says why on each account.
 
 ## Security
 
