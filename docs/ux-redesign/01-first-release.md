@@ -145,6 +145,12 @@ No new tables, libraries or design tokens were added.
 - The other built agents read "View only · needs Operate" instead of looking like working agents. They stay links: the plan still lets their records be viewed and exported, and the page banner says how to upgrade.
 - Covered by unit tests on the sidebar state. Not seen in a browser: a Recruiter-only plan is written only from the billing provider, which the local test backend does not have.
 
+**Settings audit (G1, G2)**
+- Swept all 21 settings pages signed in at 1440 px and 390 px (`tests/e2e/settings-sweep.mjs`): every one has its heading, no sideways scroll, nothing left loading. Old addresses (AI, Recruiting, Services, Dispatch, Connections) redirect to where those settings live now, as designed.
+- Fixed: the overview's Company profile line asked again for the name and time zone; it now names only the service area and booking hours.
+- Fixed: the sign-in confirmation ran on every full page load and, after 30 in an hour, failed on every page. It now runs once per tab until the session or factors change. The sweep went from 13 page loads with errors to none.
+- The menu, search, phone sheet and role filtering needed no change.
+
 ## Not done yet (honest gaps)
 - **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
   links to the Applicants filter instead.
