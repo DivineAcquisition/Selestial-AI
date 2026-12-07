@@ -109,7 +109,16 @@ Decided with the owner on December 7, 2026: **Home leads with what needs the own
 
 No new tables, libraries or design tokens were added.
 
+**Applicants toolbar and search across views (R1, R4)**
+- One "Add applicants" menu replaces three header buttons: add one by hand, import from a file, send the application link. Staff without hiring rights see none of it, as before.
+- One toolbar row: the views (Everyone, Needs a decision, Offers, Onboarding), then search, then List or Board.
+- Search ("by name or role") now stays when you switch views and filters Needs a decision, Offers and Onboarding too, with "Nobody matches" text that differs from the truly empty state.
+
+**Recruiter-plan owners who sign up normally (O2)**
+- No route change needed: setup already offers only hiring on a Recruiter-only plan, and context questions follow the chosen outcome, so pricing, booking and dispatch questions are not asked. The `/app/recruiter-start` path still works.
+
 ## Not done yet (honest gaps)
+- **O5 (known values asked again in Essentials)** is not done yet.
 - **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
   links to the Applicants filter instead.
 - **Shared components, outside this scope:** the other `Empty` copies and local pills (Services, Finance,

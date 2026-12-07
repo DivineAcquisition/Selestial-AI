@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { STAGE_WORDS } from "./shared";
+import { matchesSearch, STAGE_WORDS } from "./shared";
 
 type Board = NonNullable<ReturnType<typeof useQuery<typeof api.hiringOffers.board>>>;
 type Row = Board["rows"][number];
@@ -34,9 +34,10 @@ const ENDED: Partial<Record<Offer["status"], string>> = { declined: "Declined", 
 
 /** Offers & Agreements: each offer's path to acceptance and its agreement. Onboarding is its own tab. */
 /** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
-export function OffersScreen({ embedded = false }: { embedded?: boolean } = {}) {
+export function OffersScreen({ embedded = false, search }: { embedded?: boolean; search?: string } = {}) {
   const { companyId } = useCompany();
-  const board = useQuery(api.hiringOffers.board, { companyId });
+  const fullBoard = useQuery(api.hiringOffers.board, { companyId });
+  const board = fullBoard && { ...fullBoard, rows: fullBoard.rows.filter((row) => matchesSearch(search, row.applicant, row.role)) };
   const queue = useQuery(api.onboarding.queue, { companyId, status: "open" });
   if (!board || !queue) {
     return (
@@ -55,7 +56,7 @@ export function OffersScreen({ embedded = false }: { embedded?: boolean } = {}) 
         </Badge>
         <Panel title={`Offers · ${board.rows.length}`}>
           {board.rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No applicant has reached an offer. After a decision to hire, the offer is drafted here and sent only after you approve it.</p>
+            fullBoard && fullBoard.rows.length > 0 ? <p className="text-sm text-muted-foreground">No offer matches.</p> : <p className="text-sm text-muted-foreground">No applicant has reached an offer. After a decision to hire, the offer is drafted here and sent only after you approve it.</p>
           ) : (
             <ul className="grid gap-3">
               {board.rows.map((row) => (

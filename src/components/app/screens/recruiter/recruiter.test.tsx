@@ -528,7 +528,7 @@ describe("Recruiter's application forms and board", () => {
     const page = html(<ApplicantsScreen />);
     keep("applicants-board", page);
     search = "";
-    for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Send application"]) expect(page, text).toContain(text);
+    for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Add applicants", "Search by name or role"]) expect(page, text).toContain(text);
   });
 
   it("on the board, an opened applicant sits beside the board on a wide screen, and below it on the Documents tab", () => {
@@ -573,5 +573,15 @@ describe("Recruiter's application forms and board", () => {
       { email: "james@example.test" },
       { email: "lee@example.test", name: "Lee Chen" },
     ]);
+  });
+});
+
+describe("Applicant search across views", () => {
+  it("matches a name or role, ignores case and spaces, and keeps everyone when empty", async () => {
+    const { matchesSearch } = await import("./shared");
+    expect(matchesSearch("", "Maria Lopez")).toBe(true);
+    expect(matchesSearch("  maria ", "Maria Lopez", "Cleaner")).toBe(true);
+    expect(matchesSearch("clean", null, "House Cleaner")).toBe(true);
+    expect(matchesSearch("dana", "Maria Lopez", "Cleaner")).toBe(false);
   });
 });

@@ -251,3 +251,9 @@ export const CLOSURE_WORDS: Record<NonNullable<ApplicationRow["closure"]>["reaso
 };
 
 export const SOURCE_WORDS: Record<ApplicationRow["source"], string> = { indeed: "Indeed", ziprecruiter: "ZipRecruiter", direct: "Direct email", manual: "Added by hand", website: "Your application page", api: "Connected integration", other: "Other" };
+
+/** Whether a person's name or role contains the search text. Empty search matches everyone. */
+export function matchesSearch(search: string | undefined, ...fields: Array<string | null | undefined>): boolean {
+  const needle = (search ?? "").trim().toLowerCase();
+  return !needle || fields.some((field) => (field ?? "").toLowerCase().includes(needle));
+}
