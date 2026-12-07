@@ -214,6 +214,7 @@ Three states describe each destination:
 | Reports | `/app/reports` | **Interim** at `/app/insights`. Weekly measures only. |
 | Integrations | `/app/integrations` | **Live** as a list of every integration, what it does and which agents use it. Each connection is built in phases (`docs/integrations/00-plan.md`); none connects yet. |
 | Agreements | `/app/agreements` | **Live.** The company's own customer, workforce and business agreements (`docs/agreements/00-architecture.md`). Selestial's own Terms are under Settings. |
+| Refer & earn | `/app/referrals` | **Live.** In the footer above Settings. Selestial Partners inside the app: the person's own referral link, referrals, earnings and Stripe payout setup, on the same partner record as the portal (`convex/partners.ts`). Personal, not the company's. |
 | Settings | `/app/settings` | **Live.** A routed workspace; its sections are listed in `src/lib/app/settings.ts` and described in `05-settings.md`. |
 
 ### Agent destinations
@@ -336,6 +337,7 @@ shown, never a guessed one.
 | Approvals | Everyone | Owners and Managers decide. Office sees only tasks handed to a person. |
 | Calendar | Everyone | Office sees visits, crews, cleaners' time off and Dispatch's due dates. Interviews, walkthroughs, members' time and connected calendars are for Owners and Managers. |
 | Cleaners | Everyone | Pay rates are shown to the Owner only. |
+| Refer & earn | Everyone | Each person sees only their own partner account. |
 | Settings | Everyone | Only the Owner changes company details, people, authority and billing. |
 | Finance | Owner only | The owner's decision. |
 | Integrations | Everyone sees; Owner connects | Only the Owner connects or disconnects (the owner's decision, November 16). |

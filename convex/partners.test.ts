@@ -118,6 +118,70 @@ describe("joining", () => {
   });
 });
 
+describe("Refer & earn in the app", () => {
+  async function payingOwner(t: T, subject = "owner") {
+    const made = await company(t, subject, "Sparkle Cleaning");
+    await t.run((ctx) => ctx.db.insert("revenueEvents", { companyId: made.companyId, env: "sandbox", kind: "first_payment", product: "platform", ref: `in_own_${subject}`, amountCents: 29900, valueCents: 29900, taxCents: 0, currency: "usd", occurredAt: Date.now(), reason: "x", createdAt: Date.now() }));
+    return made;
+  }
+
+  it("activates once, however often it is asked, with the accepted terms version and the sign-in's name", async () => {
+    const t = start();
+    const { as } = await payingOwner(t);
+    const results = await Promise.all([as.mutation(api.partners.activate, { acceptTerms: 1, country: "US" }), as.mutation(api.partners.activate, { acceptTerms: 1, country: "US" })]);
+    expect(results[0]).toBe(results[1]);
+    expect(await as.mutation(api.partners.activate, { acceptTerms: 1, country: "US" })).toBe(results[0]);
+    const rows = await t.run((ctx) => ctx.db.query("partners").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "active", source: "customer", termsVersion: 1, kind: "individual", country: "US" });
+    const audits = await t.run((ctx) => ctx.db.query("partnerAudit").collect());
+    expect(audits.map((a) => a.reason).join(" ")).toMatch(/in the Selestial app; terms version 1/);
+    await settle(t);
+  });
+
+  it("returns the partner who already joined on the portal, with the same code", async () => {
+    const t = start();
+    const { as } = await payingOwner(t);
+    await as.mutation(api.partners.join, profile);
+    const before = (await as.query(api.partners.me, {})).partner!;
+    expect(await as.mutation(api.partners.activate, { acceptTerms: 1, country: "US" })).toBe(before.id);
+    expect((await as.query(api.partners.me, {})).partner!.code).toBe(before.code);
+    await settle(t);
+  });
+
+  it("refuses outdated terms, and someone who isn't a paying customer applies instead of being active", async () => {
+    const t = start();
+    const { as } = await payingOwner(t);
+    expect(await refusal(as.mutation(api.partners.activate, { acceptTerms: 0, country: "US" }))).toMatch(/terms changed/);
+    const teammate = t.withIdentity(person("office-person"));
+    await teammate.mutation(api.partners.activate, { acceptTerms: 1, country: "US" });
+    expect((await teammate.query(api.partners.me, {})).partner).toMatchObject({ status: "applied" });
+    await settle(t);
+  });
+
+  it("earnings belong to the person: a teammate in the same company sees none of them", async () => {
+    const t = start();
+    const { as } = await payingOwner(t);
+    await as.mutation(api.partners.activate, { acceptTerms: 1, country: "US" });
+    const code = (await as.query(api.partners.me, {})).partner!.code;
+    const newco = t.withIdentity(person("newco"));
+    const companyId = await newco.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code } });
+    await paidEvent(t, companyId, "in_ref_1", 29900, "first_payment");
+    expect((await as.query(api.partners.overview, {}))!.totals.pendingCents).toBe(7475);
+    expect(await t.withIdentity(person("office-person")).query(api.partners.overview, {})).toBeNull();
+    await settle(t);
+  });
+
+  it("only shows commission terms once they are published", async () => {
+    const t = start();
+    const { as } = await payingOwner(t);
+    expect((await as.query(api.partners.me, {})).rules).toBeNull();
+    const money = await staff(t, ["growth.partners", "growth.partnerRules"]);
+    await money.mutation(api.partners.setProgram, { published: true, reason: "Legal reviewed" });
+    expect((await as.query(api.partners.me, {})).rules).toMatchObject({ rateBps: 2500, paidInvoices: 3, holdDays: 30, minimumPayoutCents: 5000 });
+  });
+});
+
 describe("attribution and commission", () => {
   it("locks the last click at sign-up; a signup earns nothing; three paid invoices earn; duplicates earn once", async () => {
     const t = start();

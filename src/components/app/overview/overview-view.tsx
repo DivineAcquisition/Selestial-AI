@@ -48,6 +48,7 @@ export function OverviewView({
   approveError,
   checklist,
   attention,
+  footer,
 }: {
   data: OverviewData;
   /** "Your agents are working": the Owner's first agent work, when there is any (activation). */
@@ -64,6 +65,8 @@ export function OverviewView({
   checklist?: React.ReactNode;
   /** Problems affecting the company's work and what Selestial is doing about them (components/app/issues). */
   attention?: React.ReactNode;
+  /** Below everything else: the occasional Refer & earn invitation (components/app/referrals/invitation.tsx). */
+  footer?: React.ReactNode;
 }) {
   const { now, timezone, today, decisions, schedule, team, activity, week } = data;
   const presence: Presence[] = (team ?? []).flatMap((department) => department.agents.map((agent) => ({ agent: agent.agent, name: agent.name, state: agent.state, line: presenceLine(agent, now, timezone) })));
@@ -187,6 +190,8 @@ export function OverviewView({
         {week ? <WeekMeasures measures={week} /> : <Skeleton className="h-28 rounded-2xl" />}
         <p className="mt-2 text-xs text-muted-foreground">The last seven days against the seven before. Booked revenue, completed revenue and cash collected are kept apart; only completed revenue can be measured so far.</p>
       </section>
+
+      {footer}
     </div>
   );
 }
