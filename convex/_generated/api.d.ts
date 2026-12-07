@@ -251,6 +251,7 @@ import type * as lib_chat_bookingTools from "../lib/chat/bookingTools.js";
 import type * as lib_chat_business from "../lib/chat/business.js";
 import type * as lib_chat_calc from "../lib/chat/calc.js";
 import type * as lib_chat_calendarTools from "../lib/chat/calendarTools.js";
+import type * as lib_chat_careTools from "../lib/chat/careTools.js";
 import type * as lib_chat_claude from "../lib/chat/claude.js";
 import type * as lib_chat_cleanerTools from "../lib/chat/cleanerTools.js";
 import type * as lib_chat_clientTools from "../lib/chat/clientTools.js";
@@ -1206,6 +1207,7 @@ declare const fullApi: ApiFromModules<{
   "lib/chat/business": typeof lib_chat_business;
   "lib/chat/calc": typeof lib_chat_calc;
   "lib/chat/calendarTools": typeof lib_chat_calendarTools;
+  "lib/chat/careTools": typeof lib_chat_careTools;
   "lib/chat/claude": typeof lib_chat_claude;
   "lib/chat/cleanerTools": typeof lib_chat_cleanerTools;
   "lib/chat/clientTools": typeof lib_chat_clientTools;

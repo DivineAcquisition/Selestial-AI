@@ -163,9 +163,9 @@ No new tables, libraries or design tokens were added.
   "Waiting on a decision", Quality's "Needs attention" and Care's "Waiting on you" are all called "Needs you",
   as on Home and Recruiter. Setup blockers (Sales' "Before Sales can do all of its work", Quality's connection
   problems, Care's unread warning) stay above it, because nothing else works until they are fixed.
-- Sales, Dispatch, Quality and Retention have an **Ask Selestial** button in the header. Each one pre-fills a
+- All five have an **Ask Selestial** button in the header. Each one pre-fills a
   question that agent's own chat tools can answer: `list_sales_opportunities`, the schedule and free-cleaner
-  tools, `list_quality_cases` and `list_retention_cases`. Nothing is sent until the person sends it.
+  tools, `list_quality_cases`, `list_retention_cases`, and for Care a new read-only `list_care_requests` (`convex/lib/chat/careTools.ts`): open client requests in the Requests page's words, optionally only those waiting on a person. Nothing is sent until the person sends it.
 - Checked signed in (`tests/e2e/redesign-screens.mjs`, 14 checks pass): on each of the five overviews, Needs
   you comes before the counts, Ask appears only where a tool backs it, and the page logs no errors.
 
@@ -177,7 +177,6 @@ No new tables, libraries or design tokens were added.
 - **Shared components:** the local `Empty` copies in Sales, Quality, Retention, Care, Marketing, Services,
   Agreements and Clients now render the shared `EmptyState`. Finance and Migration keep theirs (they carry an
   icon), and the local status pills are not moved yet.
-- **Care has no Ask:** chat has no tool that reads Care's requests, so Care's overview offers no question.
 - **Not measured:** no usability before/after was measured with owners. Task counts:
   - a Recruiter-only owner's first step goes from 6 choices to 0;
   - the Home decisions are the first section instead of the third.

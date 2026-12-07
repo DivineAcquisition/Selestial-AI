@@ -7,6 +7,7 @@
  */
 import { useMutation } from "convex/react";
 
+import { AskAbout } from "@/components/app/agentic/ask";
 import { ShowMore } from "@/components/app/agentic/more";
 import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
@@ -71,12 +72,15 @@ export function CareOverviewScreen() {
         title={CARE_NAME}
         lead={CARE_LEAD}
         actions={
-          role === "owner" ? (
-            <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (overview.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
-              {overview.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
-              {overview.agent.paused ? "Resume Care" : "Pause Care"}
-            </Button>
-          ) : null
+          <>
+            <AskAbout prompt="Which client requests are waiting on me, and what was promised to each client?" />
+            {role === "owner" ? (
+              <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (overview.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
+                {overview.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
+                {overview.agent.paused ? "Resume Care" : "Pause Care"}
+              </Button>
+            ) : null}
+          </>
         }
       />
       <FormError message={error} />

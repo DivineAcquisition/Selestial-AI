@@ -177,13 +177,13 @@ try {
   });
 
   // The other agents follow Recruiter's order: what needs a person comes before the counts, and Ask offers
-  // only a question that agent's chat tools can answer (Care has none yet, so it shows no Ask).
+  // only a question that agent's chat tools can answer.
   const AGENTS = [
     { path: "sales", name: "Sales", count: "Waiting on the customer", ask: true },
     { path: "dispatch", name: "Dispatch", count: "Counted from today", ask: true },
     { path: "quality", name: "Quality", count: "Cases and reviews waiting on a person", ask: true },
     { path: "retention", name: "Retention", count: "Cases waiting on a person", ask: true },
-    { path: "customer-care", name: "Care", count: "Requests waiting on a person", ask: false },
+    { path: "customer-care", name: "Care", count: "Requests waiting on a person", ask: true },
   ];
   for (const agent of AGENTS) {
     await report.check(`${agent.name} overview puts Needs you before its counts`, async () => {
