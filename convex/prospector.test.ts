@@ -550,11 +550,16 @@ describe("Prospector · sending from the company's own mailbox", () => {
     return { org, sequence, messages };
   };
   const pendingApprovals = () => t.run(async (ctx) => (await ctx.db.query("approvals").collect()).filter((row) => row.proposal?.kind === "prospector_outreach" && row.status === "pending"));
-  /** Approves every email waiting, then lets the clock reach the next sending minute. */
+  /** Approves every email waiting (the first-email review included, as the Owner), then lets the clock reach the next sending minute. */
   async function approveAll(s: S) {
     for (const approval of await pendingApprovals()) await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
     vi.setSystemTime(Date.now() + 60_000);
   }
+  /** The Owner sets these actions to Ask me first in Agent Controls. */
+  async function askFirst(s: S, ...actions: string[]) {
+    for (const action of actions) await s.as.mutation(api.permissions.set, { companyId: s.companyId, action, level: "propose" });
+  }
+  const settingsRow = (companyId: Id<"companies">) => t.run(async (ctx) => (await ctx.db.query("prospectorSettings").collect()).find((row) => row.companyId === companyId)!);
   /** Where `at` falls for a business in Austin: the date and the hour. */
   const austin = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).format(new Date(at));
   /** One run of the send loop at the current time, and the work it handed out. */
@@ -617,11 +622,190 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(google.state.sent).toHaveLength(1);
   });
 
+  // ── The first-email review (decision 7) ─────────────────────────────────────────────────────────────
+  /** The thread the review is about, and the other one, with their messages. */
+  async function reviewAndOther(sequenceId: Id<"prospectorSequences">) {
+    const maple = await threadOf("Maple Offices");
+    const cedar = await threadOf("Cedar Suites");
+    return maple.sequence._id === sequenceId ? { reviewed: maple, other: cedar } : { reviewed: cedar, other: maple };
+  }
+
+  it.each(["focused", "broader"] as const)("%s: Prospector's first email waits for the Owner's review, which only the Owner decides and may edit; then the rest go without asking", async (mode) => {
+    twoOffices();
+    const s = await setup(t);
+    const { runId } = await confirm(s, { mode });
+    // Either mode sets first emails, follow-ups and answers to Act and notify me: the review is the one check.
+    for (const action of ["prospector.send_outreach", "prospector.send_follow_up", "prospector.reply_and_qualify"]) expect(await t.run((ctx) => authorityFor(ctx, s.companyId, action))).toMatchObject({ kind: "level", level: "execute_and_report" });
+    expect((await settle(t, runId)).counts).toMatchObject({ prepared: 2 });
+    await connectOutreach(s);
+
+    // One review, the Owner's, for the first email prepared; the other is scheduled and waits for it.
+    const pending = await pendingApprovals();
+    expect(pending).toHaveLength(1);
+    const review = pending[0]!;
+    expect(review).toMatchObject({ action: "prospector.send_outreach", summary: expect.stringMatching(/^Review Prospector's first email to /), proposal: { kind: "prospector_outreach", firstReview: true } });
+    expect(review.authorizes).toMatch(/later first emails, follow-ups and answers go without asking/);
+    expect(review.ifWaiting).toMatch(/^Nothing is sent/);
+    expect((await settingsRow(s.companyId)).firstReviewApprovalId).toBe(review._id);
+    const proposal = review.proposal as { sequenceId: Id<"prospectorSequences">; stamp: string };
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    let { reviewed, other } = await reviewAndOther(proposal.sequenceId);
+    expect(other.sequence.state).toBe("scheduled");
+    expect(other.messages[0]).toMatchObject({ state: "queued", problem: "Waiting for you to review Prospector's first email." });
+    expect(other.org.nextAction).toBe("Waiting for you to review Prospector's first email.");
+    expect(await pendingApprovals()).toHaveLength(1);
+
+    // A manager sees the email but can neither decide the review nor edit it.
+    const manager = await addMember(t, s.as, s.companyId, `manager-${mode}`, "manager");
+    const ref = { kind: "approval" as const, id: review._id };
+    expect((await manager.query(api.details.get, { companyId: s.companyId, ref, asOf: Date.now() })).approval!.email).toMatchObject({ firstReview: true, canEdit: false, subject: reviewed.messages[0]!.subject });
+    expect((await s.as.query(api.details.get, { companyId: s.companyId, ref, asOf: Date.now() })).approval!.email).toMatchObject({ firstReview: true, canEdit: true });
+    expect(await refusal(manager.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: review._id, decision: "approved" }))).toBe("Only the Owner reviews Prospector's first email.");
+    expect(await refusal(manager.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: review._id, decision: "skipped" }))).toBe("Only the Owner reviews Prospector's first email.");
+    expect(await manager.mutation(api.approvals.decideMany, { companyId: s.companyId, approvalIds: [review._id], decision: "skipped" })).toEqual([{ id: review._id, ok: false, message: "Only the Owner reviews Prospector's first email." }]);
+    // Nor is it approved in bulk, even by the Owner: it is read on its own.
+    expect(await s.as.mutation(api.approvals.decideMany, { companyId: s.companyId, approvalIds: [review._id], decision: "approved" })).toEqual([{ id: review._id, ok: false, message: "This one needs to be reviewed on its own." }]);
+    expect((await t.run((ctx) => ctx.db.get(review._id)))!.status).toBe("pending");
+    expect(await refusal(manager.mutation(api.prospector.reviseFirstEmail, { companyId: s.companyId, approvalId: review._id, subject: "Hi", body: "Hi" }))).toBe("Not allowed.");
+
+    // The Owner edits it. An edit that drops the postal address, the opt-out link or keeps a second line in the subject is refused.
+    const original = reviewed.messages[0]!;
+    const link = `https://deployment.convex.site.test/prospector/unsubscribe?t=${reviewed.sequence.replyKey}`;
+    expect(original.body).toContain(link);
+    const revise = (subject: string, body: string) => s.as.mutation(api.prospector.reviseFirstEmail, { companyId: s.companyId, approvalId: review._id, subject, body });
+    expect(await refusal(revise("A note from Juniper", original.body.replace("100 Congress Ave, Austin, TX 78701", "Austin")))).toMatch(/must carry your postal address/);
+    expect(await refusal(revise("A note from Juniper", original.body.replace(link, "")))).toMatch(/Keep the opt-out link exactly as written/);
+    expect(await refusal(revise("A note\nfrom Juniper", original.body))).toBe("Keep the subject to one line.");
+    expect(await refusal(revise("   ", original.body))).toBe("Write a subject line.");
+    expect(await refusal(revise("x".repeat(151), original.body))).toMatch(/150 characters/);
+    expect(await refusal(revise("A note from Juniper", "x".repeat(5001)))).toMatch(/5,000 characters/);
+    expect((await t.run((ctx) => ctx.db.get(original._id)))!.body).toBe(original.body);
+    const edited = `A personal note from our owner, before anything else.\n\n${original.body}`;
+    expect(await revise("A note from Juniper", edited)).toEqual({ changed: true });
+    expect((await t.run((ctx) => ctx.db.get(original._id)))!).toMatchObject({ subject: "A note from Juniper", body: edited, state: "awaiting_approval" });
+    expect((await t.run((ctx) => ctx.db.get(review._id)))!.proposal).toMatchObject({ firstReview: true, stamp: expect.not.stringMatching(proposal.stamp) });
+
+    // Approving sends exactly the edited words, and every other first email now goes within the limits.
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: review._id, decision: "approved" });
+    const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId && m.role === "owner")!);
+    const passed = await settingsRow(s.companyId);
+    expect(passed).toMatchObject({ firstEmailApprovedAt: expect.any(Number), firstEmailApprovedBy: owner._id });
+    expect(passed.firstReviewApprovalId).toBeUndefined();
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+    expect(await pendingApprovals()).toHaveLength(0);
+    const toReviewed = google.state.sent.find((row) => row.decoded.includes(`To: ${original.to}`) || row.decoded.includes(`<${original.to}>`))!.decoded;
+    expect(toReviewed).toContain("Subject: A note from Juniper");
+    expect(toReviewed).toContain("A personal note from our owner, before anything else.");
+    ({ reviewed, other } = await reviewAndOther(proposal.sequenceId));
+    expect(reviewed.messages[0]).toMatchObject({ state: "sent", subject: "A note from Juniper", body: edited });
+    expect(other.messages[0]).toMatchObject({ state: "sent" });
+    expect(await eventTypes()).toEqual(expect.arrayContaining(["prospector.first_email_edited", "prospector.first_email_reviewed"]));
+
+    // Follow-ups go without asking too.
+    vi.setSystemTime(Math.max(reviewed.sequence.nextSendAt!, other.sequence.nextSendAt!) + 60_000);
+    await sendDue();
+    expect(await pendingApprovals()).toHaveLength(0);
+    expect(google.state.sent).toHaveLength(4);
+    ({ reviewed, other } = await reviewAndOther(proposal.sequenceId));
+    expect([reviewed.sequence.sent, other.sequence.sent]).toEqual([2, 2]);
+    // Later follow-ups are Prospector's own words: the edit changed that one email only.
+    expect(reviewed.messages[1]!.body).not.toContain("A personal note from our owner");
+  });
+
+  it("offers the next first email for review when the Owner skips one, and sends nothing meanwhile", async () => {
+    twoOffices();
+    const s = await setup(t);
+    const { runId } = await confirm(s, { mode: "broader" });
+    await settle(t, runId);
+    await connectOutreach(s);
+    const [first] = await pendingApprovals();
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: first!._id, decision: "skipped" });
+    expect(await settingsRow(s.companyId)).not.toHaveProperty("firstReviewApprovalId");
+    expect(await settingsRow(s.companyId)).not.toHaveProperty("firstEmailApprovedAt");
+    const firstSequence = (first!.proposal as { sequenceId: Id<"prospectorSequences"> }).sequenceId;
+    let { reviewed, other } = await reviewAndOther(firstSequence);
+    expect(reviewed.sequence.state).toBe("stopped");
+
+    // At the next check, the other first email is filed as the new review instead of going.
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    const [next] = await pendingApprovals();
+    expect(next).toMatchObject({ proposal: { firstReview: true, sequenceId: other.sequence._id } });
+    expect(next!._id).not.toBe(first!._id);
+    expect((await settingsRow(s.companyId)).firstReviewApprovalId).toBe(next!._id);
+    ({ reviewed, other } = await reviewAndOther(firstSequence));
+    expect(other.messages[0]!.state).toBe("awaiting_approval");
+
+    // Nobody decides it within a week: it expires, nothing is sent, and the next first email will be the review.
+    await t.run((ctx) => ctx.db.patch(next!._id, { decideBy: Date.now() - 1 }));
+    await t.mutation(internal.approvals.expireDue, {});
+    expect(await settingsRow(s.companyId)).not.toHaveProperty("firstReviewApprovalId");
+    expect(await settingsRow(s.companyId)).not.toHaveProperty("firstEmailApprovedAt");
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    expect(await pendingApprovals()).toHaveLength(0);
+  });
+
+  it("still asks for each email after the review when the Owner set Ask me first in Agent Controls", async () => {
+    twoOffices();
+    const s = await setup(t);
+    const { runId } = await confirm(s);
+    await settle(t, runId);
+    await connectOutreach(s);
+    // The Owner sets first emails and follow-ups to Ask me first in Agent Controls.
+    await askFirst(s, "prospector.send_outreach", "prospector.send_follow_up");
+    const [review] = await pendingApprovals();
+    expect(await pendingApprovals()).toHaveLength(1);
+    expect(review!.proposal).toMatchObject({ firstReview: true });
+    const reviewSequence = (review!.proposal as { sequenceId: Id<"prospectorSequences"> }).sequenceId;
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    expect((await reviewAndOther(reviewSequence)).other.messages[0]).toMatchObject({ state: "queued", problem: "Waiting for you to review Prospector's first email." });
+
+    // The review approved, the other first email still asks: an ordinary approval, which a manager may decide.
+    await approveAll(s);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+    const pending = await pendingApprovals();
+    expect(pending).toHaveLength(1);
+    const ordinary = pending[0]!;
+    expect(ordinary).toMatchObject({ action: "prospector.send_outreach", summary: expect.stringMatching(/^Send a first email to /) });
+    expect((ordinary.proposal as { firstReview?: boolean }).firstReview).toBeUndefined();
+    expect((await reviewAndOther(reviewSequence)).other.messages[0]!.state).toBe("awaiting_approval");
+    const manager = await addMember(t, s.as, s.companyId, "manager-ask", "manager");
+    await manager.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: ordinary._id, decision: "approved" });
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+
+    // Follow-ups, under Ask me first, each wait for approval.
+    const { reviewed, other } = await reviewAndOther(reviewSequence);
+    vi.setSystemTime(Math.max(reviewed.sequence.nextSendAt!, other.sequence.nextSendAt!) + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+    const followUps = await pendingApprovals();
+    expect(followUps.map((row) => row.action)).toEqual(["prospector.send_follow_up", "prospector.send_follow_up"]);
+    expect(followUps.every((row) => (row.proposal as { firstReview?: boolean }).firstReview === undefined)).toBe(true);
+    // Approved, they go.
+    await approveAll(s);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(4);
+  });
+
   it("writes each follow-up when it is due, in the same thread, and stops when they reply", async () => {
     twoOffices();
     fx.discover = fx.discover.slice(0, 1);
     const s = await setup(t);
     const { runId } = await confirm(s);
+    // The Owner chose Ask me first for follow-ups in Agent Controls.
+    await askFirst(s, "prospector.send_follow_up");
     await settle(t, runId);
     await connectOutreach(s);
     await approveAll(s);
@@ -734,16 +918,18 @@ describe("Prospector · sending from the company's own mailbox", () => {
     const { runId } = await confirm(s, { mode: "broader" });
     await settle(t, runId);
     await connectOutreach(s);
-    // Broader: nothing waits for approval; first emails are scheduled for the next window.
+    // Broader: only the first-email review waits for the Owner; once approved, first emails go in the next window.
+    expect((await pendingApprovals()).map((row) => row.proposal)).toEqual([expect.objectContaining({ firstReview: true })]);
+    await approveAll(s);
     expect(await pendingApprovals()).toHaveLength(0);
     expect((await threadOf("Maple Offices")).sequence.state).toBe("scheduled");
+    expect((await threadOf("Cedar Suites")).sequence.state).toBe("scheduled");
 
     // Cedar's buyer asked another of the company's senders to stop: the company's suppression list is checked.
     await t.run((ctx) => ctx.db.insert("suppressions", { companyId: s.companyId, channel: "email", address: "avery.kim@cedar-suites.example", scope: "marketing", reason: "unsubscribe", at: Date.now() }));
     // A backend that is not production writes only to its test recipients.
     process.env.CONVEX_CLOUD_URL = "https://quiet-otter-123.convex.cloud";
     process.env.TEST_RECIPIENTS = "someone@test-recipients.example";
-    vi.setSystemTime(Date.now() + 60_000);
     await sendDue();
     expect(google.state.sent).toHaveLength(0);
     const cedar = await threadOf("Cedar Suites");
@@ -772,8 +958,8 @@ describe("Prospector · sending from the company's own mailbox", () => {
     const { runId } = await confirm(s, { mode });
     await settle(t, runId);
     const connectionId = await connectOutreach(s);
-    if (mode === "focused") await approveAll(s);
-    else vi.setSystemTime(Date.now() + 60_000);
+    // The Owner approves Prospector's first email (the review), in either mode.
+    await approveAll(s);
     await sendDue();
     google.state.messages.push({ id: "m-1", threadId: "t", from: `Juniper Commercial Cleaning <${OUTREACH}>`, subject: "Cleaning for Maple Offices", messageIdHeader: "<first@selestial.prospector>", receivedAt: Date.now(), text: "", attachments: [] });
     const maple = await threadOf("Maple Offices");
@@ -847,6 +1033,8 @@ describe("Prospector · sending from the company's own mailbox", () => {
 
   it("answers interest from approved records once approved, in the same thread, and hands off when Sales has what it needs", async () => {
     const { s, key } = await mapleWrittenTo();
+    // The Owner chose Ask me first for answers in Agent Controls.
+    await askFirst(s, "prospector.reply_and_qualify");
     expect(await replyTo(key, "Sounds interesting, happy to chat.")).toMatchObject({ category: "interested" });
     let maple = await threadOf("Maple Offices");
     expect(maple.org).toMatchObject({ stage: "replied", qualifiedAt: expect.any(Number) });
@@ -1059,16 +1247,16 @@ describe("Prospector · sending from the company's own mailbox", () => {
     const office = await addMember(t, s.as, s.companyId, "office-w", "office");
     expect(await refusal(office.mutation(api.prospectorAccounts.writeToReferred, { companyId: s.companyId, organizationId: maple.org._id, contactId: record.can.writeTo[0]!.id }))).toBe("Not allowed.");
 
-    // Asked to, Prospector verifies the address and prepares a first email, which waits for approval as usual.
+    // Asked to, Prospector verifies the address and prepares a first email, which goes as usual.
     const { runId } = await s.as.mutation(api.prospectorAccounts.writeToReferred, { companyId: s.companyId, organizationId: maple.org._id, contactId: record.can.writeTo[0]!.id });
     expect(await refusal(s.as.mutation(api.prospectorAccounts.writeToReferred, { companyId: s.companyId, organizationId: maple.org._id, contactId: record.can.writeTo[0]!.id }))).toBe("Prospector was already asked to write to this person.");
     const run = await settle(t, runId);
     // Nothing to find or check: one person, verified, then one email prepared.
     expect(run.steps.map((step) => [step.key, step.state])).toEqual(expect.arrayContaining([["find", "skipped"], ["verify", "done"], ["prepare", "done"]]));
     expect(run.counts).toMatchObject({ found: 0, verified: 1, prepared: 1 });
-    const [approval] = await pendingApprovals();
-    expect(approval).toBeDefined();
-    await approveAll(s);
+    // The first-email review was approved already, so it goes within the limits without asking.
+    expect(await pendingApprovals()).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 60_000);
     await sendDue();
     expect(google.state.sent).toHaveLength(2);
     expect(decoded(1)).toContain("sam.ortiz@maple-offices.example");
@@ -1222,8 +1410,8 @@ describe("Prospector · sending from the company's own mailbox", () => {
     const { runId } = await confirm(s, { mode });
     await settle(t, runId);
     await connectOutreach(s);
-    if (mode === "focused") await approveAll(s);
-    else vi.setSystemTime(Date.now() + 60_000);
+    // The Owner approves Prospector's first email (the review), in either mode.
+    await approveAll(s);
     return s;
   }
   /** Gmail keeps the first email in its thread, which the loop reads before each follow-up. */
