@@ -116,8 +116,6 @@ export function OverviewView({
 
       {attention}
 
-      {checklist}
-
       <section id="decisions" className="scroll-mt-20" aria-labelledby="decisions-title">
         <SectionHeading
           id="decisions-title"
@@ -148,6 +146,9 @@ export function OverviewView({
           </div>
         )}
       </section>
+
+      {/* Setup's leftovers and guides come after the decisions: what needs the owner now is read first. */}
+      {checklist}
 
       {agentsWorking}
 

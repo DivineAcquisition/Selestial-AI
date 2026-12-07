@@ -25,6 +25,7 @@ function render(recruiterOnly: boolean) {
       onLink={() => undefined}
       onApprove={() => undefined}
       recruiterOnly={recruiterOnly}
+      checklist={<div>Getting started checklist</div>}
     />,
   );
 }
@@ -36,6 +37,7 @@ describe("Home", () => {
       writeFileSync(`${process.env.VISUAL_OUT}/home.html`, page);
       writeFileSync(`${process.env.VISUAL_OUT}/home-recruiter-only.html`, render(true));
     }
+    expect(page.indexOf("Needs you")).toBeLessThan(page.indexOf("Getting started checklist"));
     const order = ["Needs you", "In progress", "Recent activity", "Up next", "This week"].map((text) => page.indexOf(text));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);

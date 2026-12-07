@@ -137,6 +137,9 @@ No new tables, libraries or design tokens were added.
   - The list's three filters stacked full width on a wide screen; they now sit in one row.
 - Run it with the app and backend up: `NODE_USE_ENV_PROXY=1 CLERK_SECRET_KEY=... node tests/e2e/redesign-screens.mjs [shots]` (`PW_CHROMIUM` names a browser if Playwright's own is missing). It is not in CI: like the other signed-in browser scripts, it needs a running app and the sign-in secret.
 
+**Needs you above the getting-started cards**
+- Home now reads: greeting, any urgent issue cards, Needs you, then setup's leftovers (moving from another system, "Your workspace isn't built yet", Getting started guides), then In progress. A new owner sees the decision area right after the greeting; the build-my-workspace card is still the next card down. Checked in the unit test and in the signed-in browser run.
+
 ## Not done yet (honest gaps)
 - **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
   links to the Applicants filter instead.

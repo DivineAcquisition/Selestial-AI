@@ -108,6 +108,8 @@ try {
     const text = await page.locator("main").innerText();
     const at = ["Needs you", "In progress", "Recent activity"].map((word) => text.indexOf(word));
     expect(at.every((value) => value >= 0) && at[0] < at[1] && at[1] < at[2], `Home sections out of order: ${at.join(",")}`);
+    const guides = text.indexOf("Getting started");
+    expect(guides === -1 || at[0] < guides, "Getting started comes before Needs you");
     // Setup saves many times; Recent activity shows that as one line with a count, not a wall of repeats.
     const repeats = await page.getByText(/made a change/).count();
     expect(repeats <= 1, `"made a change" is listed ${repeats} times`);
