@@ -19,7 +19,14 @@ export function termsPublished(env: Record<string, string | undefined> = { NEXT_
   return env.NEXT_PUBLIC_PARTNERS_TERMS_PUBLISHED === "1";
 }
 
-export const money = (cents: number) => (cents % 100 === 0 ? `$${(cents / 100).toLocaleString("en-US")}` : `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+export const money = (cents: number): string => {
+  const abs = Math.abs(cents);
+  const amount = abs % 100 === 0 ? `$${(abs / 100).toLocaleString("en-US")}` : `$${(abs / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return cents < 0 ? `−${amount}` : amount;
+};
+
+/** A payout day. Payout dates are whole UTC days (convex/lib/partners/rules.ts nextPayoutDate), so they are shown in UTC: in local time the 15th would read as the 14th across the Americas. */
+export const payoutDay = (ms: number): string => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 export const percent = (bps: number) => `${bps / 100}%`;
 
 /** One plain sentence for the commission, or a neutral one while the terms are a draft. */
