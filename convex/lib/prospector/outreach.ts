@@ -3,11 +3,15 @@
  *
  * One organization has one thread: a business already in a conversation, or owned by Sales, is never prepared
  * again. The email is composed from approved material only (compose.ts) and must pass the claims check and carry
- * the CAN-SPAM essentials. Then the Owner's permission to write decides what happens:
+ * the CAN-SPAM essentials. Then the first-email review and the Owner's permission to write decide what happens:
  *
- *  - Ask me first (Focused): the email waits in the approvals queue, exactly as written. Approving it binds to
- *    that text and that recipient; if either changed, it is not sent.
- *  - Act and notify me (Broader): it is scheduled for the next sending window in the recipient's time zone.
+ *  - The first-email review (decision 7): until the Owner has approved one of Prospector's first emails, the first
+ *    one prepared waits for the Owner, exactly as written, whatever the mode. The Owner may edit it before approving
+ *    (convex/prospector.ts `reviseFirstEmail`). Others prepared meanwhile are scheduled and wait at the send gate.
+ *  - Ask me first, when the Owner set it in Agent Controls: each email waits in the approvals queue, exactly as
+ *    written. Approving it binds to that text and that recipient; if either changed, it is not sent.
+ *  - Act and notify me (the default once the review is approved): it is scheduled for the next sending window in the
+ *    recipient's time zone.
  *  - Off, paused or not on the plan: nothing is prepared, and the account says why.
  *
  * Preparing sends nothing. The send path (convex/prospectorSend.ts) checks every rule again immediately before
@@ -17,9 +21,10 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
+import { recordEvent, type Actor } from "../events";
 import type { Claim } from "../marketing/spec";
 import { compose, missingEssentials } from "./compose";
-import { doNotContact } from "./gate";
+import { doNotContact, REVIEW_WAIT, reviewState } from "./gate";
 import { COMMERCIAL_CATEGORIES } from "./settings";
 import { optOutUrl } from "./optout";
 import { nextWindow, zoneFor } from "./schedule";
@@ -134,7 +139,10 @@ export async function prepareFirstEmail(
   const missing = missingEssentials(composed.body, { name: settings.senderName, postalAddress: settings.postalAddress });
   if (missing.length) return { kind: "held", words: `The email is missing ${missing.join(" and ")}.` };
 
-  const ask = authority.level === "propose";
+  // The first first email waits for the Owner's review; while it is open, the rest are scheduled and wait at the gate.
+  const review = await reviewState(ctx, company._id);
+  const firstReview = review.state === "none";
+  const ask = authority.level === "propose" || firstReview;
   const zone = zoneFor(org.address?.state, company.timezone);
   const sendAt = nextWindow(now, zone, settings.limits.sendStartHour, settings.limits.sendEndHour);
   const sequenceId = await ctx.db.insert("prospectorSequences", {
@@ -167,25 +175,40 @@ export async function prepareFirstEmail(
     factIds: composed.factIds as Id<"prospectorFacts">[],
     createdAt: now,
   });
-  await ctx.db.patch(org._id, { activeContactId: contact._id, nextAction: ask ? "First email waiting for your approval." : "First email scheduled for the next sending window.", updatedAt: now });
+  const scheduledWords = review.state === "open" ? `First email ready. ${REVIEW_WAIT}` : "First email scheduled for the next sending window.";
+  await ctx.db.patch(org._id, { activeContactId: contact._id, nextAction: ask ? "First email waiting for your approval." : scheduledWords, updatedAt: now });
   if (!ask) return { kind: "scheduled", sequenceId, sendAt };
-  const approvalId = await askToSend(ctx, { companyId: company._id, sequenceId, org, contact, to: contact.email, subject: composed.subject, body: composed.body, step: 1, now });
+  const approvalId = await askToSend(ctx, { companyId: company._id, sequenceId, org, contact, to: contact.email, subject: composed.subject, body: composed.body, step: 1, now, firstReview });
   return { kind: "awaiting_approval", sequenceId, approvalId };
 }
 
 /**
  * Files "send this email" for a person to decide, bound to exactly these words and this recipient, and holds the
- * thread until they do. Used for first emails and follow-ups under Ask me first.
+ * thread until they do. Used for the first-email review (`firstReview`, the Owner's alone), and for first emails,
+ * follow-ups and answers under Ask me first.
  */
 export async function askToSend(
   ctx: MutationCtx,
-  input: { companyId: Id<"companies">; sequenceId: Id<"prospectorSequences">; org: Doc<"prospectorOrganizations">; contact: Doc<"prospectorContacts">; to: string; subject: string; body: string; step: number; now: number; answer?: boolean },
+  input: { companyId: Id<"companies">; sequenceId: Id<"prospectorSequences">; org: Doc<"prospectorOrganizations">; contact: Doc<"prospectorContacts">; to: string; subject: string; body: string; step: number; now: number; answer?: boolean; firstReview?: boolean },
 ): Promise<Id<"approvals">> {
   const { org, contact, to, now } = input;
   const who = [contact.name, contact.title].filter(Boolean).join(", ") || to;
   const first = input.step <= 1 && !input.answer;
-  const proposal = { kind: "prospector_outreach" as const, sequenceId: input.sequenceId, stamp: stampOf(to, input.subject, input.body) };
-  const approvalId = input.answer
+  const review = first && input.firstReview === true;
+  const proposal = { kind: "prospector_outreach" as const, sequenceId: input.sequenceId, stamp: stampOf(to, input.subject, input.body), ...(review ? { firstReview: true } : {}) };
+  const approvalId = review
+    ? await requestApproval(ctx, {
+        companyId: input.companyId,
+        action: "prospector.send_outreach",
+        summary: `Review Prospector's first email to ${who} at ${org.name}`,
+        reason: `This is the first email Prospector would send for your business. ${org.name} passed the fit checks for your strategy, and ${to} was verified. Read it, and edit it if you like: once you approve it, the rest go within your limits and you're told what went.`,
+        decideBy: now + APPROVAL_DAYS * DAY,
+        authorizes: `This email, exactly as written (with any edit you save), to ${to}, from your outreach inbox in the next sending window. After it, Prospector's later first emails, follow-ups and answers go without asking, within your limits, unless you set them to Ask me first in Agent Controls.`,
+        ifWaiting: "Nothing is sent. Prospector's other first emails wait for this review. If nobody decides within a week, the next first email is offered for review instead.",
+        proposal,
+        about: { table: "prospectorOrganizations", id: org._id },
+      })
+    : input.answer
     ? await requestApproval(ctx, {
         companyId: input.companyId,
         action: "prospector.reply_and_qualify",
@@ -212,8 +235,61 @@ export async function askToSend(
         about: { table: "prospectorOrganizations", id: org._id },
       });
   await ctx.db.patch(input.sequenceId, { state: "awaiting_approval", approvalId, nextSendAt: undefined, updatedAt: now });
-  await ctx.db.patch(org._id, { nextAction: input.answer ? "An answer to their reply is waiting for your approval." : first ? "First email waiting for your approval." : `Follow-up ${input.step - 1} waiting for your approval.`, updatedAt: now });
+  await ctx.db.patch(org._id, { nextAction: input.answer ? "An answer to their reply is waiting for your approval." : review ? "Prospector's first email, waiting for the Owner's review." : first ? "First email waiting for your approval." : `Follow-up ${input.step - 1} waiting for your approval.`, updatedAt: now });
+  if (review) {
+    const settings = await ctx.db
+      .query("prospectorSettings")
+      .withIndex("by_company", (q) => q.eq("companyId", input.companyId))
+      .first();
+    if (settings) await ctx.db.patch(settings._id, { firstReviewApprovalId: approvalId, updatedAt: now });
+  }
   return approvalId;
+}
+
+/**
+ * The first-email review is over: approved (`approvedBy`), or skipped, handed elsewhere, expired or set aside with its
+ * thread. Approved, first emails, follow-ups and answers go within the limits from now on (Ask me first, where the
+ * Owner set it, still asks). Otherwise the next first email prepared or held becomes the review.
+ */
+export async function closeReview(ctx: MutationCtx, approval: Pick<Doc<"approvals">, "_id" | "companyId">, outcome: { approvedBy?: Id<"members">; actor: Actor } | null, now: number): Promise<void> {
+  const settings = await ctx.db
+    .query("prospectorSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", approval.companyId))
+    .first();
+  if (!settings) return;
+  const approvedNow = outcome !== null && settings.firstEmailApprovedAt === undefined;
+  if (settings.firstReviewApprovalId === approval._id || approvedNow) {
+    await ctx.db.patch(settings._id, {
+      ...(settings.firstReviewApprovalId === approval._id ? { firstReviewApprovalId: undefined } : {}),
+      ...(approvedNow ? { firstEmailApprovedAt: now, ...(outcome.approvedBy ? { firstEmailApprovedBy: outcome.approvedBy } : {}) } : {}),
+      updatedAt: now,
+    });
+  }
+  if (approvedNow) await recordEvent(ctx, { companyId: approval.companyId, type: "prospector.first_email_reviewed", actor: outcome.actor, subject: { table: "prospectorSettings", id: settings._id } });
+  await releaseHeldForReview(ctx, approval.companyId, now);
+}
+
+/**
+ * The first-email review was decided or expired: whatever waited only for it is looked at again at the next check.
+ * The gate checks everything again; with no review open, the first of them is filed as the new review.
+ */
+export async function releaseHeldForReview(ctx: MutationCtx, companyId: Id<"companies">, now: number): Promise<number> {
+  const scheduled = await ctx.db
+    .query("prospectorSequences")
+    .withIndex("by_company_state", (q) => q.eq("companyId", companyId).eq("state", "scheduled"))
+    .take(200);
+  let released = 0;
+  for (const sequence of scheduled) {
+    if (sequence.nextSendAt === undefined || sequence.nextSendAt <= now) continue;
+    const messages = await ctx.db
+      .query("prospectorMessages")
+      .withIndex("by_sequence", (q) => q.eq("sequenceId", sequence._id))
+      .take(20);
+    if (!messages.some((m) => m.direction === "out" && m.state === "queued" && m.problem === REVIEW_WAIT)) continue;
+    await ctx.db.patch(sequence._id, { nextSendAt: now, updatedAt: now });
+    released += 1;
+  }
+  return released;
 }
 
 export type FollowUp = { kind: "queued"; message: Doc<"prospectorMessages"> } | { kind: "awaiting_approval" } | { kind: "held"; words: string };

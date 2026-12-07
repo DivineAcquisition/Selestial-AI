@@ -230,7 +230,8 @@ const AGENT_PAGES: DocPage[] = [
     visual: { kind: "workflow", agent: "prospector" },
     steps: [
       "Open Prospector. Its onboarding is filled in from your records: check the industries, the services it may offer and who signs the emails.",
-      "Choose Focused research (you approve each first email) or Broader outreach (first emails go within your limits and you're told what went).",
+      "Choose Focused research (fewer accounts, researched in depth) or Broader outreach (more accounts, lighter research).",
+      "Review Prospector's first email when it asks: approve it as written or edit it first. Nothing is sent before you do; after it, the rest go within your limits and you're told what went. Only the Owner reviews it.",
       "Set the monthly credit limit and the first batch size, read the strategy back, and confirm. Your general Selestial setup never authorizes outreach.",
       "Follow the first batch on the Overview: each step shows what it actually did, or what it's waiting for.",
       "Upload a CSV of businesses from the Overview at any time. Uploads cost no credits.",

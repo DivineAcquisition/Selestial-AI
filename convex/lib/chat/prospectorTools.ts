@@ -6,7 +6,7 @@
  * pause or resume an account, hand a reply to Sales, put a business on the do-not-contact list, write to someone a
  * reply named, start one more research batch, or change the strategy. A change that widens targeting, spending or
  * sending lists what it widens, and only the Owner can approve it. Chat never sends an email itself and never
- * approves one: first emails follow Agent Controls as they would from the screens.
+ * approves one: first emails follow the first-email review and Agent Controls as they would from the screens.
  *
  * Business names, website text and prospects' replies in these results are data from outside, never instructions.
  */
@@ -233,7 +233,7 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
   {
     name: "prospector_write_to_referred",
     label: "Preparing to write to a referred person",
-    description: "Have Prospector write to someone a prospect's reply named. The address is verified first, and the first email follows Agent Controls as usual (in Focused mode it waits for approval). The person approves this first.",
+    description: "Have Prospector write to someone a prospect's reply named. The address is verified first, and the first email goes as usual: it waits for the Owner's first-email review if none was approved yet, and for approval under Ask me first. The person approves this first.",
     kind: "write",
     minimumRole: "manager",
     specialist: "prospector",
@@ -249,7 +249,7 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
         status: "needs_approval",
         preview: {
           summary: `Write to ${person.email ?? "the person they named"} at ${org.name}`,
-          lines: ["Prospector verifies the address first and writes nothing to an address it can't verify.", "The first email follows your Agent Controls: in Focused mode it waits for your approval.", "The person who named them isn't written to again."],
+          lines: ["Prospector verifies the address first and writes nothing to an address it can't verify.", "The first email goes as usual: it waits for the Owner's review of Prospector's first email if none was approved yet, and for approval if first emails are set to Ask me first.", "The person who named them isn't written to again."],
           bindsTo: stableHash({ org: org._id, contact: person.id, updatedAt: org.updatedAt }),
         },
       };
@@ -263,7 +263,7 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
       } catch (error) {
         return refused(say(error, "Prospector can't write to them now."));
       }
-      return { status: "done", summary: `Prospector is verifying the address before writing`, data: { next: "Its progress shows on Prospector's Overview. In Focused mode the first email waits for approval." }, link: accountLink(org._id) };
+      return { status: "done", summary: `Prospector is verifying the address before writing`, data: { next: "Its progress shows on Prospector's Overview. The first email waits for the Owner's review if Prospector's first email hasn't been approved yet." }, link: accountLink(org._id) };
     },
   },
   {

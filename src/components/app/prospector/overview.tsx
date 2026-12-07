@@ -28,6 +28,28 @@ import { ProspectorOnboarding } from "./onboarding";
 import { Figure, Note, plural, PROSPECTOR_LEAD, PROSPECTOR_PATH, StepList, type StartedOverview } from "./shared";
 import { UploadList } from "./upload";
 
+/**
+ * The first-email review (decision 7): nothing is sent until the Owner approves one of Prospector's first emails;
+ * after it, the rest go within the limits. Once done, nothing more is said here.
+ */
+function FirstReview({ review, owner }: { review: StartedOverview["sending"]["firstReview"] | undefined; owner: boolean }) {
+  if (!review || review.state === "approved") return null;
+  return (
+    <p className="rounded-lg border border-brand-500/30 bg-brand-500/10 px-3 py-2 text-sm text-foreground">
+      {review.state === "open" ? (
+        <>
+          {owner ? "Prospector's first email is waiting for your review. Nothing is sent until you approve it." : "Prospector's first email is waiting for the Owner's review. Nothing is sent until they approve it."}{" "}
+          <Link className="font-medium text-brand-300 hover:underline" href={`/app/approvals?open=approval:${review.approvalId}`}>
+            {owner ? "Review it" : "See it"}
+          </Link>
+        </>
+      ) : (
+        "Nothing is sent until the Owner reviews Prospector's first email. It is offered for review as soon as one is ready."
+      )}
+    </p>
+  );
+}
+
 function header(o: StartedOverview): { state: string; tone: "warning" | "success" | "outline" | "info" } {
   if (!o.agent.ok) return { state: o.agent.code === "paused" ? "Paused" : "Stopped", tone: "warning" };
   if (o.run && (o.run.status === "queued" || o.run.status === "running")) return { state: "Working", tone: "success" };
@@ -208,6 +230,7 @@ function Started({ overview: o }: { overview: StartedOverview }) {
                     ) : null}
                   </span>
                 </p>
+                <FirstReview review={o.sending.firstReview} owner={role === "owner"} />
                 {o.sending.today ? (
                   <div className="grid gap-1.5">
                     <div className="flex items-baseline justify-between gap-3 text-sm">

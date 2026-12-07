@@ -125,6 +125,8 @@ function ownerDecides(approval: Doc<"approvals">, decision: DecisionInput["decis
   const kind = approval.proposal?.kind;
   if (kind === "sales_price_override" || kind === "plan_change" || kind === "proposal_rates") return "Only the Owner decides price changes.";
   if (kind === "retention_action" && ownerOnly(approval) && decision === "approved") return "Only the Owner approves refunds and compensation above the limit.";
+  // The first-email review is the Owner's one check on Prospector's writing (docs/prospector/01-decisions.md, decision 7).
+  if (approval.proposal?.kind === "prospector_outreach" && approval.proposal.firstReview) return "Only the Owner reviews Prospector's first email.";
   return null;
 }
 

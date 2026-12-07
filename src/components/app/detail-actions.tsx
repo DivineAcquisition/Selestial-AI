@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { DispatchView } from "@/components/app/dispatch-view";
-import { Field, FormError, TextInput, useRun } from "@/components/app/form";
+import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { cleanerOption, SearchableSelect } from "@/components/ui/selection";
 import { HoldButton } from "@/components/app/hold-button";
 import { useNow } from "@/components/app/use-now";
@@ -361,16 +361,100 @@ function JobActions({ detail, now }: { detail: Detail; now: number }) {
   );
 }
 
+type ProspectorEmailView = NonNullable<NonNullable<Detail["approval"]>["email"]>;
+
+/**
+ * The email a Prospector approval would send, as it stands. On the first-email review the Owner may edit it before
+ * approving; the edit changes this email only, and approving then sends exactly the edited words.
+ */
+function ProspectorEmail({ email, approvalId }: { email: ProspectorEmailView; approvalId: Id<"approvals"> }) {
+  const { companyId } = useCompany();
+  const revise = useMutation(api.prospector.reviseFirstEmail);
+  const [editing, setEditing] = useState(false);
+  const [subject, setSubject] = useState(email.subject);
+  const [body, setBody] = useState(email.body);
+  const { busy, error, run } = useRun();
+  const open = () => {
+    setSubject(email.subject);
+    setBody(email.body);
+    setEditing(true);
+  };
+  return (
+    <section aria-label="The email" className="grid min-w-0 gap-2 rounded-xl border border-border bg-muted/60 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-muted-foreground">{email.firstReview ? "Prospector's first email, for your review" : "The email, exactly as it would go"}</p>
+        {email.canEdit && !editing ? (
+          <Button variant="outline" size="sm" onClick={open}>
+            Edit email
+          </Button>
+        ) : null}
+      </div>
+      {editing ? (
+        <form
+          className="grid min-w-0 gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              await revise({ companyId, approvalId, subject, body });
+              setEditing(false);
+            });
+          }}
+        >
+          <Field label="Subject" required>
+            <TextInput value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={150} required />
+          </Field>
+          <Field label="Email" hint="Keep your business name, postal address, the business-offer line and the opt-out link. This changes this email only: Prospector writes the later ones itself." required>
+            <TextArea value={body} onChange={(event) => setBody(event.target.value)} rows={14} maxLength={5000} required className="font-mono text-xs leading-relaxed" />
+          </Field>
+          <FormError message={error} />
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" variant="primary" size="sm" loading={busy}>
+              Save the email
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
+              Never mind
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="grid min-w-0 gap-1.5 text-sm">
+          <p className="break-words text-muted-foreground">
+            To <span className="font-medium text-strong">{email.to}</span>
+          </p>
+          <p className="break-words font-medium text-strong">{email.subject}</p>
+          <p className="whitespace-pre-wrap break-words leading-relaxed text-foreground">{email.body}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ApprovalActions({ detail, now }: { detail: Detail; now: number }) {
   const { companyId, role } = useCompany();
   const decide = useMutation(api.approvals.decide);
   const { busy, error, run } = useRun();
   const approval = detail.approval!;
   const approvalId = detail.ref.id as Id<"approvals">;
-  if (!approval.canDecide) return <p className="text-sm text-muted-foreground">This was already decided{approval.note ? `: ${approval.note}` : "."}</p>;
+  const email = approval.email ? <ProspectorEmail key={`${approval.email.subject}\n${approval.email.body}`} email={approval.email} approvalId={approvalId} /> : null;
+  if (!approval.canDecide)
+    return (
+      <div className="grid gap-3">
+        {email}
+        <p className="text-sm text-muted-foreground">This was already decided{approval.note ? `: ${approval.note}` : "."}</p>
+      </div>
+    );
   if (!canManage(role)) return <p className="text-sm text-muted-foreground">Owners and Managers decide approvals.</p>;
+  if (approval.email?.firstReview && role !== "owner")
+    return (
+      <div className="grid gap-3">
+        {email}
+        <p className="rounded-lg border border-brand-500/30 bg-brand-500/10 px-3 py-2 text-sm text-brand-300">Only the Owner reviews Prospector&apos;s first email.</p>
+      </div>
+    );
   return (
     <div className="grid gap-3">
+      {email}
+      {approval.email?.firstReview ? <p className="text-sm leading-relaxed text-muted-foreground">Once you approve this email, Prospector&apos;s other first emails, follow-ups and answers go within your limits without asking, unless you set them to Ask me first in Agent Controls.</p> : null}
       <p className="text-sm leading-relaxed text-muted-foreground">
         {approval.carriesOut ? "Approving carries the proposal out right away, after checking it is still valid." : "Approving records your decision. Carrying it out is still on a person."}
       </p>

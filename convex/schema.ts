@@ -192,8 +192,11 @@ export const proposalValidator = v.union(
   /** Carry out one action prepared from Jobber's records, exactly as prepared, if the record hasn't changed since. */
   v.object({ kind: v.literal("jobber_action"), actionId: v.id("jobberActions"), stamp: v.string() }),
   // Prospector (convex/lib/prospector/approvals.ts carries it out).
-  /** Send one first prospecting email, exactly as written, to the person it names, if nothing has changed since. */
-  v.object({ kind: v.literal("prospector_outreach"), sequenceId: v.id("prospectorSequences"), stamp: v.string() }),
+  /**
+   * Send one first prospecting email, exactly as written, to the person it names, if nothing has changed since.
+   * `firstReview`: the company's first-email review, which only the Owner decides (docs/prospector/01-decisions.md, decision 7).
+   */
+  v.object({ kind: v.literal("prospector_outreach"), sequenceId: v.id("prospectorSequences"), stamp: v.string(), firstReview: v.optional(v.boolean()) }),
   /** Hand one interested business to Sales with everything Prospector learned, if it is still Prospector's. */
   v.object({ kind: v.literal("prospector_handoff"), organizationId: v.id("prospectorOrganizations"), sequenceId: v.id("prospectorSequences") }),
 );
