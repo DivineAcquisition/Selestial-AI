@@ -471,7 +471,8 @@ export function highLevelClient(accessToken: string, version: string | null, fet
       return { messages: (page.messages ?? []).map(parseHighLevelMessage).filter((m): m is HighLevelMessage => m !== null), next: page.nextPage && page.lastMessageId ? page.lastMessageId : null };
     },
     async exportMessages(locationId, options) {
-      const q = new URLSearchParams({ locationId, limit: "100", sortBy: "createdAt", sortOrder: "asc", startDate: String(options.from), endDate: String(options.to) });
+      // Dates in ISO 8601 (YYYY-MM-DDTHH:mm:ss.sssZ): HighLevel answers 400 to milliseconds (seen live, December 7, 2026).
+      const q = new URLSearchParams({ locationId, limit: "100", sortBy: "createdAt", sortOrder: "asc", startDate: new Date(options.from).toISOString(), endDate: new Date(options.to).toISOString() });
       if (options.channel === "email") q.set("channel", "Email");
       if (options.cursor) q.set("cursor", options.cursor);
       const data = (await get(`/conversations/messages/export?${q.toString()}`)) as { messages?: unknown[]; nextCursor?: string | null };

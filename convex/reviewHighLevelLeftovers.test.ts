@@ -249,6 +249,17 @@ describe("7. which number a text goes to", () => {
     expect(sent).toMatchObject({ ok: true, messageId: "M1" });
     expect(bodies).toEqual([{ type: "SMS", contactId: "CT1", message: "Hi", toNumber: CUSTOMER_PHONE }]);
   });
+  it("asks for the message export with ISO 8601 dates, as HighLevel requires", async () => {
+    const urls: string[] = [];
+    const recording = async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify({ messages: [], nextCursor: null }), { status: 200 });
+    };
+    await highLevelClient("access-1", null, recording).exportMessages("LOC1", { from: Date.UTC(2026, 11, 1), to: Date.UTC(2026, 11, 7, 12) });
+    const query = new URL(urls[0]).searchParams;
+    expect(query.get("startDate")).toBe("2026-12-01T00:00:00.000Z");
+    expect(query.get("endDate")).toBe("2026-12-07T12:00:00.000Z");
+  });
 });
 
 describe("8. the weekly summary", () => {
