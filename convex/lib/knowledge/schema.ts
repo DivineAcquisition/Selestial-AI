@@ -40,6 +40,12 @@ export type Origin = (typeof ORIGINS)[number];
 export const HOLD_REASONS = ["source_deleted", "source_access_lost", "source_disconnected", "source_removed"] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];
 
+/**
+ * After this many restarts an erasure from Company Knowledge is logged on every pass and the operations check opens
+ * an incident for staff (lib/operations/detectors.ts). It keeps being retried: an erasure is never given up.
+ */
+export const ERASURE_REPORT_AFTER = 3;
+
 export const SOURCE_KINDS = ["upload", "drive", "web", "call"] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 

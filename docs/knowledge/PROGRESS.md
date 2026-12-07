@@ -184,6 +184,9 @@ From the release-verification review of #233:
   transcription metered as uncertain); calls go back to ready; sources stuck "queued" are released too.
 - Held words for a longer recording are deleted when it fails for good.
 - The `<knowledge>` fence escapes its title, kind and scope attributes.
+- From the re-review: an erasure that keeps failing opens a staff incident (`knowledge_erasure`) and is
+  retried until it finishes; a released transcription whose words were already held isn't metered
+  again; a stuck free read keeps an earlier reading that is still there.
 
 Verified by tests: `knowledgeVoice.test.ts` (44 calls behind 2,100 other sources, the name absent from
 the scheduler, a stalled job resumed, a stuck transcription released, a stuck call back to ready),

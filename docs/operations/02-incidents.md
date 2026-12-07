@@ -106,6 +106,7 @@ and no model, and tells normal waiting apart from failure.
 | ai_billing | 10 min | AI charges `unverified` after every retry (per company); settlements due an hour ago (platform: the sweep stopped) | Settlements waiting on their backoff |
 | messaging_billing | 10 min | The same, for messaging charges | Same |
 | messaging_attention | 10 min | Open `messagingAttention` items (overdraft floor, inbound spike) | — |
+| knowledge_erasure | 60 min | An erasure of a person from Company Knowledge restarted 3+ times by its hourly retry (`knowledgeErasures`); needs staff. Names the job's id, never the person | An erasure still running its pages |
 
 ## Monitoring the monitoring
 
