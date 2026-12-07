@@ -13,11 +13,11 @@ export type Department = { id: DepartmentId; name: string; purpose: string; agen
 /**
  * The three departments. They are departments, not lifecycle stages. Marketing joined Growth on December 5,
  * 2026 (docs/marketing/00-architecture.md). Team Coordinator was retired: Team is Recruiter alone, with the shared
- * Cleaners workspace. The sidebar's own list of all seven is
+ * Cleaners workspace. Prospector joined Growth on December 7, 2026 (docs/prospector/02-architecture.md). The sidebar's own list of all eight is
  * src/lib/app/navigation.ts, and a test keeps the two in agreement.
  */
 export const DEPARTMENTS: readonly Department[] = [
-  { id: "growth", name: "Growth", purpose: "Customer interest, bookings and lasting customer relationships.", agents: ["marketing", "sales", "retention"] },
+  { id: "growth", name: "Growth", purpose: "Customer interest, commercial accounts, bookings and lasting customer relationships.", agents: ["marketing", "prospector", "sales", "retention"] },
   { id: "operations", name: "Operations", purpose: "Staffing, service delivery, quality and customer care.", agents: ["dispatch", "quality", "customer-care"] },
   { id: "team", name: "Team", purpose: "Hiring, onboarding, readiness and availability.", agents: ["recruiter"] },
 ];
@@ -58,6 +58,12 @@ export const AGENT_PROFILES: Record<Agent, { name: string; responsibility: strin
     name: "Marketing",
     responsibility: "Campaign plans, launch packages, creative, organic content plans, research and read-only results. It prepares the work; the Owner launches it.",
     completion: "An approved campaign or content plan the Owner launched themselves, measured from the company's own bookings, with platform-reported figures kept apart.",
+    built: true,
+  },
+  prospector: {
+    name: "Prospector",
+    responsibility: "Commercial acquisition: finding suitable businesses, identifying who buys cleaning, writing to them from the company's own mailbox, answering basic questions and qualifying replies. Qualified interest is handed to Sales.",
+    completion: "A qualified commercial opportunity handed to Sales with its full context, a clear decline or opt-out respected, or an account set aside for a stated reason.",
     built: true,
   },
   quality: {

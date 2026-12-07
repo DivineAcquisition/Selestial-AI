@@ -1,0 +1,363 @@
+/**
+ * Prospector, from onboarding to the first email waiting for the Owner (docs/prospector/02-architecture.md).
+ *
+ * Every provider and website here is a fixture on a `.example` domain (tests/prospectorFixtures.ts): no test reaches
+ * Hunter, Apollo, a real website or a real person. Billing runs against the Autumn stand-in and the test rate card.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { billing } from "../tests/setupBilling";
+import { addMember, company, drainScheduled, refusal, start, type T } from "../tests/harness";
+import { homeSpec, publish } from "../tests/salesHarness";
+import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
+import { authorityFor } from "./lib/authority";
+import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
+import { blankSpec } from "./lib/services/spec";
+
+const AREAS = ["78701", "78702", "78703"];
+
+async function setup(t: T, subject = "owner-p", name = "Juniper Commercial Cleaning") {
+  const owner = await company(t, subject, name);
+  billing.seed(owner.companyId, { plan: "operate", grant: 1000 });
+  await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
+  await t.run(async (ctx) => {
+    const row = (await ctx.db.get(owner.companyId))!;
+    await ctx.db.patch(owner.companyId, { businessSettings: { ...(row.businessSettings ?? {}), serviceAreas: AREAS } });
+  });
+  await owner.as.mutation(api.compliance.updateIdentity, { companyId: owner.companyId, tradingName: name, address: { line1: "100 Congress Ave", city: "Austin", region: "TX", postalCode: "78701", country: "US" } });
+  await publish(owner.as, owner.companyId, homeSpec({ ...blankSpec("commercial"), name: "Office cleaning", summary: "Offices and clinics.", category: "commercial", pricing: { method: "custom_quote", fromCents: 25000, laborMinutes: null } }));
+  return { t, ...owner };
+}
+type S = Awaited<ReturnType<typeof setup>>;
+
+/** The onboarding's own answers, as the screen would send them after the Owner looked them over. */
+async function answers(s: S, change: Record<string, unknown> = {}) {
+  await s.as.mutation(api.prospector.start, { companyId: s.companyId });
+  const view = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
+  const saved = view.settings!;
+  return {
+    companyId: s.companyId,
+    mode: saved.mode,
+    targets: ["office", "medical"],
+    customSegments: saved.customSegments,
+    roles: saved.roles,
+    serviceIds: saved.serviceIds,
+    claims: saved.claims,
+    excludedPostalCodes: saved.excludedPostalCodes,
+    limits: saved.limits,
+    senderName: saved.senderName,
+    postalAddress: saved.postalAddress,
+    sources: saved.sources,
+    ...change,
+  } as never;
+}
+
+async function confirm(s: S, change: Record<string, unknown> = {}) {
+  const args = (await answers(s, change)) as Record<string, unknown>;
+  return s.as.mutation(api.prospector.confirm, { ...args, acknowledged: true } as never) as Promise<{ runId: Id<"prospectorRuns">; already: boolean }>;
+}
+
+/** Lets the batch's scheduled pieces run until it stops: done, waiting or failed. */
+async function settle(t: T, runId: Id<"prospectorRuns">) {
+  for (let i = 0; i < 80; i += 1) {
+    await drainScheduled(t);
+    const run = await t.run((ctx) => ctx.db.get(runId));
+    if (run && run.status !== "queued" && run.status !== "running") return run;
+  }
+  throw new Error("The batch never settled.");
+}
+
+async function orgNamed(t: T, companyId: Id<"companies">, name: string) {
+  return t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.companyId === companyId && row.name === name) ?? null);
+}
+
+describe("Prospector", () => {
+  let t: T;
+  let fx: Fixtures;
+  beforeEach(() => {
+    t = start();
+    fx = fixtures();
+    setProspectorTransportForTests(prospectorTransport(fx));
+  });
+  afterEach(async () => {
+    await drainScheduled(t);
+    setProspectorTransportForTests(null);
+    delete process.env.HUNTER_API_KEY;
+    delete process.env.HUNTER_PLATFORM_USE;
+  });
+
+  it("prefills onboarding from the company's records and authorizes nothing until the Owner confirms", async () => {
+    const s = await setup(t);
+    const office = await addMember(t, s.as, s.companyId, "office-p", "office");
+    expect(await refusal(office.mutation(api.prospector.start, { companyId: s.companyId }))).toBe("Not allowed.");
+    await s.as.mutation(api.prospector.start, { companyId: s.companyId });
+    const view = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
+    expect(view.status).toBe("draft");
+    // From the published commercial service, the identity and the service area; marked as from records.
+    expect(view.settings!.targets).toEqual(expect.arrayContaining(["office"]));
+    expect(view.settings!.serviceIds).toHaveLength(1);
+    expect(view.settings!.senderName).toBe("Juniper Commercial Cleaning");
+    expect(view.settings!.postalAddress).toContain("Austin");
+    expect(view.settings!.prefilled).toEqual(expect.arrayContaining(["targets", "services", "senderName", "postalAddress", "area"]));
+    expect(view.sentence).toMatch(/^Prospector will research .* within your service area/);
+    // A draft starts no work and changes no permission.
+    expect(await t.run((ctx) => ctx.db.query("prospectorRuns").collect())).toHaveLength(0);
+    expect(await t.run((ctx) => authorityFor(ctx, s.companyId, "prospector.send_outreach"))).toMatchObject({ kind: "level", level: "propose" });
+    const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
+    expect(overview.started).toBe(false);
+    // Another company sees nothing of it.
+    const other = await company(t, "owner-q", "Other Co");
+    expect(await refusal(other.as.query(api.prospector.overview, { companyId: s.companyId }))).toMatch(/Not found|Not allowed/);
+  });
+
+  it("confirms targets, permission and limit once, and starts one bounded batch", async () => {
+    const s = await setup(t);
+    expect(await refusal(confirm(s, { targets: [] }))).toMatch(/Choose at least one kind of business/);
+    const first = await confirm(s, { mode: "broader" });
+    expect(first.already).toBe(false);
+    const again = await confirm(s);
+    expect(again).toEqual({ runId: first.runId, already: true });
+    const run = (await t.run((ctx) => ctx.db.get(first.runId)))!;
+    expect(run.kind).toBe("first_batch");
+    expect(run.limit).toBe(50);
+    expect(run.steps.map((step) => step.key)).toEqual(["find", "fit", "contacts", "verify", "prepare", "send", "watch"]);
+    // Broader: first emails go within the limits and the Owner is told (Agent Controls records the change).
+    expect(await t.run((ctx) => authorityFor(ctx, s.companyId, "prospector.send_outreach"))).toMatchObject({ kind: "level", level: "execute_and_report" });
+    expect(await t.run((ctx) => authorityFor(ctx, s.companyId, "prospector.send_follow_up"))).toMatchObject({ kind: "level", level: "execute_and_report" });
+    await settle(t, first.runId);
+  });
+
+  it("works from an uploaded list with no paid source, and never writes to an address it can't verify", async () => {
+    const s = await setup(t);
+    fx.sites["harbor-dental.example"] = { home: page("Harbor Dental", "Family dentistry on the east side.") };
+    fx.sites["lakeside-gym.example"] = { home: page("Lakeside Gym", "Strength and conditioning."), contact: page("Contact", "Get in touch", "<p>Write to frontdesk@lakeside-gym.example</p>") };
+    fx.sites["quiet-offices.example"] = { home: page("Quiet Offices", "Coworking."), robots: "User-agent: *\nDisallow: /" };
+    await t.run((ctx) => ctx.db.insert("customers", { companyId: s.companyId, name: "Cedar Law", kind: "commercial", email: "ops@cedar-law.example", status: "active", createdAt: Date.now() } as never));
+
+    // With nothing uploaded and no source available, the batch waits and says why.
+    const { runId } = await confirm(s);
+    let run = await settle(t, runId);
+    expect(run.status).toBe("blocked");
+    expect(run.blockedReason).toMatch(/No data source can find businesses for you yet \(Hunter: not configured/);
+    expect(run.steps.find((step) => step.key === "find")).toMatchObject({ state: "blocked" });
+
+    const rows = [
+      { name: "Harbor Dental", website: "harbor-dental.example", email: "pat.lee@harbor-dental.example", contactName: "Pat Lee", title: "Office Manager", city: "Austin", state: "TX", postalCode: "78701" },
+      { name: "Lakeside Gym", website: "https://www.lakeside-gym.example/", city: "Austin", state: "Texas", postalCode: "78702" },
+      { name: "Quiet Offices", website: "quiet-offices.example", postalCode: "78703" },
+      { name: "Far Away Office", website: "far-away.example", city: "Anchorage", state: "AK", postalCode: "99501" },
+      { name: "No Address Co" },
+      { name: "Cedar Law LLC", website: "cedar-law.example" },
+      { name: "Harbor Dental", website: "harbor-dental.example" },
+      { name: "" },
+    ];
+    const preview = await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: true });
+    expect(preview).toMatchObject({ rows: 8, kept: 5, duplicates: 1 });
+    expect(preview.skipped).toEqual([{ row: 7, reason: "Already one of your customers." }, { row: 9, reason: "No business name." }]);
+    expect(await t.run((ctx) => ctx.db.query("prospectorOrganizations").collect())).toHaveLength(0);
+    const imported = await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false });
+    expect(imported.kept).toBe(5);
+    // The same file again is the same import.
+    expect(await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false })).toMatchObject({ already: true });
+
+    // The upload woke the waiting batch.
+    run = await settle(t, runId);
+    expect(run.status).toBe("done");
+    expect(run.counts).toMatchObject({ found: 5, suitable: 3, setAside: 2, verified: 0, prepared: 0 });
+    expect(Object.fromEntries(run.steps.map((step) => [step.key, step.state]))).toEqual({ find: "done", fit: "done", contacts: "done", verify: "done", prepare: "skipped", send: "skipped", watch: "skipped" });
+
+    const far = (await orgNamed(t, s.companyId, "Far Away Office"))!;
+    expect(far.stage).toBe("set_aside");
+    expect(far.setAsideReason).toMatch(/99501 is outside your service area/);
+    expect((await orgNamed(t, s.companyId, "No Address Co"))!.setAsideReason).toMatch(/Couldn't be placed in your service area/);
+    const harbor = (await orgNamed(t, s.companyId, "Harbor Dental"))!;
+    expect(harbor.stage).toBe("researched");
+    expect(harbor.nextAction).toMatch(/Waiting for an email verification source/);
+    // The gym publishes an address on its own contact page; it is recorded as published, never as verified.
+    const gymContacts = await t.run(async (ctx) => (await ctx.db.query("prospectorContacts").collect()).filter((c) => c.organizationId === (harbor._id as unknown) || c.email?.endsWith("lakeside-gym.example")));
+    expect(gymContacts.find((c) => c.email === "frontdesk@lakeside-gym.example")).toMatchObject({ emailOrigin: "published", role: "other" });
+    expect(gymContacts.every((c) => c.verification === undefined)).toBe(true);
+    // robots.txt asked robots not to read Quiet Offices: only robots.txt was fetched there.
+    expect(fx.calls.filter((call) => call.includes("quiet-offices.example") && !call.includes("cloudflare-dns"))).toEqual(["GET quiet-offices.example/robots.txt"]);
+    const quiet = (await orgNamed(t, s.companyId, "Quiet Offices"))!;
+    const quietFacts = await t.run(async (ctx) => (await ctx.db.query("prospectorFacts").collect()).filter((f) => f.organizationId === quiet._id));
+    expect(quietFacts[0]).toMatchObject({ kind: "unknown", source: { kind: "website" } });
+    // Nothing paid ran: no data source, no credits, no email prepared.
+    expect(fx.calls.some((call) => call.includes("hunter"))).toBe(false);
+    expect(await t.run((ctx) => ctx.db.query("prospectorReceipts").collect())).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.query("prospectorSequences").collect())).toHaveLength(0);
+    // The Overview tells the same story.
+    const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
+    expect(overview.started && overview.outcomes).toMatchObject({ discovered: 5, suitable: 3, qualifiedReplies: 0, walkthroughs: 0, handedOff: 0 });
+  });
+
+  it("with Hunter: finds, researches, verifies and asks before the first email; charges only what found something", async () => {
+    process.env.HUNTER_API_KEY = "hunter-fixture-key";
+    process.env.HUNTER_PLATFORM_USE = "approved";
+    const s = await setup(t);
+    fx.discover = [
+      { domain: "maple-offices.example", organization: "Maple Offices" },
+      { domain: "north-clinic.example", organization: "North Clinic" },
+      { domain: "denver-co.example", organization: "Denver Co" },
+    ];
+    fx.companies = {
+      "maple-offices.example": { name: "Maple Offices", street: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", employees: 40, industry: "Real Estate" },
+      "north-clinic.example": { name: "North Clinic", city: "Austin", state: "TX", postalCode: "78702", employees: 12 },
+      "denver-co.example": { name: "Denver Co", city: "Denver", state: "CO", postalCode: "80202" },
+    };
+    fx.people = {
+      "maple-offices.example": [{ first: "Jordan", last: "Reyes", email: "jordan.reyes@maple-offices.example", position: "Facilities Manager" }],
+      "north-clinic.example": [{ first: "Sam", last: "Ortiz", email: "sam@north-clinic.example", position: "Practice Manager", provenance: "inferred" }],
+    };
+    fx.verify = { "jordan.reyes@maple-offices.example": "valid", "sam@north-clinic.example": "invalid" };
+    fx.sites["maple-offices.example"] = { home: page("Maple Offices", "Office space downtown.") };
+    fx.sites["north-clinic.example"] = { home: page("North Clinic", "Primary care.") };
+
+    const { runId } = await confirm(s);
+    const run = await settle(t, runId);
+    expect(run.status).toBe("done");
+    expect(run.counts).toMatchObject({ found: 3, suitable: 2, setAside: 1, contacts: 2, verified: 1, prepared: 1 });
+
+    expect((await orgNamed(t, s.companyId, "Denver Co"))!.stage).toBe("set_aside");
+    const north = (await orgNamed(t, s.companyId, "North Clinic"))!;
+    expect(north.stage).toBe("researched");
+    expect(north.nextAction).toMatch(/invalid/);
+    // A set-aside business is never looked up or read.
+    expect(fx.calls.some((call) => call.includes("denver-co.example") && !call.includes("companies/find"))).toBe(false);
+
+    // Focused: the first email waits in the approvals queue, exactly as written, with the essentials.
+    const maple = (await orgNamed(t, s.companyId, "Maple Offices"))!;
+    expect(maple.stage).toBe("ready");
+    const sequence = (await t.run(async (ctx) => (await ctx.db.query("prospectorSequences").collect()).find((row) => row.organizationId === maple._id)))!;
+    expect(sequence.state).toBe("awaiting_approval");
+    const message = (await t.run(async (ctx) => (await ctx.db.query("prospectorMessages").collect()).find((row) => row.sequenceId === sequence._id)))!;
+    expect(message).toMatchObject({ state: "awaiting_approval", to: "jordan.reyes@maple-offices.example", subject: "Cleaning for Maple Offices" });
+    expect(message.body).toContain("Hi Jordan,");
+    expect(message.body).toContain("This is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701");
+    expect(message.body).toMatch(/reply "unsubscribe"/);
+    expect(message.body).not.toMatch(/\$|price|guarantee|insured|licensed/i);
+
+    // Charged: research for the two suitable businesses, the two lookups that found someone, the two definite checks.
+    const receipts = await t.run((ctx) => ctx.db.query("prospectorReceipts").collect());
+    const byTask = (task: string) => receipts.filter((r) => r.task === task).reduce((n, r) => n + r.credits, 0);
+    expect(byTask("prospector_account_research")).toBe(4);
+    expect(receipts.find((r) => r.task === "prospector_account_research" && r.credits === 0)).toMatchObject({ status: "free", providerUnits: 0.2 });
+    expect(byTask("prospector_email_lookup")).toBe(4);
+    expect(byTask("prospector_email_verification")).toBe(2);
+    expect(receipts.every((r) => r.status !== "pending")).toBe(true);
+    const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
+    expect(overview.started && overview.budget).toMatchObject({ used: 10, reserved: 0, cap: 1000 });
+
+    // Approving schedules exactly that email for the next sending window; nothing is sent here.
+    const approval = (await t.run(async (ctx) => (await ctx.db.query("approvals").collect()).find((row) => row.proposal?.kind === "prospector_outreach")))!;
+    expect(approval.action).toBe("prospector.send_outreach");
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
+    const after = (await t.run((ctx) => ctx.db.get(sequence._id)))!;
+    expect(after.state).toBe("scheduled");
+    expect(after.nextSendAt).toBeGreaterThan(Date.now() - 60_000);
+    expect((await t.run((ctx) => ctx.db.get(message._id)))!.state).toBe("queued");
+  });
+
+  it("stops paid work at the monthly limit before any paid call is made", async () => {
+    process.env.HUNTER_API_KEY = "hunter-fixture-key";
+    process.env.HUNTER_PLATFORM_USE = "approved";
+    const s = await setup(t);
+    fx.discover = [{ domain: "maple-offices.example", organization: "Maple Offices" }];
+    fx.companies = { "maple-offices.example": { name: "Maple Offices", city: "Austin", state: "TX", postalCode: "78701" } };
+    const base = (await answers(s)) as unknown as { limits: Record<string, unknown> };
+    const { runId } = await confirm(s, { limits: { ...base.limits, monthlyCreditCap: 1 } });
+    const run = await settle(t, runId);
+    expect(run.status).toBe("blocked");
+    expect(run.blockedReason).toMatch(/1-credit limit this month/);
+    // Discovery is free and ran; the paid lookup never did.
+    expect(fx.calls.some((call) => call.endsWith("/v2/discover"))).toBe(true);
+    expect(fx.calls.some((call) => call.includes("companies/find"))).toBe(false);
+    const receipts = await t.run((ctx) => ctx.db.query("prospectorReceipts").collect());
+    expect(receipts).toHaveLength(0);
+  });
+
+  it("previews a change that widens the strategy, and only the Owner can apply it", async () => {
+    const s = await setup(t);
+    await confirm(s);
+    const manager = await addMember(t, s.as, s.companyId, "manager-p", "manager");
+    const base = (await answers(s)) as unknown as Record<string, unknown>;
+    const wider = { ...base, targets: ["office", "medical", "retail"] };
+    expect(await refusal(manager.mutation(api.prospector.adjustStrategy, wider as never))).toMatch(/Only the Owner can widen Prospector's strategy: Adds Retail and shopping centers/);
+    const preview = await s.as.mutation(api.prospector.adjustStrategy, wider as never);
+    expect(preview).toEqual({ applied: false, preview: ["Adds Retail and shopping centers to the industries Prospector approaches."] });
+    expect((await s.as.query(api.prospector.onboarding, { companyId: s.companyId })).settings!.targets).toEqual(["office", "medical"]);
+    expect(await s.as.mutation(api.prospector.adjustStrategy, { ...wider, confirmWidening: true } as never)).toMatchObject({ applied: true });
+    // Narrowing applies at once, by a manager too.
+    expect(await manager.mutation(api.prospector.adjustStrategy, { ...base, targets: ["office"] } as never)).toEqual({ applied: true, preview: [] });
+    expect((await s.as.query(api.prospector.onboarding, { companyId: s.companyId })).settings!.targets).toEqual(["office"]);
+  });
+});
+
+describe("Prospector · the company's own Apollo account", () => {
+  const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 7)));
+  const ENV = { APOLLO_CLIENT_ID: "apollo-client-test", APOLLO_CLIENT_SECRET: "apollo-secret-not-real", MAILBOX_TOKEN_KEY: KEY, CONVEX_SITE_URL: "https://deployment.convex.site.test", APP_ORIGIN: "https://app.selestial.test" };
+  let t: T;
+  let fx: Fixtures;
+  beforeEach(() => {
+    t = start();
+    fx = fixtures();
+    setProspectorTransportForTests(prospectorTransport(fx));
+    Object.assign(process.env, ENV);
+  });
+  afterEach(async () => {
+    await drainScheduled(t);
+    setProspectorTransportForTests(null);
+    for (const key of [...Object.keys(ENV), "APOLLO_PARTNER_USE"]) delete process.env[key];
+  });
+  const stateOf = (url: string) => new URLSearchParams(url.slice(url.indexOf("?") + 1)).get("state")!;
+  const callback = (query: string) => t.fetch(`/oauth/apollo/callback?${query}`, { method: "GET" });
+
+  it("connects only once Apollo approved Selestial, keeps the tokens sealed, and uses a state once, for the Owner", async () => {
+    const s = await setup(t);
+    await s.as.mutation(api.prospector.start, { companyId: s.companyId });
+    // Configured but not yet approved by Apollo: the honest state, and nothing can be started.
+    expect(await refusal(s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId }))).toContain("Waiting for Apollo to approve");
+    process.env.APOLLO_PARTNER_USE = "approved";
+    const manager = await addMember(t, s.as, s.companyId, "manager-a", "manager");
+    expect(await refusal(manager.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId }))).toBe("Not allowed.");
+
+    const { url } = await s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId });
+    expect(url.startsWith("https://app.apollo.io/#/oauth/authorize?")).toBe(true);
+    const query = new URLSearchParams(url.slice(url.indexOf("?") + 1));
+    expect(query.get("redirect_uri")).toBe("https://deployment.convex.site.test/oauth/apollo/callback");
+    expect(query.get("scope")).toBe("mixed_companies_search organizations_enrich mixed_people_api_search people_match");
+    const state = stateOf(url);
+
+    const back = await callback(`state=${encodeURIComponent(state)}&code=fixture-code`);
+    expect(back.status).toBe(302);
+    expect(back.headers.get("location")).toBe("https://app.selestial.test/app/agents/prospector/strategy?provider=apollo&result=connected");
+    expect(fx.calls).toContain("POST app.apollo.io/api/v1/oauth/token");
+    const stored = await t.run(async (ctx) => ctx.db.query("prospectorProviderCredentials").collect());
+    expect(stored).toHaveLength(1);
+    // Sealed to this company: neither token is stored as itself.
+    expect(JSON.stringify(stored)).not.toContain("fixture-access");
+    expect(JSON.stringify(stored)).not.toContain("fixture-refresh");
+    const view = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
+    const apollo = view.providers.find((row) => row.provider === "apollo")!;
+    expect(apollo).toMatchObject({ state: "connected", stateWords: "Connected", enabled: false, usable: false });
+    // Connecting doesn't turn the source on: that stays the Owner's choice in the strategy.
+    expect(view.settings!.sources.apollo).toBe(false);
+
+    // The same state again, a declined consent and a bad code: nothing more is stored.
+    expect((await callback(`state=${encodeURIComponent(state)}&code=fixture-code`)).headers.get("location")).toMatch(/result=expired$/);
+    const declined = await s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId });
+    expect((await callback(`state=${encodeURIComponent(stateOf(declined.url))}&error=access_denied`)).headers.get("location")).toMatch(/result=declined$/);
+    const wrong = await s.as.mutation(api.prospectorProviders.startApollo, { companyId: s.companyId });
+    expect((await callback(`state=${encodeURIComponent(stateOf(wrong.url))}&code=not-the-code`)).headers.get("location")).toMatch(/result=failed$/);
+    expect((await callback("state=made-up&code=fixture-code")).headers.get("location")).toMatch(/result=failed$/);
+    expect(await t.run(async (ctx) => (await ctx.db.query("prospectorProviderCredentials").collect()).length)).toBe(1);
+
+    // Disconnecting deletes the tokens at once and turns the source off.
+    await s.as.mutation(api.prospectorProviders.disconnectApollo, { companyId: s.companyId });
+    expect(await t.run(async (ctx) => (await ctx.db.query("prospectorProviderCredentials").collect()).length)).toBe(0);
+    const after = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
+    expect(after.providers.find((row) => row.provider === "apollo")!.state).toBe("available");
+  });
+});

@@ -69,7 +69,7 @@ export const MAIL_SOURCES = SOURCES.filter((source) => source !== "api");
  * What a connected inbox is for (docs/email/00-architecture.md §2). A connection with no purposes was
  * made before purposes existed, from Recruiting settings; it keeps working exactly as it did.
  */
-export const INBOX_PURPOSES = ["sales", "hiring", "care", "operations"] as const;
+export const INBOX_PURPOSES = ["sales", "hiring", "care", "operations", "outreach"] as const;
 export type InboxPurpose = (typeof INBOX_PURPOSES)[number];
 export const inboxPurposeValidator = literals(INBOX_PURPOSES);
 

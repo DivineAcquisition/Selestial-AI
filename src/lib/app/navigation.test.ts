@@ -55,6 +55,8 @@ const SPEC: Record<string, Record<string, string[]>> = {
   Growth: {
     // Marketing, live from December 5, 2026: Creative Studio keeps the content-creative address; the old tabs redirect.
     Marketing: ["Campaigns", "Creative Studio", "Results", "Playbook"],
+    // Prospector, from December 7, 2026: its Overview is the agent's page; the Playbook tab opens "Adjust strategy".
+    Prospector: ["Accounts", "Conversations", "Activity", "Playbook"],
     // Internal Booking got its own tab on November 24, 2026, between Pipeline and Quotes & Proposals.
     Sales: ["Pipeline", "Internal Booking", "Quotes & Proposals", "Follow-ups", "Conversations", "Booking Forms", "Playbook"],
     Retention: ["Needs Attention", "Recovery", "Continuity & Renewals", "Re-engagement", "Playbook"],
@@ -83,7 +85,7 @@ describe("the navigation definition", () => {
     // Object equality ignores key order, so the order is checked on its own.
     expect(DEPARTMENTS.map((row) => row.label)).toEqual(Object.keys(SPEC));
     for (const department of DEPARTMENTS) expect(agentsIn(department.id).map((agent) => agent.label)).toEqual(Object.keys(SPEC[department.label]));
-    expect(AGENTS).toHaveLength(7);
+    expect(AGENTS).toHaveLength(8);
     // The department tabs sit directly above the agents they list; the company-wide shortcuts come first.
     expect(SIDEBAR_SECTIONS).toEqual(["business", "persistent", "departments", "agents", "shared", "footer"]);
     // Calendar sits directly under Approvals (November 23, 2026).
@@ -117,7 +119,7 @@ describe("the navigation definition", () => {
   it("puts every agent in exactly one real department", () => {
     for (const agent of AGENTS) expect(DEPARTMENT_IDS, agent.id).toContain(agent.department);
     expect(DEPARTMENT_IDS.map((id) => agentsIn(id).map((agent) => agent.id))).toEqual([
-      ["marketing", "sales", "retention"],
+      ["marketing", "prospector", "sales", "retention"],
       ["dispatch", "quality", "customer-care"],
       // Team Coordinator was retired: departments need not have equal numbers of agents.
       ["recruiter"],
@@ -130,7 +132,7 @@ describe("the navigation definition", () => {
   it("keeps the rules every agent's tabs follow", () => {
     for (const agent of AGENTS) {
       // The agent's rules are last and always read "Playbook"; a few keep older addresses so links still work. Conversation with the agent is never a sidebar tab.
-      const setup = { recruiter: { id: "hiring-setup", label: "Playbook" }, "customer-care": { id: "care-setup", label: "Playbook" }, marketing: { id: "setup", label: "Playbook" } } as Record<string, { id: string; label: string }>;
+      const setup = { recruiter: { id: "hiring-setup", label: "Playbook" }, "customer-care": { id: "care-setup", label: "Playbook" }, marketing: { id: "setup", label: "Playbook" }, prospector: { id: "strategy", label: "Playbook" } } as Record<string, { id: string; label: string }>;
       expect(agent.tabs.at(-1), agent.id).toMatchObject(setup[agent.id] ?? { id: "playbook", label: "Playbook" });
       expect(agent.tabs.filter((tab) => /chat|ask/i.test(tab.label)), agent.id).toEqual([]);
       expect(agent.responsibility.length, agent.id).toBeGreaterThan(10);
@@ -222,7 +224,7 @@ describe("what is available today", () => {
       for (const backendAgent of department.agents) expect(AGENTS.find((agent) => agent.backendAgent === backendAgent)?.department, backendAgent).toBe(department.id);
     }
     expect(BACKEND_DEPARTMENTS.flatMap((row) => row.agents).sort()).toEqual([...BACKEND_AGENTS].sort());
-    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
+    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["marketing", "prospector", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
     // Beneath an agent that is not released, the sidebar lists only tabs that open a real page, never a row
     // of links to the same coming-soon page. A released agent lists every tab.
     for (const agent of AGENTS) {

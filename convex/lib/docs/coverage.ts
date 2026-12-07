@@ -44,6 +44,7 @@ export const COVERAGE: CoverageRow[] = [
   row("agent-dispatch", "Dispatch", "docs-agent-dispatch", "Example activity timeline of one visit's offers", "/app/agents/dispatch"),
   row("agent-retention", "Retention", "docs-agent-retention", "Workflow diagram and permission table from the code", "/app/agents/retention"),
   row("agent-marketing", "Marketing", "docs-agent-marketing", "Before and after: Marketing's draft and what you launch", "/app/agents/marketing"),
+  row("agent-prospector", "Prospector", "docs-agent-prospector", "Workflow diagram and permission table from the code", "/app/agents/prospector"),
   row("agent-quality", "Quality", "docs-agent-quality", "Workflow diagram and permission table from the code", "/app/agents/quality", "limited"),
   row("agent-care", "Care", "docs-agent-care", "Example activity timeline of one client request", "/app/agents/customer-care"),
   row("agent-controls", "Agent permissions", "help-agent-controls", "Permission levels explained", "/app/settings/agents"),

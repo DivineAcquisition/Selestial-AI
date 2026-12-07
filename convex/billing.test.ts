@@ -283,7 +283,7 @@ describe("billing", () => {
       for (const agent of ["dispatch", "recruiter", "sales", "retention", "customer-care"] as const) expect(agentVerdict(company, agent)).toEqual({ ok: true });
       expect(agentVerdict({ plan: "operate" }, "customer-care")).toEqual({ ok: true });
       const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
-      expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care"]);
+      expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care", "prospector"]);
       expect(view.catalog.agents.map((row) => row.agent)).not.toContain("team-coordinator");
     });
 

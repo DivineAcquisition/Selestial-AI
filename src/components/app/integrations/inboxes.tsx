@@ -24,7 +24,7 @@ import { Checkbox, SegmentedControl } from "@/components/ui/selection";
 
 export type Listing = FunctionReturnType<typeof api.inboxes.list>;
 type Inbox = Listing["inboxes"][number];
-type Purpose = "sales" | "hiring" | "care" | "operations";
+type Purpose = "sales" | "hiring" | "care" | "operations" | "outreach";
 
 /** What the panel can ask the server to do. The live panel passes Convex mutations; a preview passes stand-ins. */
 export type InboxActions = {
@@ -39,11 +39,12 @@ const useActions = () => {
   return actions;
 };
 
-const PURPOSES: { id: Purpose; label: string; agent: "sales" | "recruiter" | "retention" | "dispatch"; does: string }[] = [
+const PURPOSES: { id: Purpose; label: string; agent: "sales" | "recruiter" | "retention" | "dispatch" | "prospector"; does: string }[] = [
   { id: "sales", label: "Sales", agent: "sales", does: "Quotes, proposals and replies to people asking about service go from this address, in the same thread." },
   { id: "hiring", label: "Hiring", agent: "recruiter", does: "Recruiter reads job-board and applicant mail here, and applicant email goes from this address." },
   { id: "care", label: "Care & Retention", agent: "retention", does: "Booking confirmations, invoices and payment reminders go from this address." },
   { id: "operations", label: "Operations", agent: "dispatch", does: "Kept for operations mail. Dispatch texts cleaners, so nothing is sent from it yet." },
+  { id: "outreach", label: "Outreach", agent: "prospector", does: "Prospector's emails to commercial businesses go from this address, and only from it. Ideally a dedicated address on your business domain." },
 ];
 
 const HISTORY = [

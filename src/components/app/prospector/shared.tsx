@@ -1,0 +1,78 @@
+"use client";
+
+/**
+ * Pieces Prospector's screens share: its path and lead, the batch's progress steps and small figures. Progress is
+ * only ever what the work recorded: a step is running, done with what it did, blocked with why, or skipped. There
+ * is no percentage, and nothing is shown ahead of the work.
+ */
+import type { FunctionReturnType } from "convex/server";
+
+import { Check, CircleDashed, Loader2, TriangleAlert, Minus } from "@/components/icons";
+import { cn } from "@/lib/utils";
+
+import type { api } from "../../../../convex/_generated/api";
+
+export const PROSPECTOR_PATH = "/app/agents/prospector";
+export const PROSPECTOR_LEAD = "Your AI commercial acquisition agent";
+
+export type Onboarding = FunctionReturnType<typeof api.prospector.onboarding>;
+export type Overview = FunctionReturnType<typeof api.prospector.overview>;
+export type StartedOverview = Extract<Overview, { started: true }>;
+export type RunView = NonNullable<StartedOverview["run"]>;
+
+export const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`;
+
+const STEP_TONE: Record<string, { icon: React.ReactNode; text: string; words: string }> = {
+  waiting: { icon: <CircleDashed className="size-4 text-muted-foreground/70" aria-hidden />, text: "text-muted-foreground", words: "Not started" },
+  running: { icon: <Loader2 className="size-4 animate-spin text-brand-400 motion-reduce:animate-none" aria-hidden />, text: "text-strong", words: "In progress" },
+  done: { icon: <Check className="size-4 text-success-foreground" aria-hidden />, text: "text-strong", words: "Done" },
+  blocked: { icon: <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />, text: "text-strong", words: "Waiting" },
+  skipped: { icon: <Minus className="size-4 text-muted-foreground/70" aria-hidden />, text: "text-muted-foreground", words: "Skipped" },
+  failed: { icon: <TriangleAlert className="size-4 text-destructive-foreground" aria-hidden />, text: "text-strong", words: "Couldn't finish" },
+};
+
+/** The batch's seven steps, each as the work left it. */
+export function StepList({ steps }: { steps: RunView["steps"] }) {
+  return (
+    <ol className="grid gap-1.5" aria-label="Research progress">
+      {steps.map((step) => {
+        const tone = STEP_TONE[step.state] ?? STEP_TONE.waiting!;
+        return (
+          <li key={step.key} className="flex items-start gap-3 rounded-lg px-2 py-1.5">
+            <span className="mt-0.5 shrink-0">{tone.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className={cn("block text-sm", tone.text)}>
+                {step.label}
+                <span className="sr-only">: {tone.words}</span>
+              </span>
+              {step.detail ? <span className="block text-xs text-muted-foreground">{step.detail}</span> : null}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function Figure({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-border bg-background/60 px-3.5 py-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 font-heading text-2xl tracking-tight text-strong tabular-nums">{value}</p>
+      {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
+}
+
+/** A plain note with an icon, for blockers and honest states. */
+export function Note({ tone = "info", children, action }: { tone?: "info" | "warning"; children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className={cn("flex flex-wrap items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-sm", tone === "warning" ? "border-warning/40 bg-warning/5 text-strong" : "border-border bg-background/60 text-foreground")}>
+      <p className="flex min-w-0 flex-1 items-start gap-2">
+        <TriangleAlert className={cn("mt-0.5 size-4 shrink-0", tone === "warning" ? "text-warning-foreground" : "text-muted-foreground")} aria-hidden />
+        <span className="min-w-0">{children}</span>
+      </p>
+      {action}
+    </div>
+  );
+}

@@ -1,0 +1,87 @@
+/**
+ * Prospector's stand-ins for the network (docs/prospector/02-architecture.md §Tests): Hunter's API, Apollo's token
+ * endpoint, DNS and a few small websites, all on `.example` domains (RFC 2606), which no real business can own. Nothing here is presented as
+ * a real business, and no test reaches a real provider or writes to a real person.
+ */
+import type { Transport } from "../convex/lib/prospector/providers/transport";
+
+export type FixtureSite = { home: string; contact?: string; robots?: string };
+export type FixtureCompany = { name: string; street?: string; city?: string; state?: string; postalCode?: string; employees?: number; industry?: string } | "missing";
+export type FixturePerson = { first: string; last: string; email: string; position: string; provenance?: "found" | "inferred"; verified?: string };
+
+export type Fixtures = {
+  sites: Record<string, FixtureSite>;
+  discover: { domain: string; organization: string }[];
+  companies: Record<string, FixtureCompany>;
+  people: Record<string, FixturePerson[]>;
+  verify: Record<string, "valid" | "invalid" | "accept_all" | "unknown" | "webmail" | "disposable" | "pending" | "claimed">;
+  /** Every request, as "METHOD host/path", for assertions on what was (and wasn't) called. */
+  calls: string[];
+  /** Make Hunter answer with this status for every call, to test outages and limits. */
+  hunterDown?: number;
+};
+
+export function fixtures(partial: Partial<Fixtures> = {}): Fixtures {
+  return { sites: {}, discover: [], companies: {}, people: {}, verify: {}, calls: [], ...partial };
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+const html = (body: string) => new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+
+export function prospectorTransport(fx: Fixtures): Transport {
+  return async (input, init) => {
+    const url = new URL(input);
+    const method = (init.method ?? "GET").toUpperCase();
+    fx.calls.push(`${method} ${url.hostname}${url.pathname}`);
+    if (url.hostname === "cloudflare-dns.com") {
+      const name = url.searchParams.get("name") ?? "";
+      const type = url.searchParams.get("type");
+      const known = Boolean(fx.sites[name.replace(/^www\./, "")]);
+      return json(known && type === "A" ? { Answer: [{ type: 1, data: "93.184.215.14" }] } : {});
+    }
+    if (url.hostname === "app.apollo.io" && url.pathname === "/api/v1/oauth/token") {
+      // Apollo's token endpoint: only the fixture code (or a fixture refresh token) is accepted.
+      const body = new URLSearchParams(typeof init.body === "string" ? init.body : "");
+      const good = body.get("grant_type") === "authorization_code" ? body.get("code") === "fixture-code" : body.get("refresh_token") === "fixture-refresh";
+      if (!good) return json({ error: "invalid_grant" }, 400);
+      return json({ access_token: "fixture-access", refresh_token: "fixture-refresh", expires_in: 2592000, scope: "mixed_companies_search organizations_enrich mixed_people_api_search people_match", token_type: "Bearer" });
+    }
+    if (url.hostname === "api.hunter.io") {
+      if (fx.hunterDown) return json({ errors: [{ id: "fixture", details: "fixture outage" }] }, fx.hunterDown);
+      const path = url.pathname.replace("/v2", "");
+      if (path === "/discover") return json({ data: fx.discover.map((row) => ({ domain: row.domain, organization: row.organization, emails_count: { total: 3 } })) });
+      if (path === "/companies/find") {
+        const domain = url.searchParams.get("domain") ?? "";
+        const row = fx.companies[domain];
+        if (!row || row === "missing") return json({ errors: [{ id: "not_found" }] }, 404);
+        return json({ data: { name: row.name, domain, geo: { streetAddress: row.street, city: row.city, stateCode: row.state, postalCode: row.postalCode, countryCode: "US" }, metrics: { employeesCount: row.employees }, category: { industry: row.industry } } }, 200, { "X-Credits-Used": "0.2" });
+      }
+      if (path === "/domain-search") {
+        const domain = url.searchParams.get("domain") ?? "";
+        const people = fx.people[domain] ?? [];
+        return json({ data: { domain, emails: people.map((p) => ({ value: p.email, first_name: p.first, last_name: p.last, position: p.position, confidence: 92, provenance: p.provenance ?? "found", type: "personal", ...(p.verified ? { verification: { status: p.verified, date: new Date().toISOString().slice(0, 10) } } : {}) })) } }, 200, { "X-Credits-Used": people.length ? "1" : "0" });
+      }
+      if (path === "/email-verifier") {
+        const email = url.searchParams.get("email") ?? "";
+        const status = fx.verify[email] ?? "unknown";
+        if (status === "claimed") return json({ errors: [{ id: "claimed_email" }] }, 451);
+        if (status === "pending") return json({ data: {} }, 202);
+        return json({ data: { email, status, score: status === "valid" ? 95 : 40 } }, 200, { "X-Credits-Used": status === "unknown" ? "0" : "0.5" });
+      }
+      return json({ errors: [{ id: "unknown_path" }] }, 404);
+    }
+    const site = fx.sites[url.hostname.replace(/^www\./, "")];
+    if (site) {
+      if (url.pathname === "/robots.txt") return site.robots ? new Response(site.robots, { status: 200, headers: { "content-type": "text/plain" } }) : new Response("", { status: 404 });
+      if (url.pathname === "/" || url.pathname === "") return html(site.home);
+      if (/contact/.test(url.pathname) && site.contact) return html(site.contact);
+      return new Response("", { status: 404 });
+    }
+    return new Response("not a fixture", { status: 599 });
+  };
+}
+
+/** A small business's home page: a title, a description and, if given, a published address. */
+export function page(title: string, description: string, extra = ""): string {
+  return `<!doctype html><html><head><title>${title}</title><meta name="description" content="${description}"></head><body><h1>${title}</h1>${extra}<a href="/contact">Contact us</a></body></html>`;
+}

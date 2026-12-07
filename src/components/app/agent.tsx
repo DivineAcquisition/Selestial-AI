@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 
 import type { AgentState } from "../../../convex/overview";
 
-export type AgentId = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care" | "marketing";
+export type AgentId = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care" | "marketing" | "prospector";
 
-export const AGENT_NAME: Record<AgentId, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing" };
+export const AGENT_NAME: Record<AgentId, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", quality: "Quality", "customer-care": "Care", marketing: "Marketing", prospector: "Prospector" };
 
 /** How an agent's state is said and shown. "Active" is never one of them: the state says what is actually happening. */
 export const STATE: Record<AgentState, { label: string; dot: string; pulse: boolean; icon: LucideIcon | null }> = {

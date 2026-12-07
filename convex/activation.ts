@@ -784,6 +784,7 @@ export const routines = companyQuery({
       quality: { trigger: "A crew reports a visit complete, evidence arrives, or a concern is reported → Quality reviews it against the standard that applied.", schedule: "Checks reviews, requests and corrections waiting on someone every 10 minutes.", action: "quality.review_completion" },
       "customer-care": { trigger: "A client texts or emails the company → Care reads it against their visits, plans and invoices and works the request.", schedule: "Checks promised updates, unanswered questions and stuck work every 5 minutes.", action: "care.answer_question" },
       marketing: { trigger: "A person asks for a campaign or a content plan → Marketing drafts it from your records for you to review. Nothing is published.", schedule: "Reads ad results for launched campaigns every 6 hours and reviews them every Monday.", action: "marketing.draft_campaign" },
+      prospector: { trigger: "Prospector's onboarding is confirmed, or a list is uploaded → Prospector researches suitable commercial accounts and prepares outreach from your outreach mailbox.", schedule: "Works its research and outreach queue every 10 minutes, inside your sending hours and limits.", action: "prospector.send_outreach" },
     };
     const out = [];
     for (const agent of AGENTS) {

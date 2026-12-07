@@ -149,6 +149,12 @@ export const AGENT_SUMMARY: Record<AgentId, { does: string; staysWithYou: string
     setup: "Your services and service area in Selestial.",
     connections: ["google-drive", "google-business-profile"],
   },
+  prospector: {
+    does: "Finds suitable businesses in your service area, verifies the person who buys cleaning, writes to them from your own mailbox, answers basic questions and hands qualified interest to Sales.",
+    staysWithYou: "The industries it approaches, its monthly credit limit and its permission to write. Pricing, walkthroughs and closing stay with Sales.",
+    setup: "Published commercial services, your service area, and a mailbox for outreach.",
+    connections: ["gmail"],
+  },
   sales: {
     does: "Answers inquiries by text and email, asks only what your price needs, quotes from your published services, follows up, and books accepted quotes around real capacity.",
     staysWithYou: "Discounts outside your band, and custom or commercial prices.",

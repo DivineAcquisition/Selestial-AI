@@ -1,0 +1,168 @@
+"use client";
+
+/**
+ * An uploaded list: how Prospector works with no paid data provider at all (convex/prospectorImports.ts). The
+ * browser reads the CSV and matches its columns; the server previews what it would keep and why it skips the
+ * rest, then imports on the person's say-so. A list carries no consent: every business still goes through the fit
+ * checks, verification and the Owner's permission to write.
+ */
+import { useMutation } from "convex/react";
+import { useState } from "react";
+
+import { useCompany } from "@/components/app/company";
+import { FormError, useRun } from "@/components/app/form";
+import { FileSpreadsheet, Upload } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { parseCsv } from "@/lib/app/csv";
+
+import { api } from "../../../../convex/_generated/api";
+import { plural } from "./shared";
+
+type Row = { name: string; website?: string; email?: string; contactName?: string; title?: string; phone?: string; street?: string; city?: string; state?: string; postalCode?: string; employees?: string };
+type Key = keyof Row;
+
+const COLUMNS: { key: Key; guesses: string[] }[] = [
+  { key: "name", guesses: ["business", "business name", "company", "company name", "organization", "account", "account name", "name"] },
+  { key: "website", guesses: ["website", "web", "url", "domain", "site"] },
+  { key: "email", guesses: ["email", "e-mail", "email address", "contact email"] },
+  { key: "contactName", guesses: ["contact", "contact name", "full name", "person"] },
+  { key: "title", guesses: ["title", "job title", "role", "position"] },
+  { key: "phone", guesses: ["phone", "phone number", "telephone"] },
+  { key: "street", guesses: ["address", "street", "street address", "address 1", "address line 1"] },
+  { key: "city", guesses: ["city", "town"] },
+  { key: "state", guesses: ["state", "province", "region"] },
+  { key: "postalCode", guesses: ["zip", "zip code", "postal code", "postcode"] },
+  { key: "employees", guesses: ["employees", "employee count", "size", "headcount"] },
+];
+
+function mapColumns(header: string[]): Partial<Record<Key, number>> {
+  const lower = header.map((h) => h.trim().toLowerCase());
+  const out: Partial<Record<Key, number>> = {};
+  const used = new Set<number>();
+  for (const column of COLUMNS) {
+    const index = column.guesses.map((g) => lower.indexOf(g)).find((i) => i >= 0 && !used.has(i));
+    if (index !== undefined) {
+      out[column.key] = index;
+      used.add(index);
+    }
+  }
+  return out;
+}
+
+function rowsOf(table: string[][]): { rows: Row[]; problem: string | null } {
+  const [header, ...body] = table;
+  if (!header) return { rows: [], problem: "The file is empty." };
+  const map = mapColumns(header);
+  if (map.name === undefined) return { rows: [], problem: "No business name column was found. Name a column “Business name” or “Company”." };
+  const rows: Row[] = [];
+  for (const cells of body) {
+    if (!cells.some((cell) => cell.trim())) continue;
+    const row: Row = { name: "" };
+    for (const [key, index] of Object.entries(map) as [Key, number][]) {
+      const value = (cells[index] ?? "").trim();
+      if (value) row[key] = value;
+    }
+    rows.push(row);
+  }
+  return { rows, problem: rows.length ? null : "The file has a header but no rows." };
+}
+
+type Preview = { rows: number; kept: number; duplicates: number; skipped: { row: number; reason: string }[]; preview?: { name: string; domain: string | null; email: string | null; city: string | null }[] };
+
+export function UploadList({ canManage }: { canManage: boolean }) {
+  const { companyId } = useCompany();
+  const importRows = useMutation(api.prospectorImports.importRows);
+  const { busy, error, run, setError } = useRun();
+  const [file, setFile] = useState<{ name: string; key: string; rows: Row[] } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [done, setDone] = useState<Preview | null>(null);
+
+  const read = (picked: File | undefined) =>
+    run(async () => {
+      setPreview(null);
+      setDone(null);
+      if (!picked) return;
+      if (picked.size > 5 * 1024 * 1024) throw new Error("The file is larger than 5 MB. Split it and upload the parts.");
+      const text = await picked.text();
+      const { rows, problem } = rowsOf(parseCsv(text));
+      if (problem) {
+        setError(problem);
+        return;
+      }
+      const key = `${picked.name}:${picked.size}:${picked.lastModified}`;
+      setFile({ name: picked.name, key, rows });
+      setPreview(await importRows({ companyId, key, fileName: picked.name, rows, dryRun: true }));
+    });
+
+  const commit = () =>
+    run(async () => {
+      if (!file) return;
+      setDone(await importRows({ companyId, key: file.key, fileName: file.name, rows: file.rows, dryRun: false }));
+      setPreview(null);
+      setFile(null);
+    });
+
+  return (
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">
+        Upload a CSV of businesses you&apos;d like approached: a chamber of commerce list, a trade show&apos;s exhibitors, your own research. It needs a business name column; a website, email, contact and address help. Uploads cost no credits.
+      </p>
+      {canManage ? (
+        <label className="flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-strong hover:bg-muted/50 focus-within:outline-2 focus-within:outline-brand-500">
+          <Upload className="size-4" aria-hidden />
+          Choose a CSV file
+          <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => void read(e.target.files?.[0])} disabled={busy} />
+        </label>
+      ) : (
+        <p className="text-sm text-muted-foreground">An Owner or manager can upload lists.</p>
+      )}
+      <FormError message={error} />
+      {preview && file ? (
+        <div className="grid gap-3 rounded-xl border border-border bg-background/60 p-3.5">
+          <p className="flex items-center gap-2 text-sm text-strong">
+            <FileSpreadsheet className="size-4 text-muted-foreground" aria-hidden />
+            {file.name}: {plural(preview.kept, "business", "businesses")} to research out of {plural(preview.rows, "row")}
+            {preview.duplicates ? `, ${plural(preview.duplicates, "duplicate")} left out` : ""}.
+          </p>
+          {preview.preview?.length ? (
+            <ul className="grid gap-1 text-xs text-muted-foreground">
+              {preview.preview.slice(0, 8).map((row) => (
+                <li key={`${row.name}-${row.domain ?? row.email ?? ""}`} className="truncate">
+                  <span className="text-foreground">{row.name}</span>
+                  {row.domain ? ` · ${row.domain}` : ""}
+                  {row.city ? ` · ${row.city}` : ""}
+                </li>
+              ))}
+              {preview.kept > 8 ? <li>and {plural(preview.kept - 8, "more")}</li> : null}
+            </ul>
+          ) : null}
+          {preview.skipped.length ? (
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer text-foreground">{plural(preview.skipped.length, "row")} skipped</summary>
+              <ul className="mt-1 grid gap-0.5">
+                {preview.skipped.slice(0, 50).map((row) => (
+                  <li key={row.row}>
+                    Row {row.row}: {row.reason}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" loading={busy} disabled={!preview.kept} onClick={() => void commit()}>
+              Add {plural(preview.kept, "business", "businesses")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => (setPreview(null), setFile(null))}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {done ? (
+        <p className="text-sm text-foreground">
+          Added {plural(done.kept, "business", "businesses")}. Prospector checks each one for fit before anything else; none is contacted because it was on a list.
+        </p>
+      ) : null}
+    </div>
+  );
+}

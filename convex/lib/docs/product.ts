@@ -214,6 +214,44 @@ const AGENT_PAGES: DocPage[] = [
   },
   {
     ...BASE,
+    id: "docs-agent-prospector",
+    slug: "prospector-agent",
+    collection: "agents",
+    agent: "prospector",
+    title: "Let Prospector open commercial conversations",
+    summary: "Prospector finds suitable businesses in your service area, identifies who buys cleaning there, verifies their address and writes to them from your own mailbox, inside the targets, limits and permission you confirm. Qualified interest goes to Sales.",
+    availability: { status: "available" },
+    plans: "Operate and Expand",
+    who: "The Owner confirms Prospector's strategy, its permission to write and its monthly credit limit. Owners and Managers can narrow the strategy; only the Owner can widen it.",
+    prerequisites: ["A service area in Settings › Business.", "At least one published commercial service.", "Your business name and postal address, carried in every prospecting email.", "A company Gmail inbox connected for Outreach, before any email is sent. Research works without one."],
+    visual: { kind: "workflow", agent: "prospector" },
+    steps: [
+      "Open Prospector. Its onboarding is filled in from your records: check the industries, the services it may offer and who signs the emails.",
+      "Choose Focused research (you approve each first email) or Broader outreach (first emails go within your limits and you're told what went).",
+      "Set the monthly credit limit and the first batch size, read the strategy back, and confirm. Your general Selestial setup never authorizes outreach.",
+      "Follow the first batch on the Overview: each step shows what it actually did, or what it's waiting for.",
+      "Upload a CSV of businesses from the Overview at any time. Uploads cost no credits.",
+      "Change targets, pace, follow-ups, exclusions and data sources under Adjust strategy.",
+    ],
+    control: {
+      selestial: ["Finds businesses and checks them against your area, services and records before any paid step.", "Identifies the person who buys cleaning and verifies their address.", "Prepares first emails from approved facts, your published services and your confirmed claims."],
+      you: ["The industries it approaches, its monthly credit limit and its permission to write.", "Any change that widens who it approaches, what it spends or how much it sends.", "Pricing, walkthroughs, proposals and closing, which stay with Sales."],
+    },
+    verify: ["The Overview shows the batch's steps with what each found, set aside or is waiting for.", "Credits used and held this month stay within the limit you set."],
+    problems: [
+      { problem: "The first batch is waiting with \"No data source\".", fix: "Upload a list of businesses, or turn on a data source under Adjust strategy once it shows Available or Connected." },
+      { problem: "Nothing is being sent.", fix: "Prospector sends only from a company inbox connected for Outreach. Connect one in Settings › Connected apps › Gmail; until then emails are prepared and wait." },
+      { problem: "A data source says Awaiting access or Not configured.", fix: "That provider hasn't approved Selestial's use yet, or isn't set up on this deployment. Nothing is called until it is; uploaded lists work meanwhile." },
+    ],
+    openIn: { label: "Open Prospector", href: "/app/agents/prospector" },
+    next: { label: "Review and decide approvals", href: "doc:docs-approvals" },
+    related: [AGENT_PERMISSIONS],
+    feature: "agent-prospector",
+    routes: ["/app/agents/prospector", "/app/agents/prospector/strategy"],
+    keywords: ["prospecting", "commercial", "outreach", "cold email", "leads", "b2b", "walkthrough"],
+  },
+  {
+    ...BASE,
     id: "docs-agent-quality",
     slug: "quality-agent",
     collection: "agents",
@@ -277,7 +315,7 @@ const AGENT_PAGES: DocPage[] = [
   },
 ];
 
-const AGENT_NAMES: Record<string, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", marketing: "Marketing", quality: "Quality", "customer-care": "Care" };
+const AGENT_NAMES: Record<string, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", marketing: "Marketing", prospector: "Prospector", quality: "Quality", "customer-care": "Care" };
 for (const page of AGENT_PAGES) {
   page.sections = [{ id: "pause", title: "Pause or stop it", blocks: [{ kind: "p", text: pauseText(AGENT_NAMES[page.agent!]) }] }, ...page.sections];
 }

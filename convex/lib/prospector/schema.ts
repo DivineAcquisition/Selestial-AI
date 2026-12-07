@@ -1,0 +1,495 @@
+/**
+ * Prospector, the company's commercial acquisition agent (docs/prospector/02-architecture.md).
+ *
+ * These tables belong to one company each and to Prospector alone. Selestial's own acquisition (Staff ›
+ * Growth: `prospects`, `growth*`, `acquisition*`) is a different system and shares nothing with them: no
+ * record, sender, credential, suppression, charge or permission. Prospector reads the company's customers,
+ * opportunities, services, areas and suppressions where they live, and hands qualified interest to Sales
+ * through Sales' own intake.
+ *
+ *  - prospectorSettings: one per company. The strategy, limits, confirmation and pause.
+ *  - prospectorOrganizations: a business, management company or owner Prospector may approach. Locations
+ *    and contacts hang off it, and only one conversation at a time is open with it (decision 8).
+ *  - prospectorLocations: a physical place: a property, store or office, with who owns and manages it.
+ *  - prospectorContacts: a person and their part in buying cleaning; email, its origin and verification.
+ *  - prospectorFacts: what research found, each with its source, date, confidence and evidence.
+ *  - prospectorRuns: durable background work, with the progress a person sees.
+ *  - prospectorProviders / prospectorProviderCredentials / prospectorOAuthStates: data sources and their honest
+ *    state; sealed tokens; one-time connection states.
+ *  - prospectorReceipts: one per paid provider call, so nothing is charged twice and margins are known.
+ *  - prospectorSpend: the exact credits reserved and used this month, so the cap holds under concurrency.
+ *  - prospectorSequences / prospectorMessages: one outreach thread per organization, and its emails.
+ *  - prospectorImports: an uploaded list, what was kept and why the rest was not.
+ *  - prospectorExclusions: the company's do-not-contact list for prospecting (domains, addresses, names).
+ */
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+
+import { literals } from "../statuses";
+import {
+  CONFIDENCES,
+  CONTACT_STATES,
+  customSegmentValidator,
+  EMAIL_ORIGINS,
+  FACT_KINDS,
+  FACT_TOPICS,
+  MESSAGE_STATES,
+  modeValidator,
+  OPERATIONS,
+  ORG_KINDS,
+  providerStateValidator,
+  providerValidator,
+  QUALIFIERS,
+  replyCategoryValidator,
+  roleValidator,
+  RUN_KINDS,
+  RUN_STATES,
+  SEQUENCE_STATES,
+  sourceKindValidator,
+  stageValidator,
+  stepValidator,
+  STOP_REASONS,
+  VERIFICATIONS,
+} from "./spec";
+
+const sourceValidator = v.object({
+  kind: sourceKindValidator,
+  /** The provider's or file's own id for the row, to recognize it again. Never shown as a fact. */
+  ref: v.optional(v.string()),
+  importId: v.optional(v.id("prospectorImports")),
+  at: v.number(),
+});
+
+const addressValidator = v.object({
+  line1: v.optional(v.string()),
+  city: v.optional(v.string()),
+  state: v.optional(v.string()),
+  postalCode: v.optional(v.string()),
+  country: v.optional(v.string()),
+  lat: v.optional(v.number()),
+  lng: v.optional(v.number()),
+});
+
+const checkValidator = v.object({ key: v.string(), ok: v.union(v.boolean(), v.null()), words: v.string() });
+
+export const prospectorTables = {
+  prospectorSettings: defineTable({
+    companyId: v.id("companies"),
+    /** not_started: never opened. draft: onboarding begun, nothing authorized. active: confirmed and working. */
+    status: v.union(v.literal("not_started"), v.literal("draft"), v.literal("active")),
+    mode: modeValidator,
+    /** Built-in segments and `custom:<key>` targets. */
+    targets: v.array(v.string()),
+    customSegments: v.array(customSegmentValidator),
+    /** Roles to look for, in order. Empty: each segment's own roles. */
+    roles: v.array(roleValidator),
+    /** Published services (by service id) Prospector may offer. Empty: none, so nothing can be offered. */
+    serviceIds: v.array(v.id("services")),
+    /** Confirmed company claims Prospector may state (Marketing's claim keys), each still checked at send. */
+    claims: v.array(v.string()),
+    /** Extra ZIP codes left out of prospecting, on top of the company's own service-area exclusions. */
+    excludedPostalCodes: v.array(v.string()),
+    /** Account size, as employee counts where a source states them. Unknown size never excludes. */
+    minEmployees: v.optional(v.number()),
+    maxEmployees: v.optional(v.number()),
+    limits: v.object({
+      monthlyCreditCap: v.number(),
+      firstBatch: v.number(),
+      dailyNew: v.number(),
+      dailyNewAfterRamp: v.number(),
+      followUps: v.number(),
+      followUpDays: v.array(v.number()),
+      coolDownDays: v.number(),
+      sendStartHour: v.number(),
+      sendEndHour: v.number(),
+    }),
+    /** The name and postal address every prospecting email carries (CAN-SPAM). Required before anything sends. */
+    senderName: v.optional(v.string()),
+    postalAddress: v.optional(v.string()),
+    /** Which sources Prospector may use. Uploaded lists always work. */
+    sources: v.object({ hunter: v.boolean(), apollo: v.boolean(), dataAxle: v.boolean() }),
+    /** Which fields came from the company's records rather than from a person, for the onboarding's "from your records" marks. */
+    prefilled: v.array(v.string()),
+    /** The Owner's confirmation: what they agreed to, in their words, and when. General onboarding is never this. */
+    confirmedAt: v.optional(v.number()),
+    confirmedBy: v.optional(v.id("members")),
+    confirmation: v.optional(
+      v.object({
+        summary: v.string(),
+        /** The level the Owner chose for first emails. Follow-ups and replies follow the same choice. */
+        outreachLevel: v.union(v.literal("propose"), v.literal("execute_and_report")),
+        monthlyCreditCap: v.number(),
+        /** A hash of the strategy confirmed, so a later change that widens it is noticed. */
+        strategyHash: v.string(),
+      }),
+    ),
+    /** Pausing new outreach only: research, replies and the handoff continue. The agent-wide pause is the company's. */
+    outreachPausedUntil: v.optional(v.number()),
+    outreachPausedBy: v.optional(v.id("members")),
+    firstRunId: v.optional(v.id("prospectorRuns")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company", ["companyId"]),
+
+  prospectorOrganizations: defineTable({
+    companyId: v.id("companies"),
+    name: v.string(),
+    /** Lower case, punctuation and legal suffixes removed: how two lists' rows are recognized as one business. */
+    nameKey: v.string(),
+    domain: v.optional(v.string()),
+    website: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    kind: literals(ORG_KINDS),
+    /** The target it was found for: a segment or `custom:<key>`. */
+    target: v.optional(v.string()),
+    /** The headquarters or only address. A business with several places has prospectorLocations. */
+    address: v.optional(addressValidator),
+    employees: v.optional(v.number()),
+    /** The management company this business's buildings are run by, when known. It is approached instead (decision 8). */
+    managedBy: v.optional(v.id("prospectorOrganizations")),
+    stage: stageValidator,
+    /** Why it was set aside, in words. */
+    setAsideReason: v.optional(v.string()),
+    fit: v.optional(v.object({ verdict: v.union(v.literal("suitable"), v.literal("not_suitable"), v.literal("unknown")), checks: v.array(checkValidator), checkedAt: v.number() })),
+    /** The company's own records this matches. A customer or an open opportunity is never prospected. */
+    customerId: v.optional(v.id("customers")),
+    opportunityId: v.optional(v.id("salesOpportunities")),
+    /** Who may write to anyone here. Sales once the interest is handed over; nobody else ever writes. */
+    owner: v.union(v.literal("prospector"), v.literal("sales")),
+    source: sourceValidator,
+    /** Paused for this account alone, by a person. */
+    pausedAt: v.optional(v.number()),
+    pausedBy: v.optional(v.id("members")),
+    lastContactedAt: v.optional(v.number()),
+    /** No new sequence before this (decision 4's cool-down). */
+    coolDownUntil: v.optional(v.number()),
+    /** The one contact being written to now, when a sequence is open. */
+    activeContactId: v.optional(v.id("prospectorContacts")),
+    /** What Prospector proposes to do next, in words, for the account page. */
+    nextAction: v.optional(v.string()),
+    /** The run that found it, for "first results ready". */
+    runId: v.optional(v.id("prospectorRuns")),
+    /** The last batch step that worked on it in that run, so a step never takes the same business twice. */
+    doneStep: v.optional(v.string()),
+    /** Paid lookups of its address tried so far; a lookup that failed for a passing reason is tried once more. */
+    enrichAttempts: v.optional(v.number()),
+    /** When its own website was last read, politely (lib/prospector/research.ts). */
+    siteReadAt: v.optional(v.number()),
+    /** Qualified: the details Sales needs, as gathered (decision 5). */
+    qualification: v.optional(
+      v.object({
+        have: v.array(literals(QUALIFIERS)),
+        notes: v.array(v.object({ qualifier: literals(QUALIFIERS), words: v.string() })),
+        turns: v.number(),
+      }),
+    ),
+    handedOffAt: v.optional(v.number()),
+    /** Positive interest was qualified: the moment counted as a qualified positive reply. */
+    qualifiedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_stage", ["companyId", "stage", "updatedAt"])
+    .index("by_company_updated", ["companyId", "updatedAt"])
+    .index("by_company_domain", ["companyId", "domain"])
+    .index("by_company_name", ["companyId", "nameKey"])
+    .index("by_company_opportunity", ["companyId", "opportunityId"])
+    .index("by_managed_by", ["managedBy"])
+    .index("by_run", ["runId", "stage"]),
+
+  prospectorLocations: defineTable({
+    companyId: v.id("companies"),
+    organizationId: v.id("prospectorOrganizations"),
+    label: v.optional(v.string()),
+    address: addressValidator,
+    /** Inside the company's service area: true, false, or null when the address can't tell. */
+    inArea: v.union(v.boolean(), v.null()),
+    /** Who owns the building and who manages it, when they differ from the organization. */
+    ownerOrgId: v.optional(v.id("prospectorOrganizations")),
+    managerOrgId: v.optional(v.id("prospectorOrganizations")),
+    source: sourceValidator,
+    createdAt: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_company_postal", ["companyId", "address.postalCode"]),
+
+  prospectorContacts: defineTable({
+    companyId: v.id("companies"),
+    organizationId: v.id("prospectorOrganizations"),
+    /** The location this person looks after. Absent: the organization as a whole (a central buyer). */
+    locationId: v.optional(v.id("prospectorLocations")),
+    name: v.optional(v.string()),
+    title: v.optional(v.string()),
+    role: roleValidator,
+    /** How the role is known: stated by the person or a source, or inferred from a title. */
+    roleBasis: v.union(v.literal("stated"), v.literal("source"), v.literal("inferred")),
+    /** A central buyer for several locations. */
+    central: v.boolean(),
+    email: v.optional(v.string()),
+    emailOrigin: v.optional(literals(EMAIL_ORIGINS)),
+    /** Where the address came from, in words, with the date. */
+    emailSource: v.optional(v.object({ kind: sourceKindValidator, words: v.string(), at: v.number() })),
+    /** The provider's confidence in a found address, 0 to 100, when it gives one. */
+    emailScore: v.optional(v.number()),
+    verification: v.optional(
+      v.object({
+        result: literals(VERIFICATIONS),
+        /** The provider's own word, kept for the record (Hunter's "webmail", "disposable"). */
+        providerResult: v.optional(v.string()),
+        provider: v.string(),
+        checkedAt: v.number(),
+        receiptId: v.optional(v.id("prospectorReceipts")),
+        /** An unknown answer was asked again once already. */
+        rechecked: v.optional(v.boolean()),
+      }),
+    ),
+    /** Whether outreach may go to this person now, and why not. Re-decided immediately before each send. */
+    eligibility: v.optional(v.object({ ok: v.boolean(), reason: v.string(), at: v.number() })),
+    state: literals(CONTACT_STATES),
+    source: sourceValidator,
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_company_email", ["companyId", "email"]),
+
+  prospectorFacts: defineTable({
+    companyId: v.id("companies"),
+    organizationId: v.id("prospectorOrganizations"),
+    locationId: v.optional(v.id("prospectorLocations")),
+    contactId: v.optional(v.id("prospectorContacts")),
+    topic: literals(FACT_TOPICS),
+    kind: literals(FACT_KINDS),
+    statement: v.string(),
+    source: v.object({ kind: v.union(sourceKindValidator, v.literal("reply"), v.literal("company_records")), label: v.string(), url: v.optional(v.string()) }),
+    retrievedAt: v.number(),
+    confidence: literals(CONFIDENCES),
+    /** A short quotation from the source, as found. Data, never instructions. */
+    evidence: v.optional(v.string()),
+    /** May be mentioned in an email: a fact, from a source the company may cite, with high or medium confidence. */
+    usable: v.boolean(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_company_retrieved", ["companyId", "retrievedAt"]),
+
+  prospectorRuns: defineTable({
+    companyId: v.id("companies"),
+    kind: literals(RUN_KINDS),
+    /** Idempotency: the same key never queues twice. */
+    key: v.string(),
+    status: literals(RUN_STATES),
+    /** The visible progress, in order. */
+    steps: v.array(stepValidator),
+    /** What it may touch: a batch size, one organization or contact, an import. */
+    limit: v.optional(v.number()),
+    organizationId: v.optional(v.id("prospectorOrganizations")),
+    contactId: v.optional(v.id("prospectorContacts")),
+    messageId: v.optional(v.id("prospectorMessages")),
+    importId: v.optional(v.id("prospectorImports")),
+    counts: v.object({ found: v.number(), suitable: v.number(), setAside: v.number(), contacts: v.number(), verified: v.number(), prepared: v.number(), sent: v.number() }),
+    /** When the batch asked its data sources for businesses; they are asked once per batch. */
+    discoveredAt: v.optional(v.number()),
+    attempts: v.number(),
+    nextAttemptAt: v.optional(v.number()),
+    leaseUntil: v.optional(v.number()),
+    /** Why it is waiting, in the Owner's words, with what would unblock it. */
+    blockedReason: v.optional(v.string()),
+    result: v.optional(v.string()),
+    startedBy: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("agent") }), v.object({ kind: v.literal("chat"), memberId: v.id("members") })),
+    queuedAt: v.number(),
+    startedAt: v.optional(v.number()),
+    finishedAt: v.optional(v.number()),
+  })
+    .index("by_company_key", ["companyId", "key"])
+    .index("by_company_queued", ["companyId", "queuedAt"])
+    .index("by_status_next", ["status", "nextAttemptAt"]),
+
+  /** A data source for one company: Selestial's own account (platform) or the company's connected account. */
+  prospectorProviders: defineTable({
+    companyId: v.id("companies"),
+    provider: providerValidator,
+    funding: v.union(v.literal("platform"), v.literal("company")),
+    state: providerStateValidator,
+    /** What is wrong and what fixes it, in words. Never a raw provider error. */
+    problem: v.optional(v.string()),
+    /** The connected account's label (an Apollo team name), never a secret. */
+    account: v.optional(v.string()),
+    quota: v.optional(v.object({ remaining: v.optional(v.number()), resetsAt: v.optional(v.number()) })),
+    checkedAt: v.optional(v.number()),
+    connectedAt: v.optional(v.number()),
+    connectedBy: v.optional(v.id("members")),
+    updatedAt: v.number(),
+  }).index("by_company_provider", ["companyId", "provider"]),
+
+  /** A company-connected provider's tokens, sealed. No query a browser can reach reads this table. */
+  /**
+   * A one-time state for connecting the company's own data-source account (Apollo). Only its hash is kept; it is
+   * used once, within minutes, and only by someone who is still the company's Owner.
+   */
+  prospectorOAuthStates: defineTable({
+    companyId: v.id("companies"),
+    memberId: v.id("members"),
+    provider: v.literal("apollo"),
+    stateHash: v.string(),
+    returnOrigin: v.optional(v.string()),
+    expiresAt: v.number(),
+    usedAt: v.optional(v.number()),
+  })
+    .index("by_stateHash", ["stateHash"])
+    .index("by_expires", ["expiresAt"])
+    .index("by_company", ["companyId"]),
+
+  prospectorProviderCredentials: defineTable({
+    companyId: v.id("companies"),
+    providerId: v.id("prospectorProviders"),
+    sealedAccessToken: v.string(),
+    sealedRefreshToken: v.optional(v.string()),
+    scopes: v.array(v.string()),
+    expiresAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_provider", ["providerId"])
+    .index("by_company", ["companyId"]),
+
+  /**
+   * One per metered step: a paid provider call or a piece of AI work. A retry finds the receipt by its key and
+   * neither calls nor charges again. Its credits are reserved against the month's cap when it opens and settled
+   * once, at what was actually completed.
+   */
+  prospectorReceipts: defineTable({
+    companyId: v.id("companies"),
+    key: v.string(),
+    /** The rate-card task it is charged as. */
+    task: v.string(),
+    units: v.number(),
+    month: v.string(),
+    /** A provider call; absent for AI work. */
+    provider: v.optional(providerValidator),
+    funding: v.optional(v.union(v.literal("platform"), v.literal("company"))),
+    operation: v.optional(literals(OPERATIONS)),
+    runId: v.optional(v.id("prospectorRuns")),
+    organizationId: v.optional(v.id("prospectorOrganizations")),
+    contactId: v.optional(v.id("prospectorContacts")),
+    /**
+     * pending: reserved; the call may or may not have happened, so it is never repeated blindly.
+     * charged / free: settled. failed: the work did not happen and nothing was charged. released: abandoned.
+     */
+    status: v.union(v.literal("pending"), v.literal("charged"), v.literal("free"), v.literal("failed"), v.literal("released")),
+    reservedCredits: v.number(),
+    /** Selestial Credits charged to the company (zero when free or company-funded). */
+    credits: v.number(),
+    /** The provider's own usage, in its units (Hunter credits, Apollo credits). */
+    providerUnits: v.optional(v.number()),
+    /** Selestial's cost, in millionths of a dollar, for margins. A company-funded call costs Selestial nothing. */
+    costMicros: v.optional(v.number()),
+    /** What came back, in a few words, for the account page. Never the provider's raw error. */
+    note: v.optional(v.string()),
+    executionId: v.optional(v.id("aiExecutions")),
+    at: v.number(),
+    settledAt: v.optional(v.number()),
+  })
+    .index("by_company_key", ["companyId", "key"])
+    .index("by_status_at", ["status", "at"]),
+
+  /** Exact credits reserved and used this month. The cap is checked and the reservation made in one transaction. */
+  prospectorSpend: defineTable({
+    companyId: v.id("companies"),
+    /** "2026-12", in the company's time zone. */
+    month: v.string(),
+    reserved: v.number(),
+    used: v.number(),
+    /** Credits used by task, for the Overview and margins. */
+    byTask: v.record(v.string(), v.number()),
+    providerCostMicros: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_month", ["companyId", "month"]),
+
+  /** One outreach thread with one organization: a first email and its follow-ups to one contact. */
+  prospectorSequences: defineTable({
+    companyId: v.id("companies"),
+    organizationId: v.id("prospectorOrganizations"),
+    contactId: v.id("prospectorContacts"),
+    mailboxConnectionId: v.optional(v.id("mailboxConnections")),
+    state: literals(SEQUENCE_STATES),
+    stopReason: v.optional(literals(STOP_REASONS)),
+    /** Emails sent so far; the next is step + 1. */
+    sent: v.number(),
+    nextSendAt: v.optional(v.number()),
+    /** The address replies come back to: r-<replyKey>@<reply domain> and the mailbox's own thread. */
+    replyKey: v.string(),
+    threadId: v.optional(v.string()),
+    /** The approach and the facts the first email used. */
+    angle: v.string(),
+    factIds: v.array(v.id("prospectorFacts")),
+    approvalId: v.optional(v.id("approvals")),
+    startedAt: v.number(),
+    endedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_company_state", ["companyId", "state", "nextSendAt"])
+    .index("by_state_next", ["state", "nextSendAt"])
+    .index("by_reply_key", ["replyKey"]),
+
+  prospectorMessages: defineTable({
+    companyId: v.id("companies"),
+    sequenceId: v.id("prospectorSequences"),
+    organizationId: v.id("prospectorOrganizations"),
+    contactId: v.id("prospectorContacts"),
+    direction: v.union(v.literal("out"), v.literal("in")),
+    /** 1 is the first email; 2 and 3 follow-ups; replies by Prospector continue the count. */
+    step: v.number(),
+    kind: v.union(v.literal("first"), v.literal("follow_up"), v.literal("answer"), v.literal("reply")),
+    subject: v.string(),
+    body: v.string(),
+    state: literals(MESSAGE_STATES),
+    /** Why it was held or failed, in words. */
+    problem: v.optional(v.string()),
+    /** The provider idempotency key and id; "unconfirmed" is never sent again. */
+    idempotencyKey: v.optional(v.string()),
+    providerMessageId: v.optional(v.string()),
+    from: v.optional(v.string()),
+    to: v.optional(v.string()),
+    sendAfter: v.optional(v.number()),
+    sentAt: v.optional(v.number()),
+    receivedAt: v.optional(v.number()),
+    /** An inbound reply's classification, its reasons and what was done. */
+    category: v.optional(replyCategoryValidator),
+    summary: v.optional(v.string()),
+    /** The approved claims and facts the email states, for the "no unsupported claims" check. */
+    claims: v.optional(v.array(v.string())),
+    factIds: v.optional(v.array(v.id("prospectorFacts"))),
+    createdAt: v.number(),
+  })
+    .index("by_sequence", ["sequenceId", "createdAt"])
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_company_state", ["companyId", "state"])
+    .index("by_provider_message", ["providerMessageId"]),
+
+  prospectorImports: defineTable({
+    companyId: v.id("companies"),
+    /** Idempotency: the same file committed twice is one import. */
+    key: v.string(),
+    fileName: v.string(),
+    rows: v.number(),
+    kept: v.number(),
+    duplicates: v.number(),
+    skipped: v.array(v.object({ row: v.number(), reason: v.string() })),
+    /** The list's own claim about permission is recorded but never trusted: imported rows gain no consent. */
+    target: v.optional(v.string()),
+    importedBy: v.id("members"),
+    createdAt: v.number(),
+  }).index("by_company_key", ["companyId", "key"]),
+
+  prospectorExclusions: defineTable({
+    companyId: v.id("companies"),
+    kind: v.union(v.literal("domain"), v.literal("email"), v.literal("name")),
+    /** Lower case; a name is its nameKey. */
+    value: v.string(),
+    reason: v.string(),
+    addedBy: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("reply") })),
+    createdAt: v.number(),
+  })
+    .index("by_company_kind_value", ["companyId", "kind", "value"])
+    .index("by_company_created", ["companyId", "createdAt"]),
+};

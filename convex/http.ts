@@ -16,6 +16,7 @@
  * POST /webhooks/highlevel      the Selestial HighLevel app's signed events.
  * POST /webhooks/jobber          Jobber's signed webhooks: a record changed, or an account removed Selestial.
  * GET  /oauth/jobber/callback   where Jobber sends an Owner back after they allowed Selestial to read their clients.
+ * GET  /oauth/apollo/callback   where Apollo sends an Owner back after connecting their own Apollo account to Prospector.
  * GET  /oauth/square/callback   where Square sends an Owner back after they authorized their Square account (Finance).
  * POST /webhooks/square         payment, refund and authorization events from connected Square accounts, signed
  *                               with SQUARE_WEBHOOK_SIGNATURE_KEY over the exact notification URL and body.
@@ -51,6 +52,7 @@ import { hashToken, randomToken, seal, unseal } from "./lib/recruiter/secrets";
 import { afterConnect, googleRedirectUri, pendingBinding } from "./recruiterMailbox";
 import { afterGoogle, pendingBinding as googlePendingBinding } from "./google";
 import { jobberCallback } from "./connectors";
+import { apolloCallback } from "./prospectorProviders";
 import { jobberApp } from "./lib/connectors/jobber";
 import { deliveryKey, parseDelivery, verifySignature as verifyJobberSignature } from "./lib/jobber/webhook";
 import { quickbooksCallback } from "./quickbooks";
@@ -550,6 +552,12 @@ http.route({
   path: "/oauth/jobber/callback",
   method: "GET",
   handler: oauthCallback({ handler: (ctx, params) => jobberCallback(ctx, params) }),
+});
+
+http.route({
+  path: "/oauth/apollo/callback",
+  method: "GET",
+  handler: oauthCallback({ handler: (ctx, params) => apolloCallback(ctx, params) }),
 });
 
 /**
