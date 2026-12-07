@@ -3,7 +3,7 @@
  * convex/prospector.test.ts; every provider and business is a fixture on `.example` domains and Gmail is the fake from
  * tests/fakeGoogle.ts.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -16,6 +16,12 @@ import { authorityFor } from "./lib/authority";
 import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
 import { seal } from "./lib/recruiter/secrets";
 import { blankSpec } from "./lib/services/spec";
+import { releaseAgentForTests } from "./lib/billing/catalog";
+
+// Prospector is coming soon (the Owner's decision of December 7, 2026): these tests run its workflows as they will
+// run once released (convex/prospector.test.ts checks that, unreleased, it starts and sends nothing).
+beforeAll(() => releaseAgentForTests("prospector"));
+afterAll(() => releaseAgentForTests("prospector", false));
 
 const AREAS = ["78701", "78702", "78703"];
 

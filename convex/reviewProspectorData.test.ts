@@ -3,7 +3,7 @@
  * P4-100): Prospector's data, research, imports, handoff and workspace. All network traffic goes to the `.example`
  * fixtures in tests/prospectorFixtures.ts; keys are fake.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -13,6 +13,12 @@ import { homeSpec, publish } from "../tests/salesHarness";
 import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
 import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
 import { blankSpec } from "./lib/services/spec";
+import { releaseAgentForTests } from "./lib/billing/catalog";
+
+// Prospector is coming soon (the Owner's decision of December 7, 2026): these tests run its workflows as they will
+// run once released (convex/prospector.test.ts checks that, unreleased, it starts and sends nothing).
+beforeAll(() => releaseAgentForTests("prospector"));
+afterAll(() => releaseAgentForTests("prospector", false));
 
 const AREAS = ["78701", "78702", "78703"];
 const DAY = 24 * 60 * 60 * 1000;
