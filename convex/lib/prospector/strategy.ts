@@ -11,6 +11,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { applyPolicy, policyOf } from "../controls/policy";
 import { userError } from "../errors";
 import { byMember, recordEvent } from "../events";
+import { rank } from "../permissionCatalog";
 import { agentState, requireWorkspace } from "./access";
 import { enqueueRun, wakeBlocked } from "./runs";
 import { cleanCustom, cleanLimits, cleanTargets, settingsOf, strategyHash, strategySentence, widenings, type Scope } from "./settings";
@@ -157,11 +158,16 @@ export async function adjustStrategyAs(ctx: MutationCtx & Who, args: StrategyArg
   if (wider.length && !confirmWidening) return { applied: false as const, preview: wider };
   const now = Date.now();
   await ctx.db.patch(row._id, { ...clean, minEmployees: clean.minEmployees, maxEmployees: clean.maxEmployees, updatedAt: now });
-  // A new mode changes the permission to write the same way onboarding set it; narrowing never raises a level.
+  // A new mode changes the permission to write the same way onboarding set it; narrowing never raises a level. An
+  // action the Owner turned Off in Agent Controls stays Off when a manager (or anyone) switches to Focused.
   if (clean.mode !== row.mode) {
     const level = clean.mode === "focused" ? ("propose" as const) : ("execute_and_report" as const);
     const policy = await policyOf(ctx, ctx.company);
-    const permissions = OUTREACH_ACTIONS.map((key) => ({ ...policy.permissions.find((p) => p.action === key)!, level, until: undefined }));
+    const permissions = OUTREACH_ACTIONS.map((key) => {
+      const current = policy.permissions.find((p) => p.action === key)!;
+      const next = clean.mode === "focused" && rank(current.level) < rank(level) ? current.level : level;
+      return { ...current, level: next, until: undefined };
+    });
     await applyPolicy(ctx, ctx.company, { kind: "permission", summary: `Prospector switched to ${MODE_WORDS[clean.mode].label}`, permissions, by: ctx.member._id, actor: byMember(ctx) });
   }
   if (wider.length) {

@@ -286,7 +286,7 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
     .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
     .take(MAX_ROWS);
   for (const property of properties) {
-    await ctx.db.patch(property._id, { label: undefined, address: { line1: "Erased address", city: "", region: "", postalCode: "" }, accessInstructions: undefined, parking: undefined, crewNotes: undefined, clientNotes: undefined, officeNotes: undefined, details: undefined, status: "archived" });
+    await ctx.db.patch(property._id, { label: undefined, address: { line1: "Erased address", city: "", region: "", postalCode: "" }, accessInstructions: undefined, parking: undefined, crewNotes: undefined, clientNotes: undefined, officeNotes: undefined, details: undefined, geo: undefined, geoMiss: undefined, status: "archived" });
   }
   steps.push({ step: "Properties", state: "done", detail: `${properties.length} address${properties.length === 1 ? "" : "es"} and access instructions removed.` });
 
@@ -297,8 +297,8 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
   let cleared = 0;
   for (const job of jobs) {
     const cancelReason = replaceName(job.cancelReason, name, ERASED_CUSTOMER);
-    if (job.instructions !== undefined || cancelReason !== job.cancelReason) {
-      await ctx.db.patch(job._id, { instructions: undefined, cancelReason });
+    if (job.instructions !== undefined || job.customerAccess !== undefined || cancelReason !== job.cancelReason) {
+      await ctx.db.patch(job._id, { instructions: undefined, customerAccess: undefined, cancelReason });
       cleared += 1;
     }
   }

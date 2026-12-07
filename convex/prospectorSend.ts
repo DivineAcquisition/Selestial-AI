@@ -132,6 +132,12 @@ export const claim = internalMutation({
         await endThread(ctx, sequence, "superseded", "The email to send is gone, so nothing was sent.", now);
         return null;
       }
+      // The strategy may have been narrowed since the last email went: fewer follow-ups apply at once.
+      if (sequence.sent >= 1 + Math.max(0, settings.limits.followUps)) {
+        await ctx.db.patch(sequence._id, { state: "completed", nextSendAt: undefined, endedAt: now, updatedAt: now });
+        await ctx.db.patch(org._id, { coolDownUntil: now + settings.limits.coolDownDays * DAY, ...(org.activeContactId === sequence.contactId ? { activeContactId: undefined } : {}), nextAction: `No more follow-ups: the strategy now sends fewer. Prospector leaves them alone for ${settings.limits.coolDownDays} days unless they reply.`, updatedAt: now });
+        return null;
+      }
       // An unanswered thread whose next follow-up is due: written now, so it can't predate a reply.
       const authority = await authorityFor(ctx, company._id, "prospector.send_follow_up", now);
       if (authority.kind === "level" && authority.level === "off") {

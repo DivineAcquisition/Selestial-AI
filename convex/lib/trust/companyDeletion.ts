@@ -208,13 +208,13 @@ export const DELETION_PLAN: readonly TablePlan[] = [
     "name", "email", "phone", "preferences", "privateNotes", "communication", "relationshipNote", "archivedReason", "source",
   ]),
   anon("properties", "Retained invoices point at the property (sales tax can depend on where the work was done). The address and every note are removed.", [
-    "label", "address", "accessInstructions", "parking", "crewNotes", "clientNotes", "officeNotes", "details",
+    "label", "address", "accessInstructions", "parking", "crewNotes", "clientNotes", "officeNotes", "details", "geo", "geoMiss",
   ], { counsel: true }),
   anon("cleaners", "Retained earnings and payouts point at the cleaner. The row stays with every personal detail and the photo removed.", [
     "name", "email", "phone", "skills", "serviceAreas", "preferredAreas", "photoStorageId", "checkIn", "rehireRestriction",
   ]),
   anon("jobs", "Retained invoices and earnings point at the visit: its date, price and status stay. Instructions and notes are removed.", [
-    "scope", "instructions", "cancelReason", "completionReview", "completionReturns", "completionReturn", "recovery", "serviceSnapshot",
+    "scope", "instructions", "cancelReason", "completionReview", "completionReturns", "completionReturn", "recovery", "serviceSnapshot", "customerAccess",
   ]),
   anon("assignments", "Retained earnings point at the assignment: its pay and times stay. Locations and notes are removed.", [
     "scope", "endReason", "checkIn.lat", "checkIn.lng", "checkIn.accuracyM", "late.reason", "contact", "completion.note",
@@ -529,7 +529,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
 export const PLAN_BY_TABLE: ReadonlyMap<string, TablePlan> = new Map(DELETION_PLAN.map((plan) => [plan.table, plan]));
 
 /** Fields of the companies row cleared when it becomes a tombstone. Its id stays, so retained rows point at it. */
-export const COMPANY_TOMBSTONE_CLEARS = ["dispatch", "dispatchPolicy", "recruiter", "cleaners", "retention", "sales", "businessSettings", "setupKey", "createdBy", "payTiers", "aiFeatures"] as const;
+export const COMPANY_TOMBSTONE_CLEARS = ["dispatch", "dispatchPolicy", "recruiter", "cleaners", "retention", "sales", "businessSettings", "setupKey", "createdBy", "payTiers", "aiFeatures", "fieldOps", "clientCare"] as const;
 
 // ── Scrubbing a row against its validator ─────────────────────────────────────────────────────────
 
