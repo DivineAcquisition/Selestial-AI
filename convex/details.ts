@@ -19,7 +19,7 @@ import { arrivalEndsAt, jobChecklist, jobEvidence } from "./lib/dispatch/live";
 import { dispatchPolicy } from "./lib/dispatch/policy";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { coverKey } from "./lib/dispatch/workflow";
-import { isManager } from "./lib/roles";
+import { isManager, isOwner } from "./lib/roles";
 import type { Agent } from "./lib/statuses";
 import { liveTaskByKey } from "./lib/taskState";
 import { when } from "./lib/time";
@@ -80,7 +80,21 @@ export type Detail = {
       reports: { reportId: Id<"jobReports">; kind: Doc<"jobReports">["kind"]; text: string; status: Doc<"jobReports">["status"]; by: string }[];
     };
   };
-  approval: null | { status: Doc<"approvals">["status"]; canDecide: boolean; carriesOut: boolean; note: string | null; authorizes: string | null; ifWaiting: string | null; jobId: Id<"jobs"> | null; reasons: DecisionReasons };
+  approval: null | {
+    status: Doc<"approvals">["status"];
+    canDecide: boolean;
+    carriesOut: boolean;
+    note: string | null;
+    authorizes: string | null;
+    ifWaiting: string | null;
+    jobId: Id<"jobs"> | null;
+    reasons: DecisionReasons;
+    /**
+     * The email a Prospector approval would send, exactly as it stands. `firstReview`: the company's first-email review,
+     * which only the Owner decides. `canEdit`: this person (the Owner) may edit it before approving.
+     */
+    email: null | { to: string; subject: string; body: string; firstReview: boolean; canEdit: boolean };
+  };
   task: null | {
     status: Doc<"tasks">["status"];
     agent: Agent;
@@ -305,6 +319,7 @@ async function approvalDetail(ctx: Ctx, approvalId: Id<"approvals">, asOf: numbe
     }
   }
   if (approval.taskId) context.push({ label: "Task", value: (await ctx.db.get(approval.taskId))?.title ?? "Task", ref: { kind: "task", id: approval.taskId } });
+  const email = await prospectorEmail(ctx, approval);
   const decider = approval.decidedBy ? await ctx.db.get(approval.decidedBy) : null;
   const pending = approval.status === "pending";
   const words = { pending: "Needs your decision", approved: "Approved", changed: "Changed", skipped: "Skipped", expired: "Expired" }[approval.status];
@@ -322,9 +337,31 @@ async function approvalDetail(ctx: Ctx, approvalId: Id<"approvals">, asOf: numbe
       : { action: "Nothing further on this proposal.", when: null, ifFails: null },
     history: await history(ctx, [approval._id], asOf),
     job: null,
-    approval: { status: approval.status, canDecide: pending, carriesOut: Boolean(approval.proposal), note: approval.note ?? null, authorizes: approval.authorizes ?? null, ifWaiting: approval.ifWaiting ?? null, jobId, reasons: reasonsFor(approval) },
+    approval: { status: approval.status, canDecide: pending, carriesOut: Boolean(approval.proposal), note: approval.note ?? null, authorizes: approval.authorizes ?? null, ifWaiting: approval.ifWaiting ?? null, jobId, reasons: reasonsFor(approval), email },
     task: null,
   };
+}
+
+/** A Prospector email waiting on this approval, so the decision is made on the words themselves (decision 7). */
+async function prospectorEmail(ctx: Ctx, approval: Doc<"approvals">): Promise<NonNullable<Detail["approval"]>["email"]> {
+  const proposal = approval.proposal;
+  if (proposal?.kind !== "prospector_outreach") return null;
+  const sequence = await ctx.db.get(proposal.sequenceId);
+  if (!sequence || sequence.companyId !== ctx.companyId) return null;
+  const out = (
+    await ctx.db
+      .query("prospectorMessages")
+      .withIndex("by_sequence", (q) => q.eq("sequenceId", sequence._id))
+      .take(20)
+  )
+    .filter((row) => row.direction === "out")
+    .sort((a, b) => a.step - b.step);
+  const waiting = out.find((row) => row.state === "awaiting_approval");
+  const message = waiting ?? out.at(-1);
+  if (!message) return null;
+  const firstReview = proposal.firstReview === true;
+  const editable = firstReview && approval.status === "pending" && sequence.state === "awaiting_approval" && sequence.approvalId === approval._id && waiting !== undefined && waiting.step === 1 && waiting.kind === "first";
+  return { to: message.to ?? "", subject: message.subject, body: message.body, firstReview, canEdit: editable && isOwner(ctx.role) };
 }
 
 async function latestReading(ctx: Ctx, taskId: Id<"tasks">): Promise<NonNullable<Detail["task"]>["reading"]> {

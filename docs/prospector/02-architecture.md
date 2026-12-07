@@ -69,7 +69,7 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
 3. **Review** saves the draft (`saveDraft`). The page then reads the strategy back as one sentence and lists each essential with what is missing and where to fix it: service area, industries, services, identity. It also shows whether an outreach mailbox is connected.
 4. **Confirm and start** (`confirm`, Owner only, `acknowledged: true`):
    - Records the confirmation: the summary, the outreach level, the cap and a strategy hash.
-   - Sets first emails, follow-ups and replies in Agent Controls: Focused → Ask me first, Broader → Act and notify me.
+   - Sets first emails, follow-ups and replies in Agent Controls to Act and notify me, in either mode. The Owner's check is the first-email review (below and decision 7): nothing is sent before it.
    - Queues one bounded `first_batch` run.
    - Asked twice, it does nothing new.
 
@@ -79,7 +79,7 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
 
 - **A change that only narrows or keeps** applies at once, by an Owner or a manager.
 - **A change that widens** comes back as a preview. Widening means: more industries, Broader mode, a higher cap, a faster pace, more follow-ups, a shorter cool-down, longer sending hours, fewer excluded ZIP codes, more services or claims, or a wider account size. It applies only when the Owner sends it again with `confirmWidening`. A manager is refused.
-- **A new mode** resets the three outreach permissions the same way onboarding sets them.
+- **A new mode**, changed by the Owner, sets the three outreach permissions the way onboarding does (Act and notify me). A manager's change of mode leaves the levels as they are.
 
 Approval levels, daily allowances and agent pauses stay in Settings › Agent Controls, linked from the page.
 
@@ -198,7 +198,18 @@ These rates are on card `2026-12p`, which is **proposed and not approved**. Noth
 6. Focused mode's weekly ceiling
 7. The claims check and the CAN-SPAM essentials, with the opt-out link written into the email
 
-Focused mode files each first email as a `prospector_outreach` approval. Approving it re-checks the email's stamp and schedules it in the recipient's next weekday window. Broader mode queues it directly.
+### The first-email review (decision 7)
+
+Until the Owner has approved one of Prospector's first emails (`prospectorSettings.firstEmailApprovedAt` and `firstEmailApprovedBy`), the company has one review open at a time (`firstReviewApprovalId`):
+
+- The first first email prepared, in either mode, is filed as a `prospector_outreach` approval with `firstReview: true` ("Review Prospector's first email to …"). The Owner gets the usual approval notice.
+- Other first emails prepared meanwhile are scheduled as usual, and the gate holds them ("Waiting for you to review Prospector's first email.", looked at again hourly). If no review is open when one comes due, the gate files that one as the review.
+- Only the Owner decides it (`ownerDecides` in `convex/approvals.ts`), whatever Agent Controls' routing says, and never in bulk. A manager sees the email read-only.
+- The Owner may edit it first (`prospector.reviseFirstEmail`): a one-line subject of up to 150 characters and a body of up to 5,000 that still carries the postal address, the business-offer line, a way to opt out and the thread's exact opt-out link. The edit updates the email and the approval's stamp, so approving sends exactly the edited words. Only that email changes.
+- **Approved and carried out:** the review is done for good. What it held is released to the next check, and from then on first emails, follow-ups and answers go within the limits, unless the Owner set one to Ask me first.
+- **Skipped, handled another way, expired, set aside with its thread, or not carried out:** the review closes, what it held is released, and the next first email due becomes the review.
+
+Under Ask me first, each first email is filed as an ordinary `prospector_outreach` approval, which a manager may decide. Approving re-checks the email's stamp and schedules it in the recipient's next weekday window; before the review is approved it still waits for it. Otherwise the first email is queued directly.
 
 ### Immediately before each send (`checkBeforeSend`)
 
@@ -211,7 +222,7 @@ Preparing an email decides nothing about sending it. In the same transaction tha
    - is on the company's suppression list for marketing email, which every Selestial sender shares;
    - became a customer;
    - or the person's address changed after the email was written.
-3. **Authority**, as Agent Controls says now. Off ends the thread. Ask me first needs this exact email approved.
+3. **Authority**, as Agent Controls says now. Off ends the thread. A first email waits while the first-email review is open, and with none open and none approved it becomes the review. Ask me first needs this exact email approved.
 4. **Budget.** Sending from the company's own mailbox costs no Selestial Credits, so nothing is reserved here.
 5. **The mailbox, the hours and the limit.**
    - The mailbox must be working.
@@ -298,7 +309,7 @@ A reply from someone who had asked not to be contacted is never answered by Pros
   - thanks them;
   - answers a services question from published services, or a credentials question only with claims the Owner confirmed;
   - asks for what is still open, and says the team will follow up.
-  It names no price and promises no time. Agent Controls' level for "answer a prospect" applies: Ask me first (Focused) files it for approval for 2 days; unanswered, the conversation goes to Sales. The send loop and the gate send it in the same thread.
+  It names no price and promises no time. Agent Controls' level for "answer a prospect" applies: Ask me first, where the Owner set it, files it for approval for 2 days; unanswered, the conversation goes to Sales. The send loop and the gate send it in the same thread.
 - When they answer those questions, a reply that only gives details ("about 12,000 sq ft, nightly; our contract ends in March") is them going on with the conversation, not a "not now".
 - If they don't write back within 3 business days of an answer, the conversation goes to Sales with what Prospector has.
 
@@ -326,7 +337,7 @@ The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It 
 - **The header:** the business, where it stands, and what is waiting for a person.
 - **Actions,** each asked twice before it acts. Managers and the Owner only:
   - **Hand to Sales.** Done at once, with everything Prospector knows, whatever Agent Controls says, because a person decided.
-  - **Write to the person they pointed to.** The address is verified first, like any other. The email is prepared under Agent Controls as usual, so in Focused mode it waits for approval.
+  - **Write to the person they pointed to.** The address is verified first, like any other. The email is prepared as usual: it waits for the first-email review if none was approved yet, and for approval under Ask me first.
   - **Pause or resume** Prospector for this business alone. Nothing is prepared or sent there while it is paused. On resume, a follow-up that was held for the pause is sent again at the next allowed time, not an hour later.
   - **Don't contact.** The thread ends, and the domain (or the name, if there is no domain) goes on Prospector's do-not-contact list. A reason is optional.
   - Handing off, don't contact and writing to a referral close Prospector's open tasks about the business.
@@ -401,7 +412,8 @@ The full record of what was verified, including Phase 8's end-to-end scenarios, 
   - prefill without authorization, and isolation;
   - confirming once, which queues one bounded run;
   - the uploaded-list path end to end, without paid providers;
-  - the Hunter path, with exact charges and the Focused approval;
+  - the Hunter path, with exact charges and the first email waiting for review;
+  - the first-email review, in both modes: one review, the Owner's alone and never in bulk; other first emails held meanwhile; the Owner's edit checked for the postal address, the opt-out link and the subject, and sent exactly as edited; the rest, follow-ups included, going without asking once it is approved; a skipped review passing to the next first email, and an expired one closing; and Ask me first in Agent Controls still asking for each email after the review;
   - the monthly cap stopping paid work before the call;
   - widening previewed and confirmed by the Owner only;
   - sending from the company's own mailbox (a fake Gmail): approvals, the daily limit, the Reply-To and List-Unsubscribe headers, follow-up dates in business days, threading, stopping on a reply, holds for a missing or broken mailbox, weekends and pauses, the opt-out link end to end, the shared suppression list, and the `TEST_RECIPIENTS` guard;

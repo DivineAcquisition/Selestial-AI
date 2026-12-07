@@ -203,8 +203,8 @@ export type Mode = (typeof MODES)[number];
 export const modeValidator = literals(MODES);
 
 export const MODE_WORDS: Record<Mode, { label: string; summary: string }> = {
-  focused: { label: "Focused research", summary: "About 10 to 25 well-researched accounts a week. You approve each first email before it goes." },
-  broader: { label: "Broader outreach", summary: "More accounts with lighter research. First emails go within your limits, and you're told what went." },
+  focused: { label: "Focused research", summary: "About 10 to 25 well-researched accounts a week, each email written from verified facts. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went." },
+  broader: { label: "Broader outreach", summary: "More accounts with lighter research. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went." },
 };
 
 /** Decision 4 ("careful start"). All adjustable under Adjust strategy, within the ceilings below. */

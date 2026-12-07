@@ -157,9 +157,10 @@ export const claim = internalMutation({
         if (org.nextAction !== gate.words) await ctx.db.patch(org._id, { nextAction: gate.words.slice(0, 200), updatedAt: now });
         return null;
       case "approval":
-        // Agent Controls now says Ask me first, and nobody approved this email: it waits for a person.
+        // Agent Controls now says Ask me first, and nobody approved this email: it waits for a person. Or no first email
+        // has been reviewed yet and none is waiting for the Owner: this one becomes the first-email review.
         await ctx.db.patch(message._id, { state: "awaiting_approval", problem: undefined });
-        await askToSend(ctx, { companyId: company._id, sequenceId: sequence._id, org, contact, to: message.to!, subject: message.subject, body: message.body, step: message.step, now, answer: message.kind === "answer" });
+        await askToSend(ctx, { companyId: company._id, sequenceId: sequence._id, org, contact, to: message.to!, subject: message.subject, body: message.body, step: message.step, now, answer: message.kind === "answer", firstReview: gate.firstReview === true });
         return null;
       case "stop":
         await endThread(ctx, sequence, gate.reason, gate.words, now);

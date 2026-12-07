@@ -69,6 +69,8 @@ const PROSPECTOR_WORDS: Record<string, string> = {
   "prospector.first_email_approved": "approved a first email Prospector prepared",
   "prospector.follow_up_approved": "approved a follow-up Prospector prepared",
   "prospector.first_email_declined": "declined a first email Prospector prepared",
+  "prospector.first_email_edited": "edited Prospector's first email while reviewing it",
+  "prospector.first_email_reviewed": "approved Prospector's first email, so the rest go within the limits",
   "prospector.reply_seen": "noticed a reply in the mailbox and stopped the follow-ups",
   "prospector.email_sent": "sent an email to a business",
   "prospector.email_failed": "couldn't send an email to a business",

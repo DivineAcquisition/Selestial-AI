@@ -73,8 +73,8 @@ function onboarding(over: Partial<Onboarding> = {}): Onboarding {
       { key: "medical", label: "Medical offices", blurb: "Clinics and practices." },
     ],
     modes: [
-      { key: "focused", label: "Focused research", summary: "About 10 to 25 well-researched accounts a week. You approve each first email before it goes." },
-      { key: "broader", label: "Broader outreach", summary: "More accounts with lighter research. First emails go within your limits, and you're told what went." },
+      { key: "focused", label: "Focused research", summary: "About 10 to 25 well-researched accounts a week, each email written from verified facts. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went." },
+      { key: "broader", label: "Broader outreach", summary: "More accounts with lighter research. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went." },
     ],
     sentence: null,
     essentials: [],
@@ -98,7 +98,7 @@ const started: StartedOverview = {
   agent: { ok: true },
   outreach: { ok: true },
   mode: { key: "focused", label: "Focused research", summary: "About 10 to 25 well-researched accounts a week." },
-  objective: "Prospector will research offices within your service area and approach the people who buy cleaning there, using your approved business details, offering Office cleaning. You approve each first email before it goes.",
+  objective: "Prospector will research offices within your service area and approach the people who buy cleaning there, using your approved business details, offering Office cleaning. You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went.",
   targets: [{ key: "offices", label: "Offices" }],
   run: {
     id: "run1" as Id<"prospectorRuns">,
@@ -131,6 +131,7 @@ const started: StartedOverview = {
     scheduled: 1,
     awaitingApproval: 2,
     following: 0,
+    firstReview: { state: "approved", approvalId: null },
   },
 } as unknown as StartedOverview;
 
@@ -204,6 +205,22 @@ describe("Prospector Overview", () => {
     expect(page).toContain("No outreach mailbox.");
     expect(page).toContain("Connect a mailbox");
     expect(page).not.toContain("new businesses");
+  });
+
+  it("says nothing is sent until the Owner reviews Prospector's first email, and links the Owner to it", () => {
+    data = { "prospector:overview": { ...started, sending: { ...started.sending, firstReview: { state: "open", approvalId: "appr1" } } } };
+    const html = render("owner", <ProspectorOverviewScreen />);
+    expect(text(html)).toContain("Prospector's first email is waiting for your review. Nothing is sent until you approve it.");
+    expect(html).toContain('href="/app/approvals?open=approval:appr1"');
+    expect(text(render("manager", <ProspectorOverviewScreen />))).toContain("Prospector's first email is waiting for the Owner's review.");
+    data = { "prospector:overview": { ...started, sending: { ...started.sending, firstReview: { state: "none", approvalId: null } } } };
+    expect(text(render("owner", <ProspectorOverviewScreen />))).toContain("Nothing is sent until the Owner reviews Prospector's first email.");
+    // Once reviewed, nothing more is said about it.
+    data = { "prospector:overview": started };
+    const reviewed = text(render("owner", <ProspectorOverviewScreen />));
+    expect(reviewed).not.toContain("waiting for your review");
+    expect(reviewed).not.toContain("Nothing is sent until the Owner reviews");
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it("gives office staff no controls", () => {

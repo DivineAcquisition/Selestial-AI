@@ -19,7 +19,10 @@ import type { Who } from "./workspace";
 
 type Ctx = QueryCtx | MutationCtx;
 
-/** The actions whose level the Owner's confirmation sets (decision 7). Research, contact finding and the handoff start as the catalog says. */
+/**
+ * The actions whose level the Owner's confirmation sets (decision 7): Act and notify me in either mode, since the
+ * Owner's check is the first-email review. Research, contact finding and the handoff start as the catalog says.
+ */
 export const OUTREACH_ACTIONS = ["prospector.send_outreach", "prospector.send_follow_up", "prospector.reply_and_qualify"] as const;
 
 const limitsValidator = v.object({
@@ -157,16 +160,17 @@ export async function adjustStrategyAs(ctx: MutationCtx & Who, args: StrategyArg
   if (wider.length && !confirmWidening) return { applied: false as const, preview: wider };
   const now = Date.now();
   await ctx.db.patch(row._id, { ...clean, minEmployees: clean.minEmployees, maxEmployees: clean.maxEmployees, updatedAt: now });
-  // A new mode changes the permission to write the same way onboarding set it; narrowing never raises a level.
-  if (clean.mode !== row.mode) {
-    const level = clean.mode === "focused" ? ("propose" as const) : ("execute_and_report" as const);
+  // A new mode sets the permission to write the way onboarding does (Act and notify me in either mode), when the Owner
+  // makes the change. A manager's change never raises a level the Owner chose in Agent Controls.
+  if (clean.mode !== row.mode && ctx.role === "owner") {
+    const level = "execute_and_report" as const;
     const policy = await policyOf(ctx, ctx.company);
     const permissions = OUTREACH_ACTIONS.map((key) => ({ ...policy.permissions.find((p) => p.action === key)!, level, until: undefined }));
     await applyPolicy(ctx, ctx.company, { kind: "permission", summary: `Prospector switched to ${MODE_WORDS[clean.mode].label}`, permissions, by: ctx.member._id, actor: byMember(ctx) });
   }
   if (wider.length) {
     const summary = strategySentence({ targets: clean.targets, customSegments: clean.customSegments, mode: clean.mode, serviceNames: await serviceNames(ctx, ctx.companyId, clean.serviceIds) });
-    await ctx.db.patch(row._id, { confirmation: { summary, outreachLevel: clean.mode === "focused" ? "propose" : "execute_and_report", monthlyCreditCap: clean.limits.monthlyCreditCap, strategyHash: strategyHash(after) }, confirmedAt: now, confirmedBy: ctx.member._id });
+    await ctx.db.patch(row._id, { confirmation: { summary, outreachLevel: "execute_and_report", monthlyCreditCap: clean.limits.monthlyCreditCap, strategyHash: strategyHash(after) }, confirmedAt: now, confirmedBy: ctx.member._id });
   }
   await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.strategy_changed", actor: byMember(ctx), subject: { table: "prospectorSettings", id: row._id }, data: { widened: wider.length > 0, changes: wider.join(" ").slice(0, 500) || "narrowed or kept" } });
   // A higher limit or a new source may unblock waiting work.
