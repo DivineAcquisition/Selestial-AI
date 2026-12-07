@@ -7,6 +7,7 @@
  */
 import { useMutation, useQuery } from "convex/react";
 
+import { AskAbout } from "@/components/app/agentic/ask";
 import { ShowMore } from "@/components/app/agentic/more";
 import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
@@ -89,12 +90,15 @@ export function QualityOverviewScreen() {
         title="Quality"
         lead={LEAD}
         actions={
-          role === "owner" ? (
-            <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => setPaused({ companyId, agents: overview.agent.paused ? pausedAgents.filter((a: string) => a !== "quality") : [...pausedAgents, "quality"] }))}>
-              {overview.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
-              {overview.agent.paused ? "Resume Quality" : "Pause Quality"}
-            </Button>
-          ) : null
+          <>
+            <AskAbout prompt="Which Quality cases need a person, and what was found on each?" />
+            {role === "owner" ? (
+              <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => setPaused({ companyId, agents: overview.agent.paused ? pausedAgents.filter((a: string) => a !== "quality") : [...pausedAgents, "quality"] }))}>
+                {overview.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
+                {overview.agent.paused ? "Resume Quality" : "Pause Quality"}
+              </Button>
+            ) : null}
+          </>
         }
       />
       <FormError message={error} />
@@ -128,14 +132,6 @@ export function QualityOverviewScreen() {
           </div>
         </section>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Stat label="Decisions" value={String(c.decisions)} hint="Cases and reviews waiting on a person" href={`${QUALITY_PATH}/cases`} tone={c.decisions ? "warn" : undefined} />
-          <Stat label="Waiting on evidence" value={String(c.waiting)} hint="Requests out or awaiting approval" href={`${QUALITY_PATH}/reviews`} />
-          <Stat label="Open cases" value={String(c.cases)} href={`${QUALITY_PATH}/cases`} />
-          <Stat label="Link reviews" value={String(c.associations)} hint="Conversations a person matches to a visit" href={`${QUALITY_PATH}/playbook#associations`} tone={c.associations ? "warn" : undefined} />
-          <Stat label="Closed, 14 days" value={String(c.verifiedRecently)} hint="With what actually happened" />
-        </div>
-
         {overview.problems.length ? (
           <Panel title="Connections and work that need attention">
             <ul className="grid gap-2 p-4">
@@ -150,11 +146,19 @@ export function QualityOverviewScreen() {
           </Panel>
         ) : null}
 
-        <Panel title="Needs attention" action={<OpenLink href={`${QUALITY_PATH}/cases`}>All cases</OpenLink>}>
+        <Panel title="Needs you" action={<OpenLink href={`${QUALITY_PATH}/cases`}>All cases</OpenLink>}>
           <div className="grid gap-3 p-4">
             {overview.needsAttention.length ? overview.needsAttention.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <Empty title="Nothing needs a decision" body="When a review, a report or a conversation needs a person, it appears here with what was found and what is missing." />}
           </div>
         </Panel>
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <Stat label="Decisions" value={String(c.decisions)} hint="Cases and reviews waiting on a person" href={`${QUALITY_PATH}/cases`} tone={c.decisions ? "warn" : undefined} />
+          <Stat label="Waiting on evidence" value={String(c.waiting)} hint="Requests out or awaiting approval" href={`${QUALITY_PATH}/reviews`} />
+          <Stat label="Open cases" value={String(c.cases)} href={`${QUALITY_PATH}/cases`} />
+          <Stat label="Link reviews" value={String(c.associations)} hint="Conversations a person matches to a visit" href={`${QUALITY_PATH}/playbook#associations`} tone={c.associations ? "warn" : undefined} />
+          <Stat label="Closed, 14 days" value={String(c.verifiedRecently)} hint="With what actually happened" />
+        </div>
 
         <div className="grid gap-5 lg:grid-cols-2">
           <Panel title="Reviews waiting on a decision" action={<OpenLink href={`${QUALITY_PATH}/reviews`}>Reviews</OpenLink>}>

@@ -6,6 +6,7 @@
  * records with its denominator and period; where Selestial does not hold the data, the page says so.
  */
 import { useMutation } from "convex/react";
+import { AskAbout } from "@/components/app/agentic/ask";
 import Link from "next/link";
 
 import { ShowMore } from "@/components/app/agentic/more";
@@ -118,6 +119,7 @@ export function RetentionOverviewScreen() {
         lead={LEAD}
         actions={
           <>
+            <AskAbout prompt="Which retention cases are waiting on me, and what is due next?" />
             {role !== "office" ? (
               <Button variant="outline" size="sm" loading={reading.busy} disabled={overview.paused} onClick={() => void reading.run(() => reconcile({ companyId }))} title="Read the records again now instead of waiting for the next scheduled check">
                 <RefreshCw aria-hidden />
@@ -148,14 +150,6 @@ export function RetentionOverviewScreen() {
           }
         />
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Stat label="Needs you" value={String(counts.needsOwner)} hint="Cases waiting on a person" href={`${RETENTION_PATH}/needs-attention`} tone={counts.needsOwner ? "warn" : undefined} />
-          <Stat label="Being worked" value={String(counts.working)} hint="Under way or waiting on a customer" href={`${RETENTION_PATH}/recovery`} />
-          <Stat label="Overdue" value={String(counts.overdue)} hint="Commitments past their deadline" href={`${RETENTION_PATH}/needs-attention`} tone={counts.overdue ? "warn" : undefined} />
-          <Stat label="Signals" value={String(counts.signals)} hint="From the records, not yet picked up" href={`${RETENTION_PATH}/needs-attention`} />
-          <Stat label="Renewals" value={String(counts.renewals)} hint="Decisions coming up" href={`${RETENTION_PATH}/continuity-renewals`} />
-        </div>
-
         <div className="grid gap-5 xl:grid-cols-2">
           <Panel title={`Needs you · ${counts.needsOwner}`} action={counts.needsOwner > overview.needsOwner.length ? <OpenLink href={`${RETENTION_PATH}/needs-attention`}>See all</OpenLink> : undefined}>
             {overview.needsOwner.length ? (
@@ -179,6 +173,14 @@ export function RetentionOverviewScreen() {
               <Empty title="No case is under way" body="Work appears here when a correction is with Dispatch, a question is with a customer, or a correction is done and Retention is waiting to hear whether it worked." />
             )}
           </Panel>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <Stat label="Needs you" value={String(counts.needsOwner)} hint="Cases waiting on a person" href={`${RETENTION_PATH}/needs-attention`} tone={counts.needsOwner ? "warn" : undefined} />
+          <Stat label="Being worked" value={String(counts.working)} hint="Under way or waiting on a customer" href={`${RETENTION_PATH}/recovery`} />
+          <Stat label="Overdue" value={String(counts.overdue)} hint="Commitments past their deadline" href={`${RETENTION_PATH}/needs-attention`} tone={counts.overdue ? "warn" : undefined} />
+          <Stat label="Signals" value={String(counts.signals)} hint="From the records, not yet picked up" href={`${RETENTION_PATH}/needs-attention`} />
+          <Stat label="Renewals" value={String(counts.renewals)} hint="Decisions coming up" href={`${RETENTION_PATH}/continuity-renewals`} />
         </div>
 
         <div className="grid gap-5 xl:grid-cols-2">

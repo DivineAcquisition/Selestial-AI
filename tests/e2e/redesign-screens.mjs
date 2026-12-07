@@ -176,6 +176,31 @@ try {
     await shot("applicants-board-open");
   });
 
+  // The other agents follow Recruiter's order: what needs a person comes before the counts, and Ask offers
+  // only a question that agent's chat tools can answer (Care has none yet, so it shows no Ask).
+  const AGENTS = [
+    { path: "sales", name: "Sales", count: "Waiting on the customer", ask: true },
+    { path: "dispatch", name: "Dispatch", count: "Counted from today", ask: true },
+    { path: "quality", name: "Quality", count: "Cases and reviews waiting on a person", ask: true },
+    { path: "retention", name: "Retention", count: "Cases waiting on a person", ask: true },
+    { path: "customer-care", name: "Care", count: "Requests waiting on a person", ask: false },
+  ];
+  for (const agent of AGENTS) {
+    await report.check(`${agent.name} overview puts Needs you before its counts`, async () => {
+      const before = errors.length;
+      await page.goto(`${BASE}/app/agents/${agent.path}`, { waitUntil: "networkidle" });
+      await page.getByRole("heading", { name: /^Needs you/ }).first().waitFor({ timeout: 30000 });
+      const text = await page.locator("main").innerText();
+      const needs = text.indexOf("Needs you");
+      const counts = text.indexOf(agent.count);
+      expect(counts > needs, `"${agent.count}" (${counts}) comes before Needs you (${needs})`);
+      const ask = await page.locator("main").getByRole("button", { name: "Ask Selestial" }).count();
+      expect(agent.ask ? ask > 0 : ask === 0, `Ask Selestial shown ${ask} times`);
+      await shot(`${agent.path}-overview`);
+      expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
+    });
+  }
+
   await report.check("Applicants on a phone: no sideways scroll, toolbar fits", async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${BASE}/app/agents/recruiter/applicants`, { waitUntil: "networkidle" });

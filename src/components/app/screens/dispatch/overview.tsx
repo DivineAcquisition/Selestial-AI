@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
+import { AskAbout } from "@/components/app/agentic/ask";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -136,12 +137,15 @@ export function DispatchOverviewScreen() {
         title="Dispatch"
         lead="Staffs jobs, manages scheduling and coverage, and monitors service progress."
         actions={
-          role === "owner" ? (
-            <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "dispatch" }))}>
-              {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
-              {overview.paused ? "Resume Dispatch" : "Pause Dispatch"}
-            </Button>
-          ) : null
+          <>
+            <AskAbout prompt="Are any visits today or tomorrow unstaffed or not yet accepted, and who is free to cover them?" />
+            {role === "owner" ? (
+              <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "dispatch" }))}>
+                {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
+                {overview.paused ? "Resume Dispatch" : "Pause Dispatch"}
+              </Button>
+            ) : null}
+          </>
         }
       />
       <FormError message={error} />
@@ -184,6 +188,13 @@ export function DispatchOverviewScreen() {
             </div>
           </div>
         </Panel>
+
+        <section aria-labelledby="dispatch-approvals">
+          <h2 id="dispatch-approvals" className="mb-3 font-heading text-lg tracking-tight text-strong">
+            Needs you
+          </h2>
+          <DecisionsScreen department="Operations" />
+        </section>
 
         {overview.truncated ? <Incomplete what="visits" shown={200} total={overview.total} /> : null}
 
@@ -238,13 +249,6 @@ export function DispatchOverviewScreen() {
               </ul>
             </Panel>
           ) : null}
-        </section>
-
-        <section aria-labelledby="dispatch-approvals">
-          <h2 id="dispatch-approvals" className="mb-3 font-heading text-lg tracking-tight text-strong">
-            Waiting on a decision
-          </h2>
-          <DecisionsScreen department="Operations" />
         </section>
 
         <div className="grid items-start gap-5 xl:grid-cols-2">
