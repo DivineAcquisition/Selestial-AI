@@ -122,22 +122,24 @@ export function JourneyTimeline({ stage, times }: { stage: Stage; times: { invit
   const closed = stage === "closed" || stage === "withdrawn";
   const when: Partial<Record<string, number | null>> = { invite: times.invitedAt, apply: times.startedAt, screen: times.submittedAt };
   return (
-    <ol className="grid grid-cols-4 gap-y-3 sm:grid-cols-8" aria-label="Journey">
-      {STEPS.map((step, index) => {
-        const done = !closed && index < current;
-        const here = !closed && index === current;
-        return (
-          <li key={step.id} className="relative flex flex-col items-center gap-1 text-center">
-            {index > 0 ? <span aria-hidden className={cn("absolute top-3 right-1/2 h-0.5 w-full -translate-x-3", done || here ? "bg-brand-500" : "bg-border")} /> : null}
-            <span className={cn("relative z-10 grid size-6 place-items-center rounded-full border-2", done ? "border-brand-500 bg-brand-500 text-white" : here ? "border-brand-500 bg-card text-brand-300" : "border-border bg-card text-muted-foreground")}>
-              {done ? <Check className="size-3.5" aria-hidden /> : here ? <span className="size-2 rounded-full bg-brand-500" /> : <span className="size-1.5 rounded-full bg-border" />}
-            </span>
-            <span className={cn("text-[11px] leading-tight", here ? "font-semibold text-strong" : "text-muted-foreground")}>{step.label}</span>
-            {when[step.id] ? <span className="text-[10px] text-muted-foreground">{new Date(when[step.id]!).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : null}
-          </li>
-        );
-      })}
-    </ol>
+    <div className="@container">
+      <ol className="grid grid-cols-4 gap-y-3 @xl:grid-cols-8" aria-label="Journey">
+        {STEPS.map((step, index) => {
+          const done = !closed && index < current;
+          const here = !closed && index === current;
+          return (
+            <li key={step.id} className="relative flex flex-col items-center gap-1 text-center">
+              {index > 0 ? <span aria-hidden className={cn("absolute top-3 right-1/2 h-0.5 w-full -translate-x-3", done || here ? "bg-brand-500" : "bg-border")} /> : null}
+              <span className={cn("relative z-10 grid size-6 place-items-center rounded-full border-2", done ? "border-brand-500 bg-brand-500 text-white" : here ? "border-brand-500 bg-card text-brand-300" : "border-border bg-card text-muted-foreground")}>
+                {done ? <Check className="size-3.5" aria-hidden /> : here ? <span className="size-2 rounded-full bg-brand-500" /> : <span className="size-1.5 rounded-full bg-border" />}
+              </span>
+              <span className={cn("text-[11px] leading-tight", here ? "font-semibold text-strong" : "text-muted-foreground")}>{step.label}</span>
+              {when[step.id] ? <span className="text-[10px] text-muted-foreground">{new Date(when[step.id]!).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 

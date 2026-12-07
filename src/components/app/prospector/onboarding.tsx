@@ -45,7 +45,7 @@ export function ProspectorOnboarding() {
   return <Form onboarding={onboarding} />;
 }
 
-function Intro({ onboarding }: { onboarding: Onboarding }) {
+function Intro({ onboarding, confirmable }: { onboarding: Onboarding; confirmable: boolean }) {
   return (
     <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
@@ -59,7 +59,7 @@ function Intro({ onboarding }: { onboarding: Onboarding }) {
           <p className="mt-1.5 text-sm leading-relaxed text-foreground">
             Prospector finds suitable businesses in your service area, works out who buys cleaning there, verifies their address, writes to them from your own mailbox and answers basic questions. Interested accounts go to Sales, which books the walkthrough, prices and closes.
           </p>
-          <p className="mt-2 text-sm text-muted-foreground">Nothing is researched or sent until you confirm below. Your general Selestial setup doesn&apos;t authorize outreach.</p>
+          <p className="mt-2 text-sm text-muted-foreground">{confirmable ? "Nothing is researched or sent until you confirm below." : "Nothing is researched or sent until the Owner confirms a plan."} Your general Selestial setup doesn&apos;t authorize outreach.</p>
         </div>
       </div>
     </section>
@@ -82,7 +82,7 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
       <>
         <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
         <div className="grid gap-5">
-          <Intro onboarding={onboarding} />
+          <Intro onboarding={onboarding} confirmable={false} />
           <Note tone="warning">{onboarding.workspace.reason}</Note>
         </div>
       </>
@@ -110,7 +110,7 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
     <>
       <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
       <div className="grid gap-5">
-        <Intro onboarding={onboarding} />
+        <Intro onboarding={onboarding} confirmable={isOwner} />
         {!isOwner ? (
           <Note>Only the company&apos;s Owner can set up Prospector, because it writes to businesses in your name and spends credits. You can see what is planned here.</Note>
         ) : null}

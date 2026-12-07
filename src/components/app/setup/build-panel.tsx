@@ -16,7 +16,7 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
-import { ArrowUpRight, CheckCircle2, CircleAlertIcon, RefreshCw } from "@/components/icons";
+import { ArrowUpRight, CheckCircle2, CircleAlertIcon, Eye, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +32,7 @@ const BUILD_TONE: Record<BuildState, StatusTone> = { preparing: "working", ready
 
 /** A build item's stored state, on the shared status pill: an icon and words for every state. */
 export function StateBadge({ state }: { state: BuildState }) {
-  return <StatusPill tone={BUILD_TONE[state]} label={BUILD_STATE_WORDS[state]} />;
+  return <StatusPill tone={BUILD_TONE[state]} label={BUILD_STATE_WORDS[state]} icon={state === "ready" ? Eye : undefined} />;
 }
 
 /** Opens a prepared record from setup: recorded once as the first review, and as a handoff so "Return to setup" knows where they were. */
