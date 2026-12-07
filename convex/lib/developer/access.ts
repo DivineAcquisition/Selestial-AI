@@ -83,8 +83,8 @@ export async function authorize(ctx: QueryCtx, input: { keyId: string; secretHas
     if (!partner || partner.status !== "active") return { ok: false, code: "partner_suspended", key, connection };
   }
   const company = await ctx.db.get(connection.companyId);
-  // Being deleted, or deleted (convex/companyDeletion.ts): nothing acts for it.
-  if (!company || company.closingAt !== undefined || company.deletedAt !== undefined) return { ok: false, code: "company_unavailable", key, connection };
+  // Suspended by Selestial, being deleted, or deleted (convex/companyDeletion.ts): nothing acts for it.
+  if (!company || company.suspendedAt !== undefined || company.closingAt !== undefined || company.deletedAt !== undefined) return { ok: false, code: "company_unavailable", key, connection };
   const access = await developerAccessOf(ctx, company._id);
   if (!access || access.status !== "granted") return { ok: false, code: "access_not_granted", key, connection };
   if (company.billingLockedAt !== undefined) return { ok: false, code: "plan_inactive", message: "The company's Selestial plan is unpaid, so the API is paused until it is paid.", key, connection };
@@ -113,7 +113,7 @@ export async function connectionProblem(ctx: QueryCtx, connection: Doc<"integrat
     if (!partner || partner.status !== "active") return "partner_suspended";
   }
   const company = await ctx.db.get(connection.companyId);
-  if (!company || company.closingAt !== undefined || company.deletedAt !== undefined) return "company_unavailable";
+  if (!company || company.suspendedAt !== undefined || company.closingAt !== undefined || company.deletedAt !== undefined) return "company_unavailable";
   const access = await developerAccessOf(ctx, company._id);
   if (!access || access.status !== "granted") return "access_not_granted";
   if (company.billingLockedAt !== undefined || !verifiedPlan(company)) return "plan_inactive";

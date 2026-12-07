@@ -202,8 +202,9 @@ export const sweep = internalMutation({
     let changed = 0;
     for (const record of open) {
       if (await syncOne(ctx, record)) changed += 1;
-      // Not changed: moved to the back of the line, so the next sweep checks others first.
-      else if (record.open) await ctx.db.patch(record._id, { statusAt: now });
+      // Not changed: moved to the back of the line, so the next sweep checks others first. When the status last
+      // changed stays as it was.
+      else if (record.open) await ctx.db.patch(record._id, { statusAt: now, changedAt: record.changedAt ?? record.statusAt });
     }
     const stuck = await ctx.db
       .query("webhookDeliveries")
