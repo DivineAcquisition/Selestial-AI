@@ -52,7 +52,9 @@ export const partnerTables = {
     .index("by_user", ["userId"])
     .index("by_code", ["code"])
     .index("by_status", ["status", "createdAt"])
-    .index("by_stripe_account", ["stripeAccountId"]),
+    .index("by_stripe_account", ["stripeAccountId"])
+    /** Staff finding one person's partner record for a data export or erasure (convex/growthDataRights.ts). Never sign-in. */
+    .index("by_email", ["email"]),
 
   partnerLinks: defineTable({
     partnerId: v.id("partners"),

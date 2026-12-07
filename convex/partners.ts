@@ -10,8 +10,9 @@
  *                typed partner code, decides the partner under the program's precedence and window, and the
  *                referral is locked. Later clicks change nothing. Staff may correct it, with a reason.
  *   Commission   Only from Selestial's verified revenue records (revenueEvents, written once per Stripe invoice
- *                by convex/acquisition.ts). Unique per invoice, so a payment reported twice earns once. Refunds
- *                reverse proportionally; after payout they become a negative adjustment, never a bank debit.
+ *                by convex/acquisition.ts). Unique per invoice, so a payment reported twice earns once. Only an
+ *                active partner earns: nothing is booked while suspended, nothing back-filled on reinstatement.
+ *                Refunds reverse proportionally; after payout they become a negative adjustment, never a bank debit.
  *   Payouts      Staff prepare a monthly batch, which reserves each partner's available lines in one transaction,
  *                then release it (recent second factor). Each payout is one Stripe transfer to the partner's
  *                Express account, sent with a fixed idempotency key; a lost answer is reconciled, never resent
@@ -61,30 +62,54 @@ async function requirePartner(ctx: QueryCtx, userId: string): Promise<Doc<"partn
   return partner;
 }
 
+const PLAN_PAYMENTS: ReadonlySet<string> = new Set(["first_payment", "renewal", "upgrade", "plan_change"]);
+
+/**
+ * Whether a company has a verified plan payment that was not refunded in full. A refund row is kept against the
+ * invoice it refunds (`refund:<invoice>:<cumulative>`, convex/acquisition.ts refundSeen), so each payment is netted
+ * against its own refunds. The one test of "paid" for joining as a customer, the Home invitation and self-referral.
+ */
+async function hasStandingPlanPayment(ctx: QueryCtx, companyId: Id<"companies">): Promise<boolean> {
+  const rows = await ctx.db
+    .query("revenueEvents")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .take(1000);
+  return rows.some((paid) => {
+    if (!PLAN_PAYMENTS.has(paid.kind)) return false;
+    const refunded = rows.filter((r) => r.kind === "refund" && r.env === paid.env && r.ref.startsWith(`refund:${paid.ref}:`)).reduce((sum, r) => sum + r.amountCents, 0);
+    return !(refunded > 0 && refunded >= paid.amountCents);
+  });
+}
+
+/** A sign-in's memberships, read through the members by_user index (never a scan of the whole table). */
+async function membershipsOf(ctx: QueryCtx, userId: string, limit: number): Promise<Doc<"members">[]> {
+  return ctx.db
+    .query("members")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .take(limit);
+}
+
 /** Whether this sign-in owns a company that has a verified, unrefunded plan payment: a paying customer. */
 async function isPayingCustomer(ctx: QueryCtx, userId: string): Promise<boolean> {
-  const memberships = await ctx.db
-    .query("members")
-    .filter((q) => q.eq(q.field("userId"), userId))
-    .take(20);
-  for (const m of memberships) {
-    if (m.role !== "owner") continue;
-    const paid = await ctx.db
-      .query("revenueEvents")
-      .withIndex("by_company", (q) => q.eq("companyId", m.companyId))
-      .filter((q) => q.eq(q.field("kind"), "first_payment"))
-      .first();
-    if (paid) return true;
+  for (const m of await membershipsOf(ctx, userId, 20)) {
+    if (m.role !== "owner" || m.status !== "active") continue;
+    if (await hasStandingPlanPayment(ctx, m.companyId)) return true;
   }
   return false;
 }
 
 async function ownsAnyCompany(ctx: QueryCtx, userId: string): Promise<Id<"companies">[]> {
-  const rows = await ctx.db
-    .query("members")
-    .filter((q) => q.eq(q.field("userId"), userId))
-    .take(50);
-  return rows.map((m) => m.companyId);
+  return (await membershipsOf(ctx, userId, 50)).map((m) => m.companyId);
+}
+
+/**
+ * Whether a sign-in is an active teammate of the partner: an active member of a company the partner's own sign-in
+ * is an active member of. The company just created is left out (the partner is never in it).
+ */
+async function isPartnersTeammate(ctx: QueryCtx, partnerUserId: string, userId: string, newCompanyId: Id<"companies">): Promise<boolean> {
+  const partnerCompanies = new Set((await membershipsOf(ctx, partnerUserId, 50)).filter((m) => m.status === "active").map((m) => m.companyId));
+  if (partnerCompanies.size === 0) return false;
+  return (await membershipsOf(ctx, userId, 50)).some((m) => m.status === "active" && m.companyId !== newCompanyId && partnerCompanies.has(m.companyId));
 }
 
 function randomToken(bytes = 18): string {
@@ -117,8 +142,9 @@ export function maskLabel(name: string): string {
   return tail ? `${masked} ${tail}` : masked;
 }
 
-async function audit(ctx: MutationCtx, row: Omit<Doc<"partnerAudit">, "_id" | "_creationTime" | "at">) {
-  await ctx.db.insert("partnerAudit", { ...row, reason: row.reason.slice(0, 500), at: Date.now() });
+/** Records a program event. Its id names that occurrence, so a notice about it is keyed by it (partnerNotices.send). */
+async function audit(ctx: MutationCtx, row: Omit<Doc<"partnerAudit">, "_id" | "_creationTime" | "at">): Promise<Id<"partnerAudit">> {
+  return ctx.db.insert("partnerAudit", { ...row, reason: row.reason.slice(0, 500), at: Date.now() });
 }
 
 // ── Partner: joining and profile ────────────────────────────────────────────────────────────────
@@ -252,8 +278,8 @@ async function createPartner(ctx: MutationCtx & { userId: string; issuer: string
     createdAt: now,
     updatedAt: now,
   });
-  await audit(ctx, { by: { kind: "partner", partnerId }, partnerId, kind: customer ? "joined_customer" : "applied", reason: `${customer ? "Paying customer: active at once." : "Application received."} Joined ${via === "app" ? "in the Selestial app" : "on the partner portal"}; terms version ${PARTNER_TERMS_VERSION}.` });
-  await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId, kind: customer ? "welcome_active" : "application_received" });
+  const auditId = await audit(ctx, { by: { kind: "partner", partnerId }, partnerId, kind: customer ? "joined_customer" : "applied", reason: `${customer ? "Paying customer: active at once." : "Application received."} Joined ${via === "app" ? "in the Selestial app" : "on the partner portal"}; terms version ${PARTNER_TERMS_VERSION}.` });
+  await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId, kind: customer ? "welcome_active" : "application_received", occurrence: auditId });
   return partnerId;
 }
 
@@ -294,13 +320,8 @@ export const invitation = signedInQuery({
       .query("members")
       .withIndex("by_company_user", (q) => q.eq("companyId", args.companyId).eq("userId", ctx.userId))
       .first();
-    if (member?.role !== "owner") return none;
-    const paid = await ctx.db
-      .query("revenueEvents")
-      .withIndex("by_company", (q) => q.eq("companyId", args.companyId))
-      .filter((q) => q.eq(q.field("kind"), "first_payment"))
-      .first();
-    if (!paid) return none;
+    if (member?.role !== "owner" || member.status !== "active") return none;
+    if (!(await hasStandingPlanPayment(ctx, args.companyId))) return none;
     const since = Date.now() - INVITATION_WINDOW_DAYS * DAY_MS;
     const work = await ctx.db
       .query("impactWork")
@@ -418,19 +439,16 @@ export async function lockReferral(ctx: MutationCtx, args: { companyId: Id<"comp
   if (!chosen) return null;
   const partner = await ctx.db.get(chosen.partnerId as Id<"partners">);
   if (!partner || partner.status !== "active") return null;
-  // Self-referral: the partner's own sign-in creating a company, or already a member of other companies that paid.
+  // Self-referral: the partner's own sign-in creating a company, or an active teammate at a company the partner
+  // belongs to. Not new business either: a sign-in already a member of other companies that paid.
   let ineligibleReason: string | undefined;
   if (partner.userId === args.userId) ineligibleReason = "Self-referral";
+  else if (await isPartnersTeammate(ctx, partner.userId, args.userId, args.companyId)) ineligibleReason = "Self-referral: a teammate of the partner";
   else {
     const companies = await ownsAnyCompany(ctx, args.userId);
     for (const companyId of companies) {
       if (companyId === args.companyId) continue;
-      const paid = await ctx.db
-        .query("revenueEvents")
-        .withIndex("by_company", (q) => q.eq("companyId", companyId))
-        .filter((q) => q.eq(q.field("kind"), "first_payment"))
-        .first();
-      if (paid) {
+      if (await hasStandingPlanPayment(ctx, companyId)) {
         ineligibleReason = "Already a Selestial customer";
         break;
       }
@@ -461,12 +479,14 @@ export async function lockReferral(ctx: MutationCtx, args: { companyId: Id<"comp
 export async function onRevenueEvent(ctx: MutationCtx, revenueEventId: Id<"revenueEvents">): Promise<string> {
   const event = await ctx.db.get(revenueEventId);
   if (!event) return "missing";
+  // A refund takes back the share of the commission its invoice earned, whatever became of the referral since
+  // (marking it ineligible never moves commissions already earned), as a lost dispute does (disputeClosed).
+  if (event.kind === "refund") return reverseForRefund(ctx, event);
   const referral = await ctx.db
     .query("partnerReferrals")
     .withIndex("by_company", (q) => q.eq("companyId", event.companyId))
     .first();
   if (!referral || referral.status === "ineligible") return "no_referral";
-  if (event.kind === "refund") return reverseForRefund(ctx, event, referral);
   if (event.kind === "cancellation") return "ignored";
   const seen = await ctx.db
     .query("partnerCommissions")
@@ -479,12 +499,26 @@ export async function onRevenueEvent(ctx: MutationCtx, revenueEventId: Id<"reven
     .withIndex("by_referral", (q) => q.eq("referralId", referral._id))
     .collect();
   const reversalsAfter = await Promise.all(earlier.map((c) => reversedAfterPayout(ctx, c._id)));
+  // An invoice paid while the partner wasn't active earned nothing but was still one of the company's first paid
+  // invoices: it keeps its place, so reinstating never moves the window on to later invoices (nothing back-filled).
+  const withheld = await withheldInvoices(ctx, referral);
+  if (withheld.has(revenueEventId)) return "duplicate";
+  const refunds = withheld.size ? await refundedInFull(ctx, event.companyId, event.env) : null;
+  const withheldCounted = [...withheld.values()].filter((ref) => !refunds?.has(ref)).length;
   // A fully refunded invoice does not use up one of the paid invoices.
-  const counted = earlier.filter((c, i) => c.reversedCents + reversalsAfter[i] < c.cents).length;
+  const counted = earlier.filter((c, i) => c.reversedCents + reversalsAfter[i] < c.cents).length + withheldCounted;
   const decision = decideCommission(rules, { product: event.product, valueCents: event.valueCents, currency: event.currency, kind: event.kind }, counted);
   if (!decision.earn) {
     if (decision.reason === "earning window complete" && referral.status !== "complete") await ctx.db.patch(referral._id, { status: "complete", updatedAt: Date.now() });
     return decision.reason;
+  }
+  // Only an active partner earns. A suspended (or otherwise not active) partner books nothing on this invoice, and
+  // reinstating them resumes earning from the next one: nothing is back-filled. What they already earned is kept,
+  // and refunds and lost disputes still reverse it.
+  const partner = await ctx.db.get(referral.partnerId);
+  if (partner?.status !== "active") {
+    await audit(ctx, { by: { kind: "system" }, partnerId: referral.partnerId, kind: "commission_withheld", reason: `No commission on invoice ${event.ref}: the partner is ${partner ? partner.status.replace("_", " ") : "missing"}.`, refs: [revenueEventId, referral._id, event.ref] });
+    return "partner_not_active";
   }
   const commissionId = await ctx.db.insert("partnerCommissions", {
     partnerId: referral.partnerId,
@@ -517,21 +551,65 @@ async function reversedAfterPayout(ctx: QueryCtx, commissionId: Id<"partnerCommi
   return rows.filter((a) => a.kind === "reversal" || a.kind === "reinstatement").reduce((sum, a) => sum - a.cents, 0);
 }
 
-async function reverseForRefund(ctx: MutationCtx, refund: Doc<"revenueEvents">, referral: Doc<"partnerReferrals">): Promise<string> {
+/** The invoices of this referral that paid while its partner wasn't active (revenue event id → invoice ref). */
+async function withheldInvoices(ctx: QueryCtx, referral: Doc<"partnerReferrals">): Promise<Map<string, string>> {
+  const rows = await ctx.db
+    .query("partnerAudit")
+    .withIndex("by_partner", (q) => q.eq("partnerId", referral.partnerId))
+    .order("desc")
+    .take(2000);
+  const out = new Map<string, string>();
+  for (const row of rows) if (row.kind === "commission_withheld" && row.refs?.[1] === referral._id && row.refs[0]) out.set(row.refs[0], row.refs[2] ?? "");
+  return out;
+}
+
+/** A company's invoices refunded in full, by invoice ref (refund rows are `refund:<invoice>:<cumulative>`). */
+async function refundedInFull(ctx: QueryCtx, companyId: Id<"companies">, env: Doc<"revenueEvents">["env"]): Promise<Set<string>> {
+  const rows = (await ctx.db
+    .query("revenueEvents")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .take(1000)).filter((row) => row.env === env);
+  const out = new Set<string>();
+  for (const paid of rows) {
+    if (!PLAN_PAYMENTS.has(paid.kind)) continue;
+    const refunded = rows.filter((r) => r.kind === "refund" && r.ref.startsWith(`refund:${paid.ref}:`)).reduce((sum, r) => sum + r.amountCents, 0);
+    if (refunded > 0 && refunded >= paid.amountCents) out.add(paid.ref);
+  }
+  return out;
+}
+
+async function reverseForRefund(ctx: MutationCtx, refund: Doc<"revenueEvents">): Promise<string> {
   // The refund row's reason names the payment it refunds ("refund of <kind> <invoice>"), and its ref is the charge event.
   const invoiceRef = /\s(\S+)$/.exec(refund.reason)?.[1];
   if (!invoiceRef) return "unmatched";
+  // The commission is found by the invoice it was earned on, like a dispute's; the company must be the refund's own.
   const commission = await ctx.db
     .query("partnerCommissions")
     .withIndex("by_env_invoice", (q) => q.eq("env", refund.env).eq("invoiceRef", invoiceRef))
     .first();
-  if (!commission || commission.referralId !== referral._id) return "no_commission";
+  if (!commission || commission.companyId !== refund.companyId) return "no_commission";
   return reverseCommission(ctx, commission, { sourceRef: `refund:${refund._id}`, collectedCents: refund.valueCents, what: "Refund", refs: [refund._id] });
+}
+
+/** What a payout's lines are worth now: its commissions less what was reversed on them, plus its adjustments. */
+async function payoutLinesCents(ctx: QueryCtx, payoutId: Id<"partnerPayouts">): Promise<number> {
+  const commissions = await ctx.db
+    .query("partnerCommissions")
+    .withIndex("by_payout", (q) => q.eq("payoutId", payoutId))
+    .collect();
+  const adjustments = await ctx.db
+    .query("partnerAdjustments")
+    .withIndex("by_payout", (q) => q.eq("payoutId", payoutId))
+    .collect();
+  return commissions.reduce((sum, c) => sum + c.cents - c.reversedCents, 0) + adjustments.reduce((sum, a) => sum + a.cents, 0);
 }
 
 /**
  * Takes back the share of a commission that a refund or lost dispute took from Selestial. Before payout it comes
  * off the commission; after payout it is a negative ledger line netted from future earnings. Idempotent by sourceRef.
+ * A commission only reserved in a payout that hasn't started sending is still "before payout": no money has moved,
+ * so the share comes off the commission and the payout's amount is recomputed from its lines. Once the payout is
+ * processing, its amount is fixed with its Stripe idempotency key, and the reversal is netted from future earnings.
  */
 async function reverseCommission(ctx: MutationCtx, commission: Doc<"partnerCommissions">, source: { sourceRef: string; collectedCents: number; what: "Refund" | "Lost dispute"; refs: string[] }): Promise<string> {
   const seen = await ctx.db
@@ -543,10 +621,12 @@ async function reverseCommission(ctx: MutationCtx, commission: Doc<"partnerCommi
   const cents = reversalCents({ commissionCents: commission.cents, eligibleCents: commission.eligibleCents, refundedCents: source.collectedCents, alreadyReversedCents: commission.reversedCents + after });
   if (cents <= 0) return "nothing_to_reverse";
   const amount = `$${(cents / 100).toFixed(2)}`;
-  if (!commission.payoutId) {
+  const payout = commission.payoutId ? await ctx.db.get(commission.payoutId) : null;
+  if (!payout || payout.status === "reserved") {
     await ctx.db.patch(commission._id, { reversedCents: commission.reversedCents + cents });
     // A zero marker keeps the source traceable and stops the same event being applied twice.
-    await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reversal", cents: 0, commissionCents: cents, reason: `${source.what} before payout: ${amount} taken from the commission.`, commissionId: commission._id, sourceRef: source.sourceRef, by: { kind: "system" }, at: Date.now() });
+    await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reversal", cents: 0, commissionCents: cents, reason: `${source.what} before payout: ${amount} taken from the commission${payout ? " and its unsent payout" : ""}.`, commissionId: commission._id, sourceRef: source.sourceRef, by: { kind: "system" }, at: Date.now() });
+    if (payout) await ctx.db.patch(payout._id, { cents: await payoutLinesCents(ctx, payout._id), updatedAt: Date.now() });
   } else {
     await ctx.db.insert("partnerAdjustments", { partnerId: commission.partnerId, kind: "reversal", cents: -cents, reason: `${source.what} after payout: netted from future earnings.`, commissionId: commission._id, sourceRef: source.sourceRef, by: { kind: "system" }, at: Date.now() });
   }
@@ -712,8 +792,10 @@ async function storeAccountFacts(ctx: MutationCtx, args: { stripeAccountId: stri
     .first();
   if (!partner) return "unknown";
   const wasEnabled = partner.payoutsEnabled;
-  await ctx.db.patch(partner._id, { payoutsEnabled: args.payoutsEnabled, payoutDetailsSubmitted: args.detailsSubmitted, payoutProblem: args.problem, payoutCheckedAt: Date.now(), updatedAt: Date.now() });
-  if (wasEnabled && !args.payoutsEnabled) await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: partner._id, kind: "payout_setup_incomplete" });
+  const checkedAt = Date.now();
+  await ctx.db.patch(partner._id, { payoutsEnabled: args.payoutsEnabled, payoutDetailsSubmitted: args.detailsSubmitted, payoutProblem: args.problem, payoutCheckedAt: checkedAt, updatedAt: checkedAt });
+  // Each time payouts stop working is its own notice, named by the check that found it.
+  if (wasEnabled && !args.payoutsEnabled) await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: partner._id, kind: "payout_setup_incomplete", occurrence: `checked-${checkedAt}` });
   return "saved";
 }
 
@@ -842,11 +924,12 @@ export const review = staffMutation({
     const next = { approve: "active", request_changes: "changes_requested", reject: "rejected", suspend: "suspended", reinstate: "active" } as const;
     const allowed: Record<typeof args.decision, readonly string[]> = { approve: ["applied", "changes_requested"], request_changes: ["applied"], reject: ["applied", "changes_requested"], suspend: ["active"], reinstate: ["suspended"] };
     if (!allowed[args.decision].includes(partner.status)) throw userError(`A ${partner.status.replace("_", " ")} partner can't be changed that way.`);
-    // Suspension keeps every earned balance; payouts are blocked while suspended (payoutCheck).
+    // Suspension keeps every earned balance; payouts are blocked (payoutCheck) and nothing new is earned (onRevenueEvent) while suspended.
     await ctx.db.patch(partner._id, { status: next[args.decision], statusNote: args.decision === "request_changes" || args.decision === "reject" ? reason : undefined, updatedAt: Date.now() });
-    await audit(ctx, { by: { kind: "staff", staffId: ctx.staff._id }, partnerId: partner._id, kind: `review_${args.decision}`, reason });
+    const auditId = await audit(ctx, { by: { kind: "staff", staffId: ctx.staff._id }, partnerId: partner._id, kind: `review_${args.decision}`, reason });
     const notice = { approve: "approved", request_changes: "changes_requested", reject: "rejected", suspend: "suspended", reinstate: "approved" } as const;
-    await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: partner._id, kind: notice[args.decision] });
+    // Keyed by this review's audit row: a second request for changes (or a reinstatement after an approval) sends again.
+    await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: partner._id, kind: notice[args.decision], occurrence: auditId });
   },
 });
 
@@ -1072,12 +1155,20 @@ export const payoutForSend = internalMutation({
     const partner = await ctx.db.get(payout.partnerId);
     const { rules, row } = await program(ctx);
     const reason = !partner ? "Partner not found." : partner.status !== "active" ? "Partner is not active." : partner.hold ? "Payouts are on hold for this partner." : row?.globalHold ? "Payouts are paused for the program." : !partner.payoutsEnabled ? "Payout setup with Stripe is not complete." : rules.status !== "published" ? "Program terms are not published." : null;
-    if (reason && payout.status === "reserved") {
-      await setPayoutStatus(ctx, payout, "failed", { problem: reason });
-      return null;
+    if (payout.status === "reserved") {
+      // The amount is what its lines are worth now: a refund or lost dispute since the batch was prepared came off
+      // its reserved lines (reverseCommission). Below the minimum, the lines return to available and roll over.
+      const cents = await payoutLinesCents(ctx, payout._id);
+      const why = reason ?? (cents < rules.minimumPayoutCents ? `Below the $${(rules.minimumPayoutCents / 100).toFixed(0)} minimum once refunds and disputes are taken off. The balance rolls over.` : null);
+      if (why) {
+        await setPayoutStatus(ctx, payout, "failed", { problem: why });
+        return null;
+      }
+      await setPayoutStatus(ctx, payout, "processing", { attempts: payout.attempts + 1, cents });
+      return { ...payout, cents, attempts: payout.attempts + 1 };
     }
-    if (payout.status === "reserved") await setPayoutStatus(ctx, payout, "processing", { attempts: payout.attempts + 1 });
-    else await ctx.db.patch(payout._id, { attempts: payout.attempts + 1, updatedAt: Date.now() });
+    // A retry after a lost answer: the amount was fixed with the idempotency key on the first try.
+    await ctx.db.patch(payout._id, { attempts: payout.attempts + 1, updatedAt: Date.now() });
     return { ...payout, attempts: payout.attempts + 1 };
   },
 });
@@ -1129,13 +1220,28 @@ export const sendPayout = internalAction({
   },
 });
 
-/** Stripe reversed a payout transfer (convex/financeStripe.ts): the payout is returned and its lines are available again. */
-export async function transferReversed(ctx: MutationCtx, transferId: string): Promise<void> {
+/**
+ * Stripe reversed a payout transfer (convex/financeStripe.ts, convex/http.ts). Only a full reversal returns the payout
+ * and makes its lines available again. Stripe sends the same event for a partial reversal: then the partner kept part
+ * of the money, so nothing is released (releasing would pay the whole amount again). It is recorded on the payout and
+ * in the audit for staff to settle with an adjustment. `reversal` is what the event's transfer said; absent (an older
+ * caller), the reversal is taken as full, as before.
+ */
+export async function transferReversed(ctx: MutationCtx, transferId: string, reversal?: { amountCents: number; reversedCents: number; full: boolean }): Promise<void> {
   const payout = await ctx.db
     .query("partnerPayouts")
     .withIndex("by_transfer", (q) => q.eq("stripeTransferId", transferId))
     .first();
   if (!payout || payout.status === "returned") return;
+  const full = !reversal || reversal.full || reversal.reversedCents >= reversal.amountCents;
+  if (!full) {
+    const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+    const problem = `Stripe reversed ${dollars(reversal!.reversedCents)} of this ${dollars(reversal!.amountCents)} transfer. Staff settle the difference with an adjustment.`;
+    if (payout.problem === problem) return;
+    await ctx.db.patch(payout._id, { problem });
+    await audit(ctx, { by: { kind: "system" }, partnerId: payout.partnerId, kind: "payout_partially_reversed", reason: problem, refs: [payout._id, transferId] });
+    return;
+  }
   await setPayoutStatus(ctx, payout, "returned", { problem: "The transfer was returned. Your balance is available again." });
   await audit(ctx, { by: { kind: "system" }, partnerId: payout.partnerId, kind: "payout_returned", reason: "Stripe reversed the transfer.", refs: [payout._id, transferId] });
   await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: payout.partnerId, kind: "payout_failed", payoutId: payout._id });
@@ -1143,8 +1249,9 @@ export async function transferReversed(ctx: MutationCtx, transferId: string): Pr
 
 /** Stripe's transfer.reversed on Selestial's billing webhook (convex/http.ts). Applied once: a returned payout stays returned. */
 export const transferReversedEvent = internalMutation({
-  args: { transferId: v.string() },
-  handler: async (ctx, { transferId }) => transferReversed(ctx, transferId),
+  args: { transferId: v.string(), amountCents: v.optional(v.number()), reversedCents: v.optional(v.number()), full: v.optional(v.boolean()) },
+  handler: async (ctx, { transferId, amountCents, reversedCents, full }) =>
+    transferReversed(ctx, transferId, amountCents !== undefined && reversedCents !== undefined ? { amountCents, reversedCents, full: full === true } : undefined),
 });
 
 /** Partners with a negative balance for longer than the review period, for the staff queue. */

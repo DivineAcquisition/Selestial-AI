@@ -123,7 +123,7 @@ function Introduction({ me, termsHref }: { me: Me; termsHref: string }) {
             {!open ? (
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Button size="lg" variant="gradient" onClick={() => setOpen(true)} disabled={!published || !me.emailVerified}>
-                  Get my referral link <ArrowRight size={16} aria-hidden />
+                  {me.customer ? "Get my referral link" : "Apply for a referral link"} <ArrowRight size={16} aria-hidden />
                 </Button>
                 <a href={termsHref} target="_blank" rel="noopener" className="text-sm font-medium text-[#5126c7] hover:underline">
                   Program terms
@@ -160,11 +160,19 @@ function Activation({ me, rules, termsHref, onCancel }: { me: Me; rules: Rules; 
   const [agreed, setAgreed] = useState(false);
   const agreeId = useId();
   const outside = !rules.countries.includes(country);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const node = heading.current;
+    if (!node) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    node.scrollIntoView?.({ behavior: still ? "auto" : "smooth", block: "start" });
+    node.focus({ preventScroll: true });
+  }, []);
   return (
     <section className={cn(card, "p-5 sm:p-6")} aria-labelledby="activate-title">
       <BorderBeam size={120} duration={9} colorFrom="#6838ef" colorTo="#b39eff" />
-      <h2 id="activate-title" className="font-heading text-lg tracking-tight text-strong">
-        Here&rsquo;s what &ldquo;Get my referral link&rdquo; turns on
+      <h2 id="activate-title" ref={heading} tabIndex={-1} className="scroll-mt-20 font-heading text-lg tracking-tight text-strong outline-none">
+        {me.customer ? <>Here&rsquo;s what &ldquo;Get my referral link&rdquo; turns on</> : <>Here&rsquo;s what applying turns on</>}
       </h2>
       <ul className="mt-4 grid gap-2.5 text-sm text-strong">
         <li className="flex gap-2.5">
@@ -199,7 +207,7 @@ function Activation({ me, rules, termsHref, onCancel }: { me: Me; rules: Rules; 
             <option value="ZZ">Another country</option>
           </select>
         </label>
-        {outside ? <p className="text-sm text-warning-foreground">Payouts are only available in the United States right now. You can still get a link, but commissions can&rsquo;t be paid out until that changes.</p> : <span />}
+        {outside ? <p className="text-sm text-warning-foreground">Payouts are only available in the United States right now. You can still {me.customer ? "get a link" : "apply"}, but commissions can&rsquo;t be paid out until that changes.</p> : <span />}
       </div>
       <label htmlFor={agreeId} className="mt-5 flex items-start gap-2.5 text-sm text-strong">
         <input id={agreeId} type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-4 accent-[#6838ef]" />
@@ -214,7 +222,7 @@ function Activation({ me, rules, termsHref, onCancel }: { me: Me; rules: Rules; 
       <FormError message={error} />
       <div className="mt-5 flex flex-wrap gap-2">
         <Button variant="gradient" disabled={!agreed || busy} onClick={() => void run(() => activate({ acceptTerms: me.termsVersion, country }))}>
-          {busy ? "Activating…" : "Activate and get my link"}
+          {busy ? "Activating…" : me.customer ? "Activate and get my link" : "Apply"}
         </Button>
         <Button variant="ghost" onClick={onCancel} disabled={busy}>
           Not now
@@ -505,7 +513,9 @@ export function referralStages(referral: Overview["referrals"][number], commissi
       ? "Their commission finished its holding period and is ready for the next payout."
       : holding
         ? "Your referral subscribed. Their commission is completing its holding period."
-        : "They created a Selestial account through your link. Commission starts with their first paid plan invoice.";
+        : subscribed
+          ? "They subscribed. Commission is recorded once their first plan invoice is paid."
+          : "They created a Selestial account through your link. Commission starts with their first paid plan invoice.";
   return { stages, summary, tone: paid || available ? "success" : "brand" };
 }
 

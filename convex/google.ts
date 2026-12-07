@@ -38,6 +38,7 @@ import { featureValidator, resourceKindValidator } from "./lib/google/schema";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 import { stopDriveChoice, stopDriveConnection } from "./knowledgeDrive";
+import { keywordJobEnded } from "./marketingResearch";
 
 const STATE_LIFE = 10 * 60 * 1000;
 
@@ -301,7 +302,12 @@ async function stopConnection(ctx: MutationCtx, connection: Doc<"googleConnectio
   // Queued and waiting work for this connection is cancelled, so nothing reaches Google after this.
   for (const status of ["queued", "uncertain"] as const) {
     const rows = await db.query("googleJobs").withIndex("by_company_status", (q) => q.eq("companyId", connection.companyId).eq("status", status)).take(500);
-    for (const job of rows) if (job.connectionId === connection._id) await db.patch(job._id, { status: "cancelled", lastError: "Google was disconnected.", updatedAt: Date.now() });
+    for (const job of rows) {
+      if (job.connectionId !== connection._id) continue;
+      await db.patch(job._id, { status: "cancelled", lastError: "Google was disconnected.", updatedAt: Date.now() });
+      // Marketing's keyword ideas waiting on it end too, instead of running for good.
+      await keywordJobEnded(ctx, job, "Google was disconnected.");
+    }
   }
   for (const watch of await db.query("googleWatches").withIndex("by_company", (q) => q.eq("companyId", connection.companyId)).take(100)) if (watch.connectionId === connection._id) await db.delete(watch._id);
   for (const resource of await db.query("googleResources").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).take(500)) await db.delete(resource._id);

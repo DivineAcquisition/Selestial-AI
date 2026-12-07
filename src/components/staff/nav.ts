@@ -81,6 +81,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     items: [
       { href: "/staff/unpaid", label: "Unpaid plans", hint: "Accounts locked after failed payments", icon: Wallet, count: "unpaid", keywords: "billing dunning locked payment" },
       { href: "/staff/growth", label: "Growth", hint: "Selestial’s own prospects and customers: contacts, pipeline, inbox, journeys and revenue", icon: Target, keywords: "growth acquisition prospects contacts pipeline inbox journeys campaigns revenue mrr iclosed ghl gohighlevel calls leads sales crm" },
+      { href: "/staff/growth/data-rights", label: "Growth data rights", hint: "Export or erase one person’s Growth and Partner data", icon: ShieldCheck, keywords: "privacy gdpr ccpa erase erasure delete forget export download person prospect contact partner data rights opt out suppression" },
       { href: "/staff/setup", label: "Setup funnel", hint: "Demo bookings and setup progress", icon: FunnelIcon, keywords: "demo onboarding activation ghl" },
       { href: "/staff/agent-requests", label: "Agent requests", hint: "Early access asks for unreleased agents", icon: Rocket, count: "agentRequests", keywords: "early access beta" },
       { href: "/staff/economics", label: "Account economics", hint: "Revenue, provider costs and margin per company", icon: BarChart3, keywords: "margin cost of service unit economics profitability provider costs allocations" },

@@ -31,8 +31,8 @@ export const GROWTH_TABS = [
 ] as const;
 
 function activeTab(path: string) {
-  // Settings is secondary: it has its own link, and no tab is current there.
-  if (path.startsWith("/staff/growth/settings")) return null;
+  // Settings and Data rights are secondary: each has its own link, and no tab is current there.
+  if (path.startsWith("/staff/growth/settings") || path.startsWith("/staff/growth/data-rights")) return null;
   let best: string | null = null;
   for (const tab of GROWTH_TABS) if ((path === tab.href || path.startsWith(`${tab.href}/`)) && (!best || tab.href.length > best.length)) best = tab.href;
   return best;
@@ -118,6 +118,9 @@ export function GrowthFrame({ children }: { children: React.ReactNode }) {
         <div className="flex flex-wrap items-center gap-2">
           {status && !status.stopped ? <Badge variant={status.automation === "live" ? "success" : status.automation === "dry_run" ? "info" : "outline"}>{MODE_WORDS[status.automation]}</Badge> : null}
           {status && !status.stopped ? <StopControl status={status} /> : null}
+          <Link href="/staff/growth/data-rights" aria-current={path.startsWith("/staff/growth/data-rights") ? "page" : undefined} className="rounded-lg px-2 py-1 text-xs text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current=page]:font-semibold aria-[current=page]:text-strong">
+            Data rights
+          </Link>
           <Link href="/staff/growth/settings" aria-current={path.startsWith("/staff/growth/settings") ? "page" : undefined} className="rounded-lg px-2 py-1 text-xs text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500 aria-[current=page]:font-semibold aria-[current=page]:text-strong">
             Growth settings
           </Link>

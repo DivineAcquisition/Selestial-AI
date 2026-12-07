@@ -37,6 +37,12 @@ describe("Refer & earn", () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
+  it("offers an application, not a link, to someone who isn't a paying customer's Owner", () => {
+    const html = render({ ...newcomer, customer: false });
+    expect(html).toContain("Apply for a referral link");
+    expect(html).not.toContain("Get my referral link");
+  });
+
   it("explains an application that is waiting and hides the link", () => {
     const html = render(appliedPartner, emptyOverview);
     expect(html).toContain("application is with the Selestial team");
@@ -68,6 +74,12 @@ describe("Refer & earn rules", () => {
     const [held, , joined] = busyOverview.referrals;
     expect(referralStages(joined, busyOverview.commissions).stages.find((s) => s.state === "now")?.label).toBe("Subscribed");
     expect(referralStages(held, busyOverview.commissions).stages.find((s) => s.state === "now")?.label).toBe("Holding period");
+  });
+
+  it("a referral that subscribed with no commission yet says so, not that they only created an account", () => {
+    const [held] = busyOverview.referrals;
+    const subscribed = { ...held, id: "no-commission-yet" as typeof held.id, status: "subscribed" as const };
+    expect(referralStages(subscribed, busyOverview.commissions).summary).toBe("They subscribed. Commission is recorded once their first plan invoice is paid.");
   });
 
   it("the home invitation keeps quiet for 30 days after a dismissal and stops after the third", () => {

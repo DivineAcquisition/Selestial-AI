@@ -113,19 +113,53 @@ function contactView(contact: Doc<"prospectorContacts">, now: number) {
 
 // ── Accounts ──────────────────────────────────────────────────────────────────────────────────────────
 
+/** Whether an account answers a search: the words as typed in its name, website or town, or each word starting one of its name's words. */
+function answers(org: Doc<"prospectorOrganizations">, query: string): boolean {
+  const name = org.name.toLowerCase();
+  if (name.includes(query) || (org.domain ?? "").includes(query) || (org.address?.city ?? "").toLowerCase().includes(query)) return true;
+  const words = name.split(/[^a-z0-9]+/).filter(Boolean);
+  const terms = query
+    .split(" ")
+    .map((term) => term.replace(/[^a-z0-9]/g, ""))
+    .filter(Boolean);
+  return terms.length > 0 && terms.every((term) => words.some((word) => word.startsWith(term)));
+}
+
+/**
+ * The accounts a search finds, newest first: among the most recently updated (`recent`), and among every account of
+ * the company through the name's search index and the website's own index, so an older account is found as well.
+ */
+async function searchAccounts(ctx: QueryCtx, companyId: Id<"companies">, query: string, recent: Doc<"prospectorOrganizations">[]): Promise<Doc<"prospectorOrganizations">[]> {
+  const terms = query.split(" ").slice(0, 8).join(" ");
+  const byName = await ctx.db
+    .query("prospectorOrganizations")
+    .withSearchIndex("search_name", (q) => q.search("name", terms).eq("companyId", companyId))
+    .take(LIST);
+  const site = query.replace(/^https?:\/\//, "").replace(/^www\./, "");
+  const byDomain = /^[a-z0-9][a-z0-9.-]*$/.test(site)
+    ? await ctx.db
+        .query("prospectorOrganizations")
+        .withIndex("by_company_domain", (q) => q.eq("companyId", companyId).gte("domain", site).lt("domain", `${site}￿`))
+        .take(LIST)
+    : [];
+  const found = new Map<string, Doc<"prospectorOrganizations">>();
+  for (const org of [...recent, ...byName, ...byDomain]) if (org.companyId === companyId && !found.has(org._id) && answers(org, query)) found.set(org._id, org);
+  return [...found.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
 export async function listAccounts(ctx: QueryCtx, companyId: Id<"companies">, args: { view?: View; search?: string; limit?: number }) {
   const settings = await settingsOf(ctx, companyId);
   if (!settings) return { started: false as const };
   const view: View = args.view ?? "all";
   const stages: readonly Stage[] | null = VIEWS[view];
-  const query = (args.search ?? "").trim().toLowerCase().slice(0, 80);
+  const query = (args.search ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80);
   const recent = await ctx.db
     .query("prospectorOrganizations")
     .withIndex("by_company_updated", (q) => q.eq("companyId", companyId))
     .order("desc")
     .take(1000);
   const counts = Object.fromEntries((Object.keys(VIEWS) as View[]).map((key) => [key, recent.filter((org) => VIEWS[key] === null || (VIEWS[key] as readonly Stage[]).includes(org.stage)).length])) as Record<View, number>;
-  const matching = recent.filter((org) => (stages === null || stages.includes(org.stage)) && (!query || org.name.toLowerCase().includes(query) || (org.domain ?? "").includes(query) || (org.address?.city ?? "").toLowerCase().includes(query)));
+  const matching = (query ? await searchAccounts(ctx, companyId, query, recent) : recent).filter((org) => stages === null || stages.includes(org.stage));
   const now = Date.now();
   const rows = [];
   const limit = Math.max(1, Math.min(LIST, args.limit ?? LIST));

@@ -14,12 +14,12 @@ Eight distinctions hold everywhere, in the data and on the screens:
 
 | Not the same | How it is kept apart |
 |---|---|
-| A plan and a launch | A campaign is `approved` in Selestial. It becomes `launched` only when a person says they launched it in Meta or Google and gives the ids. Selestial never launches anything. |
+| A plan and a launch | A campaign is `approved` in Selestial. It becomes `launched` only when a person says they launched it in Meta or Google and gives the ids. Selestial never launches anything. An ad platform campaign id belongs to one campaign of a company: recording one another campaign already has is refused. |
 | Selestial's status and the platform's | `state` (draft, in review, approved, launched, ended, archived) is Selestial's. `platform` (not connected, not found, active, paused, ended, with when and from where) is only what Meta or Google last reported. Neither is inferred from the other. |
 | What a platform reports and what Selestial matched | Spend, impressions, clicks and platform conversions are "reported by Meta/Google". Inquiries, bookings, completed jobs and revenue are "matched in Selestial" from the company's own records. The two columns are never added together. |
 | A record and a guess | A booking is credited to a campaign only when the booking's own attribution names the campaign's tracking code. There is no fuzzy matching, and nothing is credited twice. |
 | Real work and generated media | Real job photos and generated images are separate kinds of asset. Generated media is labelled generated everywhere. It is never used as before-and-after evidence. |
-| A claim and a verified fact | A claim (insured, bonded, a guarantee, a rating, years in business) is used only when the company confirmed it in Marketing Setup. Code checks every draft. An unverified claim blocks approval until it is removed or confirmed. |
+| A claim and a verified fact | A claim (insured, bonded, a guarantee, a rating, years in business) is used only when the company confirmed it in Marketing Setup. Code checks every draft. An unverified claim blocks approval until it is removed or confirmed. The same check runs again, against the claims confirmed at that moment, when a launch is recorded (`markLaunched`, for a version not yet recorded as launched) and when a post is marked posted (`markPosted`): a claim removed since approval refuses it until the campaign or post is edited and approved again. |
 | Longevity and performance | An ad that has run for months in the Meta Ad Library has kept running. That is all it shows. It is labelled that way and never called a winner. |
 | Selestial's experience and the company's evidence | The starting playbook (below) is what has worked for Selestial's customers. It is labelled as that, and it gives way to the company's own results as soon as there are enough. |
 
@@ -33,7 +33,7 @@ Checked against `main` at `4cd5df4` on December 5, 2026.
 |---|---|---|
 | Creative Studio (`convex/creative.ts`, `src/components/app/creative/studio.tsx`) | Library, upload, compose from real job photos (with the customer's marketing permission), generation jobs (image, edit, video), archive, chat artifact selection | Reused and expanded: an Assets view (approved for ads, real or generated, archived, version history) and a Content Plan view. Generation and its allowance are unchanged. |
 | Services (`lib/services/store.ts` `publishedCatalog`) | Published services with prices, durations and kinds | Read to prefill setup, choose a campaign's service and keep offers inside published prices |
-| Business settings (`lib/settings/business.ts`) | Service areas (ZIPs), radii, hours | Read to prefill the audience area. An area outside the service area is refused. |
+| Business settings (`lib/settings/business.ts`) | Service areas (ZIPs), radii, hours | Read to prefill the audience area. A ZIP outside the service area is refused. Business settings record no cities, so an audience city is compared only with the cities in Marketing's Playbook (Where you work), by name before any comma, ignoring case: one not among them is a warning, never a block. With no cities there, nothing is said. |
 | Capacity (`lib/sales/capacity.ts` `checkCapacity`, `nearbyDays`) | Whether crews are free for a span | Read for opportunity cards. Nothing is held. |
 | Sales intake (`lib/sales/intake.ts` `fileInquiry`) and opportunities | One opportunity per inquiry, with its source and campaign, deduplicated by key | Meta lead CSV rows become inquiries through `fileInquiry`. No second pipeline exists. |
 | Booking pages (`convex/bookingPublic.ts`, `lib/booking/handoff.ts`) | A booking session records source, medium, campaign, referrer and landing, then the job it became | Extended to keep `utm_term`, `utm_content` and one click id (gclid, gbraid, wbraid or fbclid). Read to match bookings to campaigns. |
@@ -212,7 +212,9 @@ company can make.
 **Meta lead files for Sales.** Meta instant-form leads are imported from the CSV a person downloads from Meta. Selestial
 does not read leads from Meta: that needs `leads_retrieval`, which Marketing doesn't request. Each lead becomes one
 inquiry through `fileInquiry` (dedupe key `meta-lead:<id>`), with the form's answers in the inquiry text. It is
-matched to a campaign by the Meta campaign id recorded at launch, and counted for that campaign by its tracking code.
+matched to a campaign by its own Meta campaign id, as recorded at launch, and counted for that campaign by its
+tracking code. That holds when the file is imported from a campaign's page too: the campaign it was imported from
+takes only the leads with no campaign id, or an id no launched campaign of the company has.
 The file records no permission to text or email anyone, and none is created. Sales handles each lead under its own
 settings. 512 KB and 500 rows at most.
 

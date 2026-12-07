@@ -109,7 +109,8 @@ What existed:
     - `redirect: "manual"` is used and redirects count as failures. There is a 10 s timeout. The response body is
       never read.
   - **Eligibility.** It is checked again before every attempt: access, company, plan, connection, partner and
-    scope.
+    scope, and whether the endpoint still takes the event's type. A delivery whose type the Owner removed from the
+    endpoint after it was queued is cancelled (`event_type_removed`) and never sent; test events always go.
 - **Owner UI.** Settings › Developer access has four views: Overview, API keys, Webhooks, and Usage & logs.
   - It is owner-only and closed to support sessions.
   - The access request opens a Help & Support request in the `developer_access` area.

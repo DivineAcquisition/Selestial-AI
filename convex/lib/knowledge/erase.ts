@@ -5,10 +5,11 @@ import { stopSource } from "../../knowledgeSources";
 
 /**
  * Erasing a client or cleaner reaches the copies Company Knowledge keeps of them: the calls they were on, the
- * questions and replies that named them, and the labels on usage records. A call with an erased client stops and its
- * transcript is purged. Gaps and reply suggestions that came from the erased person's own words are blanked and
- * closed; elsewhere only the full name is replaced (short names are left alone, as in the rest of erasure). Approved
- * entries keep their words: they are the company's knowledge, not the person's.
+ * questions and replies that named them, kept test questions, and the labels on usage records. A call with an erased
+ * client stops and its transcript is purged. Gaps and reply suggestions that came from the erased person's own words
+ * are blanked and closed (a gap's key and resolution too); elsewhere only the full name is replaced, in how an item was
+ * closed as well (short names are left alone, as in the rest of erasure). Approved entries keep their words: they are
+ * the company's knowledge, not the person's.
  *
  * Everything goes page by page in scheduled steps (`knowledgeErasure.step`), so a company with thousands of calls,
  * years of usage records or long version histories is erased completely, never past a mutation's read limits. The
@@ -47,6 +48,11 @@ export async function erasePage(ctx: MutationCtx, job: EraseJob & { phase: Erase
   const names = (ref: Ref) => ids.has(ref.id);
   const relabel = (ref: Ref): Ref => ({ ...ref, label: ids.has(ref.id) ? replacement : swap(ref.label, name, replacement) });
   const close = (status: string) => (status === "open" ? { status: "dismissed" as const, resolvedAt: Date.now() } : {});
+  /** How an item was closed can name them too ("Answered in …" quotes a question; a person's note may). */
+  const renamed = (row: Doc<"knowledgeReviews">): { resolution?: string } => {
+    const resolution = row.resolution === undefined ? undefined : swap(row.resolution, name, replacement);
+    return resolution !== row.resolution ? { resolution } : {};
+  };
   const page = { cursor: job.cursor, numItems: PAGE[job.phase] };
   const blankedGaps: string[] = [];
 
@@ -71,23 +77,30 @@ export async function erasePage(ctx: MutationCtx, job: EraseJob & { phase: Erase
         if (d.kind !== "gap") continue;
         if (job.ownWords && d.affects.some(names)) {
           blankedGaps.push(row._id);
-          await ctx.db.patch(row._id, { detail: { ...d, question: ERASED, affects: d.affects.filter((ref) => !names(ref)) }, ...close(row.status) });
+          // Its key was made from their question's words, and an answer's resolution quotes them, so both go too.
+          // The new key is this row's own: no other gap can have it (gapKey never puts a second ":" in a key), and
+          // the row is closed, which no key lookup ever matches.
+          const resolution = `${row.status === "resolved" ? "Answered" : "Closed"}. The question was removed when the client who asked it was erased.`;
+          await ctx.db.patch(row._id, { key: `gap:erased:${row._id}`, resolution, detail: { ...d, question: ERASED, affects: d.affects.filter((ref) => !names(ref)) }, ...close(row.status) });
         } else {
           const question = swap(d.question, name, replacement);
           const affects = d.affects.map(relabel);
-          if (question !== d.question || affects.some((ref, i) => ref.label !== d.affects[i].label)) await ctx.db.patch(row._id, { detail: { ...d, question, affects } });
+          const note = renamed(row);
+          if (question !== d.question || affects.some((ref, i) => ref.label !== d.affects[i].label) || note.resolution !== undefined) await ctx.db.patch(row._id, { detail: { ...d, question, affects }, ...note });
         }
       } else if (d.kind === "suggestion") {
         const fromThem = job.ownWords && (d.evidence.some((ref) => names(ref) || erasedGaps.has(ref.id)) || (name.length >= 3 && d.from.includes(name)));
         if (fromThem) {
-          await ctx.db.patch(row._id, { detail: { ...d, from: swap(d.from, name, replacement), text: ERASED, uncertainty: ERASED, evidence: d.evidence.filter((ref) => !names(ref) && !erasedGaps.has(ref.id)).map(relabel) }, ...close(row.status) });
+          await ctx.db.patch(row._id, { detail: { ...d, from: swap(d.from, name, replacement), text: ERASED, uncertainty: ERASED, evidence: d.evidence.filter((ref) => !names(ref) && !erasedGaps.has(ref.id)).map(relabel) }, ...renamed(row), ...close(row.status) });
           continue;
         }
         const next = { ...d, from: swap(d.from, name, replacement), text: swap(d.text, name, replacement), uncertainty: swap(d.uncertainty, name, replacement), evidence: d.evidence.map(relabel) };
-        if (JSON.stringify(next) !== JSON.stringify(d)) await ctx.db.patch(row._id, { detail: next });
+        const note = renamed(row);
+        if (JSON.stringify(next) !== JSON.stringify(d) || note.resolution !== undefined) await ctx.db.patch(row._id, { detail: next, ...note });
       } else if (d.kind === "correction") {
         const next = { ...d, original: swap(d.original, name, replacement), corrected: swap(d.corrected, name, replacement), context: swap(d.context, name, replacement) };
-        if (JSON.stringify(next) !== JSON.stringify(d)) await ctx.db.patch(row._id, { detail: next });
+        const note = renamed(row);
+        if (JSON.stringify(next) !== JSON.stringify(d) || note.resolution !== undefined) await ctx.db.patch(row._id, { detail: next, ...note });
       }
     }
     return { cursor: result.continueCursor, done: result.isDone, blankedGaps };
@@ -120,6 +133,14 @@ export async function erasePage(ctx: MutationCtx, job: EraseJob & { phase: Erase
     const question = swap(preview.question, name, replacement);
     const answer = preview.answer !== undefined ? swap(preview.answer, name, replacement) : undefined;
     if (question !== preview.question || answer !== preview.answer) await ctx.db.patch(preview._id, { question, answer });
+  }
+  // Kept test questions are copies of previews' questions (knowledgePreview.keep), at most 50 a company, so they all go
+  // with the first page of previews: a step that fails before its page is done does them again.
+  if (job.cursor === null) {
+    for (const kept of await ctx.db.query("knowledgeEvalQuestions").withIndex("by_company_reader", (q) => q.eq("companyId", job.companyId)).take(PAGE.previews)) {
+      const question = swap(kept.question, name, replacement);
+      if (question !== kept.question) await ctx.db.patch(kept._id, { question });
+    }
   }
   return { cursor: result.continueCursor, done: result.isDone, blankedGaps };
 }

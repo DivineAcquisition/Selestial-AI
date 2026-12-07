@@ -25,6 +25,7 @@ import { backoff, MAX_ATTEMPTS } from "./lib/google/jobs";
 import { adsDeveloperToken } from "./lib/google/platform";
 import { allow } from "./lib/rateLimit";
 import { EXECUTORS } from "./googleExecutors";
+import { keywordJobEnded } from "./marketingResearch";
 
 const STUCK_MS = 15 * 60 * 1000;
 const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowledge_import", "marketing_results", "marketing_keywords", "applicant_file"];
@@ -99,10 +100,15 @@ export const finish = internalMutation({
     const now = Date.now();
     const base = { updatedAt: now, ...(args.providerRef ? { providerRef: args.providerRef } : {}), ...(args.result ? { result: args.result.slice(0, 20_000) } : {}) };
     if (args.outcome === "done") await ctx.db.patch(job._id, { ...base, status: "done", checkpoint: undefined, lastError: undefined });
-    else if (args.outcome === "cancelled") await ctx.db.patch(job._id, { ...base, status: "cancelled", lastError: args.error?.slice(0, 500) });
-    else if (args.outcome === "failed" || job.attempts >= MAX_ATTEMPTS) {
-      await ctx.db.patch(job._id, { ...base, status: "failed", lastError: (args.outcome === "failed" ? args.error : `Gave up after ${job.attempts} attempts: ${args.error ?? ""}`)?.slice(0, 500) });
+    else if (args.outcome === "cancelled") {
+      await ctx.db.patch(job._id, { ...base, status: "cancelled", lastError: args.error?.slice(0, 500) });
+      // A job that won't run again ends Marketing's keyword ideas run waiting on it (connection gone, no access).
+      await keywordJobEnded(ctx, job, args.error);
+    } else if (args.outcome === "failed" || job.attempts >= MAX_ATTEMPTS) {
+      const why = args.outcome === "failed" ? args.error : `Gave up after ${job.attempts} attempts: ${args.error ?? ""}`;
+      await ctx.db.patch(job._id, { ...base, status: "failed", lastError: why?.slice(0, 500) });
       await recordEvent(ctx, { companyId: job.companyId, type: "google.job_failed", actor: { kind: "system" }, subject: { table: "companies", id: job.companyId }, data: { kind: job.kind } });
+      await keywordJobEnded(ctx, job, why);
     } else if (args.outcome === "uncertain") await ctx.db.patch(job._id, { ...base, status: "uncertain", nextAt: now + backoff(job.attempts, args.retryAfterMs), lastError: args.error?.slice(0, 500) });
     else await ctx.db.patch(job._id, { ...base, status: "queued", nextAt: now + backoff(job.attempts, args.retryAfterMs), lastError: args.error?.slice(0, 500) });
     return null;

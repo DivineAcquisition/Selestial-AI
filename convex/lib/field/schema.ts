@@ -99,6 +99,8 @@ export const fieldTables = {
     after: v.optional(v.object({ startedAt: v.number(), endedAt: v.optional(v.number()) })),
   })
     .index("by_company_status", ["companyId", "status", "requestedAt"])
+    /** One visit's corrections by status, so a visit's own pending ones are read however many wait elsewhere. */
+    .index("by_company_job_status", ["companyId", "jobId", "status", "requestedAt"])
     .index("by_company_assignment", ["companyId", "assignmentId", "requestedAt"])
     .index("by_company_cleaner", ["companyId", "cleanerId", "requestedAt"]),
 

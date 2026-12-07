@@ -87,16 +87,21 @@ export async function allowanceOf(ctx: Pick<QueryCtx, "db">, input: { companyId:
       .take(500)
   ).filter((row) => row.stopReason === "bounced" && (row.endedAt ?? 0) >= since).length;
 
-  // The first email this mailbox ever sent for Prospector: the ramp starts there.
-  const first = await ctx.db
-    .query("prospectorMessages")
-    .withIndex("by_company_sent", (q) => q.eq("companyId", input.companyId).gt("sentAt", 0))
-    .first();
+  // The first email this mailbox ever sent for Prospector: the ramp starts there. Another mailbox's history doesn't
+  // count: a newly connected mailbox warms up from its own first email. Bounded: a mailbox whose earlier sends are
+  // beyond the window read is treated as still warming up, the cautious side.
+  const sentBeforeWindow = (
+    await ctx.db
+      .query("prospectorMessages")
+      .withIndex("by_company_sent", (q) => q.eq("companyId", input.companyId).gt("sentAt", 0).lte("sentAt", since))
+      .take(3000)
+  ).some((row) => row.direction === "out" && row.from === input.address);
+  const started = sentBeforeWindow || sent.length > 0;
   const rate = recent ? bounced / recent : 0;
   const clean = recent < MIN_SAMPLE || rate <= DEFAULTS.rampMaxBounceRate;
-  const ramped = first !== null && (first.sentAt ?? now) <= since && clean;
+  const ramped = sentBeforeWindow && clean;
   const limit = ramped ? input.limits.dailyNewAfterRamp : input.limits.dailyNew;
   const tooManyBounces = recent >= MIN_SAMPLE && rate > DEFAULTS.stopBounceRate;
-  const words = `${sentToday} of ${limit} new businesses today${ramped ? "" : first ? `; rises to ${input.limits.dailyNewAfterRamp} after two clean weeks` : ""}.`;
+  const words = `${sentToday} of ${limit} new businesses today${ramped ? "" : started ? `; rises to ${input.limits.dailyNewAfterRamp} after two clean weeks` : ""}.`;
   return { limit, sentToday, ramped, recent, bounced, tooManyBounces, words };
 }

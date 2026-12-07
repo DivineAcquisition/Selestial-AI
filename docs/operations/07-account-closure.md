@@ -177,7 +177,10 @@ Matches `DELETION_PLAN` in `convex/lib/trust/companyDeletion.ts` (generated from
 
 Not company tables, and not touched: `staffAudit`, `incidentUpdates`, `providerReceipts`,
 `agreementProviderEvents`, `telnyxEvents`, `noticeSuppressions`, `opsSignals`. The companies row itself becomes a
-tombstone: name "Deleted company", `deletedAt` set, settings cleared, id kept.
+tombstone: name "Deleted company", `deletedAt` set, settings cleared, id kept. What it clears and what it keeps are
+two lists in `convex/lib/trust/companyDeletion.ts` (`COMPANY_TOMBSTONE_CLEARS`, and `COMPANY_TOMBSTONE_KEEPS` with the
+reason for each kept field: the redacted name, time zone, deletion, suspension and billing bookkeeping, the plan, and
+creation time). A test fails when a companies field is in neither list, so every new field is decided.
 
 ## Legal copy vs. behaviour: gaps for the owner and counsel to decide
 

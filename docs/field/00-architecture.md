@@ -37,7 +37,11 @@ messages about one visit.
   when the phone gives them. Nothing tracks continuously. A cleaner cannot have two open work sessions
   (`refuseOverlap`). The sweep flags `checkout_missing`. Nothing is closed or deducted automatically.
 - `timeCorrections`: the cleaner's request, or the office's own correction, plus the decision and the
-  before/after values. The `revision` field stops a stale correction from overwriting a newer change.
+  before/after values. The `revision` field stops a stale correction from overwriting a newer change. No
+  recorded time may be more than 5 minutes ahead of now, whether a cleaner asks or the office corrects it
+  directly. A session or break that was never recorded is refused when it overlaps one of the same kind
+  already recorded on the cleaner's visit, both when it is asked for and when it is approved, so Team Pay
+  never counts the same minutes twice.
 - `cleanerAccounts`: a My Work sign-in bound to one cleaner in one company.
 - `properties.geo` and `geoMiss`: the Census geocoder's point for the exact address string.
 - `jobs.customerAccess`: access details the customer sent from their visit link.
@@ -136,6 +140,10 @@ allowed". A leaked link exposes only its own visit, and access details only on a
 
 Excluded: crew names, internal notes, access instructions and pay. Agreements are per sale, not per visit
 (`docs/agreements/00-architecture.md`, "Per sale"), so the visit link does not show them.
+
+The link stays open for the company's link days (Retention settings, at least 3), counted from the visit's
+scheduled end, so a link shared weeks ahead still works on the day and for feedback afterwards. It is never
+shorter than those days counted from when it was shared.
 
 ## Background jobs
 

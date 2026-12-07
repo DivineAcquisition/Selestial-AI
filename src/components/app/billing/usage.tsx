@@ -156,7 +156,7 @@ export function CyclePace({ data }: { data: Pick<Usage, "pace" | "upcoming" | "c
     <section aria-labelledby="usage-pace" className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="usage-pace" className="flex items-center gap-2 font-heading text-base tracking-tight text-strong">
-          <TrendingUp aria-hidden className="size-4 text-brand-600" />
+          <TrendingUp aria-hidden className="size-4 text-brand-300" />
           Will this cycle&apos;s credits last?
         </h3>
         {pace ? <Badge variant={PACE_BADGE[pace.state].variant}>{PACE_BADGE[pace.state].label}</Badge> : null}
@@ -229,7 +229,7 @@ export function CyclePace({ data }: { data: Pick<Usage, "pace" | "upcoming" | "c
                   </>
                 )}
               </p>
-              <a href="#spending" className="mt-1 inline-block text-xs font-medium text-brand-600 underline underline-offset-2">
+              <a href="#spending" className="mt-1 inline-block text-xs font-medium text-brand-300 underline underline-offset-2">
                 {creative.limit !== null ? "Change the limit" : "Set an optional limit"}
               </a>
             </div>

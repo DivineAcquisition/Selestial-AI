@@ -9,7 +9,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { salesSequencesAllowed } from "../prospects/pipeline";
-import { CUSTOMER_TRIGGERS } from "./journeys";
+import { CUSTOMER_TRIGGERS, type Step } from "./journeys";
 import { decide, type PolicyInput, type Verdict } from "./policy";
 import { addressOf, conversationOf, ensureConversation, growthSettings, isSuppressed, type GrowthSettings } from "./records";
 
@@ -18,8 +18,12 @@ const DAY = 86_400_000;
 
 export type Author = Doc<"growthMessages">["author"];
 
+const AUTOMATED_KINDS = ["ai", "journey"] as const;
+/** A message in one of these has gone, or may have gone, to the provider. */
+const SENT_STATES = ["sending", "sent", "delivered", "unconfirmed"] as const;
+
 export function isAutomated(author: Author): boolean {
-  return author.kind === "ai" || author.kind === "journey";
+  return (AUTOMATED_KINDS as readonly string[]).includes(author.kind);
 }
 
 /** Whether a prospect reached out to Selestial first: booked, filled a form, or wrote in. */
@@ -32,23 +36,33 @@ export async function policyInput(ctx: Ctx, p: Doc<"prospects">, channel: "sms" 
   const settings = opts.settings ?? (await growthSettings(ctx));
   const now = opts.now ?? Date.now();
   const conv = await conversationOf(ctx, p._id);
+  const address = addressOf(p, channel);
   const recent = await ctx.db
     .query("growthMessages")
     .withIndex("by_prospect", (q) => q.eq("prospectId", p._id))
     .order("desc")
     .take(200);
-  const sentStates = new Set(["sending", "sent", "delivered", "unconfirmed"]);
+  const sentStates = new Set<string>(SENT_STATES);
   const automated = recent.filter((m) => m.direction === "outbound" && isAutomated(m.author) && sentStates.has(m.status));
-  const lastInboundSms = recent.find((m) => m.direction === "inbound" && m.channel === "sms");
+  // Only their own text is a basis to text them: one from a stakeholder on the thread (contactId), or from any number
+  // but the one we would text, never is (docs/growth/00-architecture.md, "Stakeholders carry their own consent").
+  const lastInboundSms = recent.find((m) => m.direction === "inbound" && m.channel === "sms" && m.contactId === undefined && m.from === address);
   let automatedToday = 0;
   if (opts.automated) {
-    const today = await ctx.db
-      .query("growthMessages")
-      .withIndex("by_created", (q) => q.gte("createdAt", now - DAY))
-      .take(2000);
-    automatedToday = today.filter((m) => m.direction === "outbound" && isAutomated(m.author) && sentStates.has(m.status)).length;
+    // Today's sent automated messages, read by index: the day's inbound, notes, dry runs, blocked and cancelled rows
+    // are never read, and no more rows than the cap needs.
+    const cap = settings.limits.dailyAutomatedCap;
+    for (const kind of AUTOMATED_KINDS) {
+      for (const status of SENT_STATES) {
+        if (automatedToday >= cap) break;
+        const rows = await ctx.db
+          .query("growthMessages")
+          .withIndex("by_author_status_created", (q) => q.eq("author.kind", kind).eq("status", status).gte("createdAt", now - DAY))
+          .take(Math.ceil(cap - automatedToday));
+        automatedToday += rows.length;
+      }
+    }
   }
-  const address = addressOf(p, channel);
   return {
     channel,
     automated: opts.automated,
@@ -79,12 +93,24 @@ export async function checkSend(ctx: Ctx, p: Doc<"prospects">, channel: "sms" | 
   return decide(await policyInput(ctx, p, channel, opts));
 }
 
-/** Whether a message's author is a customer journey (setup, activation, retention, expansion). */
-export async function isCustomerMessage(ctx: Ctx, message: Doc<"growthMessages">): Promise<boolean> {
-  if (!message.stepRunId) return false;
+/**
+ * For a journey's message: the journey, the enrollment and the step that wrote it, read now, and whether it is a
+ * customer journey (setup, activation, retention, expansion). Null for any other message. convex/growthInbox.ts
+ * claim holds a journey message whose journey is off, whose enrollment ended, or whose step's stages no longer hold.
+ */
+export async function journeyOf(ctx: Ctx, message: Doc<"growthMessages">): Promise<{ journey: Doc<"growthJourneys"> | null; enrollment: Doc<"growthEnrollments"> | null; step: Step | null; customer: boolean } | null> {
+  if (!message.stepRunId) return null;
   const run = await ctx.db.get(message.stepRunId);
-  const journey = run ? await ctx.db.get(run.journeyId) : null;
-  return journey ? CUSTOMER_TRIGGERS.has(journey.trigger.kind) : false;
+  if (!run) return { journey: null, enrollment: null, step: null, customer: false };
+  const journey = await ctx.db.get(run.journeyId);
+  const enrollment = await ctx.db.get(run.enrollmentId);
+  const version = enrollment
+    ? await ctx.db
+        .query("growthJourneyVersions")
+        .withIndex("by_journey", (q) => q.eq("journeyId", run.journeyId).eq("version", enrollment.version))
+        .first()
+    : null;
+  return { journey, enrollment, step: version?.steps.find((s) => s.id === run.stepId) ?? null, customer: journey ? CUSTOMER_TRIGGERS.has(journey.trigger.kind) : false };
 }
 
 /**

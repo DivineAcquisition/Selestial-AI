@@ -15,7 +15,7 @@
  */
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { accountFor, agentVerdict, featureVerdict, pricing, verifiedPlan } from "./access";
 import { isFullPlan, type AgentId, type PlanFeature } from "./catalog";
 import type { Task, Variant } from "./rateCards";
@@ -157,7 +157,7 @@ export async function noteExecution(ctx: MutationCtx, executionId: Id<"aiExecuti
  * and has not held its credits yet counts at its estimate, so several pieces opened together cannot each
  * pass a budget only the first of them fits in. Work that never starts is canceled and stops counting.
  */
-export async function monthSpend(ctx: MutationCtx, companyId: Id<"companies">, now: number, which: (row: Doc<"aiExecutions">) => boolean): Promise<number> {
+export async function monthSpend(ctx: Pick<QueryCtx, "db">, companyId: Id<"companies">, now: number, which: (row: Doc<"aiExecutions">) => boolean): Promise<number> {
   const date = new Date(now);
   const monthStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
   const rows = await ctx.db
