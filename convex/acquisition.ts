@@ -28,6 +28,7 @@ import { syncAccount } from "./lib/billing/reserve";
 import { classifyPaidInvoice, productOfPlan, reportedValueCents, type PaidInvoice, type Product } from "./lib/acquisition/classify";
 import { journeyArg, journeyOf, upsertJourney, type JourneyArg } from "./lib/acquisition/journey";
 import { ownerMutation, staffQuery } from "./lib/builders";
+import { onRevenueEvent as partnerRevenue } from "./partners";
 import { notAllowed } from "./lib/errors";
 import { getPlatformCustomer, getPlatformInvoice, type RawPlatformInvoice } from "./lib/finance/stripe";
 import { metaConfig } from "./lib/meta/capi";
@@ -206,6 +207,8 @@ export const recordPaid = internalMutation({
       ...(classification.kind === "first_payment" && journey?.last ? { last: journey.last } : {}),
       createdAt: Date.now(),
     });
+    // Selestial Partners: a referred company's plan payment may earn its partner a commission (convex/partners.ts).
+    await partnerRevenue(ctx, id);
     if (classification.kind === "first_payment") {
       // Selestial's own acquisition pipeline: the opportunity is won only from this verified payment.
       await onFirstPayment(ctx, args.companyId, invoice.paidAt);
@@ -260,7 +263,8 @@ export const refundSeen = internalMutation({
     const before = earlier.reduce((sum, row) => sum + row.amountCents, 0);
     const cents = cumulative - before;
     if (cents <= 0) return "duplicate";
-    await ctx.db.insert("revenueEvents", { companyId: paid.companyId, env: state.env, kind: "refund", product: paid.product, ref, stripeEventId: args.eventId.slice(0, 100), amountCents: cents, valueCents: cents, taxCents: 0, currency: args.currency.toLowerCase().slice(0, 3), occurredAt: args.at, reason: `refund of ${paid.kind} ${paid.ref}`.slice(0, 200), createdAt: Date.now() });
+    const refundId = await ctx.db.insert("revenueEvents", { companyId: paid.companyId, env: state.env, kind: "refund", product: paid.product, ref, stripeEventId: args.eventId.slice(0, 100), amountCents: cents, valueCents: cents, taxCents: 0, currency: args.currency.toLowerCase().slice(0, 3), occurredAt: args.at, reason: `refund of ${paid.kind} ${paid.ref}`.slice(0, 200), createdAt: Date.now() });
+    await partnerRevenue(ctx, refundId);
     return "recorded";
   },
 });

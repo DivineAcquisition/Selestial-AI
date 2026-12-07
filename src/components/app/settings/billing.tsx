@@ -1,5 +1,6 @@
 "use client";
 
+import { ReferEarnCard } from "@/components/partners/refer-earn";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -91,6 +92,8 @@ function PlanUsageInner() {
           <AiFeatures />
         </Guard>
       ) : null}
+      {/* Selestial Partners: only for a company that has a plan, never during setup (src/components/partners/refer-earn.tsx). */}
+      {data.connected && data.plan ? <ReferEarnCard /> : null}
     </div>
     </Motion>
   );

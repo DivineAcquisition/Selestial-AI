@@ -2,6 +2,7 @@ import { v } from "convex/values";
 
 import { recordRegistration } from "./acquisition";
 import { journeyArg } from "./lib/acquisition/journey";
+import { lockReferral } from "./partners";
 
 import { internal } from "./_generated/api";
 
@@ -39,7 +40,7 @@ function setupKey(value: string | undefined): string | undefined {
  * connection) gets the company they already made and nothing new is created.
  */
 export const create = signedInMutation({
-  args: { name: v.string(), timezone: v.string(), setupKey: v.optional(v.string()), acceptTerms: v.optional(v.string()), /** Campaign attribution and the advertising choice from the browser (src/lib/attribution/browser.ts). */ journey: v.optional(journeyArg) },
+  args: { name: v.string(), timezone: v.string(), setupKey: v.optional(v.string()), acceptTerms: v.optional(v.string()), /** Campaign attribution and the advertising choice from the browser (src/lib/attribution/browser.ts). */ journey: v.optional(journeyArg), /** Selestial Partners: the referral cookie's click tokens and a typed partner code (convex/partners.ts). */ referral: v.optional(v.object({ tokens: v.optional(v.array(v.string())), code: v.optional(v.string()) })) },
   handler: async (ctx, args) => {
     const key = setupKey(args.setupKey);
     if (key !== undefined) {
@@ -66,6 +67,8 @@ export const create = signedInMutation({
     await recordEvent(ctx, { companyId, type: "company.created", actor: { kind: "member", memberId }, subject: { table: "companies", id: companyId } });
     // Selestial's own acquisition record, and CompleteRegistration for a person's first company (convex/acquisition.ts).
     await recordRegistration(ctx, { companyId, memberId, userId: ctx.userId, journey: args.journey, now });
+    // Partner referral: decided and locked now, with the company (convex/partners.ts). Never blocks sign-up.
+    if (args.referral) await lockReferral(ctx, { companyId, userId: ctx.userId, companyName: text(args.name, "Company name", 160), tokens: args.referral.tokens?.slice(0, 5), code: args.referral.code?.slice(0, 40), now });
     // In the same transaction as the company, so a company never exists without the acceptance it was made with.
     if (args.acceptTerms !== undefined) await acceptTerms(ctx, { companyId, documentId: args.acceptTerms, memberId, userId: ctx.userId });
     // A new company starts in setup. Companies made before setup existed have no row and are never sent through it.

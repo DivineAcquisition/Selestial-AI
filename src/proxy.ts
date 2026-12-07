@@ -32,6 +32,17 @@ const withSession = clerkMiddleware(
 
 const NOINDEX = "noindex, nofollow";
 
+/** Selestial Partners' signed-in pages: everything under /partners except the program page and its public documents. */
+const PARTNER_PUBLIC = new Set(["/partners", "/partners/terms", "/partners/privacy", "/partners/help", "/partners/join", "/partners/sign-in"]);
+function isPartnerPortal(pathname: string): boolean {
+  return pathname.startsWith("/partners/") && !PARTNER_PUBLIC.has(pathname.replace(/\/$/, ""));
+}
+function privatePage(response: Response) {
+  response.headers.set("cache-control", "private, no-store");
+  response.headers.set("referrer-policy", "same-origin");
+  response.headers.set("x-robots-tag", NOINDEX);
+}
+
 export default async function proxy(request: NextRequest, event: NextFetchEvent) {
   // First, which host is this and does the page belong on it (src/lib/hosts.ts). With no host
   // settings, and on any host no setting names, this lets everything through.
@@ -58,11 +69,21 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
   // Until sign-in is connected there is no session to check, and the pages say so themselves.
   const connected = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
   // The founding host's root shows the founding page. It holds no session, so Clerk is not consulted.
-  if (decision.kind === "rewrite") return NextResponse.rewrite(new URL(decision.to, request.url));
+  if (decision.kind === "rewrite") {
+    // The partners host signs people in, so Clerk sees its requests (a sign-in handshake is a redirect, kept as is).
+    if (connected && (decision.to === "/partners" || decision.to.startsWith("/partners/"))) {
+      const session = await withSession(request, event);
+      if (session && session.status >= 300 && session.status < 400) return session;
+    }
+    const rewritten = NextResponse.rewrite(new URL(decision.to, request.url));
+    if (isPartnerPortal(decision.to)) privatePage(rewritten);
+    return rewritten;
+  }
   const response = (connected ? await withSession(request, event) : null) ?? NextResponse.next();
   // Only the public site is for search engines, and never on the presenter demo.
   if (decision.noindex || demoBuild) response.headers.set("x-robots-tag", NOINDEX);
   // Signed-in pages and sign-in pages are never kept by a shared cache or shown from history after sign-out.
+  if (isPartnerPortal(pathname)) privatePage(response);
   if (under(pathname, "/app") || under(pathname, "/work") || under(pathname, "/staff") || isAuthPath(pathname)) {
     response.headers.set("cache-control", "private, no-store");
     response.headers.set("referrer-policy", "same-origin");

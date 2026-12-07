@@ -296,6 +296,41 @@ export function createAccountLink(input: { accountId: string; refreshUrl: string
   });
 }
 
+/**
+ * A Selestial Partners payout account: Stripe Connect Express, US, transfers only. Stripe hosts identity, bank and
+ * tax (W-9 / 1099) collection; Selestial stores only the account id and the readiness Stripe reports.
+ */
+export function createPartnerAccount(input: { partnerId: string; email: string; kind: "individual" | "business" }) {
+  return call<RawAccount>(
+    "POST",
+    "/v1/accounts",
+    {
+      country: "US",
+      email: input.email || undefined,
+      business_type: input.kind === "business" ? "company" : "individual",
+      controller: { stripe_dashboard: { type: "express" }, fees: { payer: "application" }, losses: { payments: "application" }, requirement_collection: "stripe" },
+      capabilities: { transfers: { requested: true } },
+      metadata: { selestial_partner: input.partnerId },
+    },
+    { idempotencyKey: `selestial-partner-account-${input.partnerId}` },
+  );
+}
+
+/** One partner payout: a transfer from Selestial's balance to the partner's Express account, grouped by payout id. */
+export function createTransfer(input: { payoutId: string; accountId: string; cents: number; idempotencyKey: string }) {
+  return call<{ id: string; amount: number }>(
+    "POST",
+    "/v1/transfers",
+    { amount: input.cents, currency: "usd", destination: input.accountId, transfer_group: input.payoutId, description: "Selestial Partners payout", metadata: { selestial_partner_payout: input.payoutId } },
+    { idempotencyKey: input.idempotencyKey },
+  );
+}
+
+/** Transfers already made for a payout: how a lost answer is reconciled before any retry. */
+export function listTransfersByGroup(payoutId: string) {
+  return call<{ data: { id: string; amount: number; reversed?: boolean }[] }>("GET", "/v1/transfers", { transfer_group: payoutId, limit: 3 });
+}
+
 export function retrieveAccount(accountId: string) {
   return call<RawAccount>("GET", `/v1/accounts/${encodeURIComponent(accountId)}`, {});
 }

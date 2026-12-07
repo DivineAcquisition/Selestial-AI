@@ -1,5 +1,6 @@
 "use client";
 
+import { ReferEarnLink } from "@/components/partners/refer-earn";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -628,6 +629,8 @@ export function Sidebar({
             </li>
           ))}
         </ul>
+        {/* Selestial Partners, for Owners only; dismissible (src/components/partners/refer-earn.tsx). */}
+        <ReferEarnLink show={role === "owner"} />
       </nav>
     </div>
   );
