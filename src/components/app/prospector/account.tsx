@@ -472,7 +472,7 @@ function Actions({ record }: { record: Account }) {
               ? `Hand ${record.name} to Sales? Prospector stops writing here, and Sales gets the thread, the research and what is known and still open.`
               : confirming.kind === "exclude"
                 ? `Never contact ${record.name}? Anything waiting to send is cancelled, the thread ends, and the business goes on Prospector's do-not-contact list.`
-                : `Write to ${confirming.email ?? "the person they named"}? Prospector verifies the address first, then prepares a first email under your Agent Controls: in Focused mode it waits for your approval.`}
+                : `Write to ${confirming.email ?? "the person they named"}? Prospector verifies the address first, then prepares a first email. It waits for your review if you haven't approved Prospector's first email yet, or for your approval if first emails are set to Ask me first.`}
           </p>
           {confirming.kind === "exclude" ? <TextInput value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why (optional)" aria-label="Why not to contact them" maxLength={200} /> : null}
           <div className="flex flex-wrap gap-2">

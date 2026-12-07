@@ -39,6 +39,6 @@ export const handToSales = managerMutation({ args: { organizationId }, handler: 
 
 /**
  * Write to someone a prospect pointed to. The address is verified first, like any other, and the first email is
- * prepared under Agent Controls as usual: in Focused mode it waits for approval.
+ * prepared as usual: it waits for the first-email review if none was approved yet, and for approval under Ask me first.
  */
 export const writeToReferred = managerMutation({ args: { organizationId, contactId: v.id("prospectorContacts") }, handler: (ctx, args) => writeToReferredAs(ctx, args) });

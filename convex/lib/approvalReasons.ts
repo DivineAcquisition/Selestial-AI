@@ -113,10 +113,12 @@ const BY_KIND: Record<ProposalKind, DecisionReasons> = {
 
 const NEEDS_ONE_BY_ONE: readonly ProposalKind[] = ["sales_price_override", "plan_change", "proposal_rates", "send_hiring_offer", "decline_application"];
 
-/** Prices, refunds above the limit and hiring outcomes: read one at a time, never approved in bulk. */
+/** Prices, refunds above the limit, hiring outcomes and Prospector's first-email review: read one at a time, never approved in bulk. */
 export function needsOneByOne(approval: Pick<Doc<"approvals">, "proposal" | "action">): boolean {
   const kind = approval.proposal?.kind;
   if (kind && NEEDS_ONE_BY_ONE.includes(kind)) return true;
+  // Prospector's first-email review is read, and perhaps edited, on its own.
+  if (approval.proposal?.kind === "prospector_outreach" && approval.proposal.firstReview) return true;
   return kind === "retention_action" && ownerOnly(approval);
 }
 

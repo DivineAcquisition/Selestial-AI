@@ -1,14 +1,18 @@
 /**
- * Carrying out a decision on a first email Prospector prepared (Focused research, decision 7). Approving binds to
- * exactly that email and that recipient: if the email, the address or the account changed, or the business
- * replied, opted out or went to Sales meanwhile, it is not sent. Approving schedules it for the next sending
- * window; the send path still checks every rule again immediately before it goes. Silence is never approval.
+ * Carrying out a decision on an email Prospector prepared (decision 7): the first-email review, which only the Owner
+ * decides, and any first email, follow-up or answer under Ask me first. Approving binds to exactly that email and that
+ * recipient: if the email, the address or the account changed, or the business replied, opted out or went to Sales
+ * meanwhile, it is not sent. Approving schedules it for the next sending window; the send path still checks every rule
+ * again immediately before it goes. Silence is never approval.
+ *
+ * The review approved and carried out, first emails, follow-ups and answers go within the limits from then on. Skipped,
+ * handled another way, expired or not carried out, the next first email becomes the review.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
 import { handOff, handOffOrAsk, taskForPerson } from "./handoff";
-import { stampOf } from "./outreach";
+import { closeReview, stampOf } from "./outreach";
 import { nextWindow, zoneFor } from "./schedule";
 import { settingsOf } from "./settings";
 import { endThread } from "./threads";
@@ -50,6 +54,18 @@ export async function afterProspectorDecision(ctx: MutationCtx, approval: Doc<"a
   const proposal = approval.proposal;
   if (proposal?.kind === "prospector_handoff") return afterHandoffDecision(ctx, approval, proposal, decision, decidedBy);
   if (proposal?.kind !== "prospector_outreach") return null;
+  const carriedOut = await afterOutreachDecision(ctx, approval, proposal, decision, decidedBy);
+  if (proposal.firstReview) await closeReview(ctx, approval, decision === "approved" && carriedOut.ok ? { approvedBy: approval.decidedBy, actor: decidedBy } : null, Date.now());
+  return carriedOut;
+}
+
+async function afterOutreachDecision(
+  ctx: MutationCtx,
+  approval: Doc<"approvals">,
+  proposal: { sequenceId: Doc<"prospectorSequences">["_id"]; stamp: string },
+  decision: "approved" | "changed" | "skipped",
+  decidedBy: Actor,
+) {
   const sequence = await ctx.db.get(proposal.sequenceId);
   if (!sequence || sequence.companyId !== approval.companyId) return record(ctx, approval, { ok: false, detail: "Not carried out. The email no longer exists." });
   if (sequence.state !== "awaiting_approval") return record(ctx, approval, { ok: false, detail: `Not carried out. The email was already ${sequence.state.replace(/_/g, " ")}.` });
@@ -101,6 +117,8 @@ export async function afterProspectorExpiry(ctx: MutationCtx, approval: Doc<"app
     return;
   }
   if (proposal?.kind !== "prospector_outreach") return;
+  // Nobody reviewed Prospector's first email in time: the next one is offered for review instead.
+  if (proposal.firstReview) await closeReview(ctx, approval, null, Date.now());
   const sequence = await ctx.db.get(proposal.sequenceId);
   if (!sequence || sequence.state !== "awaiting_approval" || (sequence.approvalId && sequence.approvalId !== approval._id)) return;
   const message = await waitingMessage(ctx, sequence);

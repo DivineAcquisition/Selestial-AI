@@ -6,6 +6,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { recordEvent } from "../events";
+import { closeReview } from "./outreach";
 import { settingsOf } from "./settings";
 import type { StopReason } from "./spec";
 
@@ -32,11 +33,15 @@ export async function endThread(ctx: MutationCtx, sequence: Doc<"prospectorSeque
 
 /**
  * Cancels whatever the thread still had to send: a queued email, one waiting for approval, a draft. An approval still
- * waiting for it is set aside, so nobody is asked about an email that will never go.
+ * waiting for it is set aside, so nobody is asked about an email that will never go. Set aside, the first-email review
+ * passes to the next first email.
  */
 export async function cancelOpen(ctx: MutationCtx, sequence: Doc<"prospectorSequences">, words: string): Promise<number> {
   const approval = sequence.approvalId ? await ctx.db.get(sequence.approvalId) : null;
-  if (approval?.status === "pending") await ctx.db.patch(approval._id, { status: "expired", note: `No longer needed: ${words}`.slice(0, 500), decidedAt: Date.now() });
+  if (approval?.status === "pending") {
+    await ctx.db.patch(approval._id, { status: "expired", note: `No longer needed: ${words}`.slice(0, 500), decidedAt: Date.now() });
+    if (approval.proposal?.kind === "prospector_outreach" && approval.proposal.firstReview) await closeReview(ctx, approval, null, Date.now());
+  }
   const messages = await ctx.db
     .query("prospectorMessages")
     .withIndex("by_sequence", (q) => q.eq("sequenceId", sequence._id))

@@ -5,6 +5,9 @@
  * targets, the permission to write and the monthly credit limit here, and that confirmation starts one bounded
  * research batch. Everything after it is adjusted under Adjust strategy, where a change that widens targeting,
  * spending or sending is previewed and confirmed by the Owner first.
+ *
+ * The first-email review (decision 7): the first email Prospector prepares waits for the Owner, who may edit it here
+ * (`reviseFirstEmail`) before approving it in the approvals queue. Once approved, the rest go within the limits.
  */
 import { v } from "convex/values";
 
@@ -29,9 +32,13 @@ import {
   type Scope,
 } from "./lib/prospector/settings";
 import { MODE_WORDS, PROGRESS_WORDS, SEGMENT_DEFS, SEGMENTS, STAGE_WORDS, type Stage } from "./lib/prospector/spec";
+import { missingEssentials } from "./lib/prospector/compose";
+import { optOutUrl } from "./lib/prospector/optout";
+import { stampOf } from "./lib/prospector/outreach";
 import { businessSettingsOf, coverageConfig, hasCoverageConfig } from "./lib/prospector/area";
 import { walkthroughsBooked } from "./lib/prospector/outcomes";
 import { providerViews } from "./lib/prospector/providers/index";
+import { reviewState } from "./lib/prospector/gate";
 import { adjustStrategyAs, cleanStrategy, findMoreAs, OUTREACH_ACTIONS, serviceNames, strategyArgs } from "./lib/prospector/strategy";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -145,6 +152,8 @@ export const overview = companyQuery({
     if (batch?.status === "blocked" && batch.blockedReason) blockers.push({ key: "run", words: batch.blockedReason });
     if (!inbox.ok && scheduled + following + awaitingApproval > 0) blockers.push({ key: "mailbox", words: inbox.words, href: "/app/settings/integrations" });
     const names = await serviceNames(ctx, ctx.companyId, row.serviceIds);
+    // The first-email review (decision 7): nothing goes until the Owner approves one of Prospector's first emails.
+    const review = await reviewState(ctx, ctx.companyId);
     return {
       started: true as const,
       status: row.status,
@@ -179,6 +188,7 @@ export const overview = companyQuery({
         scheduled,
         awaitingApproval,
         following,
+        firstReview: review.state === "open" ? { state: "open" as const, approvalId: review.approvalId } : { state: review.state, approvalId: null },
       },
     };
   },
@@ -215,8 +225,9 @@ export const saveDraft = ownerMutation({
 
 /**
  * The Owner's confirmation: targets, permission to write and the monthly credit limit, as the summary they read.
- * Sets the outreach permissions to the level the mode implies (Focused: Ask me first; Broader: Act and notify me),
- * then starts one bounded research batch. Asked twice, the second does nothing new.
+ * Sets first emails, follow-ups and answers to Act and notify me in either mode: the Owner's one check is the
+ * first-email review (decision 7), and nothing is sent before it. Then starts one bounded research batch. Asked
+ * twice, the second does nothing new.
  */
 export const confirm = ownerMutation({
   args: { ...strategyArgs, acknowledged: v.literal(true) },
@@ -231,7 +242,7 @@ export const confirm = ownerMutation({
     const missing = (await essentials(ctx, ctx.company, clean)).filter((item) => !item.ok);
     if (missing.length) throw userError(missing.map((item) => item.words).join(" "));
     const now = Date.now();
-    const outreachLevel = clean.mode === "focused" ? ("propose" as const) : ("execute_and_report" as const);
+    const outreachLevel = "execute_and_report" as const;
     const summary = strategySentence({ targets: clean.targets, customSegments: clean.customSegments, mode: clean.mode, serviceNames: await serviceNames(ctx, ctx.companyId, clean.serviceIds) });
     const scope: Scope = { mode: clean.mode, targets: clean.targets, limits: clean.limits, excludedPostalCodes: clean.excludedPostalCodes, serviceIds: clean.serviceIds, claims: clean.claims, minEmployees: clean.minEmployees, maxEmployees: clean.maxEmployees };
     await ctx.db.patch(row._id, {
@@ -274,6 +285,52 @@ export const adjustStrategy = managerMutation({
   handler: async (ctx, args) => {
     const { confirmWidening, ...rest } = args;
     return adjustStrategyAs(ctx, rest, confirmWidening === true);
+  },
+});
+
+/**
+ * The Owner edits Prospector's first email while reviewing it (decision 7). Only that email changes: Prospector writes
+ * the later ones itself. The edit must still carry the business name and postal address, the business-offer line and
+ * the opt-out link, and approving binds to exactly the edited words.
+ */
+export const reviseFirstEmail = ownerMutation({
+  args: { approvalId: v.id("approvals"), subject: v.string(), body: v.string() },
+  handler: async (ctx, args) => {
+    const approval = await ctx.db.get(args.approvalId);
+    const proposal = approval?.companyId === ctx.companyId ? approval.proposal : undefined;
+    if (!approval || proposal?.kind !== "prospector_outreach" || !proposal.firstReview) throw userError("That isn't Prospector's first email waiting for your review.");
+    if (approval.status !== "pending") throw userError(`This was already ${approval.status}.`);
+    const sequence = await ctx.db.get(proposal.sequenceId);
+    if (!sequence || sequence.companyId !== ctx.companyId || sequence.state !== "awaiting_approval" || sequence.approvalId !== approval._id) throw userError("This email isn't waiting for your review any more.");
+    const message = (
+      await ctx.db
+        .query("prospectorMessages")
+        .withIndex("by_sequence", (q) => q.eq("sequenceId", sequence._id))
+        .take(20)
+    ).find((row) => row.direction === "out" && row.step === 1 && row.kind === "first" && row.state === "awaiting_approval");
+    if (!message?.to) throw userError("This email isn't waiting for your review any more.");
+    const settings = await settingsOf(ctx, ctx.companyId);
+    if (!settings) throw userError("Prospector hasn't been set up.");
+
+    const subject = args.subject.trim();
+    if (!subject) throw userError("Write a subject line.");
+    if (/[\r\n]/.test(subject)) throw userError("Keep the subject to one line.");
+    if (subject.length > 150) throw userError("Keep the subject to 150 characters or fewer.");
+    const body = args.body.replace(/\r\n?/g, "\n").trim();
+    if (!body) throw userError("Write the email.");
+    if (body.length > 5000) throw userError("Keep the email to 5,000 characters or fewer.");
+    const missing = missingEssentials(body, { name: settings.senderName ?? "", postalAddress: settings.postalAddress ?? "" });
+    if (missing.length) throw userError(`Every prospecting email must carry ${missing.join(" and ")}. Put it back before saving.`);
+    const link = optOutUrl(sequence.replyKey);
+    if (link && !body.includes(link)) throw userError(`Keep the opt-out link exactly as written: ${link}`);
+    if (subject === message.subject && body === message.body.replace(/\r\n?/g, "\n").trim()) return { changed: false };
+
+    const now = Date.now();
+    await ctx.db.patch(message._id, { subject, body, problem: undefined });
+    // Approving authorizes exactly these words now.
+    await ctx.db.patch(approval._id, { proposal: { ...proposal, stamp: stampOf(message.to, subject, body) } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.first_email_edited", actor: byMember(ctx), subject: { table: "prospectorSequences", id: sequence._id } });
+    return { changed: true };
   },
 });
 

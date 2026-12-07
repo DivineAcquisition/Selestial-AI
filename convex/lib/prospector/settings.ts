@@ -135,7 +135,8 @@ const list = (items: string[]) => (items.length <= 1 ? (items[0] ?? "") : `${ite
 export function strategySentence(input: { targets: string[]; customSegments: CustomSegment[]; mode: Mode; serviceNames: string[] }): string {
   const who = input.targets.length ? list(input.targets.map((t) => targetLabel(t, input.customSegments).toLowerCase())) : "the businesses you choose";
   const offer = input.serviceNames.length ? `, offering ${list(input.serviceNames.slice(0, 3))}` : "";
-  const how = input.mode === "focused" ? "You approve each first email before it goes." : "First emails go within your limits, and you're told what went.";
+  // Both modes: the Owner reviews Prospector's first email, then the rest go within the limits (decision 7).
+  const how = "You review Prospector's first email; once you approve it, the rest go within your limits and you're told what went.";
   return `Prospector will research ${who} within your service area and approach the people who buy cleaning there, using your approved business details${offer}. ${how}`;
 }
 
