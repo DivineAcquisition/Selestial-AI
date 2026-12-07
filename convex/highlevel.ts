@@ -34,6 +34,11 @@ const REFRESH_LEASE = 30_000;
 const SYSTEM = { kind: "system" as const };
 
 export const HISTORY_DAYS = 30;
+/**
+ * How many granted scopes are kept. An app can be granted many more than Selestial uses (one production install
+ * had more than 60), and cutting the list short dropped scopes that capabilities depend on, such as opportunities.
+ */
+const MAX_SCOPES = 300;
 
 type Connection = Doc<"highlevelConnections">;
 
@@ -110,7 +115,7 @@ async function saveInstall(ctx: MutationCtx, args: InstallArgs): Promise<string>
   // One sub-account per company: a different one needs the current one disconnected first.
   if (mine && mine.locationId !== args.locationId) return "different_location";
   const now = Date.now();
-  const health = { status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN_CAPABILITIES, opportunities: mine?.capabilities.opportunities ?? "not_used", appointments: mine?.capabilities.appointments ?? "not_used" }, scopes: args.scopes.slice(0, 60) };
+  const health = { status: "checking" as const, problem: undefined, failures: 0, capabilities: { ...UNKNOWN_CAPABILITIES, opportunities: mine?.capabilities.opportunities ?? "not_used", appointments: mine?.capabilities.appointments ?? "not_used" }, scopes: args.scopes.slice(0, MAX_SCOPES) };
   const connectionId = mine
     ? (await ctx.db.patch(mine._id, health), mine._id)
     : await ctx.db.insert("highlevelConnections", { companyId: args.companyId, locationId: args.locationId, ...health, setup: { ...DEFAULT_SETUP, agents: [...DEFAULT_SETUP.agents] }, connectedAt: now, connectedBy: args.memberId, readFrom: now });
@@ -212,7 +217,7 @@ export const holdInstall = internalMutation({
     const sealedRefresh = await seal(args.refreshToken, pendingBinding(args.locationId));
     const sealedAccess = await seal(args.accessToken, pendingBinding(args.locationId));
     if (!sealedRefresh || !sealedAccess) return "failed";
-    await ctx.db.insert("highlevelPendingInstalls", { claimHash: args.claimHash, locationId: args.locationId, locationName: args.locationName, scopes: args.scopes.slice(0, 60), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, expiresAt: now + PENDING_LIFE, createdAt: now });
+    await ctx.db.insert("highlevelPendingInstalls", { claimHash: args.claimHash, locationId: args.locationId, locationName: args.locationName, scopes: args.scopes.slice(0, MAX_SCOPES), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, expiresAt: now + PENDING_LIFE, createdAt: now });
     return "held";
   },
 });
@@ -301,7 +306,7 @@ export const agencyInstalled = internalMutation({
     const sealedAccess = await seal(args.accessToken, agencyBinding(args.agencyId));
     if (!sealedRefresh || !sealedAccess) return "failed";
     // The newest install's token replaces the agency's earlier one; sub-accounts already connected through it carry on.
-    const tokens = { scopes: args.scopes.slice(0, 60), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, refreshingUntil: undefined };
+    const tokens = { scopes: args.scopes.slice(0, MAX_SCOPES), sealedRefresh, sealedAccess, accessExpiresAt: args.accessExpiresAt, refreshingUntil: undefined };
     const prior = await ctx.db.query("highlevelAgencies").withIndex("by_agency", (q) => q.eq("agencyId", args.agencyId)).first();
     if (prior) await ctx.db.patch(prior._id, { ...tokens, generation: prior.generation + 1, updatedAt: now });
     else await ctx.db.insert("highlevelAgencies", { agencyId: args.agencyId, ...tokens, generation: 1, createdAt: now });
