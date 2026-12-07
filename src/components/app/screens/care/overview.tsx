@@ -7,6 +7,7 @@
  */
 import { useMutation } from "convex/react";
 
+import { AskAbout } from "@/components/app/agentic/ask";
 import { ShowMore } from "@/components/app/agentic/more";
 import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
@@ -71,12 +72,15 @@ export function CareOverviewScreen() {
         title={CARE_NAME}
         lead={CARE_LEAD}
         actions={
-          role === "owner" ? (
-            <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (overview.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
-              {overview.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
-              {overview.agent.paused ? "Resume Care" : "Pause Care"}
-            </Button>
-          ) : null
+          <>
+            <AskAbout prompt="Which client requests are waiting on me, and what was promised to each client?" />
+            {role === "owner" ? (
+              <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (overview.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
+                {overview.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
+                {overview.agent.paused ? "Resume Care" : "Pause Care"}
+              </Button>
+            ) : null}
+          </>
         }
       />
       <FormError message={error} />
@@ -114,14 +118,6 @@ export function CareOverviewScreen() {
           </p>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Stat label="New today" value={String(c.newToday)} href={`${CARE_PATH}/requests`} />
-          <Stat label="With you" value={String(c.decisions)} hint="Requests waiting on a person" href={`${CARE_PATH}/requests?status=waiting_owner`} tone={c.decisions ? "warn" : undefined} />
-          <Stat label="Blocked" value={String(c.blocked)} hint="A step that didn't go through" href={`${CARE_PATH}/follow-ups`} tone={c.blocked ? "warn" : undefined} />
-          <Stat label="Updates due" value={String(c.dueUpdates)} hint="Promised to clients in the next 4 hours or late" href={`${CARE_PATH}/follow-ups`} tone={c.dueUpdates ? "warn" : undefined} />
-          <Stat label="Resolved, 7 days" value={String(c.resolvedWeek)} hint="With the outcome on the record" />
-        </div>
-
         {overview.urgent.length ? (
           <Panel title="Urgent">
             <div className="grid gap-3 p-4">
@@ -132,11 +128,19 @@ export function CareOverviewScreen() {
           </Panel>
         ) : null}
 
-        <Panel title="Waiting on you" action={<OpenLink href={`${CARE_PATH}/requests`}>All requests</OpenLink>}>
+        <Panel title="Needs you" action={<OpenLink href={`${CARE_PATH}/requests`}>All requests</OpenLink>}>
           <div className="grid gap-3 p-4">
             {overview.decisions.length ? overview.decisions.map((card) => <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <Empty title="Nothing needs you" body="When a request needs a decision, an approval or a person to step in, it appears here with what Care found and what is missing." />}
           </div>
         </Panel>
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <Stat label="New today" value={String(c.newToday)} href={`${CARE_PATH}/requests`} />
+          <Stat label="With you" value={String(c.decisions)} hint="Requests waiting on a person" href={`${CARE_PATH}/requests?status=waiting_owner`} tone={c.decisions ? "warn" : undefined} />
+          <Stat label="Blocked" value={String(c.blocked)} hint="A step that didn't go through" href={`${CARE_PATH}/follow-ups`} tone={c.blocked ? "warn" : undefined} />
+          <Stat label="Updates due" value={String(c.dueUpdates)} hint="Promised to clients in the next 4 hours or late" href={`${CARE_PATH}/follow-ups`} tone={c.dueUpdates ? "warn" : undefined} />
+          <Stat label="Resolved, 7 days" value={String(c.resolvedWeek)} hint="With the outcome on the record" />
+        </div>
 
         <div className="grid gap-5 lg:grid-cols-2">
           <Panel title="Promised updates due" action={<OpenLink href={`${CARE_PATH}/follow-ups`}>Follow-ups</OpenLink>}>

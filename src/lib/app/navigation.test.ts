@@ -267,9 +267,9 @@ describe("navigation behavior", () => {
   it("changes only the listed agents when a department is chosen", () => {
     const before = { department: "operations" as const, expanded: ["dispatch" as const] };
     const after = selectDepartment(before, "growth");
-    expect(after).toEqual({ department: "growth", expanded: ["dispatch"] });
+    expect(after).toEqual({ department: "growth", expanded: ["dispatch"], chosen: true });
     // It returns state and nothing else: there is no path in it to navigate to.
-    expect(Object.keys(after).sort()).toEqual(["department", "expanded"]);
+    expect(Object.keys(after).sort()).toEqual(["chosen", "department", "expanded"]);
   });
 
   it("lets several agents be open at once, and the arrow only opens and closes", () => {
@@ -285,7 +285,7 @@ describe("navigation behavior", () => {
   it("opens the right department, agent and tab for a deep link", () => {
     const start = { department: "growth" as const, expanded: ["sales" as const] };
     expect(activeFor("/app/agents/recruiter/hiring-setup")).toEqual({ item: null, agent: "recruiter", tab: "hiring-setup", department: "team" });
-    expect(syncToPath(start, "/app/agents/recruiter/hiring-setup")).toEqual({ department: "team", expanded: ["sales", "recruiter"] });
+    expect(syncToPath(start, "/app/agents/recruiter/hiring-setup")).toEqual({ department: "team", expanded: ["sales", "recruiter"], chosen: true });
     // A record beneath a tab still highlights that tab; the overview highlights the agent alone.
     expect(activeFor("/app/agents/dispatch/live-jobs/j123?panel=1")).toMatchObject({ agent: "dispatch", tab: "live-jobs" });
     expect(activeFor("/app/agents/dispatch/")).toMatchObject({ agent: "dispatch", tab: null, department: "operations" });
@@ -415,5 +415,18 @@ describe("navigation behavior", () => {
     expect(topBadge([])).toBeNull();
     // A badge with no words says nothing a person can read, so it is not shown.
     expect(topBadge([{ kind: "urgent", label: " " }, working])).toBe(working);
+  });
+});
+
+describe("Sidebar on a Recruiter-only plan", () => {
+  it("starts on Team, then follows the person's choice or the page they open, and is remembered", async () => {
+    const { initialSidebarState, parseSidebarState, selectDepartment, serializeSidebarState, shownDepartment, syncToPath } = await import("./navigation-helpers");
+    const start = initialSidebarState();
+    expect(shownDepartment(start, true)).toBe("team");
+    expect(shownDepartment(start, false)).toBe(start.department);
+    expect(shownDepartment(selectDepartment(start, "growth"), true)).toBe("growth");
+    expect(shownDepartment(syncToPath(start, "/app/agents/dispatch"), true)).toBe("operations");
+    expect(shownDepartment(parseSidebarState(serializeSidebarState(selectDepartment(start, "growth"))), true)).toBe("growth");
+    expect(parseSidebarState(JSON.stringify({ department: "growth", expanded: [] })).chosen).toBeUndefined();
   });
 });

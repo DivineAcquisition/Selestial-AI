@@ -22,7 +22,7 @@ Code: `convex/partners.ts`, `convex/partnerNotices.ts`, `convex/lib/partners/`, 
 - Env (Vercel and Convex): `PARTNERS_ORIGIN=https://partners.selestial.io`. Convex also uses it for Stripe return/refresh URLs.
 - Clerk: add `https://partners.selestial.io` to allowed origins / redirect URLs. Sign-in stays on the app host (`/login?next=/partners/dashboard`); Clerk sessions are shared across `*.selestial.io` subdomains. Verify on production before announcing.
 - Without `PARTNERS_ORIGIN`, everything works under `/partners/*` on any host (previews, local).
-- Referral links: `https://selestial.io/r/<code>?to=home|recruiter|platform|call` (any host). Destinations are a fixed list; there is no open redirect.
+- Referral links: `https://partners.selestial.io/r/<code>?to=home|recruiter|platform|call`. With `PARTNERS_ORIGIN` set, `/r/...` and `/partners/...` opened on any other host redirect to the partners host (path and query kept). Destinations are a fixed list; there is no open redirect.
 
 ## Walkthrough: signup → verified payout
 1. Partner opens `/partners/join` → Clerk sign-up → `/partners/onboarding` → `partners.join` (no company created).

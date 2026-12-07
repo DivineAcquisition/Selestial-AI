@@ -17,3 +17,17 @@ describe("when the app confirms a session's factors again", () => {
     expect(factorsChanged(verified, "s1", [65, 0], 60 * MIN)).toBe(true);
   });
 });
+
+describe("the confirmation kept for the tab", () => {
+  it("reads back what was kept, and ignores anything malformed", async () => {
+    const { readLast, factorsChanged } = await import("./sign-in-factors");
+    const kept = { sessionId: "sess_1", at: 1_000_000, ages: [5, -1] as [number, number] };
+    const back = readLast(JSON.stringify(kept));
+    expect(back).toEqual(kept);
+    // A reload a minute later, with the ages grown by the clock, does not confirm again.
+    expect(factorsChanged(back, "sess_1", [6, -1], kept.at + 60_000)).toBe(false);
+    // Another session does.
+    expect(factorsChanged(back, "sess_2", [6, -1], kept.at + 60_000)).toBe(true);
+    for (const bad of [null, "", "not json", "{}", JSON.stringify({ sessionId: "s", at: 1, ages: [1] }), JSON.stringify({ sessionId: 1, at: 1, ages: [1, 2] })]) expect(readLast(bad)).toBeNull();
+  });
+});

@@ -10,10 +10,11 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { StatusPill } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { CheckCircle2, Clock, ExternalLink, Eye, Hand, Loader2, Mail, PenLine, SendIcon, Sparkles, TriangleAlert, X } from "@/components/icons";
+import { Clock, XCircle, ExternalLink, Eye, Loader2, Mail, PenLine, SendIcon, Sparkles, TriangleAlert, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { whenLabel } from "@/lib/app/format";
@@ -52,48 +53,19 @@ export function FindingState({ finding }: { finding: Pick<FindingView, "status" 
   const { timezone } = useCompany();
   switch (finding.status) {
     case "ready":
-      return (
-        <Badge variant="info" size="sm">
-          <SendIcon aria-hidden /> Ready to send
-        </Badge>
-      );
+      return <StatusPill tone="info" icon={SendIcon} label="Ready to send" />;
     case "scheduled":
-      return (
-        <Badge variant="outline" size="sm">
-          <Clock aria-hidden /> {finding.scheduledFor ? `Scheduled · ${whenLabel(finding.scheduledFor, now, timezone)}` : "Scheduled"}
-        </Badge>
-      );
+      return <StatusPill tone="neutral" icon={Clock} label={finding.scheduledFor ? `Scheduled · ${whenLabel(finding.scheduledFor, now, timezone)}` : "Scheduled"} />;
     case "sending":
-      return (
-        <Badge variant="outline" size="sm">
-          <Loader2 className="animate-spin" aria-hidden /> Sending
-        </Badge>
-      );
+      return <StatusPill tone="working" label="Sending" />;
     case "sent":
-      return (
-        <Badge variant="success" size="sm">
-          <CheckCircle2 aria-hidden /> {finding.delivery?.status === "delivered" ? "Delivered" : "Sent · delivery not confirmed"}
-          {finding.automatic ? " · automatic" : ""}
-        </Badge>
-      );
+      return <StatusPill tone="done" label={`${finding.delivery?.status === "delivered" ? "Delivered" : "Sent · delivery not confirmed"}${finding.automatic ? " · automatic" : ""}`} />;
     case "needs_attention":
-      return (
-        <Badge variant="warning" size="sm">
-          <Hand aria-hidden /> Needs you
-        </Badge>
-      );
+      return <StatusPill tone="attention" label="Needs you" />;
     case "dismissed":
-      return (
-        <Badge variant="outline" size="sm">
-          Dismissed
-        </Badge>
-      );
+      return <StatusPill tone="neutral" icon={XCircle} label="Dismissed" />;
     default:
-      return (
-        <Badge variant="outline" size="sm">
-          Done
-        </Badge>
-      );
+      return <StatusPill tone="done" label="Done" />;
   }
 }
 

@@ -7,6 +7,7 @@
  * three different numbers and are never added together or called revenue.
  */
 import { useMutation, useQuery } from "convex/react";
+import { AskAbout } from "@/components/app/agentic/ask";
 import Link from "next/link";
 
 import { ShowMore } from "@/components/app/agentic/more";
@@ -168,6 +169,7 @@ export function SalesOverviewScreen() {
                 {overview.paused ? "Resume Sales" : "Pause Sales"}
               </Button>
             ) : null}
+            <AskAbout prompt="Which open sales opportunities are waiting on me, and what is the next step on each?" />
             <NewInquiryButton onCreated={open} />
           </>
         }
@@ -200,15 +202,6 @@ export function SalesOverviewScreen() {
         ) : null}
 
         <ReviewQueue onOpen={open} />
-
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-          <Stat label="New inquiries" value={String(counts.newInquiries)} href={`${SALES_PATH}/pipeline?stage=new`} />
-          <Stat label="Awaiting details" value={String(counts.awaitingDetails)} hint="Waiting on the customer" href={`${SALES_PATH}/pipeline?stage=qualifying`} />
-          <Stat label="Quotes to review" value={String(counts.quotesForReview)} hint="Yours to approve" href={`${SALES_PATH}/quotes-proposals`} />
-          <Stat label="Quotes with customers" value={String(counts.quotesWithCustomer)} href={`${SALES_PATH}/pipeline?stage=quote_sent`} />
-          <Stat label="Booking pending" value={String(counts.bookingPending)} hint="Accepted, not yet booked" href={`${SALES_PATH}/pipeline?stage=booking_pending`} />
-          <Stat label="Follow-ups due" value={String(counts.followUpsDue)} hint="In the next 24 hours" href={`${SALES_PATH}/follow-ups`} />
-        </div>
 
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <Panel title={`Needs you · ${overview.attention.length}`} action={<Link href={`${SALES_PATH}/pipeline`} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">Open the pipeline</Link>}>
@@ -255,6 +248,15 @@ export function SalesOverviewScreen() {
               </ul>
             )}
           </Panel>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+          <Stat label="New inquiries" value={String(counts.newInquiries)} href={`${SALES_PATH}/pipeline?stage=new`} />
+          <Stat label="Awaiting details" value={String(counts.awaitingDetails)} hint="Waiting on the customer" href={`${SALES_PATH}/pipeline?stage=qualifying`} />
+          <Stat label="Quotes to review" value={String(counts.quotesForReview)} hint="Yours to approve" href={`${SALES_PATH}/quotes-proposals`} />
+          <Stat label="Quotes with customers" value={String(counts.quotesWithCustomer)} href={`${SALES_PATH}/pipeline?stage=quote_sent`} />
+          <Stat label="Booking pending" value={String(counts.bookingPending)} hint="Accepted, not yet booked" href={`${SALES_PATH}/pipeline?stage=booking_pending`} />
+          <Stat label="Follow-ups due" value={String(counts.followUpsDue)} hint="In the next 24 hours" href={`${SALES_PATH}/follow-ups`} />
         </div>
 
         <Panel title="What Sales has been doing">

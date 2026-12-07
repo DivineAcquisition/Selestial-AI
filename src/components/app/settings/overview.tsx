@@ -66,7 +66,7 @@ export function setupStatus(input: { role: SettingsRole; configured: boolean | u
     configured === undefined || operations === undefined
       ? { section: "business", state: "checking", words: "Checking your company details…" }
       : !configured
-        ? { section: "business", state: "incomplete", words: "Add your company name, time zone, service area and booking hours." }
+        ? { section: "business", state: "incomplete", words: "Add your service area and booking hours. Your name and time zone are already set." }
         : profileGaps.length > 0
           ? { section: "business", state: "attention", words: profileGaps[0].words }
           : { section: "business", state: "ready", words: "Your business and legal details are filled in." },

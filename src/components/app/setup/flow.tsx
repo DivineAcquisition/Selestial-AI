@@ -136,7 +136,11 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     [saveSetup, companyId],
   );
   const autosave = useAutosave({ storageKey: `selestial.setup.pending.${companyId}`, serverRevision: setup.revision, step: stepId, save, onExternal: onReload });
-  const [form, setForm] = useState<Form>(() => apply(fromServer(view, setup), autosave.pending));
+  // One outcome on the plan (Recruiter only): it is the outcome. It is chosen for the owner in the form and
+  // saved with the next move, like any choice; a different one saved before the plan was known is replaced.
+  const onlyOutcome = view.scope.outcomes.length === 1 ? view.scope.outcomes[0] : null;
+  const outcomePatch: Patch | undefined = onlyOutcome && setup.priority !== onlyOutcome ? { priority: onlyOutcome } : undefined;
+  const [form, setForm] = useState<Form>(() => apply(apply(fromServer(view, setup), autosave.pending), outcomePatch ?? {}));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -188,7 +192,7 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
 
   async function go(to: StageId, extra: { skip?: string; confirmContext?: boolean } = {}): Promise<boolean> {
     setError(null);
-    const ok = await autosave.flush({ step: to, ...extra });
+    const ok = await autosave.flush({ step: to, ...extra, ...(outcomePatch ? { patch: outcomePatch } : {}) });
     if (ok) setStepId(to);
     return ok;
   }
@@ -348,7 +352,7 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
       <div className={cn("mx-auto grid w-full flex-1 gap-6 px-4 py-6 pb-28 sm:px-6", wide ? "max-w-3xl" : "max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem]")}>
         <main className="min-w-0" aria-labelledby="step-heading">
           <div className="grid gap-5 rounded-2xl border border-border bg-white p-5 shadow-[0_1px_2px_rgba(33,26,53,0.04)] sm:p-7">
-            {stepId === "outcome" ? <OutcomeStep form={form} update={update} /> : null}
+            {stepId === "outcome" ? <OutcomeStep form={form} update={update} outcomes={view.scope.outcomes} /> : null}
             {stepId === "essentials" ? <EssentialsStep view={view} form={form} update={update} /> : null}
             {stepId === "context" ? <ContextStep view={view} form={form} update={update} records={records} onLeave={(href) => void leaveTo(href)} /> : null}
             {stepId === "build" && form.priority ? (

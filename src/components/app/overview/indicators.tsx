@@ -1,5 +1,4 @@
-import { CalendarCheckIcon, CircleDollarSign, Hand, ScheduleIcon, type LucideIcon } from "@/components/icons";
-import { until } from "@/lib/app/format";
+import { CalendarCheckIcon, ScheduleIcon, type LucideIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export type Indicators = {
@@ -30,12 +29,15 @@ function Tile({ icon: Icon, label, value, detail, tone, onClick }: { icon: Lucid
   );
 }
 
-/** Four compact indicators. Operational problems come before money, and money says when it is not connected. */
-export function IndicatorRow({ indicators, now, onSchedule, onDecisions }: { indicators: Indicators; now: number; onSchedule: () => void; onDecisions: () => void }) {
-  const { jobs, coverage, decisions } = indicators;
+/**
+ * Today's operations, in two tiles: the jobs and their coverage. Decisions are counted once, in Needs you,
+ * and money is not shown until something measures it, so neither takes a tile here.
+ */
+export function IndicatorRow({ indicators, onSchedule }: { indicators: Indicators; onSchedule: () => void }) {
+  const { jobs, coverage } = indicators;
   const open = coverage.awaiting + coverage.partly + coverage.uncovered;
   return (
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <div className="grid gap-3 sm:grid-cols-2">
       <Tile
         icon={ScheduleIcon}
         label="Today’s jobs"
@@ -51,15 +53,6 @@ export function IndicatorRow({ indicators, now, onSchedule, onDecisions }: { ind
         tone={open > 0 ? "attention" : "good"}
         onClick={onSchedule}
       />
-      <Tile
-        icon={Hand}
-        label="Needs your decision"
-        value={String(decisions.count)}
-        detail={decisions.nextDeadline ? `Earliest is due ${until(decisions.nextDeadline, now).text}` : "Nothing is waiting on you"}
-        tone={decisions.count > 0 ? "attention" : "good"}
-        onClick={onDecisions}
-      />
-      <Tile icon={CircleDollarSign} label="Payments due" value="Not set up yet" detail="Payments are not connected, so no amount is shown." tone="muted" />
     </div>
   );
 }

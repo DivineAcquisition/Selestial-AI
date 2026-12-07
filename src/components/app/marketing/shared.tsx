@@ -16,6 +16,7 @@ import type { RunState as SharedRunState } from "@/lib/app/agentic";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../convex/_generated/api";
+import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 export type MarketingOverview = FunctionReturnType<typeof api.marketing.overview>;
 export type CampaignRow = MarketingOverview["campaigns"][number];
@@ -201,13 +202,7 @@ export function ManualLaunchNote({ className }: { className?: string }) {
 }
 
 export function Empty({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
-  return (
-    <div className="grid justify-items-start gap-2 rounded-2xl border border-dashed border-border bg-card px-5 py-8">
-      <p className="text-sm font-semibold text-strong">{title}</p>
-      <p className="max-w-prose text-sm text-muted-foreground">{body}</p>
-      {action}
-    </div>
-  );
+  return <SharedEmpty title={title} detail={body} action={action} />;
 }
 
 export function OpenLink({ href, children }: { href: string; children: React.ReactNode }) {

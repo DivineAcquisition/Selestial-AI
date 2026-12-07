@@ -46,6 +46,7 @@ import {
   parseSidebarState,
   selectDepartment,
   serializeSidebarState,
+  shownDepartment,
   sidebarStorageKey,
   syncToPath,
   toggleAgent,
@@ -266,7 +267,7 @@ function ChildRow({ href, label, on, onNavigate, trailing, ariaLabel, muted }: {
  * the tabs themselves, and one status beneath the name. The two controls never do each other's job, and
  * neither sits inside the other.
  */
-function AgentRow({ agent, open, active, facts, onToggle, onNavigate }: { agent: AgentNav; open: boolean; active: { agent: AgentId | null; tab: string | null }; facts?: SidebarFacts; onToggle: () => void; onNavigate?: () => void }) {
+function AgentRow({ agent, open, active, facts, needsOperate = false, onToggle, onNavigate }: { agent: AgentNav; open: boolean; active: { agent: AgentId | null; tab: string | null }; facts?: SidebarFacts; needsOperate?: boolean; onToggle: () => void; onNavigate?: () => void }) {
   const panel = useId();
   const built = agent.workflow === "built";
   // An agent that is not released opens its coming-soon page, at the path its overview will have.
@@ -277,7 +278,8 @@ function AgentRow({ agent, open, active, facts, onToggle, onNavigate }: { agent:
   const badge = built ? agentBadge(agent.id, facts) : null;
   const tabs = disclosedTabs(agent);
   const expandable = tabs.length > 0;
-  const status = built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-[11px] leading-none font-medium text-brand-300">Coming soon</span>;
+  // On a Recruiter-only plan the other agents stay reachable (their records can be viewed and exported), and say what opens them.
+  const status = needsOperate ? <span className="text-[11px] leading-none font-medium text-muted-foreground">View only · needs Operate</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-[11px] leading-none font-medium text-brand-300">Coming soon</span>;
   const name = (
     <>
       <span className={MARK}>
@@ -529,6 +531,7 @@ export function Sidebar({
   onNavigate,
   chatSessions,
   helpAttention = 0,
+  recruiterOnly = false,
 }: {
   company: string;
   companyId: string;
@@ -542,6 +545,8 @@ export function Sidebar({
   chatSessions?: (onNavigate?: () => void) => React.ReactNode;
   /** Help & Support requests that need this person: a reply not yet read, or a question waiting on them. */
   helpAttention?: number;
+  /** The plan opens Recruiter alone: start on Team, and say which agents need Operate. */
+  recruiterOnly?: boolean;
 }) {
   const pathname = usePathname();
   const help = useHelp();
@@ -552,6 +557,7 @@ export function Sidebar({
   const ids = useId();
   const panelId = `${ids}-agents`;
   const tabId = (department: DepartmentId) => `${ids}-tab-${department}`;
+  const department = shownDepartment(state, recruiterOnly);
   const scroller = useRef<HTMLDivElement>(null);
   useActiveInView(scroller, pathname);
   // Showing a link is a courtesy. Whether a person may read or change anything is decided in Convex.
@@ -575,15 +581,16 @@ export function Sidebar({
             <h2 id={`${ids}-agents-heading`} className={heading}>
               Agents
             </h2>
-            <DepartmentTabs selected={state.department} onSelect={(next) => update((before) => selectDepartment(before, next))} panelId={panelId} tabId={tabId} holdsCurrent={active.department} />
-            <ul id={panelId} role="tabpanel" aria-labelledby={tabId(state.department)} className="grid gap-0.5">
-              {agentsIn(state.department).map((agent) => (
+            <DepartmentTabs selected={department} onSelect={(next) => update((before) => selectDepartment(before, next))} panelId={panelId} tabId={tabId} holdsCurrent={active.department} />
+            <ul id={panelId} role="tabpanel" aria-labelledby={tabId(department)} className="grid gap-0.5">
+              {agentsIn(department).map((agent) => (
                 <AgentRow
                   key={agent.id}
                   agent={agent}
                   open={state.expanded.includes(agent.id)}
                   active={active}
                   facts={facts}
+                  needsOperate={recruiterOnly && agent.id !== "recruiter" && agent.workflow === "built"}
                   onToggle={() => update((before) => toggleAgent(before, agent.id))}
                   onNavigate={onNavigate}
                 />

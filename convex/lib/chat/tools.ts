@@ -1,3 +1,4 @@
+import { memberMayUse, outsideAreaWords, type Area } from "../areas";
 /**
  * What Company Chat can do: the server-side capability registry (docs/chat/00-architecture.md, section
  * "Capabilities"). A model chooses a tool and its inputs; it never writes to the database. Each tool:
@@ -46,10 +47,12 @@ import { MARKETING_TOOLS } from "./marketingTools";
 import { PROSPECTOR_TOOLS } from "./prospectorTools";
 import { SALES_TOOLS } from "./salesTools";
 import { describeOpportunity, opportunityLink, PIPELINE_TOOLS } from "./pipelineTools";
+import { APPLICANT_LIST_TOOLS } from "./applicantListTools";
 import { view } from "../sales/agentOpportunity";
 import { FINANCE_TOOLS } from "./financeTools";
 import { CLIENT_TOOLS } from "./clientTools";
 import { QUALITY_TOOLS } from "./qualityTools";
+import { CARE_TOOLS } from "./careTools";
 import { RETENTION_TOOLS } from "./retentionTools";
 import { RECRUITER_SETUP_TOOLS } from "./recruiterSetupTools";
 import { APPLICANT_BRIEF_TOOLS } from "./applicantBriefTools";
@@ -99,6 +102,8 @@ export type ChatTool = {
   kind: ToolKind;
   minimumRole: Role;
   specialist?: Specialist;
+  /** The access area the tool reads or changes. Recruiter's tools are Recruiting unless they say otherwise. */
+  area?: Area;
   /** The person approves the exact preview before anything happens. */
   confirm?: boolean;
   /** For a `confirm` tool: what approving will do, bound to the state it was shown for. */
@@ -402,6 +407,7 @@ const TOOLS: ChatTool[] = [
     minimumRole: "office",
     input: { type: "object", properties: { kind: { type: "string", enum: ["customers", "cleaners", "hiringNeeds", "applicants"] }, query: { type: "string", max: 100 } } },
     run: async (ctx, args) => {
+      if ((args.kind === "applicants" || args.kind === "hiringNeeds") && !memberMayUse(ctx.member, ctx.role, "recruiting")) return refused(outsideAreaWords("recruiting"));
       const query = (args.query as string).toLowerCase();
       const match = (value: string | undefined) => (value ?? "").toLowerCase().includes(query);
       let found: Record<string, unknown>[] = [];
@@ -540,6 +546,7 @@ const TOOLS: ChatTool[] = [
     specialist: "recruiter",
     input: { type: "object", properties: { applicationId: ID("The application's id.") } },
     run: async (ctx, args) => {
+      if (!memberMayUse(ctx.member, ctx.role, "recruiting")) return refused(outsideAreaWords("recruiting"));
       const application = await ownedRow(ctx, "applications", args.applicationId);
       if (!application) return refused("No such application in this company.");
       const progress = await recruiterTool(ctx, ctx.company, "inspect_application_progress", { applicationId: application._id });
@@ -1076,7 +1083,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...PROSPECTOR_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 
@@ -1091,15 +1098,26 @@ export function specialistBlock(company: Pick<Doc<"companies">, "plan">, tool: P
   return verdict.ok ? null : verdict.message;
 }
 
+/** The access area a tool belongs to: its own, or Recruiting for Recruiter's tools. */
+export function toolArea(tool: Pick<ChatTool, "area" | "specialist">): Area | undefined {
+  return tool.area ?? (tool.specialist === "recruiter" ? "recruiting" : undefined);
+}
+
+/** Why this member may not use this tool's area, or null when they may. */
+export function areaBlock(member: { areas?: readonly string[] }, role: Role, tool: Pick<ChatTool, "area" | "specialist">): string | null {
+  const area = toolArea(tool);
+  return area && !memberMayUse(member, role, area) ? outsideAreaWords(area) : null;
+}
+
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */
-export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing"): ChatTool[] {
-  return ALL.filter((tool) => (!only || tool.specialist === only) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null);
+export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: { areas?: readonly string[] }): ChatTool[] {
+  return ALL.filter((tool) => (!only || tool.specialist === only) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (!member || areaBlock(member, role, tool) === null));
 }
 
 /** The tool definitions a model is given. */
-export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing") {
+export function toolSpecs(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: { areas?: readonly string[] }) {
   return [
-    ...toolsFor(role, company, only).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
+    ...toolsFor(role, company, only, member).map((tool) => ({ name: tool.name, description: tool.description, input_schema: jsonSchema(tool.input) })),
     { name: ASK_FOLLOWUP.name, description: ASK_FOLLOWUP.description, input_schema: jsonSchema(ASK_FOLLOWUP.input) },
   ];
 }

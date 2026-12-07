@@ -3,12 +3,15 @@
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useContext, useState } from "react";
 
+import { EmptyState } from "@/components/app/agentic/empty";
 import { ShowMore } from "@/components/app/agentic/more";
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
+import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { useDetail } from "@/components/app/detail-panel";
-import { FormError, useRun } from "@/components/app/form";
+import { FormError, TextInput, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Loader2, PauseCircleIcon, Play, TriangleAlert } from "@/components/icons";
@@ -21,6 +24,8 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { BulkSend, FindingCard, FindingState, PossiblyHiring, type FindingView } from "./findings";
 import { PipelineFlow, STAGE_WORDS, STEPS, stepOf, WhoActs, type ApplicationRow } from "./shared";
+
+const INTERVIEW_STEP = STEPS.findIndex((step) => step.id === "interview");
 
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const count = (n: number, capital = false) => {
@@ -162,14 +167,17 @@ export function RecruiterOverviewScreen() {
           </div>
         </Panel>
 
+        <FindApplicant counts={counts} onStep={(index) => router.push(`/app/agents/recruiter/applicants?step=${index}`)} />
+
+        <QuestionHeading id="recruiter-needs" title="Needs you" lead="Decisions and prepared messages. Nothing here is sent until you say so." />
         <section aria-labelledby="findings-new" className="grid min-w-0 gap-3">
-          <SectionTitle id="findings-new" title="New findings" count={attention.length} hint="Things Recruiter found that need you to decide or do something." />
+          <SectionTitle id="findings-new" title="To decide or do" count={attention.length} hint="Things Recruiter found that need you to decide or do something." />
           {attention.length === 0 ? <Empty text="Nothing needs you right now." /> : <Cards rows={attention} />}
         </section>
 
         <section aria-labelledby="findings-ready" className="grid min-w-0 gap-3">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <SectionTitle id="findings-ready" title="Ready to send" count={ready.length} hint="Prepared messages. Each shows who gets it and what it says; Send is your go-ahead." />
+            <SectionTitle id="findings-ready" title="Ready to send" count={ready.length} hint="Prepared messages, not sent. Each shows who gets it and what it says; Send is your go-ahead." />
             <BulkSend ready={ready} />
           </div>
           {ready.length === 0 ? <Empty text="No messages are waiting to be sent." /> : <Cards rows={ready} />}
@@ -177,10 +185,11 @@ export function RecruiterOverviewScreen() {
 
         <PossiblyHiring />
 
+        <QuestionHeading id="recruiter-working" title="Working on" lead="Follow-ups Recruiter has scheduled, and hiring Dispatch asked for." />
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <Panel title={`Scheduled follow-ups · ${scheduled.length}`}>
             {scheduled.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No reminders or interview reminders are scheduled.</p>
+              <EmptyState inline title="No reminders or interview reminders are scheduled." />
             ) : (
               <ul className="grid gap-2">
                 {scheduled.map((row) => (
@@ -191,41 +200,126 @@ export function RecruiterOverviewScreen() {
               </ul>
             )}
           </Panel>
-          <Panel title="Recent outcomes" action={<span className="text-xs text-muted-foreground">Last 7 days</span>}>
-            {findings.outcomes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing has been sent or dismissed this week.</p>
-            ) : (
-              <ShowMore as="ul" className="grid gap-2" first={4} noun="outcomes" items={findings.outcomes.slice(0, 12)} itemKey={(row) => row.findingId} render={(row) => <CompactRow row={row} showOutcome />} />
-            )}
-          </Panel>
+        {requests && requests.length > 0 ? (
+            <Panel title="Staffing requests from Dispatch">
+              <ul className="grid gap-2">
+                {requests.map((row) => {
+                  const due = until(row.dueAt, now);
+                  return (
+                    <li key={row.taskId}>
+                      <button type="button" onClick={() => open({ kind: "task", id: row.taskId })} className="grid w-full gap-0.5 rounded-xl border border-border bg-background px-3 py-2.5 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                        <span className="font-medium text-strong">
+                          {row.title} {row.kind === "urgent_hire" ? <Badge variant="error" size="sm">Urgent</Badge> : null}
+                        </span>
+                        {row.what ? <span className="text-xs text-muted-foreground">{row.what}</span> : null}
+                        <span className={cn("text-xs", due.late ? "font-medium text-destructive-foreground" : "text-muted-foreground")}>Due {whenLabel(row.dueAt, now, timezone)} · {due.text}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Panel>
+          ) : null}
         </div>
 
-        <Panel title="Hiring pipeline" action={<Link href="/app/agents/recruiter/applicants" className="text-xs font-medium text-brand-300 hover:underline">All applicants</Link>}>
-          <PipelineFlow counts={counts} onSelect={(index) => router.push(`/app/agents/recruiter/applicants?step=${index}`)} />
+        <QuestionHeading id="recruiter-done" title="Completed" lead="What was sent or dismissed in the last 7 days. Each opens the applicant it concerned." />
+        <Panel>
+          {findings.outcomes.length === 0 ? (
+            <EmptyState inline title="Nothing has been sent or dismissed this week." />
+          ) : (
+            <ShowMore as="ul" className="grid gap-2" first={4} noun="outcomes" items={findings.outcomes.slice(0, 12)} itemKey={(row) => row.findingId} render={(row) => <CompactRow row={row} showOutcome />} />
+          )}
         </Panel>
 
-        {requests && requests.length > 0 ? (
-          <Panel title="Staffing requests from Dispatch">
-            <ul className="grid gap-2">
-              {requests.map((row) => {
-                const due = until(row.dueAt, now);
-                return (
-                  <li key={row.taskId}>
-                    <button type="button" onClick={() => open({ kind: "task", id: row.taskId })} className="grid w-full gap-0.5 rounded-xl border border-border bg-background px-3 py-2.5 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
-                      <span className="font-medium text-strong">
-                        {row.title} {row.kind === "urgent_hire" ? <Badge variant="error" size="sm">Urgent</Badge> : null}
-                      </span>
-                      {row.what ? <span className="text-xs text-muted-foreground">{row.what}</span> : null}
-                      <span className={cn("text-xs", due.late ? "font-medium text-destructive-foreground" : "text-muted-foreground")}>Due {whenLabel(row.dueAt, now, timezone)} · {due.text}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </Panel>
-        ) : null}
+        <AskRecruiter canSetUp={role === "owner"} />
       </div>
     </>
+  );
+}
+
+function QuestionHeading({ id, title, lead }: { id: string; title: string; lead: string }) {
+  return (
+    <div className="-mb-2 border-t border-border pt-4">
+      <h2 id={id} className="font-heading text-xl tracking-tight text-strong">
+        {title}
+      </h2>
+      <p className="text-sm text-muted-foreground">{lead}</p>
+    </div>
+  );
+}
+
+/**
+ * The quickest way to an applicant: a name search that opens the Applicants list already searched, and
+ * the pipeline counts, each of which opens that step. Kept near the top so a record is never under the work.
+ */
+function FindApplicant({ counts, onStep }: { counts: number[]; onStep: (index: number) => void }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  return (
+    <Panel title="Applicants" action={<Link href="/app/agents/recruiter/applicants" className="text-xs font-medium text-brand-300 hover:underline">All applicants</Link>}>
+      <form
+        role="search"
+        className="mb-4 flex flex-wrap gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const text = name.trim();
+          router.push(`/app/agents/recruiter/applicants${text ? `?q=${encodeURIComponent(text)}` : ""}`);
+        }}
+      >
+        <TextInput aria-label="Find an applicant by name, role or contact" placeholder="Find an applicant" value={name} onChange={(event) => setName(event.target.value)} className="h-9 max-w-xs flex-1" />
+        <Button type="submit" variant="outline" size="sm">
+          Find
+        </Button>
+      </form>
+      <PipelineFlow counts={counts} onSelect={onStep} />
+    </Panel>
+  );
+}
+
+/**
+ * Requests Recruiter can really take. Each one either opens a structured view or puts the words in a new
+ * chat for the person to read, change and send themselves: nothing is sent on their behalf, and anything
+ * the request leads to still goes through Recruiter's permissions and approvals.
+ */
+function AskRecruiter({ canSetUp }: { canSetUp: boolean }) {
+  const chat = useContext(ChatContextValue);
+  return (
+    <section aria-labelledby="recruiter-ask" className="grid gap-3">
+      <QuestionHeading id="recruiter-ask" title="Ask Recruiter" lead="Start from a common request. You can change the words before anything is sent." />
+      <ul className="grid gap-2 sm:grid-cols-2">
+        <li>
+          <Button variant="outline" className="h-auto w-full justify-start py-2.5 text-left whitespace-normal" render={<Link href="/app/agents/recruiter/applicants?who=you" />}>
+            Show applicants waiting on me
+          </Button>
+        </li>
+        <li>
+          <Button variant="outline" className="h-auto w-full justify-start py-2.5 text-left whitespace-normal" render={<Link href={`/app/agents/recruiter/applicants?step=${INTERVIEW_STEP}`} />}>
+            Show applicants at the interview step
+          </Button>
+        </li>
+        {chat ? (
+          <li>
+            <Button variant="outline" className="h-auto w-full justify-start py-2.5 text-left whitespace-normal" onClick={() => chat.ask("What is blocking this applicant from moving forward? Applicant: ")}>
+              Ask what is blocking an applicant
+            </Button>
+          </li>
+        ) : null}
+        {chat ? (
+          <li>
+            <Button variant="outline" className="h-auto w-full justify-start py-2.5 text-left whitespace-normal" onClick={() => chat.ask("How many applicants are at each stage, and which ones are waiting on me?")}>
+              Ask where everyone is in the pipeline
+            </Button>
+          </li>
+        ) : null}
+        {canSetUp ? (
+          <li>
+            <Button variant="outline" className="h-auto w-full justify-start py-2.5 text-left whitespace-normal" render={<Link href="/app/agents/recruiter/setup" />}>
+              Update our application questions
+            </Button>
+          </li>
+        ) : null}
+      </ul>
+    </section>
   );
 }
 
@@ -241,7 +335,7 @@ function SectionTitle({ id, title, count: n, hint }: { id: string; title: string
 }
 
 function Empty({ text }: { text: string }) {
-  return <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{text}</p>;
+  return <EmptyState title={text} />;
 }
 
 function Cards({ rows }: { rows: FindingView[] }) {

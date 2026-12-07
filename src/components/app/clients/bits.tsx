@@ -5,6 +5,7 @@ import { BuildingsIcon, CircleDashed, Home, PauseCircleIcon, UserX } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { RELATIONSHIP_LABELS } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
+import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 const TONES = ["bg-brand-500/12 text-brand-300", "bg-sky-500/12 text-sky-700 dark:text-sky-300", "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300", "bg-amber-500/14 text-amber-800 dark:text-amber-300", "bg-rose-500/12 text-rose-700 dark:text-rose-300"];
 
@@ -101,13 +102,7 @@ export function StaffingLine({ staffing, compact }: { staffing: { state: "full" 
 
 /** Guidance for an empty place: what it is for and the one thing to do next. */
 export function EmptyState({ title, children, action, className }: { title: string; children?: React.ReactNode; action?: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center", className)}>
-      <p className="font-medium text-strong">{title}</p>
-      {children ? <div className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{children}</div> : null}
-      {action ? <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div> : null}
-    </div>
-  );
+  return <SharedEmpty title={title} detail={children} action={action} className={className} />;
 }
 
 export function Card({ title, action, children, className, id }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {

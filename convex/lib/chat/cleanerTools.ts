@@ -131,6 +131,8 @@ export const CLEANER_TOOLS: ChatTool[] = [
     kind: "write",
     minimumRole: "manager",
     specialist: "recruiter",
+    // Reminders go to cleaners being onboarded, who are Operations' records, not applicants.
+    area: "operations",
     confirm: true,
     input: { type: "object", properties: { cleanerId: { ...ID("One cleaner's id. Leave out for everyone who owes steps."), optional: true } } },
     preview: async (ctx, args) => {

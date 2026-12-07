@@ -12,10 +12,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { EmptyState } from "@/components/app/agentic/empty";
+import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
-import { ArrowUpRight, CheckCircle2, CircleAlertIcon, LoaderCircle, RefreshCw } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { ArrowUpRight, CheckCircle2, CircleAlertIcon, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -27,24 +28,11 @@ import { countWords } from "./business";
 
 type Status = Extract<NonNullable<FunctionReturnType<typeof api.setup.buildStatus>>, { started: true }>;
 
-export const STATE_TONE: Record<BuildState, "info" | "success" | "warning" | "error" | "outline"> = {
-  preparing: "info",
-  ready: "info",
-  needs_input: "warning",
-  waiting_connection: "warning",
-  failed: "error",
-  published: "success",
-  done: "success",
-  not_available: "outline",
-};
+const BUILD_TONE: Record<BuildState, StatusTone> = { preparing: "working", ready: "info", needs_input: "attention", waiting_connection: "attention", failed: "failed", published: "done", done: "done", not_available: "neutral" };
 
+/** A build item's stored state, on the shared status pill: an icon and words for every state. */
 export function StateBadge({ state }: { state: BuildState }) {
-  return (
-    <Badge variant={STATE_TONE[state]} size="sm">
-      {state === "preparing" ? <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" aria-hidden /> : null}
-      {BUILD_STATE_WORDS[state]}
-    </Badge>
-  );
+  return <StatusPill tone={BUILD_TONE[state]} label={BUILD_STATE_WORDS[state]} />;
 }
 
 /** Opens a prepared record from setup: recorded once as the first review, and as a handoff so "Return to setup" knows where they were. */
@@ -163,7 +151,7 @@ export function ResultPanel({ status, onEdit, onFinishLater, beforeLeave }: { st
       ) : null}
 
       {empty && !lead ? (
-        <p className="rounded-xl border border-border bg-white px-4 py-3 text-sm text-muted-foreground">Nothing is ready to review yet. The items below say exactly what each one needs.</p>
+        <EmptyState title="Nothing is ready to review yet." detail="The items below say exactly what each one needs." />
       ) : null}
 
       {rest.length ? (
@@ -201,7 +189,77 @@ export function ResultPanel({ status, onEdit, onFinishLater, beforeLeave }: { st
           </ul>
         </section>
       ) : null}
+      <ClosingPlan status={status} />
       {status.note ? <p className="text-xs text-muted-foreground">{status.note}</p> : null}
     </div>
+  );
+}
+
+/** What stays with the owner. Fixed by the agents' own rules, not by setup, so it is said the same way every time. */
+const STAYS_WITH_YOU: Record<string, string[]> = {
+  recruiter: ["Who moves forward, and every offer or decline, is decided by a person.", "Messages to applicants follow Recruiter's permissions; setup changes none of them."],
+  default: ["Anything that reaches a customer or cleaner still follows each agent's permissions and approvals.", "Setup publishes, prices and sends nothing, and turns on no paid feature."],
+};
+
+/**
+ * The plan at the end of setup, read from the stored states of the work it started: what is working now,
+ * what waits for review, what needs a connection or an answer, the credits it may use, and what stays with
+ * the owner. A blocked item is listed with its own next step and stops nothing else.
+ */
+function ClosingPlan({ status }: { status: Status }) {
+  const { plan, allowance } = status;
+  const rows: { title: string; items: React.ReactNode[] }[] = [
+    { title: "Working now", items: plan.working },
+    { title: "Ready for your review", items: plan.forReview },
+    {
+      title: "Needs a connection or an answer",
+      items: plan.needs.map((row) => (
+        <span key={row.title}>
+          {row.title}: {row.words}{" "}
+          {row.action ? (
+            <Link href={row.action.href} className="font-medium text-brand-500 underline-offset-2 hover:underline">
+              {row.action.label}
+            </Link>
+          ) : null}
+        </span>
+      )),
+    },
+    { title: "Stopped, can be tried again above", items: plan.failed },
+  ];
+  return (
+    <section className="grid gap-3 rounded-2xl border border-border bg-white p-4 sm:p-5" aria-labelledby="closing-plan">
+      <h3 id="closing-plan" className="font-display text-base font-semibold text-strong">
+        Your plan from here
+      </h3>
+      <dl className="grid gap-3 text-sm">
+        {rows
+          .filter((row) => row.items.length > 0)
+          .map((row) => (
+            <div key={row.title} className="grid gap-1">
+              <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{row.title}</dt>
+              {row.items.map((item, index) => (
+                <dd key={index} className="text-strong">
+                  {item}
+                </dd>
+              ))}
+            </div>
+          ))}
+        {allowance ? (
+          <div className="grid gap-1">
+            <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Credits</dt>
+            <dd className="text-strong">{allowance.credits === 0 ? "This work uses no AI credits." : `Up to ${allowance.credits} Selestial Credits for this work, and never more.`}</dd>
+            <dd className="text-muted-foreground">{allowance.words}</dd>
+          </div>
+        ) : null}
+        <div className="grid gap-1">
+          <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Stays with you</dt>
+          {(STAYS_WITH_YOU[status.outcome] ?? STAYS_WITH_YOU.default).map((line) => (
+            <dd key={line} className="text-strong">
+              {line}
+            </dd>
+          ))}
+        </div>
+      </dl>
+    </section>
   );
 }

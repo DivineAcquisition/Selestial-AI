@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { ProgressRing } from "./shared";
+import { matchesSearch, ProgressRing } from "./shared";
 import { PortalAccessCard } from "@/components/app/cleaners/onboarding-review";
 
 type Row = NonNullable<ReturnType<typeof useQuery<typeof api.onboarding.queue>>>[number];
@@ -38,10 +38,10 @@ const LEAD = "From an accepted offer to a cleaner ready to be considered for wor
 
 /** Recruiter › Onboarding & Readiness: each new worker's checklist, who confirmed what, and the readiness approval. */
 /** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
-export function OnboardingScreen({ embedded = false }: { embedded?: boolean } = {}) {
+export function OnboardingScreen({ embedded = false, search }: { embedded?: boolean; search?: string } = {}) {
   const { companyId } = useCompany();
-  const open = useQuery(api.onboarding.queue, { companyId, status: "open" });
-  const complete = useQuery(api.onboarding.queue, { companyId, status: "complete" });
+  const open = useQuery(api.onboarding.queue, { companyId, status: "open" })?.filter((row) => matchesSearch(search, row.applicant, row.role));
+  const complete = useQuery(api.onboarding.queue, { companyId, status: "complete" })?.filter((row) => matchesSearch(search, row.applicant, row.role));
   if (!open || !complete) {
     return (
       <>

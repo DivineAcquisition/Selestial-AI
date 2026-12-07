@@ -300,13 +300,14 @@ function keep(name: string, markup: string) {
 }
 
 describe("Recruiter's screens", () => {
-  it("the overview leads with a brief from the records, then findings, messages ready to send, follow-ups and outcomes", () => {
+  it("the overview answers what needs you, what Recruiter is working on, what it completed, and what to ask next", () => {
     fill();
     const page = html(<RecruiterOverviewScreen />);
     keep("overview", page);
     for (const text of [
       "Recruiter found three new applicants. Two are ready for an application link, one needs a contact method, and one is due a reminder.",
-      "New findings",
+      "Needs you",
+      "To decide or do",
       "Ready to send",
       "Send application link",
       "Edit message",
@@ -318,12 +319,18 @@ describe("Recruiter's screens", () => {
       "Include in recruiting",
       "Open in Gmail",
       "Scheduled follow-ups · 1",
-      "Recent outcomes",
+      "Working on",
+      "Completed",
       "Sent · delivery not confirmed",
-      "Hiring pipeline",
+      "Find an applicant",
+      "Ask Recruiter",
+      "Show applicants waiting on me",
       "Two cleaners needed for Saturday",
     ])
       expect(page, text).toContain(text);
+    // The four questions come in that order, with the way to applicants above them.
+    const order = ["Find an applicant", "Needs you", "Working on", "Completed", "Ask Recruiter"].map((text) => page.indexOf(text));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
     // No generic decisions queue, and no technical service names on the overview.
     for (const text of ["Waiting on a decision", "Reader:", "resend", "claude"]) expect(page, text).not.toContain(text);
   });
@@ -521,7 +528,22 @@ describe("Recruiter's application forms and board", () => {
     const page = html(<ApplicantsScreen />);
     keep("applicants-board", page);
     search = "";
-    for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Send application"]) expect(page, text).toContain(text);
+    for (const text of ["data-testid=\"board\"", "Inbox", "Invited", "Applying", "Screening", "Interview", "Decision", "Offer", "Onboarding", "Drop a card here to close the application.", "Maria Lopez", "Dana Cole", "Move to…", "Add applicants", "Search by name or role"]) expect(page, text).toContain(text);
+  });
+
+  it("on the board, an opened applicant sits beside the board on a wide screen, and below it on the Documents tab", () => {
+    fill();
+    search = "layout=board&open=a2";
+    const page = html(<ApplicantsScreen />);
+    keep("applicants-board-open", page);
+    search = "layout=board&open=a2&tab=documents";
+    const documents = html(<ApplicantsScreen />);
+    search = "";
+    expect(page).toContain('aria-label="Applicant"');
+    expect(page).toContain("@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]");
+    expect(page.indexOf('data-testid="board"')).toBeLessThan(page.indexOf('aria-label="Applicant"'));
+    expect(page).toContain("Dana Cole");
+    expect(documents).not.toContain("@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]");
   });
 
   it("application forms list the forms, which role uses which, and the public links", () => {
@@ -551,5 +573,15 @@ describe("Recruiter's application forms and board", () => {
       { email: "james@example.test" },
       { email: "lee@example.test", name: "Lee Chen" },
     ]);
+  });
+});
+
+describe("Applicant search across views", () => {
+  it("matches a name or role, ignores case and spaces, and keeps everyone when empty", async () => {
+    const { matchesSearch } = await import("./shared");
+    expect(matchesSearch("", "Maria Lopez")).toBe(true);
+    expect(matchesSearch("  maria ", "Maria Lopez", "Cleaner")).toBe(true);
+    expect(matchesSearch("clean", null, "House Cleaner")).toBe(true);
+    expect(matchesSearch("dana", "Maria Lopez", "Cleaner")).toBe(false);
   });
 });

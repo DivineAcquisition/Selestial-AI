@@ -8,7 +8,7 @@ import type { Role } from "../roles";
 import { InputError, stableHash } from "./fields";
 import { addPart, setState } from "./state";
 import type { StepStatus } from "./schema";
-import { checkInput, roleAllows, specialistBlock, TOOL_BY_NAME, type ChatTool, type Outcome, type ToolCtx } from "./tools";
+import { areaBlock, checkInput, roleAllows, specialistBlock, TOOL_BY_NAME, type ChatTool, type Outcome, type ToolCtx } from "./tools";
 import type { Work } from "./work";
 
 /** The most a tool result may put back in front of the model. */
@@ -120,6 +120,11 @@ export async function stepFromModel(
     step = await settle(ctx, step, { status: "refused", why: `Only ${tool.minimumRole === "owner" ? "the Owner" : "Owners and Managers"} can do this.` }, null);
     return { content: forModel(step), isError: false, waiting: false };
   }
+  const outside = areaBlock(input.member, input.role, tool);
+  if (outside) {
+    step = await settle(ctx, step, { status: "refused", why: outside }, null);
+    return { content: forModel(step), isError: false, waiting: false };
+  }
   const tc = toolCtx(ctx, { ...input, idempotencyKey });
   const outcome = await attempt(ctx, tool, tc, args, tool.confirm ? "preview" : "run");
   step = await settle(ctx, step, outcome, input.run.assistantMessageId);
@@ -144,6 +149,8 @@ export async function decideStep(ctx: MutationCtx, input: { step: Doc<"chatActio
     result = await settle(ctx, step, { status: "refused", why: specialistBlock(input.company, tool)! }, null);
   } else if (!roleAllows(input.role, tool.minimumRole)) {
     result = await settle(ctx, step, { status: "refused", why: `Only ${tool.minimumRole === "owner" ? "the Owner" : "Owners and Managers"} can approve this.` }, null);
+  } else if (areaBlock(input.member, input.role, tool)) {
+    result = await settle(ctx, step, { status: "refused", why: areaBlock(input.member, input.role, tool)! }, null);
   } else {
     const run = (await ctx.db.get(step.runId))!;
     const tc = toolCtx(ctx, { company: input.company, member: input.member, role: input.role, run, idempotencyKey: step.idempotencyKey });

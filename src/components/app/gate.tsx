@@ -237,7 +237,8 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
   const now = useNow();
   const facts = useQuery(api.overview.sidebar, now ? { companyId, asOf: now } : "skip");
   const help = useQuery(api.supportRequests.overview, { companyId });
-  return <Sidebar company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} chatSessions={(close) => (
+  const scope = useQuery(api.billing.planScope, { companyId });
+  return <Sidebar recruiterOnly={scope?.recruiterOnly === true} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} chatSessions={(close) => (
         <ChatBoundary compact>
           <SidebarChatList onNavigate={close} />
         </ChatBoundary>

@@ -14,10 +14,12 @@ import { companyQuery, ownerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
+import { verifiedPlan } from "./lib/billing/access";
+import { isFullPlan } from "./lib/billing/catalog";
 import { CATEGORY_CHOICES, FACTS, factsOf, isFactKey, stateFact } from "./lib/setup/facts";
 import { checkedNeed } from "./hiringNeeds";
-import { allowedQuestions, contextFor, isKnownStep, KEPT_ANSWERS, normalizeStep, progress, stepsFor, unanswered, type Known } from "./lib/setup/path";
-import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, ordered, summarize, type BuildItem } from "./lib/setup/build";
+import { allowedQuestions, contextFor, outcomesFor, isKnownStep, KEPT_ANSWERS, normalizeStep, progress, stepsFor, unanswered, type Known } from "./lib/setup/path";
+import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, missingConnections, ordered, planSummary, summarize, type BuildItem } from "./lib/setup/build";
 import { safeSetupPath, setupDestination } from "./lib/setup/routes";
 import { snapshotOf } from "./lib/activation/snapshot";
 import { planFor, type Snapshot } from "./lib/activation/plan";
@@ -120,9 +122,17 @@ export const state = companyQuery({
       company: { name: ctx.company.name, timezone: ctx.company.timezone, postalCodes: settings.serviceAreas, hours: settings.hours.length },
       facts: known,
       agents: await agentReadiness(ctx, ctx.company),
+      /** What the verified plan opens. Setup offers only these outcomes; `save` refuses the others. */
+      scope: scopeOf(ctx.company),
     };
   },
 });
+
+function scopeOf(company: Doc<"companies">) {
+  const plan = verifiedPlan(company);
+  const recruiterOnly = plan !== null && !isFullPlan(plan);
+  return { recruiterOnly, outcomes: outcomesFor(recruiterOnly) };
+}
 
 /**
  * The questions for the owner's outcome, each with what already answers it (an earlier answer, a confirmed
@@ -185,6 +195,11 @@ export const save = ownerMutation({
     // Everything is checked before anything is written.
     const priority = args.priority ?? setup.priority;
     const secondary = [...new Set(args.secondary ?? setup.secondary)].filter((value) => value !== priority).slice(0, 5);
+    // A plan that does not include an outcome cannot start with it: its first result would only say "Choose a plan".
+    const { outcomes } = scopeOf(ctx.company);
+    if (args.priority !== undefined && !outcomes.includes(args.priority)) throw userError("Your plan includes Recruiter only. Choose hiring, or change your plan first.");
+    // Additional priorities outside the plan stay allowed: they wait as "not in your plan" and the Owner can start
+    // them after an upgrade (recruiterUpgrade.test.ts). Only the first result must be one the plan can produce.
     // Older screens may still send an earlier step id; it is saved as the stage that now holds it.
     if (!isKnownStep(args.step)) throw userError("That step is not part of your setup.");
     const step = normalizeStep(args.step);
@@ -292,6 +307,8 @@ export const build = ownerMutation({
     if (args.expectedRevision !== undefined && args.expectedRevision !== setup.revision) throw userError(STALE);
     const outcome = setup.priority;
     if (!outcome) throw userError("Choose what you'd like Selestial to help with first.");
+    // A priority saved before the plan changed is not built: it would only prepare locked work.
+    if (!scopeOf(ctx.company).outcomes.includes(outcome)) throw userError("Your plan includes Recruiter only. Choose hiring as your first outcome.");
     const { known } = await knownOf(ctx, ctx.company, setup);
     const categories = known.facts["services.categories"];
     const plan = buildPlan(outcome, Array.isArray(categories) && categories.length > 0, setup.secondary);
@@ -394,6 +411,7 @@ export const buildStatus = companyQuery({
       }
     }
     const { lead, rest } = ordered(outcome, items);
+    const { known } = await knownOf(ctx, ctx.company, setup);
     return {
       started: true as const,
       outcome,
@@ -403,6 +421,9 @@ export const buildStatus = companyQuery({
       included: activation && activation.companyId === ctx.companyId ? activation.secondary : [],
       headline: leadHeadline(outcome, lead),
       counts: summarize(items),
+      plan: planSummary(items, missingConnections(outcome, setup.secondary, known.records.hiringInbox)),
+      /** The batch's own words about credits and allowances, stored when it started. */
+      allowance: activation && activation.companyId === ctx.companyId ? { credits: activation.budget.ceilingCredits, words: activation.budget.allowance } : null,
       lead,
       rest,
       activation: activation ? { id: activation._id, status: activation.status } : null,
