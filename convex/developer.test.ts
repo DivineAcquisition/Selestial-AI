@@ -256,7 +256,8 @@ describe("the pilot journey", () => {
       expect(row.headers["selestial-event-id"]).toBe(payload.id);
       expect(payload).toMatchObject({ schema_version: "2026-12-01", livemode: true, data: { object: "inquiry", id, external_id: "web-form-10482" } });
       // Minimal: no contact details, message or consent ever travel in a webhook.
-      expect(row.body).not.toMatch(/jordan|Rivera|555|deep clean/i);
+      // The inquiry's own phone number, not any "555": event and delivery ids are random and can contain it.
+      expect(row.body).not.toMatch(/jordan|Rivera|555[\s.-]?0142|5125550142|deep clean/i);
     }
     expect(JSON.parse(inbox.received[1].body).data).toMatchObject({ status: "booked", previous_status: "received" });
 
