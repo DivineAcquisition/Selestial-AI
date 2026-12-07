@@ -893,6 +893,7 @@ import type * as prospectBrief from "../prospectBrief.js";
 import type * as prospectSync from "../prospectSync.js";
 import type * as prospector from "../prospector.js";
 import type * as prospectorImports from "../prospectorImports.js";
+import type * as prospectorInbox from "../prospectorInbox.js";
 import type * as prospectorOptOut from "../prospectorOptOut.js";
 import type * as prospectorProviders from "../prospectorProviders.js";
 import type * as prospectorSend from "../prospectorSend.js";
@@ -1872,6 +1873,7 @@ declare const fullApi: ApiFromModules<{
   prospectSync: typeof prospectSync;
   prospector: typeof prospector;
   prospectorImports: typeof prospectorImports;
+  prospectorInbox: typeof prospectorInbox;
   prospectorOptOut: typeof prospectorOptOut;
   prospectorProviders: typeof prospectorProviders;
   prospectorSend: typeof prospectorSend;

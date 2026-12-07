@@ -25,6 +25,8 @@ import { ANGLES, DEFAULTS, type Angle } from "./spec";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const APPROVAL_DAYS = 7;
+/** An answer to an interested prospect waits at most this long for a person before Sales takes it as it stands. */
+export const ANSWER_APPROVAL_DAYS = 2;
 
 /** A short, stable fingerprint of what approving authorizes: the recipient and the exact words. */
 export function stampOf(to: string, subject: string, body: string): string {
@@ -48,7 +50,7 @@ export async function openSequenceOf(ctx: MutationCtx, organizationId: Id<"prosp
     .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
     .order("desc")
     .take(10);
-  return rows.find((row) => row.state === "awaiting_approval" || row.state === "scheduled" || row.state === "active") ?? null;
+  return rows.find((row) => row.state === "awaiting_approval" || row.state === "scheduled" || row.state === "active" || row.state === "answering") ?? null;
 }
 
 /** The services and claims the strategy allows, as composing needs them. */
@@ -174,25 +176,40 @@ export async function prepareFirstEmail(
  */
 export async function askToSend(
   ctx: MutationCtx,
-  input: { companyId: Id<"companies">; sequenceId: Id<"prospectorSequences">; org: Doc<"prospectorOrganizations">; contact: Doc<"prospectorContacts">; to: string; subject: string; body: string; step: number; now: number },
+  input: { companyId: Id<"companies">; sequenceId: Id<"prospectorSequences">; org: Doc<"prospectorOrganizations">; contact: Doc<"prospectorContacts">; to: string; subject: string; body: string; step: number; now: number; answer?: boolean },
 ): Promise<Id<"approvals">> {
   const { org, contact, to, now } = input;
   const who = [contact.name, contact.title].filter(Boolean).join(", ") || to;
-  const first = input.step <= 1;
-  const approvalId = await requestApproval(ctx, {
-    companyId: input.companyId,
-    action: first ? "prospector.send_outreach" : "prospector.send_follow_up",
-    summary: first ? `Send a first email to ${who} at ${org.name}` : `Send follow-up ${input.step - 1} to ${who} at ${org.name}`,
-    reason: first ? `${org.name} passed the fit checks for your strategy, and ${to} was verified. You asked to approve each first email.` : `${org.name} hasn't replied to the earlier email${input.step > 2 ? "s" : ""}. You asked to approve each follow-up.`,
-    decideBy: now + APPROVAL_DAYS * DAY,
-    authorizes: first
-      ? `This one email, exactly as written, to ${to}, from your outreach inbox in the next sending window. Follow-ups wait for their own approval.`
-      : `This one follow-up, exactly as written, to ${to}, in the same thread from your outreach inbox, in the next sending window. It isn't sent if they reply first.`,
-    ifWaiting: "Nothing is sent. If nobody decides within a week, it is set aside.",
-    proposal: { kind: "prospector_outreach", sequenceId: input.sequenceId, stamp: stampOf(to, input.subject, input.body) },
-  });
+  const first = input.step <= 1 && !input.answer;
+  const proposal = { kind: "prospector_outreach" as const, sequenceId: input.sequenceId, stamp: stampOf(to, input.subject, input.body) };
+  const approvalId = input.answer
+    ? await requestApproval(ctx, {
+        companyId: input.companyId,
+        action: "prospector.reply_and_qualify",
+        summary: `Answer ${who} at ${org.name}`,
+        reason: `${who} wrote back with interest. Prospector wrote an answer from your approved services and claims, asking what Sales needs to know. You asked to approve each answer.`,
+        // An interested business shouldn't wait a week: unanswered, it goes to Sales with what Prospector has.
+        decideBy: now + ANSWER_APPROVAL_DAYS * DAY,
+        authorizes: `This one answer, exactly as written, to ${to}, in the same thread from your outreach inbox. It names no price and promises no time.`,
+        ifWaiting: `Nothing is sent. If nobody decides within ${ANSWER_APPROVAL_DAYS} days, Prospector hands the conversation to Sales with what it has.`,
+        proposal,
+        about: { table: "prospectorOrganizations", id: org._id },
+      })
+    : await requestApproval(ctx, {
+        companyId: input.companyId,
+        action: first ? "prospector.send_outreach" : "prospector.send_follow_up",
+        summary: first ? `Send a first email to ${who} at ${org.name}` : `Send follow-up ${input.step - 1} to ${who} at ${org.name}`,
+        reason: first ? `${org.name} passed the fit checks for your strategy, and ${to} was verified. You asked to approve each first email.` : `${org.name} hasn't replied to the earlier email${input.step > 2 ? "s" : ""}. You asked to approve each follow-up.`,
+        decideBy: now + APPROVAL_DAYS * DAY,
+        authorizes: first
+          ? `This one email, exactly as written, to ${to}, from your outreach inbox in the next sending window. Follow-ups wait for their own approval.`
+          : `This one follow-up, exactly as written, to ${to}, in the same thread from your outreach inbox, in the next sending window. It isn't sent if they reply first.`,
+        ifWaiting: "Nothing is sent. If nobody decides within a week, it is set aside.",
+        proposal,
+        about: { table: "prospectorOrganizations", id: org._id },
+      });
   await ctx.db.patch(input.sequenceId, { state: "awaiting_approval", approvalId, nextSendAt: undefined, updatedAt: now });
-  await ctx.db.patch(org._id, { nextAction: first ? "First email waiting for your approval." : `Follow-up ${input.step - 1} waiting for your approval.`, updatedAt: now });
+  await ctx.db.patch(org._id, { nextAction: input.answer ? "An answer to their reply is waiting for your approval." : first ? "First email waiting for your approval." : `Follow-up ${input.step - 1} waiting for your approval.`, updatedAt: now });
   return approvalId;
 }
 

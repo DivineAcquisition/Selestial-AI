@@ -85,7 +85,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "recruiterSetupChanges", index: "by_company_setup_at" },
   { table: "applicants", index: "by_company_email" },
   { table: "applications", index: "by_company_stage" },
-  { table: "mailboxConnections", index: "by_company", omit: ["cursor"], why: "The mail provider's internal read position." },
+  { table: "mailboxConnections", index: "by_company", omit: ["cursor", "prospectorCursor"], why: "The mail provider's internal read positions." },
   // Plans and credits (convex/lib/billing/schema.ts).
   { table: "billingAccounts", index: "by_company_env" },
   { table: "billingDunning", index: "by_company_resolved" },

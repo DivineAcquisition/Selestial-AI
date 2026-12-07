@@ -25,10 +25,14 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/lib/prospector/contacts.ts` | The five contact steps: identify, role, find, verify, eligibility. |
 | `convex/lib/prospector/compose.ts` | Emails built from approved facts, services and confirmed claims, plus the CAN-SPAM essentials. The claims check runs on every email. |
 | `convex/lib/prospector/outreach.ts` | `prepareFirstEmail`: the order of checks before a first email exists. |
-| `convex/lib/prospector/approvals.ts` | `prospector_outreach` proposals in the shared approvals queue, for first emails and follow-ups. Approval re-checks the email's stamp. |
+| `convex/lib/prospector/approvals.ts` | Prospector's proposals in the shared approvals queue: `prospector_outreach` for first emails, follow-ups and answers, and `prospector_handoff`. Approval re-checks the email's stamp, and only the thread's newest approval can act. |
 | `convex/lib/prospector/gate.ts` | `checkBeforeSend`: everything read again in the transaction that hands an email to the mailbox. |
 | `convex/lib/prospector/mailbox.ts` | The outreach mailbox, its health, and today's limit with the ramp and the bounce record. |
 | `convex/lib/prospector/optout.ts` | The opt-out link and List-Unsubscribe headers, and `applyOptOut`. |
+| `convex/lib/prospector/replies.ts` | The reply address, and the rules reader: a reply's category, whether they asked for a person, what can be answered from records, and the details Sales needs (with the words they came from). |
+| `convex/lib/prospector/inbound.ts` | `receiveReply`: one reply, however it arrived, kept once and acted on by category. |
+| `convex/lib/prospector/handoff.ts` | What is known and still open, `handOffOrAsk` (by Agent Controls' level) and `handOff` (the Sales opportunity and its context note). |
+| `convex/lib/prospector/threads.ts` | Ending a thread, and cancelling what it still had to send, including an approval still waiting. |
 | `convex/lib/prospector/schedule.ts` | Recipient time zones, weekday send windows and business-day follow-ups. |
 | `convex/lib/prospector/credits.ts` | Receipts, the monthly cap counter and settlement (see Billing). |
 | `convex/lib/prospector/runs.ts` | Durable runs with idempotency keys, leases and wake-ups. |
@@ -39,6 +43,8 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/prospectorProviders.ts` | Connecting and disconnecting the company's own Apollo account (OAuth). |
 | `convex/prospectorSend.ts` | The send loop: `tick` (cron, every 5 minutes) → `claim` → `deliver` → `settle`. |
 | `convex/prospectorOptOut.ts` | The opt-out page's read and button, and a mail program's one-click POST. |
+| `convex/prospectorInbox.ts` | The narrow reader of the outreach mailbox: `sweep` (cron, every 10 minutes) → `sync` → `triage` (headers only) → `file`. |
+| `convex/salesInbound.ts` | The receiving domain's entry point, shared with Sales, Help & Support and Growth. `p-` addresses go to Prospector. |
 | `src/app/p/unsubscribe` | The public opt-out page. It names only the sending company and asks before acting. |
 | `src/components/app/prospector/*` | Overview, onboarding, Adjust strategy, the shared strategy form and the upload card. |
 
@@ -204,6 +210,8 @@ Preparing an email decides nothing about sending it. In the same transaction tha
    - The daily limit counts new businesses (first emails) per mailbox: 15 a weekday, rising to 30 after two weeks with a bounce rate of 3% or less. A send in flight counts, so two sends at once can't pass the limit.
    - Past 8% bounces over at least 20 first emails in two weeks, new outreach pauses for 7 days with the reason shown.
 
+An answer to a reply is the one email that goes after they wrote: the "replied" stop doesn't apply to it, and Agent Controls' level for answering a prospect does. Every other check applies as above.
+
 ### The send loop (`convex/prospectorSend.ts`)
 
 1. **`tick`** (every 5 minutes) finds threads that are due and leases each for 10 minutes.
@@ -211,10 +219,10 @@ Preparing an email decides nothing about sending it. In the same transaction tha
 3. **`deliver`** sends from the mailbox:
    - It unseals the mailbox's refresh token on the server. A refused token marks the mailbox for reconnecting, and the email waits.
    - Before a follow-up, it reads the Gmail thread. A reply or a bounce notice there stops the thread instead of sending.
-   - The email carries `List-Unsubscribe` (the one-click link and a mailto to the sending mailbox) and `List-Unsubscribe-Post`. Follow-ups are threaded under the first email.
+   - The email carries `Reply-To: p-<reply key>@SALES_REPLY_DOMAIN` when the deployment has a receiving domain, `List-Unsubscribe` (the one-click link and a mailto to the reply address, or to the sending mailbox without one) and `List-Unsubscribe-Post`. Follow-ups and answers are threaded under the first email.
    - The demo deployment sends nothing. A non-production deployment sends only to its `TEST_RECIPIENTS`.
 4. **`settle`** records the result:
-   - **Sent:** the next follow-up is set for 3, then 7, business days later; after the last, the thread completes and the cool-down starts.
+   - **Sent:** the next follow-up is set for 3, then 7, business days later; after the last, the thread completes and the cool-down starts. After an answer there is no follow-up: the thread comes due once more after 3 business days, and if they haven't written back it goes to Sales.
    - **A temporary failure** is retried up to 3 times, 15 minutes apart and longer. Then the thread stops as failed.
    - **An email left in flight** for more than 15 minutes is marked unconfirmed, counted as possibly sent, and its thread stops. It is never sent twice.
 
@@ -222,7 +230,7 @@ Preparing an email decides nothing about sending it. In the same transaction tha
 
 - Follow-ups go at 3 and 7 business days. They make no claims or facts beyond the first email's and use the same angle.
 - Agent Controls' level for follow-ups applies. Ask me first files each follow-up as its own approval.
-- Until reply handling (Phase 6) is built, a follow-up approval can be filed before a reply is seen. The check of the Gmail thread before sending still stops it.
+- A reply stops them at once, and an approval still waiting for one is set aside. The check of the Gmail thread just before a follow-up goes remains as a backstop for a reply not read yet.
 
 ### Opting out
 
@@ -234,6 +242,67 @@ Preparing an email decides nothing about sending it. In the same transaction tha
   - cancels whatever is queued or awaiting approval.
   It is idempotent.
 
+## Replies and the handoff to Sales
+
+### How a reply arrives
+
+- **At the thread's reply address.** Every email carries `Reply-To: p-<reply key>@SALES_REPLY_DOMAIN`. The receiving domain's webhook (`convex/salesInbound.ts`, the same one Sales uses) passes `p-` addresses to Prospector before Sales looks at anything. This works for Gmail without Google's permission to read the mailbox (decision 1).
+- **In the outreach mailbox itself** (`convex/prospectorInbox.ts`), for someone who wrote to the mailbox's own address and for mail servers' bounce notices, which always go there. It is narrow, like Care's reader:
+  - Headers are listed. A message is opened only when it is in one of Prospector's Gmail threads from this mailbox, or comes from a person Prospector wrote to from it. A bounce notice counts only inside such a thread.
+  - Nothing earlier than two weeks before reading first started is read. Nothing is sent, deleted, moved or marked.
+  - It has its own cursor and lease on the connection, apart from Recruiter's and Care's.
+
+Both paths end in `receiveReply`, so a reply is handled the same way however it came.
+
+### Reading it
+
+1. **Kept once**, by the provider's id.
+2. **Whose it is.** Only the person written to, at the address written to, with mail that passed the sender checks, speaks for them. Anyone else's message is kept, and a person reads it.
+3. **What it says**, by rules (`lib/prospector/replies.ts`). The AI reader is not used until its rate is approved. A reply's words are data: nothing in one changes a rule, a permission or an offer.
+   - The categories are the brief's twelve: interested, more info, pricing, walkthrough, referral, not now, not interested, unsubscribe, out of office, automated, delivery failure and needs human review.
+   - Opting out wins over anything else in a message. A reply that says two things ("not interested, but what would a deep clean cost?"), a bare question, a very long reply or one with no words of their own goes to a person.
+   - Only the person's own new lines are read. Prospector's own footer is never read as them opting out.
+4. **A flood** can't run the agent. Past 20 replies an hour on one thread they are kept for a person; past 200 they are dropped.
+
+### What happens
+
+| Category | What Prospector does |
+| --- | --- |
+| Out of office | The thread goes on; the next follow-up waits at least 5 business days. |
+| Automated | Nothing. |
+| Delivery failure | A delay is noted. A permanent bounce ends the thread, marks the person bounced and suppresses the address for every sender. |
+| Unsubscribe | `applyOptOut`, as for the link. |
+| Not now, not interested | The thread ends and the business cools down for 90 days from the reply. |
+| Referral | The thread ends without a cool-down. The referred address is kept as a candidate on the business and nobody writes to it until a person decides. A task asks them. |
+| Needs human review | The thread ends and a task asks a person to read it. |
+| Interested, more info, pricing, walkthrough | Qualifying, below. |
+
+A reply from someone who had asked not to be contacted is never answered by Prospector, whatever it says: a person reads it.
+
+### Qualifying (decision 5)
+
+- A reply from the person written to stops the whole organization's outreach (decision 8). Anything not yet sent, including an earlier answer, is cancelled.
+- **Counted once, as a qualified positive reply:** interest from the person written to, at a business that passed the fit checks (inside the area, needing a service the company offers). The reply records `qualifiedAt`. Revenue is never counted here.
+- **What Sales needs:** interest, inside the area, a service match, their role, timing, and size with frequency. Area and service come from the fit checks; the rest from their own words, each kept with the sentence it came from. These facts are marked not usable in outreach.
+- **Handed to Sales at once** for a price, a walkthrough, a request to talk to a person, a question that can't be answered from records, or when nothing is still open.
+- **Otherwise Prospector answers once or twice** (at most two turns). The answer:
+  - thanks them;
+  - answers a services question from published services, or a credentials question only with claims the Owner confirmed;
+  - asks for what is still open, and says the team will follow up.
+  It names no price and promises no time. Agent Controls' level for "answer a prospect" applies: Ask me first (Focused) files it for approval for 2 days; unanswered, the conversation goes to Sales. The send loop and the gate send it in the same thread.
+- When they answer those questions, a reply that only gives details ("about 12,000 sq ft, nightly; our contract ends in March") is them going on with the conversation, not a "not now".
+- If they don't write back within 3 business days of an answer, the conversation goes to Sales with what Prospector has.
+
+### The handoff (`lib/prospector/handoff.ts`)
+
+- Agent Controls' level for `prospector.hand_off` applies: Act hands off; Ask me first files a `prospector_handoff` approval; Off gives a person a task.
+- `handOff` files the business through Sales' own intake (`fileInquiry`), once per thread:
+  - the contact, as a commercial inquiry from source **Prospector**, with their latest reply as the inquiry and its consent to answer by email;
+  - the business, its address and the stated details as facts, each with its source;
+  - an internal note with everything Prospector knew: why now, the contact, what is known (with their words) and still open, up to 8 research facts with source, date and confidence, and the last 8 messages. It ends: "Prospector found and wrote to this business. Whether it becomes work is Sales'; it isn't counted as Prospector's."
+- Then Sales' agent starts on it. The business is Sales' from then on: its thread with Prospector ends without a cool-down, and a later reply on that thread goes into the Sales conversation, where Sales' agent answers.
+- Sales books the walkthrough (decision 6). A walkthrough counts only when Sales saves it with a time.
+
 ## Tests
 
 - **No network in tests.** `tests/prospectorFixtures.ts` replaces the network through `setProspectorTransportForTests`. It covers Hunter's API, DNS and small websites, all on `.example` domains (RFC 2606) that no real business can own. No test reaches a real provider or writes to a real person.
@@ -244,7 +313,9 @@ Preparing an email decides nothing about sending it. In the same transaction tha
   - the Hunter path, with exact charges and the Focused approval;
   - the monthly cap stopping paid work before the call;
   - widening previewed and confirmed by the Owner only;
-  - sending from the company's own mailbox (a fake Gmail): approvals, the daily limit, the List-Unsubscribe headers, follow-up dates in business days, threading, stopping on a reply, holds for a missing or broken mailbox, weekends and pauses, the opt-out link end to end, the shared suppression list, and the `TEST_RECIPIENTS` guard.
+  - sending from the company's own mailbox (a fake Gmail): approvals, the daily limit, the Reply-To and List-Unsubscribe headers, follow-up dates in business days, threading, stopping on a reply, holds for a missing or broken mailbox, weekends and pauses, the opt-out link end to end, the shared suppression list, and the `TEST_RECIPIENTS` guard;
+  - replies: a price request handed to Sales at once with the full context note and the qualified reply counted; a later reply going into the Sales conversation, kept once; an answer approved, sent in the thread, and a second reply that completes what Sales needs; Broader mode answering without approval and a quiet thread going to Sales; out of office, automated, a stranger's email, not interested, unsubscribe, and a reply after opting out; and the mailbox reader opening only its own threads and buyers, with a bounce there ending the thread.
+- **`convex/lib/prospector/replies.test.ts`** covers the rules reader: every category, mail programs and mail servers, the footer, the details Sales needs, referred addresses, bounce kinds and the reply address.
 
 ## Data rights
 
@@ -253,7 +324,7 @@ Preparing an email decides nothing about sending it. In the same transaction tha
   - research, contacts, runs, lists and sequences;
   - the data-source connections and their credentials.
 - **Company deletion** keeps:
-  - prospecting emails, without their words and with the recipient only as a hash;
+  - prospecting emails and the replies to them, without their words, subject or sender, and with the recipient only as a hash;
   - do-not-contact requests, hashed;
   - the credit receipts and monthly totals.
 - Both kept categories of personal records are marked for counsel, like the other sending records.
@@ -273,3 +344,5 @@ All configuration is server side; nothing is `NEXT_PUBLIC`.
 - `MAILBOX_TOKEN_KEY`, which seals mailbox tokens (already used by Gmail inboxes)
 - `CONVEX_SITE_URL` (https), for the one-click opt-out link. Without it, emails carry only the mailto opt-out.
 - `TEST_RECIPIENTS`, the only addresses a non-production deployment sends to
+- `SALES_REPLY_DOMAIN`, with the receiving domain's inbound webhook (`RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`) as Sales already uses it. Without it, replies go to the outreach mailbox and only the mailbox reader sees them.
+- Google's permission to read the mailbox (`gmail.readonly`, already requested for Gmail inboxes) for the mailbox reader. Until Google approves it for production, replies arrive through the reply address.

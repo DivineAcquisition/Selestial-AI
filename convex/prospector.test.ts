@@ -366,7 +366,7 @@ describe("Prospector · the company's own Apollo account", () => {
 
 describe("Prospector · sending from the company's own mailbox", () => {
   const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 11)));
-  const ENV = { GOOGLE_CLIENT_ID: "client-id.apps.test", GOOGLE_CLIENT_SECRET: "client-secret-not-real", MAILBOX_TOKEN_KEY: KEY, CONVEX_SITE_URL: "https://deployment.convex.site.test", APP_ORIGIN: "https://app.selestial.test", HUNTER_API_KEY: "hunter-fixture-key", HUNTER_PLATFORM_USE: "approved" };
+  const ENV = { GOOGLE_CLIENT_ID: "client-id.apps.test", GOOGLE_CLIENT_SECRET: "client-secret-not-real", MAILBOX_TOKEN_KEY: KEY, CONVEX_SITE_URL: "https://deployment.convex.site.test", APP_ORIGIN: "https://app.selestial.test", HUNTER_API_KEY: "hunter-fixture-key", HUNTER_PLATFORM_USE: "approved", SALES_REPLY_DOMAIN: "reply.selestial.test" };
   const OUTREACH = "outreach@juniper-cleaning.example";
   // Monday 1 March 2027, 10:00 in Austin: inside sending hours where every fixture business is.
   const MONDAY_10AM = Date.UTC(2027, 2, 1, 16, 0);
@@ -469,7 +469,10 @@ describe("Prospector · sending from the company's own mailbox", () => {
     const [went, waits] = first.includes("jordan.reyes@maple-offices.example") ? [maple, cedar] : [cedar, maple];
     // The way out: in the words and in the header a mail program's own Unsubscribe button uses.
     const link = `https://deployment.convex.site.test/prospector/unsubscribe?t=${went.sequence.replyKey}`;
-    expect(first).toContain(`List-Unsubscribe: <${link}>, <mailto:${OUTREACH}?subject=unsubscribe>`);
+    // Replies come back to the thread's own address; the mailbox stays the sender.
+    const replyAddress = `p-${went.sequence.replyKey}@reply.selestial.test`;
+    expect(first).toContain(`Reply-To: <${replyAddress}>`);
+    expect(first).toContain(`List-Unsubscribe: <${link}>, <mailto:${replyAddress}?subject=unsubscribe>`);
     expect(first).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
     expect(went.messages[0]!.body).toContain(link);
     expect(went.messages[0]).toMatchObject({ state: "sent", from: OUTREACH, providerMessageId: "sent-1" });
@@ -627,5 +630,223 @@ describe("Prospector · sending from the company's own mailbox", () => {
     const maple = await threadOf("Maple Offices");
     expect(maple.messages[0]).toMatchObject({ state: "failed", problem: expect.stringContaining("not on its TEST_RECIPIENTS list") });
     expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "failed" });
+  });
+  // ── Replies and the handoff to Sales (Phase 6) ──────────────────────────────────────────────────────
+
+  const JORDAN = "Jordan Reyes <jordan.reyes@maple-offices.example>";
+  let delivered = 0;
+  /** An email arriving at the thread's reply address, as the receiving domain's webhook hands it over. */
+  async function replyTo(key: string, text: string, extra: { from?: string; subject?: string; automatic?: boolean; providerId?: string } = {}) {
+    delivered += 1;
+    const result = await t.mutation(internal.salesInbound.receive, { providerId: extra.providerId ?? `inbound-${delivered}`, from: extra.from ?? JORDAN, recipients: [`p-${key}@reply.selestial.test`], subject: extra.subject ?? "Re: Cleaning for Maple Offices", text, automatic: extra.automatic ?? false, failedAuthentication: false, receivedAt: Date.now() });
+    for (let i = 0; i < 3; i += 1) await drainScheduled(t);
+    return result as { taken: boolean; why: string; category?: string };
+  }
+  /** Maple Offices alone, its first email sent and kept in the mailbox's thread. */
+  async function mapleWrittenTo(mode: "focused" | "broader" = "focused") {
+    twoOffices();
+    fx.discover = fx.discover.slice(0, 1);
+    const s = await setup(t);
+    const { runId } = await confirm(s, { mode });
+    await settle(t, runId);
+    const connectionId = await connectOutreach(s);
+    if (mode === "focused") await approveAll(s);
+    else vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    google.state.messages.push({ id: "m-1", threadId: "t", from: `Juniper Commercial Cleaning <${OUTREACH}>`, subject: "Cleaning for Maple Offices", messageIdHeader: "<first@selestial.prospector>", receivedAt: Date.now(), text: "", attachments: [] });
+    const maple = await threadOf("Maple Offices");
+    expect(maple.sequence.sent).toBe(1);
+    return { s, connectionId, maple, key: maple.sequence.replyKey };
+  }
+  const opportunities = () => t.run((ctx) => ctx.db.query("salesOpportunities").collect());
+  const conversationOf = (opportunityId: Id<"salesOpportunities">) => t.run(async (ctx) => (await ctx.db.query("salesMessages").collect()).filter((row) => row.opportunityId === opportunityId));
+  const openTasks = () => t.run(async (ctx) => (await ctx.db.query("tasks").collect()).filter((row) => row.status !== "done" && row.agent === "prospector"));
+  const eventTypes = () => t.run(async (ctx) => (await ctx.db.query("events").collect()).map((row) => row.type));
+
+  it("hands a business that asks for a price to Sales at once, with everything Prospector knows, and counts the qualified reply", async () => {
+    const { key, maple: before } = await mapleWrittenTo();
+    const result = await replyTo(key, "Thanks for reaching out. Could you send over a quote? We're about 12,000 sq ft over two floors.\n\nOn Mon, Mar 1, 2027 at 10:00 AM Juniper Commercial Cleaning <outreach@juniper-cleaning.example> wrote:\n> Hi Jordan,");
+    expect(result).toMatchObject({ taken: true, why: "reply", category: "pricing" });
+
+    const maple = await threadOf("Maple Offices");
+    // Only their own words are kept: the quoted email is cut.
+    const reply = maple.messages.find((row) => row.direction === "in")!;
+    expect(reply).toMatchObject({ kind: "reply", state: "received", category: "pricing", from: "jordan.reyes@maple-offices.example" });
+    expect(reply.body).not.toContain("wrote:");
+    // A price is Sales' to give: handed off now, with what is known and what is still open.
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "handed_off" });
+    expect(maple.org).toMatchObject({ owner: "sales", stage: "handed_off", qualifiedAt: expect.any(Number), handedOffAt: expect.any(Number) });
+    expect(maple.org.qualification!.have).toEqual(expect.arrayContaining(["interest", "in_area", "service_match", "size"]));
+
+    const [opportunity] = await opportunities();
+    expect(maple.org.opportunityId).toBe(opportunity._id);
+    expect(opportunity).toMatchObject({ source: "Prospector", dedupeKey: `prospector:${maple.sequence._id}` });
+    const conversation = await conversationOf(opportunity._id);
+    expect(conversation.find((row) => row.direction === "in")).toMatchObject({ channel: "email", body: expect.stringContaining("Could you send over a quote?") });
+    const note = conversation.find((row) => row.direction === "note")!.body;
+    expect(note).toContain("Handed over by Prospector");
+    expect(note).toContain("Contact: Jordan Reyes, Facilities Manager, jordan.reyes@maple-offices.example.");
+    expect(note).toContain("12,000 sq ft");
+    expect(note).toMatch(/Still open: .*Timing/);
+    expect(note).toContain("it isn't counted as Prospector's");
+    expect(await eventTypes()).toEqual(expect.arrayContaining(["prospector.reply_received", "prospector.qualified_reply", "prospector.handed_off"]));
+
+    // Nothing more goes from Prospector: the follow-up that was due never does.
+    vi.setSystemTime(before.sequence.nextSendAt!);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+
+    // Their next email on the thread is the customer writing to Sales; the same delivery twice is kept once.
+    expect(await replyTo(key, "Also, Thursday works for us.", { providerId: "later-1" })).toMatchObject({ taken: true, why: "sales" });
+    expect(await replyTo(key, "Also, Thursday works for us.", { providerId: "later-1" })).toMatchObject({ why: "duplicate" });
+    expect((await conversationOf(opportunity._id)).filter((row) => row.direction === "in").map((row) => row.body)).toEqual([expect.stringContaining("quote"), "Also, Thursday works for us."]);
+  });
+
+  it("answers interest from approved records once approved, in the same thread, and hands off when Sales has what it needs", async () => {
+    const { s, key } = await mapleWrittenTo();
+    expect(await replyTo(key, "Sounds interesting, happy to chat.")).toMatchObject({ category: "interested" });
+    let maple = await threadOf("Maple Offices");
+    expect(maple.org).toMatchObject({ stage: "replied", qualifiedAt: expect.any(Number) });
+    const answer = maple.messages.find((row) => row.kind === "answer")!;
+    expect(answer).toMatchObject({ direction: "out", state: "awaiting_approval", subject: "Re: Cleaning for Maple Offices", to: "jordan.reyes@maple-offices.example" });
+    // It asks what Sales needs to know and names no price.
+    expect(answer.body).toContain("roughly how large the space is");
+    expect(answer.body).toContain("when you'd like to start");
+    expect(answer.body).not.toMatch(/\$\s?\d/);
+    expect((await pendingApprovals())[0]).toMatchObject({ action: "prospector.reply_and_qualify" });
+    expect(await opportunities()).toHaveLength(0);
+
+    await approveAll(s);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+    expect(google.state.sent[1]!.threadId).toBe("t");
+    expect(decoded(1)).toContain("Subject: Re: Cleaning for Maple Offices");
+    expect(decoded(1)).toContain("In-Reply-To: <first@selestial.prospector>");
+    maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "answering", sent: 2 });
+    expect(maple.messages.find((row) => row.kind === "answer")!.state).toBe("sent");
+    // No follow-up after an answer; if they go quiet, Sales gets it after three business days.
+    expect(austin(maple.sequence.nextSendAt!)).toBe("2027-03-04, 10");
+
+    // They answer the questions, without saying "interested" again: Sales now has what it needs.
+    expect(await replyTo(key, "About 12,000 sq ft, cleaned nightly. Our contract ends in March. I manage the building, so it's my call.")).toMatchObject({ category: "interested" });
+    maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "handed_off" });
+    expect(maple.org.qualification!.have).toEqual(expect.arrayContaining(["interest", "in_area", "service_match", "size", "timing", "role"]));
+    const [opportunity] = await opportunities();
+    const note = (await conversationOf(opportunity._id)).find((row) => row.direction === "note")!.body;
+    expect(note).toContain("Still open: nothing.");
+    expect(note).toContain("Prospector: ");
+    expect(google.state.sent).toHaveLength(2);
+  });
+
+  it("acts on an answer without asking in Broader mode, and gives a quiet thread to Sales", async () => {
+    const { key } = await mapleWrittenTo("broader");
+    await replyTo(key, "Sounds interesting, happy to chat.");
+    expect(await pendingApprovals()).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+    let maple = await threadOf("Maple Offices");
+    expect(maple.sequence.state).toBe("answering");
+    expect(await opportunities()).toHaveLength(0);
+
+    vi.setSystemTime(maple.sequence.nextSendAt!);
+    await sendDue();
+    maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "handed_off" });
+    expect(maple.org.owner).toBe("sales");
+    const [opportunity] = await opportunities();
+    expect((await conversationOf(opportunity._id)).find((row) => row.direction === "note")!.body).toMatch(/No answer to Prospector's questions/);
+    expect(google.state.sent).toHaveLength(2);
+  });
+
+  it("tells a mail program from the person, a stranger from the buyer, and stops for no, not now and unsubscribe", async () => {
+    twoOffices();
+    const s = await setup(t);
+    const { runId } = await confirm(s);
+    await settle(t, runId);
+    await connectOutreach(s);
+    await approveAll(s);
+    await sendDue();
+    const mapleKey = (await threadOf("Maple Offices")).sequence.replyKey;
+    const cedarKey = (await threadOf("Cedar Suites")).sequence.replyKey;
+    const due = (await threadOf("Maple Offices")).sequence.nextSendAt!;
+
+    // Out of office: the thread goes on, the next follow-up waits until they're likely back.
+    expect(await replyTo(mapleKey, "I am out of the office until Monday with limited access to email.", { subject: "Automatic reply: Cleaning for Maple Offices", automatic: true })).toMatchObject({ category: "out_of_office" });
+    let maple = await threadOf("Maple Offices");
+    expect(maple.sequence.state).toBe("active");
+    expect(maple.sequence.nextSendAt!).toBeGreaterThan(due);
+    // A help desk's receipt changes nothing.
+    const pushed = maple.sequence.nextSendAt;
+    expect(await replyTo(mapleKey, "Thank you for contacting Maple Offices. We have received your message and will respond within 2 business days.", { automatic: true })).toMatchObject({ category: "automated" });
+    expect((await threadOf("Maple Offices")).sequence).toMatchObject({ state: "active", nextSendAt: pushed });
+
+    // Someone other than the person written to: kept, the thread stops, and a person reads it. Nothing goes to Sales.
+    expect(await replyTo(mapleKey, "Interested! Send me pricing.", { from: "Pat Lee <pat.lee@maple-offices.example>" })).toMatchObject({ category: "needs_review" });
+    maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "replied" });
+    expect(await opportunities()).toHaveLength(0);
+    expect((await openTasks()).map((task) => task.title)).toEqual(["Maple Offices: read a reply"]);
+
+    // Not interested: the thread ends and the business cools down for the full 90 days.
+    expect(await replyTo(cedarKey, "Not interested, thanks.", { from: "Avery Kim <avery.kim@cedar-suites.example>", subject: "Re: Cleaning for Cedar Suites" })).toMatchObject({ category: "not_interested" });
+    let cedar = await threadOf("Cedar Suites");
+    expect(cedar.sequence).toMatchObject({ state: "stopped", stopReason: "declined" });
+    expect(cedar.org.coolDownUntil! - Date.now()).toBeGreaterThan(89 * 24 * 60 * 60 * 1000);
+    // And when they then ask to be removed, they are, everywhere.
+    expect(await replyTo(cedarKey, "Please remove me from your list.", { from: "Avery Kim <avery.kim@cedar-suites.example>", subject: "Re: Cleaning for Cedar Suites" })).toMatchObject({ category: "unsubscribe" });
+    cedar = await threadOf("Cedar Suites");
+    expect(cedar.org.stage).toBe("do_not_contact");
+    expect(await t.run((ctx) => ctx.db.query("suppressions").collect())).toEqual([expect.objectContaining({ address: "avery.kim@cedar-suites.example", scope: "marketing", reason: "unsubscribe" })]);
+    // Whatever they write after that, Prospector doesn't answer: a person reads it.
+    await replyTo(cedarKey, "Actually, can you send a quote?", { from: "Avery Kim <avery.kim@cedar-suites.example>", subject: "Re: Cleaning for Cedar Suites" });
+    expect(await opportunities()).toHaveLength(0);
+    expect((await openTasks()).map((task) => task.title).sort()).toEqual(["Cedar Suites: read a reply", "Maple Offices: read a reply"]);
+    expect(google.state.sent).toHaveLength(2);
+  });
+
+  it("reads the outreach mailbox only for its own threads and buyers, and a bounce there ends the thread", async () => {
+    twoOffices();
+    const s = await setup(t);
+    const { runId } = await confirm(s);
+    await settle(t, runId);
+    const connectionId = await connectOutreach(s);
+    await approveAll(s);
+    await sendDue();
+    // The stand-in gives every thread the same id; Gmail gives each its own.
+    const cedarThread = (await threadOf("Cedar Suites")).sequence;
+    await t.run((ctx) => ctx.db.patch(cedarThread._id, { threadId: "t-cedar" }));
+    const later = Date.now() + 60 * 60 * 1000;
+    vi.setSystemTime(later);
+    google.add({ id: "x-1", threadId: "other", from: "Supplies Co <billing@supplies.example>", subject: "Your invoice", receivedAt: later, text: "Invoice attached.", attachments: [] });
+    google.add({ id: "r-1", threadId: "new-1", from: JORDAN, subject: "Cleaning", receivedAt: later, text: "Can someone come by for a walkthrough next week?", attachments: [] });
+    google.add({ id: "d-1", threadId: "t-cedar", from: "Mail Delivery Subsystem <mailer-daemon@googlemail.com>", subject: "Delivery Status Notification (Failure)", receivedAt: later, text: "Address not found. Your message wasn't delivered to avery.kim@cedar-suites.example because the address couldn't be found. 550 5.1.1 The email account that you tried to reach does not exist.", attachments: [] });
+
+    // The ten-minute sweep starts one read for the one outreach mailbox.
+    expect(await t.mutation(internal.prospectorInbox.sweep, {})).toBe(1);
+    for (let i = 0; i < 4; i += 1) await drainScheduled(t);
+
+    // The invoice was never opened or kept.
+    const kept = await t.run(async (ctx) => (await ctx.db.query("prospectorMessages").collect()).filter((row) => row.direction === "in"));
+    expect(kept.map((row) => row.providerMessageId).sort()).toEqual([`gmail:${connectionId}:d-1`, `gmail:${connectionId}:r-1`]);
+    // Jordan wrote to the mailbox directly, in a new thread: a walkthrough is Sales' at once.
+    const maple = await threadOf("Maple Offices");
+    expect(maple.sequence.stopReason).toBe("handed_off");
+    expect(maple.org.owner).toBe("sales");
+    // Sales reads "next week" as when they want the visit, not as asking for more time.
+    expect((await opportunities())[0]!.stage).not.toBe("deferred");
+    // Cedar's address doesn't exist: the thread ends, and nobody at the company writes to it again.
+    const cedar = await threadOf("Cedar Suites");
+    expect(cedar.sequence).toMatchObject({ state: "stopped", stopReason: "bounced" });
+    expect((await t.run((ctx) => ctx.db.get(cedar.sequence.contactId)))!.state).toBe("bounced");
+    expect(await t.run((ctx) => ctx.db.query("suppressions").collect())).toEqual([expect.objectContaining({ address: "avery.kim@cedar-suites.example", scope: "all", reason: "bounce" })]);
+
+    // Reading again finds nothing new and files nothing twice.
+    expect(await t.action(internal.prospectorInbox.sync, { connectionId })).toMatchObject({ filed: 0 });
+    const connection = await t.run((ctx) => ctx.db.get(connectionId));
+    expect(connection).toMatchObject({ prospectorCursor: expect.any(String), prospectorSyncAt: expect.any(Number) });
+    expect(connection!.prospectorLeaseUntil).toBeUndefined();
   });
 });

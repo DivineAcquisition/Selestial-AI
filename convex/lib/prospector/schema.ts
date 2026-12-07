@@ -417,7 +417,10 @@ export const prospectorTables = {
     /** Emails sent so far; the next is step + 1. */
     sent: v.number(),
     nextSendAt: v.optional(v.number()),
-    /** The address replies come back to: r-<replyKey>@<reply domain> and the mailbox's own thread. */
+    /**
+     * 128 random bits naming this thread: the reply address p-<replyKey>@SALES_REPLY_DOMAIN (lib/prospector/replies.ts)
+     * and the opt-out link (lib/prospector/optout.ts). Never exported.
+     */
     replyKey: v.string(),
     threadId: v.optional(v.string()),
     /** The approach and the facts the first email used. */
@@ -431,7 +434,10 @@ export const prospectorTables = {
     .index("by_organization", ["organizationId"])
     .index("by_company_state", ["companyId", "state", "nextSendAt"])
     .index("by_state_next", ["state", "nextSendAt"])
-    .index("by_reply_key", ["replyKey"]),
+    .index("by_reply_key", ["replyKey"])
+    // The outreach mailbox's reader recognises a reply by its Gmail thread (convex/prospectorInbox.ts).
+    .index("by_company_thread", ["companyId", "threadId"])
+    .index("by_contact", ["contactId"]),
 
   prospectorMessages: defineTable({
     companyId: v.id("companies"),

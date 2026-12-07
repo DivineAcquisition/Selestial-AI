@@ -14,7 +14,8 @@
  */
 import { claimProblems, type ClaimProblem } from "../marketing/claims";
 import type { Claim } from "../marketing/spec";
-import { ANGLE_WORDS, isSegment, SEGMENT_DEFS, type Angle } from "./spec";
+import type { Answerable } from "./replies";
+import { ANGLE_WORDS, isSegment, SEGMENT_DEFS, type Angle, type Qualifier } from "./spec";
 
 export type ComposeFact = { id: string; statement: string; topic: string };
 export type ComposeInput = {
@@ -124,6 +125,65 @@ export function compose(input: ComposeInput): Composed | { error: string } {
   const body = `${paragraphs.join("\n\n")}\n\n${footer(input)}`;
   const problems = claimProblems(`${subject}\n${body}`, input.claims);
   return { subject, body, angle, factIds, claimIds, problems };
+}
+
+/** How each of the details Sales needs is asked for, in one line each. */
+const ASK: Partial<Record<Qualifier, string>> = {
+  size: "roughly how large the space is, and how often you'd like it cleaned",
+  timing: "when you'd like to start",
+  role: "whether you decide on cleaning there, or who else is involved",
+  in_area: "the address of the space",
+  service_match: "what you'd need cleaned",
+};
+
+/** The claim kinds a credentials question can be answered with, and only as the Owner confirmed them. */
+const CREDENTIAL_KINDS = ["insured", "bonded", "licensed", "background_checked"];
+
+export type AnswerInput = Pick<ComposeInput, "org" | "contact" | "sender" | "services" | "claims" | "unsubscribeUrl"> & {
+  /** What the person asked about, when approved records can answer it. */
+  answering: Answerable | null;
+  /** The details Sales still needs, in the order they're asked. */
+  missing: Qualifier[];
+  /** The thread's subject, so the answer stays in the conversation. */
+  threadSubject: string;
+};
+
+/**
+ * Prospector's answer to an interested prospect (decision 5): thanks, at most what approved records say (the
+ * services by name, a confirmed claim in the Owner's words), and the questions Sales needs answered. It never
+ * states a price, availability or anything the records don't hold: those are Sales'.
+ */
+export function composeAnswer(input: AnswerInput): { subject: string; body: string; claimIds: string[]; problems: ClaimProblem[] } | { error: string } {
+  const greeting = firstName(input.contact.firstName) ? `Hi ${firstName(input.contact.firstName)},` : "Hello,";
+  const signature = input.sender.person ? `${clean(input.sender.person)}\n${clean(input.sender.name)}` : clean(input.sender.name);
+  const paragraphs: string[] = [greeting];
+  let claimIds: string[] = [];
+  if (input.answering === "services") {
+    const names = input.services.slice(0, 4).map((s) => s.name);
+    if (!names.length) return { error: "No published service to describe." };
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    const claim = claimLine(input.claims);
+    if (claim) claimIds = [claim.id];
+    paragraphs.push(`Thanks for asking. For ${clean(input.org.name)} we'd offer ${list}.${claim ? ` ${claim.text}` : ""}`);
+  } else if (input.answering === "credentials") {
+    const confirmed = input.claims.filter((claim) => CREDENTIAL_KINDS.includes(claim.kind));
+    if (!confirmed.length) return { error: "No confirmed credential to answer with." };
+    claimIds = confirmed.map((claim) => claim.id);
+    paragraphs.push(`Thanks for asking. ${confirmed.map((claim) => `${clean(claim.text).replace(/[.]+$/, "")}.`).join(" ")}`);
+  } else {
+    paragraphs.push("Thanks for getting back to me.");
+  }
+  const asks = input.missing.map((qualifier) => ASK[qualifier]).filter((line): line is string => Boolean(line));
+  if (asks.length) {
+    paragraphs.push(`So the right person can follow up with something that fits, could you tell me ${asks.length === 1 ? asks[0] : `${asks.slice(0, -1).join("; ")}; and ${asks[asks.length - 1]}`}?`);
+    paragraphs.push(`Then I'll pass this to ${input.sender.person ? "our team" : "the team"} to set up next steps.`);
+  } else {
+    paragraphs.push("I'll pass this to our team to set up next steps.");
+  }
+  paragraphs.push(`Thanks,\n${signature}`);
+  const subject = /^re:/i.test(input.threadSubject.trim()) ? clean(input.threadSubject) : `Re: ${clean(input.threadSubject)}`;
+  const body = `${paragraphs.join("\n\n")}\n\n${footer({ ...input, facts: [], step: 0 })}`;
+  return { subject, body, claimIds, problems: claimProblems(`${subject}\n${body}`, input.claims) };
 }
 
 /** The claims check for any email, however it was written: a problem means it is not sent. */

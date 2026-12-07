@@ -108,6 +108,7 @@ const BY_KIND: Record<ProposalKind, DecisionReasons> = {
   care_action: CARE,
   jobber_action: JOBBER,
   prospector_outreach: PROSPECTOR,
+  prospector_handoff: { skip: [r("not_ready", "Not ready for Sales yet"), r("know_them", "We already know them")], change: [r("contact_myself", "I'll follow up myself")] },
 };
 
 const NEEDS_ONE_BY_ONE: readonly ProposalKind[] = ["sales_price_override", "plan_change", "proposal_rates", "send_hiring_offer", "decline_application"];

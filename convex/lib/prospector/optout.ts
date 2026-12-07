@@ -15,6 +15,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { addSuppression } from "../compliance/permissions";
 import { recordEvent } from "../events";
+import { replyAddressFor } from "./replies";
 
 /** The one-click address for a thread, or null when this deployment has no public https address. */
 export function optOutUrl(replyKey: string): string | null {
@@ -22,10 +23,13 @@ export function optOutUrl(replyKey: string): string | null {
   return site && /^https:\/\//.test(site) ? `${site}/prospector/unsubscribe?t=${encodeURIComponent(replyKey)}` : null;
 }
 
-/** List-Unsubscribe with the one-click POST, and a mailto to the sending mailbox as the fallback mail programs use. */
+/**
+ * List-Unsubscribe with the one-click POST, and a mailto as the fallback mail programs use: the thread's reply address
+ * when the deployment has one (it names the thread exactly), else the sending mailbox.
+ */
 export function unsubscribeHeaders(replyKey: string, from: string): Record<string, string> {
   const url = optOutUrl(replyKey);
-  const mailto = `<mailto:${from}?subject=unsubscribe>`;
+  const mailto = `<mailto:${replyAddressFor(replyKey) ?? from}?subject=unsubscribe>`;
   return url ? { "List-Unsubscribe": `<${url}>, ${mailto}`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : { "List-Unsubscribe": mailto };
 }
 

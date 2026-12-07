@@ -228,6 +228,8 @@ export const DEFAULTS = {
   focusedWeekly: 25,
   /** A prospect's qualifying questions before Prospector hands off with what it has (decision 5's guard). */
   maxQualifyingTurns: 2,
+  /** Business days Prospector waits for an answer to its questions before handing off with what it has. */
+  answerWaitDays: 3,
 } as const;
 
 export const CEILINGS = {
@@ -372,7 +374,11 @@ export type Operation = (typeof OPERATIONS)[number];
 
 // ── Outreach and replies ─────────────────────────────────────────────────────────────────────────────
 
-export const SEQUENCE_STATES = ["awaiting_approval", "scheduled", "active", "stopped", "completed"] as const;
+/**
+ * answering: the prospect wrote back with interest and Prospector is answering and asking what Sales needs
+ * (decision 5). No follow-ups go in this state; it ends at the handoff.
+ */
+export const SEQUENCE_STATES = ["awaiting_approval", "scheduled", "active", "answering", "stopped", "completed"] as const;
 export type SequenceState = (typeof SEQUENCE_STATES)[number];
 /**
  * Why a thread ended early. "unconfirmed": a send whose outcome nobody knows (it may have gone), so Prospector never

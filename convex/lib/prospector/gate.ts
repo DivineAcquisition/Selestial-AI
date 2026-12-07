@@ -49,7 +49,8 @@ export type GateInput = {
 
 export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promise<Gate> {
   const { company, settings, message, org, contact, mailbox, now } = input;
-  const first = message.step <= 1;
+  const answer = message.kind === "answer";
+  const first = message.step <= 1 && !answer;
 
   // 1. Entitlement and pauses: the email waits, unchanged.
   const agent = agentState(company, settings);
@@ -62,12 +63,14 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
 
   // 2. Suppression: the thread ends and nothing more is written.
   if (org.owner !== "prospector" || org.stage === "handed_off") return { kind: "stop", reason: "handed_off", words: "Sales owns this account now, so Prospector writes nothing more." };
-  if (org.stage === "replied" || contact.state === "replied") return { kind: "stop", reason: "replied", words: "They replied, so the follow-ups stopped." };
+  // An answer is the one email that goes to someone who replied; anything else stops at a reply.
+  if (!answer && (org.stage === "replied" || contact.state === "replied")) return { kind: "stop", reason: "replied", words: "They replied, so the follow-ups stopped." };
   if (org.stage === "do_not_contact" || contact.state === "opted_out" || contact.state === "do_not_contact") return { kind: "stop", reason: "opted_out", words: "Asked not to be contacted." };
   if (contact.state === "bounced") return { kind: "stop", reason: "bounced", words: "An earlier email to this address bounced." };
   const address = contact.email?.toLowerCase();
   if (!address || !message.to || message.to.toLowerCase() !== address) return { kind: "stop", reason: "superseded", words: "The person's address changed after this email was written, so it wasn't sent." };
-  const eligible = eligibility(contact, now);
+  // They wrote from this address, so an answer needs no verification of it; everything else does.
+  const eligible = answer ? { ok: true, reason: "" } : eligibility(contact, now);
   if (!eligible.ok) return { kind: "stop", reason: "not_eligible", words: eligible.reason };
   const emailDomain = domainOf(address);
   for (const [kind, value] of [["email", address], ["domain", emailDomain], ["domain", org.domain ?? null], ["name", org.nameKey]] as const) {
@@ -86,10 +89,10 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
   if (customer || org.customerId) return { kind: "stop", reason: "not_eligible", words: "Now one of your customers. Prospector never prospects your customers." };
 
   // 3. Authority, as Agent Controls says now.
-  const authority = await authorityFor(ctx, company._id, first ? "prospector.send_outreach" : "prospector.send_follow_up", now);
+  const authority = await authorityFor(ctx, company._id, answer ? "prospector.reply_and_qualify" : first ? "prospector.send_outreach" : "prospector.send_follow_up", now);
   if (authority.kind === "paused") return { kind: "later", at: now + RECHECK, words: "Prospector is paused in Agent Controls." };
   if (authority.kind === "unavailable") return { kind: "later", at: now + RECHECK, words: authority.why };
-  if (authority.kind !== "level" || authority.level === "off") return { kind: "stop", reason: "owner", words: `${first ? "First emails" : "Follow-ups"} are turned off in Agent Controls, so this one wasn't sent.` };
+  if (authority.kind !== "level" || authority.level === "off") return { kind: "stop", reason: "owner", words: `${answer ? "Answers to replies" : first ? "First emails" : "Follow-ups"} are turned off in Agent Controls, so this one wasn't sent.` };
   if (authority.level === "propose" && message.approvedAt === undefined) return { kind: "approval" };
 
   // 5. The mailbox, the hours where the recipient is, and today's limit.
