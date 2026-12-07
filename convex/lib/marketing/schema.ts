@@ -127,7 +127,9 @@ export const marketingTables = {
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_company_state", ["companyId", "state", "updatedAt"])
     .index("by_company_code", ["companyId", "trackingCode"])
-    .index("by_state_updated", ["state", "updatedAt"]),
+    .index("by_state_updated", ["state", "updatedAt"])
+    /** A launch's ad platform campaign id (digits only, as markLaunched records it): one campaign per id in a company. */
+    .index("by_company_external", ["companyId", "launch.externalCampaignId"]),
 
   marketingCampaignVersions: defineTable({
     companyId: v.id("companies"),
