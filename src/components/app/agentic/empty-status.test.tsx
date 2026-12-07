@@ -25,3 +25,12 @@ describe("The shared status pill and empty state", () => {
     expect(renderToStaticMarkup(<EmptyState inline title="Nothing yet." />)).not.toContain("border-dashed");
   });
 });
+
+describe("Activity repeats", () => {
+  it("folds a run of the same line into one with a count, and keeps different records apart", async () => {
+    const { collapseRepeats } = await import("@/components/app/overview/activity-feed");
+    const line = (id: string, text: string, ref: unknown = null) => ({ id, at: 1, actor: { label: "Rae" }, text, ref }) as never;
+    const out = collapseRepeats([line("1", "made a change"), line("2", "made a change"), line("3", "made a change"), line("4", "created the company"), line("5", "opened", { a: 1 }), line("6", "opened", { a: 2 })]);
+    expect(out.map((row) => [row.text, row.repeats])).toEqual([["made a change", 3], ["created the company", 1], ["opened", 1], ["opened", 1]]);
+  });
+});

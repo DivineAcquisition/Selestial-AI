@@ -224,7 +224,7 @@ export function ApplicantsScreen() {
             </div>
           }
         >
-          <div className="flex flex-wrap gap-2 border-b border-border px-4 py-2.5 sm:px-5">
+          <div className="grid grid-cols-1 gap-2 border-b border-border px-4 py-2.5 sm:px-5 @2xl/main:grid-cols-3">
             <Select value={roleFilter} onValueChange={(next) => setRoleFilter(next ?? "")} options={roles.map((value) => ({ value, label: value }))} emptyLabel="Any role" placeholder="Any role" aria-label="Filter by role" />
             <Select value={sourceFilter} onValueChange={(next) => setSourceFilter(next ?? "")} options={sources.map((value) => ({ value, label: SOURCE_WORDS[value] }))} emptyLabel="Any source" placeholder="Any source" aria-label="Filter by source" />
             <Select value={whoFilter} onValueChange={(next) => setWhoFilter(next ?? "")} options={WHO} emptyLabel="Any next step" placeholder="Any next step" aria-label="Filter by who acts next" />

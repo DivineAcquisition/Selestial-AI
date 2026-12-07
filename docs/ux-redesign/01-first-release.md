@@ -122,15 +122,27 @@ No new tables, libraries or design tokens were added.
 - A field opens only when the value is missing or not usable: no time zone, a time zone the list doesn't know, or a location only found on the website (still unconfirmed).
 - "Which areas do you serve?" stays a separate, optional Sales/Booking question: it describes the service area, which is not the same as where the company is based.
 
+**Signed-in browser check (`tests/e2e/redesign-screens.mjs`)**
+- A real browser, the development sign-in service and a local test backend; made-up applicants only. Nine checks, passing three runs in a row:
+  - sign in and create a company with a time zone;
+  - setup essentials shows the name and time zone to confirm (no second picker), asks the unconfirmed location, and "Change" opens the picker;
+  - Home lists Needs you, then In progress, then Recent activity, with no page error;
+  - Recruiter overview shows Needs you, Working on and Completed;
+  - Applicants: the Add menu holds all three ways to add, and "Add one by hand" opens its form;
+  - search narrows the list and survives switching views;
+  - on the board, the applicant opens beside it with its record fully loaded;
+  - on a 390 px phone, no sideways scroll.
+- Found and fixed while running it:
+  - Recent activity listed every setup autosave as its own "made a change" line (11 in a row for a new company). Runs of the same line are now one line with a count.
+  - The list's three filters stacked full width on a wide screen; they now sit in one row.
+- Run it with the app and backend up: `NODE_USE_ENV_PROXY=1 CLERK_SECRET_KEY=... node tests/e2e/redesign-screens.mjs [shots]` (`PW_CHROMIUM` names a browser if Playwright's own is missing). It is not in CI: like the other signed-in browser scripts, it needs a running app and the sign-in secret.
+
 ## Not done yet (honest gaps)
 - **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
   links to the Applicants filter instead.
 - **Shared components, outside this scope:** the other `Empty` copies and local pills (Services, Finance,
   Agreements, Marketing, Retention, Care and others) still use their own. Move them when those screens are
   redesigned.
-- **Screens not seen signed in:** the backend journeys below ran signed in, but the screens themselves
-  were not driven in a signed-in browser. They were checked rendered from test fixtures at 1280 px and 390 px,
-  with no sideways scroll.
 - **Not measured:** no usability before/after was measured with owners. Task counts:
   - a Recruiter-only owner's first step goes from 6 choices to 0;
   - the Home decisions are the first section instead of the third.
