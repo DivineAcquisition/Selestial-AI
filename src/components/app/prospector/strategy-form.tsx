@@ -83,7 +83,8 @@ export function draftFrom(onboarding: Onboarding): StrategyDraft {
     limits: { ...DEFAULT_LIMITS, followUpDays: [...DEFAULT_LIMITS.followUpDays] },
     senderName: s.senderName ?? "",
     postalAddress: s.postalAddress ?? "",
-    sources: { hunter: true, apollo: false, dataAxle: false },
+    // Selestial provides every source (decision 10); each is used only once it can be, and each can be turned off.
+    sources: { hunter: true, apollo: true, dataAxle: true },
   };
 }
 

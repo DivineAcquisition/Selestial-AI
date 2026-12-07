@@ -244,7 +244,8 @@ export async function draftRow(ctx: Ctx, company: Doc<"companies">, now: number)
     limits: defaultLimits(),
     ...(suggested.senderName ? { senderName: suggested.senderName } : {}),
     ...(suggested.postalAddress ? { postalAddress: suggested.postalAddress } : {}),
-    sources: { hunter: true, apollo: false, dataAxle: false },
+    // Selestial provides every source (decision 10); each is used only once it can be, and each can be turned off.
+    sources: { hunter: true, apollo: true, dataAxle: true },
     prefilled: suggested.from,
     createdAt: now,
     updatedAt: now,
