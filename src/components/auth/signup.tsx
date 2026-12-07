@@ -15,14 +15,24 @@ import { AUTH, inviteTokenIn, withNext } from "@/lib/auth/routes";
 /** What this form collects. If the sign-in service asks for anything else, the screen says setup is unfinished. */
 const COLLECTED = new Set(["email_address", "password", "first_name", "last_name", "legal_accepted"]);
 
-function signupSteps(at: "form" | "sending" | "code" | "checking" | "entering" | "failed", invited: boolean): TraceStep[] {
+/** A sign-up that continues to Selestial Partners (/partners/join sends people here with next=/partners/...): no company is set up. */
+function forPartners(next: string | null | undefined): boolean {
+  return typeof next === "string" && (next === "/partners" || next.startsWith("/partners/") || next.startsWith("/partners?"));
+}
+
+function signupSteps(at: "form" | "sending" | "code" | "checking" | "entering" | "failed", invited: boolean, partner = false): TraceStep[] {
   const order = ["form", "sending", "code", "checking", "entering"];
   const reached = (name: string) => order.indexOf(at === "failed" ? "form" : at) > order.indexOf(name);
   return [
-    { key: "account", label: "Create your account", detail: "Your name, email and a password. Business details come later, in workspace setup.", state: at === "failed" ? "failed" : at === "form" ? "needs_you" : at === "sending" ? "active" : "done" },
+    { key: "account", label: "Create your account", detail: partner ? "Your name, email and a password. Your partner details come next." : "Your name, email and a password. Business details come later, in workspace setup.", state: at === "failed" ? "failed" : at === "form" ? "needs_you" : at === "sending" ? "active" : "done" },
     { key: "email", label: "Confirm your email", detail: "A six-digit code goes to your inbox. Your account is not active until you enter it.", state: at === "code" ? "needs_you" : at === "checking" ? "active" : reached("checking") ? "done" : "todo" },
     { key: "session", label: "Confirm your session", detail: "You are signed in only after the code checks out.", state: at === "entering" ? "active" : "todo" },
-    { key: "workspace", label: invited ? "Return to your invitation" : "Set up your workspace", detail: invited ? "You go back to the invitation and join that company." : "Name your company. You become its Owner.", state: "todo" },
+    {
+      key: "workspace",
+      label: invited ? "Return to your invitation" : partner ? "Apply to Selestial Partners" : "Set up your workspace",
+      detail: invited ? "You go back to the invitation and join that company." : partner ? "Tell us how you work with cleaning companies. No company is set up for you." : "Name your company. You become its Owner.",
+      state: "todo",
+    },
   ];
 }
 
@@ -41,6 +51,7 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
   const [touched, setTouched] = useState(false);
   useSkipWhenSignedIn(!busy, next);
   const invited = inviteTokenIn(next) !== null;
+  const partner = !invited && forPartners(next);
   const mismatch = touched && confirm !== "" && confirm !== password;
 
   async function submit(event: React.FormEvent) {
@@ -104,9 +115,9 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
   return (
     <AuthShell
       eyebrow="Create account"
-      title={invited ? "Create your account to join" : "Start with Selestial"}
-      lead={invited ? "Use the email address your invitation was sent to." : "Create your account. You will set up your company workspace next."}
-      steps={signupSteps(busy ? "sending" : problem ? "failed" : "form", invited)}
+      title={invited ? "Create your account to join" : partner ? "Become a Selestial Partner" : "Start with Selestial"}
+      lead={invited ? "Use the email address your invitation was sent to." : partner ? "Create your Selestial sign-in. You will apply to Selestial Partners next." : "Create your account. You will set up your company workspace next."}
+      steps={signupSteps(busy ? "sending" : problem ? "failed" : "form", invited, partner)}
       events={events}
       below={
         <>
@@ -166,6 +177,7 @@ export function CheckEmailScreen() {
   const [resent, setResent] = useState(false);
   const cooldown = useCooldown("selestial.signup.code", 30);
   const invited = inviteTokenIn(next) !== null;
+  const partner = !invited && forPartners(next);
   const address = signUp?.emailAddress ?? null;
   const pending = Boolean(signUp?.id) && signUp?.status === "missing_requirements" && address !== null;
 
@@ -210,7 +222,7 @@ export function CheckEmailScreen() {
 
   if (isLoaded && isSignedIn && !entering) {
     return (
-      <AuthShell eyebrow="Confirm your email" title="You are already signed in" steps={signupSteps("entering", invited)} events={events}>
+      <AuthShell eyebrow="Confirm your email" title="You are already signed in" steps={signupSteps("entering", invited, partner)} events={events}>
         <QuietButton onClick={() => router.replace(withNext(AUTH.callback, next))}>Continue</QuietButton>
       </AuthShell>
     );
@@ -222,7 +234,7 @@ export function CheckEmailScreen() {
         eyebrow="Confirm your email"
         title="There is nothing to confirm here"
         lead="A code can only be entered in the browser where the account was started. If you opened this page somewhere else, or the sign-up was left too long, start again. If you already confirmed your email, sign in."
-        steps={signupSteps("failed", invited)}
+        steps={signupSteps("failed", invited, partner)}
         events={events}
       >
         <div className="grid gap-3">
@@ -254,7 +266,7 @@ export function CheckEmailScreen() {
           "Loading your sign-up."
         )
       }
-      steps={signupSteps(entering ? "entering" : busy ? "checking" : "code", invited)}
+      steps={signupSteps(entering ? "entering" : busy ? "checking" : "code", invited, partner)}
       events={events}
       below={
         <>
@@ -292,11 +304,12 @@ export function VerifyScreen() {
   const { isLoaded, isSignedIn } = useAuth();
   const { events } = useEvents();
   const invited = inviteTokenIn(next) !== null;
+  const partner = !invited && forPartners(next);
   const linked = LINK_RESULT[params.get("__clerk_status") ?? ""] ?? null;
 
   if (!isLoaded) {
     return (
-      <AuthShell eyebrow="Confirm your email" title="One moment" steps={signupSteps("entering", invited)} events={events}>
+      <AuthShell eyebrow="Confirm your email" title="One moment" steps={signupSteps("entering", invited, partner)} events={events}>
         <p className="text-sm text-[#667085]" role="status">
           Confirming your session.
         </p>
@@ -305,7 +318,7 @@ export function VerifyScreen() {
   }
   if (linked && !linked.ok) {
     return (
-      <AuthShell eyebrow="Confirm your email" title={linked.title} lead={linked.body} steps={signupSteps("failed", invited)} events={events}>
+      <AuthShell eyebrow="Confirm your email" title={linked.title} lead={linked.body} steps={signupSteps("failed", invited, partner)} events={events}>
         <div className="grid gap-3">
           <QuietButton onClick={() => router.push(isSignedIn ? "/app/settings" : withNext(AUTH.login, next))}>{isSignedIn ? "Go to security settings" : "Sign in"}</QuietButton>
         </div>
@@ -313,9 +326,9 @@ export function VerifyScreen() {
     );
   }
   if (isSignedIn) {
-    const steps = signupSteps("entering", invited).map((step) => (step.key === "session" ? { ...step, state: "done" as const } : step.key === "workspace" ? { ...step, state: "needs_you" as const } : step));
+    const steps = signupSteps("entering", invited, partner).map((step) => (step.key === "session" ? { ...step, state: "done" as const } : step.key === "workspace" ? { ...step, state: "needs_you" as const } : step));
     return (
-      <AuthShell eyebrow="Confirm your email" title="Your email is confirmed" lead={invited ? "Your account is ready. Go back to your invitation to join the company." : "Your account is ready and you are signed in. Next, set up your company workspace."} steps={steps} events={events}>
+      <AuthShell eyebrow="Confirm your email" title="Your email is confirmed" lead={invited ? "Your account is ready. Go back to your invitation to join the company." : partner ? "Your account is ready and you are signed in. Next, apply to Selestial Partners." : "Your account is ready and you are signed in. Next, set up your company workspace."} steps={steps} events={events}>
         <div className="grid gap-4">
           <Notice tone="success">Email confirmed.</Notice>
           <form
@@ -325,7 +338,7 @@ export function VerifyScreen() {
             }}
           >
             <SubmitButton busy={false} busyLabel="Opening">
-              {invited ? "Go to my invitation" : "Set up my workspace"}
+              {invited ? "Go to my invitation" : partner ? "Continue to my partner application" : "Set up my workspace"}
             </SubmitButton>
           </form>
         </div>
@@ -337,7 +350,7 @@ export function VerifyScreen() {
       eyebrow="Confirm your email"
       title={linked?.ok ? linked.title : "There is nothing to confirm here"}
       lead={linked?.ok ? "Sign in to continue." : "If you were creating an account, go back to the code screen in the browser where you started. If your email is already confirmed, sign in."}
-      steps={signupSteps(linked?.ok ? "entering" : "failed", invited)}
+      steps={signupSteps(linked?.ok ? "entering" : "failed", invited, partner)}
       events={events}
     >
       <div className="grid gap-3">
