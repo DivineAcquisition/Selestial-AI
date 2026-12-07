@@ -11,6 +11,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { REGISTRY } from "./lib/ai/registry";
 import { accountFor, billingState, BLOCK_WORDS, pricing, verifiedPlan } from "./lib/billing/access";
+import { monthSpend } from "./lib/billing/executions";
 import { AGENT_CATALOG, agentReleased, companyIncludesAgent, planIncludesFeature, RETIRED_AGENT_NAMES } from "./lib/billing/catalog";
 import { cyclePace } from "./lib/billing/pace";
 import { TASKS, type Task } from "./lib/billing/rateCards";
@@ -179,8 +180,9 @@ export const usage = ownerQuery({
     // Creative Studio's own monthly limit, when the Owner set one (Spending controls › per-agent budgets).
     const creativeLimit = account?.controls?.agentBudgets?.studio;
     const creative = planIncludesFeature(plan, "creative_studio")
-      ? // Counted per calendar month (UTC), as the budget itself is enforced (lib/billing/executions.ts monthSpend).
-        { limit: creativeLimit ?? null, used: rows.filter((row) => row.agent === "studio" && row.createdAt >= Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1)).reduce((sum, row) => sum + creditsOf(row), 0) }
+      ? // The very number the budget is enforced on: this calendar month (UTC), work still opening counted at its
+        // estimate. Read on its own, since the rows above start at the chosen range, not the month.
+        { limit: creativeLimit ?? null, used: await monthSpend(ctx, ctx.companyId, now, (row) => row.agent === "studio") }
       : null;
 
     // ── 3. Where credits went ──
