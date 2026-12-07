@@ -26,6 +26,7 @@
  *   growthMrrChanges        each change in a company's recurring monthly price, classified (new, expansion, …)
  *   growthEvents            durable lifecycle events with stable keys and links to authoritative records
  *   growthAudit             meaningful staff actions (merges, exports, sender changes, publication, overrides)
+ *   growthDataRights        one person's Growth and Partner data exported or erased at their request
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -393,7 +394,11 @@ export const growthTables = {
     issues: v.array(v.string()),
     matchProspectId: v.optional(v.id("prospects")),
     prospectId: v.optional(v.id("prospects")),
-  }).index("by_import", ["importId", "index"]),
+  })
+    .index("by_import", ["importId", "index"])
+    /** A person's import rows, for their data export and erasure (convex/growthDataRights.ts). */
+    .index("by_prospect", ["prospectId"])
+    .index("by_match", ["matchProspectId"]),
 
   growthScopes: defineTable({
     prospectId: v.id("prospects"),
@@ -492,4 +497,43 @@ export const growthTables = {
   })
     .index("by_at", ["at"])
     .index("by_prospect", ["prospectId", "at"]),
+
+  /**
+   * One person's Growth and Partner data exported or erased at their request (convex/growthDataRights.ts,
+   * docs/growth/00-architecture.md "Data rights"). The address itself is never kept here: only a hash, to find
+   * earlier requests for the same person, and a masked hint for the list. An erasure runs in batches and keeps
+   * the words it takes out of other people's records (`scrub`) only until it finishes.
+   */
+  growthDataRights: defineTable({
+    kind: v.union(v.literal("export"), v.literal("erasure")),
+    keyKind: v.union(v.literal("email"), v.literal("phone")),
+    /** SHA-256 of the normalized address. */
+    keyHash: v.string(),
+    /** Masked, e.g. "j•••@e•••.com" or "•••• 0141". */
+    keyHint: v.string(),
+    /** The records found for the person when the request was made (or resumed). */
+    subjects: v.object({
+      prospects: v.array(v.id("prospects")),
+      contacts: v.array(v.object({ id: v.id("growthContacts"), prospectId: v.id("prospects") })),
+      partners: v.array(v.id("partners")),
+    }),
+    state: v.union(v.literal("running"), v.literal("completed")),
+    /** Erasure only: the person's names, addresses and numbers, cleared when it finishes. */
+    scrub: v.optional(v.array(v.string())),
+    /** Erasure progress: the unit of work (lib/growth/dataRights.ts) and the cursor within it. */
+    unit: v.number(),
+    cursor: v.optional(v.string()),
+    batchSize: v.number(),
+    /** The batch chain that may continue it; resuming issues a new one, so an old chain stops. */
+    token: v.optional(v.string()),
+    /** Rows changed or deleted, by table. */
+    counts: v.record(v.string(), v.number()),
+    reason: v.optional(v.string()),
+    staffId: v.id("staff"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    finishedAt: v.optional(v.number()),
+  })
+    .index("by_key", ["keyHash", "createdAt"])
+    .index("by_created", ["createdAt"]),
 };
