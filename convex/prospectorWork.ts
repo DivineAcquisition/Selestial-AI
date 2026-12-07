@@ -22,6 +22,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "./_generated/server";
 import { reserveExecution } from "./lib/billing/reserve";
+import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { readProfile } from "./lib/compliance/profile";
 import { recordEvent } from "./lib/events";
 import { unseal, seal } from "./lib/recruiter/secrets";
@@ -34,7 +35,7 @@ import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
 import { openSequenceOf, prepareFirstEmail } from "./lib/prospector/outreach";
 import { apolloDiscover, apolloEnrichCompany, apolloPeople, apolloToken } from "./lib/prospector/providers/apollo";
 import { hunterDiscover, hunterEnrichCompany, hunterDomainSearch, hunterVerify } from "./lib/prospector/providers/hunter";
-import { connectionOf, noteProviderState, PROVIDER_INFO, providerViews, sourcesFor, type ProviderView } from "./lib/prospector/providers/index";
+import { apolloLinked, connectionOf, noteProviderState, PROVIDER_INFO, providerViews, sourcesFor, type ProviderView } from "./lib/prospector/providers/index";
 import { providerFetch } from "./lib/prospector/providers/transport";
 import type { CompanyDetails, DiscoverAnswer, EnrichAnswer, Failure, FoundCompany, FoundPerson, PeopleAnswer, VerifyAnswer } from "./lib/prospector/providers/types";
 import { readSite, type SiteRead } from "./lib/prospector/research";
@@ -348,6 +349,28 @@ function ranked(contacts: Doc<"prospectorContacts">[], roles: readonly Role[]): 
     });
 }
 
+/**
+ * The contacts this run may write to at a business, best first. A run a person started for one person (writing to
+ * someone a reply pointed to) has that person alone, never a better-ranked contact at the same business.
+ */
+async function candidatesFor(ctx: MutationCtx, run: Run, org: Org, settings: Settings): Promise<Doc<"prospectorContacts">[]> {
+  const contacts = ranked(
+    await ctx.db
+      .query("prospectorContacts")
+      .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+      .take(20),
+    rolesFor(org.target, settings.roles),
+  );
+  return run.kind === "prepare" && run.contactId ? contacts.filter((c) => c._id === run.contactId) : contacts;
+}
+
+const SUPPRESSED = "On your suppression list for marketing email, so Prospector doesn't verify or write to it.";
+
+/** On the company's suppression list for marketing email: never verified (no credits spent) and never written to. */
+async function suppressedAddress(ctx: MutationCtx, companyId: Id<"companies">, email: string | undefined): Promise<boolean> {
+  return email !== undefined && blockingSuppression(await activeSuppressions(ctx, companyId, "email", email.toLowerCase()), "marketing") !== null;
+}
+
 async function verifyStep(ctx: MutationCtx, run: Run, company: Doc<"companies">, settings: Settings, now: number): Promise<Plan> {
   const orgs = (await orgsAt(ctx, run._id, "researched", 60)).filter((org) => org.doneStep !== "verify").slice(0, CHUNK.verify);
   if (!orgs.length) {
@@ -359,13 +382,15 @@ async function verifyStep(ctx: MutationCtx, run: Run, company: Doc<"companies">,
   const verifier = sourcesFor(views, "verification")[0] ?? null;
   const items: { orgId: Id<"prospectorOrganizations">; contactId: Id<"prospectorContacts">; email: string }[] = [];
   for (const org of orgs) {
-    const contacts = ranked(
-      await ctx.db
-        .query("prospectorContacts")
-        .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
-        .take(20),
-      rolesFor(org.target, settings.roles),
-    );
+    const all = await candidatesFor(ctx, run, org, settings);
+    const contacts: Doc<"prospectorContacts">[] = [];
+    for (const contact of all) {
+      if (!(await suppressedAddress(ctx, company._id, contact.email))) {
+        contacts.push(contact);
+        continue;
+      }
+      if (contact.eligibility?.reason !== SUPPRESSED) await ctx.db.patch(contact._id, { eligibility: { ok: false, reason: SUPPRESSED, at: now }, updatedAt: now });
+    }
     let decided = false;
     for (const contact of contacts) {
       const verdict = eligibility(contact, now);
@@ -384,7 +409,9 @@ async function verifyStep(ctx: MutationCtx, run: Run, company: Doc<"companies">,
     }
     if (decided) continue;
     const reason = !contacts.length
-      ? "No email address found for someone who buys cleaning. Add one, or upload a list with contacts."
+      ? all.length
+        ? SUPPRESSED
+        : "No email address found for someone who buys cleaning. Add one, or upload a list with contacts."
       : !verifier && contacts.some((c) => needsVerification(c, now))
         ? `Waiting for an email verification source (${views.find((view) => view.provider === "hunter")?.stateWords.toLowerCase() ?? "not configured"}). Nothing is sent to an unverified address.`
         : (eligibility(contacts[0]!, now).reason ?? "No address can be written to.");
@@ -407,16 +434,19 @@ async function prepareStep(ctx: MutationCtx, run: Run, company: Doc<"companies">
       await ctx.db.patch(org._id, { doneStep: "prepare", nextAction: outreach.reason.slice(0, 200), updatedAt: now });
       continue;
     }
-    const contacts = ranked(
-      await ctx.db
-        .query("prospectorContacts")
-        .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
-        .take(20),
-      rolesFor(org.target, settings.roles),
-    );
-    const contact = contacts.find((c) => eligibility(c, now).ok);
+    let contact: Doc<"prospectorContacts"> | undefined;
+    let suppressed = false;
+    for (const candidate of await candidatesFor(ctx, run, org, settings)) {
+      if (!eligibility(candidate, now).ok) continue;
+      if (await suppressedAddress(ctx, company._id, candidate.email)) {
+        suppressed = true;
+        continue;
+      }
+      contact = candidate;
+      break;
+    }
     if (!contact) {
-      await ctx.db.patch(org._id, { stage: "researched", doneStep: "verify", nextAction: "The address is no longer verified; it is checked again first.", updatedAt: now });
+      await ctx.db.patch(org._id, { stage: "researched", doneStep: "verify", nextAction: suppressed ? SUPPRESSED : "The address is no longer verified; it is checked again first.", updatedAt: now });
       continue;
     }
     const prepared = await prepareFirstEmail(ctx, { company, settings, org, contact, now });
@@ -664,7 +694,18 @@ export const applyEnrich = internalMutation({
 const GENERIC = /^(info|hello|hi|contact|contactus|office|admin|sales|service|services|team|frontdesk|front\.desk|reception|support|help|inquiries|enquiries|mail|general|booking|bookings|reservations)@/;
 
 export const applyContacts = internalMutation({
-  args: { runId: v.id("prospectorRuns"), orgId: v.id("prospectorOrganizations"), site: v.any(), provider: v.optional(providerValidator), receiptId: v.optional(v.id("prospectorReceipts")), people: v.any() },
+  args: {
+    runId: v.id("prospectorRuns"),
+    orgId: v.id("prospectorOrganizations"),
+    site: v.any(),
+    provider: v.optional(providerValidator),
+    receiptId: v.optional(v.id("prospectorReceipts")),
+    people: v.any(),
+    /** The paid lookup couldn't be made now and is made when the batch goes on: the business stays suitable. */
+    deferred: v.optional(v.boolean()),
+    /** Why, in words (the monthly limit, billing), when it wasn't a source's own failure. */
+    reason: v.optional(v.string()),
+  },
   handler: async (ctx, args): Promise<{ block?: string }> => {
     const run = await ctx.db.get(args.runId);
     const org = await ctx.db.get(args.orgId);
@@ -769,6 +810,14 @@ export const applyContacts = internalMutation({
       if (people.retry) block = people.words;
     }
 
+    if (args.deferred) {
+      // Not "nobody found": the lookup wasn't made. What the website gave is kept, and the business waits, still
+      // suitable, for the batch to go on (a raised limit, the source answering again), when it is looked up.
+      const why = block ?? args.reason ?? "The lookup couldn't be made just now.";
+      await ctx.db.patch(org._id, { nextAction: `Waiting to find who buys cleaning: ${why}`.slice(0, 200), updatedAt: now });
+      return { block: why };
+    }
+
     const any = existing.some((c) => c.email && (c.state === "candidate" || c.state === "active")) || added > 0;
     await ctx.db.patch(org._id, {
       stage: "researched",
@@ -869,7 +918,8 @@ export const apolloCredential = internalQuery({
   args: { companyId: v.id("companies") },
   handler: async (ctx, args) => {
     const provider = await connectionOf(ctx, args.companyId, "apollo");
-    if (!provider || provider.state !== "connected") return null;
+    // A passing problem a call ran into leaves the account connected; the planner waits it out (providerViews).
+    if (!provider || !apolloLinked(provider)) return null;
     const row = await ctx.db
       .query("prospectorProviderCredentials")
       .withIndex("by_provider", (q) => q.eq("providerId", provider._id))
@@ -896,25 +946,29 @@ export const storeApolloTokens = internalMutation({
 
 export const apolloBound = (companyId: Id<"companies">) => `prospector:apollo:${companyId}`;
 
-/** The company's Apollo token, refreshed when it is about to lapse. Null, with the state noted, when it can't be used. */
-async function apolloAccess(ctx: ActionCtx, companyId: Id<"companies">): Promise<string | null> {
+/**
+ * The company's Apollo token, refreshed when it is about to lapse. When it can't be used, the failure that stopped it,
+ * with its own state (so a passing problem at Apollo's token endpoint isn't recorded as a lapsed connection).
+ */
+async function apolloAccess(ctx: ActionCtx, companyId: Id<"companies">): Promise<string | Failure> {
   const row = await ctx.runQuery(internal.prospectorWork.apolloCredential, { companyId });
-  if (!row) return null;
+  if (!row) return unavailable("apollo");
   const bound = apolloBound(companyId);
-  if (row.expiresAt === null || row.expiresAt > Date.now() + 10 * MINUTE) return unseal(row.sealedAccessToken, bound);
+  if (row.expiresAt === null || row.expiresAt > Date.now() + 10 * MINUTE) return (await unseal(row.sealedAccessToken, bound)) ?? unavailable("apollo");
   const refresh = row.sealedRefreshToken ? await unseal(row.sealedRefreshToken, bound) : null;
   if (!refresh) {
-    await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: "apollo", state: "missing_permission", problem: "Apollo's connection lapsed. Reconnect Apollo from Prospector's data sources." });
-    return null;
+    const lapsed: Failure = { kind: "failure", state: "missing_permission", words: "Apollo's connection lapsed. Reconnect Apollo from Prospector's data sources.", retry: false };
+    await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: "apollo", state: lapsed.state, problem: lapsed.words });
+    return lapsed;
   }
   const answer = await apolloToken({ grant: "refresh_token", refreshToken: refresh });
   if (!answer.ok) {
     await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: "apollo", state: answer.failure.state, problem: answer.failure.words });
-    return null;
+    return answer.failure;
   }
   const sealedAccessToken = await seal(answer.tokens.accessToken, bound);
   const sealedRefreshToken = answer.tokens.refreshToken ? await seal(answer.tokens.refreshToken, bound) : null;
-  if (!sealedAccessToken) return null;
+  if (!sealedAccessToken) return unavailable("apollo");
   await ctx.runMutation(internal.prospectorWork.storeApolloTokens, { companyId, providerId: row.providerId, sealedAccessToken, ...(sealedRefreshToken ? { sealedRefreshToken } : {}), scopes: answer.tokens.scopes, ...(answer.tokens.expiresAt ? { expiresAt: answer.tokens.expiresAt } : {}) });
   return answer.tokens.accessToken;
 }
@@ -938,14 +992,14 @@ async function discover(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
   const companyCalls: { key: string; provider: Provider; units: number }[] = [];
   // Ask for more than the batch needs: the fit checks set some aside.
   const each = Math.max(5, Math.min(100, Math.ceil((plan.limit * 2) / Math.max(1, plan.queries.length))));
-  let token: string | null | undefined;
+  let token: string | Failure | undefined;
   let lastFailure: Failure | null = null;
   for (const query of plan.queries) {
     for (const provider of plan.providers) {
       let answer: DiscoverAnswer;
       if (provider === "apollo") {
         token = token === undefined ? await apolloAccess(ctx, companyId) : token;
-        answer = token ? await apolloDiscover(token, { places: plan.places, keywords: query.keywords, limit: each }) : unavailable("apollo");
+        answer = typeof token === "string" ? await apolloDiscover(token, { places: plan.places, keywords: query.keywords, limit: each }) : token;
         if (answer.kind === "ok") companyCalls.push({ key: `discover:${runId}:${query.target}:apollo`, provider, units: 1 });
       } else answer = await hunterDiscover({ places: plan.places, keywords: query.keywords, limit: each });
       if (answer.kind === "ok") {
@@ -962,7 +1016,7 @@ async function discover(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
 }
 
 async function enrich(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: Id<"companies">, plan: Extract<Plan, { kind: "enrich" }>): Promise<string | null> {
-  let token: string | null | undefined;
+  let token: string | Failure | undefined;
   for (const item of plan.items) {
     let answer: EnrichAnswer;
     let receiptId: Id<"prospectorReceipts"> | undefined;
@@ -980,7 +1034,7 @@ async function enrich(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: Id
       answer = await hunterEnrichCompany(item.domain);
     } else {
       token = token === undefined ? await apolloAccess(ctx, companyId) : token;
-      answer = token ? await apolloEnrichCompany(token, item.domain) : unavailable("apollo");
+      answer = typeof token === "string" ? await apolloEnrichCompany(token, item.domain) : token;
     }
     const applied = await ctx.runMutation(internal.prospectorWork.applyEnrich, { runId, orgId: item.orgId, provider: plan.provider, ...(receiptId ? { receiptId } : {}), answer });
     if (applied.block) return applied.block;
@@ -989,46 +1043,56 @@ async function enrich(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: Id
 }
 
 async function contacts(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: Id<"companies">, plan: Extract<Plan, { kind: "contacts" }>): Promise<string | null> {
-  let token: string | null | undefined;
+  let token: string | Failure | undefined;
   let blocked: string | null = null;
   for (const item of plan.items) {
+    // Once a lookup is refused or a source is down, the rest wait for the batch to go on: none is given up on.
+    if (blocked) break;
     const site = item.readSite && item.domain ? await readSite(fetcher, item.domain) : null;
     let people: PeopleAnswer | null = null;
     let provider: Searcher | undefined;
     let receiptId: Id<"prospectorReceipts"> | undefined;
+    // The lookup couldn't be made now (the monthly limit, billing, a source that is down): the business stays
+    // suitable and is looked up when the batch goes on, rather than being recorded as having nobody to write to.
+    let deferred = false;
     // Broader outreach is light: an address the business publishes is enough. Focused looks for the buyer by name.
     const published = (site?.ok ? site.emails.length : 0) > 0 || item.published;
-    const look = item.needPerson && item.domain && !blocked && !(plan.mode === "broader" && published);
+    const look = item.needPerson && item.domain && !(plan.mode === "broader" && published);
     if (look) {
       for (const source of plan.providers) {
         if (source === "hunter") {
           const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: `lookup:${item.orgId}`, task: "prospector_email_lookup", operation: "domain_search", organizationId: item.orgId });
           if (!opened.ok) {
             blocked = opened.reason;
+            deferred = true;
             break;
           }
           if (opened.repeated) break;
           const refused = await hold(ctx, opened);
           if (refused) {
             blocked = refused;
+            deferred = true;
             break;
           }
           receiptId = opened.receiptId;
           people = await hunterDomainSearch(item.domain!);
         } else {
           token = token === undefined ? await apolloAccess(ctx, companyId) : token;
-          people = token ? await apolloPeople(token, item.domain!, item.titles) : unavailable("apollo");
+          people = typeof token === "string" ? await apolloPeople(token, item.domain!, item.titles) : token;
         }
         provider = source;
         if (people.kind !== "failure") break;
         if (receiptId) {
+          // Released as failed: nothing was charged, and the next try at this lookup opens it again.
           await ctx.runMutation(internal.prospectorWork.releasePaid, { receiptId, note: people.words });
           receiptId = undefined;
         }
         await ctx.runMutation(internal.prospectorWork.noteProvider, { companyId, provider: source, state: people.state, problem: people.words });
       }
+      // Every source failed, and the last for a passing reason: tried again later, not given up on.
+      if (people?.kind === "failure" && people.retry) deferred = true;
     }
-    const applied = await ctx.runMutation(internal.prospectorWork.applyContacts, { runId, orgId: item.orgId, site, people, ...(provider ? { provider } : {}), ...(receiptId ? { receiptId } : {}) });
+    const applied: { block?: string } = await ctx.runMutation(internal.prospectorWork.applyContacts, { runId, orgId: item.orgId, site, people, ...(provider ? { provider } : {}), ...(receiptId ? { receiptId } : {}), ...(deferred ? { deferred: true, reason: blocked ?? undefined } : {}) });
     if (applied.block) blocked = applied.block;
   }
   return blocked;

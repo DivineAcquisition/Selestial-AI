@@ -37,9 +37,10 @@ import { ConnectorError, type Fetcher } from "./lib/connectors/common";
 import { jobberApp, jobberNumber, jobberRedirect } from "./lib/connectors/jobber";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { DISCONNECT_MUTATION, graphql, inWindow, listable, listQuery, oneQuery, toRecords, type RecordInput, type Wait } from "./lib/jobber/api";
+import { CLIENT_PROPERTIES_QUERY, DISCONNECT_MUTATION, graphql, inWindow, listable, listQuery, morePropertiesAfter, oneQuery, PROPERTY_PAGE, propertyRecords, toRecords, type RecordInput, type Wait } from "./lib/jobber/api";
 import { choosableKindValidator, jobberAgentValidator, kindsOf, recordInputValidator, RECORD_KINDS, recordKindValidator, type ChoosableKind, type JobberAgent, type RecordKind } from "./lib/jobber/schema";
 import { meaningOf } from "./lib/jobber/webhook";
+import { customerErased, erasedJobberFields, eraseJobberClient } from "./lib/trust/erase";
 import { cleanAddress } from "./properties";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -50,6 +51,10 @@ const RECONCILE_EVERY = 6 * 60 * 60 * 1000;
 const RECONCILE_WINDOW = 30 * DAY;
 const STEP_LEASE = 5 * 60 * 1000;
 const MAX_EVENT_ATTEMPTS = 5;
+/** Further pages of one client's properties read at most (over 10,000 properties); past that, the reason is shown. */
+const MAX_PROPERTY_PAGES = 100;
+/** Records of one type handled per pass when the Owner's keep-or-remove choice is applied. */
+const CHOICE_BATCH = 200;
 /** Where clients the sync creates say they came from, apart from the one-time import ("import:jobber"). */
 const SYNC_SOURCE = "jobber-sync";
 
@@ -214,10 +219,12 @@ export const step = internalAction({
       const { data, errors } = await graphql<Record<string, { nodes?: Record<string, unknown>[]; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } } | null>>(go, token, listQuery(kind), variables, wait);
       const page = data[root];
       if (!page) throw new ConnectorError("failed", errors[0] ? `Jobber didn't list ${kind}s: ${errors[0]}` : `Jobber didn't list ${kind}s.`);
-      const records = (page.nodes ?? []).flatMap((node) => toRecords(kind, node)).filter((r) => inWindow(r, since));
+      const read = await withAllProperties(token, kind, page.nodes ?? []);
+      const records = read.records.filter((r) => inWindow(r, since));
       await applyAll(ctx, connectionId, records, args.runId);
       const next = page.pageInfo?.hasNextPage && page.pageInfo.endCursor ? page.pageInfo.endCursor : null;
-      await ctx.runMutation(internal.jobberSync.advance, { runId: args.runId, kind, cursor: next, fetched: records.length, problem: errors.length ? `Some ${kind} details couldn't be read: ${errors[0]}` : undefined });
+      const problem = errors.length ? `Some ${kind} details couldn't be read: ${errors[0]}` : (read.problem ?? undefined);
+      await ctx.runMutation(internal.jobberSync.advance, { runId: args.runId, kind, cursor: next, fetched: records.length, problem });
     } catch (error) {
       const known = error instanceof ConnectorError ? error : null;
       if (known?.kind === "auth") {
@@ -235,6 +242,40 @@ export const step = internalAction({
     return null;
   },
 });
+
+/**
+ * Jobber's nodes as records, with every property of each client: the first page comes with the client and the
+ * rest are read here, page by page. A client whose properties couldn't all be read keeps those that were, and the
+ * reason is returned to be shown. Signing in again, or Jobber asking to slow down, stops the read as a whole.
+ */
+async function withAllProperties(token: string, kind: RecordKind, nodes: Record<string, unknown>[]): Promise<{ records: RecordInput[]; problem: string | null }> {
+  const records: RecordInput[] = [];
+  let problem: string | null = null;
+  for (const node of nodes) {
+    const read = toRecords(kind, node);
+    records.push(...read);
+    const clientId = kind === "client" ? read[0]?.jobberId : undefined;
+    let after = clientId ? morePropertiesAfter(node.clientProperties) : null;
+    for (let pages = 0; clientId && after; pages += 1) {
+      if (pages >= MAX_PROPERTY_PAGES) {
+        problem = `Only the first ${((pages + 1) * PROPERTY_PAGE).toLocaleString("en-US")} properties of a client were read.`;
+        break;
+      }
+      try {
+        const { data, errors } = await graphql<{ client?: { clientProperties?: unknown } | null }>(go, token, CLIENT_PROPERTIES_QUERY, { id: clientId, propertiesAfter: after }, wait);
+        const properties = data.client?.clientProperties;
+        if (!properties) throw new ConnectorError("failed", errors[0] ?? "Jobber didn't list them.");
+        records.push(...propertyRecords(clientId, properties));
+        after = morePropertiesAfter(properties);
+      } catch (error) {
+        if (error instanceof ConnectorError && (error.kind === "auth" || error.kind === "limit")) throw error;
+        problem = `Some properties of a client with many couldn't be read${error instanceof ConnectorError ? `: ${error.message}` : "."}`;
+        break;
+      }
+    }
+  }
+  return { records, problem };
+}
 
 /** Stores records, then links each client on its own (finding a possible duplicate reads many clients). */
 async function applyAll(ctx: ActionCtx, connectionId: Id<"connectorConnections">, records: RecordInput[], runId?: Id<"jobberSyncRuns">) {
@@ -295,6 +336,28 @@ export const finishRun = internalMutation({
     return null;
   },
 });
+
+/**
+ * When a record type's own first import finished, in the sync running now (null: not brought over yet). What that
+ * import brought over is history, never a reason to contact anyone. A type added later (updateSetup) is imported
+ * on its own, so its history runs to the end of that import, not the first one. Imports that finished before this
+ * sync's first one (`initialDoneAt`) belong to an earlier sync of the connection and don't count.
+ */
+export async function firstImportedAt(ctx: { db: QueryCtx["db"] }, connection: Doc<"connectorConnections">, kind: RecordKind): Promise<number | null> {
+  const first = connection.sync?.initialDoneAt;
+  if (first === undefined) return null;
+  const imports = await ctx.db
+    .query("jobberSyncRuns")
+    .withIndex("by_connection_kind_started", (q) => q.eq("connectionId", connection._id).eq("kind", "initial"))
+    .order("desc")
+    .take(100);
+  let at: number | null = null;
+  for (const run of imports) {
+    if ((run.status !== "done" && run.status !== "partial") || run.finishedAt === undefined || run.finishedAt < first) continue;
+    if (run.steps.some((s) => s.kind === kind) && (at === null || run.finishedAt < at)) at = run.finishedAt;
+  }
+  return at;
+}
 
 /** Counts what is kept from Jobber, one record type per read, so a large account stays within read limits. */
 export const recount = internalAction({
@@ -382,8 +445,12 @@ export const applyBatch = internalMutation({
         if (client?.customerId) links.customerId = client.customerId;
         if (property?.propertyId) links.propertyId = property.propertyId;
       }
-      if (input.kind === "user" && !existing?.cleanerId) links.suggestedCleanerId = await suggestCleaner(ctx, companyId, input);
-      const row = { ...input, ...links, connectionId: connection._id, accountId: connection.jobberAccountId, fetchedAt: now, seenRunId: args.runId ?? existing?.seenRunId, removedAt: undefined, removedWhy: undefined, detachedAt: undefined };
+      // The person it is about was erased (convex/lib/trust/erase.ts): Jobber's name, contact details and addresses for
+      // it are never stored again, nor for a property added in Jobber afterwards to an erased client.
+      const erasedAt = existing?.erasedAt ?? (input.kind === "property" ? client?.erasedAt : undefined);
+      const fields: RecordInput = erasedAt && (input.kind === "client" || input.kind === "property" || input.kind === "user") ? { ...input, ...erasedJobberFields(input.kind) } : input;
+      if (input.kind === "user" && !existing?.cleanerId) links.suggestedCleanerId = await suggestCleaner(ctx, companyId, fields);
+      const row = { ...fields, ...links, erasedAt, connectionId: connection._id, accountId: connection.jobberAccountId, fetchedAt: now, seenRunId: args.runId ?? existing?.seenRunId, removedAt: undefined, removedWhy: undefined, detachedAt: undefined };
       let recordId: Id<"jobberRecords">;
       if (existing) {
         const { _id, _creationTime, ...kept } = existing;
@@ -402,6 +469,12 @@ export const applyBatch = internalMutation({
 
 /** Jobber's contact fields on the Selestial client. Only Jobber's own fields are changed. */
 async function writeClientFields(ctx: MutationCtx, customer: Doc<"customers">, record: Doc<"jobberRecords">) {
+  // An erased client stays erased: nothing from Jobber is written back to them, and Jobber's copy here is blanked.
+  if (record.erasedAt) return;
+  if (await customerErased(ctx, customer)) {
+    await eraseJobberClient(ctx, record);
+    return;
+  }
   const name = (record.isCompany && record.companyName ? record.companyName : record.name ?? record.companyName ?? customer.name).slice(0, 160);
   const patch: Partial<Doc<"customers">> = {};
   if (name && name !== customer.name) patch.name = name;
@@ -419,7 +492,8 @@ export const linkClient = internalMutation({
   args: { recordId: v.id("jobberRecords") },
   handler: async (ctx, args) => {
     const record = await ctx.db.get(args.recordId);
-    if (!record || record.kind !== "client" || record.removedAt) return null;
+    // An erased client is never written to again, and never made into a new client.
+    if (!record || record.kind !== "client" || record.removedAt || record.erasedAt) return null;
     const connection = await ctx.db.get(record.connectionId);
     if (!usable(connection)) return null;
     if (record.customerId) {
@@ -492,7 +566,7 @@ const sameText = (a?: string, b?: string) => (a ?? "").trim().toLowerCase() === 
 /** A Jobber property as a property of its Selestial client: the same address found again, or a new one. */
 async function linkProperty(ctx: MutationCtx, recordId: Id<"jobberRecords">) {
   const record = await ctx.db.get(recordId);
-  if (!record || record.kind !== "property") return;
+  if (!record || record.kind !== "property" || record.erasedAt) return;
   const client = await recordOf(ctx, record.companyId, "client", record.parent.clientId);
   if (!client?.customerId) return;
   const a = record.address;
@@ -561,6 +635,7 @@ export const resolveClient = managerMutation({
 
 /** A person confirms, or clears, which Selestial cleaner a Jobber team member is. A suggestion alone links nothing. */
 export const linkTeamMember = ownerMutation({
+  fullPlan: true,
   args: { recordId: v.id("jobberRecords"), cleanerId: v.union(v.id("cleaners"), v.null()) },
   handler: async (ctx, args) => {
     const record = await ctx.db.get(args.recordId);
@@ -672,7 +747,10 @@ async function refetch(ctx: ActionCtx, connectionId: Id<"connectorConnections">,
     await ctx.runMutation(internal.jobberSync.markRemoved, { connectionId, kind, jobberId, why: errors.length ? "inaccessible" : "deleted" });
     return;
   }
-  await applyAll(ctx, connectionId, toRecords(kind, node));
+  const read = await withAllProperties(token, kind, [node]);
+  await applyAll(ctx, connectionId, read.records);
+  // What was read is kept; the delivery is tried again, and shows the reason if it never completes.
+  if (read.problem) throw new ConnectorError("failed", read.problem);
 }
 
 export const processEvent = internalAction({
@@ -894,16 +972,24 @@ export const applyRecordChoice = internalMutation({
     const connection = await ctx.db.get(args.connectionId);
     if (!connection || connection.status !== "disconnected" || (connection.recordChoice !== "keep" && connection.recordChoice !== "remove")) return null;
     const now = Date.now();
+    const keep = connection.recordChoice === "keep";
     let done = true;
     for (const kind of RECORD_KINDS) {
-      const rows = await ctx.db
-        .query("jobberRecords")
-        .withIndex("by_connection_kind", (q) => q.eq("connectionId", connection._id).eq("kind", kind))
-        .take(200);
-      const todo = connection.recordChoice === "keep" ? rows.filter((r) => !r.detachedAt) : rows;
-      if (todo.length === 200 || (connection.recordChoice === "keep" && todo.length && rows.length === 200)) done = false;
-      for (const row of todo) {
-        if (connection.recordChoice === "keep") {
+      // Keep reads only records not yet a snapshot, and Remove deletes what it reads, so each pass starts where the
+      // last one stopped, however many records there are.
+      const rows = keep
+        ? await ctx.db
+            .query("jobberRecords")
+            .withIndex("by_connection_kind_detached", (q) => q.eq("connectionId", connection._id).eq("kind", kind).eq("detachedAt", undefined))
+            .take(CHOICE_BATCH)
+        : await ctx.db
+            .query("jobberRecords")
+            .withIndex("by_connection_kind", (q) => q.eq("connectionId", connection._id).eq("kind", kind))
+            .take(CHOICE_BATCH);
+      // A full batch may have more behind it: another pass follows, and the choice is finished only when nothing is left.
+      if (rows.length === CHOICE_BATCH) done = false;
+      for (const row of rows) {
+        if (keep) {
           await ctx.db.patch(row._id, { detachedAt: now });
           continue;
         }

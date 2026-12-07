@@ -12,6 +12,7 @@ import Link from "next/link";
 import { LogoGlyph, Logo } from "@/components/brand/logo";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { BorderBeam } from "@/components/ui/border-beam";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { commissionSentence, FAQ, money, percent, PLAN_FACTS, RULES, termsPublished } from "@/lib/partners/content";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +83,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
             <a href={signInHref} className="rounded-lg px-3 py-2 font-medium whitespace-nowrap text-[#3d3654] hover:bg-white">
               Sign in
             </a>
-            <a href={joinHref} className="inline-flex items-center gap-1.5 rounded-lg bg-[#6838ef] px-3.5 py-2 font-medium whitespace-nowrap text-white shadow-[0_8px_20px_-10px_rgba(104,56,239,0.8)] hover:bg-[#5126c7]">
+            <a href={joinHref} className={buttonVariants({ variant: "gradient", size: "sm" })}>
               Join free
             </a>
           </div>
@@ -106,7 +107,7 @@ export function PartnersLanding({ joinHref, signInHref, termsHref, privacyHref, 
                 {commissionSentence(published)} Free to join, and you don&rsquo;t need a Selestial subscription.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
-                <a href={joinHref} className="group inline-flex items-center gap-2 rounded-xl bg-[#6838ef] px-5 py-3 font-medium text-white shadow-[0_14px_34px_-14px_rgba(104,56,239,0.85)] transition hover:bg-[#5126c7]">
+                <a href={joinHref} className={cn(buttonVariants({ variant: "gradient", size: "xl" }), "group rounded-xl before:rounded-[calc(var(--radius-xl)-1px)]")}>
                   Become a partner <ArrowRight size={16} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
                 </a>
                 <a href={termsHref} className="rounded-xl border border-[#e4ddfb] bg-white px-4 py-3 text-sm font-medium text-[#3f1d9e] hover:border-[#cfc2ff]">
@@ -364,7 +365,7 @@ function PortalPreview({ published }: { published: boolean }) {
             <p className="text-[11px] font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Your referral link</p>
             <div className="mt-2 flex items-center gap-2">
               <span className="flex-1 truncate rounded-lg border border-[#d9cffd] bg-[#faf9ff] px-3 py-2 font-mono text-xs text-[#211a35]">partners.selestial.io/r/your-name</span>
-              <span className="inline-flex items-center gap-1 rounded-lg bg-[#6838ef] px-2.5 py-2 text-xs font-medium text-white">
+              <span className={cn(buttonVariants({ variant: "gradient", size: "xs" }), "pointer-events-none")}>
                 <Copy size={13} aria-hidden /> Copy
               </span>
             </div>

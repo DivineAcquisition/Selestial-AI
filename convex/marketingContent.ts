@@ -41,12 +41,18 @@ async function assetsOf(ctx: Ctx, companyId: Id<"companies">, ids: readonly stri
   return out;
 }
 
+/** The claims check on a post's words, against the company's confirmed claims. Approval and marking it posted run it. */
+function postClaimProblems(item: Pick<Doc<"marketingContentItems">, "title" | "caption">, claims: Doc<"marketingSetups">["claims"], assets: AssetFact[]): string[] {
+  const generated = assets.some((a) => a.generated);
+  const realPhotos = assets.some((a) => a.real);
+  return (claimProblems(`${item.title}\n${item.caption}`, claims, { generatedMedia: generated, realPhotos }) as ClaimProblem[]).map((problem) => problem.words);
+}
+
 /** What blocks a post's approval, in words. */
 function postProblems(item: Pick<Doc<"marketingContentItems">, "title" | "caption" | "pillar" | "format" | "assetIds">, claims: Doc<"marketingSetups">["claims"], assets: AssetFact[]): string[] {
   const out: string[] = [];
-  const generated = assets.some((a) => a.generated);
   const realPhotos = assets.some((a) => a.real);
-  for (const problem of claimProblems(`${item.title}\n${item.caption}`, claims, { generatedMedia: generated, realPhotos }) as ClaimProblem[]) out.push(problem.words);
+  out.push(...postClaimProblems(item, claims, assets));
   if (item.assetIds.length !== assets.length) out.push("An image or video it names is no longer in Creative Studio.");
   for (const asset of assets) {
     if (asset.archived) out.push(`"${asset.label}" is archived. Choose another, or restore it in Creative Studio.`);
@@ -178,7 +184,10 @@ export const approveItem = managerMutation({
   },
 });
 
-/** A person posted it themselves and says so. Selestial checks nothing on the platform. */
+/**
+ * A person posted it themselves and says so. Selestial checks nothing on the platform. The post's claims are checked
+ * again against the claims confirmed now: one removed since approval stops it from being recorded as posted.
+ */
 export const markPosted = managerMutation({
   fullPlan: true,
   args: { itemId: v.id("marketingContentItems"), url: v.optional(v.string()) },
@@ -186,6 +195,8 @@ export const markPosted = managerMutation({
     requireWorkspace(ctx.company);
     const row = await ownedItem(ctx, args.itemId);
     if (row.state !== "approved") throw userError("Approve the post before marking it posted.");
+    const claims = postClaimProblems(row, (await setupOf(ctx, ctx.companyId))?.claims ?? [], await assetsOf(ctx, ctx.companyId, row.assetIds));
+    if (claims.length) throw userError(`A claim in this post no longer holds. ${claims.slice(0, 2).join(" ")} Edit the post and approve it again, then mark it posted.`);
     const url = line(args.url, 500);
     if (url && !/^https:\/\/[^\s/]+\.[^\s]+$/.test(url)) throw userError("The link must be a full https:// address.");
     const now = Date.now();

@@ -50,14 +50,20 @@ export function KeyHealthPage() {
         title="Key health"
         lead="Whether each provider key on this backend actually works. Each check makes one harmless request that only reads, or that the provider refuses before acting: nothing is sent, bought, charged or changed, and no key is shown or stored."
         actions={
-          <Button loading={busy || running} onClick={() => void run(() => start({}))}>
-            {running ? "Checking…" : "Check all keys"}
-          </Button>
+          data?.allowed === false ? null : (
+            <Button loading={busy || running} onClick={() => void run(() => start({}))}>
+              {running ? "Checking…" : "Check all keys"}
+            </Button>
+          )
         }
       />
       <FormError message={error} />
       {data === undefined ? (
         <Skeleton className="h-48" />
+      ) : data.allowed === false ? (
+        <Panel>
+          <p className="p-4 text-sm text-muted-foreground">Key health is for admins: each check calls every outside provider with this backend&apos;s keys. Ask an admin to run it.</p>
+        </Panel>
       ) : !latest ? (
         <Panel>
           <p className="p-4 text-sm text-muted-foreground">No check has run on this backend yet. Check all keys to see which work.</p>

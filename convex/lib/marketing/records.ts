@@ -83,12 +83,27 @@ export async function ruleContext(ctx: Ctx, company: Doc<"companies">, assetIds:
   const [services, setup] = await Promise.all([servicesOf(ctx, company._id), setupOf(ctx, company._id)]);
   return {
     serviceAreas: businessSettingsOf(company).serviceAreas,
+    cities: setup?.cities ?? [],
     services: new Map(services.map((s) => [s.key, { name: s.name, fromCents: s.fromCents }])),
     claims: setup?.claims ?? [],
     maxDollarOffCents: setup?.maxDollarOffCents,
     maxPercentOff: setup?.maxPercentOff ?? salesSettings(company).discounts.maxPercent,
     assets: await assetFacts(ctx, company._id, assetIds),
   };
+}
+
+/**
+ * The company's campaigns whose recorded launch has this ad platform campaign id (digits only, as markLaunched keeps
+ * it). markLaunched allows one campaign per id, so this is one campaign or none; a few are read in case older
+ * records repeat an id.
+ */
+export async function campaignsLaunchedAs(ctx: Ctx, companyId: Id<"companies">, externalCampaignId: string): Promise<Doc<"marketingCampaigns">[]> {
+  const id = externalCampaignId.replace(/\D/g, "");
+  if (!id) return [];
+  return ctx.db
+    .query("marketingCampaigns")
+    .withIndex("by_company_external", (q) => q.eq("companyId", companyId).eq("launch.externalCampaignId", id))
+    .take(5);
 }
 
 /** A tracking code: "sel-" and six letters or digits, unique in the company. */

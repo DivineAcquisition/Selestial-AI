@@ -19,6 +19,11 @@ export type Problem = { stage: Stage; level: "block" | "warn"; words: string };
 export type RuleContext = {
   /** The company's service area ZIPs. Empty means anywhere. */
   serviceAreas: readonly string[];
+  /**
+   * The cities or neighborhoods the company records where it works (Marketing's Playbook, Where you work). Business
+   * settings record ZIP codes and circles, not cities. Empty or absent: nothing is said about an audience's cities.
+   */
+  cities?: readonly string[];
   /** Published services by key, with their lowest published price when known. */
   services: ReadonlyMap<string, { name: string; fromCents: number | null }>;
   claims: readonly Claim[];
@@ -111,6 +116,31 @@ export function cleanStage<S extends Stage>(stage: S, value: Stages[S]): Stages[
 
 const https = (url: string) => /^https:\/\/[^\s/]+\.[^\s]+$/.test(url);
 const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
+/** A place's name before any ", TX" part, ignoring case, accents and punctuation: "Austin, TX" and "austin" are one place. */
+const placeName = (value: string) =>
+  (value.split(",")[0] ?? "")
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * The claims check over every word people will read (the offer and the creative), against the company's confirmed
+ * claims. Approval runs it inside stageProblems; recording a launch runs it again on the approved version, so a claim
+ * removed since approval stops the launch from being recorded.
+ */
+export function claimStageProblems(stages: Stages, ctx: Pick<RuleContext, "claims" | "assets">): Problem[] {
+  const { offer, creative } = stages;
+  const assets = creative.assetIds.map((id) => ctx.assets.get(id));
+  const generated = assets.some((asset) => asset?.generated);
+  const realPhotos = assets.some((asset) => asset?.real && asset.permission);
+  const texts = [
+    { label: STAGE_WORDS.offer.label, text: [offer.headline, offer.terms, offer.problem, offer.promise, ...offer.proof, offer.callToAction].join("\n") },
+    { label: STAGE_WORDS.creative.label, text: [...creative.primaryTexts, ...creative.headlines, ...creative.descriptions, ...creative.callouts, creative.leadForm?.intro ?? "", creative.leadForm?.thankYou ?? ""].join("\n") },
+  ];
+  return claimProblemsIn(texts, ctx.claims, { generatedMedia: generated, realPhotos: assets.length ? realPhotos : undefined }).map((problem) => ({ stage: problem.where === STAGE_WORDS.offer.label ? "offer" : "creative", level: "block", words: problem.words }));
+}
 
 export function stageProblems(stages: Stages, ctx: RuleContext): Problem[] {
   const out: Problem[] = [];
@@ -131,6 +161,13 @@ export function stageProblems(stages: Stages, ctx: RuleContext): Problem[] {
   if (ctx.serviceAreas.length) {
     const outside = audience.postalCodes.filter((code) => !ctx.serviceAreas.includes(code));
     if (outside.length) add("audience", "block", `Outside your service area: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ` and ${outside.length - 8} more` : ""}. Remove them, or add them to your service area first.`);
+  }
+  // Cities are only compared with the cities the company itself records, and only warned about: a name can't be
+  // checked against ZIP codes or circles.
+  const known = new Set((ctx.cities ?? []).map(placeName).filter(Boolean));
+  if (known.size) {
+    const unknown = audience.cities.filter((city) => placeName(city) && !known.has(placeName(city)));
+    if (unknown.length) add("audience", "warn", `Not among the cities in Marketing's Playbook (Where you work): ${unknown.slice(0, 8).join(", ")}${unknown.length > 8 ? ` and ${unknown.length - 8} more` : ""}. Check you serve ${unknown.length === 1 ? "it" : "them"}, or add ${unknown.length === 1 ? "it" : "them"} there.`);
   }
   if (!audience.who) add("audience", "block", "Say who it is for, in words: their need and situation.");
   const trait = protectedTraitProblem(`${audience.who} ${audience.exclusions.join(" ")}`);
@@ -202,13 +239,7 @@ export function stageProblems(stages: Stages, ctx: RuleContext): Problem[] {
   if (channel === "organic" && creative.primaryTexts.length === 0) add("creative", "block", "Write the post's text.");
 
   // Claims, across every word people will read
-  const generated = assets.some(({ asset }) => asset?.generated);
-  const realPhotos = assets.some(({ asset }) => asset?.real && asset.permission);
-  const texts = [
-    { label: STAGE_WORDS.offer.label, text: [offer.headline, offer.terms, offer.problem, offer.promise, ...offer.proof, offer.callToAction].join("\n") },
-    { label: STAGE_WORDS.creative.label, text: [...creative.primaryTexts, ...creative.headlines, ...creative.descriptions, ...creative.callouts, creative.leadForm?.intro ?? "", creative.leadForm?.thankYou ?? ""].join("\n") },
-  ];
-  for (const problem of claimProblemsIn(texts, ctx.claims, { generatedMedia: generated, realPhotos: assets.length ? realPhotos : undefined })) add(problem.where === STAGE_WORDS.offer.label ? "offer" : "creative", "block", problem.words);
+  out.push(...claimStageProblems(stages, ctx));
 
   // Tracking and Sales handoff
   if (!tracking.source || !tracking.medium) add("tracking", "block", "Set the source and medium for the tracking links.");

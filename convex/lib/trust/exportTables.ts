@@ -22,7 +22,18 @@ export type ExportTable = {
   keep?: (row: Record<string, unknown>) => boolean;
   /** Why some rows are left out. */
   keepWhy?: string;
+  /**
+   * A copy of each kept row as it is written, when some words in it never leave (a secret written into a message's
+   * text). It takes the row read for this page and returns what is written; nothing stored changes.
+   */
+  transform?: (row: Record<string, unknown>) => Record<string, unknown>;
+  /** What the transform takes out, and why. */
+  transformWhy?: string;
 };
+
+/** A thread's reply key (32 hex characters, lib/prospector/outreach.ts) wherever it appears in words. */
+const REPLY_KEY = /(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/gi;
+const withoutReplyKey = (value: unknown): unknown => (typeof value === "string" ? value.replace(REPLY_KEY, "[reply key removed]") : Array.isArray(value) ? value.map(withoutReplyKey) : value);
 
 export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "members", index: "by_company" },
@@ -284,7 +295,19 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "prospectorReceipts", index: "by_company_key" },
   { table: "prospectorSpend", index: "by_company_month" },
   { table: "prospectorSequences", index: "by_company_state", omit: ["replyKey"], why: "Half of the address replies come back to, and the key in the opt-out link: with it, anyone could post into the thread or opt the person out." },
-  { table: "prospectorMessages", index: "by_company_created" },
+  // The thread's reply key is also in its emails' words: in the opt-out link Prospector writes into every email
+  // (…/prospector/unsubscribe?t=<key>), in the reply address p-<key>@… an answer is sent to, and in whatever a reply
+  // quotes of either. Every email is written, with the key taken out of those words.
+  {
+    table: "prospectorMessages",
+    index: "by_company_created",
+    transform: (row) => {
+      const out: Record<string, unknown> = { ...row };
+      for (const field of ["subject", "body", "problem", "summary", "from", "to", "claims"]) if (field in out) out[field] = withoutReplyKey(out[field]);
+      return out;
+    },
+    transformWhy: "The thread's reply key is taken out of each email's words (the opt-out link and the reply address): with it, anyone could post into the thread or opt the person out.",
+  },
   { table: "prospectorImports", index: "by_company_key" },
   { table: "prospectorExclusions", index: "by_company_created" },
   { table: "pricingProfiles", index: "by_company" },

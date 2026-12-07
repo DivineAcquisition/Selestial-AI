@@ -17,8 +17,8 @@ import { companyQuery, ownerMutation } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
-import { requireWorkspace } from "./lib/marketing/access";
-import { currentMeta } from "./lib/marketing/connections";
+import { agentState, requireWorkspace, switchedOn } from "./lib/marketing/access";
+import { currentMeta, liveMeta } from "./lib/marketing/connections";
 import { adAccounts, campaignInsights, campaignStatuses, exchangeCode, META_SCOPES, metaApp, metaAuthUrl, MetaError, metaRedirectUri, whoAndScopes } from "./lib/marketing/meta";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 import { queueReads } from "./marketingResults";
@@ -27,6 +27,8 @@ const STATE_LIFE = 10 * 60 * 1000;
 export const PENDING_LIFE = 15 * 60 * 1000;
 const binding = (id: Id<"marketingConnections">) => `marketing-meta:${id}`;
 const RESULTS_PATH = "/app/agents/marketing/results";
+/** A connection that ends: no longer read, its access thrown away. */
+const ENDED = { status: "disconnected" as const, sealedToken: undefined, confirmHash: undefined, pendingUntil: undefined, adAccounts: [] };
 
 export function afterMeta(outcome: "confirm" | "failed" | "declined" | "expired" | "no_permission", origin?: string | null, confirm?: string): string {
   const pending = outcome === "confirm" && confirm ? `&pending=${encodeURIComponent(confirm)}` : "";
@@ -44,7 +46,9 @@ export const startConnect = ownerMutation({
     if (!app || !redirectUri || !(await secretsConfigured())) throw userError("Connecting Meta isn't available on this deployment yet. Enter results by hand or import a CSV from Ads Manager.");
     const state = await randomToken();
     const now = Date.now();
-    await ctx.db.insert("marketingConnections", { companyId: ctx.companyId, provider: "meta", status: "connecting", stateHash: await hashToken(state), stateExpiresAt: now + STATE_LIFE, ...(returnOrigin(args.returnTo) ? { returnOrigin: returnOrigin(args.returnTo)! } : {}), scopes: [], adAccounts: [], connectedBy: ctx.member._id, createdAt: now, updatedAt: now });
+    const connectionId = await ctx.db.insert("marketingConnections", { companyId: ctx.companyId, provider: "meta", status: "connecting", stateHash: await hashToken(state), stateExpiresAt: now + STATE_LIFE, ...(returnOrigin(args.returnTo) ? { returnOrigin: returnOrigin(args.returnTo)! } : {}), scopes: [], adAccounts: [], connectedBy: ctx.member._id, createdAt: now, updatedAt: now });
+    // A sign-in that never comes back (a closed tab, a second Connect click) stops waiting with its state.
+    await ctx.scheduler.runAfter(STATE_LIFE, internal.marketingMeta.expireStart, { connectionId });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.meta_connect_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     return { url: metaAuthUrl(app, { redirectUri, state }) };
   },
@@ -81,6 +85,16 @@ export const expirePending = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.connectionId);
     if (row && row.status === "connecting") await ctx.db.patch(row._id, { status: "disconnected", sealedToken: undefined, confirmHash: undefined, pendingUntil: undefined, adAccounts: [], updatedAt: Date.now() });
+    return null;
+  },
+});
+
+/** A sign-in Meta never answered for the Owner to confirm ends when its state does. One Meta answered waits for expirePending. */
+export const expireStart = internalMutation({
+  args: { connectionId: v.id("marketingConnections") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.connectionId);
+    if (row && row.status === "connecting" && !row.confirmHash) await ctx.db.patch(row._id, { ...ENDED, updatedAt: Date.now() });
     return null;
   },
 });
@@ -139,14 +153,13 @@ export const confirmConnect = ownerMutation({
     const account = row.adAccounts.find((a) => a.id === args.accountId);
     if (!account) throw userError("Choose one of the ad accounts Meta listed.");
     const now = Date.now();
-    // An earlier connection stops being used: its access is thrown away.
-    for (const old of await ctx.db.query("marketingConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(20)) {
-      if (old._id !== row._id && old.status !== "disconnected") await ctx.db.patch(old._id, { status: "disconnected", sealedToken: undefined, confirmHash: undefined, adAccounts: [], updatedAt: now });
-    }
+    // Every earlier connection, and any other sign-in still waiting, stops being used: its access is thrown away.
+    for (const old of await liveMeta(ctx, ctx.companyId)) if (old._id !== row._id) await ctx.db.patch(old._id, { ...ENDED, updatedAt: now });
     await ctx.db.patch(row._id, { status: "connected", accountId: account.id, confirmHash: undefined, pendingUntil: undefined, problem: undefined, updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.meta_connected", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { scopes: row.scopes.join(",") } });
-    const reads = await queueReads(ctx, ctx.company, { requestedBy: ctx.member._id });
-    return { connected: true, account: account.name || account.id, reading: reads.meta };
+    // Its first read, as after a launch is recorded (marketing.markLaunched): only while Marketing may work and reading results is on.
+    const reads = agentState(ctx.company).ok && (await switchedOn(ctx, ctx.companyId, "marketing.read_results")) ? await queueReads(ctx, ctx.company, { requestedBy: ctx.member._id }) : null;
+    return { connected: true, account: account.name || account.id, reading: reads?.meta ?? 0 };
   },
 });
 
@@ -175,13 +188,10 @@ export const disconnect = ownerMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    let changed = 0;
-    for (const row of await ctx.db.query("marketingConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(20)) {
-      if (row.status === "disconnected") continue;
-      await ctx.db.patch(row._id, { status: "disconnected", sealedToken: undefined, confirmHash: undefined, pendingUntil: undefined, adAccounts: [], updatedAt: now });
-      changed += 1;
-    }
-    if (changed) await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.meta_disconnected", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
+    // Every live row, however many earlier sign-ins the company has: connected, needing attention, or still signing in.
+    const live = await liveMeta(ctx, ctx.companyId);
+    for (const row of live) await ctx.db.patch(row._id, { ...ENDED, updatedAt: now });
+    if (live.length) await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.meta_disconnected", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     return null;
   },
 });
