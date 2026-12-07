@@ -40,6 +40,8 @@ export const PUBLIC_QUERY_FILES = [
   "convex/bookingPublic.ts",
   // The unsubscribe page for a notification: only the category name and company the signed token names.
   "convex/notifications.ts",
+  // The unsubscribe page for a Growth email: only whether email to the address the signed token names is already off.
+  "convex/growthUnsubscribe.ts",
   // A company's published texting pages (privacy, texting terms, sign-up): only the page's own words and the company's public name.
   "convex/textingPublic.ts",
   // A company's public application pages: its public name and brand, and the roles it opened to anyone, as the Owner wrote them.
