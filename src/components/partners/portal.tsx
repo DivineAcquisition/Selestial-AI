@@ -13,6 +13,7 @@ import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { clerkPublishableKey, convexUrl } from "@/lib/app/config";
 import { AUTH, withNext } from "@/lib/auth/routes";
 import { DESTINATION_OPTIONS, money } from "@/lib/partners/content";
 
@@ -41,7 +42,19 @@ const NAV = [
 ] as const;
 
 /** Sends a signed-out visitor to sign in, and anyone without a partner record to join. */
-export function PartnerShell({ children, needsPartner = true }: { children: React.ReactNode; needsPartner?: boolean }) {
+export function PartnerShell(props: { children: React.ReactNode; needsPartner?: boolean }) {
+  // Without sign-in and the backend (a build with no keys) there is no portal to show, and no provider for its hooks.
+  if (!clerkPublishableKey() || !convexUrl()) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f8f9fc] p-6 text-center text-sm text-[#5b5472]">
+        The partner portal isn&rsquo;t available on this deployment yet.
+      </div>
+    );
+  }
+  return <SignedInShell {...props} />;
+}
+
+function SignedInShell({ children, needsPartner = true }: { children: React.ReactNode; needsPartner?: boolean }) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const router = useRouter();
   const pathname = usePathname();
