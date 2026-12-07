@@ -135,7 +135,7 @@ export function eligibility(contact: Pick<Doc<"prospectorContacts">, "email" | "
     case "unknown":
       return { ok: false, reason: "The address couldn't be checked, so Prospector doesn't write to it." };
     case "stale":
-      return { ok: false, reason: "Verified too long ago; it is checked again before anything is sent." };
+      return { ok: false, reason: `Verified more than ${VERIFICATION_TTL_DAYS} days ago, so Prospector doesn't write to it until it is checked again.` };
     case "accept_all":
       // An accept-all domain says yes to every address, so only an address someone stated may be used.
       return contact.emailOrigin === "published" || contact.emailOrigin === "provided" || contact.emailOrigin === "provider_found"

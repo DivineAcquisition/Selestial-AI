@@ -1,6 +1,6 @@
 # Prospector: architecture
 
-The company's commercial acquisition agent. Its job is to turn available cleaning capacity into qualified commercial conversations. The audit is in `00-audit.md` and the Owner's decisions are in `01-decisions.md`. This file describes how the build follows them, and it is updated as each phase lands.
+The company's commercial acquisition agent. Its job is to turn available cleaning capacity into qualified commercial conversations. The audit is in `00-audit.md` and the Owner's decisions are in `01-decisions.md`. This file describes how the build follows them. What was verified is in `03-verification.md`, and the launch report is `04-launch.md`.
 
 Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, the coss/Base UI design system). It adds no database, no CRM and no deployment.
 
@@ -393,6 +393,9 @@ The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It 
 
 ## Tests
 
+The full record of what was verified, including Phase 8's end-to-end scenarios, is `03-verification.md`. The launch report is `04-launch.md`.
+
+
 - **No network in tests.** `tests/prospectorFixtures.ts` replaces the network through `setProspectorTransportForTests`. It covers Hunter's API, DNS and small websites, all on `.example` domains (RFC 2606) that no real business can own. No test reaches a real provider or writes to a real person.
 - **`convex/prospector.test.ts` covers:**
   - prefill without authorization, and isolation;
@@ -406,6 +409,7 @@ The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It 
   - the workspace: each account's record with sources and the opened conversation; writing to the person a reply pointed to only when asked, and only once; pausing one account and resuming it on time; handing a reply to Sales on a person's word; a business kept off the list; the notices for a reply that needs a person and for a handoff; the feed and the weekly report; and the Owner's company-wide log describing every Prospector event without names;
   - Chat: reading a reply as data, previews before every change, and widening refused to a manager.
 - **`src/components/app/prospector/prospector.test.tsx`** renders the Overview, onboarding, Adjust strategy, Accounts, the account (as a manager and as office staff), Conversations and Activity.
+- **`convex/lib/prospector/contacts.test.ts`** covers which addresses may be written to, by verification state and origin.
 - **`convex/lib/prospector/replies.test.ts`** covers the rules reader: every category, mail programs and mail servers, the footer, the details Sales needs, referred addresses, bounce kinds and the reply address.
 
 ## Data rights

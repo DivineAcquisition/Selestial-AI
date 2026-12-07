@@ -1067,4 +1067,212 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(ours.map((row) => row.text)).toEqual(expect.arrayContaining(["handed a business to Sales", "paused Prospector for one business"]));
     expect(JSON.stringify(ours)).not.toMatch(/Maple|Cedar/);
   });
+
+  // ── End to end (Phase 8, docs/prospector/03-verification.md) ───────────────────────────────────────
+  const DAY = 24 * 60 * 60 * 1000;
+  /** Maple Offices alone, confirmed in this mode, its first email ready for the next sending minute. */
+  async function mapleReady(mode: "focused" | "broader") {
+    twoOffices();
+    fx.discover = fx.discover.slice(0, 1);
+    const s = await setup(t);
+    const { runId } = await confirm(s, { mode });
+    await settle(t, runId);
+    await connectOutreach(s);
+    if (mode === "focused") await approveAll(s);
+    else vi.setSystemTime(Date.now() + 60_000);
+    return s;
+  }
+  /** Gmail keeps the first email in its thread, which the loop reads before each follow-up. */
+  const keepFirstInThread = () => google.state.messages.push({ id: "m-1", threadId: "t", from: `Juniper Commercial Cleaning <${OUTREACH}>`, subject: "Cleaning for Maple Offices", messageIdHeader: "<first@selestial.prospector>", receivedAt: Date.now(), text: "", attachments: [] });
+
+  it("end to end: a walkthrough request goes to Sales at once, and counts only once Sales saves it with a time, and once", async () => {
+    const { s, key } = await mapleWrittenTo();
+    expect(await replyTo(key, "Can someone come by for a walkthrough of our office next week?")).toMatchObject({ taken: true, why: "reply", category: "walkthrough" });
+    const maple = await threadOf("Maple Offices");
+    expect(maple.org).toMatchObject({ owner: "sales", stage: "handed_off" });
+    const opportunity = (await opportunities()).find((row) => row._id === maple.org.opportunityId)!;
+    const outcomes = async () => {
+      const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
+      const report = await s.as.query(api.prospectorActivity.report, { companyId: s.companyId });
+      return { overview: overview.started ? overview.outcomes : null, report: report.started ? report.total : null, weeks: report.started ? report.weeks.reduce((sum, week) => sum + week.walkthroughs, 0) : null };
+    };
+    // Asked for is not booked.
+    expect(await outcomes()).toMatchObject({ overview: { qualifiedReplies: 1, handedOff: 1, walkthroughs: 0 }, report: { walkthroughs: 0 }, weeks: 0 });
+
+    // Sales prices the site and asks for a walkthrough, still without a time: not booked either.
+    const serviceKey = await t.run(async (ctx) => (await ctx.db.query("services").collect()).find((row) => row.companyId === s.companyId)!.key);
+    const customerId = opportunity.customerId!;
+    const propertyId = await s.as.mutation(api.properties.create, { companyId: s.companyId, customerId, kind: "commercial", address: { line1: "200 Lamar Blvd", city: "Austin", region: "TX", postalCode: "78701" } });
+    const draftId = await s.as.mutation(api.sales.startDraft, { companyId: s.companyId, mode: "proposal", segment: "commercial", customerId });
+    const draft = await s.as.query(api.sales.draft, { companyId: s.companyId, draftId });
+    await s.as.mutation(api.sales.saveDraft, { companyId: s.companyId, draftId, revision: draft.draft.revision, body: { ...draft.draft.body, proposal: { sites: [{ key: "s1", propertyId, label: "Maple Offices", serviceKey, input: {}, cadence: { kind: "weekly", weekdays: [1, 3, 5] }, assessment: "needed" }], terms: { invoiceFrequency: "monthly", netDays: 15, contractTermMonths: 12, expiresInDays: 14 } } } });
+    const assessmentId = await s.as.mutation(api.assessments.request, { companyId: s.companyId, draftId, siteKey: "s1" });
+    expect((await outcomes()).overview).toMatchObject({ walkthroughs: 0 });
+
+    // Saved with a time: it counts, once, in the week it was booked.
+    await s.as.mutation(api.assessments.schedule, { companyId: s.companyId, assessmentId, scheduledAt: Date.now() + 2 * DAY });
+    expect(await outcomes()).toMatchObject({ overview: { walkthroughs: 1 }, report: { walkthroughs: 1 }, weeks: 1 });
+    // Moved to another day, it is still one walkthrough.
+    await s.as.mutation(api.assessments.schedule, { companyId: s.companyId, assessmentId, scheduledAt: Date.now() + 3 * DAY });
+    expect(await outcomes()).toMatchObject({ overview: { walkthroughs: 1 }, report: { walkthroughs: 1 }, weeks: 1 });
+    // Sourced by Prospector, with Sales' stage; no money is claimed for it anywhere.
+    const report = await s.as.query(api.prospectorActivity.report, { companyId: s.companyId });
+    expect(report.started && report.sourcedBy).toEqual([expect.objectContaining({ name: "Maple Offices", opportunityId: opportunity._id })]);
+    expect(JSON.stringify(report)).not.toMatch(/revenue|amount|cents/i);
+    // Prospector wrote nothing more once Sales had it.
+    expect(google.state.sent).toHaveLength(1);
+  });
+
+  it("end to end: shares nothing with Selestial's own Growth: its suppressions aren't read, and nothing is written there", async () => {
+    // Selestial's own marketing once heard "stop" from this address. That was said to Selestial, not to this company.
+    await t.run((ctx) => ctx.db.insert("growthSuppressions", { address: "jordan.reyes@maple-offices.example", channel: "email", reason: "unsubscribe", at: Date.now() }));
+    const GROWTH = ["growthContacts", "growthConsentEvents", "growthSuppressions", "growthConversations", "growthMessages", "growthEnrollments", "growthEvents", "growthAudit", "growthSpend", "prospects", "prospectActivities", "prospectMessages", "acquisitionInbox", "revenueEvents"] as const;
+    const snapshot = () => t.run(async (ctx) => Object.fromEntries(await Promise.all(GROWTH.map(async (table) => [table, (await ctx.db.query(table as "prospects").collect()).map((row) => JSON.stringify(row))]))));
+    const before = await snapshot();
+
+    const { s, key } = await mapleWrittenTo();
+    // The company's own email went: Selestial's list is Selestial's.
+    expect(google.state.sent).toHaveLength(1);
+    // They ask this company to stop: the company's own list holds it, and Growth's doesn't change.
+    expect(await replyTo(key, "Please unsubscribe me.")).toMatchObject({ category: "unsubscribe" });
+    expect((await threadOf("Maple Offices")).sequence).toMatchObject({ state: "stopped", stopReason: "opted_out" });
+    expect(await t.run((ctx) => ctx.db.query("suppressions").collect())).toEqual([expect.objectContaining({ companyId: s.companyId, address: "jordan.reyes@maple-offices.example" })]);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("end to end: holds every email while the plan has lapsed or Prospector is paused, keeps the accounts readable, and sends once on return", async () => {
+    const s = await mapleReady("broader");
+
+    // The plan lapses before the first email goes: it waits, unchanged, and the accounts stay readable.
+    billing.seed(s.companyId, { plan: null });
+    await t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    let maple = await threadOf("Maple Offices");
+    expect(maple.messages[0]!.state).toBe("queued");
+    expect(maple.org.nextAction).toMatch(/stay readable/);
+    expect(await s.as.query(api.prospectorAccounts.accounts, { companyId: s.companyId })).toMatchObject({ started: true, rows: [expect.objectContaining({ name: "Maple Offices" })] });
+    expect(await refusal(s.as.mutation(api.prospector.findMore, { companyId: s.companyId }))).toMatch(/stay readable/);
+
+    // Back on the plan, it goes at the next check, once.
+    billing.seed(s.companyId, { plan: "operate" });
+    await t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+    await sendDue();
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+    keepFirstInThread();
+
+    // The Owner pauses Prospector as the follow-up falls due: nothing goes, whatever the time.
+    maple = await threadOf("Maple Offices");
+    vi.setSystemTime(maple.sequence.nextSendAt!);
+    await s.as.mutation(api.companies.pauseAgent, { companyId: s.companyId, agent: "prospector" });
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+    expect((await threadOf("Maple Offices")).org.nextAction).toMatch(/Prospector is paused/);
+
+    // Resumed: the follow-up goes at the next check, in the same thread, once.
+    await s.as.mutation(api.companies.resumeAgent, { companyId: s.companyId, agent: "prospector" });
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+    await sendDue();
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+    expect(google.state.sent[1]!.threadId).toBe("t");
+  });
+
+  it("end to end: asks a mailbox that says 'not now' again a few times, never sends twice, and says so when it gives up", async () => {
+    const s = await mapleReady("broader");
+    // Gmail's "slow down" (429): the email waits and is asked again 15 minutes later.
+    google.state.sendStatus = 429;
+    await sendDue();
+    let maple = await threadOf("Maple Offices");
+    expect(maple.messages[0]).toMatchObject({ state: "queued", attempts: 1, problem: expect.stringContaining("slow down") });
+    expect(Math.round((maple.sequence.nextSendAt! - Date.now()) / 60_000)).toBe(15);
+    // Then it works, and the email goes once.
+    google.state.sendStatus = 200;
+    vi.setSystemTime(maple.sequence.nextSendAt!);
+    await sendDue();
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+    expect((await threadOf("Maple Offices")).messages[0]).toMatchObject({ state: "sent", attempts: 1 });
+    keepFirstInThread();
+
+    // The follow-up meets a mailbox that keeps saying "not now": three tries, then Prospector stops and says so.
+    google.state.sendStatus = 429;
+    for (let i = 0; i < 3; i += 1) {
+      vi.setSystemTime((await threadOf("Maple Offices")).sequence.nextSendAt!);
+      await sendDue();
+    }
+    maple = await threadOf("Maple Offices");
+    expect(maple.messages[1]).toMatchObject({ step: 2, state: "failed", attempts: 3, problem: expect.stringMatching(/^Not sent after 3 tries/) });
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "failed" });
+    const activity = await s.as.query(api.prospectorActivity.activity, { companyId: s.companyId });
+    expect(activity.started && activity.rows.map((row) => row.words)).toContain("An email to Maple Offices couldn't be sent.");
+    // A week later, with Gmail well again, nothing more is sent on that thread.
+    google.state.sendStatus = 200;
+    vi.setSystemTime(Date.now() + 7 * DAY);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+  });
+
+  it("end to end: when Gmail fails mid-send, the email may have gone: it is never sent again, and a person is told to check", async () => {
+    const s = await mapleReady("broader");
+    // A server error on send: nobody knows whether Gmail sent it.
+    google.state.sendStatus = 503;
+    await sendDue();
+    expect((await threadOf("Maple Offices")).messages[0]!.state).toBe("sending");
+    // Fifteen minutes on, the loop calls it unconfirmed instead of trying again.
+    google.state.sendStatus = 200;
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    expect(await sendDue()).toMatchObject({ unconfirmed: 1 });
+    const maple = await threadOf("Maple Offices");
+    expect(maple.messages[0]).toMatchObject({ state: "unconfirmed", problem: expect.stringContaining("Sent folder") });
+    // It may have gone, so it counts as contact: the thread ends and the business cools down.
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "unconfirmed", sent: 1 });
+    const activity = await s.as.query(api.prospectorActivity.activity, { companyId: s.companyId });
+    expect(activity.started && activity.rows.map((row) => row.words)).toContain("An email to Maple Offices may not have gone; Prospector won't send it again.");
+    for (let i = 0; i < 3; i += 1) {
+      vi.setSystemTime(Date.now() + DAY);
+      await sendDue();
+    }
+    expect(google.state.sent).toHaveLength(0);
+  });
+
+  it("end to end: another company sees and changes none of it, and office staff can read an account but not act on it", async () => {
+    const { s, key, maple } = await mapleWrittenTo();
+    await replyTo(key, "Sounds interesting, happy to chat.");
+    const organizationId = maple.org._id;
+    const other = await setup(t, "owner-q", "Other Cleaning Co");
+
+    // Their own workspace isn't set up, and Juniper's account isn't in it.
+    expect(await other.as.query(api.prospectorAccounts.accounts, { companyId: other.companyId })).toEqual({ started: false });
+    expect(await other.as.query(api.prospectorAccounts.account, { companyId: other.companyId, organizationId })).toBeNull();
+    for (const change of [
+      other.as.mutation(api.prospectorAccounts.pauseAccount, { companyId: other.companyId, organizationId }),
+      other.as.mutation(api.prospectorAccounts.handToSales, { companyId: other.companyId, organizationId }),
+      other.as.mutation(api.prospectorAccounts.excludeAccount, { companyId: other.companyId, organizationId }),
+    ])
+      expect(await refusal(change)).toBe("That account isn't in this company.");
+    // Juniper's company id gets them nowhere.
+    for (const read of [
+      other.as.query(api.prospectorAccounts.accounts, { companyId: s.companyId }),
+      other.as.query(api.prospectorAccounts.conversations, { companyId: s.companyId }),
+      other.as.query(api.prospectorActivity.report, { companyId: s.companyId }),
+      other.as.query(api.prospectorActivity.activity, { companyId: s.companyId }),
+    ])
+      expect(await refusal(read)).toMatch(/Not found|Not allowed/);
+
+    // Office staff can read the account, but only a manager or the Owner can act on it.
+    const office = await addMember(t, s.as, s.companyId, "office-j", "office");
+    expect(await office.query(api.prospectorAccounts.account, { companyId: s.companyId, organizationId })).toMatchObject({ name: "Maple Offices" });
+    expect(await refusal(office.mutation(api.prospectorAccounts.pauseAccount, { companyId: s.companyId, organizationId }))).toBe("Not allowed.");
+    expect(await refusal(office.mutation(api.prospectorAccounts.handToSales, { companyId: s.companyId, organizationId }))).toBe("Not allowed.");
+    expect(await refusal(office.mutation(api.prospector.findMore, { companyId: s.companyId }))).toBe("Not allowed.");
+
+    // Nothing changed for Juniper.
+    const after = await threadOf("Maple Offices");
+    expect(after.org).toMatchObject({ owner: "prospector", stage: "replied" });
+    expect(after.org.pausedAt).toBeUndefined();
+    expect(await opportunities()).toHaveLength(0);
+  });
 });

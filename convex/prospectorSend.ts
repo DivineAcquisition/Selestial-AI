@@ -318,6 +318,7 @@ export const settle = internalMutation({
         const attempts = (message.attempts ?? 0) + 1;
         if (attempts >= MAX_ATTEMPTS) {
           await ctx.db.patch(message._id, { state: "failed", attempts, sentAt: undefined, problem: `Not sent after ${attempts} tries: ${outcome.problem}`.slice(0, 300) });
+          await recordEvent(ctx, { companyId: message.companyId, type: "prospector.email_failed", actor: AGENT, subject: { table: "prospectorMessages", id: message._id }, data: { step: message.step, attempts } });
           if (message.kind === "answer") return answerFailed(ctx, sequence, now);
           await endThread(ctx, sequence, "failed", "The mailbox kept refusing for now, so this email wasn't sent. Prospector won't try this thread again by itself.", now);
           return null;
