@@ -12,10 +12,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { EmptyState } from "@/components/app/agentic/empty";
+import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
-import { ArrowUpRight, CheckCircle2, CircleAlertIcon, LoaderCircle, RefreshCw } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { ArrowUpRight, CheckCircle2, CircleAlertIcon, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -27,24 +28,11 @@ import { countWords } from "./business";
 
 type Status = Extract<NonNullable<FunctionReturnType<typeof api.setup.buildStatus>>, { started: true }>;
 
-export const STATE_TONE: Record<BuildState, "info" | "success" | "warning" | "error" | "outline"> = {
-  preparing: "info",
-  ready: "info",
-  needs_input: "warning",
-  waiting_connection: "warning",
-  failed: "error",
-  published: "success",
-  done: "success",
-  not_available: "outline",
-};
+const BUILD_TONE: Record<BuildState, StatusTone> = { preparing: "working", ready: "info", needs_input: "attention", waiting_connection: "attention", failed: "failed", published: "done", done: "done", not_available: "neutral" };
 
+/** A build item's stored state, on the shared status pill: an icon and words for every state. */
 export function StateBadge({ state }: { state: BuildState }) {
-  return (
-    <Badge variant={STATE_TONE[state]} size="sm">
-      {state === "preparing" ? <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" aria-hidden /> : null}
-      {BUILD_STATE_WORDS[state]}
-    </Badge>
-  );
+  return <StatusPill tone={BUILD_TONE[state]} label={BUILD_STATE_WORDS[state]} />;
 }
 
 /** Opens a prepared record from setup: recorded once as the first review, and as a handoff so "Return to setup" knows where they were. */
@@ -163,7 +151,7 @@ export function ResultPanel({ status, onEdit, onFinishLater, beforeLeave }: { st
       ) : null}
 
       {empty && !lead ? (
-        <p className="rounded-xl border border-border bg-white px-4 py-3 text-sm text-muted-foreground">Nothing is ready to review yet. The items below say exactly what each one needs.</p>
+        <EmptyState title="Nothing is ready to review yet." detail="The items below say exactly what each one needs." />
       ) : null}
 
       {rest.length ? (

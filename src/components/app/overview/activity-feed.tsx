@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/app/agentic/empty";
 import { ActorAvatar, AgentAvatar } from "@/components/app/agent";
 import { ago } from "@/lib/app/format";
 
@@ -5,7 +6,7 @@ import type { Described, EventRef } from "../../../../convex/lib/eventWords";
 
 /** What the team did, newest first. Every line is an event from the record and opens what it is about. */
 export function ActivityFeed({ events, now, timezone, onOpen, empty }: { events: Described[]; now: number; timezone: string; onOpen: (ref: EventRef) => void; empty?: string }) {
-  if (events.length === 0) return <p className="px-1 py-6 text-center text-sm text-muted-foreground">{empty ?? "Nothing has happened yet."}</p>;
+  if (events.length === 0) return <EmptyState inline title={empty ?? "Nothing has happened yet."} />;
   return (
     <ol className="grid gap-0.5">
       {events.map((event) => {

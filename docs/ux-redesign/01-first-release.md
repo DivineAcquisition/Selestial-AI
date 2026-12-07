@@ -52,6 +52,16 @@ Decided with the owner on December 7, 2026: **Home leads with what needs the own
   Narrow screens are unchanged.
 - Checked rendered at 1280, 1000 (about a desktop with the sidebar) and 390 px: no sideways scroll.
 
+**Shared empty state and status pill (S1)**
+- `EmptyState` (`agentic/empty.tsx`) says what is empty and, when there is one, the next step. `inline`
+  is for a list inside a panel that already has its own frame.
+- `StatusPill` (`agentic/status.tsx`) shows one status on the design system's badge, with an icon and words
+  for every tone. `working` spins only for work running now, and reduced motion stops it.
+- `RunBadge`, setup's build badge and Recruiter's finding badge are now `StatusPill`. Before, the build
+  badge showed most states by colour alone.
+- Home's no-decisions and week states, the activity feed, the setup result, and Recruiter's overview empties
+  now use `EmptyState`.
+
 ## Reused, not rebuilt
 - Activation and the configuration workers, unchanged.
 - Approvals: `overview.decisions` and `approvals.decide`.
@@ -63,7 +73,9 @@ No new tables, libraries or design tokens were added.
 ## Not done yet (honest gaps)
 - **Missing in chat:** listing applicants by stage, and bulk reminders for unfinished applications. The page
   links to the Applicants filter instead.
-- **Shared components:** `EmptyState` and status-pill consolidation (S1) were not done.
+- **Shared components, outside this scope:** the other `Empty` copies and local pills (Services, Finance,
+  Agreements, Marketing, Retention, Care and others) still use their own. Move them when those screens are
+  redesigned.
 - **Not checked signed in:** nothing here was tried in a signed-in browser against a backend. Screens were
   checked rendered from test fixtures at 1280 px and 390 px, with no sideways scroll.
 - **Not measured:** no usability before/after was measured with owners. Task counts:

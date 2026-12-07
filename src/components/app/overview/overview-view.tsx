@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { eyebrow } from "@/components/app/agent";
+import { EmptyState } from "@/components/app/agentic/empty";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { Briefing, type Presence } from "@/components/app/overview/briefing";
 import { DecisionCard, NoDecisions } from "@/components/app/overview/decision-card";
@@ -202,7 +203,7 @@ export function OverviewView({
               <p className="mt-2 text-xs text-muted-foreground">The last seven days against the seven before. Measures that can&apos;t be counted yet are listed in Reports.</p>
             </>
           ) : (
-            <p className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">Nothing can be measured for this week yet. Reports says what each measure needs.</p>
+            <EmptyState title="Nothing can be measured for this week yet." detail="Reports says what each measure needs." />
           )}
         </section>
       )}

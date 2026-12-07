@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useContext, useState } from "react";
 
+import { EmptyState } from "@/components/app/agentic/empty";
 import { ShowMore } from "@/components/app/agentic/more";
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
@@ -188,7 +189,7 @@ export function RecruiterOverviewScreen() {
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <Panel title={`Scheduled follow-ups · ${scheduled.length}`}>
             {scheduled.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No reminders or interview reminders are scheduled.</p>
+              <EmptyState inline title="No reminders or interview reminders are scheduled." />
             ) : (
               <ul className="grid gap-2">
                 {scheduled.map((row) => (
@@ -224,7 +225,7 @@ export function RecruiterOverviewScreen() {
         <QuestionHeading id="recruiter-done" title="Completed" lead="What was sent or dismissed in the last 7 days. Each opens the applicant it concerned." />
         <Panel>
           {findings.outcomes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing has been sent or dismissed this week.</p>
+            <EmptyState inline title="Nothing has been sent or dismissed this week." />
           ) : (
             <ShowMore as="ul" className="grid gap-2" first={4} noun="outcomes" items={findings.outcomes.slice(0, 12)} itemKey={(row) => row.findingId} render={(row) => <CompactRow row={row} showOutcome />} />
           )}
@@ -327,7 +328,7 @@ function SectionTitle({ id, title, count: n, hint }: { id: string; title: string
 }
 
 function Empty({ text }: { text: string }) {
-  return <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{text}</p>;
+  return <EmptyState title={text} />;
 }
 
 function Cards({ rows }: { rows: FindingView[] }) {
