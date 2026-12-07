@@ -146,6 +146,18 @@ never returned to a client (Settings shows "ready" or the reason, and the variab
 
 Until a sender is set, messages wait with that reason. They never go from another identity.
 
+### Email footer and opt-out (`lib/growth/unsubscribe.ts`, `convex/growthUnsubscribe.ts`)
+
+Every Growth email, automated or written by a person, ends with who sent it, Selestial's postal address (the
+public business address on its Stripe account: 7404 Executive Place, Suite 400 #1014, Lanham, MD 20706) and how to
+stop: reply "unsubscribe", or the signed link to `/g/unsubscribe#<token>`. It also carries `List-Unsubscribe` and
+`List-Unsubscribe-Post` (RFC 8058), so a mail program's own Unsubscribe button works (`POST /growth/unsubscribe`).
+The link page changes nothing until the person presses the button, and shows nothing about them. Either way the
+address is suppressed, email consent is revoked (`unsubscribe_link`), queued Growth email to them is cancelled, and
+no Growth email reaches the address again. The footer is added at sending; the conversation keeps only what was
+written. The token is signed with `ACTION_LINK_SECRET` for this purpose alone; without it, the footer still gives the
+address and the reply-to-stop line.
+
 ## Inbound routing
 
 - **SMS**: a text to `GROWTH_SMS_FROM` is checked in `convex/inbound.ts` before the platform numbers and before any

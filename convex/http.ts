@@ -24,6 +24,8 @@
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
  * GET  /notify/unsubscribe       the same address opened in a browser: sent on to the app's page, which asks first.
+ * POST /growth/unsubscribe       a mail program's own Unsubscribe button on a Growth email, with the signed token.
+ * GET  /growth/unsubscribe       the same address opened in a browser: sent on to the site's page, which asks first.
  *
  * The Selestial API (convex/developerApi.ts; docs/developer/00-architecture.md) is not a provider webhook: it is
  * the one place customers' and partners' own servers call in, with an API key the Owner made.
@@ -107,6 +109,16 @@ const unsubscribeRoute = oneClickUnsubscribe({
 });
 http.route({ path: "/notify/unsubscribe", method: "POST", handler: unsubscribeRoute });
 http.route({ path: "/notify/unsubscribe", method: "GET", handler: unsubscribeRoute });
+
+/** A Growth email's Unsubscribe (convex/lib/growth/unsubscribe.ts): the mail program's button POSTs; a browser goes to the page. */
+const growthUnsubscribeRoute = oneClickUnsubscribe({
+  post: async (ctx, token) => {
+    await ctx.runMutation(internal.growthUnsubscribe.oneClick, { token });
+  },
+  page: (token) => `${siteOrigin()}/g/unsubscribe#${token}`,
+});
+http.route({ path: "/growth/unsubscribe", method: "POST", handler: growthUnsubscribeRoute });
+http.route({ path: "/growth/unsubscribe", method: "GET", handler: growthUnsubscribeRoute });
 
 /**
  * Clerk, Selestial's sign-in service (docs/sms/00-architecture.md §4.6). Needs CLERK_WEBHOOK_SECRET (Svix,
