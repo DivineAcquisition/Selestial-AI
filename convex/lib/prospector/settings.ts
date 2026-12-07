@@ -196,7 +196,7 @@ export function cleanCustom(rows: readonly CustomSegment[]): CustomSegment[] {
  */
 export type Scope = Pick<Settings, "mode" | "targets" | "limits" | "excludedPostalCodes" | "serviceIds" | "claims"> & { minEmployees?: number; maxEmployees?: number; sources?: Settings["sources"] };
 
-const SOURCE_NAMES: Record<keyof Settings["sources"], string> = { hunter: "Hunter (Selestial's account, paid from your Prospector limit)", apollo: "your own Apollo account", dataAxle: "Data Axle" };
+const SOURCE_NAMES: Record<keyof Settings["sources"], string> = { hunter: "Hunter (Selestial's account, paid from your Prospector limit)", apollo: "Apollo (Selestial's account, or yours when connected)", dataAxle: "Data Axle" };
 
 export function strategyHash(scope: Scope): string {
   const stable = {
@@ -255,7 +255,8 @@ export async function draftRow(ctx: Ctx, company: Doc<"companies">, now: number)
     limits: defaultLimits(),
     ...(suggested.senderName ? { senderName: suggested.senderName } : {}),
     ...(suggested.postalAddress ? { postalAddress: suggested.postalAddress } : {}),
-    sources: { hunter: true, apollo: false, dataAxle: false },
+    // Selestial provides every source (decision 10); each is used only once it can be, and each can be turned off.
+    sources: { hunter: true, apollo: true, dataAxle: true },
     prefilled: suggested.from,
     createdAt: now,
     updatedAt: now,

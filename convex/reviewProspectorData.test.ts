@@ -321,8 +321,10 @@ describe("Prospector and the company's own Apollo account", () => {
     await connectApollo(s);
     await confirm(s);
     const manager = await addMember(t, s.as, s.companyId, "manager-review", "manager");
-    const base = await answers(s);
-    expect(base.sources.apollo).toBe(false);
+    // Apollo is on by default (decision 10); the Owner turns it off, which only narrows, and a manager may not turn it back on.
+    const base = { ...(await answers(s)), sources: { hunter: true, apollo: false, dataAxle: true } };
+    await s.as.mutation(api.prospector.adjustStrategy, base as never);
+    expect((await s.as.query(api.prospector.onboarding, { companyId: s.companyId })).settings!.sources.apollo).toBe(false);
     await manager.mutation(api.prospector.adjustStrategy, { ...base, sources: { ...base.sources, apollo: true } } as never).catch(() => null);
     const after = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
     expect(after.settings!.sources.apollo).toBe(false);

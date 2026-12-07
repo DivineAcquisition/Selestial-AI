@@ -1,6 +1,6 @@
 /**
- * Prospector's stand-ins for the network (docs/prospector/02-architecture.md §Tests): Hunter's API, Apollo's token
- * endpoint, DNS and a few small websites, all on `.example` domains (RFC 2606), which no real business can own. Nothing here is presented as
+ * Prospector's stand-ins for the network (docs/prospector/02-architecture.md §Tests): Hunter's API, Apollo's API and
+ * token endpoint, Data Axle's place search, DNS and a few small websites, all on `.example` domains (RFC 2606), which no real business can own. Nothing here is presented as
  * a real business, and no test reaches a real provider or writes to a real person.
  */
 import type { Transport } from "../convex/lib/prospector/providers/transport";
@@ -19,10 +19,15 @@ export type Fixtures = {
   calls: string[];
   /** Make Hunter answer with this status for every call, to test outages and limits. */
   hunterDown?: number;
+  /** Data Axle's place records, as its search returns them. */
+  places: Record<string, unknown>[];
+  /** What each Apollo call was authenticated with ("key" or "bearer") and each Data Axle search's body. */
+  apolloAuth: string[];
+  dataAxleBodies: unknown[];
 };
 
 export function fixtures(partial: Partial<Fixtures> = {}): Fixtures {
-  return { sites: {}, discover: [], companies: {}, people: {}, verify: {}, calls: [], ...partial };
+  return { sites: {}, discover: [], companies: {}, people: {}, verify: {}, calls: [], places: [], apolloAuth: [], dataAxleBodies: [], ...partial };
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
@@ -45,6 +50,37 @@ export function prospectorTransport(fx: Fixtures): Transport {
       const good = body.get("grant_type") === "authorization_code" ? body.get("code") === "fixture-code" : body.get("refresh_token") === "fixture-refresh";
       if (!good) return json({ error: "invalid_grant" }, 400);
       return json({ access_token: "fixture-access", refresh_token: "fixture-refresh", expires_in: 2592000, scope: "mixed_companies_search organizations_enrich mixed_people_api_search people_match", token_type: "Bearer" });
+    }
+    if (url.hostname === "api.apollo.io") {
+      const headers = new Headers(init.headers);
+      fx.apolloAuth.push(headers.get("x-api-key") ? "key" : headers.get("authorization")?.startsWith("Bearer ") ? "bearer" : "none");
+      const path = url.pathname.replace("/api/v1", "");
+      if (path === "/mixed_companies/search") return json({ organizations: fx.discover.map((row, i) => ({ id: `org-${i}`, name: row.organization, primary_domain: row.domain })) });
+      if (path === "/organizations/enrich") {
+        const domain = url.searchParams.get("domain") ?? "";
+        const row = fx.companies[domain];
+        if (!row || row === "missing") return json({}, 404);
+        return json({ organization: { name: row.name, street_address: row.street, city: row.city, state: row.state, postal_code: row.postalCode, country: "United States", estimated_num_employees: row.employees, industry: row.industry } });
+      }
+      if (path === "/mixed_people/api_search") {
+        const domain = url.searchParams.getAll("q_organization_domains_list[]")[0] ?? "";
+        return json({ people: (fx.people[domain] ?? []).map((p, i) => ({ id: `${domain}-${i}`, first_name: p.first, title: p.position })) });
+      }
+      if (path === "/people/match") {
+        const id = url.searchParams.get("id") ?? "";
+        const domain = url.searchParams.get("domain") ?? "";
+        const p = (fx.people[domain] ?? [])[Number(id.split("-").pop())];
+        if (!p) return json({ person: null });
+        return json({ person: { first_name: p.first, last_name: p.last, email: p.email, title: p.position, email_status: p.verified ?? "unverified" } });
+      }
+      return json({ error: "unknown_path" }, 404);
+    }
+    if (url.hostname === "api.data-axle.com") {
+      if (url.pathname !== "/v1/places/search") return json({ error: "unknown_path" }, 404);
+      const body = JSON.parse(typeof init.body === "string" ? init.body : "{}") as { limit?: number };
+      fx.dataAxleBodies.push(body);
+      const documents = fx.places.slice(0, body.limit ?? 10);
+      return json({ count: documents.length, documents });
     }
     if (url.hostname === "api.hunter.io") {
       if (fx.hunterDown) return json({ errors: [{ id: "fixture", details: "fixture outage" }] }, fx.hunterDown);

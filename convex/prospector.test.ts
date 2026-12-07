@@ -352,9 +352,10 @@ describe("Prospector · the company's own Apollo account", () => {
     expect(JSON.stringify(stored)).not.toContain("fixture-refresh");
     const view = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
     const apollo = view.providers.find((row) => row.provider === "apollo")!;
-    expect(apollo).toMatchObject({ state: "connected", stateWords: "Connected", enabled: false, usable: false });
-    // Connecting doesn't turn the source on: that stays the Owner's choice in the strategy.
-    expect(view.settings!.sources.apollo).toBe(false);
+    // Apollo is on by default (Selestial provides it, decision 10); a connected account of the company's own is used
+    // in its place, on the company's Apollo credits. Turning Apollo off stays the Owner's choice in the strategy.
+    expect(apollo).toMatchObject({ state: "connected", stateWords: "Connected", funding: "company", enabled: true, usable: true });
+    expect(view.settings!.sources.apollo).toBe(true);
 
     // The same state again, a declined consent and a bad code: nothing more is stored.
     expect((await callback(`state=${encodeURIComponent(state)}&code=fixture-code`)).headers.get("location")).toMatch(/result=expired$/);
@@ -369,7 +370,124 @@ describe("Prospector · the company's own Apollo account", () => {
     await s.as.mutation(api.prospectorProviders.disconnectApollo, { companyId: s.companyId });
     expect(await t.run(async (ctx) => (await ctx.db.query("prospectorProviderCredentials").collect()).length)).toBe(0);
     const after = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
-    expect(after.providers.find((row) => row.provider === "apollo")!.state).toBe("available");
+    // Back to Selestial's own account, which isn't set up on this test deployment; the company may connect again.
+    expect(after.providers.find((row) => row.provider === "apollo")!).toMatchObject({ state: "not_configured", funding: "platform", connectable: true });
+    expect(after.settings!.sources.apollo).toBe(true);
+  });
+});
+
+describe("Prospector · the data sources Selestial provides", () => {
+  const ENV_KEYS = ["APOLLO_API_KEY", "APOLLO_PLATFORM_USE", "APOLLO_CREDIT_COST_MICROS", "DATA_AXLE_API_TOKEN", "DATA_AXLE_PLATFORM_USE", "DATA_AXLE_RECORD_COST_MICROS"];
+  let t: T;
+  let fx: Fixtures;
+  beforeEach(() => {
+    t = start();
+    fx = fixtures();
+    setProspectorTransportForTests(prospectorTransport(fx));
+  });
+  afterEach(async () => {
+    await drainScheduled(t);
+    setProspectorTransportForTests(null);
+    for (const key of ENV_KEYS) delete process.env[key];
+  });
+
+  it("calls neither Apollo nor Data Axle until Selestial's use of each is approved, and says so", async () => {
+    process.env.APOLLO_API_KEY = "apollo-fixture-key";
+    process.env.DATA_AXLE_API_TOKEN = "data-axle-fixture-token";
+    const s = await setup(t);
+    fx.discover = [{ domain: "maple-offices.example", organization: "Maple Offices" }];
+    fx.places = [{ infogroup_id: 1, name: "Maple Offices", city: "Austin", state: "TX", postal_code: "78701" }];
+    const { runId } = await confirm(s);
+    const run = await settle(t, runId);
+    expect(run.status).toBe("blocked");
+    expect(fx.calls.some((call) => call.includes("apollo.io") || call.includes("data-axle.com"))).toBe(false);
+    const view = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
+    expect(view.providers.find((row) => row.provider === "apollo")).toMatchObject({ state: "awaiting_access", funding: "platform", usable: false });
+    expect(view.providers.find((row) => row.provider === "data_axle")).toMatchObject({ state: "awaiting_access", funding: "platform", usable: false });
+  });
+
+  it("with Selestial's Apollo account: finds and researches inside the company's limit, and keeps Selestial's cost", async () => {
+    Object.assign(process.env, { APOLLO_API_KEY: "apollo-fixture-key", APOLLO_PLATFORM_USE: "approved", APOLLO_CREDIT_COST_MICROS: "20000" });
+    const s = await setup(t);
+    fx.discover = [
+      { domain: "maple-offices.example", organization: "Maple Offices" },
+      { domain: "denver-co.example", organization: "Denver Co" },
+    ];
+    fx.companies = {
+      "maple-offices.example": { name: "Maple Offices", street: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", employees: 40 },
+      "denver-co.example": { name: "Denver Co", city: "Denver", state: "CO", postalCode: "80202" },
+    };
+    fx.people = { "maple-offices.example": [{ first: "Jordan", last: "Reyes", email: "jordan.reyes@maple-offices.example", position: "Facilities Manager" }] };
+    fx.sites["maple-offices.example"] = { home: page("Maple Offices", "Office space downtown.") };
+
+    const { runId } = await confirm(s);
+    const run = await settle(t, runId);
+    expect(run.counts).toMatchObject({ found: 2, suitable: 1, setAside: 1, contacts: 1, verified: 0 });
+    // Selestial's key, in the header; never a company token, and never Hunter.
+    expect(fx.apolloAuth.length).toBeGreaterThan(0);
+    expect(fx.apolloAuth.every((kind) => kind === "key")).toBe(true);
+    expect(fx.calls.some((call) => call.includes("hunter.io"))).toBe(false);
+
+    const maple = (await orgNamed(t, s.companyId, "Maple Offices"))!;
+    expect(maple.stage).toBe("researched");
+    // Apollo doesn't verify addresses, and nothing is written to an unverified one.
+    expect(maple.nextAction).toMatch(/verification source/);
+    const contact = (await t.run(async (ctx) => (await ctx.db.query("prospectorContacts").collect()).find((row) => row.organizationId === maple._id)))!;
+    expect(contact).toMatchObject({ email: "jordan.reyes@maple-offices.example", role: "facilities_manager" });
+
+    const receipts = await t.run((ctx) => ctx.db.query("prospectorReceipts").collect());
+    expect(receipts.every((r) => r.provider === "apollo" && r.funding === "platform" && r.status !== "pending")).toBe(true);
+    // Finding businesses is never charged, but Selestial's cost is kept.
+    const searches = receipts.filter((r) => r.operation === "company_search");
+    expect(searches.length).toBeGreaterThan(0);
+    expect(searches.every((r) => r.credits === 0 && r.costMicros === 20000)).toBe(true);
+    // Research charged only for the suitable business; the lookup that found someone charged.
+    const credits = (task: string) => receipts.filter((r) => r.task === task).reduce((n, r) => n + r.credits, 0);
+    expect(credits("prospector_account_research")).toBe(2);
+    expect(credits("prospector_email_lookup")).toBe(2);
+    const overview = await s.as.query(api.prospector.overview, { companyId: s.companyId });
+    expect(overview.started && overview.budget).toMatchObject({ used: 4, reserved: 0 });
+  });
+
+  it("with Selestial's Data Axle licence: keeps local places without a website, groups a chain's branches, and charges nothing to find them", async () => {
+    Object.assign(process.env, { DATA_AXLE_API_TOKEN: "data-axle-fixture-token", DATA_AXLE_PLATFORM_USE: "approved", DATA_AXLE_RECORD_COST_MICROS: "60000" });
+    const s = await setup(t);
+    fx.places = [
+      { infogroup_id: 1001, name: "Lamar Fitness", street: "300 Lamar Blvd", city: "Austin", state: "TX", postal_code: "78701", latitude: 30.27, longitude: -97.75, location_employee_count: 12 },
+      { infogroup_id: 2001, name: "Peak Gyms", website: "https://www.peak-gyms.example", street: "1 Market St", city: "Denver", state: "CO", postal_code: "80202" },
+      { infogroup_id: 2002, name: "Peak Gyms", website: "peak-gyms.example", street: "12 Rainey St", city: "Austin", state: "TX", postal_code: "78702" },
+      { infogroup_id: 3001, name: "Far Away Office", city: "Houston", state: "TX", postal_code: "77002" },
+      { infogroup_id: 4001, name: "Nowhere In Particular" },
+    ];
+    const { runId } = await confirm(s);
+    const run = await settle(t, runId);
+    expect(run.counts).toMatchObject({ found: 3, suitable: 2, setAside: 1 });
+
+    // Only the attributes Prospector uses were asked for, and no contact data.
+    const body = fx.dataAxleBodies[0] as { fields: string[]; limit: number };
+    expect(body.fields).not.toContain("email");
+    expect(body.limit).toBeLessThanOrEqual(100);
+
+    const lamar = (await orgNamed(t, s.companyId, "Lamar Fitness"))!;
+    expect(lamar.domain ?? "").toBe("");
+    expect(lamar).toMatchObject({ employees: 12, source: { kind: "data_axle", ref: "1001" } });
+    expect(lamar.address).toMatchObject({ line1: "300 Lamar Blvd", postalCode: "78701", lat: 30.27 });
+    expect(lamar.fit?.verdict).toBe("suitable");
+
+    // One business with its headquarters outside the area and a branch inside: suitable for the branch (decision 8).
+    const peak = (await orgNamed(t, s.companyId, "Peak Gyms"))!;
+    expect(peak.address).toMatchObject({ city: "Denver" });
+    const places = await t.run(async (ctx) => (await ctx.db.query("prospectorLocations").collect()).filter((row) => row.organizationId === peak._id));
+    expect(places).toHaveLength(1);
+    expect(places[0]!.address).toMatchObject({ line1: "12 Rainey St", postalCode: "78702" });
+    expect(peak.fit?.verdict).toBe("suitable");
+    expect((await orgNamed(t, s.companyId, "Far Away Office"))!.stage).toBe("set_aside");
+
+    const receipts = await t.run((ctx) => ctx.db.query("prospectorReceipts").collect());
+    expect(receipts.length).toBeGreaterThan(0);
+    expect(receipts.every((r) => r.provider === "data_axle" && r.funding === "platform" && r.credits === 0 && r.providerUnits === 5 && r.costMicros === 300000)).toBe(true);
+    const spend = await t.run(async (ctx) => (await ctx.db.query("prospectorSpend").collect())[0]);
+    expect(spend).toMatchObject({ used: 0, providerCostMicros: 300000 * receipts.length });
   });
 });
 

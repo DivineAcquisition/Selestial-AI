@@ -130,6 +130,13 @@ async function record(browser, scene) {
   await page.goto(new URL(scene.capture.start, base).toString(), { waitUntil: "networkidle" });
   await page.evaluate(OVERLAY);
   await page.waitForTimeout(scene.capture.settle ?? 1200);
+  // A scene can open already scrolled to what it shows ("scrollTo", then "scrollBy" pixels), so nothing above
+  // it flashes past at the start of the clip.
+  if (scene.capture.scrollTo) {
+    await page.locator(scene.capture.scrollTo).first().scrollIntoViewIfNeeded();
+    if (scene.capture.scrollBy) await page.mouse.wheel(0, scene.capture.scrollBy);
+    await page.waitForTimeout(700);
+  }
   const park = scene.capture.cursor ?? { x: VIEW.width * 0.62, y: VIEW.height * 0.55 };
   await page.mouse.move(park.x, park.y);
 
