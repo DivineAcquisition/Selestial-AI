@@ -5,11 +5,13 @@
  * deliveries that couldn't be verified (convex/acquisitionWorkspace.ts issues). Moved here from the old
  * Acquisition page when Growth replaced it.
  */
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 
+import { FormError, useRun } from "@/components/app/form";
 import { Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ListSkeleton, formatWhen } from "@/components/staff/ui";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +19,8 @@ import { api } from "../../../../convex/_generated/api";
 
 export function BookingHealth() {
   const data = useQuery(api.acquisitionWorkspace.issues, {});
+  const retryAll = useMutation(api.acquisitionWorkspace.retryProblemSyncs);
+  const { run, busy, error } = useRun();
   if (!data) return <ListSkeleton />;
   const config = [
     { ok: data.configured.iclosedKey, words: "ICLOSED_API_KEY (server-side, Convex)" },
@@ -62,7 +66,21 @@ export function BookingHealth() {
           </div>
         ) : null}
       </Panel>
-      <Panel title="Sync problems">
+      <Panel
+        title="Sync problems"
+        action={
+          data.jobs.length ? (
+            <Button size="xs" variant="outline" disabled={busy} onClick={() => void run(() => retryAll({}))}>
+              Retry all
+            </Button>
+          ) : null
+        }
+      >
+        {error ? (
+          <div className="px-4 pt-4 sm:px-5">
+            <FormError message={error} />
+          </div>
+        ) : null}
         {data.jobs.length === 0 ? (
           <p className="p-5 text-sm text-muted-foreground">No GoHighLevel sync needs attention.</p>
         ) : (

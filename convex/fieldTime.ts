@@ -97,6 +97,7 @@ export const pending = managerQuery({
 
 /** A person approves or declines a cleaner's correction. A decline needs a note the cleaner reads. */
 export const decide = managerMutation({
+  fullPlan: true,
   args: { correctionId: v.id("timeCorrections"), approve: v.boolean(), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.correctionId);
@@ -108,6 +109,7 @@ export const decide = managerMutation({
 
 /** An Owner or Manager corrects a cleaner's time on a visit directly, with a reason. Kept as an approved correction. */
 export const correct = managerMutation({
+  fullPlan: true,
   args: {
     assignmentId: v.id("assignments"),
     entryId: v.optional(v.id("timeEntries")),

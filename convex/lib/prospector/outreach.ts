@@ -24,7 +24,8 @@ import { authorityFor } from "../authority";
 import { recordEvent, type Actor } from "../events";
 import type { Claim } from "../marketing/spec";
 import { compose, missingEssentials } from "./compose";
-import { REVIEW_WAIT, reviewState } from "./gate";
+import { doNotContact, REVIEW_WAIT, reviewState } from "./gate";
+import { COMMERCIAL_CATEGORIES } from "./settings";
 import { optOutUrl } from "./optout";
 import { nextWindow, zoneFor } from "./schedule";
 import { ANGLES, DEFAULTS, type Angle } from "./spec";
@@ -64,7 +65,8 @@ export async function offerOf(ctx: MutationCtx, settings: Doc<"prospectorSetting
   const services: { name: string; category: string }[] = [];
   for (const id of settings.serviceIds) {
     const row = await ctx.db.get(id);
-    if (row && row.companyId === settings.companyId && row.status === "active") services.push({ name: row.name, category: row.category });
+    // Commercial services only, as the strategy keeps them: one saved before that rule is never offered to a business.
+    if (row && row.companyId === settings.companyId && row.status === "active" && (COMMERCIAL_CATEGORIES as readonly string[]).includes(row.category)) services.push({ name: row.name, category: row.category });
   }
   const marketing = await ctx.db
     .query("marketingSetups")
@@ -304,6 +306,9 @@ export async function prepareFollowUp(
   const { company, settings, sequence, org, contact, now } = input;
   const step = sequence.sent + 1;
   if (!contact.email) return { kind: "held", words: "No email address to write to." };
+  // Added to the do-not-contact or suppression list since the last email: no follow-up, and no approval asked for one.
+  const listed = await doNotContact(ctx, company._id, contact.email.toLowerCase(), org);
+  if (listed) return { kind: "held", words: listed.words };
   const existing = (
     await ctx.db
       .query("prospectorMessages")

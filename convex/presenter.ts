@@ -12,7 +12,7 @@
  * Only a company recorded in presenterRuns as this presenter's run is ever retired, so there is no way to point
  * a reset at a production company or at another presenter's company.
  */
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -161,8 +161,11 @@ export const reset = presenterAction({
       }
       return { runId: begun.runId, companyId, counts };
     } catch (error) {
-      const problem = error instanceof Error ? error.message : String(error);
-      await ctx.runMutation(internal.presenter.failRun, { runId: begun.runId, problem: problem.slice(0, 500) });
+      // A refusal's own words, not its data as JSON.
+      const data = error instanceof ConvexError ? (error.data as { message?: unknown } | string) : null;
+      const problem = typeof data === "string" ? data : data && typeof data.message === "string" ? data.message : error instanceof Error ? error.message : String(error);
+      // The company may exist though preparing it failed: it is closed and emptied with the run.
+      await ctx.runMutation(internal.presenter.failRun, { runId: begun.runId, problem: problem.slice(0, 500), ...(companyId ? { companyId } : {}) });
       throw userError(`The reset did not finish: ${problem.slice(0, 300)} Nothing of the earlier run was kept; reset again.`);
     }
   },
@@ -305,12 +308,21 @@ export const finishRun = internalMutation({
 });
 
 export const failRun = internalMutation({
-  args: { runId: v.id("presenterRuns"), problem: v.string() },
+  args: { runId: v.id("presenterRuns"), problem: v.string(), companyId: v.optional(v.id("companies")) },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "seeding") return null;
     const now = Date.now();
     await ctx.db.patch(run._id, { problem: args.problem });
+    // Made by this reset before preparing it failed (so never recorded on the run): only that company, checked the
+    // way prepareCompany checks it, is taken on to be closed and emptied.
+    if (!run.companyId && args.companyId) {
+      const company = await ctx.db.get(args.companyId);
+      if (company && company.createdBy === run.presenter && company.createdAt >= run.createdAt) {
+        await ctx.db.patch(run._id, { companyId: company._id });
+        run.companyId = company._id;
+      }
+    }
     // A half-built company is never presented: it is closed and emptied like any retired run.
     await retire(ctx, { ...run, problem: args.problem }, now);
     await ctx.db.patch(run._id, { status: "failed" });

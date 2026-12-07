@@ -4,23 +4,29 @@
  * read and write here checks it on the server. Nothing here is ever returned by a company-facing function, and
  * no company-facing function reads these tables.
  *
- * Each company's month is rolled up in full by `rollupCompany` and replaced, so reruns are idempotent; a cron
- * keeps the current and previous month fresh, and an admin can recompute any month (a resumable backfill).
+ * Each company's month is rolled up in full and replaced, so reruns are idempotent. The rollup reads a page at a
+ * time: `rollupCompany` adds up the month's AI calls, `rollupCharges` its messaging charges when they need more than
+ * one page, and the month is written once the last page is read. What was read so far travels with the next
+ * page's call, so no transaction reads more than about two pages, and a small company's month is done in one.
+ * A cron keeps the current and previous month fresh, and an admin can recompute any month (a resumable backfill).
  */
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, type QueryCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, billingState } from "./lib/billing/access";
 import { staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, userError } from "./lib/errors";
-import { allocate, margins, MONTH_RE, monthOf, monthRange, previousMonth, summarizeAi, summarizeMessaging, unitsToCents, type AllocationRule, type CompanyShare } from "./lib/economics/costs";
+import { allocate, emptyBucket, margins, MONTH_RE, monthOf, monthRange, previousMonth, summarizeAi, summarizeMessaging, unitsToCents, type AiSummary, type AllocationRule, type CompanyShare, type CostBucket, type MessagingSummary } from "./lib/economics/costs";
 import { reconcile } from "./lib/impact/spending";
 
-const AI_CAP = 20_000;
-const CHARGE_CAP = 20_000;
+/** Rows of one source (AI calls, messaging charges) read in one transaction. */
+const ROLLUP_PAGE = 2000;
+/** A month with more rows than this of one source stops reading it there, and is marked short. */
+const ROLLUP_MAX_ROWS = 500_000;
 const ROWS_CAP = 2000;
+const DAY = 86_400_000;
 
 type Env = "sandbox" | "production";
 
@@ -46,86 +52,201 @@ export const kick = internalMutation({
   },
 });
 
+const bucketValidator = v.object({ calls: v.number(), actualMicros: v.number(), estimatedMicros: v.number(), missingCalls: v.number(), failedCalls: v.number() });
+const channelValidator = v.object({ captured: v.number(), providerUnits: v.number(), missing: v.number() });
+/** What the pages read so far add up to, carried from one page's transaction to the next. */
+const runningValidator = v.object({
+  env: v.union(v.literal("sandbox"), v.literal("production")),
+  ai: v.object({ total: bucketValidator, byAgent: v.record(v.string(), bucketValidator), byProvider: v.record(v.string(), bucketValidator), byTask: v.record(v.string(), bucketValidator), agentMetered: v.number() }),
+  messaging: v.object({ captured: v.number(), providerUnits: v.number(), missing: v.number(), byChannel: v.record(v.string(), channelValidator) }),
+  /** Messaging used in the month, as the Owner's report counts it (lib/impact/spending.ts), in units of $0.0001. */
+  usedUnits: v.number(),
+  rows: v.object({ ai: v.number(), charges: v.number() }),
+  truncated: v.array(v.string()),
+});
+type Running = Infer<typeof runningValidator>;
+
+const emptyRunning = (env: Env): Running => ({ env, ai: { total: emptyBucket(), byAgent: {}, byProvider: {}, byTask: {}, agentMetered: 0 }, messaging: { captured: 0, providerUnits: 0, missing: 0, byChannel: {} }, usedUnits: 0, rows: { ai: 0, charges: 0 }, truncated: [] });
+
+function addBucket(into: CostBucket, more: CostBucket) {
+  into.calls += more.calls;
+  into.actualMicros += more.actualMicros;
+  into.estimatedMicros += more.estimatedMicros;
+  into.missingCalls += more.missingCalls;
+  into.failedCalls += more.failedCalls;
+}
+
+function addBuckets(into: Record<string, CostBucket>, more: Record<string, CostBucket>) {
+  for (const [key, bucket] of Object.entries(more)) addBucket((into[key] ??= emptyBucket()), bucket);
+}
+
+/** Adds one page's AI summary to the running one: every figure is a count or a sum, so pages add exactly. */
+function addAi(into: AiSummary, more: AiSummary) {
+  addBucket(into.total, more.total);
+  addBuckets(into.byAgent, more.byAgent);
+  addBuckets(into.byProvider, more.byProvider);
+  addBuckets(into.byTask, more.byTask);
+  into.agentMetered += more.agentMetered;
+}
+
+function addMessaging(into: MessagingSummary, more: MessagingSummary) {
+  into.captured += more.captured;
+  into.providerUnits += more.providerUnits;
+  into.missing += more.missing;
+  for (const [key, bucket] of Object.entries(more.byChannel)) {
+    const row = (into.byChannel[key] ??= { captured: 0, providerUnits: 0, missing: 0 });
+    row.captured += bucket.captured;
+    row.providerUnits += bucket.providerUnits;
+    row.missing += bucket.missing;
+  }
+}
+
+/** Adds one page of messaging charges (read from a day before the month, by creation) to the running totals. */
+function addCharges(running: Running, rows: readonly Doc<"messagingCharges">[], from: number, to: number) {
+  const charges = rows.filter((row) => row.env === running.env);
+  addMessaging(running.messaging, summarizeMessaging(charges.map((row) => ({ env: row.env, kind: row.kind, channel: row.channel, state: row.state, providerCost: row.providerCost, capturedAt: row.capturedAt, createdAt: row.createdAt, agent: row.agent })), running.env, from, to));
+  // Messaging used in the month, by the rule reconcile (lib/impact/spending.ts) applies to each charge row.
+  for (const row of charges) {
+    const at = row.capturedAt ?? row.createdAt;
+    if (at < from || at >= to) continue;
+    if (row.state === "captured" || row.state === "refunded" || row.kind === "refund" || row.kind === "adjustment") running.usedUnits += row.amount;
+  }
+}
+
+const chargesInMonth = (ctx: QueryCtx, companyId: Id<"companies">, from: number, to: number) =>
+  ctx.db.query("messagingCharges").withIndex("by_company_created", (q) => q.eq("companyId", companyId).gte("createdAt", from - DAY).lt("createdAt", to));
+
+const pageArgs = {
+  companyId: v.id("companies"),
+  month: v.string(),
+  /** Where the previous page stopped. */
+  cursor: v.optional(v.union(v.string(), v.null())),
+  /** What the pages before this one added up to. Absent on the first page. */
+  running: v.optional(runningValidator),
+  /** Rows per page, at most ROLLUP_PAGE. Tests make it small. */
+  pageSize: v.optional(v.number()),
+};
+
+/** One company's month: its AI calls a page at a time, then its messaging charges (here when they fit one page). */
 export const rollupCompany = internalMutation({
-  args: { companyId: v.id("companies"), month: v.string() },
+  args: pageArgs,
   handler: async (ctx, args) => {
     const env = envNow();
     if (!env || !MONTH_RE.test(args.month)) return;
+    // Billing switched environment between pages: what was read is dropped, and the next run starts the month again.
+    if (args.running && args.running.env !== env) return;
     const { from, to } = monthRange(args.month);
-    const truncated: string[] = [];
-
-    // Revenue: Selestial's billing records for the month (the same reconciliation the Owner's report uses).
-    const account = await accountFor(ctx, args.companyId, env);
-    const topUps = (
-      await ctx.db
-        .query("messagingTopUps")
-        .withIndex("by_company_created", (q) => q.eq("companyId", args.companyId))
-        .order("desc")
-        .take(500)
-    ).filter((row) => row.env === env);
-    const chargeRows = await ctx.db
-      .query("messagingCharges")
-      .withIndex("by_company_created", (q) => q.eq("companyId", args.companyId).gte("createdAt", from - 86_400_000).lt("createdAt", to))
-      .take(CHARGE_CAP + 1);
-    if (chargeRows.length > CHARGE_CAP) truncated.push("messaging charges");
-    const charges = chargeRows.slice(0, CHARGE_CAP).filter((row) => row.env === env);
-    const offers = (
-      await ctx.db
-        .query("retentionOffers")
-        .withIndex("by_company_accepted", (q) => q.eq("companyId", args.companyId))
-        .order("desc")
-        .take(50)
-    ).filter((row) => row.env === env);
-    const spending = reconcile({
-      connected: true,
-      account,
-      topUps: topUps.map((row) => ({ invoiceId: row.invoiceId, cents: row.cents, amount: row.amount, status: row.status, clawedBack: row.clawedBack, updatedAt: row.updatedAt })),
-      charges: charges.map((row) => ({ kind: row.kind, state: row.state, amount: row.amount, createdAt: row.createdAt, capturedAt: row.capturedAt })),
-      chargesTruncated: chargeRows.length > CHARGE_CAP,
-      retention: offers.flatMap((row) => row.invoices.map((invoice) => ({ invoiceId: invoice.invoiceId, discountCents: invoice.discountCents, refundedCents: invoice.refundedCents, at: invoice.at }))),
-      from,
-      to,
-    });
-    const disputesCents = topUps.filter((row) => row.status === "disputed" && row.updatedAt >= from && row.updatedAt < to).reduce((sum, row) => sum + row.cents, 0);
-    const revenue: Doc<"economicsMonthly">["revenue"] = spending.available
-      ? {
-          available: true,
-          planCents: spending.payments.planCents,
-          creditTopUpCents: spending.payments.creditTopUpCents,
-          messagingTopUpCents: spending.payments.messagingTopUpCents,
-          otherCents: spending.payments.otherCents,
-          refundsCents: spending.payments.refundsCents,
-          discountsCents: spending.discountsCents,
-          disputesCents,
-          totalCents: spending.payments.totalCents,
-          attributedCents: spending.attributed.totalCents,
-          gaps: spending.attributed.missing.filter((line) => line.startsWith("Invoices")),
-        }
-      : { available: false, why: spending.why };
+    const numItems = Math.min(Math.max(Math.round(args.pageSize ?? ROLLUP_PAGE), 1), ROLLUP_PAGE);
+    const running = args.running ?? emptyRunning(env);
+    const more = { companyId: args.companyId, month: args.month, ...(args.pageSize !== undefined ? { pageSize: args.pageSize } : {}) };
 
     // AI provider costs: every recorded model call in the month.
-    const usage = await ctx.db
+    const page = await ctx.db
       .query("aiUsage")
       .withIndex("by_company_at", (q) => q.eq("companyId", args.companyId).gte("at", from).lt("at", to))
-      .take(AI_CAP + 1);
-    if (usage.length > AI_CAP) truncated.push("AI usage");
-    const ai = summarizeAi(usage.slice(0, AI_CAP), env);
-    const messaging = summarizeMessaging(
-      charges.map((row) => ({ env: row.env, kind: row.kind, channel: row.channel, state: row.state, providerCost: row.providerCost, capturedAt: row.capturedAt, createdAt: row.createdAt, agent: row.agent })),
-      env,
-      from,
-      to,
-    );
+      .paginate({ cursor: args.cursor ?? null, numItems });
+    addAi(running.ai, summarizeAi(page.page, env));
+    running.rows.ai += page.page.length;
+    if (!page.isDone) {
+      if (running.rows.ai < ROLLUP_MAX_ROWS) {
+        await ctx.scheduler.runAfter(0, internal.economics.rollupCompany, { ...more, cursor: page.continueCursor, running });
+        return;
+      }
+      running.truncated.push("AI usage");
+    }
 
-    const doc = { companyId: args.companyId, env, month: args.month, revenue, ai, messaging, truncated, billingSyncedAt: account?.syncedAt, computedAt: Date.now() };
-    const existing = await ctx.db
-      .query("economicsMonthly")
-      .withIndex("by_company_env_month", (q) => q.eq("companyId", args.companyId).eq("env", env).eq("month", args.month))
-      .unique();
-    if (existing) await ctx.db.replace(existing._id, doc);
-    else await ctx.db.insert("economicsMonthly", doc);
+    // Messaging charges: most months fit one read, and the month is written now; a bigger one is paged on its own.
+    const charges = await chargesInMonth(ctx, args.companyId, from, to).take(numItems + 1);
+    if (charges.length > numItems) {
+      await ctx.scheduler.runAfter(0, internal.economics.rollupCharges, { ...more, cursor: null, running });
+      return;
+    }
+    addCharges(running, charges, from, to);
+    running.rows.charges += charges.length;
+    await writeMonth(ctx, args.companyId, args.month, running);
   },
 });
+
+/** One company's month, continued: its messaging charges a page at a time, then the month is written. */
+export const rollupCharges = internalMutation({
+  args: pageArgs,
+  handler: async (ctx, args) => {
+    const env = envNow();
+    if (!env || !MONTH_RE.test(args.month) || !args.running || args.running.env !== env) return;
+    const { from, to } = monthRange(args.month);
+    const numItems = Math.min(Math.max(Math.round(args.pageSize ?? ROLLUP_PAGE), 1), ROLLUP_PAGE);
+    const running = args.running;
+    const page = await chargesInMonth(ctx, args.companyId, from, to).paginate({ cursor: args.cursor ?? null, numItems });
+    addCharges(running, page.page, from, to);
+    running.rows.charges += page.page.length;
+    if (!page.isDone) {
+      if (running.rows.charges < ROLLUP_MAX_ROWS) {
+        await ctx.scheduler.runAfter(0, internal.economics.rollupCharges, { companyId: args.companyId, month: args.month, cursor: page.continueCursor, running, ...(args.pageSize !== undefined ? { pageSize: args.pageSize } : {}) });
+        return;
+      }
+      running.truncated.push("messaging charges");
+    }
+    await writeMonth(ctx, args.companyId, args.month, running);
+  },
+});
+
+/** Revenue for the month, with the AI and messaging totals the pages added up: the month's row, replaced whole. */
+async function writeMonth(ctx: MutationCtx, companyId: Id<"companies">, month: string, running: Running) {
+  const { env, truncated } = running;
+  const { from, to } = monthRange(month);
+
+  // Revenue: Selestial's billing records for the month (the same reconciliation the Owner's report uses).
+  const account = await accountFor(ctx, companyId, env);
+  const topUps = (
+    await ctx.db
+      .query("messagingTopUps")
+      .withIndex("by_company_created", (q) => q.eq("companyId", companyId))
+      .order("desc")
+      .take(500)
+  ).filter((row) => row.env === env);
+  const offers = (
+    await ctx.db
+      .query("retentionOffers")
+      .withIndex("by_company_accepted", (q) => q.eq("companyId", companyId))
+      .order("desc")
+      .take(50)
+  ).filter((row) => row.env === env);
+  const spending = reconcile({
+    connected: true,
+    account,
+    topUps: topUps.map((row) => ({ invoiceId: row.invoiceId, cents: row.cents, amount: row.amount, status: row.status, clawedBack: row.clawedBack, updatedAt: row.updatedAt })),
+    // The month's messaging use, added up page by page (addCharges): one line standing for every charge read.
+    charges: [{ kind: "usage", state: "captured", amount: running.usedUnits, createdAt: from }],
+    chargesTruncated: truncated.includes("messaging charges"),
+    retention: offers.flatMap((row) => row.invoices.map((invoice) => ({ invoiceId: invoice.invoiceId, discountCents: invoice.discountCents, refundedCents: invoice.refundedCents, at: invoice.at }))),
+    from,
+    to,
+  });
+  const disputesCents = topUps.filter((row) => row.status === "disputed" && row.updatedAt >= from && row.updatedAt < to).reduce((sum, row) => sum + row.cents, 0);
+  const revenue: Doc<"economicsMonthly">["revenue"] = spending.available
+    ? {
+        available: true,
+        planCents: spending.payments.planCents,
+        creditTopUpCents: spending.payments.creditTopUpCents,
+        messagingTopUpCents: spending.payments.messagingTopUpCents,
+        otherCents: spending.payments.otherCents,
+        refundsCents: spending.payments.refundsCents,
+        discountsCents: spending.discountsCents,
+        disputesCents,
+        totalCents: spending.payments.totalCents,
+        attributedCents: spending.attributed.totalCents,
+        gaps: spending.attributed.missing.filter((line) => line.startsWith("Invoices")),
+      }
+    : { available: false, why: spending.why };
+
+  const doc = { companyId, env, month, revenue, ai: running.ai, messaging: running.messaging, truncated, billingSyncedAt: account?.syncedAt, computedAt: Date.now() };
+  const existing = await ctx.db
+    .query("economicsMonthly")
+    .withIndex("by_company_env_month", (q) => q.eq("companyId", companyId).eq("env", env).eq("month", month))
+    .unique();
+  if (existing) await ctx.db.replace(existing._id, doc);
+  else await ctx.db.insert("economicsMonthly", doc);
+}
 
 // ── Reading ───────────────────────────────────────────────────────────────────────────────────────────
 

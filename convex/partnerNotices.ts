@@ -1,7 +1,8 @@
 /**
  * Selestial Partners notices: branded email for each program event (convex/partners.ts). One email per event,
- * deduplicated by an idempotency key; commission emails are batched to at most one a day per partner. The portal
- * shows the same facts from the ledger, so a partner who opts out of email misses nothing.
+ * deduplicated by an idempotency key made from the occurrence that caused it (its audit row), so the same kind of
+ * event twice sends twice and a retry sends once; commission emails are batched to at most one a day per partner.
+ * The portal shows the same facts from the ledger, so a partner who opts out of email misses nothing.
  * Never sent from tests or the presenter demo (convex/lib/email/provider.ts).
  */
 import { v } from "convex/values";
@@ -74,7 +75,14 @@ export const noticeFacts = internalQuery({
 });
 
 export const send = internalAction({
-  args: { partnerId: v.id("partners"), kind: v.union(...NOTICE_KINDS.map((k) => v.literal(k))), commissionId: v.optional(v.id("partnerCommissions")), payoutId: v.optional(v.id("partnerPayouts")) },
+  args: {
+    partnerId: v.id("partners"),
+    kind: v.union(...NOTICE_KINDS.map((k) => v.literal(k))),
+    commissionId: v.optional(v.id("partnerCommissions")),
+    payoutId: v.optional(v.id("partnerPayouts")),
+    /** What caused this notice, once: the partnerAudit row (or another per-occurrence id). Part of the idempotency key. */
+    occurrence: v.optional(v.string()),
+  },
   handler: async (ctx, args): Promise<string> => {
     const facts = await ctx.runQuery(internal.partnerNotices.noticeFacts, { partnerId: args.partnerId, commissionId: args.commissionId, payoutId: args.payoutId });
     if (!facts || !facts.email) return "no_partner";
@@ -86,8 +94,11 @@ export const send = internalAction({
     if (!provider || !sender.ok) return "email_off";
     const copy = noticeCopy(args.kind, { name: facts.name, cents: facts.cents, note: facts.note });
     const lines = copy.lines.filter(Boolean);
-    // The provider drops a repeated key, so a second commission the same day sends nothing more.
-    const key = args.kind === "commission_earned" ? `partner-commission-${facts.dayKey}` : `partner-${args.kind}-${args.payoutId ?? args.commissionId ?? args.partnerId}`;
+    // The provider drops a repeated key, so a second commission the same day sends nothing more. Every other notice is
+    // keyed by the occurrence that caused it: a second "changes requested" sends again, a retry of the same one never.
+    // Without an occurrence (a call scheduled before it was passed) the key is the payout, commission or partner.
+    const subject = args.occurrence ? `${args.partnerId}-${args.occurrence}` : (args.payoutId ?? args.commissionId ?? args.partnerId);
+    const key = args.kind === "commission_earned" ? `partner-commission-${facts.dayKey}` : `partner-${args.kind}-${subject}`;
     const result = await provider.send({
       to: facts.email,
       subject: copy.subject,

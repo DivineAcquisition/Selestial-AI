@@ -21,6 +21,8 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import { activeSuppressions, blockingSuppression } from "../compliance/permissions";
 import { agentState, outreachState } from "./access";
+import { areaAnswer, prospectingArea } from "./area";
+import { checkClaims } from "./compose";
 import { eligibility } from "./contacts";
 import { domainOf } from "./fit";
 import { allowanceOf, mailboxView, startOfToday } from "./mailbox";
@@ -71,6 +73,59 @@ export type GateInput = {
   now: number;
 };
 
+/**
+ * The company's do-not-contact list (address, its domain, the business's domain or name) and its suppression list
+ * for marketing email. Null when the address may be written to.
+ */
+export async function doNotContact(ctx: MutationCtx, companyId: Id<"companies">, address: string, org: Pick<Doc<"prospectorOrganizations">, "domain" | "nameKey">): Promise<{ reason: "not_eligible" | "opted_out"; words: string } | null> {
+  const emailDomain = domainOf(address);
+  for (const [kind, value] of [["email", address], ["domain", emailDomain], ["domain", org.domain ?? null], ["name", org.nameKey]] as const) {
+    if (!value) continue;
+    const listed = await ctx.db
+      .query("prospectorExclusions")
+      .withIndex("by_company_kind_value", (q) => q.eq("companyId", companyId).eq("kind", kind).eq("value", value))
+      .first();
+    if (listed) return { reason: "not_eligible", words: "On your do-not-contact list." };
+  }
+  if (blockingSuppression(await activeSuppressions(ctx, companyId, "email", address), "marketing")) return { reason: "opted_out", words: "On your suppression list for marketing email." };
+  return null;
+}
+
+/**
+ * Whether the strategy, as it is now, still covers this email. A first email or follow-up goes only to a business
+ * in an industry the strategy names, inside the prospecting area, and of a size it allows; any email states only
+ * claims the strategy still confirms, and passes the claims check against them. An answer to someone who wrote
+ * back is not held to the industry, area or size. Null when it may go.
+ */
+export async function outsideStrategy(
+  ctx: Pick<MutationCtx, "db">,
+  input: { company: Doc<"companies">; settings: Doc<"prospectorSettings">; message: Doc<"prospectorMessages">; org: Doc<"prospectorOrganizations">; answer: boolean },
+): Promise<string | null> {
+  const { company, settings, message, org } = input;
+  if (!input.answer) {
+    if (org.target !== undefined && !settings.targets.includes(org.target)) return "Its industry is no longer in your strategy, so this email wasn't sent.";
+    if (org.employees !== undefined && ((settings.minEmployees !== undefined && org.employees < settings.minEmployees) || (settings.maxEmployees !== undefined && org.employees > settings.maxEmployees))) return "Its size is outside the sizes your strategy now allows, so this email wasn't sent.";
+    const locations = await ctx.db
+      .query("prospectorLocations")
+      .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+      .take(50);
+    const places = locations.length ? locations.map((row) => row.address) : org.address ? [org.address] : [];
+    const area = prospectingArea(company, settings);
+    // Only a business placed outside counts: one that can't be placed was judged when it was found.
+    if (places.length && places.every((place) => areaAnswer(area, place).inside === false)) return "It is outside your prospecting area as it is now, so this email wasn't sent.";
+  }
+  const used = message.claims ?? [];
+  if (used.some((id) => !settings.claims.includes(id))) return "It states a claim your strategy no longer confirms, so it wasn't sent.";
+  const marketing = await ctx.db
+    .query("marketingSetups")
+    .withIndex("by_company", (q) => q.eq("companyId", settings.companyId))
+    .first();
+  const claims = (marketing?.claims ?? []).filter((claim) => settings.claims.includes(claim.id));
+  if (used.some((id) => !claims.some((claim) => claim.id === id))) return "It states a claim that is no longer confirmed, so it wasn't sent.";
+  if (checkClaims(message.subject, message.body, claims).length) return "It no longer passes the claims check against your confirmed claims, so it wasn't sent.";
+  return null;
+}
+
 export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promise<Gate> {
   const { company, settings, message, org, contact, mailbox, now } = input;
   const answer = message.kind === "answer";
@@ -79,6 +134,8 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
   // 1. Entitlement and pauses: the email waits, unchanged.
   const agent = agentState(company, settings);
   if (!agent.ok) return { kind: "later", at: now + RECHECK, words: agent.reason };
+  // The Owner's pause holds every outgoing text and email to contacts, whoever prepared it (companies.pauseMessaging).
+  if (company.messagingPause) return { kind: "later", at: now + RECHECK, words: "Messaging is paused by the Owner. This email waits and goes when messaging resumes." };
   if (first) {
     const outreach = outreachState(company, settings, now);
     if (!outreach.ok) return { kind: "later", at: Math.max(settings.outreachPausedUntil ?? 0, now + RECHECK), words: outreach.reason };
@@ -96,21 +153,16 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
   // They wrote from this address, so an answer needs no verification of it; everything else does.
   const eligible = answer ? { ok: true, reason: "" } : eligibility(contact, now);
   if (!eligible.ok) return { kind: "stop", reason: "not_eligible", words: eligible.reason };
-  const emailDomain = domainOf(address);
-  for (const [kind, value] of [["email", address], ["domain", emailDomain], ["domain", org.domain ?? null], ["name", org.nameKey]] as const) {
-    if (!value) continue;
-    const listed = await ctx.db
-      .query("prospectorExclusions")
-      .withIndex("by_company_kind_value", (q) => q.eq("companyId", company._id).eq("kind", kind).eq("value", value))
-      .first();
-    if (listed) return { kind: "stop", reason: "not_eligible", words: "On your do-not-contact list." };
-  }
-  if (blockingSuppression(await activeSuppressions(ctx, company._id, "email", address), "marketing")) return { kind: "stop", reason: "opted_out", words: "On your suppression list for marketing email." };
+  const listed = await doNotContact(ctx, company._id, address, org);
+  if (listed) return { kind: "stop", ...listed };
   const customer = await ctx.db
     .query("customers")
     .withIndex("by_company_email", (q) => q.eq("companyId", company._id).eq("email", address))
     .first();
   if (customer || org.customerId) return { kind: "stop", reason: "not_eligible", words: "Now one of your customers. Prospector never prospects your customers." };
+  // The strategy as it is now (the Owner's decision): narrowing it applies to emails already queued or approved.
+  const outside = await outsideStrategy(ctx, { company, settings, message, org, answer });
+  if (outside) return { kind: "stop", reason: "not_eligible", words: outside };
 
   // 3. Authority, as Agent Controls says now.
   const authority = await authorityFor(ctx, company._id, answer ? "prospector.reply_and_qualify" : first ? "prospector.send_outreach" : "prospector.send_follow_up", now);

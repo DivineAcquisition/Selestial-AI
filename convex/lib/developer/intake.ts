@@ -95,6 +95,7 @@ async function newRecord(ctx: MutationCtx, auth: Authorized, input: { type: "inq
     ...(input.roleId ? { roleId: input.roleId } : {}),
     status: "received",
     statusAt: input.now,
+    changedAt: input.now,
     // A test record never changes status: nothing works on it.
     open: auth.mode === "live",
     createdAt: input.now,
@@ -127,7 +128,10 @@ export async function submitInquiry(ctx: MutationCtx, auth: Authorized, input: I
   if (input.postal_code) facts.push({ key: "postalCode", value: input.postal_code, source, status: "stated", at: now });
   if (input.details?.bedrooms !== undefined) facts.push({ key: "bedrooms", value: input.details.bedrooms, source, status: "stated", at: now });
   if (input.details?.bathrooms !== undefined) facts.push({ key: "bathrooms", value: input.details.bathrooms, source, status: "stated", at: now });
-  const dedupeKey = `api:${auth.connection._id}:${input.external_id ? `ext:${input.external_id}` : `idem:${meta.idempotencyKey}`}`.slice(0, 300);
+  // An external_id names the same inquiry for good. Without one, a retry is answered from the stored response for
+  // 24 hours (the Idempotency-Key's window), so each request otherwise files its own: a key reused later, for
+  // another person, never folds their inquiry into an earlier one.
+  const dedupeKey = `api:${auth.connection._id}:${input.external_id ? `ext:${input.external_id}` : `req:${meta.requestId}`}`.slice(0, 300);
   const { opportunity, created } = await fileInquiry(ctx, auth.company, {
     contact: input.contact,
     kind: input.service_type,

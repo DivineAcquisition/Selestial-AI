@@ -80,6 +80,45 @@ async function organizationOf(ctx: QueryCtx, subject: Doc<"events">["subject"]):
   }
 }
 
+/** How far one account's feed reads: its own events, then its newest threads and their newest emails. */
+const ACCOUNT = { own: 200, sequences: 10, perSequence: 40, messages: 15, perMessage: 5 } as const;
+
+/**
+ * One account's events. Most of what happens to an account is recorded on its thread (`prospectorSequences`:
+ * approved, declined, opted out, ended) or on an email (`prospectorMessages`: sent, failed, replied), not on the
+ * account itself, so those are read too, by subject. Every read is bounded; the newest threads and emails come first.
+ */
+async function accountEvents(ctx: QueryCtx, companyId: Id<"companies">, organizationId: Id<"prospectorOrganizations">): Promise<Doc<"events">[]> {
+  const org = await ctx.db.get(organizationId);
+  if (!org || org.companyId !== companyId) return [];
+  const about = (subjectId: string, n: number) =>
+    ctx.db
+      .query("events")
+      .withIndex("by_company_subject_at", (q) => q.eq("companyId", companyId).eq("subjectId", subjectId))
+      .order("desc")
+      .take(n);
+  const found = [...(await about(org._id, ACCOUNT.own))];
+  const sequences = await ctx.db
+    .query("prospectorSequences")
+    .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+    .order("desc")
+    .take(ACCOUNT.sequences);
+  for (const sequence of sequences) {
+    if (sequence.companyId !== companyId) continue;
+    found.push(...(await about(sequence._id, ACCOUNT.perSequence)));
+    const messages = await ctx.db
+      .query("prospectorMessages")
+      .withIndex("by_sequence", (q) => q.eq("sequenceId", sequence._id))
+      .order("desc")
+      .take(ACCOUNT.messages);
+    for (const message of messages) {
+      if (message.companyId !== companyId) continue;
+      found.push(...(await about(message._id, ACCOUNT.perMessage)));
+    }
+  }
+  return found.sort((a, b) => b.at - a.at);
+}
+
 async function actorWords(ctx: QueryCtx, actor: Doc<"events">["actor"], names: Map<string, string>): Promise<string> {
   if (actor.kind === "agent") return actor.agent === "prospector" ? "Prospector" : "Another agent";
   if (actor.kind === "member") {
@@ -96,11 +135,7 @@ export const activity = companyQuery({
     const settings = await settingsOf(ctx, ctx.companyId);
     if (!settings) return { started: false as const };
     const scanned = args.organizationId
-      ? await ctx.db
-          .query("events")
-          .withIndex("by_company_subject_at", (q) => q.eq("companyId", ctx.companyId).eq("subjectId", args.organizationId!))
-          .order("desc")
-          .take(200)
+      ? await accountEvents(ctx, ctx.companyId, args.organizationId)
       : await ctx.db
           .query("events")
           .withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId))

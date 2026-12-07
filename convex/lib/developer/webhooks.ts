@@ -124,6 +124,7 @@ const CANCEL_WORDS: Record<string, string> = {
   plan_not_included: "Not sent: the plan doesn't include this.",
   scope_or_plan: "Not sent: the connection no longer has permission for this event, or the plan no longer includes it.",
   unsafe_destination: "Not sent: the address doesn't lead to a public server.",
+  event_type_removed: "Not sent: the endpoint no longer takes this event.",
 };
 
 export function cancelWords(reason: string | undefined): string | null {

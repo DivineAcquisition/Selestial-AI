@@ -99,11 +99,16 @@ export function addressOf(prospect: Pick<Doc<"prospects">, "email" | "phone">, c
   return channel === "email" ? normalEmail(prospect.email) : normalPhone(prospect.phone);
 }
 
+async function cancelMessage(ctx: MutationCtx, row: Doc<"growthMessages">, reason: string) {
+  await ctx.db.patch(row._id, { status: "cancelled", problem: reason.slice(0, 200) });
+  if (row.stepRunId) await ctx.db.patch(row.stepRunId, { state: "skipped", detail: reason.slice(0, 200), updatedAt: Date.now() });
+}
+
 /**
  * Cancels queued Growth messages for a prospect (all channels, or one) and pauses or exits enrollments, so nothing
- * planned before the change can still go.
+ * planned before the change can still go. `journeys` narrows it to messages written by the steps of those journeys.
  */
-export async function cancelQueued(ctx: MutationCtx, prospectId: Id<"prospects">, reason: string, channel?: "sms" | "email", opts: { automatedOnly?: boolean } = {}) {
+export async function cancelQueued(ctx: MutationCtx, prospectId: Id<"prospects">, reason: string, channel?: "sms" | "email", opts: { automatedOnly?: boolean; journeys?: (journey: Doc<"growthJourneys">) => boolean } = {}) {
   const rows = await ctx.db
     .query("growthMessages")
     .withIndex("by_prospect", (q) => q.eq("prospectId", prospectId))
@@ -113,9 +118,34 @@ export async function cancelQueued(ctx: MutationCtx, prospectId: Id<"prospects">
     if (row.status !== "queued") continue;
     if (channel && row.channel !== channel) continue;
     if (opts.automatedOnly && row.author.kind === "staff") continue;
-    await ctx.db.patch(row._id, { status: "cancelled", problem: reason.slice(0, 200) });
-    if (row.stepRunId) await ctx.db.patch(row.stepRunId, { state: "skipped", detail: reason.slice(0, 200), updatedAt: Date.now() });
+    if (opts.journeys) {
+      const run = row.stepRunId ? await ctx.db.get(row.stepRunId) : null;
+      const journey = run ? await ctx.db.get(run.journeyId) : null;
+      if (!journey || !opts.journeys(journey)) continue;
+    }
+    await cancelMessage(ctx, row, reason);
   }
+}
+
+/**
+ * Cancels what one journey's steps queued, for every prospect: the journey was turned off or to a dry run, and "live
+ * needs both" the journey and Growth. Bounded; convex/growthInbox.ts claim reads the journey's mode again at send
+ * time, so a message past the bound is held there.
+ */
+export async function cancelJourneyQueued(ctx: MutationCtx, journeyId: Id<"growthJourneys">, reason: string): Promise<number> {
+  const queued = await ctx.db
+    .query("growthMessages")
+    .withIndex("by_status_due", (q) => q.eq("status", "queued"))
+    .take(1000);
+  let cancelled = 0;
+  for (const row of queued) {
+    if (!row.stepRunId) continue;
+    const run = await ctx.db.get(row.stepRunId);
+    if (run?.journeyId !== journeyId) continue;
+    await cancelMessage(ctx, row, reason);
+    cancelled += 1;
+  }
+  return cancelled;
 }
 
 /** Consent changes always carry evidence. A revocation suppresses the address and stops what was planned on that channel. */
@@ -240,8 +270,9 @@ export async function onStageChanged(ctx: MutationCtx, prospectId: Id<"prospects
     await cancelQueued(ctx, prospectId, to === "customer_paid" ? "Payment verified: sales messages stop" : "Opportunity closed", undefined, { automatedOnly: true });
   }
   if ((from === "call_booked" || from === "call_rescheduled") && to !== "call_booked" && to !== "call_rescheduled") {
-    // The call this preparation was for is no longer on the calendar.
+    // The call this preparation was for is no longer on the calendar: its journeys stop, and what they queued goes too.
     await exitEnrollments(ctx, prospectId, "The booked call changed", (journey) => journey.trigger.kind === "booked");
+    await cancelQueued(ctx, prospectId, "The booked call changed: its preparation is out of date", undefined, { automatedOnly: true, journeys: (journey) => journey.trigger.kind === "booked" });
   }
   if (to === "call_booked" || to === "call_rescheduled") {
     // Booking ends recovery and inquiry sequences.

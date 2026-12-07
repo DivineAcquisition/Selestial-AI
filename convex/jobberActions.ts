@@ -22,7 +22,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { jobberAccess } from "./jobberAccess";
 import { queueRefresh } from "./jobberFindings";
-import { go, usable, wait } from "./jobberSync";
+import { firstImportedAt, go, usable, wait } from "./jobberSync";
 import { requestApproval } from "./lib/approvalQueue";
 import { authorityFor } from "./lib/authority";
 import { companyQuery, managerMutation } from "./lib/builders";
@@ -295,12 +295,13 @@ export const prepare = managerMutation({
 
 /**
  * Agents prepare follow-ups on their own, within the Owner's permissions, for quotes that became due for one.
- * Only quotes made after Jobber was connected: what was brought over at connection never starts outreach.
+ * Only quotes made after quotes were brought over: what their import brought over never starts outreach, whether
+ * quotes came with the first import or were added to the sync later.
  */
 export async function prepareFromFindings(ctx: MutationCtx, companyId: Id<"companies">, findings: Pick<Doc<"jobberFindings">, "key" | "kind" | "status" | "records">[]) {
   const connection = await connectionOf(ctx, companyId);
-  const since = connection?.sync?.initialDoneAt;
-  if (!connection || since === undefined) return 0;
+  const since = connection ? await firstImportedAt(ctx, connection, "quote") : null;
+  if (!connection || since === null) return 0;
   const may = await allowed(ctx, connection, "quote_follow_up");
   if (!may.ok) return 0;
   let prepared = 0;

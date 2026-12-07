@@ -154,6 +154,14 @@ export async function queueSync(ctx: MutationCtx, prospectId: Id<"prospects">) {
     await ctx.db.patch(open._id, { requestedAt: now, updatedAt: now });
     return;
   }
+  if (open && (open.state === "needs_attention" || open.state === "failed")) {
+    // The prospect's latest job is parked (setup missing, or out of retries): reopen it rather than adding a second
+    // job, so Integration issues shows one entry per prospect and clears once the retry completes.
+    await ctx.db.patch(open._id, { state: "queued", attempts: 0, nextAttemptAt: now, requestedAt: now, updatedAt: now });
+    await ctx.db.patch(prospectId, { syncState: "queued" });
+    await ctx.scheduler.runAfter(0, internal.prospectSync.run, { jobId: open._id });
+    return;
+  }
   const jobId = await ctx.db.insert("acquisitionSyncJobs", { prospectId, state: "queued", attempts: 0, nextAttemptAt: now, requestedAt: now, updatedAt: now });
   await ctx.db.patch(prospectId, { syncState: "queued" });
   await ctx.scheduler.runAfter(0, internal.prospectSync.run, { jobId });

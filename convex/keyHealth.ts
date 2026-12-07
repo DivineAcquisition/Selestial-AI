@@ -8,6 +8,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { staffMutation, staffQuery } from "./lib/builders";
+import { notAllowed } from "./lib/errors";
 import { runKeyChecks } from "./lib/keyHealth";
 import { environment } from "./lib/environment";
 
@@ -22,20 +23,25 @@ const resultValidator = v.object({
   detail: v.string(),
 });
 
-/** The newest run, and which backend this is. */
+/** Admins only, as Account economics: a check calls every outside provider with this backend's keys. */
+const isAdmin = (ctx: { staff: { role: string } }) => ctx.staff.role === "admin";
+
+/** The newest run, and which backend this is. Other staff learn only that the page is for admins. */
 export const latest = staffQuery({
   args: {},
   handler: async (ctx) => {
+    if (!isAdmin(ctx)) return { allowed: false as const, environment: environment(), run: null };
     const run = await ctx.db.query("keyChecks").withIndex("by_started").order("desc").first();
     // A run whose action never reported back is shown as stopped, so the button is offered again.
     const stuck = run?.status === "running" && Date.now() - run.startedAt > RUN_TIMEOUT_MS;
-    return { environment: environment(), run: run ? { ...run, status: stuck ? ("stopped" as const) : run.status } : null };
+    return { allowed: true as const, environment: environment(), run: run ? { ...run, status: stuck ? ("stopped" as const) : run.status } : null };
   },
 });
 
 export const start = staffMutation({
   args: {},
   handler: async (ctx) => {
+    if (!isAdmin(ctx)) notAllowed();
     const running = await ctx.db.query("keyChecks").withIndex("by_started").order("desc").first();
     if (running?.status === "running" && Date.now() - running.startedAt <= RUN_TIMEOUT_MS) return running._id;
     const id = await ctx.db.insert("keyChecks", { startedAt: Date.now(), startedBy: ctx.staff._id, status: "running", results: [] });

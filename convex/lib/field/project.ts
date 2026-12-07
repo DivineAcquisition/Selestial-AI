@@ -82,12 +82,11 @@ export async function visitFacts(ctx: QueryCtx, input: { company: Doc<"companies
     .query("timeEntries")
     .withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id))
     .take(100);
-  const corrections = (
-    await ctx.db
-      .query("timeCorrections")
-      .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "pending"))
-      .take(200)
-  ).filter((c) => c.jobId === job._id);
+  // This visit's own, however many wait on other visits.
+  const corrections = await ctx.db
+    .query("timeCorrections")
+    .withIndex("by_company_job_status", (q) => q.eq("companyId", company._id).eq("jobId", job._id).eq("status", "pending"))
+    .take(200);
   const checkoutMissing = entries.some((e) => e.flag === "checkout_missing" && e.endedAt === undefined);
 
   const execution = executionState(job);

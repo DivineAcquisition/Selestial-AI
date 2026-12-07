@@ -15,6 +15,9 @@
  *                  customers never qualify; existing leads only with staff approval.
  *   Activation     paying Selestial customers get a link at once; external promoters after staff approval. Every
  *                  partner's first payout needs staff review.
+ *   Status         only an active partner earns: an invoice paid while staff have the partner suspended books no
+ *                  commission, and reinstating resumes earning from the next invoice, nothing back-filled. What was
+ *                  already earned is kept and still reverses on a refund or lost dispute.
  *   Hold           30 days after the payment, then available.
  *   Payouts        monthly on the 15th, USD only, US partners only, via Stripe Connect Express, minimum $50;
  *                  smaller balances roll over. Staff release every batch.

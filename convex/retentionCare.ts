@@ -270,6 +270,9 @@ export const submitFeedback = salesLinkMutation({
     if (!KEY.test(args.clientKey)) return no("Reload the page and try again.");
     const job = link.jobId ? await ctx.db.get(link.jobId) : null;
     if (!job || job.companyId !== company._id) return no("This link is not about a service.");
+    // A visit link takes feedback once the visit is done, as its page offers it (visitPage canGiveFeedback: finished or completed).
+    const done = job.status !== "cancelled" && (job.status === "completed" || job.completionReportedAt !== undefined);
+    if (link.purpose === "visit" && !done) return no("You can tell us how it went once your visit is done.");
     if ((args.comment?.length ?? 0) > 2000 || (args.issue?.description.length ?? 0) > 2000) return no("That is too long. Please shorten it.");
     if (args.issue && !args.issue.description.trim()) return no("Tell us what was not right.");
     if (args.rating === undefined && !args.comment?.trim() && !args.issue) return no("Add a rating or a few words first.");
