@@ -617,7 +617,8 @@ async function sendThroughMailbox(
     await ctx.runMutation(internal.recruiterMailbox.sendRefused, { connectionId: via.connectionId });
     return { ok: false, retryable: false, problem: `${via.address} no longer lets Selestial send. It's waiting until the inbox is reconnected.`, waitForInbox: true };
   }
-  return result;
+  // Settling records the message id only; the thread Gmail put it in is Prospector's concern, not the messages table's.
+  return result.ok ? { ok: true, providerMessageId: result.providerMessageId, delivered: result.delivered } : result;
 }
 
 export const deliver = internalAction({

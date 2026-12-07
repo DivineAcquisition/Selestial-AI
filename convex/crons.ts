@@ -85,6 +85,12 @@ crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversi
 // It recommends; it never pauses, edits or changes the budget of anything in an ad account.
 crons.interval("marketing reads reported results", { hours: 6 }, internal.marketingReviews.readSweep, {});
 crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
+// Prospector: a research batch whose worker vanished, or that waited on a source or a limit, goes on; open charges a vanished worker left are released.
+crons.interval("prospector research batches recover", { minutes: 10 }, internal.prospectorWork.sweep, {});
+// Prospector's emails that are due, inside each recipient's sending hours and the mailbox's daily limit.
+crons.interval("prospector outreach sends", { minutes: 5 }, internal.prospectorSend.tick, {});
+// Replies to Prospector's emails that reached the outreach mailbox itself, and mail servers' bounce notices.
+crons.interval("prospector reads replies in outreach mailboxes", { minutes: 10 }, internal.prospectorInbox.sweep, {});
 crons.interval("unpaid plans: reminder before cancel, cancel after 30 days locked", { hours: 1 }, internal.billingLock.sweep, {});
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $299 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});

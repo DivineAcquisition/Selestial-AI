@@ -22,6 +22,7 @@ export const SMS_WORDS: Partial<Record<NoticeEvent, string>> = {
   quo_attention: "the connected Quo account stopped working.",
   service_attention: "something needs you to act.",
   recruiter_attention: "an applicant needs a reply.",
+  prospector_attention: "a reply to Prospector needs a person.",
   care_urgent: "a client's request is urgent.",
   care_attention: "a client's request needs you.",
   highlevel_attention: "the HighLevel connection stopped working.",

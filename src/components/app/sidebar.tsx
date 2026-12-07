@@ -286,7 +286,7 @@ function AgentRow({ agent, open, active, facts, needsOperate = false, onToggle, 
         <Image src={agentPortrait(agent.id)} alt="" width={48} height={48} aria-hidden className={cn("size-6 rounded-full object-cover ring-1", built ? "ring-brand-500/30" : "opacity-50 grayscale ring-border")} />
       </span>
       <span className="grid min-w-0 flex-1 gap-1">
-        <span className={cn("truncate", here && !onOverview && "font-semibold text-strong")}>{agent.label}</span>
+        <span title={agent.description} className={cn("truncate", here && !onOverview && "font-semibold text-strong")}>{agent.label}</span>
         {status ? <span className="flex min-w-0">{status}</span> : null}
       </span>
     </>

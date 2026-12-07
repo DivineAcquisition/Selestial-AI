@@ -16,6 +16,7 @@
  * POST /webhooks/highlevel      the Selestial HighLevel app's signed events.
  * POST /webhooks/jobber          Jobber's signed webhooks: a record changed, or an account removed Selestial.
  * GET  /oauth/jobber/callback   where Jobber sends an Owner back after they allowed Selestial to read their clients.
+ * GET  /oauth/apollo/callback   where Apollo sends an Owner back after connecting their own Apollo account to Prospector.
  * GET  /oauth/square/callback   where Square sends an Owner back after they authorized their Square account (Finance).
  * POST /webhooks/square         payment, refund and authorization events from connected Square accounts, signed
  *                               with SQUARE_WEBHOOK_SIGNATURE_KEY over the exact notification URL and body.
@@ -24,6 +25,8 @@
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
  * GET  /notify/unsubscribe       the same address opened in a browser: sent on to the app's page, which asks first.
+ * POST /prospector/unsubscribe   the Unsubscribe button on a Prospector email (List-Unsubscribe-Post), with the thread's key.
+ * GET  /prospector/unsubscribe   the opt-out link in a Prospector email: sent on to /p/unsubscribe, which asks first.
  * POST /growth/unsubscribe       a mail program's own Unsubscribe button on a Growth email, with the signed token.
  * GET  /growth/unsubscribe       the same address opened in a browser: sent on to the site's page, which asks first.
  *
@@ -53,6 +56,7 @@ import { hashToken, randomToken, seal, unseal } from "./lib/recruiter/secrets";
 import { afterConnect, googleRedirectUri, pendingBinding } from "./recruiterMailbox";
 import { afterGoogle, pendingBinding as googlePendingBinding } from "./google";
 import { jobberCallback } from "./connectors";
+import { apolloCallback } from "./prospectorProviders";
 import { jobberApp } from "./lib/connectors/jobber";
 import { deliveryKey, parseDelivery, verifySignature as verifyJobberSignature } from "./lib/jobber/webhook";
 import { quickbooksCallback } from "./quickbooks";
@@ -109,6 +113,16 @@ const unsubscribeRoute = oneClickUnsubscribe({
 });
 http.route({ path: "/notify/unsubscribe", method: "POST", handler: unsubscribeRoute });
 http.route({ path: "/notify/unsubscribe", method: "GET", handler: unsubscribeRoute });
+
+// Prospector's emails (convex/prospectorOptOut.ts): the mail program's one-click POST opts out; a browser is sent to the page, which asks first.
+const prospectorUnsubscribe = oneClickUnsubscribe({
+  post: async (ctx, token) => {
+    await ctx.runMutation(internal.prospectorOptOut.oneClick, { token });
+  },
+  page: (token) => `${siteOrigin()}/p/unsubscribe#${token}`,
+});
+http.route({ path: "/prospector/unsubscribe", method: "POST", handler: prospectorUnsubscribe });
+http.route({ path: "/prospector/unsubscribe", method: "GET", handler: prospectorUnsubscribe });
 
 /** A Growth email's Unsubscribe (convex/lib/growth/unsubscribe.ts): the mail program's button POSTs; a browser goes to the page. */
 const growthUnsubscribeRoute = oneClickUnsubscribe({
@@ -576,6 +590,12 @@ http.route({
   path: "/oauth/jobber/callback",
   method: "GET",
   handler: oauthCallback({ handler: (ctx, params) => jobberCallback(ctx, params) }),
+});
+
+http.route({
+  path: "/oauth/apollo/callback",
+  method: "GET",
+  handler: oauthCallback({ handler: (ctx, params) => apolloCallback(ctx, params) }),
 });
 
 /**

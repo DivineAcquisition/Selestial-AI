@@ -59,6 +59,7 @@ import { retentionSettingsValidator, retentionTables } from "./lib/retention/sch
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
 import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
 import { marketingTables } from "./lib/marketing/schema";
+import { prospectorTables } from "./lib/prospector/schema";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
@@ -132,6 +133,7 @@ export const aboutValidator = v.union(
   v.object({ table: v.literal("qualityCases"), id: v.id("qualityCases") }),
   v.object({ table: v.literal("qualityReviews"), id: v.id("qualityReviews") }),
   v.object({ table: v.literal("careRequests"), id: v.id("careRequests") }),
+  v.object({ table: v.literal("prospectorOrganizations"), id: v.id("prospectorOrganizations") }),
 );
 
 /**
@@ -189,6 +191,11 @@ export const proposalValidator = v.union(
   // Jobber (convex/jobberActions.ts carries it out).
   /** Carry out one action prepared from Jobber's records, exactly as prepared, if the record hasn't changed since. */
   v.object({ kind: v.literal("jobber_action"), actionId: v.id("jobberActions"), stamp: v.string() }),
+  // Prospector (convex/lib/prospector/approvals.ts carries it out).
+  /** Send one first prospecting email, exactly as written, to the person it names, if nothing has changed since. */
+  v.object({ kind: v.literal("prospector_outreach"), sequenceId: v.id("prospectorSequences"), stamp: v.string() }),
+  /** Hand one interested business to Sales with everything Prospector learned, if it is still Prospector's. */
+  v.object({ kind: v.literal("prospector_handoff"), organizationId: v.id("prospectorOrganizations"), sequenceId: v.id("prospectorSequences") }),
 );
 
 /** How Dispatch works for this company. Every value is the owner's, with a default in code. */
@@ -1380,6 +1387,8 @@ export default defineSchema({
   ...recruiterTables,
   ...applicantBriefTables,
   ...marketingTables,
+  // Prospector, the company's commercial acquisition agent. Nothing here is Selestial's own Growth (docs/prospector).
+  ...prospectorTables,
   ...calendarTables,
 
   // ── Company Chat: conversations, runs, action receipts, drafts and confirmed knowledge ─────────

@@ -485,6 +485,27 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("careEntries", "Care request history."),
   del("careSteps", "Care's prepared and carried-out steps."),
   del("careRuns", "Care runs."),
+  // Prospector (convex/lib/prospector/schema.ts). Research about other businesses goes; what proves a charge, an email
+  // sent or a request not to be written to stays, without its words and with addresses only as hashes.
+  del("prospectorSettings", "Prospector's strategy, limits and the Owner's confirmation."),
+  del("prospectorOrganizations", "Businesses Prospector found or the company uploaded, and where each stood."),
+  del("prospectorLocations", "The places those businesses operate."),
+  del("prospectorContacts", "People at those businesses: names, titles and email addresses, with their verification."),
+  del("prospectorFacts", "What research found about those businesses, with its sources."),
+  del("prospectorRuns", "Prospector's research batches and their progress."),
+  del("prospectorProviders", "The company's data sources and their states."),
+  del("prospectorProviderCredentials", "The company's own Apollo connection, with its sealed tokens. A credential never outlives its company."),
+  del("prospectorOAuthStates", "One-time states for connecting a data source."),
+  del("prospectorImports", "Uploaded lists: file names, counts and why rows were skipped."),
+  del("prospectorSequences", "Outreach threads: which contact, which approach, and when the next email was due."),
+  keep("prospectorMessages", "That a prospecting email was sent or received, when, and how it ended: commercial-email sending records. The words, subject and sender are removed; the recipient is kept only as a hash.", {
+    hashed: ["to"],
+    personal: ["subject", "body", "problem", "summary", "from"],
+    counsel: true,
+  }),
+  keep("prospectorExclusions", "Requests not to be written to by the company's prospecting: proof an opt-out was honoured. The address, domain or name is kept only as a hash.", { hashed: ["value"], personal: ["reason"], counsel: true }),
+  keep("prospectorReceipts", "Each paid Prospector lookup or AI step and its credit charge: Selestial's billing ledger, beside the AI executions it settles.", { personal: ["note"] }),
+  keep("prospectorSpend", "Prospector's monthly credit totals: Selestial's billing ledger. No personal data."),
   del("migrationRecords", "Records brought from another system."),
   // Developer access: the API and its webhooks (convex/lib/developer/schema.ts). A credential never outlives its company.
   del("developerAccess", "Whether the company could use the Selestial API, and Selestial's decisions about it."),

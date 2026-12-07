@@ -47,6 +47,11 @@ export const HOLD_MS: Record<Task, number> = {
   knowledge_preview_answer: 15 * MINUTE,
   knowledge_transcription: 30 * MINUTE,
   applicant_document_reading: 10 * MINUTE,
+  prospector_account_research: 10 * MINUTE,
+  prospector_email_lookup: 10 * MINUTE,
+  prospector_email_verification: 10 * MINUTE,
+  prospector_message_draft: 10 * MINUTE,
+  prospector_reply_reading: 10 * MINUTE,
 };
 
 export type Opened = { ok: true; executionId: Id<"aiExecutions">; credits: number; repeated: boolean } | { ok: false; block: Block; message: string };

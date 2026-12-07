@@ -35,7 +35,10 @@ const NUMBER = "(\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|t
 const toNumber = (raw: string): number => WORD_NUMBERS[raw.toLowerCase()] ?? Number(raw.replace(/,/g, ""));
 
 const DECLINE = /\b(no thanks?|not interested|no longer (need|interested)|too (expensive|much|pricey)|out of (my|our) budget|found (someone|somebody|another|a different)|went with (someone|another)|going with (someone|another)|we('| a)re all set|please cancel|never ?mind|i('ll| will) pass)\b/i;
-const DEFER = /\b(not (right )?now|not yet|maybe later|get back to you|think (about|it over)|next (week|month|year|spring|summer|fall|winter)|in a (few|couple of) (weeks|months)|after (the|my|our) (move|holidays?|renovation|remodel|trip)|circle back|check back)\b/i;
+const DEFER = /\b(not (right )?now|not yet|maybe later|get back to you|think (about|it over)|in a (few|couple of) (weeks|months)|after (the|my|our) (move|holidays?|renovation|remodel|trip)|circle back|check back)\b/i;
+/** "Next week" is time asked for only when it isn't when they want someone to come: "can you come by next week?" is a request. */
+const LATER = /\bnext (week|month|year|spring|summer|fall|winter)\b/i;
+const WANTS_A_VISIT = /\b(come (by|over|out|in)?|stop by|swing by|visit|walk-?\s?through|look at|see the (space|place|office|house|home)|start|begin|schedule|book|set up|available|availability|free|works? for (me|us))\b/i;
 const ACCEPT = /\b(yes|yep|yeah|sounds good|looks good|let'?s (do it|book|go ahead)|go ahead|book (it|me)|i('d| would) like to (book|schedule|go ahead)|i accept|we accept|that works|works for (me|us))\b/i;
 const QUESTION = /\?|^\s*(what|how|do you|does|can you|could you|are you|is there|is it|will you|when|where|which|who)\b/i;
 const OPT_OUT = /\b(stop (texting|messaging|contacting|emailing)|(don'?t|do not) (text|message|contact|email)|remove me|unsubscribe|take me off)\b/i;
@@ -140,7 +143,7 @@ export function readByRule(input: ReadInput): Reading {
   if (ALWAYS_ESCALATE.test(text)) intent = "complaint";
   else if (OPT_OUT.test(text)) intent = "opt_out";
   else if (DECLINE.test(text)) intent = "decline";
-  else if (DEFER.test(text)) intent = "defer";
+  else if (DEFER.test(text) || (LATER.test(text) && !WANTS_A_VISIT.test(text))) intent = "defer";
   else if (input.quoteOut && ACCEPT.test(text) && questions.length === 0) intent = "accept";
   else if (questions.length > 0 || QUESTION.test(text)) intent = facts.length > 0 ? "provide_info" : "question";
 

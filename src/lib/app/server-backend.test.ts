@@ -37,7 +37,7 @@ describe("the backend a server action may call", () => {
   });
 
   it("is what every server action that calls the backend uses", () => {
-    for (const file of ["src/app/actions.ts", "src/app/b/actions.ts", "src/app/n/actions.ts", "src/app/trust-actions.ts"]) {
+    for (const file of ["src/app/actions.ts", "src/app/b/actions.ts", "src/app/n/actions.ts", "src/app/p/actions.ts", "src/app/trust-actions.ts"]) {
       const source = readFileSync(path.join(process.cwd(), file), "utf8");
       expect(source, file).toContain("serverBackendUrl()");
       expect(source, file).not.toContain("process.env.NEXT_PUBLIC_CONVEX_URL");

@@ -75,6 +75,11 @@ const JOBBER: DecisionReasons = {
   change: [r("do_myself", "I'll do it myself in Jobber"), r("contact_myself", "I'll talk to the client myself")],
 };
 
+const PROSPECTOR: DecisionReasons = {
+  skip: [r("not_a_fit", "This business isn't a fit"), r("wrong_person", "Wrong person to write to"), r("wording", "The email isn't right"), r("know_them", "We already know them")],
+  change: [r("contact_myself", "I'll reach out myself")],
+};
+
 const GENERAL: DecisionReasons = {
   skip: [r("not_needed", "Not needed"), r("not_now", "Not now"), r("something_wrong", "Something in it is wrong")],
   change: [r("do_myself", "I'll do it my own way")],
@@ -102,6 +107,8 @@ const BY_KIND: Record<ProposalKind, DecisionReasons> = {
   quality_improvement: QUALITY,
   care_action: CARE,
   jobber_action: JOBBER,
+  prospector_outreach: PROSPECTOR,
+  prospector_handoff: { skip: [r("not_ready", "Not ready for Sales yet"), r("know_them", "We already know them")], change: [r("contact_myself", "I'll follow up myself")] },
 };
 
 const NEEDS_ONE_BY_ONE: readonly ProposalKind[] = ["sales_price_override", "plan_change", "proposal_rates", "send_hiring_offer", "decline_application"];

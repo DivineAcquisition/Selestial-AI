@@ -243,6 +243,50 @@ async function recruiterNotice(ctx: MutationCtx, company: Doc<"companies">, even
   return { problem: "Unknown Recruiter notice." };
 }
 
+/**
+ * Prospector's notices. Each opens the account it is about. Read again now: a task someone already closed, or an
+ * account Sales no longer has, sends nothing. The business's name is the only thing from outside; nobody's words.
+ */
+async function prospectorNotice(ctx: MutationCtx, company: Doc<"companies">, event: "prospector_attention" | "prospector_handoff", ref: string | undefined, c: Context): Promise<Built> {
+  if (event === "prospector_attention") {
+    const id = ref ? ctx.db.normalizeId("tasks", ref) : null;
+    const task = id ? await ctx.db.get(id) : null;
+    if (!task || task.companyId !== company._id) return { problem: "The task no longer exists." };
+    if (task.status === "done" || task.status === "cancelled") return { problem: "Someone dealt with it before this notice went." };
+    const orgId = task.about ? ctx.db.normalizeId("prospectorOrganizations", task.about.id) : null;
+    const org = orgId ? await ctx.db.get(orgId) : null;
+    const name = org?.name ?? "A business";
+    return alertEmail({
+      ...c,
+      eyebrow: "Prospector",
+      subject: `A reply from ${name} needs you`,
+      heading: `A reply from ${name} needs you`,
+      body: "Prospector can't decide this one by itself, so it writes nothing more to them until someone does. Read the reply, then hand it to Sales, write to the person they named, or close it.",
+      tone: "warning",
+      button: { label: "Open the account", path: org ? `/app/agents/prospector/conversations?account=${org._id}` : "/app/agents/prospector/conversations" },
+      because: "notices about things that need a person are on",
+    });
+  }
+  const id = ref ? ctx.db.normalizeId("prospectorOrganizations", ref) : null;
+  const org = id ? await ctx.db.get(id) : null;
+  if (!org || org.companyId !== company._id || !org.opportunityId) return { problem: "The account is no longer with Sales." };
+  const known = org.qualification?.have.length ?? 0;
+  return alertEmail({
+    ...c,
+    eyebrow: "Prospector",
+    subject: `${org.name} was handed to Sales`,
+    heading: `${org.name} is with Sales now`,
+    body: "They wrote back to Prospector. Sales has the thread, the research and what is known and still open, and takes it from here.",
+    tone: "info",
+    facts: [
+      { label: "Business", value: org.name },
+      { label: "Known so far", value: known ? `${known} of the details Sales asks about` : null },
+    ],
+    button: { label: "Open in Sales", path: `/app/agents/sales?opp=${org.opportunityId}` },
+    because: "notices about what your agents did are on",
+  });
+}
+
 function casePath(row: Doc<"retentionCases">): string {
   const page = row.status === "needs_attention" || row.status === "needs_context" ? "needs-attention" : CASE_PAGE[row.kind];
   return `/app/agents/retention/${page}?case=${encodeURIComponent(row._id)}`;
@@ -763,6 +807,9 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "recruiter_attention":
     case "recruiter_activity":
       return recruiterNotice(ctx, company, notice.event, notice.ref, facts, c);
+    case "prospector_attention":
+    case "prospector_handoff":
+      return prospectorNotice(ctx, company, notice.event, notice.ref, c);
     case "calendar_event":
       return calendarEventNotice(ctx, company, notice.ref, facts, c);
     case "migration_complete": {

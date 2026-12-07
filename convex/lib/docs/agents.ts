@@ -31,6 +31,8 @@ export const NEED_WORDS: Record<Need, string> = {
   pricing: "At least one published service with prices",
   google_ads: "Google Ads connected",
   google_business: "Google Business Profile connected",
+  outreach_inbox: "A company inbox connected for Outreach and allowed to send (Prospector never uses Selestial's shared sender)",
+  prospecting_identity: "Your business name and postal address for prospecting email",
 };
 
 export type ActionFact = {
