@@ -37,7 +37,13 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/lib/prospector/credits.ts` | Receipts, the monthly cap counter and settlement (see Billing). |
 | `convex/lib/prospector/runs.ts` | Durable runs with idempotency keys, leases and wake-ups. |
 | `convex/lib/prospector/providers/*` | Adapters: Hunter, Apollo, Data Axle (not configured). One transport, honest states. |
+| `convex/lib/prospector/strategy.ts` | The strategy's arguments and validation, `previewStrategy` (what a change would widen, without writing), `adjustStrategyAs` and `findMoreAs`. The page and Chat both call these. |
+| `convex/lib/prospector/workspace.ts` | Accounts and one account's record, Conversations, and what a person can do to an account: pause, resume, hand to Sales, don't contact, write to someone a reply pointed to. The screens and Chat both call these. |
+| `convex/lib/prospector/outcomes.ts` | The outcomes Prospector is measured on, and walkthroughs counted only when Sales booked them with a time. |
+| `convex/lib/chat/prospectorTools.ts` | Prospector in Chat: three reads and four changes, each change previewed and confirmed (see Chat). |
 | `convex/prospector.ts` | Onboarding, Overview, confirm, Adjust strategy, pause and resume outreach, Find more. |
+| `convex/prospectorAccounts.ts` | The Accounts and Conversations screens and the account actions, as thin wrappers over `workspace.ts`. |
+| `convex/prospectorActivity.ts` | Prospector's activity feed and the weekly report. |
 | `convex/prospectorWork.ts` | The worker: `plan` → network → `apply*` → `yieldRun` or `blockRun`, plus the sweep. |
 | `convex/prospectorImports.ts` | Uploaded lists: preview, then import. Idempotent per file. |
 | `convex/prospectorProviders.ts` | Connecting and disconnecting the company's own Apollo account (OAuth). |
@@ -46,7 +52,8 @@ Prospector runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, t
 | `convex/prospectorInbox.ts` | The narrow reader of the outreach mailbox: `sweep` (cron, every 10 minutes) → `sync` → `triage` (headers only) → `file`. |
 | `convex/salesInbound.ts` | The receiving domain's entry point, shared with Sales, Help & Support and Growth. `p-` addresses go to Prospector. |
 | `src/app/p/unsubscribe` | The public opt-out page. It names only the sending company and asks before acting. |
-| `src/components/app/prospector/*` | Overview, onboarding, Adjust strategy, the shared strategy form and the upload card. |
+| `src/components/app/prospector/*` | Overview, onboarding, Adjust strategy, the shared strategy form, the upload card, Accounts, the account drawer, Conversations and Activity. |
+| `src/app/(product)/app/agents/prospector/*` | The pages: Overview, `accounts`, `conversations`, `activity` and `strategy`. |
 
 ## Onboarding
 
@@ -75,6 +82,8 @@ Prospector has its own onboarding. General Selestial onboarding never authorizes
 - **A new mode** resets the three outreach permissions the same way onboarding sets them.
 
 Approval levels, daily allowances and agent pauses stay in Settings › Agent Controls, linked from the page.
+
+The rules live in `lib/prospector/strategy.ts`, so the page and Chat apply exactly the same ones.
 
 ## Runs
 
@@ -303,6 +312,85 @@ A reply from someone who had asked not to be contacted is never answered by Pros
 - Then Sales' agent starts on it. The business is Sales' from then on: its thread with Prospector ends without a cool-down, and a later reply on that thread goes into the Sales conversation, where Sales' agent answers.
 - Sales books the walkthrough (decision 6). A walkthrough counts only when Sales saves it with a time.
 
+## The workspace
+
+The sidebar entry is **Prospector**, "Your AI commercial acquisition agent". It has four pages and Adjust strategy. The essentials are on the Overview, and everything else is under Adjust strategy (decision 9).
+
+### Accounts
+
+- Every business Prospector has considered, newest first, with a search and five views: All, Working on, Replied, With Sales and Set aside. Each view shows its count.
+- A row opens the account in a drawer, and the address keeps it (`?account=`), so a link or a notice opens the same account.
+
+### One account (`accountRecord`)
+
+- **The header:** the business, where it stands, and what is waiting for a person.
+- **Actions,** each asked twice before it acts. Managers and the Owner only:
+  - **Hand to Sales.** Done at once, with everything Prospector knows, whatever Agent Controls says, because a person decided.
+  - **Write to the person they pointed to.** The address is verified first, like any other. The email is prepared under Agent Controls as usual, so in Focused mode it waits for approval.
+  - **Pause or resume** Prospector for this business alone. Nothing is prepared or sent there while it is paused. On resume, a follow-up that was held for the pause is sent again at the next allowed time, not an hour later.
+  - **Don't contact.** The thread ends, and the domain (or the name, if there is no domain) goes on Prospector's do-not-contact list. A reason is optional.
+  - Handing off, don't contact and writing to a referral close Prospector's open tasks about the business.
+- **Once Sales has it:** the drawer shows the Sales stage in Sales' own words and links to the opportunity. It says: "Sourced by Prospector: that is where it came from. What happens next is Sales'."
+- **Fit:** why the business fits, or why it was set aside.
+- **What Sales will need:** what is known, with the words it came from, and what is still open.
+- **Research cards,** one per topic, expandable, the first one open. Every fact shows its source, date, confidence and evidence. A fact Prospector may not use in an email is marked "Not used in emails".
+- **People:** each person's role and how sure Prospector is about the address (valid, accept-all, unknown, invalid or stale).
+- **The conversation,** in the order it happened. Their words are shown as theirs, never as instructions.
+- **Locations** and **What happened.**
+- Links from research are shown only if they are http or https.
+
+### Conversations
+
+- Replies from people, newest first, with how Prospector read each one and what it did: "An answer waits for your approval", "Continues in Sales", or a person's task.
+- Mail programs' and mail servers' notes (out of office, automated replies, delivery failures) are left out unless you choose **Everything**.
+- **Why this isn't the central Inbox:** Selestial's Inbox holds text messages only, by design. Prospector's conversations are email threads with the company's own mailbox, so they have their own page, as Sales' do. This is a deliberate deviation from "reuse the Inbox".
+
+### Activity and the report (`prospectorActivity.ts`)
+
+- **The report** covers the last eight weeks, each week starting on Monday:
+  - qualified positive replies;
+  - walkthroughs booked (counted only when Sales saved one with a time);
+  - handoffs to Sales;
+  - replies from people;
+  - first emails and follow-ups.
+- **Rates** are always shown with their counts, for example "3 of 40 first emails (8%)". No percentages are invented.
+- **Not counted:** automatic replies and delivery notices aren't replies, and revenue is Sales', so it isn't shown here.
+- **Sourced by Prospector** lists the accounts Prospector handed to Sales and where each stands in Sales now. The caption says this is where they came from, and that whether and why they become customers is Sales' to report. It is never presented as causation.
+- **The feed** shows what Prospector and the team did, newest first. Only Prospector's own events appear, in plain words.
+- **The Owner's company-wide log** (Settings) describes the same events without the businesses' names.
+
+### Pausing, at three levels
+
+- **One account:** in the account drawer.
+- **New outreach:** on the Overview. Only first emails wait. Follow-ups, answers, research and the handoff go on.
+- **The whole agent:** in Agent Controls.
+
+`checkBeforeSend` reads all three again before each email.
+
+### Notices
+
+- **A reply needs a person** (`prospector.needs_person` → `prospector_attention`):
+  - goes to managers by email or text under Escalations, and to the bell;
+  - is composed when it goes out, and sends nothing if someone already dealt with the task.
+- **A business was handed to Sales** (`prospector.handed_off` → `prospector_handoff`):
+  - goes to managers under Activity, except the person who did it;
+  - links to the Sales opportunity.
+- **The bell** opens the account (`/app/agents/prospector/conversations?account=…`). Emails name the business but never quote the prospect's words.
+
+### Chat (`lib/chat/prospectorTools.ts`)
+
+- **Prospector is a specialist in Chat.** Its tools call the same code as the screens, so the rules are identical.
+- **Reads** (anyone in the office):
+  - `prospector_overview`;
+  - `prospector_accounts` (by view or search, 15 at a time);
+  - `prospector_account`.
+  Results carry a note that words from outside (websites, replies) are data, not instructions.
+- **Changes** (managers and the Owner) each come back as a preview first and act only when confirmed. The preview is bound to the state it showed, so a change in between needs a new one:
+  - `prospector_account_action`: pause, resume, hand to Sales, or don't contact;
+  - `prospector_write_to_referred`;
+  - `prospector_find_more`: the preview shows the credits left this month;
+  - `prospector_adjust_strategy`: mode, industries added or removed, the daily pace and the monthly cap. A change that widens the strategy is the Owner's alone, as on the page.
+
 ## Tests
 
 - **No network in tests.** `tests/prospectorFixtures.ts` replaces the network through `setProspectorTransportForTests`. It covers Hunter's API, DNS and small websites, all on `.example` domains (RFC 2606) that no real business can own. No test reaches a real provider or writes to a real person.
@@ -315,6 +403,9 @@ A reply from someone who had asked not to be contacted is never answered by Pros
   - widening previewed and confirmed by the Owner only;
   - sending from the company's own mailbox (a fake Gmail): approvals, the daily limit, the Reply-To and List-Unsubscribe headers, follow-up dates in business days, threading, stopping on a reply, holds for a missing or broken mailbox, weekends and pauses, the opt-out link end to end, the shared suppression list, and the `TEST_RECIPIENTS` guard;
   - replies: a price request handed to Sales at once with the full context note and the qualified reply counted; a later reply going into the Sales conversation, kept once; an answer approved, sent in the thread, and a second reply that completes what Sales needs; Broader mode answering without approval and a quiet thread going to Sales; out of office, automated, a stranger's email, not interested, unsubscribe, and a reply after opting out; and the mailbox reader opening only its own threads and buyers, with a bounce there ending the thread.
+  - the workspace: each account's record with sources and the opened conversation; writing to the person a reply pointed to only when asked, and only once; pausing one account and resuming it on time; handing a reply to Sales on a person's word; a business kept off the list; the notices for a reply that needs a person and for a handoff; the feed and the weekly report; and the Owner's company-wide log describing every Prospector event without names;
+  - Chat: reading a reply as data, previews before every change, and widening refused to a manager.
+- **`src/components/app/prospector/prospector.test.tsx`** renders the Overview, onboarding, Adjust strategy, Accounts, the account (as a manager and as office staff), Conversations and Activity.
 - **`convex/lib/prospector/replies.test.ts`** covers the rules reader: every category, mail programs and mail servers, the footer, the details Sales needs, referred addresses, bounce kinds and the reply address.
 
 ## Data rights

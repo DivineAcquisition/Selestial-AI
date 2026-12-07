@@ -6,8 +6,11 @@
  * is no percentage, and nothing is shown ahead of the work.
  */
 import type { FunctionReturnType } from "convex/server";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback } from "react";
 
 import { Check, CircleDashed, Loader2, TriangleAlert, Minus } from "@/components/icons";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../convex/_generated/api";
@@ -19,8 +22,62 @@ export type Onboarding = FunctionReturnType<typeof api.prospector.onboarding>;
 export type Overview = FunctionReturnType<typeof api.prospector.overview>;
 export type StartedOverview = Extract<Overview, { started: true }>;
 export type RunView = NonNullable<StartedOverview["run"]>;
+export type Account = NonNullable<FunctionReturnType<typeof api.prospectorAccounts.account>>;
+
+/** A link from a source or a business's website, only when it is plain http(s). Anything else isn't a link. */
+export function safeLink(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+const STAGE_TONE: Record<string, "outline" | "info" | "success" | "warning" | "error" | "secondary"> = {
+  new: "outline",
+  suitable: "outline",
+  researched: "outline",
+  ready: "secondary",
+  contacted: "info",
+  replied: "warning",
+  handed_off: "success",
+  finished: "outline",
+  set_aside: "outline",
+  do_not_contact: "error",
+};
+
+export function StageBadge({ stage, words }: { stage: string; words: string }) {
+  return (
+    <Badge variant={STAGE_TONE[stage] ?? "outline"} size="sm">
+      {words}
+    </Badge>
+  );
+}
+
+/** The account open over a page, kept in the address (`?account=`) so it can be linked to and survives a reload. */
+export function useAccountParam() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const openId = params.get("account");
+  const set = useCallback(
+    (id: string | null) => {
+      const next = new URLSearchParams(params.toString());
+      if (id) next.set("account", id);
+      else next.delete("account");
+      const query = next.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    },
+    [params, pathname, router],
+  );
+  return { openId, open: (id: string) => set(id), close: () => set(null) };
+}
 
 export const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`;
+/** A date as a person reads it, on the given clock: "Mar 1, 2027". */
+export const dateLabel = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", year: "numeric" }).format(new Date(at));
 
 const STEP_TONE: Record<string, { icon: React.ReactNode; text: string; words: string }> = {
   waiting: { icon: <CircleDashed className="size-4 text-muted-foreground/70" aria-hidden />, text: "text-muted-foreground", words: "Not started" },

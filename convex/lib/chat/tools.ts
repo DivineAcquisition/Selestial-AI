@@ -43,6 +43,7 @@ import { CALENDAR_TOOLS } from "./calendarTools";
 import { GOOGLE_TOOLS } from "./googleTools";
 import { KNOWLEDGE_TOOLS } from "./knowledgeTools";
 import { MARKETING_TOOLS } from "./marketingTools";
+import { PROSPECTOR_TOOLS } from "./prospectorTools";
 import { SALES_TOOLS } from "./salesTools";
 import { describeOpportunity, opportunityLink, PIPELINE_TOOLS } from "./pipelineTools";
 import { view } from "../sales/agentOpportunity";
@@ -87,7 +88,7 @@ export type Outcome =
 export type ToolKind = "read" | "draft" | "write" | "unavailable";
 
 /** The specialist whose work a tool is. Shown to the person only when the tool really ran that specialist's function. */
-export type Specialist = "marketing" | "sales" | "retention" | "dispatch" | "quality" | "customer-care" | "recruiter";
+export type Specialist = "marketing" | "sales" | "retention" | "dispatch" | "quality" | "customer-care" | "recruiter" | "prospector";
 
 export type ChatTool = {
   name: string;
@@ -1075,7 +1076,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...APPLICANT_BRIEF_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...PROSPECTOR_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 

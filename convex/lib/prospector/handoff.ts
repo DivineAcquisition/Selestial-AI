@@ -86,7 +86,7 @@ export async function handOffOrAsk(ctx: MutationCtx, input: { sequence: Doc<"pro
 export async function taskForPerson(ctx: MutationCtx, input: { org: Doc<"prospectorOrganizations">; key: string; title: string; nextAction: string; now: number }): Promise<Id<"tasks">> {
   const live = await liveTaskByKey(ctx, input.org.companyId, input.key);
   if (live) return live._id;
-  return openTask(ctx, {
+  const taskId = await openTask(ctx, {
     companyId: input.org.companyId,
     agent: "prospector",
     title: input.title.slice(0, 200),
@@ -97,6 +97,9 @@ export async function taskForPerson(ctx: MutationCtx, input: { org: Doc<"prospec
     key: input.key,
     actor: PROSPECTOR,
   });
+  // Said once, on the account's own record; the managers are told (convex/lib/notify/fromEvents.ts).
+  await recordEvent(ctx, { companyId: input.org.companyId, type: "prospector.needs_person", actor: PROSPECTOR, subject: { table: "prospectorOrganizations", id: input.org._id }, data: { taskId } });
+  return taskId;
 }
 
 /** Hands the organization to Sales. Null when it is already Sales' (asked twice, it does nothing new). */

@@ -13,6 +13,7 @@ import type { MutationCtx } from "../../_generated/server";
 import type { Actor } from "../events";
 import { roleOf } from "../roles";
 import type { NoticeFacts } from "./catalog";
+import { noticeInApp } from "../activation/notices";
 import { notifyMembers } from "./route";
 
 const ROLE_WORDS = { owner: "Owner", manager: "Manager", office: "Office" } as const;
@@ -66,6 +67,9 @@ export const NOTICE_EVENT_TYPES = new Set([
   "texting.release_requested",
   "texting.released",
   "texting.transfer_completed",
+  // Prospector (docs/prospector/02-architecture.md): a reply that needs a person, and a business handed to Sales.
+  "prospector.needs_person",
+  "prospector.handed_off",
 ]);
 
 type Recorded = { id: Id<"events">; companyId: Id<"companies">; type: string; actor: Actor; subject: { table: string; id: string }; data?: Record<string, unknown> };
@@ -86,6 +90,11 @@ async function cameThroughHighLevel(ctx: MutationCtx, row: Doc<"careRequests">):
     .withIndex("by_company_customer", (q) => q.eq("companyId", row.companyId).eq("customerId", row.customerId).eq("receivedAt", row.lastCustomerAt))
     .take(10);
   return messages.some((m) => m.providerKey.startsWith("highlevel:"));
+}
+
+/** An in-app notice's link to a Prospector account, opened over its Conversations page. */
+function prospectorTarget(org: Doc<"prospectorOrganizations">) {
+  return { table: "prospectorOrganizations", id: org._id, label: org.name, href: `/app/agents/prospector/conversations?account=${org._id}` };
 }
 
 export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promise<void> {
@@ -262,6 +271,26 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       // One notice per piece of work and stage: a retry that reports the same thing again sends nothing new.
       const ref = typeof data.ref === "string" ? data.ref : event.subject.id;
       await notifyMembers(ctx, { ...base, event: "agent_acted", ref, key: `${event.actor.agent}:${action ?? "-"}:${stage}`, facts });
+      return;
+    }
+    case "prospector.needs_person": {
+      const taskId = typeof event.data?.taskId === "string" ? event.data.taskId : null;
+      if (!taskId) return;
+      // One notice per task: the same reply read twice asks nobody twice.
+      await notifyMembers(ctx, { ...base, event: "prospector_attention", ref: taskId, key: taskId });
+      const org = await ctx.db.get(event.subject.id as Id<"prospectorOrganizations">);
+      if (org && org.companyId === event.companyId) {
+        await noticeInApp(ctx, { companyId: event.companyId, kind: "needs_information", agent: "prospector", headline: `A reply from ${org.name} needs you`, summary: "Prospector writes nothing more there until someone decides: hand it to Sales, write to the person they named, or close it.", target: prospectorTarget(org), key: `prospector-task:${taskId}` });
+      }
+      return;
+    }
+    case "prospector.handed_off": {
+      // Whoever handed it over already knows.
+      await notifyMembers(ctx, { ...base, event: "prospector_handoff", ref: event.subject.id, key: event.subject.id, except: event.actor.kind === "member" ? [event.actor.memberId] : [] });
+      const org = await ctx.db.get(event.subject.id as Id<"prospectorOrganizations">);
+      if (org && org.companyId === event.companyId) {
+        await noticeInApp(ctx, { companyId: event.companyId, kind: "task_completed", agent: "prospector", headline: `${org.name} was handed to Sales`, summary: "They wrote back to Prospector. Sales has the thread, the research and what is known, and takes it from here.", target: prospectorTarget(org), key: `prospector-handoff:${org._id}` });
+      }
       return;
     }
     case "payment.failed": {

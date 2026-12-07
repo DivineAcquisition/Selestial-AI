@@ -11,9 +11,13 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 
 type Ctx = QueryCtx | MutationCtx;
 
-export async function walkthroughsBooked(ctx: Ctx, companyId: Id<"companies">, orgs: readonly Doc<"prospectorOrganizations">[]): Promise<{ count: number; organizationIds: Id<"prospectorOrganizations">[] }> {
+export async function walkthroughsBooked(
+  ctx: Ctx,
+  companyId: Id<"companies">,
+  orgs: readonly Doc<"prospectorOrganizations">[],
+): Promise<{ count: number; organizationIds: Id<"prospectorOrganizations">[]; booked: { organizationId: Id<"prospectorOrganizations">; at: number }[] }> {
   const handed = orgs.filter((org) => org.opportunityId && org.handedOffAt !== undefined);
-  if (!handed.length) return { count: 0, organizationIds: [] };
+  if (!handed.length) return { count: 0, organizationIds: [], booked: [] };
   const byCustomer = new Map<Id<"customers">, Doc<"prospectorOrganizations">>();
   for (const org of handed) {
     const opportunity = await ctx.db.get(org.opportunityId!);
@@ -29,11 +33,13 @@ export async function walkthroughsBooked(ctx: Ctx, companyId: Id<"companies">, o
         .take(500)),
     );
   }
-  const counted = new Set<Id<"prospectorOrganizations">>();
+  // Each business counts once, when its first walkthrough after the handoff was saved with a time.
+  const first = new Map<Id<"prospectorOrganizations">, number>();
   for (const row of rows) {
     const org = byCustomer.get(row.customerId);
     if (!org || row.scheduledAt === undefined || row.createdAt < (org.handedOffAt ?? Infinity)) continue;
-    counted.add(org._id);
+    first.set(org._id, Math.min(first.get(org._id) ?? Infinity, row.createdAt));
   }
-  return { count: counted.size, organizationIds: [...counted] };
+  const booked = [...first.entries()].map(([organizationId, at]) => ({ organizationId, at }));
+  return { count: booked.length, organizationIds: booked.map((row) => row.organizationId), booked };
 }

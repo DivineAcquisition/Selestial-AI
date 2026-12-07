@@ -83,6 +83,13 @@ export const TOOL_WORDS: Record<string, { working: string; done: string }> = {
   review_video: { working: "Reviewing the video", done: "Video review" },
   search_company_documents: { working: "Searching company knowledge", done: "Searched company knowledge" },
   request_creative: { working: "Preparing a creative", done: "Creative requested" },
+  prospector_overview: { working: "Reading Prospector", done: "Read Prospector" },
+  prospector_accounts: { working: "Reading Prospector's accounts", done: "Read Prospector's accounts" },
+  prospector_account: { working: "Opening the account", done: "Opened the account" },
+  prospector_account_action: { working: "Preparing a change to the account", done: "Changed the account" },
+  prospector_write_to_referred: { working: "Preparing to write to the person they named", done: "Asked Prospector to write to them" },
+  prospector_find_more: { working: "Preparing a research batch", done: "Started a research batch" },
+  prospector_adjust_strategy: { working: "Preparing a strategy change", done: "Changed the strategy" },
 };
 
 export const SPECIALIST_NAMES: Record<string, string> = {
@@ -93,6 +100,7 @@ export const SPECIALIST_NAMES: Record<string, string> = {
   marketing: "Marketing",
   quality: "Quality",
   "customer-care": "Care",
+  prospector: "Prospector",
   /** Retired November 22, 2026. Kept so older conversations still say who did the work. */
   "team-coordinator": "Team Coordinator",
 };

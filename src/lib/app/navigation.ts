@@ -482,9 +482,9 @@ export const AGENTS: readonly AgentNav[] = [
     // Overview, Accounts, Conversations and Activity. The rules tab reads "Playbook" like every agent's; its page is
     // "Adjust strategy" (the owner's words), at the strategy address.
     tabs: [
-      ["accounts", "Accounts"],
-      ["conversations", "Conversations"],
-      ["activity", "Activity"],
+      ["accounts", "Accounts", LIVE],
+      ["conversations", "Conversations", LIVE],
+      ["activity", "Activity", LIVE],
       ["strategy", "Playbook", LIVE],
     ],
   }),

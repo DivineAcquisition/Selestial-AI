@@ -24,6 +24,8 @@ export const BACKOFF_MINUTES = [0, 1, 5, 20, 60];
 export type Starter = Doc<"prospectorRuns">["startedBy"];
 
 export const freshSteps = (): Step[] => PROGRESS.map((key) => ({ key, state: "waiting" as const }));
+/** One business a person chose (a referred person to write to): nothing to find, check or look up first. */
+const chosenSteps = (): Step[] => PROGRESS.map((key) => (key === "find" || key === "fit" || key === "contacts" ? { key, state: "skipped" as const, detail: "One business your team chose" } : { key, state: "waiting" as const }));
 export const zeroCounts = (): Doc<"prospectorRuns">["counts"] => ({ found: 0, suitable: 0, setAside: 0, contacts: 0, verified: 0, prepared: 0, sent: 0 });
 
 export async function runByKey(ctx: MutationCtx, companyId: Id<"companies">, key: string): Promise<Doc<"prospectorRuns"> | null> {
@@ -46,13 +48,14 @@ export async function enqueueRun(
     kind: input.kind,
     key: input.key,
     status: "queued",
-    steps: input.kind === "first_batch" || input.kind === "research_batch" ? freshSteps() : [],
+    steps: input.kind === "first_batch" || input.kind === "research_batch" ? freshSteps() : input.kind === "prepare" ? chosenSteps() : [],
     ...(input.limit !== undefined ? { limit: input.limit } : {}),
     ...(input.organizationId ? { organizationId: input.organizationId } : {}),
     ...(input.contactId ? { contactId: input.contactId } : {}),
     ...(input.importId ? { importId: input.importId } : {}),
     ...(input.messageId ? { messageId: input.messageId } : {}),
-    counts: zeroCounts(),
+    // One person a person chose is the run's one contact.
+    counts: input.kind === "prepare" && input.contactId ? { ...zeroCounts(), contacts: 1 } : zeroCounts(),
     attempts: 0,
     nextAttemptAt: now + (input.delayMs ?? 0),
     startedBy: input.startedBy,

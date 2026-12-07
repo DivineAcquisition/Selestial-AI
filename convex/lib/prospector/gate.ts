@@ -28,6 +28,8 @@ import type { StopReason } from "./spec";
 const HOUR = 60 * 60 * 1000;
 /** How soon a thread held by a pause or a missing mailbox is looked at again. */
 const RECHECK = HOUR;
+/** Why an email waits while its account is paused; resuming the account releases what waits for this alone. */
+export const ACCOUNT_PAUSED = "Paused for this account.";
 
 export type Gate =
   | { kind: "send" }
@@ -59,7 +61,7 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
     const outreach = outreachState(company, settings, now);
     if (!outreach.ok) return { kind: "later", at: Math.max(settings.outreachPausedUntil ?? 0, now + RECHECK), words: outreach.reason };
   }
-  if (org.pausedAt !== undefined) return { kind: "later", at: now + RECHECK, words: "Paused for this account." };
+  if (org.pausedAt !== undefined) return { kind: "later", at: now + RECHECK, words: ACCOUNT_PAUSED };
 
   // 2. Suppression: the thread ends and nothing more is written.
   if (org.owner !== "prospector" || org.stage === "handed_off") return { kind: "stop", reason: "handed_off", words: "Sales owns this account now, so Prospector writes nothing more." };

@@ -145,7 +145,8 @@ export const plan = internalMutation({
   handler: async (ctx, args): Promise<Plan | null> => {
     let run = await leaseRun(ctx, args.runId);
     if (!run) return null;
-    if (run.kind !== "first_batch" && run.kind !== "research_batch") {
+    // A batch, or one business a person chose ("prepare": verify, prepare and send for that business alone).
+    if (run.kind !== "first_batch" && run.kind !== "research_batch" && run.kind !== "prepare") {
       await finishRun(ctx, run._id, { status: "skipped", result: "Nothing to do for this kind of work yet." });
       return null;
     }

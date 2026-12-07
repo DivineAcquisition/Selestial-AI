@@ -310,6 +310,17 @@ export type ContactState = (typeof CONTACT_STATES)[number];
 
 export const FACT_TOPICS = ["identity", "industry", "locations", "hours", "size", "management", "services", "contact_role", "other"] as const;
 export type FactTopic = (typeof FACT_TOPICS)[number];
+export const TOPIC_WORDS: Record<FactTopic, string> = {
+  identity: "Who they are",
+  industry: "What they do",
+  locations: "Where they are",
+  hours: "Opening hours",
+  size: "Size",
+  management: "Building and management",
+  services: "Cleaning today",
+  contact_role: "Who buys cleaning",
+  other: "Other notes",
+};
 /** A fact was stated by a source; an estimate was derived; unknown says what is not known, so nothing fills the gap. */
 export const FACT_KINDS = ["fact", "estimate", "unknown"] as const;
 export const CONFIDENCES = ["high", "medium", "low"] as const;

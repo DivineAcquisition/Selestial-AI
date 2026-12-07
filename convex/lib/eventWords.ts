@@ -50,6 +50,46 @@ const KNOWLEDGE_WORDS: Record<string, string> = {
   "knowledge.collection_changed": "changed a knowledge collection",
 };
 
+/**
+ * Prospector's events (docs/prospector/02-architecture.md), without the businesses' names: those are in Prospector's
+ * own Activity, next to the account they belong to.
+ */
+const PROSPECTOR_WORDS: Record<string, string> = {
+  "prospector.onboarding_started": "opened Prospector's setup",
+  "prospector.confirmed": "set up Prospector: targets, outreach and the monthly limit",
+  "prospector.strategy_changed": "changed Prospector's strategy",
+  "prospector.batch_requested": "started a Prospector research batch",
+  "prospector.batch_finished": "finished a research batch",
+  "prospector.list_imported": "uploaded a list of businesses for Prospector",
+  "prospector.provider_connect_started": "started connecting a data source for Prospector",
+  "prospector.provider_connected": "connected a data source for Prospector",
+  "prospector.provider_disconnected": "disconnected a data source from Prospector",
+  "prospector.outreach_paused": "paused Prospector's new outreach",
+  "prospector.outreach_resumed": "resumed Prospector's new outreach",
+  "prospector.first_email_approved": "approved a first email Prospector prepared",
+  "prospector.follow_up_approved": "approved a follow-up Prospector prepared",
+  "prospector.first_email_declined": "declined a first email Prospector prepared",
+  "prospector.reply_seen": "noticed a reply in the mailbox and stopped the follow-ups",
+  "prospector.email_sent": "sent an email to a business",
+  "prospector.email_failed": "couldn't send an email to a business",
+  "prospector.email_unconfirmed": "may not have sent an email, and won't send it again",
+  "prospector.email_bounced": "recorded a bounced email",
+  "prospector.reply_received": "received a reply from a business",
+  "prospector.qualified_reply": "recorded a qualified positive reply",
+  "prospector.answer_prepared": "wrote an answer to a business",
+  "prospector.answer_approved": "approved an answer Prospector wrote",
+  "prospector.answer_declined": "declined an answer Prospector wrote",
+  "prospector.answer_sent": "answered a business",
+  "prospector.handed_off": "handed a business to Sales",
+  "prospector.needs_person": "asked a person to decide what happens next with a reply",
+  "prospector.thread_stopped": "ended outreach to a business",
+  "prospector.opted_out": "recorded that a business asked not to be contacted",
+  "prospector.account_paused": "paused Prospector for one business",
+  "prospector.account_resumed": "resumed Prospector for one business",
+  "prospector.account_excluded": "put a business on Prospector's do-not-contact list",
+  "prospector.referral_accepted": "asked Prospector to write to someone a business pointed to",
+};
+
 export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, events: Doc<"events">[], asOf: number): Promise<Described[]> {
   const tz = company.timezone;
   const cache = new Map<string, unknown>();
@@ -91,7 +131,9 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
     const subject = event.subject;
     const what = event.type.split(".")[1];
 
-    if (subject.table === "jobs") {
+    if (event.type.startsWith("prospector.")) {
+      text = PROSPECTOR_WORDS[event.type] ?? null;
+    } else if (subject.table === "jobs") {
       ref = { kind: "job", id: subject.id };
       const label = await visit(subject.id);
       text =
