@@ -1,6 +1,7 @@
 "use client";
 
 import { AgentAvatar } from "@/components/app/agent";
+import { EmptyState } from "@/components/app/agentic/empty";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
 import { RunTrace } from "@/components/app/run-trace";
@@ -187,10 +188,5 @@ export function DecisionCard({
 }
 
 export function NoDecisions() {
-  return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center">
-      <p className="text-sm font-medium text-strong">Nothing is waiting on your decision.</p>
-      <p className="mt-1 text-xs text-muted-foreground">When an agent needs your judgment, it appears here with its reason and a deadline.</p>
-    </div>
-  );
+  return <EmptyState title="Nothing is waiting on your decision." detail="When an agent needs your judgment, it appears here with its reason and a deadline." />;
 }

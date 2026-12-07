@@ -197,6 +197,16 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("marketingConnections"), id: v.id("marketingConnections") }),
   v.object({ table: v.literal("marketingImports"), id: v.id("marketingImports") }),
   v.object({ table: v.literal("marketingRuns"), id: v.id("marketingRuns") }),
+  // Prospector (convex/lib/prospector/schema.ts).
+  v.object({ table: v.literal("prospectorSettings"), id: v.id("prospectorSettings") }),
+  v.object({ table: v.literal("prospectorOrganizations"), id: v.id("prospectorOrganizations") }),
+  v.object({ table: v.literal("prospectorContacts"), id: v.id("prospectorContacts") }),
+  v.object({ table: v.literal("prospectorRuns"), id: v.id("prospectorRuns") }),
+  v.object({ table: v.literal("prospectorProviders"), id: v.id("prospectorProviders") }),
+  v.object({ table: v.literal("prospectorSequences"), id: v.id("prospectorSequences") }),
+  v.object({ table: v.literal("prospectorMessages"), id: v.id("prospectorMessages") }),
+  v.object({ table: v.literal("prospectorImports"), id: v.id("prospectorImports") }),
+  v.object({ table: v.literal("prospectorExclusions"), id: v.id("prospectorExclusions") }),
   // Developer access: the API and its webhooks (convex/lib/developer/schema.ts).
   v.object({ table: v.literal("developerAccess"), id: v.id("developerAccess") }),
   v.object({ table: v.literal("integrationConnections"), id: v.id("integrationConnections") }),

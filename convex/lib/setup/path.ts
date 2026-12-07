@@ -41,6 +41,15 @@ export const PRIORITY_INFO: PriorityInfo[] = [
   { id: "booking", title: "Launch my booking form", hint: "A booking form preview, and what it needs to go live.", agent: null, first: "We prepare a booking form preview and show exactly what it needs before it can be published." },
 ];
 
+/**
+ * The outcomes a company's plan lets it start with. A Recruiter-only plan opens Recruiter and nothing else
+ * (lib/billing/catalog.ts), so setup offers only hiring there rather than a first result that is locked.
+ * Without a verified plan every outcome is offered, as before.
+ */
+export function outcomesFor(recruiterOnly: boolean): Priority[] {
+  return recruiterOnly ? ["recruiter"] : PRIORITY_INFO.map((item) => item.id);
+}
+
 /** Everything the company already has that can answer a question, so it is not asked again. */
 export type Known = {
   answers: Record<string, string | string[]>;

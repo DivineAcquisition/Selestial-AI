@@ -247,3 +247,43 @@ export function leadHeadline(_outcome: Priority, lead: BuildItem | null): string
   if (lead.state === "published") return `${lead.title} is live`;
   return READY_HEADLINE[lead.key] ?? `${lead.title} is ready`;
 }
+
+/**
+ * The plan shown at the end of setup, from the build's own stored states: what is working now, what waits for
+ * the owner's review, and what needs a connection or an answer. Nothing here is a promise beyond those states;
+ * what stays with the owner is said by the screen from the outcome, because it is fixed by the agents' rules.
+ */
+export type PlanSummary = {
+  working: string[];
+  forReview: string[];
+  needs: { title: string; words: string; action: { label: string; href: string } | null }[];
+  failed: string[];
+};
+
+/** A connection the outcome needs that no build item covers, so it would otherwise go unmentioned. */
+export type MissingConnection = PlanSummary["needs"][number];
+
+/**
+ * Recruiter reads new applications from a hiring inbox. Without one, setup leaves that work out of the
+ * build, so the plan says so itself: nothing else is stopped, and the step to connect it is named.
+ */
+export function missingConnections(outcome: string, secondary: readonly string[], hiringInbox: "connected" | "broken" | "none"): MissingConnection[] {
+  if (outcome !== "recruiter" && !secondary.includes("recruiter")) return [];
+  if (hiringInbox === "connected") return [];
+  return [
+    {
+      title: "Hiring inbox",
+      words: hiringInbox === "broken" ? "Recruiter can't read your hiring inbox right now, so it won't see new applications until it is reconnected." : "No hiring inbox is connected, so Recruiter won't see applications that arrive by email. Everything else above still runs.",
+      action: { label: hiringInbox === "broken" ? "Reconnect it" : "Connect one", href: "/app/agents/recruiter/hiring-setup#inbox" },
+    },
+  ];
+}
+
+export function planSummary(items: BuildItem[], missing: MissingConnection[] = []): PlanSummary {
+  return {
+    working: items.filter((item) => item.state === "preparing").map((item) => item.title),
+    forReview: items.filter((item) => item.state === "ready").map((item) => item.title),
+    needs: [...items.filter((item) => item.state === "needs_input" || item.state === "waiting_connection").map((item) => ({ title: item.title, words: item.words, action: item.action })), ...missing],
+    failed: items.filter((item) => item.state === "failed").map((item) => item.title),
+  };
+}

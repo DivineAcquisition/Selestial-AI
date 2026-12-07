@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { ACCESS, agreementPath, isoDay, LIFECYCLE, READINESS, WORKFLOW, type Tone } from "@/lib/app/agreements";
 import { cn } from "@/lib/utils";
+import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 const VARIANT: Record<Tone, "outline" | "info" | "warning" | "success" | "error"> = { neutral: "outline", info: "info", warning: "warning", success: "success", error: "error" };
 
@@ -90,13 +91,7 @@ export function AgreementRow({ row, show = "dates" }: { row: Row; show?: "dates"
 }
 
 export function Empty({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
-      <p className="text-base font-semibold text-strong">{title}</p>
-      <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">{children}</p>
-      {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
-    </div>
-  );
+  return <SharedEmpty title={title} detail={children} action={action} />;
 }
 
 export function Notice({ tone = "info", children, className }: { tone?: "info" | "warning" | "error"; children: React.ReactNode; className?: string }) {

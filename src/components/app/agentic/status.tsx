@@ -6,9 +6,9 @@
  * progress it cannot measure, and offers "Try again" only when the caller's retry is safe to repeat.
  */
 import { CheckCircle2, CircleDashed, Hand, LoaderCircle, RefreshCw, TriangleAlert, XCircle } from "@/components/icons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RUN_WORDS, type RunState } from "@/lib/app/agentic";
-import { cn } from "@/lib/utils";
 
 const ICON: Record<RunState, typeof CircleDashed> = {
   queued: CircleDashed,
@@ -20,24 +20,28 @@ const ICON: Record<RunState, typeof CircleDashed> = {
   cancelled: XCircle,
 };
 
-const TONE: Record<RunState, string> = {
-  queued: "border-border text-muted-foreground",
-  running: "border-brand-500/40 text-brand-300",
-  waiting: "border-warning/50 text-warning-foreground",
-  completed: "border-success/40 text-success-foreground",
-  partial: "border-warning/50 text-warning-foreground",
-  failed: "border-destructive/40 text-destructive-foreground",
-  cancelled: "border-border text-muted-foreground",
-};
+/**
+ * One status, one look, everywhere: an icon and words on the design system's badge, never colour alone.
+ * `working` spins only when the caller knows work is running now; reduced motion stops it.
+ */
+export type StatusTone = "neutral" | "working" | "info" | "attention" | "done" | "failed";
+
+const TONE_VARIANT: Record<StatusTone, "outline" | "info" | "warning" | "success" | "error"> = { neutral: "outline", working: "info", info: "info", attention: "warning", done: "success", failed: "error" };
+const TONE_ICON: Record<StatusTone, typeof CircleDashed> = { neutral: CircleDashed, working: LoaderCircle, info: CircleDashed, attention: Hand, done: CheckCircle2, failed: XCircle };
+
+export function StatusPill({ tone, label, icon: Icon = TONE_ICON[tone], className }: { tone: StatusTone; label: React.ReactNode; icon?: typeof CircleDashed; className?: string }) {
+  return (
+    <Badge variant={TONE_VARIANT[tone]} size="sm" className={className}>
+      <Icon aria-hidden className={tone === "working" ? "animate-spin motion-reduce:animate-none" : undefined} />
+      {label}
+    </Badge>
+  );
+}
+
+const RUN_TONE: Record<RunState, StatusTone> = { queued: "neutral", running: "working", waiting: "attention", completed: "done", partial: "attention", failed: "failed", cancelled: "neutral" };
 
 export function RunBadge({ state, label, className }: { state: RunState; label?: string; className?: string }) {
-  const Icon = ICON[state];
-  return (
-    <span className={cn("inline-flex items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 text-[11px] font-medium", TONE[state], className)}>
-      <Icon aria-hidden className={cn("size-3.5", state === "running" ? "animate-spin motion-reduce:animate-none" : "")} />
-      {label ?? RUN_WORDS[state].label}
-    </span>
-  );
+  return <StatusPill tone={RUN_TONE[state]} icon={ICON[state]} label={label ?? RUN_WORDS[state].label} className={className} />;
 }
 
 /**

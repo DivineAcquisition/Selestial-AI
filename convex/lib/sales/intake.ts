@@ -92,7 +92,7 @@ export async function opportunityByKey(ctx: Ctx, companyId: Id<"companies">, ded
 }
 
 /** Files one inquiry as one opportunity. The same `dedupeKey` answers with the opportunity it already made. */
-const SOURCE_WORDS: Record<Source, string> = { form: "Form", sms: "Text message", email: "Email", manual: "Entered by the team", import: "Import", google_lead: "Google lead form", booking_page: "Booking page", api: "Connected integration" };
+const SOURCE_WORDS: Record<Source, string> = { form: "Form", sms: "Text message", email: "Email", manual: "Entered by the team", import: "Import", google_lead: "Google lead form", booking_page: "Booking page", api: "Connected integration", prospector: "Prospector" };
 
 export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, input: NewInquiry): Promise<{ opportunity: Opp; created: boolean }> {
   const existing = await opportunityByKey(ctx, company._id, input.dedupeKey);
@@ -143,7 +143,7 @@ export async function fileInquiry(ctx: MutationCtx, company: Doc<"companies">, i
     createdAt: now,
     updatedAt: now,
   });
-  await ctx.db.insert("salesMessages", { companyId: company._id, opportunityId, customerId: customer._id, direction: "in", channel: input.source.kind === "form" ? "form" : input.source.kind === "sms" ? "sms" : input.source.kind === "email" ? "email" : "internal", author: input.actor.kind === "member" ? { kind: "member", memberId: input.actor.memberId } : { kind: "customer" }, body: input.inquiry.trim().slice(0, 4000) || "(no message)", providerId: input.providerId, at: input.receivedAt });
+  await ctx.db.insert("salesMessages", { companyId: company._id, opportunityId, customerId: customer._id, direction: "in", channel: input.source.kind === "form" ? "form" : input.source.kind === "sms" ? "sms" : input.source.kind === "email" || input.source.kind === "prospector" ? "email" : "internal", author: input.actor.kind === "member" ? { kind: "member", memberId: input.actor.memberId } : { kind: "customer" }, body: input.inquiry.trim().slice(0, 4000) || "(no message)", providerId: input.providerId, at: input.receivedAt });
   await recordEvent(ctx, { companyId: company._id, type: "opportunity.created", actor: input.actor, subject: { table: "salesOpportunities", id: opportunityId }, data: { source: input.source.kind, kind: input.kind, match: match.state } });
   // A Marketing campaign's tracking code in the inquiry's own campaign field: an exact match, counted once.
   await noteTouch(ctx, { companyId: company._id, campaignWord: input.source.campaign, kind: "inquiry", recordId: opportunityId, at: input.receivedAt });

@@ -3,14 +3,15 @@
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Mail, MessageSquareText, Paperclip, Upload, X } from "@/components/icons";
+import { Mail, MessageSquareText, Paperclip, Plus, X } from "@/components/icons";
+import { ActionMenu } from "@/components/app/clients/menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -64,11 +65,12 @@ export function ApplicantsScreen() {
   const rows = useQuery(api.applications.list, { companyId });
   const initialStep = params.get("step");
   const [step, setStep] = useState<number | null>(initialStep !== null && Number.isInteger(Number(initialStep)) ? Number(initialStep) : null);
-  const [search, setSearch] = useState("");
+  // Links from Home, Recruiter's overview and chat can open the list already searched or filtered.
+  const [search, setSearch] = useState(() => (params.get("q") ?? "").slice(0, 100));
   const [showClosed, setShowClosed] = useState(false);
   const [roleFilter, setRoleFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
-  const [whoFilter, setWhoFilter] = useState("");
+  const [whoFilter, setWhoFilter] = useState(() => (WHO.some((entry) => entry.value === params.get("who")) ? params.get("who")! : ""));
   const openId = params.get("open") as Id<"applications"> | null;
   const view: View = (VIEWS.find((entry) => entry.id === params.get("view"))?.id ?? "all") as View;
   const layout: "board" | "list" = params.get("layout") === "board" ? "board" : "list";
@@ -94,6 +96,13 @@ export function ApplicantsScreen() {
   const setLayout = (next: "board" | "list") => router.replace(address({ layout: next }), { scroll: false });
   const setView = (next: View) => router.replace(next === "all" ? "/app/agents/recruiter/applicants" : `/app/agents/recruiter/applicants?view=${next}`, { scroll: false });
   const lead = "Everyone Recruiter is working with, from the first email to onboarding.";
+  const [adding, setAdding] = useState(false);
+  const header = (
+    <>
+      <PageHeader title="Applicants" lead={lead} actions={<AddMenu onAdd={() => setAdding(true)} onImport={() => setImporting("new")} />} />
+      {adding ? <AddApplicant onClose={() => setAdding(false)} /> : null}
+    </>
+  );
 
   if (!rows) {
     return (
@@ -118,8 +127,9 @@ export function ApplicantsScreen() {
     .filter((row) => !needle || `${row.name ?? ""} ${row.role ?? ""} ${row.roleSeen ?? ""} ${row.contact.address ?? ""}`.toLowerCase().includes(needle))
     .sort((a, b) => b.appliedAt - a.appliedAt);
 
-  const tabs = (
-    <div role="tablist" aria-label="Applicant views" className="mb-4 flex flex-wrap gap-1.5">
+  const searchBox = <TextInput type="search" aria-label="Search applicants by name or role" placeholder="Search by name or role" value={search} onChange={(event) => setSearch(event.target.value)} className="h-9 w-full sm:w-56" />;
+  const viewTabs = (
+    <div role="tablist" aria-label="Applicant views" className="flex flex-wrap gap-1.5">
       {VIEWS.map((entry) => (
         <button key={entry.id} type="button" role="tab" aria-selected={view === entry.id} onClick={() => setView(entry.id)} className={cn("rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", view === entry.id ? "border-brand-500 bg-brand-500/10 font-medium text-strong" : "border-border text-muted-foreground hover:text-strong")}>
           {entry.label}
@@ -127,12 +137,22 @@ export function ApplicantsScreen() {
       ))}
     </div>
   );
+  // One toolbar: the views, then search (kept across views), then the list or board choice.
+  const toolbar = (extra?: ReactNode) => (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      {viewTabs}
+      <div className="ms-auto flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        {searchBox}
+        {extra}
+      </div>
+    </div>
+  );
   if (view !== "all") {
     return (
       <>
-        <PageHeader title="Applicants" lead={lead} actions={<HeaderActions onImport={() => setImporting("new")} />} />
-        {tabs}
-        {view === "decisions" ? <ScreeningScreen embedded /> : view === "offers" ? <OffersScreen embedded /> : <OnboardingScreen embedded />}
+        {header}
+        {toolbar()}
+        {view === "decisions" ? <ScreeningScreen embedded search={search} /> : view === "offers" ? <OffersScreen embedded search={search} /> : <OnboardingScreen embedded search={search} />}
       </>
     );
   }
@@ -141,7 +161,7 @@ export function ApplicantsScreen() {
   const detail = (id: Id<"applications">) => <ApplicantDetail applicationId={id} now={now} timezone={timezone} tab={tab} onTab={setTab} onClose={() => setOpen(null)} />;
 
   const layoutToggle = (
-    <div role="radiogroup" aria-label="Show applicants as" className="mb-4 inline-flex rounded-lg border border-border p-0.5">
+    <div role="radiogroup" aria-label="Show applicants as" className="inline-flex rounded-lg border border-border p-0.5">
       {(["list", "board"] as const).map((entry) => (
         <button key={entry} type="button" role="radio" aria-checked={layout === entry} onClick={() => setLayout(entry)} data-testid={`layout-${entry}`} className={cn("h-8 rounded-md px-3 text-sm", layout === entry ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:text-strong")}>
           {entry === "list" ? "List" : "Board"}
@@ -157,32 +177,37 @@ export function ApplicantsScreen() {
       .filter((row) => !needle || `${row.name ?? ""} ${row.role ?? ""} ${row.roleSeen ?? ""} ${row.contact.address ?? ""}`.toLowerCase().includes(needle));
     return (
       <>
-        <PageHeader title="Applicants" lead={lead} actions={<HeaderActions onImport={() => setImporting("new")} />} />
-        {tabs}
+        {header}
+        {toolbar(layoutToggle)}
         {importing}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {layoutToggle}
-          <div className="mb-4 grid grid-cols-1 items-center gap-2 sm:grid-cols-[9rem_11rem_11rem]">
-            <TextInput aria-label="Search applicants" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} className="h-9" />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="mb-4 grid grid-cols-1 items-center gap-2 sm:grid-cols-[11rem_11rem]">
             <Select density="compact" value={roleFilter} onValueChange={(next) => setRoleFilter(next ?? "")} options={roles.map((value) => ({ value, label: value }))} emptyLabel="Any role" placeholder="Any role" aria-label="Filter by role" />
             <Select density="compact" value={sourceFilter} onValueChange={(next) => setSourceFilter(next ?? "")} options={sources.map((value) => ({ value, label: SOURCE_WORDS[value] }))} emptyLabel="Any source" placeholder="Any source" aria-label="Filter by source" />
           </div>
         </div>
         <p className="mb-3 text-xs text-muted-foreground">Drag a card, or use &quot;Move to&quot; on it. Each move does what its button does, after you confirm. Applying, Screening and Onboarding fill up by themselves as applicants finish steps.</p>
-        <PipelineBoard rows={onBoard} openId={openId} onOpen={(id) => setOpen(id)} canMove={role !== "office"} />
-        {openId ? (
-          <div className="mt-5">{detail(openId)}</div>
-        ) : null}
+        {/* On a wide screen the applicant opens beside the board, which keeps its own sideways scroll; on a
+            narrower one, or on its wide Documents tab, it opens below it, as before. */}
+        <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId && tab !== "documents" ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]" : "")}>
+          <div className="min-w-0">
+            <PipelineBoard rows={onBoard} openId={openId} onOpen={(id) => setOpen(id)} canMove={role !== "office"} />
+          </div>
+          {openId ? (
+            <aside aria-label="Applicant" className={tab === "documents" ? "min-w-0" : "min-w-0 @4xl/main:sticky @4xl/main:top-20 @4xl/main:max-h-[calc(100dvh-6rem)] @4xl/main:overflow-y-auto"}>
+              {detail(openId)}
+            </aside>
+          ) : null}
+        </div>
       </>
     );
   }
 
   return (
     <>
-      <PageHeader title="Applicants" lead={lead} actions={<HeaderActions onImport={() => setImporting("new")} />} />
-      {tabs}
+      {header}
+      {toolbar(layoutToggle)}
       {importing}
-      {layoutToggle}
       <Panel className="mb-5">
         <PipelineFlow counts={counts} selected={step} onSelect={(index) => setStep(step === index ? null : index)} />
       </Panel>
@@ -193,14 +218,13 @@ export function ApplicantsScreen() {
           flush
           action={
             <div className="flex flex-wrap items-center gap-2">
-              <TextInput aria-label="Search applicants" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} className="h-8 w-36" />
               <Button size="xs" variant="ghost" onClick={() => setShowClosed(!showClosed)}>
                 {showClosed ? "Show open" : "Show closed"}
               </Button>
             </div>
           }
         >
-          <div className="flex flex-wrap gap-2 border-b border-border px-4 py-2.5 sm:px-5">
+          <div className="grid grid-cols-1 gap-2 border-b border-border px-4 py-2.5 sm:px-5 @2xl/main:grid-cols-3">
             <Select value={roleFilter} onValueChange={(next) => setRoleFilter(next ?? "")} options={roles.map((value) => ({ value, label: value }))} emptyLabel="Any role" placeholder="Any role" aria-label="Filter by role" />
             <Select value={sourceFilter} onValueChange={(next) => setSourceFilter(next ?? "")} options={sources.map((value) => ({ value, label: SOURCE_WORDS[value] }))} emptyLabel="Any source" placeholder="Any source" aria-label="Filter by source" />
             <Select value={whoFilter} onValueChange={(next) => setWhoFilter(next ?? "")} options={WHO} emptyLabel="Any next step" placeholder="Any next step" aria-label="Filter by who acts next" />
@@ -239,51 +263,49 @@ export function ApplicantsScreen() {
   );
 }
 
-function HeaderActions({ onImport }: { onImport: () => void }) {
+/** Every way to add applicants, behind one button: by hand, from a file, or by sending the application link. */
+function AddMenu({ onAdd, onImport }: { onAdd: () => void; onImport: () => void }) {
   const { companyId, role } = useCompany();
-  const needs = useQuery(api.hiringNeeds.list, { companyId, status: "open" });
+  const needs = useQuery(api.hiringNeeds.list, role === "office" ? "skip" : { companyId, status: "open" });
   const [sending, setSending] = useState(false);
+  if (role === "office") return null;
   return (
-    <div className="flex flex-wrap items-start gap-2">
-      {role !== "office" ? (
-        <Button size="sm" variant="outline" onClick={onImport}>
-          <Upload aria-hidden /> Import applicants
-        </Button>
-      ) : null}
-      {role !== "office" ? (
-        <Button size="sm" variant="outline" onClick={() => setSending(true)}>
-          <Mail aria-hidden /> Send application
-        </Button>
-      ) : null}
-      <AddApplicant />
+    <>
+      <ActionMenu
+        label="Add applicants"
+        className="h-8 gap-1.5 border border-border px-3 text-sm font-medium text-strong"
+        trigger={
+          <span className="inline-flex items-center gap-1.5">
+            <Plus aria-hidden className="size-4" /> Add applicants
+          </span>
+        }
+        actions={[
+          { label: "Add one by hand", onSelect: onAdd },
+          { label: "Import from a file", onSelect: onImport },
+          { label: "Send the application link", onSelect: () => setSending(true) },
+        ]}
+      />
       <SendApplicationDialog open={sending} onClose={() => setSending(false)} roles={(needs ?? []).map((need) => ({ id: need._id, title: need.title }))} />
-    </div>
+    </>
   );
 }
 
-function AddApplicant() {
+function AddApplicant({ onClose }: { onClose: () => void }) {
   const { companyId, role } = useCompany();
   const needs = useQuery(api.hiringNeeds.list, { companyId, status: "open" });
   const add = useMutation(api.applications.addManually);
   const { busy, error, run } = useRun();
-  const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ needId: "", name: "", email: "", phone: "" });
   if (role === "office") return null;
-  if (!open)
-    return (
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        Add an applicant
-      </Button>
-    );
   return (
     <form
-      className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3"
+      aria-label="Add an applicant"
+      className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3"
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
           await add({ companyId, needId: form.needId as Id<"hiringNeeds">, name: form.name, email: form.email, phone: form.phone || undefined });
-          setOpen(false);
-          setForm({ needId: "", name: "", email: "", phone: "" });
+          onClose();
         });
       }}
     >
@@ -294,7 +316,7 @@ function AddApplicant() {
       <Button type="submit" size="sm" variant="primary" loading={busy}>
         Add
       </Button>
-      <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+      <Button type="button" size="sm" variant="ghost" onClick={onClose}>
         Cancel
       </Button>
       <FormError message={error} />

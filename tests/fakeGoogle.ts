@@ -90,7 +90,7 @@ export function fakeGoogle(options: { email?: string; scope?: string } = {}) {
       if (!inThread.length) return json(404, {});
       return json(200, {
         id: thread[1],
-        messages: inThread.map((m) => ({ id: m.id, threadId: m.threadId, payload: { headers: [{ name: "Subject", value: m.subject }, ...(m.messageIdHeader ? [{ name: "Message-ID", value: m.messageIdHeader }] : []), ...(m.references ? [{ name: "References", value: m.references }] : [])] } })),
+        messages: inThread.map((m) => ({ id: m.id, threadId: m.threadId, payload: { headers: [{ name: "From", value: m.from }, { name: "Subject", value: m.subject }, ...(m.messageIdHeader ? [{ name: "Message-ID", value: m.messageIdHeader }] : []), ...(m.references ? [{ name: "References", value: m.references }] : [])] } })),
       });
     }
     if (path === "/messages") {

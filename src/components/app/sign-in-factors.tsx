@@ -22,6 +22,37 @@ export function factorsChanged(last: { sessionId: string; at: number; ages: Ages
   });
 }
 
+const KEPT = "selestial.signInFactors";
+
+/** The last confirmation, kept for the browser tab so a reload does not confirm again (the record limits how often). */
+export function readLast(raw: string | null): { sessionId: string; at: number; ages: Ages } | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as { sessionId?: unknown; at?: unknown; ages?: unknown };
+    if (typeof value.sessionId !== "string" || typeof value.at !== "number" || !Array.isArray(value.ages) || value.ages.length !== 2 || !value.ages.every((age) => typeof age === "number")) return null;
+    return { sessionId: value.sessionId, at: value.at, ages: [value.ages[0], value.ages[1]] };
+  } catch {
+    return null;
+  }
+}
+
+function kept(): { sessionId: string; at: number; ages: Ages } | null {
+  try {
+    return readLast(window.sessionStorage.getItem(KEPT));
+  } catch {
+    return null;
+  }
+}
+
+function keep(value: { sessionId: string; at: number; ages: Ages } | null) {
+  try {
+    if (value) window.sessionStorage.setItem(KEPT, JSON.stringify(value));
+    else window.sessionStorage.removeItem(KEPT);
+  } catch {
+    // Private browsing: confirming again on a reload is harmless.
+  }
+}
+
 /**
  * Tells the record when this session last used each factor (convex/signInFactors.ts), because the record's
  * runtime does not pass that claim on by itself. Runs when someone signs in and after they confirm a factor
@@ -38,16 +69,21 @@ export function ConfirmSignInFactors() {
   useEffect(() => {
     if (!isAuthenticated || !session || !ages) return;
     const now = Date.now();
+    last.current ??= kept();
     if (!factorsChanged(last.current, session.id, ages, now)) return;
     last.current = { sessionId: session.id, at: now, ages };
     let cancelled = false;
     void (async () => {
       try {
         const token = await session.getToken({ skipCache: true });
-        if (!cancelled && token) await confirm({ token });
+        if (!cancelled && token) {
+          await confirm({ token });
+          keep(last.current);
+        }
       } catch {
         // Try again the next time the factors change; until then two-step checks refuse, as before.
         last.current = null;
+        keep(null);
       }
     })();
     return () => {

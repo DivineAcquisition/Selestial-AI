@@ -18,6 +18,7 @@ import { ago, money, until, whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../../convex/_generated/api";
+import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 export type Overview = FunctionReturnType<typeof api.salesInquiries.overview>;
 export type Card = FunctionReturnType<typeof api.salesInquiries.overview>["attention"][number];
@@ -550,13 +551,7 @@ export function Stat({ label, value, hint, href }: { label: string; value: strin
 }
 
 export function Empty({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
-      <p className="text-base font-semibold text-strong">{title}</p>
-      <p className="mx-auto mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">{body}</p>
-      {action ? <div className="mt-4 flex justify-center gap-2">{action}</div> : null}
-    </div>
-  );
+  return <SharedEmpty title={title} detail={body} action={action} />;
 }
 
 export function OpenLink({ href, children }: { href: string; children: React.ReactNode }) {

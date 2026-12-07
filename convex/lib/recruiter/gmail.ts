@@ -365,7 +365,21 @@ function messageIdHeader(value: string | undefined): string | null {
  * The message as Gmail wants it: RFC 5322, base64url. Pure, so it can be checked in a test. A reply
  * carries In-Reply-To and References, so it joins the conversation in the recipient's mail program too.
  */
-export function rawMessage(input: { from: string; fromName: string; to: string; replyTo?: string; subject: string; text: string; messageId: string; inReplyTo?: string; references?: string }): string {
+export function rawMessage(input: {
+  from: string;
+  fromName: string;
+  to: string;
+  replyTo?: string;
+  subject: string;
+  text: string;
+  messageId: string;
+  inReplyTo?: string;
+  references?: string;
+  /** Where the Message-ID says it came from. Recruiter's by default. */
+  idDomain?: string;
+  /** Extra headers such as List-Unsubscribe. A name must be a plain header name and a value one line; anything else is left out. */
+  headers?: Record<string, string>;
+}): string {
   const name = oneLine(input.fromName).replace(/["\\]/g, "");
   const inReplyTo = messageIdHeader(input.inReplyTo);
   const references = (input.references ?? "")
@@ -379,9 +393,12 @@ export function rawMessage(input: { from: string; fromName: string; to: string; 
     `To: <${oneLine(input.to)}>`,
     ...(input.replyTo && input.replyTo !== input.from ? [`Reply-To: <${oneLine(input.replyTo)}>`] : []),
     `Subject: ${encodeWord(input.subject)}`,
-    `Message-ID: <${input.messageId.replace(/[^\w.-]/g, "")}@selestial.recruiter>`,
+    `Message-ID: <${input.messageId.replace(/[^\w.-]/g, "")}@${(input.idDomain ?? "selestial.recruiter").replace(/[^\w.-]/g, "")}>`,
     ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`] : []),
     ...(references.length ? [`References: ${references.join(" ")}`] : []),
+    ...Object.entries(input.headers ?? {})
+      .filter(([name, value]) => /^[A-Za-z][A-Za-z0-9-]{1,60}$/.test(name) && !/^(from|to|cc|bcc|subject|reply-to|message-id|in-reply-to|references|mime-version|content-[a-z-]+)$/i.test(name) && oneLine(value).length > 0 && oneLine(value).length <= 900)
+      .map(([name, value]) => `${name}: ${oneLine(value)}`),
     "MIME-Version: 1.0",
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: 8bit",
@@ -406,6 +423,20 @@ export async function threadReplyHeaders(input: { token: string; threadId: strin
   }
 }
 
+/**
+ * Who wrote each message in a thread, as the From header says, oldest first. Null when the thread can't be read
+ * (gone, or Gmail trouble); an authorization that has ended still throws, as everywhere else.
+ */
+export async function threadSenders(input: { token: string; threadId: string; fetch?: Fetch }): Promise<string[] | null> {
+  try {
+    const thread = await call<{ messages?: GmailMessage[] }>(input.fetch ?? fetch, input.token, `/threads/${encodeURIComponent(input.threadId)}?format=metadata&metadataHeaders=From`);
+    return (thread.messages ?? []).map((message) => header(message.payload?.headers, "From") ?? "");
+  } catch (error) {
+    if (error instanceof MailboxAuthError) throw error;
+    return null;
+  }
+}
+
 /** "Re: " once, the way mail programs do, so Gmail keeps the reply in its thread. */
 export function replySubject(subject: string): string {
   const clean = oneLine(subject);
@@ -424,7 +455,7 @@ export function recipientOf(raw: string): string {
   return (/<([^<>\s]+@[^<>\s]+)>/.exec(line)?.[1] ?? line).trim();
 }
 
-export type GmailSendResult = { ok: true; providerMessageId: string; delivered: false } | { ok: false; retryable: boolean; problem: string };
+export type GmailSendResult = { ok: true; providerMessageId: string; delivered: false; threadId?: string } | { ok: false; retryable: boolean; problem: string };
 
 /**
  * Sends one message from the connected mailbox, in a thread when one is given. Gmail has no idempotency
@@ -439,8 +470,8 @@ export async function sendFromGmail(input: { token: string; raw: string; threadI
   if (blocked) return { ok: false, retryable: false, problem: blocked };
   const response = await fetcher(`${API}/messages/send`, { method: "POST", headers: { Authorization: `Bearer ${input.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ raw: input.raw, ...(input.threadId ? { threadId: input.threadId } : {}) }) });
   if (response.ok) {
-    const body = (await response.json().catch(() => null)) as { id?: string } | null;
-    return { ok: true, providerMessageId: body?.id ?? "unknown", delivered: false };
+    const body = (await response.json().catch(() => null)) as { id?: string; threadId?: string } | null;
+    return { ok: true, providerMessageId: body?.id ?? "unknown", delivered: false, ...(typeof body?.threadId === "string" && body.threadId.length <= 100 ? { threadId: body.threadId } : {}) };
   }
   if (response.status === 429 || (response.status === 403 && (await rateLimited(response)))) return { ok: false, retryable: true, problem: "Gmail asked Selestial to slow down. It will try again shortly." };
   if (response.status === 401 || response.status === 403) return { ok: false, retryable: false, problem: "The company's mailbox no longer lets Selestial send. Reconnect it." };

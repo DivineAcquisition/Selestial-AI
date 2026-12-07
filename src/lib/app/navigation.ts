@@ -19,11 +19,11 @@ import { SETTINGS_SECTIONS } from "./settings";
 export const DEPARTMENT_IDS = ["growth", "operations", "team"] as const;
 export type DepartmentId = (typeof DEPARTMENT_IDS)[number];
 
-export const AGENT_IDS = ["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"] as const;
+export const AGENT_IDS = ["marketing", "prospector", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
 /** The agents the Convex backend knows today (convex/lib/statuses.ts). */
-export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care" | "marketing";
+export type BackendAgent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care" | "marketing" | "prospector";
 
 export type Role = "owner" | "manager" | "office";
 
@@ -413,6 +413,8 @@ export type AgentNav = {
   department: DepartmentId;
   /** What this agent owns, in one sentence. Ownership must not overlap another agent's. */
   responsibility: string;
+  /** A short description shown beside the agent's name (the sidebar's tooltip and its page header), when the owner gave one. */
+  description?: string;
   /** The backend's id for this agent, when the backend has one. Null means it exists only in this plan. */
   backendAgent: BackendAgent | null;
   /**
@@ -428,12 +430,13 @@ export type AgentNav = {
 
 type TabSpec = [id: string, label: string, availability?: Availability];
 
-function agent(spec: { id: AgentId; label: string; department: DepartmentId; responsibility: string; backendAgent: BackendAgent | null; workflow?: "built"; overview?: Availability; tabs: TabSpec[] }): AgentNav {
+function agent(spec: { id: AgentId; label: string; department: DepartmentId; responsibility: string; description?: string; backendAgent: BackendAgent | null; workflow?: "built"; overview?: Availability; tabs: TabSpec[] }): AgentNav {
   return {
     id: spec.id,
     label: spec.label,
     department: spec.department,
     responsibility: spec.responsibility,
+    ...(spec.description ? { description: spec.description } : {}),
     backendAgent: spec.backendAgent,
     workflow: spec.workflow ?? "planned",
     // An agent with no workflow yet still has a page: what it will do, and a request for early access.
@@ -443,7 +446,7 @@ function agent(spec: { id: AgentId; label: string; department: DepartmentId; res
 }
 
 /**
- * The seven agents, in sidebar order within each department. Names, order and tabs are the owner's. The
+ * The eight agents, in sidebar order within each department. Names, order and tabs are the owner's. The
  * departments need not have equal numbers: Team is Recruiter, with the shared Cleaners workspace.
  *
  * Team Coordinator was retired on November 22, 2026 (docs/foundation/01-navigation.md). Recruiter gets a
@@ -473,6 +476,26 @@ export const AGENTS: readonly AgentNav[] = [
       ["content-creative", "Creative Studio", LIVE],
       ["results", "Results", LIVE],
       ["setup", "Playbook", LIVE],
+    ],
+  }),
+  agent({
+    id: "prospector",
+    label: "Prospector",
+    department: "growth",
+    // The owner's name and description (December 7, 2026). Prospector finds and opens commercial conversations; Sales
+    // owns them once the interest is qualified (docs/prospector/01-decisions.md).
+    description: "Your AI commercial acquisition agent",
+    responsibility: "Finds suitable commercial accounts, writes to the people who buy cleaning, answers basic questions and hands qualified interest to Sales.",
+    backendAgent: "prospector",
+    workflow: "built",
+    overview: LIVE,
+    // Overview, Accounts, Conversations and Activity. The rules tab reads "Playbook" like every agent's; its page is
+    // "Adjust strategy" (the owner's words), at the strategy address.
+    tabs: [
+      ["accounts", "Accounts", LIVE],
+      ["conversations", "Conversations", LIVE],
+      ["activity", "Activity", LIVE],
+      ["strategy", "Playbook", LIVE],
     ],
   }),
   agent({

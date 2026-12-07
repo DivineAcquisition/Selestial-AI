@@ -63,7 +63,7 @@ export function isFullPlan(plan: PlanId | null): boolean {
 
 export const EARLY_OFFER = { places: 25, monthlyCents: 199_00, months: 12, plan: "operate" as PlanId } as const;
 
-export const AGENT_IDS = ["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care"] as const;
+export const AGENT_IDS = ["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care", "prospector"] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 /**
  * Team Coordinator was planned for Expand and never released. It was retired on November 22, 2026: Recruiter
@@ -86,6 +86,9 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
   quality: { name: "Quality", department: "operations", plans: ["expand"] },
   // Every plan, by the Owner's decision of November 25, 2026 (docs/care/00-architecture.md): it is the front door for clients' requests.
   "customer-care": { name: "Care", department: "operations", plans: ["operate", "expand"] },
+  // Operate and Expand, charged in Selestial Credits under a monthly cap the Owner sets (the Owner's decision of
+  // December 7, 2026, docs/prospector/01-decisions.md).
+  prospector: { name: "Prospector", department: "growth", plans: ["operate", "expand"] },
 };
 
 /**
@@ -109,6 +112,9 @@ const RELEASED: Record<AgentId, boolean> = {
   quality: AGENT_PROFILES.quality.built,
   // Released with its workflows on November 25, 2026 (docs/care/00-architecture.md).
   "customer-care": AGENT_PROFILES["customer-care"].built,
+  // Commercial acquisition (docs/prospector/02-architecture.md). Released with its workflows; what it can do on a
+  // deployment still depends on its data providers and the company's outreach mailbox, each shown as it is.
+  prospector: AGENT_PROFILES.prospector.built,
 };
 
 export function agentReleased(agent: AgentId): boolean {

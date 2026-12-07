@@ -6,7 +6,6 @@ import { SetupContinuation } from "@/components/app/setup/checklist";
 import { GettingStarted } from "@/components/app/tutorials/setup-help";
 import { useUser } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
-import { useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { IssueCards } from "@/components/app/issues/issue-cards";
@@ -19,7 +18,6 @@ import { ReferInvitation } from "@/components/app/referrals/invitation";
 import type { PickedReason } from "@/components/app/reason-picker";
 import type { ScheduleView } from "@/components/app/overview/schedule-table";
 import { useNow } from "@/components/app/use-now";
-import { linkTo } from "@/lib/app/navigation-helpers";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Decision, Link } from "../../../../convex/overview";
@@ -55,7 +53,6 @@ export function OverviewScreen() {
   const { user } = useUser();
   const now = useNow();
   const open = useDetail();
-  const router = useRouter();
   const [view, setView] = useState<ScheduleView>("today");
   const at = now ? { companyId, asOf: now } : "skip";
   const today = useQuery(api.overview.today, at);
@@ -64,11 +61,12 @@ export function OverviewScreen() {
   const team = useQuery(api.overview.team, { companyId });
   const activity = useQuery(api.details.activity, now ? { companyId, asOf: now, limit: 12 } : "skip");
   const week = useQuery(api.overview.week, at);
+  const scope = useQuery(api.billing.planScope, { companyId });
   const { approve, skip, approving, error } = useApprove();
 
   function follow(link: Link) {
     if (link.kind !== "view") return open(link);
-    if (link.view === "decisions") return router.push(linkTo("approvals") ?? "/app");
+    if (link.view === "decisions") return document.getElementById("decisions")?.scrollIntoView({ behavior: "smooth", block: "start" });
     setView(link.view === "schedule_tomorrow" ? "tomorrow" : "today");
     document.getElementById("schedule")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -99,6 +97,7 @@ export function OverviewScreen() {
       }
       attention={<IssueCards place="home" />}
       footer={<ReferInvitation />}
+      recruiterOnly={scope?.recruiterOnly === true}
     />
   );
 }

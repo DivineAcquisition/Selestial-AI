@@ -69,7 +69,7 @@ export const MAIL_SOURCES = SOURCES.filter((source) => source !== "api");
  * What a connected inbox is for (docs/email/00-architecture.md §2). A connection with no purposes was
  * made before purposes existed, from Recruiting settings; it keeps working exactly as it did.
  */
-export const INBOX_PURPOSES = ["sales", "hiring", "care", "operations"] as const;
+export const INBOX_PURPOSES = ["sales", "hiring", "care", "operations", "outreach"] as const;
 export type InboxPurpose = (typeof INBOX_PURPOSES)[number];
 export const inboxPurposeValidator = literals(INBOX_PURPOSES);
 
@@ -567,6 +567,14 @@ export const recruiterTables = {
     careFrom: v.optional(v.number()),
     careLeaseUntil: v.optional(v.number()),
     careSyncAt: v.optional(v.number()),
+    /**
+     * Prospector's own place in an inbox connected for Outreach (convex/prospectorInbox.ts), kept the same way:
+     * where its last page ended, the moment reading started (nothing earlier is read), and its lease.
+     */
+    prospectorCursor: v.optional(v.string()),
+    prospectorFrom: v.optional(v.number()),
+    prospectorLeaseUntil: v.optional(v.number()),
+    prospectorSyncAt: v.optional(v.number()),
     /** Disconnected by a person, and what happened to Google's grant. */
     disconnectedAt: v.optional(v.number()),
     disconnectedBy: v.optional(v.id("members")),

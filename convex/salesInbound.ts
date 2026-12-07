@@ -1,5 +1,5 @@
 /**
- * Email replies to the Sales agent. The email service tells Selestial a message arrived at the receiving domain
+ * Email replies to the Sales agent (and to Prospector's threads, p-<key>@, which lib/prospector/inbound.ts decides). The email service tells Selestial a message arrived at the receiving domain
  * (convex/http.ts); the message itself is fetched here, since the notice carries no body, and is filed
  * on the opportunity its reply address names.
  *
@@ -28,6 +28,7 @@ import { bareAddress, isAutomatic, opportunityForReply, replyText, textFromHtml 
 import { enqueueRun } from "./lib/sales/runs";
 import { receiveSupportEmail } from "./lib/support/inbound";
 import { receiveGrowthEmail } from "./lib/growth/inbound";
+import { receiveProspectorEmail } from "./lib/prospector/inbound";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -113,6 +114,9 @@ export const receive = internalMutation({
     // Selestial's own acquisition threads (g-<key>@GROWTH_REPLY_DOMAIN) are Growth's, never a company's Sales conversation.
     const growth = await receiveGrowthEmail(ctx, args);
     if (growth) return growth;
+    // A company's Prospector threads (p-<key>@SALES_REPLY_DOMAIN) are Prospector's until it hands the business to Sales.
+    const prospector = await receiveProspectorEmail(ctx, args);
+    if (prospector) return prospector;
     const row = await opportunityForReply(ctx, args.recipients);
     const opportunity = row ? view(row) : null;
     if (!opportunity) return { taken: false, why: "no_conversation" };

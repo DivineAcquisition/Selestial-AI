@@ -16,6 +16,7 @@ import { SelectionCard, SelectionCards } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
 
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
@@ -61,7 +62,19 @@ function Why({ children }: { children: React.ReactNode }) {
 
 const OUTCOME_ICON: Record<Priority, typeof Megaphone> = { sales: Megaphone, dispatch: CalendarCheck, recruiter: UserPlusIcon, retention: HandHeart, pricing: Coins, booking: LayoutGrid };
 
-export function OutcomeStep({ form, update }: { form: Form; update: (patch: Patch) => void }) {
+export function OutcomeStep({ form, update, outcomes }: { form: Form; update: (patch: Patch) => void; outcomes: Priority[] }) {
+  const offered = PRIORITY_INFO.filter((item) => outcomes.includes(item.id));
+  // A plan that opens one agent (Recruiter only) has one outcome: it is chosen, and the step says why rather
+  // than offering choices that would only end in "Choose a plan".
+  if (offered.length === 1) {
+    const only = offered[0];
+    return (
+      <>
+        <StepHeading id="step-heading" eyebrow="Step 1 · Your outcome" title={only.title} lead="Your plan includes Recruiter, so setup starts with hiring. Nothing about dispatch, pricing or booking is asked." />
+        <p className="rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-strong">{only.first}</p>
+      </>
+    );
+  }
   return (
     <>
       <StepHeading id="step-heading" eyebrow="Step 1 · Your outcome" title="What would you like Selestial to help you accomplish first?" lead="Pick one. You can add more priorities after your first result." />
@@ -71,7 +84,7 @@ export function OutcomeStep({ form, update }: { form: Form; update: (patch: Patc
         columns={2}
         value={form.priority}
         onValueChange={(id) => update({ priority: id, secondary: form.secondary.filter((value) => value !== id) })}
-        options={PRIORITY_INFO.map((item) => {
+        options={offered.map((item) => {
           const Icon = OUTCOME_ICON[item.id];
           return { value: item.id, label: item.title, description: item.hint, icon: <Icon className="size-5" /> };
         })}
@@ -83,43 +96,46 @@ export function OutcomeStep({ form, update }: { form: Form; update: (patch: Patc
 // ── 2. Essentials ───────────────────────────────────────────────────────────────────────────────────
 
 export function EssentialsStep({ view, form, update }: { view: View; form: Form; update: (patch: Patch) => void }) {
-  const [editName, setEditName] = useState(false);
+  // What the company already gave (its name and time zone at creation, a confirmed location) is shown as a
+  // confirmed row with "Change", not asked again. Only what is missing opens as a field.
+  const location = view.facts["company.location"];
+  const knownLocation = location?.state === "confirmed" ? one(location.value).trim() : "";
+  const zoneKnown = Boolean(view.company.timezone) && timeZoneOptions(view.company.timezone).some((row) => row.id === view.company.timezone);
+  const [editing, setEditing] = useState<{ name: boolean; timezone: boolean; location: boolean }>({ name: false, timezone: !zoneKnown, location: !knownLocation });
+  const open = (key: keyof typeof editing) => setEditing({ ...editing, [key]: true });
   const fact = (key: FactKey, value: Value) => update({ facts: { [key]: value } });
   return (
     <>
-      <StepHeading id="step-heading" eyebrow="Step 2 · Essentials" title="Confirm a few essentials" lead="Only what every part of your workspace needs. Anything already known is filled in." />
+      <StepHeading id="step-heading" eyebrow="Step 2 · Essentials" title="Confirm a few essentials" lead="Only what every part of your workspace needs. What you've already told us is shown to confirm, not asked again." />
       <WebsitePanel facts={view.facts} current={form.facts} onUse={(key, value) => fact(key, value)} onStarted={() => update({ methods: [...new Set([...form.methods, "website"])] })} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid content-start gap-1.5">
-          {editName ? (
-            <Field label="Company name">
-              <TextInput value={form.name} onChange={(event) => update({ company: { name: event.target.value } })} maxLength={160} autoComplete="organization" required autoFocus />
-            </Field>
-          ) : (
-            <div className="grid gap-1">
-              <p className="text-sm font-medium text-strong">Company name</p>
-              <p className="flex items-center gap-2 text-sm text-strong">
-                {form.name}
-                <Button variant="ghost" size="xs" onClick={() => setEditName(true)} aria-label="Change your company name">
-                  <PenLine aria-hidden className="size-3.5" />
-                  Change
-                </Button>
-              </p>
-            </div>
-          )}
-        </div>
-        <Field label="Where you're based" hint="City and state is enough. Recruiter uses it for role locations." required>
-          <TextInput value={one(form.facts["company.location"])} onChange={(event) => fact("company.location", event.target.value)} placeholder="Austin, TX" maxLength={120} autoComplete="address-level2" />
-        </Field>
-        <div className="grid content-start gap-1.5 sm:col-span-2">
-          <label htmlFor="setup-timezone" className="text-sm font-medium text-strong">
-            Time zone
-          </label>
-          <TimeZonePicker id="setup-timezone" value={form.timezone} onChange={(zone) => update({ company: { timezone: zone } })} describedBy="setup-timezone-hint" />
-          <p id="setup-timezone-hint" className="text-xs text-muted-foreground">
-            {zoneHint(form.timezone)}
-          </p>
-        </div>
+        {editing.name ? (
+          <Field label="Company name">
+            <TextInput value={form.name} onChange={(event) => update({ company: { name: event.target.value } })} maxLength={160} autoComplete="organization" required autoFocus />
+          </Field>
+        ) : (
+          <KnownValue label="Company name" value={form.name} onChange={() => open("name")} />
+        )}
+        {editing.location ? (
+          <Field label="Where you're based" hint="City and state is enough. Recruiter uses it for role locations." required>
+            <TextInput value={one(form.facts["company.location"])} onChange={(event) => fact("company.location", event.target.value)} placeholder="Austin, TX" maxLength={120} autoComplete="address-level2" autoFocus={Boolean(knownLocation)} />
+          </Field>
+        ) : (
+          <KnownValue label="Where you're based" value={one(form.facts["company.location"])} onChange={() => open("location")} />
+        )}
+        {editing.timezone ? (
+          <div className="grid content-start gap-1.5 sm:col-span-2">
+            <label htmlFor="setup-timezone" className="text-sm font-medium text-strong">
+              Time zone
+            </label>
+            <TimeZonePicker id="setup-timezone" value={form.timezone} onChange={(zone) => update({ company: { timezone: zone } })} describedBy="setup-timezone-hint" />
+            <p id="setup-timezone-hint" className="text-xs text-muted-foreground">
+              {zoneHint(form.timezone)}
+            </p>
+          </div>
+        ) : (
+          <KnownValue label="Time zone" value={timeZoneLabel(form.timezone)} detail={zoneHint(form.timezone)} onChange={() => open("timezone")} />
+        )}
       </div>
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium text-strong">What kinds of cleaning do you do?</legend>
@@ -127,6 +143,23 @@ export function EssentialsStep({ view, form, update }: { view: View; form: Form;
       </fieldset>
       <Why>These shape the drafts Selestial prepares. They don&apos;t publish, price or send anything.</Why>
     </>
+  );
+}
+
+/** A value the company already gave, shown to confirm, with a way to change it. */
+function KnownValue({ label, value, detail, onChange }: { label: string; value: string; detail?: string; onChange: () => void }) {
+  return (
+    <div className="grid content-start gap-1">
+      <p className="text-sm font-medium text-strong">{label}</p>
+      <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
+        {value}
+        <Button variant="ghost" size="xs" onClick={onChange} aria-label={`Change ${label.toLowerCase()}`}>
+          <PenLine aria-hidden className="size-3.5" />
+          Change
+        </Button>
+      </p>
+      {detail ? <p className="text-xs text-muted-foreground">{detail}</p> : null}
+    </div>
   );
 }
 

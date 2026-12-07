@@ -16,16 +16,17 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { CriteriaList, RECOMMENDATION, STAGE_WORDS, type Screening } from "./shared";
+import { CriteriaList, matchesSearch, RECOMMENDATION, STAGE_WORDS, type Screening } from "./shared";
 
 /**
  * Screening: each submitted application with Recruiter's reading against the role's criteria. Recruiter
  * suggests; a person decides. There is no score, and no protected characteristic is ever a criterion.
  */
 /** `embedded`: shown inside another tab (Applicants, Recruiter's Playbook), without its own page heading. */
-export function ScreeningScreen({ embedded = false }: { embedded?: boolean } = {}) {
+export function ScreeningScreen({ embedded = false, search }: { embedded?: boolean; search?: string } = {}) {
   const { companyId } = useCompany();
-  const queue = useQuery(api.applications.screeningQueue, { companyId });
+  const all = useQuery(api.applications.screeningQueue, { companyId });
+  const queue = all?.filter((row) => matchesSearch(search, row.name, row.role));
   if (!queue) {
     return (
       <>
@@ -39,7 +40,7 @@ export function ScreeningScreen({ embedded = false }: { embedded?: boolean } = {
       {embedded ? null : <PageHeader title="Screening" lead="Recruiter reads each submitted application against the role. A person decides." />}
       {queue.length === 0 ? (
         <Panel>
-          <p className="py-8 text-center text-sm text-muted-foreground">No submitted applications are waiting. They appear here as applicants finish the form.</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">{all && all.length > 0 ? "Nobody waiting for a decision matches." : "No submitted applications are waiting. They appear here as applicants finish the form."}</p>
         </Panel>
       ) : (
         <div className="grid gap-5">

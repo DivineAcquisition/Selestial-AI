@@ -9,7 +9,7 @@ import type { MockKind, SceneSpec } from "@/components/agents/scene";
 import { COMING_SOON } from "@/lib/app/coming-soon";
 import { planLine, type AgentId } from "@/lib/marketing/catalog";
 
-export const AGENT_PAGE_IDS = ["sales", "recruiter", "dispatch", "retention", "marketing", "quality", "customer-care"] as const;
+export const AGENT_PAGE_IDS = ["sales", "recruiter", "dispatch", "retention", "marketing", "prospector", "quality", "customer-care"] as const;
 export type AgentPageId = (typeof AGENT_PAGE_IDS)[number];
 
 export type AgentPage = {
@@ -224,6 +224,33 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     handoffs: [
       { agent: "sales", what: "The leads its campaigns bring in, with what they were promised" },
       { agent: "recruiter", what: "When there isn't the crew for more work" },
+    ],
+  },  {
+    id: "prospector",
+    name: "Prospector",
+    department: "Growth",
+    status: "live",
+    headline: "Commercial conversations for the capacity you have.",
+    pitch: "Finds suitable businesses inside your service area, works out who buys cleaning there, verifies their address and writes to them from your own mailbox, within the targets, limits and permission you confirm. Interested replies go to Sales with everything Prospector learned; Sales books the walkthrough, prices and closes.",
+    scene: {
+      trigger: { title: "Room for more commercial work", detail: "You confirm the industries, the limits and the permission to write" },
+      work: ["Finds offices, clinics and properties in your service area", "Checks fit and records where each fact came from", "Identifies the buyer and verifies the address before anything is written"],
+      outcomes: [
+        { title: "Personal first emails", detail: "From your own mailbox, approved by you or within your limits" },
+        { title: "Replies answered and qualified", detail: "A reply stops the sequence; opt-outs are honoured at once" },
+        { title: "Handed to Sales", detail: "With the account, the person and the whole conversation" },
+      ],
+    },
+    capabilities: [
+      { title: "Research with sources", detail: "Every fact about an account says where it came from and when. Nothing is guessed from an industry, and paid lookups wait until a business passes the fit checks.", mock: "list" },
+      { title: "Verified people, one thread", detail: "Finds the person who buys cleaning, verifies the address, and writes to one person per organization. Customers, open opportunities and your do-not-contact list are never approached.", mock: "checklist" },
+      { title: "Your mailbox, your limits", detail: "Weekdays, in each recipient's time zone, at a careful daily pace, with your business name and address in every email and a way to opt out.", mock: "calendar" },
+      { title: "Measured on conversations", detail: "Qualified positive replies, walkthroughs booked through Sales and handoffs. Revenue stays with Sales.", mock: "bars" },
+    ],
+    bringsToYou: ["The targets, the monthly credit limit and the permission to write, before it starts", "Any change that widens who it approaches or what it spends", "Pricing, walkthroughs and proposals: those go to Sales"],
+    handoffs: [
+      { agent: "sales", what: "Qualified interest, with the account's research and the whole conversation" },
+      { agent: "marketing", what: "Your confirmed claims, which are the only ones it makes" },
     ],
   },
 ];

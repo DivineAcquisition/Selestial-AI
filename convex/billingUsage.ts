@@ -27,7 +27,7 @@ export function agentLabel(agent: AgentKey): string {
 }
 
 /** Fixed order, so an agent keeps its colour whatever the filter shows. */
-export const AGENT_ORDER: AgentKey[] = ["chat", "services", "knowledge", "recruiter", "dispatch", "studio", "sales", "retention", "marketing", "quality", "customer-care"];
+export const AGENT_ORDER: AgentKey[] = ["chat", "services", "knowledge", "recruiter", "dispatch", "studio", "sales", "retention", "marketing", "prospector", "quality", "customer-care"];
 
 const STATUS_WORDS: Record<Execution["state"], string> = {
   pending: "Waiting",

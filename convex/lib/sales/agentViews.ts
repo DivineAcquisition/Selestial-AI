@@ -16,7 +16,7 @@ import { deliveryWords, opportunityMessages } from "./outbox";
 import { activeRun } from "./runs";
 import { publishedByKey } from "../services/store";
 
-export const SOURCE_WORDS: Record<Source, string> = { form: "Booking form", sms: "Text message", email: "Email", manual: "Added by a person", import: "Imported", google_lead: "Google lead", booking_page: "Booking page", api: "Connected integration" };
+export const SOURCE_WORDS: Record<Source, string> = { form: "Booking form", sms: "Text message", email: "Email", manual: "Added by a person", import: "Imported", google_lead: "Google lead", booking_page: "Booking page", api: "Connected integration", prospector: "Prospector" };
 export const KIND_WORDS: Record<ServiceKind, string> = { residential: "Home", commercial: "Commercial", short_term_rental: "Short-term rental" };
 
 export async function cardOf(ctx: QueryCtx, opportunity: Opp) {

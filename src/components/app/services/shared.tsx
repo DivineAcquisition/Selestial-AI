@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { formatCents } from "../../../../convex/lib/services/words";
 import { overlayCollisionPadding } from "@/components/ui/selection/tokens";
+import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 export { formatCents };
 
@@ -93,13 +94,7 @@ export function ServicesGuard({ children }: { children: React.ReactNode }) {
 }
 
 export function Empty({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
-      <p className="text-base font-semibold text-strong">{title}</p>
-      {children ? <div className="mx-auto mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">{children}</div> : null}
-      {action ? <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div> : null}
-    </div>
-  );
+  return <SharedEmpty title={title} detail={children} action={action} />;
 }
 
 export function Notice({ tone = "info", title, children, className }: { tone?: "info" | "warning" | "critical" | "success"; title?: string; children: React.ReactNode; className?: string }) {
