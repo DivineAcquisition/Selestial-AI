@@ -156,9 +156,10 @@ export const visit = companyQuery({
         .query("timeEntries")
         .withIndex("by_company_job", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id))
         .take(200);
+      // The visit's own pending corrections, however many wait on other visits.
       const corrections = await ctx.db
         .query("timeCorrections")
-        .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "pending"))
+        .withIndex("by_company_job_status", (q) => q.eq("companyId", ctx.companyId).eq("jobId", job._id).eq("status", "pending"))
         .take(200);
       timeSubjects.push(...entries.map((e) => e._id));
       for (const member of row.crew) {
@@ -249,6 +250,7 @@ export const visit = companyQuery({
 
 /** "Locate": look these properties up now rather than waiting for the background sweep. */
 export const locate = managerMutation({
+  fullPlan: true,
   args: { propertyIds: v.array(v.id("properties")) },
   handler: async (ctx, args) => {
     const ids: Id<"properties">[] = [];
@@ -314,6 +316,7 @@ export const settings = companyQuery({
 });
 
 export const saveSettings = ownerMutation({
+  fullPlan: true,
   args: { settings: fieldSettingsValidator },
   handler: async (ctx, args) => {
     const clean = (value: string | undefined, max: number) => value?.trim().slice(0, max) || undefined;

@@ -20,11 +20,17 @@ const GRAPHQL = "https://api.getjobber.com/api/graphql";
 const SYSTEM = "Jobber";
 /** Small pages keep each query's cost well inside Jobber's bucket. */
 export const PAGE_SIZE = 25;
+/**
+ * A client's properties come with the client, a page of this many (the most a Jobber connection's cost counts). A
+ * client with more has the rest read page by page (CLIENT_PROPERTIES_QUERY), so none is left out.
+ */
+export const PROPERTY_PAGE = 100;
 
 const ADDRESS = "street1 street2 city province postalCode";
+const PROPERTIES = `clientProperties(first: ${PROPERTY_PAGE}, after: $propertiesAfter) { nodes { id address { ${ADDRESS} } } pageInfo { hasNextPage endCursor } }`;
 const FIELDS: Record<RecordKind, string> = {
   user: "id name { full } email { raw } phone { raw }",
-  client: `id firstName lastName companyName isCompany isLead isArchived createdAt updatedAt emails { address primary } phones { number primary } billingAddress { ${ADDRESS} } clientProperties(first: 50) { nodes { id address { ${ADDRESS} } } }`,
+  client: `id firstName lastName companyName isCompany isLead isArchived createdAt updatedAt emails { address primary } phones { number primary } billingAddress { ${ADDRESS} } clientProperties(first: ${PROPERTY_PAGE}) { nodes { id address { ${ADDRESS} } } pageInfo { hasNextPage endCursor } }`,
   property: `id address { ${ADDRESS} } client { id }`,
   request: "id title requestStatus createdAt updatedAt client { id } property { id }",
   quote: "id quoteNumber title quoteStatus createdAt updatedAt client { id } property { id } amounts { total }",
@@ -59,6 +65,24 @@ export function listQuery(kind: RecordKind): string {
 export function oneQuery(kind: RecordKind): string {
   const name = kind[0].toUpperCase() + kind.slice(1);
   return `query SelestialOne${name}($id: EncodedId!) { ${ROOT[kind].one}(id: $id) { ${FIELDS[kind]} } }`;
+}
+
+/** The next page of one client's properties, after those that came with the client. */
+export const CLIENT_PROPERTIES_QUERY = `query SelestialClientProperties($id: EncodedId!, $propertiesAfter: String) { client(id: $id) { ${PROPERTIES} } }`;
+
+/** Where a client's properties continue, or null when Jobber returned them all. */
+export function morePropertiesAfter(properties: unknown): string | null {
+  const info = properties && typeof properties === "object" ? ((properties as Node).pageInfo as Node | undefined) : undefined;
+  return info?.hasNextPage === true ? (str(info.endCursor) ?? null) : null;
+}
+
+/** One page of a client's properties as records. */
+export function propertyRecords(clientId: string, properties: unknown): RecordInput[] {
+  const nodes = properties && typeof properties === "object" ? (((properties as Node).nodes as Node[] | undefined) ?? []) : [];
+  return nodes.flatMap((p) => {
+    const id = str(p.id);
+    return id ? [clean({ kind: "property" as const, jobberId: id, parent: { clientId }, address: addressOf(p.address) })] : [];
+  });
 }
 
 export const ACCOUNT_QUERY = "query SelestialAccountIdentity { account { id name } }";
@@ -156,11 +180,8 @@ export function toRecords(kind: RecordKind, node: Node | null | undefined): Reco
         archived: node.isArchived === true,
         ...stamps(node),
       });
-      const properties: RecordInput[] = (((node.clientProperties as Node | undefined)?.nodes as Node[] | undefined) ?? []).flatMap((p) => {
-        const id = str(p.id);
-        return id ? [clean({ kind: "property" as const, jobberId: id, parent: { clientId: jobberId }, address: addressOf(p.address) })] : [];
-      });
-      return [client, ...properties];
+      // The first page of its properties; the rest, if Jobber has more, are read after (morePropertiesAfter).
+      return [client, ...propertyRecords(jobberId, node.clientProperties)];
     }
     case "property":
       return [clean({ kind, jobberId, parent: clean({ clientId: idOf(node.client) }), address: addressOf(node.address) })];

@@ -157,6 +157,12 @@ export const jobberTables = {
     /** Jobber was disconnected and the Owner kept the records: a snapshot, no longer synced. */
     detachedAt: v.optional(v.number()),
     /**
+     * The Owner erased the client or cleaner this record is about (convex/lib/trust/erase.ts). Its name, contact
+     * details and address are blanked and stay blank through every later read from Jobber, and the sync never
+     * writes Jobber's details to a Selestial client or cleaner from it again.
+     */
+    erasedAt: v.optional(v.number()),
+    /**
      * The last change Selestial itself wrote to this record, with the version Jobber reported back. When the
      * webhook for that change arrives, the record reads as Selestial's own change, so nothing reacts to it as
      * if someone had edited it in Jobber.
@@ -165,6 +171,8 @@ export const jobberTables = {
   })
     .index("by_company_kind_jobber", ["companyId", "kind", "jobberId"])
     .index("by_connection_kind", ["connectionId", "kind"])
+    /** Records not yet a snapshot, so keeping them after a disconnect reads only what is left to mark. */
+    .index("by_connection_kind_detached", ["connectionId", "kind", "detachedAt"])
     .index("by_company_kind_start", ["companyId", "kind", "startsAt"])
     .index("by_company_customer_kind", ["companyId", "customerId", "kind"])
     .index("by_company_parent_client", ["companyId", "parent.clientId"])
@@ -283,6 +291,8 @@ export const jobberTables = {
   })
     .index("by_company_started", ["companyId", "startedAt"])
     .index("by_connection_started", ["connectionId", "startedAt"])
+    /** A connection's imports apart from its reconciliations: when each record type was first brought over. */
+    .index("by_connection_kind_started", ["connectionId", "kind", "startedAt"])
     .index("by_status_lease", ["status", "leaseUntil"]),
 
   /**

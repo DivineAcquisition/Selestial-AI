@@ -447,6 +447,9 @@ function TimeRecords({ data, timezone }: { data: VisitData; timezone: string }) 
   const [fixing, setFixing] = useState<{ assignmentId: Id<"assignments">; entryId: Id<"timeEntries">; startedAt: number } | null>(null);
   const [end, setEnd] = useState("");
   const [reason, setReason] = useState("");
+  // A decline needs a reason the cleaner reads (lib/field/time.ts decideCorrection refuses one without).
+  const [declining, setDeclining] = useState<Id<"timeCorrections"> | null>(null);
+  const [why, setWhy] = useState("");
   const time = data.progress.time ?? [];
   if (time.length === 0) return <p className="text-sm text-muted-foreground">No time recorded yet.</p>;
   return (
@@ -491,10 +494,43 @@ function TimeRecords({ data, timezone }: { data: VisitData; timezone: string }) 
                 <Button variant="outline" size="xs" disabled={busy} onClick={() => void run(() => decide({ companyId, correctionId: c.id, approve: true }))}>
                   Approve
                 </Button>
-                <Button variant="ghost" size="xs" disabled={busy} onClick={() => void run(() => decide({ companyId, correctionId: c.id, approve: false }))}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={busy}
+                  aria-expanded={declining === c.id}
+                  onClick={() => {
+                    setDeclining(c.id);
+                    setWhy("");
+                  }}
+                >
                   Decline
                 </Button>
               </div>
+              {declining === c.id ? (
+                <form
+                  className="grid gap-2 rounded-md border border-border bg-card p-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void run(async () => {
+                      await decide({ companyId, correctionId: c.id, approve: false, note: why.trim() });
+                      setDeclining(null);
+                      setWhy("");
+                    });
+                  }}
+                >
+                  <p className="text-muted-foreground">The cleaner reads your reason with the decision. Their time stays as it was.</p>
+                  <TextInput required minLength={3} maxLength={500} value={why} onChange={(event) => setWhy(event.target.value)} placeholder="Why you are declining it (what you checked)" aria-label="Reason for declining" className="text-xs" />
+                  <div className="flex gap-2">
+                    <Button type="submit" size="xs" loading={busy}>
+                      Decline it
+                    </Button>
+                    <Button variant="ghost" size="xs" onClick={() => setDeclining(null)}>
+                      Never mind
+                    </Button>
+                  </div>
+                </form>
+              ) : null}
             </div>
           ))}
         </div>
