@@ -1,5 +1,5 @@
 /**
- * Platform review (P1-010, P1-011, P2-098, P2-099, P2-102, P3-093, P3-094): Prospector's sending, opt-outs and limits. Setup follows
+ * Platform review (P1-010, P1-011, P2-098, P2-099, P2-102, P2-105, P3-093, P3-094): Prospector's sending, opt-outs and limits. Setup follows
  * convex/prospector.test.ts; every provider and business is a fixture on `.example` domains and Gmail is the fake from
  * tests/fakeGoogle.ts.
  */
@@ -319,5 +319,77 @@ describe("Prospector sending, opt-outs and limits", { timeout: 30_000 }, () => {
     expect(after.messages.filter((row) => row.kind === "follow_up")).toEqual([]);
     expect(after.sequence.state).toBe("stopped");
     expect(google.state.sent).toHaveLength(1);
+  });
+
+  // ── The strategy as it is when an email goes ────────────────────────────────────────────────────────
+
+  /** Both offices found and their first emails queued (Broader), waiting for the outreach mailbox. */
+  async function queuedForBoth() {
+    twoOffices();
+    const s = await setup(t);
+    const { runId } = await confirm(s, { mode: "broader" });
+    await settle(t, runId);
+    const queued = await t.run(async (ctx) => (await ctx.db.query("prospectorMessages").collect()).filter((row) => row.kind === "first" && row.state === "queued"));
+    expect(queued).toHaveLength(2);
+    return s;
+  }
+  async function narrow(s: S, change: Record<string, unknown>) {
+    const applied = (await s.as.mutation(api.prospector.adjustStrategy, (await answers(s, { mode: "broader", ...change })) as never)) as { applied: boolean };
+    expect(applied.applied).toBe(true);
+  }
+
+  // P2-105. Before the repair: the send gate never looked at the strategy again, so a first email queued before the
+  // Owner dropped an industry or took a ZIP code out of the area still went.
+  it("sends no queued first email to an industry the strategy no longer names", async () => {
+    const s = await queuedForBoth();
+    await narrow(s, { targets: ["medical"] });
+    await connectOutreach(s);
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    for (const name of ["Maple Offices", "Cedar Suites"]) {
+      const thread = await threadOf(name);
+      expect(thread.sequence).toMatchObject({ state: "stopped", stopReason: "not_eligible" });
+      expect(thread.messages.map((row) => row.state)).toEqual(["cancelled"]);
+      expect(thread.org.nextAction).toMatch(/industry is no longer in your strategy/);
+    }
+  });
+
+  // P2-105. Before the repair: as above, for a business the area no longer covers.
+  it("sends no queued first email to a business outside the prospecting area as it is now", async () => {
+    const s = await queuedForBoth();
+    await narrow(s, { excludedPostalCodes: ["78701"] });
+    await connectOutreach(s);
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    // Cedar Suites (78702) is still inside; Maple Offices (78701) is not.
+    expect(google.state.sent.map((row) => row.decoded)).toEqual([expect.stringContaining("avery.kim@cedar-suites.example")]);
+    const maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "not_eligible" });
+    expect(maple.org.nextAction).toMatch(/outside your prospecting area/);
+  });
+
+  // P2-105. Before the repair: an email stating a claim went after the claim was withdrawn in Marketing.
+  it("sends no queued email that states a claim no longer confirmed", async () => {
+    twoOffices();
+    fx.discover = fx.discover.slice(0, 1);
+    const s = await setup(t);
+    const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!);
+    const claim = { id: "claim-years", kind: "years" as const, text: "10 years in business", confirmedBy: owner._id, confirmedAt: Date.now() };
+    const setupId = await t.run((ctx) => ctx.db.insert("marketingSetups", { companyId: s.companyId, goals: [], serviceKinds: [], focusServiceKeys: [], postalCodes: [], cities: [], channels: [], voice: "", avoid: [], claims: [claim], prefilled: [], revision: 1, createdAt: Date.now(), updatedAt: Date.now() }));
+    const { runId } = await confirm(s, { mode: "broader", claims: ["claim-years"] });
+    await settle(t, runId);
+    // The queued email says so.
+    const maple = await threadOf("Maple Offices");
+    await t.run((ctx) => ctx.db.patch(maple.messages[0]._id, { body: `We have been in business for 10 years.\n\n${maple.messages[0].body}`, claims: ["claim-years"] }));
+    // Marketing withdraws the claim before it goes.
+    await t.run((ctx) => ctx.db.patch(setupId, { claims: [], updatedAt: Date.now() }));
+    await connectOutreach(s);
+    vi.setSystemTime(Date.now() + 60_000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(0);
+    const after = await threadOf("Maple Offices");
+    expect(after.sequence).toMatchObject({ state: "stopped", stopReason: "not_eligible" });
+    expect(after.org.nextAction).toMatch(/claim that is no longer confirmed/);
   });
 });

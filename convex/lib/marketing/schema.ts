@@ -344,6 +344,8 @@ export const marketingTables = {
     updatedAt: v.number(),
   })
     .index("by_company", ["companyId"])
+    /** A company's live connections (connecting, connected, needing attention), however many ended rows it has. */
+    .index("by_company_status", ["companyId", "status"])
     .index("by_state", ["stateHash"])
     .index("by_confirm", ["confirmHash"])
     .index("by_status", ["status"]),

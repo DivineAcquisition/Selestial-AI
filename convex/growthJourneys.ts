@@ -21,7 +21,7 @@ import { userError } from "./lib/errors";
 import { appOrigin } from "./lib/invitations";
 import { CONDITIONS, CUSTOMER_TRIGGERS, MERGE_FIELDS, TEMPLATES, TRIGGER_WORDS, failedCondition, firstName, render, validateSteps, type Step } from "./lib/growth/journeys";
 import { checkSend, queueMessage } from "./lib/growth/outbound";
-import { audit, conversationOf, ensureConversation, growthSettings, openTask } from "./lib/growth/records";
+import { audit, cancelJourneyQueued, conversationOf, ensureConversation, growthSettings, openTask } from "./lib/growth/records";
 import { stepValidator, triggerValidator } from "./lib/growth/schema";
 import { STAGE_KEYS, salesSequencesAllowed } from "./lib/prospects/pipeline";
 
@@ -414,6 +414,8 @@ export const setMode = staffMutation({
     if (!j) throw userError("That journey no longer exists.");
     if (args.mode !== "off" && j.publishedVersion === undefined) throw userError("Publish the journey first.");
     await ctx.db.patch(j._id, { mode: args.mode, updatedBy: ctx.staff._id, updatedAt: Date.now() });
+    // What it queued while live was planned for a live journey: off or a dry run, none of it goes (claim checks again).
+    if (args.mode !== "live") await cancelJourneyQueued(ctx, j._id, args.mode === "off" ? "The journey was turned off" : "The journey was switched to a dry run");
     if (args.mode === "off") {
       for (const state of ["active", "paused"] as const) {
         const rows = await ctx.db

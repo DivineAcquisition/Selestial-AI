@@ -227,7 +227,9 @@ export const growthTables = {
     .index("by_status_due", ["status", "dueAt"])
     .index("by_provider_message", ["provider", "providerMessageId"])
     .index("by_providerKey", ["providerKey"])
-    .index("by_created", ["createdAt"]),
+    .index("by_created", ["createdAt"])
+    /** The daily automated cap reads only sent AI and journey rows by this, never the day's other messages. */
+    .index("by_author_status_created", ["author.kind", "status", "createdAt"]),
 
   growthKnowledge: defineTable({
     kind: v.union(v.literal("fact"), v.literal("offer"), v.literal("answer"), v.literal("link")),

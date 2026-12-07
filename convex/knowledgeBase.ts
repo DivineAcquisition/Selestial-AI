@@ -32,6 +32,7 @@ import {
   rejectVersion,
   restoreEntry,
   saveDraft,
+  stricter,
   submitDraft,
   syncReviewAccess,
   versionOf,
@@ -39,6 +40,13 @@ import {
 import { TEMPLATES } from "./lib/knowledge/templates";
 
 type Ctx = QueryCtx & { companyId: Id<"companies">; role: Role };
+
+/**
+ * Review items that keep someone's own words, which the version made from them repeats as its quote: what Selestial
+ * answered the person who corrected it (at their role's level, lib/knowledge/improve.ts), a client's unanswered
+ * question, a reply to a client or a cleaner's suggestion.
+ */
+const QUOTED: readonly Doc<"knowledgeReviews">["kind"][] = ["correction", "gap", "suggestion"];
 
 async function collections(ctx: Ctx) {
   return (await ctx.db.query("knowledgeCollections").withIndex("by_company_order", (q) => q.eq("companyId", ctx.companyId)).take(LIMITS.collections)).sort((a, b) => a.order - b.order);
@@ -180,11 +188,14 @@ export const entry = companyQuery({
     const latest = versions.find((x) => x.version === entry.latestVersion) ?? null;
     const working = latest && (latest.state === "draft" || latest.state === "in_review") ? latest : null;
     const source = entry.sourceId ? await ctx.db.get(entry.sourceId) : null;
-    const open = (await ctx.db.query("knowledgeReviews").withIndex("by_company_entry", (q) => q.eq("companyId", ctx.companyId).eq("entryId", entry._id)).take(50)).filter((r) => r.status === "open");
+    const items = await ctx.db.query("knowledgeReviews").withIndex("by_company_entry", (q) => q.eq("companyId", ctx.companyId).eq("entryId", entry._id)).take(50);
+    const open = items.filter((r) => r.status === "open");
     // A review can be stricter than its entry ("Remember this" keeps Selestial's original answer to the Owner), so
-    // each one is shown only to who may read it, and the draft's quote is held back while one is hidden.
+    // each one is shown only to who may read it, and the draft's quote is held back while one is hidden. A quote
+    // copied from an item that keeps someone's words stays at that item's level for good: approving or sending the
+    // entry back closes the item, but the words are no less theirs.
     const reviews = open.filter((r) => canRead(ctx.role, r.access));
-    const quoteHidden = reviews.length !== open.length;
+    const quoteHidden = reviews.length !== open.length || items.some((r) => QUOTED.includes(r.kind) && !canRead(ctx.role, r.access));
     const uses = await ctx.db.query("knowledgeUses").withIndex("by_company_at", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(400);
     const cited = uses.filter((u) => u.cited.some((c) => c.entryId === entry._id));
     const memberName = async (id: Id<"members"> | undefined) => (id ? ((await ctx.db.get(id))?.name ?? "A former member") : null);
@@ -572,7 +583,13 @@ export const settings = companyMutation({
     await ctx.db.patch(entry._id, patch);
     const fresh = (await ctx.db.get(entry._id))!;
     await rebuildPassages(ctx, fresh);
-    if (fresh.access !== entry.access) await syncReviewAccess(ctx, fresh);
+    if (fresh.access !== entry.access) {
+      // A correction's item is at least as strict as the role of the person who corrected it, and nothing else
+      // records that level: whatever the entry becomes, the item (and so the original answer) is never opened wider.
+      const corrections = (await ctx.db.query("knowledgeReviews").withIndex("by_company_entry", (q) => q.eq("companyId", ctx.companyId).eq("entryId", entry._id)).take(100)).filter((r) => r.kind === "correction");
+      await syncReviewAccess(ctx, fresh);
+      for (const r of corrections) if (stricter(r.access, fresh.access) !== fresh.access) await ctx.db.patch(r._id, { access: r.access });
+    }
     if (governing) await recordEvent(ctx, { companyId: ctx.companyId, type: "knowledge.entry_access_changed", actor: byMember(ctx), subject: { table: "knowledgeEntries", id: entry._id }, data: { access: fresh.access, external: fresh.external, agents: fresh.agents.join(",") } });
     return null;
   },
