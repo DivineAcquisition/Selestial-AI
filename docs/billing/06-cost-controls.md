@@ -18,16 +18,17 @@ The simulator's full output is [07-plan-simulation.md](07-plan-simulation.md), g
 | Early-user price | `operate_early`, $199 for 12 months, Operate's entitlements plus the Quality bonus (kept for good). |
 | Recruiter-only | `recruiter` and `recruiter_intro` ($29 first month): Recruiter and nothing else. |
 | Approved allowances | Operate 5,000 and Expand 10,000 credits a month (approved November 16, 2026; `docs/billing/README.md`). Recruiter has no approved allowance. |
-| Agents per plan | Operate: Sales, Retention, Recruiter, Dispatch, Marketing, Care (**6**). Expand: those plus Quality (**7**). Seven agents exist in total; Team Coordinator was retired. |
+| Agents per plan | Operate: Sales, Retention, Recruiter, Dispatch, Marketing, Care, Prospector (**7**). Expand: those plus Quality (**8**). Prospector joined Operate and Expand on December 7, 2026; Team Coordinator was retired. |
 
 Discrepancies with the proposal (computed by `auditProposal()` in `convex/lib/billing/proposedPlans.ts`, checked by tests):
 
 - **Blocking**: Essentials does not exist (no plan id, Autumn plan or agent mapping), and which three agents it includes is not decided.
-- **Blocking**: Expand is proposed with 8 agents; only 7 are released. Nothing fills the eighth place. Which agents Expand includes under the proposal is therefore left undecided rather than invented.
 - **Decision**: Expand's approved allowance is 10,000; the proposal says 12,000 (provisional).
-- **Note**: Operate's description still says "with four AI agents"; it includes six.
+- **Decision**: Operate is proposed with 6 agents; since Prospector joined it sells 7. Expand's 8 now match the live catalog.
+- **Note**: Operate's description still says "with four AI agents"; it includes seven.
 - **Note**: Expand is not on sale today.
-- Operate matches the proposal (6 agents, 5,000 credits): nothing to change.
+- Operate's allowance matches the proposal (5,000 credits).
+- Prospector's tasks are priced only on the proposed card 2026-12p and are not in the simulation; its paid data lookups would add provider cost the simulator does not yet model.
 
 ### Credits (`convex/lib/billing/rateCards.ts`, `executions.ts`, `reserve.ts`)
 
@@ -107,7 +108,7 @@ Summary of [07-plan-simulation.md](07-plan-simulation.md):
 
 What would move Expand to 70% (each needs evaluation before it is adopted): a larger cached share of chat input (system prompt, tools and company context), pruning repeated context between chat steps, an evaluated economical route for simple chat lookups, and pricing Quality readings at a rate that covers a deeper reading. Lowering the allowance is the alternative, with the obvious cost to customers.
 
-Recommended allowances: keep **Operate at 5,000** (approved). **Essentials 1,500** and **Expand 12,000** cover normal use plus 25% at the reconstructed mix, but stay provisional until Essentials' agents and Expand's eighth agent are decided and the hypothetical rates are priced or dropped.
+Recommended allowances: keep **Operate at 5,000** (approved). **Essentials 1,500** and **Expand 12,000** cover normal use plus 25% at the reconstructed mix, but stay provisional until Essentials' agents are decided, Prospector's usage is modeled and the hypothetical rates are priced or dropped.
 
 ## 6. Credit accounting
 
@@ -129,7 +130,7 @@ No token counts, model names or margins appear there; they stay in Staff › Acc
 
 ## 8. Production configuration still required
 
-1. Decide Essentials' three agents and Expand's agents, then add Essentials to the catalog and Autumn (not done here: `atmn push` would publish it).
+1. Decide Essentials' three agents, and whether Operate stays at seven agents or drops to the proposal's six, then add Essentials to the catalog and Autumn (not done here: `atmn push` would publish it).
 2. Approve or drop rates for Quality, Care and Retention readings, as a new rate card.
 3. Verify per-image and per-second media prices and add them to the registry; until then media cost is unknown.
 4. Set `AI_ROUTING=quality_review,applicant_document_text` in the sandbox first; production after the evaluation in §2.

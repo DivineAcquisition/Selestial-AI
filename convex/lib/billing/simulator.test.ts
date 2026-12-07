@@ -17,22 +17,24 @@ describe("proposed plans", () => {
     expect(Object.keys(PLANS)).not.toContain("essentials");
     const operate = PROPOSED_PLANS.find((plan) => plan.id === "operate")!;
     expect(operate).toMatchObject({ monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: 5_000 });
-    expect(operate.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"]);
+    // Operate's agents are what it sells today, never a list made up to match the proposal.
+    expect(operate.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care", "Prospector"]);
   });
 
-  it("does not invent entitlements: Essentials' and Expand's agents stay undecided", () => {
+  it("does not invent entitlements: Essentials' agents stay undecided; Expand's are the live catalog's", () => {
     expect(PROPOSED_PLANS.find((plan) => plan.id === "essentials")!.agents).toBeNull();
-    expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")!.agents).toBeNull();
+    expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")!.agents).toHaveLength(8);
   });
 
   it("reports every discrepancy with the live catalog", () => {
     const words = auditProposal().map((row) => `${row.plan}|${row.severity}|${row.words}`);
     expect(words.some((w) => w.startsWith("essentials|blocking") && w.includes("not a plan in the live catalog"))).toBe(true);
-    expect(words.some((w) => w.startsWith("expand|blocking") && w.includes("only 7 are released"))).toBe(true);
+    expect(words.some((w) => w.startsWith("essentials|blocking") && w.includes("not decided"))).toBe(true);
     expect(words.some((w) => w.startsWith("expand|decision") && w.includes("10,000") && w.includes("12,000"))).toBe(true);
-    expect(words.some((w) => w.startsWith("expand|decision") && w.includes("7 agents"))).toBe(true);
+    // Prospector made Operate seven agents and Expand eight.
+    expect(words.some((w) => w.startsWith("operate|decision") && w.includes("7 agents") && w.includes("the proposal says 6"))).toBe(true);
+    expect(words.some((w) => w.startsWith("expand") && w.includes("agents"))).toBe(false);
     expect(words.some((w) => w.startsWith("operate|note") && w.includes("four AI agents"))).toBe(true);
-    expect(words.some((w) => w.startsWith("operate|decision"))).toBe(false);
   });
 
   it("keeps the setup allowance off and unset until approved", () => {

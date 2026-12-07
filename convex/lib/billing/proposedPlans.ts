@@ -35,9 +35,11 @@ const liveAgents = (plan: PlanId): AgentId[] => AGENT_IDS.filter((agent) => AGEN
 
 export const PROPOSED_PLANS: readonly ProposedPlan[] = [
   { id: "essentials", name: "Essentials", monthlyCents: 129_00, agentCount: 3, agents: null, monthlyCredits: 1_500, creditsStatus: "provisional", liveCredits: null },
-  // Operate keeps its approved 5,000 credits and its agents exactly as sold today.
+  // Operate keeps its approved 5,000 credits and its agents exactly as sold today: seven since Prospector joined on
+  // December 7, 2026, one more than the proposal's six, which the audit reports rather than resolves.
   { id: "operate", name: "Operate", monthlyCents: 299_00, agentCount: 6, agents: liveAgents("operate"), monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: LIVE_CREDITS.operate ?? null },
-  { id: "expand", name: "Expand", monthlyCents: 499_00, agentCount: 8, agents: null, monthlyCredits: 12_000, creditsStatus: "provisional", liveCredits: LIVE_CREDITS.expand ?? null },
+  // Expand's eight are the live catalog's: every released agent, Prospector (added December 7, 2026) included.
+  { id: "expand", name: "Expand", monthlyCents: 499_00, agentCount: 8, agents: liveAgents("expand"), monthlyCredits: 12_000, creditsStatus: "provisional", liveCredits: LIVE_CREDITS.expand ?? null },
 ];
 
 /**
@@ -74,7 +76,7 @@ export function auditProposal(): Discrepancy[] {
       if (positioning && words[positioning[1]] !== undefined && words[positioning[1]] !== agents.length) out.push({ plan: plan.id, severity: "note", words: `${plan.name}'s description says "${positioning[0]}", but the plan includes ${agents.length}.` });
     }
     if (plan.agents === null) out.push({ plan: plan.id, severity: "blocking", words: `Which ${plan.agentCount} agents ${plan.name} includes is not decided.` });
-    if (plan.agentCount > released.length) out.push({ plan: plan.id, severity: "blocking", words: `${plan.name} is meant to include ${plan.agentCount} agents, but only ${released.length} are released (${released.map((a) => AGENT_CATALOG[a].name).join(", ")}). Team Coordinator was retired; nothing fills the gap.` });
+    if (plan.agentCount > released.length) out.push({ plan: plan.id, severity: "blocking", words: `${plan.name} is meant to include ${plan.agentCount} agents, but only ${released.length} are released (${released.map((a) => AGENT_CATALOG[a].name).join(", ")}). Team Coordinator was retired.` });
   }
   const early = [...liveAgents("operate"), ...EARLY_BONUS_AGENTS];
   out.push({ plan: "early", severity: "note", words: `Early-user companies have Operate plus ${EARLY_BONUS_AGENTS.map((a) => AGENT_CATALOG[a].name).join(", ")}: ${new Set(early).size} agents, at ${EARLY_OFFER.monthlyCents / 100} dollars, with Operate's allowance.` });
