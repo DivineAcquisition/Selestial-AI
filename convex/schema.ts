@@ -28,6 +28,7 @@ import { trustTables } from "./lib/trust/schema";
 import { approverValidator, controlsTables } from "./lib/controls/schema";
 import { staffTables } from "./lib/trust/staffSchema";
 import { partnerTables } from "./lib/partners/schema";
+import { managedEmailTables } from "./lib/email/managedSchema";
 import { v } from "convex/values";
 
 import { actorValidator, eventDataValidator, subjectValidator } from "./lib/events";
@@ -1046,6 +1047,8 @@ export default defineSchema({
       v.literal("member_notice"),
       // Care, to a client: an answer, a question, a confirmation or an update about their request (convex/lib/clientCare/outbox.ts).
       v.literal("client_care_reply"),
+      /** The Owner's own test of the company's managed email, to their own sign-in address (convex/managedEmail.ts). */
+      v.literal("email_test"),
     ),
     /** Absent means a text. */
     channel: v.optional(v.union(v.literal("sms"), v.literal("email"))),
@@ -1053,6 +1056,9 @@ export default defineSchema({
     hasMedia: v.optional(v.boolean()),
     subject: v.optional(v.string()),
     replyTo: v.optional(v.string()),
+    /** Managed email: the conversation it belongs to (its reply address), and the address it actually went from. */
+    emailThreadId: v.optional(v.id("emailThreads")),
+    sentFrom: v.optional(v.string()),
     applicationId: v.optional(v.id("applications")),
     applicantId: v.optional(v.id("applicants")),
     applicantLinkId: v.optional(v.id("applicantLinks")),
@@ -1176,7 +1182,8 @@ export default defineSchema({
     .index("by_provider_message", ["provider", "providerMessageId"])
     .index("by_company_to", ["companyId", "to", "queuedAt"])
     .index("by_status_attempted", ["status", "attemptedAt"])
-    .index("by_company_hold", ["companyId", "holdReason", "heldAt"]),
+    .index("by_company_hold", ["companyId", "holdReason", "heldAt"])
+    .index("by_email_thread", ["emailThreadId", "queuedAt"]),
 
   /** A provider's delivery report, kept by its id so the same report delivered twice changes nothing twice. */
   providerReceipts: defineTable({
@@ -1463,6 +1470,9 @@ export default defineSchema({
 
   // ── Selestial Partners: affiliate identity, attribution, commission ledger, payouts (convex/lib/partners/schema.ts)
   ...partnerTables,
+
+  // ── Managed business email: identities, settings, conversations, received mail, domains (convex/lib/email/managedSchema.ts)
+  ...managedEmailTables,
 
   // ── Playbook versions: each Playbook save with the stored settings before and after it ────────
   playbookVersions: defineTable({

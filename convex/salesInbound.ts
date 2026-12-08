@@ -12,10 +12,10 @@
  *
  * The same message delivered twice is one message.
  */
-import { v } from "convex/values";
+import { v, type ObjectType } from "convex/values";
 
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation } from "./_generated/server";
+import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { receive as careReceive } from "./lib/clientCare/intake";
 import { normalAddress } from "./lib/compliance/recipients";
 import { recordEvent } from "./lib/events";
@@ -105,9 +105,20 @@ export const fetch = internalAction({
   },
 });
 
+const receiveArgs = { providerId: v.string(), from: v.string(), recipients: v.array(v.string()), subject: v.string(), text: v.string(), automatic: v.boolean(), failedAuthentication: v.boolean(), receivedAt: v.number() };
+export type ReceiveArgs = ObjectType<typeof receiveArgs>;
+
 export const receive = internalMutation({
-  args: { providerId: v.string(), from: v.string(), recipients: v.array(v.string()), subject: v.string(), text: v.string(), automatic: v.boolean(), failedAuthentication: v.boolean(), receivedAt: v.number() },
-  handler: async (ctx, args): Promise<{ taken: boolean; why: string }> => {
+  args: receiveArgs,
+  handler: async (ctx, args): Promise<{ taken: boolean; why: string }> => receiveReply(ctx, args),
+});
+
+/**
+ * Support, Growth, Prospector and Sales replies, in that order. Also called by convex/emailInbound.ts for every
+ * received email that isn't a managed-email conversation's.
+ */
+export async function receiveReply(ctx: MutationCtx, args: ReceiveArgs): Promise<{ taken: boolean; why: string }> {
+  {
     // Help & Support's own addresses (s-<key>@ and help@) are decided there and never reach a Sales conversation.
     const support = await receiveSupportEmail(ctx, args);
     if (support) return support;
@@ -166,5 +177,5 @@ export const receive = internalMutation({
     const fresh = await load(ctx, opportunity._id);
     if (!fresh.agent.takeover && fresh.agent.stage !== "won" && fresh.agent.stage !== "closed_lost") await enqueueRun(ctx, fresh, { trigger: "reply", key: `reply:${message._id}`, messageId: message._id });
     return { taken: true, why: "reply" };
-  },
-});
+  }
+}

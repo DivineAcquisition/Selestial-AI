@@ -27,7 +27,21 @@ export type EmailInput = {
   from?: string;
   /** Extra headers, such as List-Unsubscribe. Names and values are checked; nothing can add a line. */
   headers?: Record<string, string>;
+  /**
+   * A company's own business domain, checked as verified in Selestial's records at the moment the message was
+   * claimed (convex/lib/email/managed.ts). A From on it may go; any other unconfigured domain still may not.
+   */
+  verifiedCustomDomain?: string;
 };
+
+/** Whether this From may go: a configured Selestial sender, or an address on the company's own verified domain. */
+export function fromAllowed(input: Pick<EmailInput, "from" | "verifiedCustomDomain">): boolean {
+  if (input.from === undefined) return true;
+  if (isVerifiedFrom(input.from)) return true;
+  const address = input.from.match(/<([^<>\s]+@[^<>\s]+)>\s*$/)?.[1] ?? input.from.trim();
+  const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase();
+  return Boolean(input.verifiedCustomDomain) && domain === input.verifiedCustomDomain!.toLowerCase() && /^[^\s@<>"]+@[^\s@<>"]+$/.test(address);
+}
 
 const HEADER_NAME = /^[A-Za-z][A-Za-z0-9-]{1,40}$/;
 /** Headers a caller may set. Everything that decides who a message is from or to is the provider's job. */
@@ -76,7 +90,7 @@ export const mockEmailOutbox: (EmailInput & { result: "accepted" | "failed" | "t
 export const mockEmailProvider: EmailProvider = {
   name: "mock",
   async send(input) {
-    if ((input.from !== undefined && !isVerifiedFrom(input.from)) || !cleanHeaders(input.headers)) {
+    if (!fromAllowed(input) || !cleanHeaders(input.headers)) {
       mockEmailOutbox.push({ ...input, result: "failed" });
       return { ok: false, retryable: false, problem: "This email's sender or headers aren't allowed, so it wasn't sent." };
     }
@@ -112,7 +126,7 @@ function resendProvider(apiKey: string, from: string): EmailProvider {
     name: "resend",
     async send(input) {
       // A From from the registry goes only if it's on one of this deployment's own sending domains.
-      if (input.from !== undefined && !isVerifiedFrom(input.from)) return { ok: false, retryable: false, problem: "This email's sender isn't one of Selestial's verified sending addresses, so it wasn't sent." };
+      if (!fromAllowed(input)) return { ok: false, retryable: false, problem: "This email's sender isn't one of Selestial's verified sending addresses, so it wasn't sent." };
       const headers = cleanHeaders(input.headers);
       if (!headers) return { ok: false, retryable: false, problem: "This email had a header that isn't allowed, so it wasn't sent." };
       let response: Response;

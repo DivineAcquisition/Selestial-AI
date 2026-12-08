@@ -181,12 +181,25 @@ async function handleReply(ctx: MutationCtx, connection: Doc<"mailboxConnections
     await ctx.db.patch(sourceMessageId, { flag: "A reply from someone with no open application on file." });
     return "reply_unmatched";
   }
-  const application = applications[0];
-  await ctx.db.patch(sourceMessageId, { applicationId: application._id, ...(applications.length > 1 ? { flag: "The sender has more than one open application. This was filed under the newest." } : {}) });
-  const intent = input.read?.replyIntent ?? "question";
-  await ctx.db.patch(sourceMessageId, { replyIntent: intent });
+  await ctx.db.patch(sourceMessageId, { ...(applications.length > 1 ? { flag: "The sender has more than one open application. This was filed under the newest." } : {}) });
+  return applicantReplied(ctx, { application: applications[0], applicant, others: applications, sourceMessageId, intent: input.read?.replyIntent ?? "question", agents: true, where: "the hiring inbox" });
+}
+
+/**
+ * An applicant wrote back about one application: from the connected hiring inbox (above), or to the
+ * company's managed email (convex/emailInbound.ts). The same steps either way. `agents: false` when a
+ * person took the conversation over: the reply is filed and the person is told, and Recruiter prepares nothing.
+ */
+export async function applicantReplied(
+  ctx: MutationCtx,
+  input: { application: Doc<"applications">; applicant: Doc<"applicants">; others: Doc<"applications">[]; sourceMessageId: Id<"sourceMessages">; intent: NonNullable<Interpretation["replyIntent"]>; agents: boolean; where: string },
+): Promise<string> {
+  const { application, applicant, sourceMessageId, intent } = input;
+  const applications = input.others.length ? input.others : [application];
+  const companyId = application.companyId;
+  await ctx.db.patch(sourceMessageId, { applicationId: application._id, replyIntent: intent });
   const who = applicant.name ?? "An applicant";
-  await recordEvent(ctx, { companyId: connection.companyId, type: "application.reply_received", actor: { kind: "system" }, subject: { table: "applications", id: application._id }, data: { intent } });
+  await recordEvent(ctx, { companyId, type: "application.reply_received", actor: { kind: "system" }, subject: { table: "applications", id: application._id }, data: { intent } });
 
   if (intent === "withdraw") {
     await withdrawApplication(ctx, application, { kind: "system" }, "by email");
@@ -204,14 +217,17 @@ async function handleReply(ctx: MutationCtx, connection: Doc<"mailboxConnections
   // Any other reply is treated as a question: reminders wait until a person has answered it.
   await ctx.db.patch(application._id, { questionSince: application.questionSince ?? Date.now() });
   await setNextAction(ctx, application, { what: `${who} replied. Read it and answer; reminders are paused until you do.`, by: "owner", dueAt: Date.now() + DAY });
-  await askPerson(ctx, application, { what: "reply", title: `${who} replied about their application`, question: "Read the reply in the hiring inbox and answer it, then mark it answered. Reminders to this applicant are paused until then.", dueAt: Date.now() + DAY, completionCondition: "The reply was answered" });
-  // The answer is prepared as a finding; a routine one goes by itself only where the Owner allowed it.
-  await automate(ctx, application._id);
-  // A question only words can answer: under "Answer routine questions", Recruiter drafts it from approved information.
-  const drafting = await draftAutomatically(ctx, application._id);
+  await askPerson(ctx, application, { what: "reply", title: `${who} replied about their application`, question: `Read the reply in ${input.where} and answer it, then mark it answered. Reminders to this applicant are paused until then.`, dueAt: Date.now() + DAY, completionCondition: "The reply was answered" });
+  let drafting = false;
+  if (input.agents) {
+    // The answer is prepared as a finding; a routine one goes by itself only where the Owner allowed it.
+    await automate(ctx, application._id);
+    // A question only words can answer: under "Answer routine questions", Recruiter drafts it from approved information.
+    drafting = await draftAutomatically(ctx, application._id);
+  }
   // Still waiting for a person: they are told once, with a link to the applicant.
   const stillWaiting = (await ctx.db.get(application._id))?.questionSince !== undefined;
-  if (!drafting && stillWaiting) await notifyMembers(ctx, { companyId: connection.companyId, event: "recruiter_attention", ref: application._id, key: `reply:${sourceMessageId}`, facts: { kind: "reply" } });
+  if (!drafting && stillWaiting) await notifyMembers(ctx, { companyId, event: "recruiter_attention", ref: application._id, key: `reply:${sourceMessageId}`, facts: { kind: "reply" } });
   return "question";
 }
 

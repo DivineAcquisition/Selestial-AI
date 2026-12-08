@@ -47,7 +47,7 @@ export const list = managerQuery({
     const connections = new Map<string, Doc<"mailboxConnections"> | null>();
     const out = [];
     for (const row of rows) {
-      if (row.decision || (row.expiresAt ?? 0) <= now) continue;
+      if (row.decision || (row.expiresAt ?? 0) <= now || !row.connectionId) continue;
       if (!connections.has(row.connectionId)) connections.set(row.connectionId, await ctx.db.get(row.connectionId));
       const connection = connections.get(row.connectionId);
       if (!connection) continue;
@@ -63,7 +63,7 @@ export const ignore = managerMutation({
     const row = await owned(ctx, args.sourceMessageId);
     if (row.classification !== "possibly_hiring" || row.decision) return null;
     await ctx.db.patch(row._id, { ...CLEARED, decision: { outcome: "ignored", by: ctx.member._id, at: Date.now() } });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.possible_ignored", actor: byMember(ctx), subject: { table: "mailboxConnections", id: row.connectionId }, data: {} });
+    if (row.connectionId) await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.possible_ignored", actor: byMember(ctx), subject: { table: "mailboxConnections", id: row.connectionId }, data: {} });
     return null;
   },
 });
@@ -73,10 +73,10 @@ export const include = managerMutation({
   handler: async (ctx, args) => {
     const row = await owned(ctx, args.sourceMessageId);
     if (row.classification !== "possibly_hiring" || row.decision) throw userError("This email was already handled.");
-    const connection = await ctx.db.get(row.connectionId);
+    const connection = row.connectionId ? await ctx.db.get(row.connectionId) : null;
     if (!connection || connection.status === "disconnected") throw userError("The inbox this came from is no longer connected.");
     await ctx.db.patch(row._id, { decision: { outcome: "included", by: ctx.member._id, at: Date.now() } });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.possible_included", actor: byMember(ctx), subject: { table: "mailboxConnections", id: row.connectionId }, data: {} });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.possible_included", actor: byMember(ctx), subject: { table: "mailboxConnections", id: connection._id }, data: {} });
     await ctx.scheduler.runAfter(0, internal.recruiterPossible.read, { sourceMessageId: row._id });
     return null;
   },
@@ -86,7 +86,7 @@ export const forRead = internalQuery({
   args: { sourceMessageId: v.id("sourceMessages") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.sourceMessageId);
-    if (!row || row.decision?.outcome !== "included" || row.classification !== "possibly_hiring") return null;
+    if (!row || row.decision?.outcome !== "included" || row.classification !== "possibly_hiring" || !row.connectionId) return null;
     const connection = await ctx.db.get(row.connectionId);
     if (!connection || connection.status === "disconnected") return null;
     const members = await ctx.db
@@ -135,7 +135,7 @@ export const file = internalMutation({
   args: { sourceMessageId: v.id("sourceMessages"), input: v.string() },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.sourceMessageId);
-    if (!row || row.decision?.outcome !== "included") return null;
+    if (!row || row.decision?.outcome !== "included" || !row.connectionId) return null;
     const connection = await ctx.db.get(row.connectionId);
     if (!connection) return null;
     // The placeholder goes; the message is filed as recruiting mail under the same id.

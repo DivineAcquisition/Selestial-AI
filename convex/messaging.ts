@@ -32,6 +32,8 @@ import { recordEvent } from "./lib/events";
 import type { SendIntent } from "./lib/messaging/outbox";
 import { checkSend } from "./lib/messaging/policy";
 import { emailProvider, noticeEmailProvider } from "./lib/messaging/email";
+import { continuesManaged, countSend, resolveManagedFrom, type ManagedFrom } from "./lib/email/managed";
+import { MANAGED_TAKEN_OVER, MANAGED_WAITING, recordManagedOutcome, threadHeaders } from "./lib/email/managedSend";
 import { companyEmail } from "./lib/messaging/companyMail";
 import { composeNotice } from "./lib/notify/compose";
 import { suppressAfterProblem } from "./lib/notify/delivery";
@@ -107,7 +109,7 @@ export const claim = internalMutation({
     // after the message was planned stops it here. A refusal is final; only "not yet" holds it again.
     // Messages to applicants are asked this too, and then also pass the Recruiter's own gate below.
     // A verification code is only ever queued from the person's own link, at their request (lib/cleaners/outbox.ts).
-    const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...(await intentOf(ctx, message)), requestedCode: (message.purpose === "verification_code" && message.cleanerId !== undefined) || message.purpose === "texting_test" });
+    const answer = await checkSend(ctx, { companyId: message.companyId, channel: message.channel ?? "sms", to: message.to, now: Date.now(), messageId: message._id, ...(await intentOf(ctx, message)), requestedCode: (message.purpose === "verification_code" && message.cleanerId !== undefined) || message.purpose === "texting_test" || message.purpose === "email_test" });
     if (!answer.ok) {
       // A sign-in code is only useful now, and its code travels only in this call: it is never held for later.
       // A check with the provider is never held for later (the replay window would pass): a person decides again.
@@ -342,7 +344,8 @@ export const claim = internalMutation({
     // A reply in that thread carries the thread's subject.
     const hlMail = channel === "email" ? await highlevelEmailRoute(ctx, message.companyId, message.to ?? "") : null;
     const hlEmail = hlMail?.connection && hlMail.contactId ? { connectionId: hlMail.connection._id, contactId: hlMail.contactId, conversationId: hlMail.conversationId, email: { subject: (hlMail.subject ? `Re: ${hlMail.subject.replace(/^(re:\s*)+/i, "")}` : (message.subject ?? "")).slice(0, 200), replyMessageId: hlMail.replyMessageId } } : null;
-    if (inboxPurpose && !hlEmail) {
+    // A conversation that already went from the company's Selestial address stays on it (lib/email/managed.ts).
+    if (inboxPurpose && !hlEmail && !(await continuesManaged(ctx, message))) {
       const route = await routeFor(ctx, message.companyId, inboxPurpose);
       if (route.kind === "wait" && message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${route.words}`);
       if (route.kind === "wait") {
@@ -356,6 +359,30 @@ export const claim = internalMutation({
     // Messaging billing, once the route is known: free (included, or the company's own Gmail), refused (no rate
     // for the route), held (funds, limits, billing unreachable; the message and its words are kept) or reserved.
     const sendIntent = await intentOf(ctx, message);
+    // Managed business email (lib/email/managed.ts): the company's own identity and the conversation's reply
+    // address, decided now. It waits with the reason rather than going from another identity.
+    let managed: Extract<ManagedFrom, { kind: "send" }> | null = null;
+    if (channel === "email" && !via && !hlEmail) {
+      const agentWritten = sendIntent.agent !== undefined && sendIntent.origin !== "integration" && sendIntent.origin !== "manual" && !message.authorId;
+      const decided = await resolveManagedFrom(ctx, message, { to: message.to ?? "", agentWritten });
+      if (decided.kind === "wait") {
+        if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${decided.words}`);
+        if (decided.code === "taken_over") {
+          await ctx.db.patch(message._id, { status: "not_sent", problem: decided.words, refusal: MANAGED_TAKEN_OVER });
+          await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: MANAGED_TAKEN_OVER } });
+          await afterNotSent(ctx, message, decided.words);
+          return null;
+        }
+        await ctx.db.patch(message._id, { status: "held", problem: decided.words, refusal: MANAGED_WAITING, heldAt: message.heldAt ?? Date.now() });
+        await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: MANAGED_WAITING } });
+        if (decided.until) await ctx.scheduler.runAt(decided.until, internal.messaging.deliver, { messageId: message._id });
+        return null;
+      }
+      if (decided.kind === "send") {
+        managed = decided;
+        if (decided.thread && message.emailThreadId !== decided.thread._id) await ctx.db.patch(message._id, { emailThreadId: decided.thread._id });
+      }
+    }
     // A text goes by its conversation's route (lib/quo/route.ts): the company's own Selestial number or its Quo account.
     const route = channel === "sms" ? await smsRouteFor(ctx, message.companyId, message.to ?? "") : null;
     const quo = route?.kind === "quo" && route.connection ? { connectionId: route.connection._id, senderId: route.senderId, sender: route.sender } : null;
@@ -396,9 +423,9 @@ export const claim = internalMutation({
       body = `${body}\n\nStop marketing email from ${fromName || "us"}: ${url}`;
     }
     // Email through Selestial's shared sender goes as "{Company} via Selestial", in the company's frame.
-    let email: { from: string; html: string; text: string; headers: Record<string, string> } | null = null;
+    let email: { from: string; html: string; text: string; headers: Record<string, string>; verifiedCustomDomain?: string } | null = null;
     if (channel === "email" && !via && !hlEmail) {
-      const framed = await companyEmail(ctx, message, { fromName, text: body });
+      const framed = await companyEmail(ctx, message, { fromName, text: body, ...(managed ? { from: managed.from } : {}) });
       if (!framed.ok) {
         // Refused while checking with the provider: still not known whether the first attempt went, so it stays unconfirmed.
         if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${framed.problem}`);
@@ -408,7 +435,7 @@ export const claim = internalMutation({
         if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The email could not be prepared, so it was not sent.");
         return null;
       }
-      email = { from: framed.from, html: framed.html, text: framed.text, headers: {} };
+      email = { from: framed.from, html: framed.html, text: framed.text, headers: managed?.thread ? threadHeaders(managed.thread) : {}, ...(managed?.customDomain ? { verifiedCustomDomain: managed.customDomain } : {}) };
     }
     // A check with the provider replays the first attempt under the same key. Telnyx answers a different body
     // under that key with 422, so a text that would now read differently (a link reissued, a name changed) is
@@ -421,7 +448,11 @@ export const claim = internalMutation({
     // The provider is the one this send really uses, so its delivery reports find the message.
     const provider = channel === "email" ? (hlEmail ? "highlevel" : via ? "gmail" : (emailProvider()?.name ?? message.provider)) : quo ? "quo" : hl ? "highlevel" : (messagingProvider()?.name ?? message.provider);
     const attemptedAt = Date.now();
-    await ctx.db.patch(message._id, { status: "sending", attempts: attempt, attemptedAt, ...(message.firstAttemptedAt === undefined ? { firstAttemptedAt: message.attemptedAt ?? attemptedAt } : {}), ...(message.sentFingerprint === undefined ? { sentFingerprint: sentAs } : {}), provider, sentVia: provider, holdReason: undefined, refusal: undefined });
+    await ctx.db.patch(message._id, { status: "sending", attempts: attempt, attemptedAt, ...(message.firstAttemptedAt === undefined ? { firstAttemptedAt: message.attemptedAt ?? attemptedAt } : {}), ...(message.sentFingerprint === undefined ? { sentFingerprint: sentAs } : {}), provider, sentVia: provider, holdReason: undefined, refusal: undefined, ...(managed ? { sentFrom: managed.address, ...(managed.replyTo ? { replyTo: managed.replyTo } : {}) } : {}) });
+    if (managed && attempt === 1) {
+      await countSend(ctx, message.companyId, (await ctx.db.get(message.companyId))?.timezone);
+      if (managed.thread) await ctx.db.patch(managed.thread._id, { lastOutboundAt: attemptedAt, activityAt: attemptedAt, ...(managed.thread.sentFrom ? {} : { sentFrom: managed.address }), ...(managed.thread.subject ? {} : { subject: message.subject?.slice(0, 200) }) });
+    }
     // A text goes from the conversation's number, on the company's own messaging profile. The send policy has already checked the route is ready.
     const messagingSetup = channel === "sms" && !quo && !hl ? (await readProfile(ctx, message.companyId)).messaging : null;
     const from = channel === "sms" ? (quo ? quo.sender : hl ? hl.sender : (messagingSetup?.smsNumber ?? "")) : "";
@@ -439,7 +470,7 @@ export const claim = internalMutation({
       if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The photo could not be sent, so the text was not sent.");
       return null;
     }
-    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: message.replyTo ?? "", fromName, via, email, threadId, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
+    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
   },
 });
 
@@ -680,7 +711,7 @@ export const deliver = internalAction({
       }
       // As with a text: if this throws, the message stays "sending" and the sweep marks it unconfirmed. It is not sent again.
       const framed = claimed.email;
-      const sent = await email.send({ to: claimed.to, fromName: claimed.fromName, replyTo: claimed.replyTo, subject: claimed.subject, text: framed?.text ?? claimed.body, idempotencyKey: args.messageId, attempt: claimed.attempt, ...(framed ? { from: framed.from, html: framed.html, headers: framed.headers } : {}) });
+      const sent = await email.send({ to: claimed.to, fromName: claimed.fromName, replyTo: claimed.replyTo, subject: claimed.subject, text: framed?.text ?? claimed.body, idempotencyKey: args.messageId, attempt: claimed.attempt, ...(framed ? { from: framed.from, html: framed.html, headers: framed.headers, ...("verifiedCustomDomain" in framed && framed.verifiedCustomDomain ? { verifiedCustomDomain: framed.verifiedCustomDomain } : {}) } : {}) });
       await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: sent });
       return null;
     }
@@ -761,7 +792,10 @@ export async function applyReceipt(ctx: MutationCtx, args: { provider: string; e
     return "deferred" as const;
   }
   await reconcileCharge(ctx, message._id, { providerCost: args.providerCost, errorCode: args.errorCode, beforeCarrier: args.beforeCarrier });
-  return applyOutcome(ctx, message, args.outcome, args.problem, args.errorCode);
+  const applied = await applyOutcome(ctx, message, args.outcome, args.problem, args.errorCode);
+  // Managed business email: counted for this company's delivery health only (lib/email/managedSend.ts).
+  await recordManagedOutcome(ctx, message, args.outcome);
+  return applied;
 }
 
 /** Telnyx does not charge for a text that expired in its own queue before it was sent (40014). */

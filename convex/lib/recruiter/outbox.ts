@@ -10,6 +10,7 @@
  *    setup, suppressions, recorded permission, quiet hours and the weekly limit. Its "not yet" holds the
  *    message until quiet hours end; its "no" is final.
  */
+import { managedRepliesReady } from "../email/managed";
 import { highlevelEmailProvider, textingProvider } from "../quo/route";
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -76,11 +77,12 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
   return null;
 }
 
-function emailProblem(application: Doc<"applications">, settings: RecruiterSettings): string | null {
+function emailProblem(application: Doc<"applications">, settings: RecruiterSettings, managedReplies: boolean): string | null {
   const contact = application.contact;
   if (!USABLE_CONTACT.includes(contact.status) || !contact.address || !isEmail(contact.address)) return "There is no address this applicant can be written to.";
   if (contact.bouncedAt) return "The last email to this address bounced.";
-  if (!settings.replyTo) return "No reply address is set, so an applicant's reply would reach nobody. Set the hiring inbox in the Playbook.";
+  // With Selestial business email, a reply comes back to the conversation's own address in Selestial (lib/email/managed.ts).
+  if (!settings.replyTo && !managedReplies) return "No reply address is set, so an applicant's reply would reach nobody. Set the hiring inbox in the Playbook.";
   return null;
 }
 
@@ -128,7 +130,9 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
   const provider = email ? ((await highlevelEmailProvider(ctx, company._id, to)) ?? (ownMailbox ? { name: "gmail" } : emailProvider())) : await textingProvider(ctx, company._id, to);
 
   let problem = await sendProblem(ctx, application, applicant, planned.purpose, settings);
-  if (!problem && email) problem = emailProblem(application, settings);
+  // Not through Gmail or HighLevel: the company's Selestial business email, whose replies come back into Selestial.
+  const managedReplies = email && provider?.name !== "gmail" && provider?.name !== "highlevel" && (await managedRepliesReady(ctx, company._id));
+  if (!problem && email) problem = emailProblem(application, settings, managedReplies);
   if (!problem && !email && !to) problem = "There is no number this applicant agreed to be texted at.";
   if (!problem && planned.link === null) problem = "Applicant links are not set up, so there was no link to send.";
   if (!problem && !provider) problem = email ? "Email is not connected." : "Text messaging is not connected.";
@@ -152,7 +156,7 @@ export async function queueApplicantMessage(ctx: MutationCtx, planned: PlannedAp
     purpose: planned.purpose,
     channel: planned.channel,
     subject: planned.subject,
-    replyTo: email ? (settings.replyTo ?? undefined) : undefined,
+    replyTo: email && !managedReplies ? (settings.replyTo ?? undefined) : undefined,
     applicationId: application._id,
     applicantId: applicant._id,
     // Spending: every applicant message is Recruiter's work, sent on its own or after a person approved it.

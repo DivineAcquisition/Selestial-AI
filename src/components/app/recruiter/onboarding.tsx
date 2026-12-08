@@ -293,6 +293,8 @@ function InboxStage({ state, details, heading, returned }: { state: Live; detail
   const choose = useMutation(api.recruiterOnboarding.chooseInbox);
   const { busy, error, run } = useRun();
   const inbox = state.checklist.inbox;
+  // Selestial business email: shown only when it really works (sending and replies), never as a promise.
+  const hiringEmail = useQuery(api.managedEmail.card, { companyId });
   const outcome = returned?.get("mailbox") ?? null;
   const pending = outcome === "confirm" ? returned?.get("pending") : null;
   const problem = outcome && outcome !== "confirm" ? (RETURN_WORDS[returned?.get("reason") ?? ""] ?? RETURN_WORDS[outcome] ?? RETURN_WORDS.failed) : null;
@@ -308,6 +310,14 @@ function InboxStage({ state, details, heading, returned }: { state: Live; detail
         <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-[#6838ef]" />
         <p>Signing in to Selestial with Google doesn&apos;t connect your inbox. Connecting is a separate step: Google asks you to let Selestial read recruiting email and send replies from that address. Works with Gmail and Google Workspace. You can disconnect at any time.</p>
       </div>
+      {hiringEmail ? (
+        <div className="grid gap-1 rounded-xl border border-[#6838ef]/30 bg-[#eee8ff]/60 p-4 text-sm">
+          <p className="font-medium text-strong">You don&apos;t need Gmail to email applicants</p>
+          <p className="text-muted-foreground">
+            Recruiter emails applicants as <span className="font-medium text-strong">{hiringEmail.fromName}</span> <span className="break-all">&lt;{hiringEmail.address}&gt;</span>, and their replies come to your Selestial Inbox. Connect Gmail only if you want Recruiter to find recruiting emails already in your inbox. Using Selestial email doesn&apos;t give Selestial access to your Gmail.
+          </p>
+        </div>
+      ) : null}
       {pending ? <ConfirmInbox token={pending} /> : null}
       {problem ? (
         <p role="alert" className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-strong">
