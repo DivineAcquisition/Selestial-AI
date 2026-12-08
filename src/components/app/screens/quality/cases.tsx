@@ -3,6 +3,7 @@
 /** Quality cases, filtered by urgency, owner, stage, service and property, each with its clear next step. */
 import { useState } from "react";
 
+import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { useCompany } from "@/components/app/company";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
@@ -11,8 +12,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../../convex/_generated/api";
-import { CaseWorkspace } from "./case-workspace";
-import { CaseCardView, Empty, useParam } from "./shared";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import { CaseBody } from "./case-workspace";
+import { CaseCardView, Empty } from "./shared";
 
 const STAGES = [
   ["open", "Open"],
@@ -30,7 +32,8 @@ export function QualityCasesScreen() {
   const [urgency, setUrgency] = useState<"" | "urgent" | "normal" | "low">("");
   const [service, setService] = useState("");
   const data = useStableQuery(api.quality.cases, { companyId, stage, urgency: urgency || undefined, service: service.trim() || undefined });
-  const { openId, open, close } = useParam("case");
+  // `?open=<case>` opens the case beside the list; `?case=` is the older name, still read.
+  const { openId, open, close } = useOpenRecord({ legacy: "case" });
   return (
     <>
       <PageHeader title="Cases" lead="Quality investigations. A report is not a finding; findings count only once a person reviews them, and a case closes with what actually happened." />
@@ -50,15 +53,23 @@ export function QualityCasesScreen() {
           <input id="q-service" className="h-9 w-40 rounded-lg border border-input bg-background px-2.5 text-sm" placeholder="Any service" value={service} onChange={(e) => setService(e.target.value)} />
         </div>
       </div>
-      {data === undefined ? (
-        <div className="grid gap-3" aria-busy="true"><Skeleton className="h-40 rounded-2xl" /><Skeleton className="h-40 rounded-2xl" /></div>
-      ) : (
-        <div className="grid gap-3">
-          {data.cases.length ? data.cases.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <Empty title="No cases here" body="Cases open from completion reviews, customer concerns, calls and texts, cleaners' reports, or a confirmed pattern." />}
-          {data.hidden ? <p className="text-xs text-muted-foreground">{data.hidden} restricted {data.hidden === 1 ? "case is" : "cases are"} not shown: {role === "owner" ? "" : "they are the Owner's."}</p> : null}
-        </div>
-      )}
-      <CaseWorkspace id={openId} onClose={close} />
+      <RecordSplit
+        wide
+        openId={openId}
+        label="Quality case"
+        onClose={close}
+        record={openId ? <CaseBody caseId={openId as Id<"qualityCases">} /> : null}
+        list={
+          data === undefined ? (
+            <div className="grid gap-3" aria-busy="true"><Skeleton className="h-40 rounded-2xl" /><Skeleton className="h-40 rounded-2xl" /></div>
+          ) : (
+            <div className="grid gap-3">
+              {data.cases.length ? data.cases.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} selected={card.id === openId} />) : <Empty title="No cases here" body="Cases open from completion reviews, customer concerns, calls and texts, cleaners' reports, or a confirmed pattern." />}
+              {data.hidden ? <p className="text-xs text-muted-foreground">{data.hidden} restricted {data.hidden === 1 ? "case is" : "cases are"} not shown: {role === "owner" ? "" : "they are the Owner's."}</p> : null}
+            </div>
+          )
+        }
+      />
     </>
   );
 }

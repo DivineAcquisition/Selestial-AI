@@ -269,7 +269,7 @@ function Sessions() {
                   <td className="py-2 text-right">
                     <span className="flex flex-wrap justify-end gap-1">
                       {r.jobId ? (
-                        <Link href={`/app/agents/dispatch/dispatch-board?job=${r.jobId}`} className={buttonVariants({ variant: "outline", size: "xs" })}>
+                        <Link href={`/app/agents/dispatch/dispatch-board?open=${r.jobId}`} className={buttonVariants({ variant: "outline", size: "xs" })}>
                           Visit
                         </Link>
                       ) : null}

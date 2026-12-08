@@ -4,7 +4,8 @@ import { usePaginatedQuery, useQuery } from "convex/react";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { useDetail } from "@/components/app/detail-panel";
+import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
+import { JobRecord } from "@/components/app/detail-panel";
 import { Modal } from "@/components/app/modal";
 import { NewVisitForm } from "@/components/app/screens/forms";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -46,7 +47,7 @@ function nextOf(row: JobRow, now: number, timezone: string): string {
   return "Offer the open place to a cleaner.";
 }
 
-function Card({ row, now, timezone, onOpen, compact }: { row: JobRow; now: number; timezone: string; onOpen: () => void; compact?: boolean }) {
+function Card({ row, now, timezone, onOpen, compact, selected = false }: { row: JobRow; now: number; timezone: string; onOpen: () => void; compact?: boolean; selected?: boolean }) {
   const deadline = row.hardDeadlineAt;
   const undelivered = row.offers.filter((offer) => offer.text === null || ["failed", "not_sent", "unconfirmed"].includes(offer.text.status));
   const urgent = isUrgent(row, now);
@@ -54,9 +55,10 @@ function Card({ row, now, timezone, onOpen, compact }: { row: JobRow; now: numbe
     <button
       type="button"
       onClick={onOpen}
+      aria-current={selected || undefined}
       className={cn(
         "grid w-full gap-2 rounded-xl border bg-card px-3.5 py-3 text-left text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500",
-        urgent ? "border-destructive/40" : "border-border",
+        selected ? "border-brand-500 bg-brand-500/5" : urgent ? "border-destructive/40" : "border-border",
         row.status === "cancelled" && "opacity-60",
       )}
     >
@@ -118,7 +120,8 @@ function Card({ row, now, timezone, onOpen, compact }: { row: JobRow; now: numbe
 export function DispatchBoardScreen() {
   const { companyId, timezone } = useCompany();
   const now = useNow();
-  const open = useDetail();
+  // `?open=<visit>` opens the visit beside the board; `?job=` is the older name, still read.
+  const { openId, open: openJob, close } = useOpenRecord({ legacy: "job" });
   const range = useRange(now, timezone, "today");
   // One page at a time, so a range with thousands of visits is not cut off at a fixed number.
   const paged = usePaginatedQuery(api.dispatchViews.boardPage, now ? { companyId, from: range.from, to: range.to } : "skip", { initialNumItems: 100 });
@@ -198,50 +201,58 @@ export function DispatchBoardScreen() {
         </div>
       ) : null}
 
-      {board === undefined ? (
-        <div className="grid gap-3 md:grid-cols-3">
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="h-40 rounded-2xl" />
-        </div>
-      ) : jobs.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm font-medium text-strong">No visits are scheduled in this range ({range.label.toLowerCase()}).</p>
-          <p className="pb-4 text-center text-xs text-muted-foreground">An empty board means nothing is scheduled here. It does not say anything about other days.</p>
-        </Panel>
-      ) : shown.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm text-muted-foreground">No visit in this range matches the filters. {jobs.length} are hidden by them.</p>
-        </Panel>
-      ) : layout === "list" ? (
-        <div className="grid gap-2.5 lg:grid-cols-2 2xl:grid-cols-3">
-          {shown.map((row) => (
-            <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => open({ kind: "job", id: row.jobId })} />
-          ))}
-        </div>
-      ) : (
-        <div className="-mx-3 overflow-x-auto px-3 pb-2 sm:-mx-6 sm:px-6">
-          <div className="flex min-w-max gap-3">
-            {GROUPS.filter((group) => filters.group === "all" || group.id === filters.group).map((group) => {
-              const rows = shown.filter((row) => row.group === group.id);
-              return (
-                <section key={group.id} aria-label={group.label} className="flex w-[19rem] shrink-0 flex-col rounded-2xl border border-border bg-muted/60">
-                  <header className="border-b border-border px-3.5 py-2.5">
-                    <h2 className="flex items-center justify-between gap-2 text-sm font-semibold text-strong">
-                      {group.label}
-                      <span className="tabular-nums text-muted-foreground">{rows.length}</span>
-                    </h2>
-                    <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{group.hint}</p>
-                  </header>
-                  <div className="grid gap-2 p-2.5">
-                    {rows.length === 0 ? <p className="px-1 py-3 text-xs text-muted-foreground">None{filtered ? " match the filters" : ""}.</p> : rows.map((row) => <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => open({ kind: "job", id: row.jobId })} compact />)}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <RecordSplit
+        openId={openId}
+        label="Visit"
+        onClose={close}
+        record={openId ? <JobRecord jobId={openId} /> : null}
+        list={
+          board === undefined ? (
+              <div className="grid gap-3 md:grid-cols-3">
+                <Skeleton className="h-40 rounded-2xl" />
+                <Skeleton className="h-40 rounded-2xl" />
+                <Skeleton className="h-40 rounded-2xl" />
+              </div>
+            ) : jobs.length === 0 ? (
+              <Panel>
+                <p className="py-6 text-center text-sm font-medium text-strong">No visits are scheduled in this range ({range.label.toLowerCase()}).</p>
+                <p className="pb-4 text-center text-xs text-muted-foreground">An empty board means nothing is scheduled here. It does not say anything about other days.</p>
+              </Panel>
+            ) : shown.length === 0 ? (
+              <Panel>
+                <p className="py-6 text-center text-sm text-muted-foreground">No visit in this range matches the filters. {jobs.length} are hidden by them.</p>
+              </Panel>
+            ) : layout === "list" ? (
+              <div className={cn("grid gap-2.5", openId ? "@7xl/main:grid-cols-2" : "lg:grid-cols-2 2xl:grid-cols-3")}>
+                {shown.map((row) => (
+                  <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => openJob(row.jobId)} selected={row.jobId === openId} />
+                ))}
+              </div>
+            ) : (
+              <div className={cn("overflow-x-auto pb-2", openId ? "" : "-mx-3 px-3 sm:-mx-6 sm:px-6")}>
+                <div className="flex min-w-max gap-3">
+                  {GROUPS.filter((group) => filters.group === "all" || group.id === filters.group).map((group) => {
+                    const rows = shown.filter((row) => row.group === group.id);
+                    return (
+                      <section key={group.id} aria-label={group.label} className="flex w-[19rem] shrink-0 flex-col rounded-2xl border border-border bg-muted/60">
+                        <header className="border-b border-border px-3.5 py-2.5">
+                          <h2 className="flex items-center justify-between gap-2 text-sm font-semibold text-strong">
+                            {group.label}
+                            <span className="tabular-nums text-muted-foreground">{rows.length}</span>
+                          </h2>
+                          <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{group.hint}</p>
+                        </header>
+                        <div className="grid gap-2 p-2.5">
+                          {rows.length === 0 ? <p className="px-1 py-3 text-xs text-muted-foreground">None{filtered ? " match the filters" : ""}.</p> : rows.map((row) => <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => openJob(row.jobId)} selected={row.jobId === openId} compact />)}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
+            )
+        }
+      />
       <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
         Open a visit to see who Dispatch would ask and why, approve or change a proposal, offer an open place, take the visit over or hand it back. Location is not a filter yet, because visits carry no location record to filter by.
       </p>

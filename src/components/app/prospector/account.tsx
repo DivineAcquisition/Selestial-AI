@@ -145,7 +145,7 @@ export function AccountBody({ organizationId }: { organizationId: Id<"prospector
               {record.handedOffAt !== null ? `, handed over ${ago(record.handedOffAt, now, timezone)}` : ""}. Sourced by Prospector: that is where it came from. What happens next is Sales&apos;.
             </span>
           </p>
-          <Link className="inline-flex items-center gap-1 font-medium text-brand-300 hover:underline" href={`/app/agents/sales?opp=${record.opportunity.id}`}>
+          <Link className="inline-flex items-center gap-1 font-medium text-brand-300 hover:underline" href={`/app/agents/sales/pipeline?open=${record.opportunity.id}`}>
             Open in Sales <ArrowRight className="size-3.5" aria-hidden />
           </Link>
         </div>

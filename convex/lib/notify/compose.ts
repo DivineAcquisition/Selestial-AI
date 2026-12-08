@@ -284,7 +284,7 @@ async function prospectorNotice(ctx: MutationCtx, company: Doc<"companies">, eve
       { label: "Business", value: org.name },
       { label: "Known so far", value: known ? `${known} of the details Sales asks about` : null },
     ],
-    button: { label: "Open in Sales", path: `/app/agents/sales?opp=${org.opportunityId}` },
+    button: { label: "Open in Sales", path: `/app/agents/sales/pipeline?open=${org.opportunityId}` },
     because: "notices about what your agents did are on",
   });
 }
@@ -303,7 +303,7 @@ async function qualityCase(ctx: MutationCtx, company: Doc<"companies">, event: "
   const row = id ? await ctx.db.get(id) : null;
   if (!row || row.companyId !== company._id) return { problem: "The case no longer exists." };
   if (row.stage === "closed") return { problem: "The case was closed before this notice went." };
-  const path = `/app/agents/quality/cases?case=${encodeURIComponent(row._id)}`;
+  const path = `/app/agents/quality/cases?open=${encodeURIComponent(row._id)}`;
   if (event === "quality_serious") {
     if (!row.serious || row.serious.decision) return { problem: "The serious concern was already decided before this notice went." };
     return alertEmail({
@@ -345,7 +345,7 @@ async function careRequest(ctx: MutationCtx, company: Doc<"companies">, event: "
   if (row.status === "resolved" || row.status === "closed_no_action") return { problem: "The request was closed before this notice went." };
   if (row.owner.kind === "member") return { problem: "A person took the request before this notice went." };
   const customer = await ctx.db.get(row.customerId);
-  const path = `/app/agents/customer-care/requests?request=${encodeURIComponent(row._id)}`;
+  const path = `/app/agents/customer-care/requests?open=${encodeURIComponent(row._id)}`;
   if (event === "care_urgent") {
     return alertEmail({
       ...c,
@@ -555,7 +555,7 @@ async function highlevelRequest(ctx: MutationCtx, company: Doc<"companies">, ref
     body: `${customer?.name ?? "A client"} ${ask.words}. Care is working it within your rules and answers in the same HighLevel conversation; anything that needs your approval asks you separately.`,
     note: "Open the request to read what they wrote and what Care did.",
     facts: [{ label: "Client", value: customer?.name ?? "A client" }],
-    button: { label: "Open the request", path: `/app/agents/customer-care/requests?request=${encodeURIComponent(row._id)}` },
+    button: { label: "Open the request", path: `/app/agents/customer-care/requests?open=${encodeURIComponent(row._id)}` },
     because: "urgent operations alerts are on",
   });
 }

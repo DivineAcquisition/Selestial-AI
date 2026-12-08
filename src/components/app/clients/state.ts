@@ -86,6 +86,7 @@ export function useDirectoryState(): [DirectoryState, (next: Partial<DirectorySt
       if (url.pathname === pathname) {
         const filtersOnly = new URLSearchParams(url.search);
         filtersOnly.delete("client");
+        filtersOnly.delete("open");
         filtersOnly.delete("tab");
         const rest = filtersOnly.toString();
         rememberDirectory(rest ? `?${rest}` : "");

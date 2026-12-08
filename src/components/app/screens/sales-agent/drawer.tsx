@@ -873,6 +873,15 @@ function Body({ opportunityId, now, initial }: { opportunityId: string; now: num
   );
 }
 
+/** One opportunity drawn in place, for a list that opens it beside itself (Sales › Pipeline). */
+export function OpportunityRecord({ opportunityId, now }: { opportunityId: string; now: number }) {
+  return (
+    <Boundary key={opportunityId}>
+      <Body opportunityId={opportunityId} now={now} />
+    </Boundary>
+  );
+}
+
 export function OpportunityDrawer({ opportunityId, now, onClose, tab }: { opportunityId: string | null; now: number; onClose: () => void; tab?: TabId }) {
   return (
     <Sheet open={opportunityId !== null} onOpenChange={(next) => (next ? undefined : onClose())}>

@@ -1105,7 +1105,7 @@ describe("Prospector · sending from the company's own mailbox", () => {
     vi.stubEnv("EMAIL_FROM", "Selestial <team@mail.selestial.test>");
     const [handoff] = await composed("prospector_handoff");
     expect(handoff!.subject).toBe("Maple Offices was handed to Sales");
-    expect(handoff!.text).toContain("/app/agents/sales?opp=");
+    expect(handoff!.text).toContain("/app/agents/sales/pipeline?open=");
     // Their words aren't in the email.
     expect(handoff!.text).not.toContain("quote");
     expect((await inApp()).map((row) => row.headline)).toContain("Maple Offices was handed to Sales");
@@ -1392,7 +1392,7 @@ describe("Prospector · sending from the company's own mailbox", () => {
     const preview = await chat("manager", "prospector_account_action", { organizationId: id, action: "hand_to_sales" }, "preview");
     expect(preview).toMatchObject({ status: "needs_approval", preview: { summary: "Hand Maple Offices to Sales", bindsTo: expect.any(String) } });
     expect((await threadOf("Maple Offices")).org.owner).toBe("prospector");
-    expect(await chat("manager", "prospector_account_action", { organizationId: id, action: "hand_to_sales" })).toMatchObject({ status: "done", link: { href: expect.stringContaining("/app/agents/sales?opp=") } });
+    expect(await chat("manager", "prospector_account_action", { organizationId: id, action: "hand_to_sales" })).toMatchObject({ status: "done", link: { href: expect.stringContaining("/app/agents/sales/pipeline?open=") } });
     expect((await threadOf("Maple Offices")).org.owner).toBe("sales");
     expect(await chat("manager", "prospector_account_action", { organizationId: id, action: "hand_to_sales" }, "preview")).toMatchObject({ status: "refused", why: "Sales already has this account." });
     expect(await chat("manager", "prospector_account_action", { organizationId: "not-an-id", action: "pause" }, "preview")).toMatchObject({ status: "refused" });

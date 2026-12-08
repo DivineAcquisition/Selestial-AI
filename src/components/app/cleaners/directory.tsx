@@ -13,6 +13,7 @@ import { AskAbout } from "@/components/app/agentic";
 import { canManage, useCompany } from "@/components/app/company";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { useDetail } from "@/components/app/detail-panel";
+import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Building2, CalendarIcon, Check, ChevronDown, ClipboardList, Clock, FunnelIcon, LayoutGrid, MessageSquareText, Plus, Search, Sparkles, TableIcon, TriangleAlert, Upload, Users, X } from "@/components/icons";
@@ -27,7 +28,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { AddCleanerDialog } from "./add";
 import { Avatar, Chips, ENGAGEMENT_SHORT, Progress, ReadinessLine, StatusBadge, STATUS_WORDS, type EngagementStatus } from "./bits";
-import { CleanerDrawer } from "./drawer";
+import { CleanerRecord } from "./drawer";
 import { InviteManyDialog } from "./onboarding-review";
 import { CLEANERS_PATH, useDirectoryState, type DirectoryState } from "./state";
 import { SetupHelpCard } from "@/components/app/tutorials/setup-help";
@@ -273,13 +274,14 @@ function readinessDetail(row: Row): string | null {
   return null;
 }
 
-function CleanerCard({ row, timezone, onOpen, freeReason }: { row: Row; timezone: string; onOpen: () => void; freeReason?: string | null }) {
+function CleanerCard({ row, timezone, onOpen, freeReason, selected = false }: { row: Row; timezone: string; onOpen: () => void; freeReason?: string | null; selected?: boolean }) {
   return (
     <li>
       <button
         type="button"
         onClick={onOpen}
-        className="group flex h-full w-full flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-left transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-brand-500/40 hover:shadow-[0_8px_24px_-16px_rgba(33,26,53,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        aria-current={selected || undefined}
+        className={cn("group flex h-full w-full flex-col gap-3 rounded-2xl border bg-card p-4", selected ? "border-brand-500 bg-brand-500/5" : "border-border", "text-left transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-brand-500/40 hover:shadow-[0_8px_24px_-16px_rgba(33,26,53,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none motion-reduce:hover:translate-y-0")}
       >
         <span className="flex items-start gap-3">
           <Avatar name={row.name} initials={row.initials} photoUrl={row.photoUrl} />
@@ -321,7 +323,7 @@ function CleanerCard({ row, timezone, onOpen, freeReason }: { row: Row; timezone
   );
 }
 
-function CleanerTable({ rows, timezone, onOpen }: { rows: Row[]; timezone: string; onOpen: (row: Row) => void }) {
+function CleanerTable({ rows, timezone, onOpen, openId = null }: { rows: Row[]; timezone: string; onOpen: (row: Row) => void; openId?: string | null }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-border bg-card">
       <table className="w-full min-w-[760px] text-left text-sm">
@@ -342,7 +344,7 @@ function CleanerTable({ rows, timezone, onOpen }: { rows: Row[]; timezone: strin
         </thead>
         <tbody className="divide-y divide-border">
           {rows.map((row) => (
-            <tr key={row.cleanerId} className="cursor-pointer transition-colors hover:bg-muted/40" onClick={() => onOpen(row)}>
+            <tr key={row.cleanerId} aria-current={openId === row.cleanerId || undefined} className={cn("cursor-pointer transition-colors hover:bg-muted/40", openId === row.cleanerId && "bg-brand-500/5")} onClick={() => onOpen(row)}>
               <td className="px-4 py-2.5">
                 <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(row); }} className="flex items-center gap-2.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-brand-500">
                   <Avatar name={row.name} initials={row.initials} photoUrl={row.photoUrl} size="xs" />
@@ -416,7 +418,12 @@ export function CleanersScreen() {
   const filtering = state.avail ? availability : null;
   const rows = useMemo(() => (data ? data.rows.filter((row) => matches(row, state, attentionIds, filtering)) : []), [data, state, attentionIds, filtering]);
   const view = state.view === "table" ? "table" : "cards";
-  const open = (cleanerId: string, section?: string) => update({ cleaner: cleanerId, section: section && section !== "overview" ? section : undefined }, "push");
+  // `?open=<person>` opens them beside the directory; `?cleaner=` is the older name, still read.
+  const record = useOpenRecord({ legacy: "cleaner", panelKeys: ["section"] });
+  const open = (cleanerId: string, section?: string) => {
+    record.open(cleanerId);
+    if (section && section !== "overview") update({ section });
+  };
 
   const chips: { key: keyof DirectoryState; label: string }[] = [];
   if (state.focus) chips.push({ key: "focus", label: FOCUS_WORDS[state.focus] ?? state.focus });
@@ -493,118 +500,125 @@ export function CleanersScreen() {
           <Overview overview={data.overview} active={state.focus} onFocus={(focus) => update({ focus })} />
           <AttentionPanel items={data.attention} rows={data.rows} onOpen={open} />
 
-          <section aria-labelledby="directory-title" className="grid gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="directory-title" className="font-heading text-base tracking-tight text-strong">
-                Directory
-                <span className="ml-2 text-sm font-normal text-muted-foreground" aria-live="polite">
-                  {rows.length === data.rows.length ? plural(rows.length, "person", "people") : `${rows.length} of ${data.rows.length}`}
-                </span>
-              </h2>
-              <div role="group" aria-label="View" className="inline-flex rounded-lg border border-border bg-card p-0.5">
-                {(["cards", "table"] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={view === option}
-                    onClick={() => update({ view: option === "cards" ? undefined : "table" })}
-                    className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500", view === option ? "bg-brand-500/10 text-brand-300" : "text-muted-foreground hover:text-strong")}
-                  >
-                    {option === "cards" ? <LayoutGrid className="size-4" aria-hidden /> : <TableIcon className="size-4" aria-hidden />}
-                    {option === "cards" ? "Cards" : "Table"}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <RecordSplit
+            openId={record.openId}
+            label="Cleaner"
+            onClose={record.close}
+            record={record.openId ? <CleanerRecord cleanerId={record.openId} section={state.section} onSection={(section) => update({ section })} /> : null}
+            list={
+              <section aria-labelledby="directory-title" className="grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 id="directory-title" className="font-heading text-base tracking-tight text-strong">
+                    Directory
+                    <span className="ml-2 text-sm font-normal text-muted-foreground" aria-live="polite">
+                      {rows.length === data.rows.length ? plural(rows.length, "person", "people") : `${rows.length} of ${data.rows.length}`}
+                    </span>
+                  </h2>
+                  <div role="group" aria-label="View" className="inline-flex rounded-lg border border-border bg-card p-0.5">
+                    {(["cards", "table"] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={view === option}
+                        onClick={() => update({ view: option === "cards" ? undefined : "table" })}
+                        className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500", view === option ? "bg-brand-500/10 text-brand-300" : "text-muted-foreground hover:text-strong")}
+                      >
+                        {option === "cards" ? <LayoutGrid className="size-4" aria-hidden /> : <TableIcon className="size-4" aria-hidden />}
+                        {option === "cards" ? "Cards" : "Table"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="relative min-w-0 flex-1 basis-64">
-                <span className="sr-only">Search cleaners</span>
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <input
-                  type="search"
-                  value={state.q ?? ""}
-                  onChange={(event) => update({ q: event.target.value || undefined })}
-                  placeholder="Search by name, skill, area, crew or subcontractor"
-                  className="h-10 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30 sm:h-9"
-                />
-              </label>
-              <Button variant="outline" size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-                <FunnelIcon aria-hidden />
-                Filters{filterCount ? ` · ${filterCount}` : ""}
-              </Button>
-              <Button variant="outline" size="sm" aria-expanded={availOpen} onClick={() => setAvailOpen(!availOpen)}>
-                <CalendarIcon aria-hidden />
-                Free at a time
-              </Button>
-            </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="relative min-w-0 flex-1 basis-64">
+                    <span className="sr-only">Search cleaners</span>
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <input
+                      type="search"
+                      value={state.q ?? ""}
+                      onChange={(event) => update({ q: event.target.value || undefined })}
+                      placeholder="Search by name, skill, area, crew or subcontractor"
+                      className="h-10 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30 sm:h-9"
+                    />
+                  </label>
+                  <Button variant="outline" size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+                    <FunnelIcon aria-hidden />
+                    Filters{filterCount ? ` · ${filterCount}` : ""}
+                  </Button>
+                  <Button variant="outline" size="sm" aria-expanded={availOpen} onClick={() => setAvailOpen(!availOpen)}>
+                    <CalendarIcon aria-hidden />
+                    Free at a time
+                  </Button>
+                </div>
 
-            {filtersOpen ? (
-              <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-4 xl:grid-cols-8">
-                <FilterSelect label="Worker type" value={state.type} onChange={(type) => update({ type })} options={TYPE_OPTIONS} />
-                <FilterSelect label="Engagement" value={state.status} onChange={(status) => update({ status })} options={STATUS_OPTIONS} />
-                <FilterSelect label="Readiness" value={state.ready} onChange={(ready) => update({ ready })} options={READY_OPTIONS} />
-                <FilterSelect label="Onboarding stage" value={state.stage} onChange={(stage) => update({ stage })} options={[...data.filters.stages.map((row) => ({ value: row.key, label: `At: ${row.label}` })), { value: "complete", label: "Every requirement met" }]} />
-                <FilterSelect label="Crew" value={state.crew} onChange={(crew) => update({ crew })} options={data.filters.crews.map((row) => ({ value: row.id, label: row.name }))} />
-                <FilterSelect label="Service area" value={state.area} onChange={(area) => update({ area })} options={data.filters.areas.map((value) => ({ value, label: value }))} />
-                <FilterSelect label="Skill" value={state.skill} onChange={(skill) => update({ skill })} options={data.filters.skills.map((value) => ({ value, label: value }))} />
-                <FilterSelect label="Subcontractor" value={state.sub} onChange={(sub) => update({ sub })} options={data.filters.subcontractors.map((row) => ({ value: row.id, label: row.name }))} />
-              </div>
-            ) : null}
-            {availOpen ? <AvailabilityPicker value={state.avail} timezone={timezone} now={now} onApply={(value) => update({ avail: value })} /> : null}
+                {filtersOpen ? (
+                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-4 xl:grid-cols-8">
+                    <FilterSelect label="Worker type" value={state.type} onChange={(type) => update({ type })} options={TYPE_OPTIONS} />
+                    <FilterSelect label="Engagement" value={state.status} onChange={(status) => update({ status })} options={STATUS_OPTIONS} />
+                    <FilterSelect label="Readiness" value={state.ready} onChange={(ready) => update({ ready })} options={READY_OPTIONS} />
+                    <FilterSelect label="Onboarding stage" value={state.stage} onChange={(stage) => update({ stage })} options={[...data.filters.stages.map((row) => ({ value: row.key, label: `At: ${row.label}` })), { value: "complete", label: "Every requirement met" }]} />
+                    <FilterSelect label="Crew" value={state.crew} onChange={(crew) => update({ crew })} options={data.filters.crews.map((row) => ({ value: row.id, label: row.name }))} />
+                    <FilterSelect label="Service area" value={state.area} onChange={(area) => update({ area })} options={data.filters.areas.map((value) => ({ value, label: value }))} />
+                    <FilterSelect label="Skill" value={state.skill} onChange={(skill) => update({ skill })} options={data.filters.skills.map((value) => ({ value, label: value }))} />
+                    <FilterSelect label="Subcontractor" value={state.sub} onChange={(sub) => update({ sub })} options={data.filters.subcontractors.map((row) => ({ value: row.id, label: row.name }))} />
+                  </div>
+                ) : null}
+                {availOpen ? <AvailabilityPicker value={state.avail} timezone={timezone} now={now} onApply={(value) => update({ avail: value })} /> : null}
 
-            {chips.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {chips.map((chip) => (
-                  <button key={chip.key} type="button" onClick={() => update({ [chip.key]: undefined })} className="inline-flex items-center gap-1 rounded-full border border-brand-500/30 bg-brand-500/8 py-1 pr-1.5 pl-2.5 text-xs font-medium text-brand-300 hover:bg-brand-500/15 focus-visible:outline-2 focus-visible:outline-brand-500" aria-label={`Remove filter: ${chip.label}`}>
-                    {chip.label}
-                    <X className="size-3.5" aria-hidden />
-                  </button>
-                ))}
-                <button type="button" onClick={() => update(Object.fromEntries(chips.map((chip) => [chip.key, undefined])))} className="px-1.5 text-xs font-medium text-muted-foreground underline-offset-4 hover:underline">
-                  Clear all
-                </button>
-              </div>
-            ) : null}
+                {chips.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {chips.map((chip) => (
+                      <button key={chip.key} type="button" onClick={() => update({ [chip.key]: undefined })} className="inline-flex items-center gap-1 rounded-full border border-brand-500/30 bg-brand-500/8 py-1 pr-1.5 pl-2.5 text-xs font-medium text-brand-300 hover:bg-brand-500/15 focus-visible:outline-2 focus-visible:outline-brand-500" aria-label={`Remove filter: ${chip.label}`}>
+                        {chip.label}
+                        <X className="size-3.5" aria-hidden />
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => update(Object.fromEntries(chips.map((chip) => [chip.key, undefined])))} className="px-1.5 text-xs font-medium text-muted-foreground underline-offset-4 hover:underline">
+                      Clear all
+                    </button>
+                  </div>
+                ) : null}
 
-            {avail && free === undefined ? <Skeleton className="h-10 rounded-xl" /> : null}
-            {rows.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
-                <p className="font-semibold text-strong">{avail ? "Nobody is free then" : "Nobody matches"}</p>
-                <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{avail ? "No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." : "Try fewer filters, or search for part of a name."}</p>
-              </div>
-            ) : view === "cards" ? (
-              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                {rows.map((row) => (
-                  <CleanerCard key={row.cleanerId} row={row} timezone={timezone} onOpen={() => open(row.cleanerId)} />
-                ))}
-              </ul>
-            ) : (
-              <CleanerTable rows={rows} timezone={timezone} onOpen={(row) => open(row.cleanerId)} />
-            )}
-            {avail && free ? <NotFree free={free} rows={data.rows} /> : null}
-            {data.capped ? <p className="text-xs text-muted-foreground">Showing the first 1,000 people. Search narrows the list.</p> : null}
-            <p className="text-xs text-muted-foreground">
-              {state.ended ? (
-                <button type="button" className="font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => update({ ended: undefined })}>
-                  Hide ended engagements
-                </button>
-              ) : (
-                <>
-                  Ended engagements are kept with their history.{" "}
-                  <button type="button" className="font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => update({ ended: "1" })}>
-                    Show them
-                  </button>
-                </>
-              )}
-            </p>
-          </section>
+                {avail && free === undefined ? <Skeleton className="h-10 rounded-xl" /> : null}
+                {rows.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
+                    <p className="font-semibold text-strong">{avail ? "Nobody is free then" : "Nobody matches"}</p>
+                    <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{avail ? "No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." : "Try fewer filters, or search for part of a name."}</p>
+                  </div>
+                ) : view === "cards" ? (
+                  <ul className={cn("grid gap-3", record.openId ? "@6xl/main:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4")}>
+                    {rows.map((row) => (
+                      <CleanerCard key={row.cleanerId} row={row} timezone={timezone} onOpen={() => open(row.cleanerId)} selected={record.openId === row.cleanerId} />
+                    ))}
+                  </ul>
+                ) : (
+                  <CleanerTable rows={rows} timezone={timezone} onOpen={(row) => open(row.cleanerId)} openId={record.openId} />
+                )}
+                {avail && free ? <NotFree free={free} rows={data.rows} /> : null}
+                {data.capped ? <p className="text-xs text-muted-foreground">Showing the first 1,000 people. Search narrows the list.</p> : null}
+                <p className="text-xs text-muted-foreground">
+                  {state.ended ? (
+                    <button type="button" className="font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => update({ ended: undefined })}>
+                      Hide ended engagements
+                    </button>
+                  ) : (
+                    <>
+                      Ended engagements are kept with their history.{" "}
+                      <button type="button" className="font-medium text-brand-300 underline-offset-4 hover:underline" onClick={() => update({ ended: "1" })}>
+                        Show them
+                      </button>
+                    </>
+                  )}
+                </p>
+              </section>
+            }
+          />
         </div>
       )}
 
       {inviting && data ? <InviteManyDialog people={data.rows.map((row) => ({ cleanerId: row.cleanerId, name: row.name, status: row.status, hasPhone: row.hasPhone }))} onClose={() => setInviting(false)} /> : null}
       {adding ? <AddCleanerDialog onClose={() => setAdding(false)} onAdded={(cleanerId) => { setAdding(false); open(cleanerId); }} /> : null}
-      <CleanerDrawer cleanerId={state.cleaner ?? null} section={state.section} onClose={() => update({ cleaner: undefined, section: undefined }, "replace")} onSection={(section) => update({ section })} />
     </>
   );
 }

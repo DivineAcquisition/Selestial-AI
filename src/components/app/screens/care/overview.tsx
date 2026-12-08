@@ -24,8 +24,8 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import { Empty, OpenLink, Stat } from "../quality/shared";
-import { RequestWorkspace } from "./request-workspace";
-import { CARE_NAME, CARE_PATH, plural, RequestCard, useRequestParam, type CareOverview } from "./shared";
+import { useRecordLink } from "@/components/app/agentic/record-split";
+import { CARE_NAME, CARE_PATH, plural, RequestCard, type CareOverview } from "./shared";
 
 export const CARE_LEAD = "Understands each client request, coordinates the action needed with the agent or system that owns it, and keeps the client informed until it is actually resolved.";
 
@@ -46,7 +46,8 @@ function header(o: CareOverview): { state: string; tone: "warning" | "success" |
 export function CareOverviewScreen() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
-  const { openId, open, close } = useRequestParam();
+  // A request opens at its own address, beside the Requests list.
+  const open = useRecordLink("careRequest");
   const overview = useStableQuery(api.clientCare.overview, now ? { companyId, asOf: now } : "skip");
   const pause = useMutation(api.companies.pauseAgent);
   const resume = useMutation(api.companies.resumeAgent);
@@ -206,7 +207,6 @@ export function CareOverviewScreen() {
           </div>
         </Panel>
       </div>
-      <RequestWorkspace id={openId} onClose={close} />
     </>
   );
 }

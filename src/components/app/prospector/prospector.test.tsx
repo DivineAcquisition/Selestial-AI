@@ -405,7 +405,7 @@ describe("Prospector Conversations and Activity", () => {
     const html = snapshot("activity", render("owner", <ProspectorActivityScreen />));
     const page = text(html);
     for (const words of ["Qualified positive replies", "2 of 20 first emails (10%)", "3 of 20 first emails (15%)", "Walkthroughs booked", "Week of", "Mar 1", "Sourced by Prospector", "Sales: Won", "Whether and why they become customers is Sales' to report", "isn't counted as Prospector's", "Prospector: Maple Offices was handed to Sales."]) expect(page).toContain(words);
-    expect(html).toContain('href="/app/agents/sales?opp=opp1"');
+    expect(html).toContain('href="/app/agents/sales/pipeline?open=opp1"');
     expect(page).not.toMatch(/revenue (from|by) Prospector/i);
   });
 });

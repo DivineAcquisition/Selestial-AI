@@ -1,6 +1,8 @@
 /**
- * The redesigned screens, signed in: setup essentials, Home, Recruiter's overview and Applicants, in a real
- * browser against the real (development) sign-in service and a test backend.
+ * The redesigned screens, signed in: setup essentials, Home, Recruiter's overview and Applicants, the other
+ * agents' overviews, and record links (`?open=`) on Clients, Cleaners, Sales Pipeline, Dispatch Board,
+ * Quality Cases and Care Requests, in a real browser against the real (development) sign-in service and a
+ * test backend.
  *
  *   NODE_USE_ENV_PROXY=1 CLERK_SECRET_KEY=... node tests/e2e/redesign-screens.mjs [screenshot-directory]
  *
@@ -198,6 +200,98 @@ try {
       expect(agent.ask ? ask > 0 : ask === 0, `Ask Selestial shown ${ask} times`);
       await shot(`${agent.path}-overview`);
       expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
+    });
+  }
+
+  // Shareable record links (workstream 1): `<list>?open=<id>` opens the record beside the list on a wide
+  // screen and under it below 56rem of content, with the page never scrolling sideways. Made-up records only.
+  const records = {};
+  await report.check("test client, cleaner and deal are added (made-up records)", async () => {
+    const client = await backend();
+    const made = await client.mutation("clients:create", { companyId, type: "person", name: `Dana Sample ${run}`, contact: { name: `Dana Sample ${run}`, email: `dana-${run}+clerk_test@example.com` }, addAnyway: true });
+    records.client = made.customerId;
+    records.cleaner = (await client.mutation("workforce:add", { companyId, person: { name: `Robin Example ${run}`, engagement: "contractor", email: `robin-${run}+clerk_test@example.com` } })).cleanerId;
+    try {
+      records.deal = await client.mutation("pipeline:create", { companyId, title: `Sample Offices ${run}`, segment: "office", source: "Test" });
+    } catch (error) {
+      // Pipeline deals need the full plan; a company without one is told so, and the deal check is skipped.
+      records.dealRefused = String(error?.message ?? error).split("\n")[0];
+    }
+    expect(records.client && records.cleaner, "The test records were not created");
+  });
+
+  // 1440: a desktop with the sidebar; 1000: the sidebar folds away below 1024 px, so content is about 59rem;
+  // 390: a phone. Whether the record belongs beside the list is read from the content width itself.
+  const SHAPES = [
+    { width: 1440, height: 900 },
+    { width: 1000, height: 800 },
+    { width: 390, height: 844 },
+  ];
+  /** Opens `path` and checks the record panel's place: beside the list when there is room, under it when not. */
+  async function recordOpens({ path, label, find, list }) {
+    for (const shape of SHAPES) {
+      await page.setViewportSize({ width: shape.width, height: shape.height });
+      await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+      const aside = page.getByRole("complementary", { name: label });
+      await aside.waitFor({ timeout: 30000 });
+      await aside.getByText(find).first().waitFor({ timeout: 20000 });
+      const loading = async () => aside.locator('[data-slot="skeleton"], [aria-busy="true"]').count();
+      const until = Date.now() + 20000;
+      while ((await loading()) > 0 && Date.now() < until) await page.waitForTimeout(250);
+      expect((await loading()) === 0, `${label} at ${shape.width}px is still loading after 20 s`);
+      const [listBox, panelBox] = await Promise.all([page.locator(list).first().boundingBox(), aside.boundingBox()]);
+      expect(listBox && panelBox, `${label} at ${shape.width}px: list or panel not found`);
+      const beside = panelBox.x >= listBox.x + listBox.width - 1;
+      const under = panelBox.y >= listBox.y + listBox.height - 1;
+      // @4xl/main: 56rem of content inside the page's padding.
+      const room = await page.locator("main").evaluate((node) => {
+        const style = getComputedStyle(node);
+        return node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) >= 56 * 16;
+      });
+      expect(room ? beside : under, `${label} at ${shape.width}px opened ${beside ? "beside" : under ? "under" : "over"} the list (room beside: ${room})`);
+      await noSidewaysScroll();
+      await shot(`record-${label.toLowerCase().replace(/\s+/g, "-")}-${shape.width}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+
+  await report.check("Clients: ?open= opens the client beside the directory, under it when narrow", async () => {
+    const before = errors.length;
+    await recordOpens({ path: `/app/clients?open=${records.client}`, label: "Client", find: `Dana Sample ${run}`, list: 'section[aria-label="Client directory"]' });
+    // The older ?client= link still opens it.
+    await page.goto(`${BASE}/app/clients?client=${records.client}`, { waitUntil: "networkidle" });
+    await page.getByRole("complementary", { name: "Client" }).waitFor({ timeout: 20000 });
+    expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
+  });
+
+  await report.check("Cleaners: ?open= opens the person beside the directory, under it when narrow", async () => {
+    const before = errors.length;
+    await recordOpens({ path: `/app/cleaners?open=${records.cleaner}`, label: "Cleaner", find: `Robin Example ${run}`, list: 'section[aria-labelledby="directory-title"]' });
+    expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
+  });
+
+  if (records.deal) {
+    await report.check("Sales Pipeline: ?open= opens a hand-added deal beside the board, under it when narrow", async () => {
+      const before = errors.length;
+      await recordOpens({ path: `/app/agents/sales/pipeline?open=${records.deal}`, label: "Deal", find: "Added by hand", list: 'section[aria-labelledby="stage-new"]' });
+      expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
+    });
+  } else report.skip("Sales Pipeline record link", records.dealRefused ?? "No deal was created");
+
+  // A link to a record that is gone (or never existed) says so inside the panel; the list keeps working.
+  for (const stale of [
+    { path: "/app/agents/dispatch/dispatch-board", label: "Visit", heading: "Dispatch Board" },
+    { path: "/app/agents/quality/cases", label: "Quality case", heading: "Cases" },
+    { path: "/app/agents/customer-care/requests", label: "Client request", heading: "Requests" },
+  ]) {
+    await report.check(`${stale.heading}: a stale ?open= link says it cannot be opened and leaves the list working`, async () => {
+      await page.goto(`${BASE}${stale.path}?open=${records.client}`, { waitUntil: "networkidle" });
+      const aside = page.getByRole("complementary", { name: stale.label });
+      await aside.getByText(/cannot be opened|isn't on the board/).first().waitFor({ timeout: 30000 });
+      expect(await page.getByRole("heading", { name: stale.heading, exact: true }).first().isVisible(), "The page heading is gone");
+      await aside.getByRole("button", { name: `Close the ${stale.label.toLowerCase()}` }).click();
+      await page.waitForFunction(() => !new URL(location.href).searchParams.has("open"), null, { timeout: 10000 });
+      await noSidewaysScroll();
     });
   }
 

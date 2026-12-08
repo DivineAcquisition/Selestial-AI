@@ -108,13 +108,14 @@ export function useRequestParam() {
 }
 
 /** One request at a glance: who, what, which visit, where it stands, who has it and what happens next. */
-export function RequestCard({ card, now, timezone, onOpen }: { card: CareCard; now: number | null; timezone: string; onOpen: (id: string) => void }) {
+export function RequestCard({ card, now, timezone, onOpen, selected = false }: { card: CareCard; now: number | null; timezone: string; onOpen: (id: string) => void; selected?: boolean }) {
   const attention = card.urgency === "urgent" || card.status === "waiting_owner";
   return (
     <button
       type="button"
       onClick={() => onOpen(card.id)}
-      className={cn("group relative grid w-full grid-cols-1 gap-2.5 overflow-hidden rounded-2xl border bg-card p-4 text-left transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:p-5", attention ? "border-warning/40" : "border-border")}
+      aria-current={selected || undefined}
+      className={cn("group relative grid w-full grid-cols-1 gap-2.5 overflow-hidden rounded-2xl border bg-card p-4 text-left transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:p-5", selected ? "border-brand-500 bg-brand-500/5" : attention ? "border-warning/40" : "border-border")}
       aria-label={`${card.customer.name}: ${card.categoryWords}. ${card.statusWords}.`}
     >
       {attention ? <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", card.urgency === "urgent" ? "bg-destructive" : "bg-warning")} /> : null}

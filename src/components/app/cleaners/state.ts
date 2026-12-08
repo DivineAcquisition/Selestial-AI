@@ -64,6 +64,7 @@ export function useDirectoryState(): [DirectoryState, (next: Partial<DirectorySt
       if (url.pathname === pathname) {
         const filtersOnly = new URLSearchParams(url.search);
         filtersOnly.delete("cleaner");
+        filtersOnly.delete("open");
         filtersOnly.delete("section");
         const rest = filtersOnly.toString();
         rememberDirectory(rest ? `?${rest}` : "");

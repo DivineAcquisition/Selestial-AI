@@ -222,7 +222,7 @@ export const PROSPECTOR_TOOLS: ChatTool[] = [
         else if (plan.action === "dont_contact") await excludeAccountAs(who, { organizationId: plan.org._id, reason: typeof args.reason === "string" ? args.reason : undefined });
         else {
           const { opportunityId } = await handToSalesAs(who, { organizationId: plan.org._id });
-          return { status: "done", summary: plan.summary, data: { done: plan.lines }, link: { href: `/app/agents/sales?opp=${opportunityId}`, label: "Open in Sales" } };
+          return { status: "done", summary: plan.summary, data: { done: plan.lines }, link: { href: `/app/agents/sales/pipeline?open=${opportunityId}`, label: "Open in Sales" } };
         }
       } catch (error) {
         return refused(say(error, "That couldn't be done."));

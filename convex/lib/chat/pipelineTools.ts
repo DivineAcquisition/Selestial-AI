@@ -16,7 +16,7 @@ type Ctx = (QueryCtx | MutationCtx) & { company: Doc<"companies"> };
 const refused = (why: string): Outcome => ({ status: "refused", why });
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const when = (at: number, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
-export const opportunityLink = (id: string, name: string) => ({ href: `/app/agents/sales?opp=${id}`, label: `Open ${name}` });
+export const opportunityLink = (id: string, name: string) => ({ href: `/app/agents/sales/pipeline?open=${id}`, label: `Open ${name}` });
 const WHO: Record<"sales" | "owner" | "customer", string> = { sales: "Sales", owner: "a person at the company", customer: "the customer" };
 
 /** One opportunity as Chat reads it. Access instructions are never included. */

@@ -146,7 +146,9 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
     });
   const prompts = { resolve: "What happened? (kept on the request)", close: "Why is it closing without action?", reopen: "Why is it being reopened?", note: "Internal note (the client never sees it)" } as const;
   return (
-    <div className="grid gap-5 p-4 sm:p-6">
+    // Its own size container: the conversation sits beside its context only when the panel has the room,
+    // whether it is open in a sheet or beside the Requests list.
+    <div className="@container grid gap-5 p-4 sm:p-6">
       <header className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={r.status} words={r.statusWords} />
@@ -246,7 +248,7 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
         <FormError message={error} />
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <Section
           title="Conversation"
           aside={

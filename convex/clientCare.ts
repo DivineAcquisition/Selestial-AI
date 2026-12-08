@@ -264,11 +264,11 @@ export const detail = companyQuery({
     }
     if (row.qualityCaseId) {
       const q = await ctx.db.get(row.qualityCaseId);
-      if (q && (!q.restricted || owner)) linked.push({ kind: "Quality case", label: q.title, state: q.stage.replace(/_/g, " "), href: `/app/agents/quality/cases?case=${q._id}` });
+      if (q && (!q.restricted || owner)) linked.push({ kind: "Quality case", label: q.title, state: q.stage.replace(/_/g, " "), href: `/app/agents/quality/cases?open=${q._id}` });
     }
     if (row.opportunityId) {
       const o = await ctx.db.get(row.opportunityId);
-      if (o) linked.push({ kind: "Sales opportunity", label: o.title, state: o.stage, href: `/app/agents/sales/pipeline?opp=${o._id}` });
+      if (o) linked.push({ kind: "Sales opportunity", label: o.title, state: o.stage, href: `/app/agents/sales/pipeline?open=${o._id}` });
     }
     if (row.invoiceId && owner) {
       const i = await ctx.db.get(row.invoiceId);

@@ -21,7 +21,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { type CaseCard, QUALITY_PATH, StagePill } from "./shared";
 
-const caseHref = (id: string) => `${QUALITY_PATH}/cases?case=${id}`;
+const caseHref = (id: string) => `${QUALITY_PATH}/cases?open=${id}`;
 
 function CaseRow({ card }: { card: CaseCard }) {
   return (

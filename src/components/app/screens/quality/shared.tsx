@@ -102,11 +102,11 @@ function Line({ label, children, strong }: { label: string; children: React.Reac
 }
 
 /** One case at a glance: what was reported, what Quality is doing, what needs a person, and where its remedy and customer stand. */
-export function CaseCardView({ card, now, timezone, onOpen }: { card: CaseCard; now: number; timezone: string; onOpen: (id: string) => void }) {
+export function CaseCardView({ card, now, timezone, onOpen, selected = false }: { card: CaseCard; now: number; timezone: string; onOpen: (id: string) => void; selected?: boolean }) {
   const due = until(card.dueAt, now);
   const urgent = card.serious || card.stage === "needs_decision";
   return (
-    <button type="button" onClick={() => onOpen(card.id)} className={cn("group relative grid w-full grid-cols-1 gap-3 overflow-hidden rounded-2xl border bg-card p-4 text-left transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:p-5", urgent ? "border-warning/40" : "border-border")}>
+    <button type="button" onClick={() => onOpen(card.id)} aria-current={selected || undefined} className={cn("group relative grid w-full grid-cols-1 gap-3 overflow-hidden rounded-2xl border bg-card p-4 text-left transition-colors hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:p-5", selected ? "border-brand-500 bg-brand-500/5" : urgent ? "border-warning/40" : "border-border")}>
       {urgent ? <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", card.serious ? "bg-destructive" : "bg-warning")} /> : null}
       <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <span className="min-w-0">

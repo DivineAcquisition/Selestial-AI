@@ -123,7 +123,7 @@ export function ProspectorActivityScreen() {
                           <Badge variant="outline" size="sm">
                             Sales: {row.stageWords}
                           </Badge>
-                          <Link className="inline-flex items-center gap-1 font-medium text-brand-300 hover:underline" href={`/app/agents/sales?opp=${row.opportunityId}`}>
+                          <Link className="inline-flex items-center gap-1 font-medium text-brand-300 hover:underline" href={`/app/agents/sales/pipeline?open=${row.opportunityId}`}>
                             Open <ArrowRight className="size-3" aria-hidden />
                           </Link>
                         </span>

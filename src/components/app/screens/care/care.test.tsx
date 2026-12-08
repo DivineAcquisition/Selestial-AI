@@ -110,6 +110,24 @@ describe("Care screens", () => {
     honest(owner);
   });
 
+  it("opens a request at its own address beside the list, keeps the filter, and still reads the older ?request= link", () => {
+    const id = "00000000000000010111careRequests";
+    try {
+      for (const query of [`open=${id}`, `request=${id}`, `status=waiting_owner&open=${id}`]) {
+        search = query;
+        const page = html(<CareRequestsScreen />);
+        expect(page, query).toContain('data-testid="record-panel"');
+        expect(page, query).toContain('aria-label="Client request"');
+        // The open request is marked in the list, not by colour alone.
+        expect(page, query).toContain('aria-current="true"');
+        // The conversation sits beside its context only when the panel has room.
+        expect(page, query).toContain("@3xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]");
+      }
+    } finally {
+      search = "";
+    }
+  });
+
   it("opens Requests on the filter in its address", () => {
     search = "status=waiting_owner";
     const page = text(html(<CareRequestsScreen />));

@@ -34,7 +34,7 @@ function Body({ cleanerId, section, onSection }: { cleanerId: string; section: S
   }
   return (
     <div className="grid gap-4 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <ProfileHeader profile={profile} compact />
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -49,6 +49,11 @@ function Body({ cleanerId, section, onSection }: { cleanerId: string; section: S
       <SectionBody section={section} profile={profile} onSection={(next) => onSection(next === "overview" ? undefined : next)} />
     </div>
   );
+}
+
+/** One person drawn beside the directory (or under it on a narrow screen), with their sections. */
+export function CleanerRecord({ cleanerId, section, onSection }: { cleanerId: string; section?: string; onSection: (section: string | undefined) => void }) {
+  return <Body key={cleanerId} cleanerId={cleanerId} section={isSection(section) ? section : "overview"} onSection={onSection} />;
 }
 
 export function CleanerDrawer({ cleanerId, section, onClose, onSection }: { cleanerId: string | null; section?: string; onClose: () => void; onSection: (section: string | undefined) => void }) {

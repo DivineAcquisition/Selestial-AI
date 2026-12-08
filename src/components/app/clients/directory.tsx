@@ -6,6 +6,7 @@
  * the address, and coming back from a profile returns to the same place on the page.
  */
 import { AskAbout } from "@/components/app/agentic";
+import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { MIGRATION_PATH } from "@/components/app/migration/entry";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -28,7 +29,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { AddClientForm } from "./add-client";
 import { CategoryChips, ClientMark, day, EmptyState, RelationshipBadge, StaffingLine } from "./bits";
-import { ClientQuickView } from "./quick-view";
+import { ClientRecord } from "./quick-view";
 import { ActionMenu } from "./menu";
 import { rememberScroll, takeScroll, useDirectoryState, viewOf, type DirectoryState } from "./state";
 import { Checkbox, Select, tableSelection } from "@/components/ui/selection";
@@ -68,6 +69,8 @@ export function ClientsScreen() {
   const [booking, setBooking] = useState<{ customerId?: string; propertyId?: string } | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const router = useRouter();
+  // `?open=<client>` opens the client beside the directory; `?client=` is the older name, still read.
+  const record = useOpenRecord({ legacy: "client", panelKeys: ["tab"] });
   const residential = view.startsWith("residential");
   const top = residential ? "residential" : view;
   const filtersOn = [state.rel && state.rel !== "current", state.owner, view === "prospects" || view === "archived"].filter(Boolean).length;
@@ -101,50 +104,57 @@ export function ClientsScreen() {
       {overview?.needsPrepare ? <PrepareDirectory /> : null}
       <AttentionStrip overview={overview} active={state.attention as Attention | undefined} onPick={(attention) => update({ attention: state.attention === attention ? undefined : attention, view: attention ? "all" : state.view })} />
 
-      <section aria-label="Client directory" className="rounded-2xl border border-border bg-card">
-        <div className="grid gap-3 border-b border-border p-3 sm:p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <SearchBox value={state.q ?? ""} onChange={(q) => update({ q: q || undefined })} />
-            <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
-              <FunnelIcon aria-hidden /> Filters{filtersOn ? ` (${filtersOn})` : ""}
-            </Button>
-            <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <span className="sr-only sm:not-sr-only">Sort</span>
-              <Select value={state.sort ?? "name"} onValueChange={(next) => update({ sort: (next ?? "") === "name" ? undefined : next ?? "" })} options={SORTS.map((s) => ({ value: s.id, label: s.label }))} className="min-h-9 w-auto py-1.5" disabled={Boolean(state.q)} aria-label="Sort" />
-            </label>
-          </div>
-          <nav aria-label="Views" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5">
-            {VIEWS.map((v) => {
-              const count = overview?.counts[v.id as keyof Overview["counts"]];
-              const on = top === v.id && view !== "prospects" && view !== "archived";
-              return (
-                <button key={v.id} type="button" aria-pressed={on} title={v.detail} onClick={() => update({ view: v.id === "all" ? undefined : v.id, attention: undefined })} className={cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50", on ? "bg-brand-500/10 text-brand-300" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
-                  {v.label}
-                  {count !== undefined ? <span className="tabular-nums text-xs opacity-80">{count > (overview?.cap ?? 999) ? `${overview?.cap}+` : count}</span> : null}
-                </button>
-              );
-            })}
-          </nav>
-          {residential ? (
-            <div role="group" aria-label="Residential clients" className="flex flex-wrap items-center gap-1.5">
-              {RESIDENTIAL_VIEWS.map((v) => {
-                const count = overview?.counts[v.id as keyof Overview["counts"]];
-                return (
-                  <button key={v.id} type="button" aria-pressed={view === v.id} title={"detail" in v ? v.detail : undefined} onClick={() => update({ view: v.id })} className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors", view === v.id ? "border-brand-500 bg-brand-500/[0.08] text-strong" : "border-border text-muted-foreground hover:border-brand-500/40")}>
-                    {v.label}
-                    {count !== undefined ? <span className="ml-1 tabular-nums opacity-70">{count}</span> : null}
-                  </button>
-                );
-              })}
-              <span className="text-xs text-muted-foreground">A client can be both recurring and one-time.</span>
+      <RecordSplit
+        openId={record.openId}
+        label="Client"
+        onClose={record.close}
+        record={record.openId ? <ClientRecord customerId={record.openId} /> : null}
+        list={
+          <section aria-label="Client directory" className="rounded-2xl border border-border bg-card">
+            <div className="grid gap-3 border-b border-border p-3 sm:p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <SearchBox value={state.q ?? ""} onChange={(q) => update({ q: q || undefined })} />
+                <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
+                  <FunnelIcon aria-hidden /> Filters{filtersOn ? ` (${filtersOn})` : ""}
+                </Button>
+                <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <span className="sr-only sm:not-sr-only">Sort</span>
+                  <Select value={state.sort ?? "name"} onValueChange={(next) => update({ sort: (next ?? "") === "name" ? undefined : next ?? "" })} options={SORTS.map((s) => ({ value: s.id, label: s.label }))} className="min-h-9 w-auto py-1.5" disabled={Boolean(state.q)} aria-label="Sort" />
+                </label>
+              </div>
+              <nav aria-label="Views" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5">
+                {VIEWS.map((v) => {
+                  const count = overview?.counts[v.id as keyof Overview["counts"]];
+                  const on = top === v.id && view !== "prospects" && view !== "archived";
+                  return (
+                    <button key={v.id} type="button" aria-pressed={on} title={v.detail} onClick={() => update({ view: v.id === "all" ? undefined : v.id, attention: undefined })} className={cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50", on ? "bg-brand-500/10 text-brand-300" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
+                      {v.label}
+                      {count !== undefined ? <span className="tabular-nums text-xs opacity-80">{count > (overview?.cap ?? 999) ? `${overview?.cap}+` : count}</span> : null}
+                    </button>
+                  );
+                })}
+              </nav>
+              {residential ? (
+                <div role="group" aria-label="Residential clients" className="flex flex-wrap items-center gap-1.5">
+                  {RESIDENTIAL_VIEWS.map((v) => {
+                    const count = overview?.counts[v.id as keyof Overview["counts"]];
+                    return (
+                      <button key={v.id} type="button" aria-pressed={view === v.id} title={"detail" in v ? v.detail : undefined} onClick={() => update({ view: v.id })} className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors", view === v.id ? "border-brand-500 bg-brand-500/[0.08] text-strong" : "border-border text-muted-foreground hover:border-brand-500/40")}>
+                        {v.label}
+                        {count !== undefined ? <span className="ml-1 tabular-nums opacity-70">{count}</span> : null}
+                      </button>
+                    );
+                  })}
+                  <span className="text-xs text-muted-foreground">A client can be both recurring and one-time.</span>
+                </div>
+              ) : null}
+              <ActiveFilters state={state} view={view} overview={overview} onClear={(next) => update(next)} />
             </div>
-          ) : null}
-          <ActiveFilters state={state} view={view} overview={overview} onClear={(next) => update(next)} />
-        </div>
-        <DirectoryTable key={`${view}|${state.q ?? ""}|${state.rel ?? ""}|${state.owner ?? ""}|${state.attention ?? ""}|${state.sort ?? ""}`} state={state} view={view} canManage={overview?.canManage ?? false} owners={overview?.owners ?? []} onQuickView={(customerId) => update({ client: customerId }, "push")} onBook={(customerId, propertyId) => setBooking({ customerId, propertyId })} onAdd={() => setAdding(true)} />
-      </section>
+            <DirectoryTable key={`${view}|${state.q ?? ""}|${state.rel ?? ""}|${state.owner ?? ""}|${state.attention ?? ""}|${state.sort ?? ""}`} state={state} view={view} canManage={overview?.canManage ?? false} owners={overview?.owners ?? []} onQuickView={record.open} openId={record.openId} onBook={(customerId, propertyId) => setBooking({ customerId, propertyId })} onAdd={() => setAdding(true)} />
+          </section>
+        }
+      />
 
-      <ClientQuickView customerId={state.client ?? null} tab={state.tab} onClose={() => update({ client: undefined, tab: undefined })} onTab={(tab) => update({ tab: tab === "overview" ? undefined : tab })} />
       <FiltersDrawer open={filtersOpen} onClose={() => setFiltersOpen(false)} state={state} view={view} overview={overview} onApply={(next) => update(next)} />
       <Modal open={adding} onClose={() => setAdding(false)} title="Add a client" description="Who they are, how to reach them and, if you know it, the first property.">
         <AddClientForm onDone={() => setAdding(false)} onCreated={(id) => router.push(clientPath(id))} />
@@ -290,7 +300,7 @@ function FiltersDrawer({ open, onClose, state, view, overview, onApply }: { open
   );
 }
 
-function DirectoryTable({ state, view, canManage, owners, onQuickView, onBook, onAdd }: { state: DirectoryState; view: DirectoryView; canManage: boolean; owners: Overview["owners"]; onQuickView: (customerId: string) => void; onBook: (customerId: string, propertyId?: string) => void; onAdd: () => void }) {
+function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, onBook, onAdd }: { state: DirectoryState; view: DirectoryView; canManage: boolean; owners: Overview["owners"]; onQuickView: (customerId: string) => void; openId: string | null; onBook: (customerId: string, propertyId?: string) => void; onAdd: () => void }) {
   const { companyId, timezone } = useCompany();
   const args = {
     companyId,
@@ -374,7 +384,8 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, onBook, o
     <div>
       {canManage && chosen.length ? <BulkBar rows={chosen} owners={owners} onDone={() => setSelected(new Set())} /> : null}
       {canManage && table.banner ? <div className="px-4 pt-2">{table.banner}</div> : null}
-      <table className="hidden w-full text-left text-sm md:table">
+      {/* With a client open beside it, the directory uses its compact list, which fits the narrower column. */}
+      <table className={cn("hidden w-full text-left text-sm", openId ? "" : "md:table")}>
         <caption className="sr-only">Clients in this view</caption>
         <thead className="border-b border-border text-xs text-muted-foreground">
           <tr>
@@ -411,7 +422,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, onBook, o
         </thead>
         <tbody className="divide-y divide-border">
           {rows.map((row) => (
-            <tr key={row.customerId} className="group align-top transition-colors hover:bg-muted/30">
+            <tr key={row.customerId} aria-current={openId === row.customerId || undefined} className={cn("group align-top transition-colors hover:bg-muted/30", openId === row.customerId && "bg-brand-500/5")}>
               {canManage ? (
                 <td className="py-3 pl-4">
                   <Checkbox aria-label={`Select ${row.name}`} checked={selected.has(row.customerId)} onCheckedChange={() => toggle(row.customerId)} className="mt-1" />
@@ -459,7 +470,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, onBook, o
                 <ActionMenu
                   label={`More for ${row.name}`}
                   actions={[
-                    { label: "Quick view", onSelect: () => onQuickView(row.customerId) },
+                    { label: "Open beside the list", onSelect: () => onQuickView(row.customerId) },
                     { label: "Open the full profile", href: clientPath(row.customerId) },
                     { label: "Book a visit", onSelect: () => onBook(row.customerId, row.properties.main?.id) },
                     ...(row.properties.main ? [{ label: `Open ${row.properties.main.name}`, href: propertyPath(row.customerId, row.properties.main.id) }] : []),
@@ -470,9 +481,9 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, onBook, o
           ))}
         </tbody>
       </table>
-      <ul className="divide-y divide-border md:hidden" aria-label="Clients in this view">
+      <ul className={cn("divide-y divide-border", openId ? "" : "md:hidden")} aria-label="Clients in this view">
         {rows.map((row) => (
-          <li key={row.customerId} className="flex items-start gap-3 px-4 py-3">
+          <li key={row.customerId} aria-current={openId === row.customerId || undefined} className={cn("flex items-start gap-3 px-4 py-3", openId === row.customerId && "bg-brand-500/5")}>
             {canManage ? <Checkbox aria-label={`Select ${row.name}`} checked={selected.has(row.customerId)} onCheckedChange={() => toggle(row.customerId)} className="mt-2.5" /> : null}
             <button type="button" onClick={() => onQuickView(row.customerId)} className="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-2 focus-visible:outline-brand-500/50">
               <ClientMark name={row.name} type={row.type} size="sm" />

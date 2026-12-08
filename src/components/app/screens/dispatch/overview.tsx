@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
+import { useRecordLink } from "@/components/app/agentic/record-split";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, useRun } from "@/components/app/form";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
@@ -63,6 +64,8 @@ export function DispatchOverviewScreen() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const open = useDetail();
+  // A visit opens at its own address, beside the Dispatch Board. Tasks keep the shared sheet.
+  const openVisit = useRecordLink("job");
   const today = localDayStart(now, timezone);
   const tomorrow = addLocalDays(today, 1, timezone);
   const range = now ? { companyId, from: today, to: addLocalDays(today, 2, timezone) } : "skip";
@@ -180,7 +183,7 @@ export function DispatchOverviewScreen() {
                 <p className="text-[11px] font-semibold tracking-[0.14em] text-brand-300 uppercase">Next</p>
                 <p className="mt-1 text-sm font-medium text-strong">{next.text}</p>
                 {next.jobId ? (
-                  <Button className="mt-2" variant="outline" size="xs" onClick={() => open({ kind: "job", id: next.jobId! })}>
+                  <Button className="mt-2" variant="outline" size="xs" onClick={() => openVisit(next.jobId!)}>
                     Open the visit
                   </Button>
                 ) : null}
@@ -231,7 +234,7 @@ export function DispatchOverviewScreen() {
                   if (!row) return null;
                   return (
                     <li key={jobId}>
-                      <button type="button" onClick={() => open({ kind: "job", id: jobId })} className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
+                      <button type="button" onClick={() => openVisit(jobId)} className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
                         <span className="min-w-0">
                           <span className="block truncate font-medium text-strong">{row.customer ?? "Unknown customer"}</span>
                           <span className="block text-xs text-muted-foreground">

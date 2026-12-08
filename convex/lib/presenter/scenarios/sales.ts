@@ -120,7 +120,7 @@ export const salesScenario: Scenario = {
       title: "Sales prices it and drafts the quote",
       who: "agent",
       explain: "Sales files the inquiry, matches it to the published Deep clean, prices 3 bed / 2 bath from the price list, and prepares the quote text. It waits for your approval.",
-      open: (refs) => (refs.opportunityId ? `/app/agents/sales?opp=${refs.opportunityId}` : "/app/agents/sales/pipeline"),
+      open: (refs) => (refs.opportunityId ? `/app/agents/sales/pipeline?open=${refs.opportunityId}` : "/app/agents/sales/pipeline"),
       done: async (kit) => {
         const found = await state(kit);
         if (!found?.opportunity) return false;

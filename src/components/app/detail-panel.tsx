@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Component, createContext, Suspense, useCallback, useContext, useState } from "react";
 
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { recordHref } from "@/lib/app/record-link";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -101,7 +103,7 @@ function CopyLink() {
   );
 }
 
-function Body({ target, onOpen }: { target: EventRef; onOpen: Open }) {
+function Body({ target, onOpen, copyLink = true }: { target: EventRef; onOpen: Open; copyLink?: boolean }) {
   const company = useCompany();
   // The record open here is offered to Ask Selestial as context the person can remove.
   useOfferChatContext(target.kind === "job" ? [{ table: "jobs", id: target.id }] : target.kind === "task" ? [{ table: "tasks", id: target.id }] : null);
@@ -132,11 +134,27 @@ function Body({ target, onOpen }: { target: EventRef; onOpen: Open }) {
           <AgreementsForRecord table="jobs" id={target.id} />
         </div>
       ) : null}
-      <div className="border-t border-border px-5 py-3 sm:px-6">
-        <CopyLink />
-      </div>
+      {copyLink ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-5 py-3 sm:px-6">
+          <CopyLink />
+          {target.kind === "job" ? (
+            <Link href={recordHref("job", target.id)} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+              Open on the Dispatch Board
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
+}
+
+/**
+ * One visit, drawn in place rather than in the sheet: Dispatch Board opens it beside its columns. Its
+ * links to approvals and tasks still open the shared sheet. The caller provides the frame and the link.
+ */
+export function JobRecord({ jobId }: { jobId: string }) {
+  const open = useDetail();
+  return <Body target={{ kind: "job", id: jobId } as EventRef} onOpen={open} copyLink={false} />;
 }
 
 function Panel({ onOpen }: { onOpen: Open }) {

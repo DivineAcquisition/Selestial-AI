@@ -8,6 +8,7 @@
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { useCompany } from "@/components/app/company";
 import { TextInput } from "@/components/app/form";
 import { PageHeader } from "@/components/app/shell";
@@ -19,8 +20,9 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { api } from "../../../../../convex/_generated/api";
 import { Empty } from "../quality/shared";
 import { CARE_LEAD } from "./overview";
-import { RequestWorkspace } from "./request-workspace";
-import { RequestCard, useRequestParam } from "./shared";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import { RequestWorkspaceBody } from "./request-workspace";
+import { RequestCard } from "./shared";
 
 type StatusFilter = "open" | "closed" | "new" | "in_progress" | "waiting_customer" | "waiting_team" | "waiting_owner" | "resolved" | "closed_no_action";
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
@@ -39,7 +41,8 @@ export function CareRequestsScreen() {
   const { companyId, timezone } = useCompany();
   const now = useNow();
   const params = useSearchParams();
-  const { openId, open, close } = useRequestParam();
+  // `?open=<request>` opens it beside the list; `?request=` is the older name, still read.
+  const { openId, open, close } = useOpenRecord({ legacy: "request" });
   const initial = (params.get("status") as StatusFilter | null) ?? "open";
   const [status, setStatus] = useState<StatusFilter>(STATUS_OPTIONS.some((o) => o.value === initial) ? initial : "open");
   const [category, setCategory] = useState<string | null>(null);
@@ -68,24 +71,32 @@ export function CareRequestsScreen() {
             <Select aria-labelledby="care-urgency" value={urgency} onValueChange={(value) => setUrgency(value as typeof urgency)} emptyLabel="Any" placeholder="Any" options={[{ value: "urgent", label: "Urgent" }, { value: "high", label: "Soon" }, { value: "normal", label: "Normal" }]} />
           </div>
         </div>
-        {list === undefined ? (
-          <div className="grid gap-3" aria-busy="true" aria-label="Loading requests">
-            <Skeleton className="h-28 rounded-2xl" />
-            <Skeleton className="h-28 rounded-2xl" />
-          </div>
-        ) : list.rows.length ? (
-          <div className="grid gap-3" role="list" aria-label="Requests">
-            {list.rows.map((card) => (
-              <div role="listitem" key={card.id}>
-                <RequestCard card={card} now={now} timezone={timezone} onOpen={open} />
+        <RecordSplit
+          wide
+          openId={openId}
+          label="Client request"
+          onClose={close}
+          record={openId ? <RequestWorkspaceBody requestId={openId as Id<"careRequests">} /> : null}
+          list={
+            list === undefined ? (
+              <div className="grid gap-3" aria-busy="true" aria-label="Loading requests">
+                <Skeleton className="h-28 rounded-2xl" />
+                <Skeleton className="h-28 rounded-2xl" />
               </div>
-            ))}
-          </div>
-        ) : (
-          <Empty title={search || category || urgency ? "No request matches" : status === "open" ? "No open requests" : "Nothing here yet"} body={search || category || urgency ? "Change the search or the filters to see more." : "A request is opened when a client texts the company's number or emails the Care & Retention inbox. Every message also stays in the shared Inbox."} />
-        )}
+            ) : list.rows.length ? (
+              <div className="grid gap-3" role="list" aria-label="Requests">
+                {list.rows.map((card) => (
+                  <div role="listitem" key={card.id}>
+                    <RequestCard card={card} now={now} timezone={timezone} onOpen={open} selected={card.id === openId} />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <Empty title={search || category || urgency ? "No request matches" : status === "open" ? "No open requests" : "Nothing here yet"} body={search || category || urgency ? "Change the search or the filters to see more." : "A request is opened when a client texts the company's number or emails the Care & Retention inbox. Every message also stays in the shared Inbox."} />
+            )
+          }
+        />
       </div>
-      <RequestWorkspace id={openId} onClose={close} />
     </>
   );
 }

@@ -23,8 +23,8 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
-import { CaseWorkspace } from "./case-workspace";
-import { CaseCardView, Empty, OpenLink, plural, QUALITY_PATH, RunSummary, Stat, useParam, type Overview } from "./shared";
+import { useRecordLink } from "@/components/app/agentic/record-split";
+import { CaseCardView, Empty, OpenLink, plural, QUALITY_PATH, RunSummary, Stat, type Overview } from "./shared";
 
 const LEAD = "Makes your service promise measurable, finds where delivery fell short, and helps the business improve with every completed job.";
 
@@ -63,7 +63,8 @@ function header(overview: Overview): { state: string; tone: "warning" | "success
 export function QualityOverviewScreen() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
-  const { openId, open, close } = useParam("case");
+  // A case opens at its own address, beside the Cases list.
+  const open = useRecordLink("qualityCase");
   const overview = useStableQuery(api.quality.overview, now ? { companyId, asOf: now } : "skip");
   const permissions = useQuery(api.permissions.list, { companyId });
   const setPaused = useMutation(api.companies.setPausedAgents);
@@ -232,7 +233,6 @@ export function QualityOverviewScreen() {
           </div>
         </Panel>
       </div>
-      <CaseWorkspace id={openId} onClose={close} />
     </>
   );
 }

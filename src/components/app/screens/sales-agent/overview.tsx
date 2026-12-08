@@ -23,10 +23,10 @@ import { usd } from "@/lib/app/finance";
 import { ago, money, whenLabel } from "@/lib/app/format";
 
 import { api } from "../../../../../convex/_generated/api";
-import { OpportunityDrawer } from "./drawer";
+import { useRecordLink } from "@/components/app/agentic/record-split";
 import { NewInquiryButton } from "./new-inquiry";
 import { ReviewQueue } from "./review";
-import { ActionCard, LOST_WORDS, OpportunityCard, plural, ReadinessPanel, SALES_PATH, SalesStatusHeader, Stat, useOpportunityParam, type Overview } from "./shared";
+import { ActionCard, LOST_WORDS, OpportunityCard, plural, ReadinessPanel, SALES_PATH, SalesStatusHeader, Stat, type Overview } from "./shared";
 
 const LEAD = "Turns inquiries into confirmed bookings.";
 
@@ -112,7 +112,8 @@ function Measures({ measures }: { measures: Overview["measures"] }) {
 export function SalesOverviewScreen() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
-  const { openId, open, close } = useOpportunityParam();
+  // An opportunity opens at its own address, beside the Pipeline board.
+  const open = useRecordLink("opportunity");
   const overview = useQuery(api.salesInquiries.overview, now ? { companyId, asOf: now } : "skip");
   const readiness = useQuery(api.salesInquiries.readiness, { companyId });
   const pauseAgent = useMutation(api.companies.pauseAgent);
@@ -269,7 +270,6 @@ export function SalesOverviewScreen() {
 
         <Measures measures={overview.measures} />
       </div>
-      <OpportunityDrawer opportunityId={openId} now={now} onClose={close} />
     </>
   );
 }

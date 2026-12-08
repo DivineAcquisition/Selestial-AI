@@ -36,7 +36,7 @@ const answers: Record<string, unknown> = {
   "qualityLinks:view": sample.linkView,
   "quality:cleanerRates": sample.cleanerRates,
 };
-const search = "";
+let search = "";
 vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : answers[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
@@ -98,6 +98,25 @@ describe("Quality's screens", () => {
     keep("cases", page);
     for (const text of ["Reported", "Quality is", "Needs you", "Serious: Owner only"]) expect(page, text).toContain(text);
     noScores(page);
+  });
+
+  it("a case's own address opens it beside the list, and the older ?case= link still does", () => {
+    const id = (sample.caseDetail as { id: string }).id;
+    try {
+      for (const query of [`open=${id}`, `case=${id}`]) {
+        search = query;
+        const page = html(<QualityCasesScreen />);
+        expect(page, query).toContain('data-testid="record-panel"');
+        expect(page, query).toContain('aria-label="Quality case"');
+        expect(page, query).toContain("Case sections");
+        expect(page, query).toContain("@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]");
+      }
+      // The shared sheet's visit link is not a case.
+      search = `open=job:${id}`;
+      expect(html(<QualityCasesScreen />)).not.toContain('data-testid="record-panel"');
+    } finally {
+      search = "";
+    }
   });
 
   it("a case opens on its summary with findings marked as suggested until a person reviews them", () => {

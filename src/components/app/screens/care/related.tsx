@@ -38,7 +38,7 @@ export function CareOnRecord({ target, quietWhenEmpty = false, className }: { ta
         <ul className="grid gap-2">
           {data.rows.map((row) => (
             <li key={row.id}>
-              <Link href={`${CARE_PATH}/requests?request=${row.id}`} className={cn("grid gap-1 rounded-xl border px-3 py-2.5 text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500", row.open ? "border-border bg-background" : "border-border/60 bg-background/60")}>
+              <Link href={`${CARE_PATH}/requests?open=${row.id}`} className={cn("grid gap-1 rounded-xl border px-3 py-2.5 text-sm hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500", row.open ? "border-border bg-background" : "border-border/60 bg-background/60")}>
                 <span className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="font-medium text-strong">{row.categoryWords}</span>
                   <span className="flex items-center gap-1.5">

@@ -242,7 +242,7 @@ export const interpretBegin = internalMutation({
     }
     const assembled = await assembleEvidence(ctx, company, job, { kind: "agent" });
     // One reading per case and evidence state is one billable unit. Without a hold, the rules' findings stand.
-    const opened = await openExecution(ctx, { company, key: `quality-read:${row._id}:${assembled.stamp}`, agent: "quality", task: "quality_review", units: 1, autonomous: true, origin: "automatic", source: { table: "qualityCases", id: row._id }, link: { label: "Quality", path: `/app/agents/quality/cases?case=${row._id}` } });
+    const opened = await openExecution(ctx, { company, key: `quality-read:${row._id}:${assembled.stamp}`, agent: "quality", task: "quality_review", units: 1, autonomous: true, origin: "automatic", source: { table: "qualityCases", id: row._id }, link: { label: "Quality", path: `/app/agents/quality/cases?open=${row._id}` } });
     if (!opened.ok || opened.repeated) {
       await addEntry(ctx, row, { kind: "agent", text: `Read by the company's rules, not by AI: ${opened.ok ? "this evidence was already read." : opened.message}`, actor: SYSTEM });
       await finishRun(ctx, run, { status: "skipped", result: opened.ok ? "Already read." : opened.message, checked: ["Whether an AI reading can be priced and paid for"], found: [opened.ok ? "Already read" : opened.message] });

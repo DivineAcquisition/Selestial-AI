@@ -185,3 +185,5 @@ No new tables, libraries or design tokens were added.
 1. Overview in four parts: Needs you, Working on, Completed, Ask. Each card opens its record.
 2. A way to find records at the top of every agent page.
 3. "Ask" lists only requests the agent's tools can finish. Everything else becomes a link to a structured view.
+
+The rollout of these patterns to the other screens is recorded in `02-rollout.md`.

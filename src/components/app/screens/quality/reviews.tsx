@@ -126,7 +126,7 @@ export function ReviewBody({ reviewId }: { reviewId: Id<"qualityReviews"> }) {
           <ul className="grid gap-2 text-sm">{review.requests.map((r) => <li key={r.id} className="rounded-xl border border-border bg-background px-3.5 py-2.5">{r.purposeWords} · {r.who} · <span className="font-medium">{r.statusWords}</span>{r.result ? <span className="text-muted-foreground"> · {r.result}</span> : null}</li>)}</ul>
         </section>
       ) : null}
-      {review.case ? <p className="text-sm">Case: <OpenLink href={`${QUALITY_PATH}/cases?case=${review.case.id}`}>{review.case.title}</OpenLink></p> : null}
+      {review.case ? <p className="text-sm">Case: <OpenLink href={`${QUALITY_PATH}/cases?open=${review.case.id}`}>{review.case.title}</OpenLink></p> : null}
       {manage && !review.decision && review.status !== "superseded" ? (
         <section className="grid gap-3 rounded-2xl border border-border bg-card p-4">
           <h3 className="text-sm font-semibold text-strong">Decide</h3>

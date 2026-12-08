@@ -15,7 +15,7 @@ import { FINDING_WORDS, ORIGIN_WORDS, RECOMMENDATION_WORDS, REVIEW_WORDS, STAGE_
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const refused = (why: string): Outcome => ({ status: "refused", why });
-const casePath = (id: string) => `/app/agents/quality/cases?case=${id}`;
+const casePath = (id: string) => `/app/agents/quality/cases?open=${id}`;
 const BASIS: Record<string, string> = { fact: "on record", customer_stated: "the customer said", cleaner_stated: "a cleaner said", provider_summary: "the phone platform's summary", analysis: "Selestial's reading", missing: "not on record" };
 
 async function visibleCase(ctx: ToolCtx, value: unknown) {

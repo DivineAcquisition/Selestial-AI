@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * A look at one client from the directory without leaving it: the search, filters and scroll position
- * stay underneath. "Open the full profile" goes to the client's own page for deeper work.
+ * A look at one client from the directory without leaving it, beside the list on a wide screen and under
+ * it on a narrow one: the search, filters and scroll position stay. "Open the full profile" goes to the client's own page for deeper work.
  */
 import { useQuery } from "convex/react";
 import Link from "next/link";
@@ -10,10 +10,8 @@ import Link from "next/link";
 import { useCompany } from "@/components/app/company";
 import { ArrowUpRight } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { clientPath, type TabId } from "@/lib/app/clients";
+import { clientPath } from "@/lib/app/clients";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -34,7 +32,7 @@ function Body({ customerId }: { customerId: string }) {
   }
   return (
     <div className="grid gap-4 p-5 sm:p-6">
-      <div className="pr-8">
+      <div>
         <ProfileHeader profile={profile} onDialog={() => undefined} compact />
       </div>
       <Button variant="outline" size="sm" className="w-fit" render={<Link href={clientPath(customerId)} onClick={rememberScroll} />}>
@@ -46,13 +44,7 @@ function Body({ customerId }: { customerId: string }) {
   );
 }
 
-export function ClientQuickView({ customerId, onClose }: { customerId: string | null; tab?: TabId; onClose: () => void; onTab?: (tab: TabId) => void }) {
-  return (
-    <Sheet open={customerId !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <SheetPopup side="right" className="w-full max-w-2xl bg-background">
-        <SheetTitle className="sr-only">Client quick view</SheetTitle>
-        <ScrollArea className="min-h-0 flex-1">{customerId ? <Body key={customerId} customerId={customerId} /> : null}</ScrollArea>
-      </SheetPopup>
-    </Sheet>
-  );
+/** One client drawn beside the directory: the profile's header and overview, and the way to the full profile. */
+export function ClientRecord({ customerId }: { customerId: string }) {
+  return <Body key={customerId} customerId={customerId} />;
 }

@@ -23,7 +23,10 @@ vi.mock("convex/react", () => ({
 }));
 // Every mutation the screens call goes through here, so a test can say none was made.
 const mutate = vi.fn(async () => undefined);
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/sales", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/sales", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
+let search = "";
+// The full opportunity reads the chat store, which the workspace always provides.
+vi.mock("@/components/app/chat/chat-context", async (original) => ({ ...(await original<typeof import("@/components/app/chat/chat-context")>()), useChat: () => ({ openPanel: () => undefined }), useOfferChatContext: () => undefined }));
 
 const { SalesWorkspace } = await import("./workspace");
 const { InternalBookingScreen } = await import("./internal-booking-screen");
@@ -163,6 +166,40 @@ describe("pipeline", () => {
     expect(html).toContain("Overdue since");
     expect(html).toContain("nothing is sent to customers on its own");
     vi.useRealTimers();
+  });
+});
+
+describe("pipeline record links", () => {
+  const deal = (id: string, extra: Record<string, unknown>) => ({ _id: id, title: `Deal ${id}`, segment: "residential", stage: "new", milestone: null, milestoneWords: null, customer: "Dana Whitfield", owner: "Pat", nextAction: "Call to qualify", nextActionAt: null, estimateCents: 18000, followUps: "on", source: "Phone", draftId: null, agent: false, nextBy: null, updatedAt: 1, ...extra });
+  const open = (query: string) => {
+    search = query;
+    try {
+      return render("manager", <PipelineScreen />);
+    } finally {
+      search = "";
+    }
+  };
+  it("opens a deal added by hand beside the board with what the board knows, and says what it can't show", () => {
+    data = { "pipeline:list": { opportunities: [deal("opp00000001", {}), deal("opp00000002", { agent: true })], last30: { quotes: 0, proposalsSent: 0, proposalsAccepted: 0, bookingsConfirmed: 0, bookingsWaiting: 0 } } };
+    const html = open("open=opp00000001");
+    expect(html).toContain('data-testid="record-panel"');
+    expect(html).toContain('aria-label="Deal"');
+    for (const text of ["Dana Whitfield", "Responsible", "$180", "Added by hand, so there is no conversation or Sales history to show."]) expect(html, text).toContain(text);
+    expect(html).toContain('aria-current="true"');
+  });
+
+  it("opens a deal Sales works as the full opportunity, also from the older ?opp= link", () => {
+    data = { "pipeline:list": { opportunities: [deal("opp00000002", { agent: true })], last30: { quotes: 0, proposalsSent: 0, proposalsAccepted: 0, bookingsConfirmed: 0, bookingsWaiting: 0 } } };
+    for (const query of ["open=opp00000002", "opp=opp00000002"]) {
+      const html = open(query);
+      expect(html, query).toContain('aria-label="Loading the opportunity"');
+      expect(html, query).not.toContain("Added by hand");
+    }
+  });
+
+  it("says plainly when the linked deal is not on the board", () => {
+    data = { "pipeline:list": { opportunities: [deal("opp00000001", {})], last30: { quotes: 0, proposalsSent: 0, proposalsAccepted: 0, bookingsConfirmed: 0, bookingsWaiting: 0 } } };
+    expect(open("open=opp00000009")).toContain("This deal isn&#x27;t on the board");
   });
 });
 
