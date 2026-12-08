@@ -345,16 +345,22 @@ function Billing({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billi
   const portal = useMutation(api.billing.openBillingPortal);
   const { busy, error, run } = useRun();
   const invoices = data.account?.invoices ?? [];
+  const card = data.account?.card ?? null;
+  const updateCard = () => void run(async () => onIntent(await portal({ companyId, purpose: "payment_method" })));
   return (
     <Panel title="Billing">
+      {card ? <CardOnFile card={card} busy={busy} onUpdate={updateCard} /> : null}
       <p className="text-sm text-muted-foreground">Update your card, billing contact and receipts in the secure billing portal.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" loading={busy} disabled={!data.account} onClick={() => void run(async () => onIntent(await portal({ companyId, purpose: "portal" })))}>
           Open billing portal
         </Button>
-        <Button size="sm" variant="outline" loading={busy} disabled={!data.account} onClick={() => void run(async () => onIntent(await portal({ companyId, purpose: "payment_method" })))}>
-          Update payment method
-        </Button>
+        {/* The card line above has its own button once the card is known. */}
+        {!card || card.status === "unknown" ? (
+          <Button size="sm" variant="outline" loading={busy} disabled={!data.account} onClick={updateCard}>
+            Update payment method
+          </Button>
+        ) : null}
       </div>
       <h3 className="mt-4 text-sm font-semibold text-strong">Invoices</h3>
       {invoices.length === 0 ? (
@@ -380,6 +386,43 @@ function Billing({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billi
       )}
       <FormError message={error} />
     </Panel>
+  );
+}
+
+const CARD_BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", discover: "Discover", diners: "Diners Club", jcb: "JCB", unionpay: "UnionPay", cartes_bancaires: "Cartes Bancaires" };
+const expiry = (card: { expMonth: number; expYear: number }) => `${String(card.expMonth).padStart(2, "0")}/${String(card.expYear % 100).padStart(2, "0")}`;
+
+/** The card plans, messaging top-ups and texting fees are charged to: brand, last four digits and expiry only. */
+function CardOnFile({ card, busy, onUpdate }: { card: NonNullable<Connected["account"]>["card"]; busy: boolean; onUpdate: () => void }) {
+  const details = card.details;
+  const brand = details ? (CARD_BRANDS[details.brand] ?? details.brand.charAt(0).toUpperCase() + details.brand.slice(1)) : "";
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-border bg-muted/40 px-3 py-2.5">
+      <div className="min-w-0 text-sm">
+        <p className="text-xs text-muted-foreground">Card on file</p>
+        {card.status === "unknown" ? (
+          <p className="text-strong">Not checked yet. Refresh billing details to see it.</p>
+        ) : card.status === "none" || !details ? (
+          <p className="font-medium text-strong">No card on file</p>
+        ) : (
+          <p className="break-words font-medium text-strong">
+            {brand} •••• {details.last4} · {card.status === "expired" ? "expired" : "expires"} {expiry(details)}
+          </p>
+        )}
+        {card.status === "expired" && details ? (
+          <p role="status" className="text-xs text-warning-foreground">
+            Expired {expiry(details)}. Update it so charges don&apos;t fail.
+          </p>
+        ) : card.status === "none" ? (
+          <p className="text-xs text-muted-foreground">Add one so texting fees and automatic top-ups can be charged.</p>
+        ) : null}
+      </div>
+      {card.status === "unknown" ? null : (
+        <Button size="sm" variant={card.status === "valid" ? "outline" : "primary"} loading={busy} onClick={onUpdate}>
+          {card.status === "none" ? "Add a card" : "Update card"}
+        </Button>
+      )}
+    </div>
   );
 }
 

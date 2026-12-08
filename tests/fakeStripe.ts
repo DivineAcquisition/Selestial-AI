@@ -51,7 +51,9 @@ export function fakeStripe() {
      * metadata, their plan subscriptions, and the coupons put on them (convex/cancellation.ts).
      */
     platform: {
-      customers: new Map<string, { id: string; metadata: Record<string, string> }>(),
+      customers: new Map<string, { id: string; metadata: Record<string, string>; defaultPaymentMethod?: string | null }>(),
+      /** Saved cards (payment methods), newest last, as `GET /v1/payment_methods` lists them. */
+      cards: new Map<string, { id: string; customer: string; card: { brand: string; last4: string; exp_month: number; exp_year: number; fingerprint: string } }>(),
       subscriptions: new Map<string, PlatformSub>(),
       coupons: new Map<string, { id: string; percent_off: number; duration: string; duration_in_months: number | null; applies_to: { products: string[] }; max_redemptions: number; metadata: Record<string, string> }>(),
     },
@@ -98,6 +100,10 @@ export function fakeStripe() {
     };
   }
 
+  function cardBody(pm: { id: string; customer: string; card: Record<string, unknown> }) {
+    return { id: pm.id, object: "payment_method", type: "card", customer: pm.customer, billing_details: { name: "Pat Owner", email: "pat@alpha.example" }, card: pm.card };
+  }
+
   function handlePlatform(method: string, path: string, form: URLSearchParams): { status: number; body: unknown } | null {
     let match: RegExpMatchArray | null;
     const p = state.platform;
@@ -107,7 +113,17 @@ export function fakeStripe() {
     }
     if (method === "GET" && (match = path.match(/^\/v1\/customers\/(cus_\w+)$/))) {
       const customer = p.customers.get(match[1]);
-      return customer ? { status: 200, body: { ...customer, object: "customer" } } : { status: 404, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      if (!customer) return { status: 404, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      const { defaultPaymentMethod, ...rest } = customer;
+      const pm = defaultPaymentMethod ? p.cards.get(defaultPaymentMethod) : undefined;
+      const expanded = [...form.entries()].some(([key, value]) => key.startsWith("expand") && value === "invoice_settings.default_payment_method");
+      return { status: 200, body: { ...rest, object: "customer", invoice_settings: { default_payment_method: pm ? (expanded ? cardBody(pm) : pm.id) : null } } };
+    }
+    if (method === "GET" && path === "/v1/payment_methods") {
+      const customer = form.get("customer");
+      const limit = Number(form.get("limit") ?? 10);
+      const rows = [...p.cards.values()].filter((row) => row.customer === customer && form.get("type") === "card").reverse().slice(0, limit);
+      return { status: 200, body: { object: "list", data: rows.map(cardBody) } };
     }
     if (method === "GET" && path === "/v1/subscriptions") {
       return { status: 200, body: { data: [...p.subscriptions.values()].filter((sub) => sub.customer === form.get("customer")).map(subBody) } };
@@ -257,6 +273,19 @@ export function fakeStripe() {
       const sub: PlatformSub = { id, customer: customerId, status: fields.status ?? "active", cents: fields.cents, product: fields.product ?? `prod_${fields.cents}`, interval: fields.interval ?? "month", currentPeriodEnd: Math.floor(fields.periodEnd / 1000), anchor: Math.floor((fields.anchor ?? fields.periodEnd) / 1000), cancelAtPeriodEnd: fields.cancelAtPeriodEnd ?? false, schedule: fields.schedule ?? null, trialEnd: fields.trialEnd ?? null, discounts: fields.discounts ?? [], metadata: {} };
       state.platform.subscriptions.set(id, sub);
       return sub;
+    },
+    /** A Stripe customer for a company on Selestial's own account, the way Autumn makes it, with no card yet. */
+    platformCustomer(companyId: string) {
+      const customerId = next("cus");
+      state.platform.customers.set(customerId, { id: customerId, metadata: { autumn_id: `company_${companyId}` } });
+      return customerId;
+    },
+    /** A saved card on that customer; `asDefault` also makes it the default payment method for invoices. */
+    addCard(customerId: string, card: { brand?: string; last4: string; expMonth: number; expYear: number }, asDefault = true) {
+      const id = next("pm");
+      state.platform.cards.set(id, { id, customer: customerId, card: { brand: card.brand ?? "visa", last4: card.last4, exp_month: card.expMonth, exp_year: card.expYear, fingerprint: "fp_secret" } });
+      if (asDefault) state.platform.customers.get(customerId)!.defaultPaymentMethod = id;
+      return id;
     },
     intentsFor(paymentId: string) {
       return [...state.intents.values()].filter((pi) => pi.metadata.selestial_payment === paymentId);

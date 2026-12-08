@@ -6,7 +6,8 @@
  * bought or charged until Selestial approves it.
  */
 import { useMutation } from "convex/react";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
 import { PenLine } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,16 @@ import { Checkbox } from "@/components/ui/selection";
 export function ReviewStep() {
   const { view, go, run, companyId, locked } = useSetup();
   const submit = useMutation(api.textingSetup.submit);
+  const checkCard = useMutation(api.billing.checkCard);
   const [agreed, setAgreed] = useState(false);
+  const card = view.card;
+  // A card that was never read is asked for once, so "we're checking" turns into an answer by itself.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!card.checking || asked.current) return;
+    asked.current = true;
+    void checkCard({ companyId }).catch(() => undefined);
+  }, [card.checking, checkCard, companyId]);
   const b = view.setup.business;
   const sole = b.entityType === "SOLE_PROPRIETOR";
   const correcting = view.request?.status === "needs_you";
@@ -83,6 +93,16 @@ export function ReviewStep() {
             </tbody>
           </table>
         </div>
+        {card.problem ? (
+          <Note tone="warning">
+            {card.problem}{" "}
+            {card.checking ? null : (
+              <Link href="/app/settings/billing?tab=billing" className="font-medium underline underline-offset-2">
+                Open Plan &amp; Usage › Billing
+              </Link>
+            )}
+          </Note>
+        ) : null}
         {!view.charges.required ? <Note>Messaging charges aren&apos;t switched on for your account yet. Your authorization is recorded now, and nothing is charged until they are.</Note> : null}
       </Section>
 
@@ -99,11 +119,12 @@ export function ReviewStep() {
           <span className="text-strong">{view.charges.wording}</span>
         </label>
         <div>
-          <Button variant="primary" size="lg" disabled={!agreed || missing.length > 0 || frozen} onClick={() => void (async () => {
+          <Button variant="primary" size="lg" disabled={!agreed || missing.length > 0 || frozen || !!card.problem} onClick={() => void (async () => {
             if (await run((revision) => submit({ companyId, revision, authorization: view.charges.wording }))) await go("progress");
           })()}>
             {view.numberOnly ? "Send my new number to Selestial review" : correcting ? "Send my corrections to Selestial review" : "Submit for Selestial review"}
           </Button>
+          {card.problem ? <p className="mt-2 text-xs text-muted-foreground">{card.checking ? "Submitting opens once your card on file is checked." : "Submitting opens once a current card is on file."}</p> : null}
         </div>
       </Section>
 

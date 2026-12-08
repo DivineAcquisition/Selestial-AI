@@ -192,6 +192,39 @@ export function searchPlatformCustomers(autumnCustomerId: string) {
   });
 }
 
+/**
+ * A customer on Selestial's own Stripe account with its default payment method filled in, to show the card
+ * plans and fees are charged to (lib/billing/card.ts). Only the metadata and the card's brand, last four
+ * digits and expiry are ever read from it.
+ */
+export function getPlatformCustomerCard(customerId: string) {
+  return call<{ id: string; metadata?: Record<string, string> | null; deleted?: boolean; invoice_settings?: { default_payment_method?: unknown } | null }>("GET", `/v1/customers/${encodeURIComponent(customerId)}`, { expand: ["invoice_settings.default_payment_method"] });
+}
+
+/** The customer's most recent saved card, for when no default payment method is set. */
+export function listPlatformCards(customerId: string) {
+  return call<{ data: unknown[] }>("GET", "/v1/payment_methods", { customer: customerId, type: "card", limit: 1 });
+}
+
+export type CardFacts = { brand: string; last4: string; expMonth: number; expYear: number };
+
+/**
+ * The four card facts from a payment method (or an older card source), and nothing else from it. Anything
+ * that isn't a card, or doesn't look like one, is null.
+ */
+export function cardFactsOf(method: unknown): CardFacts | null {
+  if (!method || typeof method !== "object") return null;
+  const row = method as { type?: unknown; object?: unknown; card?: unknown };
+  const card = (row.type === "card" ? row.card : row.object === "card" ? row : null) as { brand?: unknown; last4?: unknown; exp_month?: unknown; exp_year?: unknown } | null;
+  if (!card || typeof card !== "object") return null;
+  const brand = typeof card.brand === "string" ? card.brand.trim().toLowerCase().slice(0, 30) : "";
+  const last4 = typeof card.last4 === "string" ? card.last4 : "";
+  const expMonth = Number(card.exp_month);
+  const expYear = Number(card.exp_year);
+  if (!/^\d{4}$/.test(last4) || !Number.isInteger(expMonth) || expMonth < 1 || expMonth > 12 || !Number.isInteger(expYear) || expYear < 2000 || expYear > 2200) return null;
+  return { brand: brand || "card", last4, expMonth, expYear };
+}
+
 export function listPlatformSubscriptions(customerId: string) {
   return call<{ data: RawPlatformSubscription[] }>("GET", "/v1/subscriptions", { customer: customerId, status: "all", limit: 20, expand: ["data.discounts"] });
 }

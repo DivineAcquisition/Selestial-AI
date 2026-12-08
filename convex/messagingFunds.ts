@@ -18,6 +18,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { connectedOrRefuse, startIntent } from "./billing";
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { setMessagingAutoTopUp } from "./lib/billing/autumn";
+import { cardProblem } from "./lib/billing/card";
 import { AUTUMN } from "./lib/billing/catalog";
 import { areaBuilders, staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
@@ -73,6 +74,9 @@ export const setAutoTopUp = ownerMutation({
       const wording = autoTopUpWording({ threshold, amount, monthlyMax });
       // The Owner must have seen and accepted exactly these words; anything else is not an authorization.
       if (args.wording !== wording) throw userError("Read and accept the authorization for these exact amounts to turn automatic top-up on.");
+      // Autumn charges the saved card with no checkout of its own, so a usable card must already be on file.
+      const cardIssue = await cardProblem(ctx, ctx.companyId, "automatic top-ups are charged to it", now);
+      if (cardIssue) throw userError(cardIssue);
       autoTopUp = { enabled: true, threshold, amount, monthlyMax, authorizedAt: now, authorizedBy: ctx.member._id, wording };
     } else if (controls.autoTopUp.enabled) {
       // It is on in Autumn until Autumn confirms otherwise, so it stays shown as on until then: the card can

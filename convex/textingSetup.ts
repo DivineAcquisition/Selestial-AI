@@ -17,6 +17,8 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { ownerMutation, ownerQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
+import { accountFor, billingState } from "./lib/billing/access";
+import { cardProblem, validCard } from "./lib/billing/card";
 import { meteringOn } from "./lib/messagingBilling/ledger";
 import { allow } from "./lib/rateLimit";
 import { seal, secretsConfigured } from "./lib/recruiter/secrets";
@@ -448,6 +450,16 @@ function placeStates(places: readonly string[], signupLive: boolean, otherPlace:
   });
 }
 
+const TEXTING_CARD_WHY = "texting fees are charged to your account";
+
+async function cardNeed(ctx: QueryCtx & { companyId: Id<"companies"> }, now: number) {
+  const required = meteringOn();
+  const problem = required ? await cardProblem(ctx, ctx.companyId, TEXTING_CARD_WHY, now) : null;
+  const state = billingState();
+  const account = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
+  return { required, onFile: validCard(account, now), checking: required && account?.card === undefined && problem !== null, problem };
+}
+
 export const view = ownerQuery({
   args: {},
   handler: async (ctx) => {
@@ -514,6 +526,11 @@ export const view = ownerQuery({
       places,
       pages: pageStates,
       charges: { rows: charges.rows, wording: registrationWording(now), version: registrationPricesAt(now).version, required: meteringOn() },
+      /**
+       * The card on file, only as far as submitting needs it: required once texting fees are really charged,
+       * and why it can't be submitted yet (no card, an expired one, or still being checked). No card details.
+       */
+      card: await cardNeed(ctx, now),
       request: request ? { requestId: request._id, status: request.status, phoneNumber: request.phoneNumber, requestedAt: request.requestedAt, needs: request.needs ?? null, milestones: milestones(request), resubmissions: request.resubmissions ?? 0, offboarding: request.offboarding ? { route: request.offboarding.route, startedAt: request.offboarding.startedAt } : null } : null,
     };
   },
@@ -547,6 +564,11 @@ export const submit = ownerMutation({
     const now = Date.now();
     const wording = registrationWording(now);
     if (args.authorization !== wording) throw userError("Read and accept the charges to submit. They may have changed since the page loaded; the latest are shown now.");
+    // Submitting authorizes the setup, resubmission and monthly fees. Once they're really charged, a usable card must be on file.
+    if (meteringOn()) {
+      const cardIssue = await cardProblem(ctx, ctx.companyId, TEXTING_CARD_WHY, now);
+      if (cardIssue) throw userError(cardIssue);
+    }
     const handle = await handleOf(ctx, ctx.companyId);
     const links = linksFor(setup, handle);
     const input = await draftInput(ctx, setup, ctx.company, handle);

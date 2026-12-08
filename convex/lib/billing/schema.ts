@@ -69,6 +69,8 @@ export const messagingControlsValidator = v.object({
   }),
 });
 
+export const storedCardValidator = v.object({ brand: v.string(), last4: v.string(), expMonth: v.number(), expYear: v.number(), checkedAt: v.number() });
+
 export const billingTables = {
   billingAccounts: defineTable({
     companyId: v.id("companies"),
@@ -124,6 +126,11 @@ export const billingTables = {
     syncProblem: v.optional(v.string()),
     /** Stripe's customer under Autumn's, once the server found and checked it (convex/retention.ts). Never from a request. */
     stripeCustomerId: v.optional(v.string()),
+    /**
+     * The card on file, as Stripe last reported it during a billing sync (lib/billing/card.ts): only its brand,
+     * last four digits and expiry. Null: Stripe was asked and there is none. Missing: never read.
+     */
+    card: v.optional(v.union(v.null(), storedCardValidator)),
   })
     .index("by_company_env", ["companyId", "env"])
     .index("by_env_customer", ["env", "customerId"]),
