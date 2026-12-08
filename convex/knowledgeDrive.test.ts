@@ -220,9 +220,9 @@ describe("Google Drive as a knowledge source", () => {
     expect((await byLabel(s, "Training scan.pdf")).status).toBe("awaiting_confirmation");
   });
 
-  it("isn't read on its own for a company locked for an unpaid plan", async () => {
+  it("isn't read on its own for a company whose systems stopped for an unpaid plan", async () => {
     const s = await journey();
-    await s.t.run((ctx) => ctx.db.patch(s.owner.companyId, { billingLockedAt: NOW }));
+    await s.t.run((ctx) => ctx.db.patch(s.owner.companyId, { billingLockedAt: NOW, billingStoppedAt: NOW }));
     vi.setSystemTime(NOW + 86_400_000);
     const done = await s.t.mutation(internal.knowledgeMaintenance.company, { companyId: s.owner.companyId });
     expect(done.reread).toEqual({ drive: 0, web: 0, calls: 0 });

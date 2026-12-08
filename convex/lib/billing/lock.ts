@@ -1,21 +1,29 @@
 /**
- * The rules for an unpaid Selestial plan (convex/billingLock.ts does the work):
+ * The rules for an unpaid Selestial plan, as the Owner set them on December 8, 2026 (convex/billingLock.ts
+ * does the work; docs/billing/04-unpaid-plan.md explains it for people):
  *
- *   1st failed attempt   the Owner is told, with the amount and when Stripe tries again. Nothing changes.
- *   2nd failed attempt   the account locks: the team can't open the workspace and every agent pauses.
- *                        Booking pages, quote and payment links, the cleaner portal and the records stay.
- *   23 days locked       the Owner is reminded that the plan is canceled in 7 days.
- *   30 days locked       the plan is canceled. The data stays; choosing a plan again brings everything back.
- *   paid (any time)      the lock lifts at once and the agents return to how the Owner left them.
+ *   days 1-3          Stripe tries to collect once a day, 3 attempts in all (Stripe's retry schedule, set in
+ *                     its dashboard: docs/billing/04-unpaid-plan.md). The Owner is told after the first failure,
+ *                     and after the third that the account locks on day 7 unless paid. Nothing changes yet.
+ *   day 7             the account locks: nobody on the team can open the workspace until the past-due amount
+ *                     is paid. Agents, automations, booking pages, links and integrations keep running.
+ *   7 days locked     the systems stop: every agent pauses and the developer API and knowledge upkeep stop.
+ *                     Booking pages, quote and payment links, the cleaner portal and the records stay.
+ *   paid (any time)   everything opens again at once, with the agents as the Owner left them.
  *
- * The attempt count is Stripe's own (`attempt_count` on the invoice in its signed event), so a retry
- * schedule changed in Stripe's dashboard changes nothing here: the lock follows the second real failure.
+ * Selestial never cancels an unpaid plan by itself: staff decide (Stripe must be set to leave the subscription
+ * past due when its retries end, not to cancel it). The attempt count is Stripe's own (`attempt_count` on the
+ * invoice in its signed event); the lock follows the calendar from the first failure, so it happens on day 7
+ * even if Stripe's schedule tries fewer times.
  */
 const DAY = 86_400_000;
 
-export const LOCK_AFTER_ATTEMPTS = 2;
-export const CANCEL_AFTER_MS = 30 * DAY;
-export const REMIND_BEFORE_CANCEL_MS = 7 * DAY;
+/** Collection attempts Stripe makes, once a day; after the last one the countdown to the lock is shown. */
+export const COLLECTION_ATTEMPTS = 3;
+/** From the first failed payment to the lock: 3 days of attempts, then 4 more days. */
+export const LOCK_AFTER_FIRST_FAILURE_MS = 7 * DAY;
+/** From the lock to the systems stopping. */
+export const STOP_AFTER_LOCK_MS = 7 * DAY;
 
 /** The Stripe invoice events that matter here. */
 export const DUNNING_EVENTS = ["invoice.payment_failed", "invoice.paid", "invoice.voided", "invoice.marked_uncollectible"] as const;
@@ -118,15 +126,14 @@ export function parseInvoiceEvent(body: string): InvoiceEvent | null {
   };
 }
 
-/** Whether this failure locks the account. */
-export function locksAt(attempts: number): boolean {
-  return attempts >= LOCK_AFTER_ATTEMPTS;
+/** When an invoice that first failed at `firstFailedAt` locks the account, if still unpaid. */
+export function lockDueAt(firstFailedAt: number): number {
+  return firstFailedAt + LOCK_AFTER_FIRST_FAILURE_MS;
 }
 
-/** When a lock that began at `lockedAt` cancels the plan, and when the Owner is reminded before that. */
-export function lockDeadlines(lockedAt: number): { remindAt: number; cancelAt: number } {
-  const cancelAt = lockedAt + CANCEL_AFTER_MS;
-  return { remindAt: cancelAt - REMIND_BEFORE_CANCEL_MS, cancelAt };
+/** When a lock that began at `lockedAt` stops the company's systems, if still unpaid. */
+export function stopDueAt(lockedAt: number): number {
+  return lockedAt + STOP_AFTER_LOCK_MS;
 }
 
 /** "$299.00", for screens and notices. */

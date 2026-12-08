@@ -196,7 +196,7 @@ export const start = ownerMutation({
     const verdict = await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now });
     if (verdict.kind !== "eligible") throw userError(REFUSALS[verdict.kind]);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "demo.recruiter_checkout_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { offer: RECRUITER_INTRO.offerId, version: RECRUITER_INTRO.version } });
-    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", offer: "recruiter_intro" });
+    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", offer: "recruiter_intro", returnTo: "recruiter_start" });
   },
 });
 
@@ -225,7 +225,7 @@ export const startRegular = ownerMutation({
     // Someone who can still get the $29 month is never charged $39 for it by mistake.
     if ((await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now })).kind === "eligible") throw userError("Recruiter's $29 first month is available to you. Start it from the button for $29.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.checkout_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { price: "regular" } });
-    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing" });
+    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", returnTo: "recruiter_start" });
   },
 });
 

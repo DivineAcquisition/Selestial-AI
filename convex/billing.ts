@@ -15,16 +15,18 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, AUTUMN, BOTH_PLANS_INCLUDE, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
 import { eligibility, offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
+import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
-import { introFor, onRecruiterSynced, releaseIntro, reserveIntro } from "./lib/demo/intro";
+import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
 import { entitlementsOf } from "./lib/billing/entitlements";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
+import { purchaseReturnUrl, type ReturnPage } from "./lib/billing/returns";
 import { blockValidator, DEFAULT_CONTROLS, envValidator } from "./lib/billing/schema";
 import { companyQuery, ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
@@ -213,6 +215,13 @@ export const sweep = internalMutation({
       .query("aiExecutions")
       .withIndex("by_state_updated", (q) => q.eq("state", "reserved").lt("updatedAt", now - 5 * MINUTE))
       .take(100)) {
+      if ((row.lockExpiresAt ?? 0) < now && row.allowance) {
+        // Free setup work that never reported back: nothing was held, and its allowance unit is given back.
+        await ctx.db.patch(row._id, { state: "expired", settlement: "none", charged: 0, updatedAt: now });
+        await returnAllowance(ctx, row, now);
+        await noteExecution(ctx, row._id, { kind: "expired", credits: 0, note: "The work never reported back, so this free setup answer was given back." });
+        continue;
+      }
       if ((row.lockExpiresAt ?? 0) < now) {
         await ctx.db.patch(row._id, { state: "expired", settlement: "released", charged: 0, settleProblem: "The work did not finish before its hold expired; the credits went back.", updatedAt: now });
         await noteExecution(ctx, row._id, { kind: "expired", credits: 0, note: "The work never reported back, so the hold expired and its credits went back." });
@@ -349,8 +358,8 @@ async function closePaidIntents(ctx: MutationCtx, companyId: Id<"companies">, en
   const claimed = new Set(recent.map((row) => row.invoiceId).filter((id): id is string => id !== undefined));
   const isTopUp = (row: Doc<"billingIntents">) => row.kind === "top_up" || row.kind === "messaging_top_up";
   const invoiceFor = (intent: Doc<"billingIntents">) => {
-    // A messaging top-up is charged exactly its amount ($1 per 10,000 units) plus any tax, never less.
-    const least = intent.kind === "messaging_top_up" ? (intent.quantity ?? 0) / 10_000 : 0;
+    // A messaging top-up is charged exactly its amount ($1 per 10,000 units) plus any tax, never less; a credit pack its price.
+    const least = intent.kind === "messaging_top_up" ? (intent.quantity ?? 0) / 10_000 : intent.kind === "top_up" ? (CREDIT_PACKS.find((pack) => pack.planId === intent.planId)?.priceCents ?? 0) / 100 : 0;
     const found = invoices.filter((row) => row.status === "paid" && (row.plan_ids ?? []).includes(intent.planId ?? "") && row.created_at >= intent.createdAt && Number(row.total) >= least && !claimed.has(row.id)).sort((a, b) => a.created_at - b.created_at)[0];
     if (found) claimed.add(found.id);
     return found ?? null;
@@ -466,22 +475,26 @@ export function connectedOrRefuse() {
   return state;
 }
 
-/** Top-up pack sizes offered, from BILLING_TOP_UP_PACKS. Empty (the default) means top-ups are not on sale. */
-export function topUpPacks(): number[] {
+/**
+ * The approved credit packs on sale (lib/billing/catalog.ts CREDIT_PACKS). BILLING_TOP_UP_PACKS is the switch:
+ * unset (the default) means none, "on" all four, or a list of credit amounts (e.g. "185,480") those packs only.
+ * It is turned on once the pack plans are in Autumn's catalog. It can never offer a size that was not approved.
+ */
+export function topUpPacks(): CreditPack[] {
   const state = billingState();
   if (!state.connected || !state.card) return [];
-  return (process.env.BILLING_TOP_UP_PACKS ?? "")
-    .split(",")
-    .map((value) => Number(value.trim()))
-    .filter((value) => Number.isInteger(value) && value > 0 && value <= 1_000_000)
-    .slice(0, 4);
+  const raw = (process.env.BILLING_TOP_UP_PACKS ?? "").trim().toLowerCase();
+  if (!raw) return [];
+  if (raw === "on") return [...CREDIT_PACKS];
+  const sizes = new Set(raw.split(",").map((value) => Number(value.trim())));
+  return CREDIT_PACKS.filter((pack) => sizes.has(pack.credits));
 }
 
-export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro"; flowId?: Id<"cancelFlows"> }) {
+export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro"; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
   const state = connectedOrRefuse();
   if (!(await allow(ctx, `billing:${ctx.companyId}`, 20, 10 * MINUTE))) throw userError("That is a lot of billing requests in a few minutes. Wait a moment and try again.", "limit");
   const now = Date.now();
-  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}) });
+  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}), ...(fields.returnTo ? { returnTo: fields.returnTo } : {}) });
   await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${fields.kind}_started`, actor: byMember(ctx), subject: { table: "billingIntents", id: intentId }, data: { planId: fields.planId ?? null, quantity: fields.quantity ?? null } });
   await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId });
   return intentId;
@@ -508,10 +521,11 @@ export const startTopUp = ownerMutation({
   args: { credits: v.number() },
   handler: async (ctx, args) => {
     const state = connectedOrRefuse();
-    if (!topUpPacks().includes(args.credits)) throw userError("That top-up is not offered.");
+    const pack = topUpPacks().find((row) => row.credits === args.credits);
+    if (!pack) throw userError("That top-up is not offered.");
     const account = await accountFor(ctx, ctx.companyId, state.env);
     if (!account?.plan) throw userError("Top-ups add credits to an active plan. Choose a plan first.");
-    return startIntent(ctx, { kind: "top_up", planId: AUTUMN.topUpPlan, quantity: args.credits, stage: "previewing" });
+    return startIntent(ctx, { kind: "top_up", planId: pack.planId, quantity: pack.credits, stage: "previewing" });
   },
 });
 
@@ -713,10 +727,11 @@ export const runIntent = internalAction({
     if (!found) return;
     const { intent, plan } = found;
     const customerId = customerIdFor(intent.companyId);
+    // A fixed Selestial page chosen on the server (lib/billing/returns.ts); a browser never supplies the address.
     // A Recruiter purchase returns to Recruiter's own page, for the same company, which waits for billing to
     // confirm the payment and then opens the guided setup. The return itself proves nothing: only sync does.
     const recruiterPurchase = intent.offer === "recruiter_intro" || (intent.kind === "plan_change" && intent.planId === "recruiter");
-    const returnUrl = recruiterPurchase ? `${appOrigin() ?? "https://app.selestial.io"}/app/recruiter-start?checkout=returned&company=${intent.companyId}` : `${appOrigin() ?? "https://app.selestial.io"}/app/settings/billing?billing=returned`;
+    const returnUrl = purchaseReturnUrl(appOrigin(), intent.returnTo ?? (recruiterPurchase ? "recruiter_start" : "billing"), intent._id, intent.companyId);
     const answered = async (stage: "awaiting_confirmation" | "done" | "payment_needed" | "failed", extra: { preview?: string; url?: string; problem?: string } = {}): Promise<void> => {
       await ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage, ...extra });
     };
@@ -768,6 +783,9 @@ export const runIntent = internalAction({
         lostAgents: lost.agents,
         lostFeatures: lost.features,
       };
+      // A credit pack is sold only at its approved price: if Autumn would charge anything else, nothing is offered.
+      const pack = intent.kind === "top_up" ? CREDIT_PACKS.find((row) => row.planId === intent.planId) : undefined;
+      if (intent.kind === "top_up" && (!pack || preview.dueNowCents !== pack.priceCents)) return answered("failed", { problem: "This credit pack can't be bought right now. Nothing was charged. Please contact support@selestial.io." });
       // A note made before this preview (the last early-user place was taken) stays in front of the Owner.
       return answered("awaiting_confirmation", { preview: JSON.stringify(preview), ...(intent.problem ? { problem: intent.problem } : {}) });
     }
@@ -876,7 +894,38 @@ export const intent = ownerQuery({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.intentId);
     if (!row || row.companyId !== ctx.companyId) return null;
-    return { id: row._id, kind: row.kind, planId: row.planId ?? null, quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null };
+    const plan = row.kind === "plan_change" && row.planId && (PLAN_IDS as readonly string[]).includes(row.planId) ? (row.planId as keyof typeof PLANS) : null;
+    // What the Owner agrees to, shown beside Autumn's exact charge before anything is paid.
+    const terms = plan ? { planName: PLANS[plan].name, regularMonthlyCents: PLANS[plan].monthlyCents, includedCredits: plan === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[plan], agents: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent)).map((agent) => AGENT_CATALOG[agent].name) } : null;
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, terms };
+  },
+});
+
+/**
+ * The purchase an Owner just came back from a payment page for (?purchase=<id>), and whether billing has
+ * confirmed it. Returning from the payment page proves nothing: this answers "confirmed" only once Autumn's own
+ * record closed the purchase (the plan is active, or its paid invoice is there). An id from another company, or
+ * one that isn't an id at all, answers null.
+ */
+export const returning = ownerQuery({
+  whileLocked: true,
+  args: { purchase: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("billingIntents", args.purchase.slice(0, 64));
+    const row = id ? await ctx.db.get(id) : null;
+    if (!row || row.companyId !== ctx.companyId) return null;
+    const plan = verifiedPlan(ctx.company);
+    const confirmed = row.stage === "done" && (row.kind !== "plan_change" || plan === row.planId || row.planId === undefined);
+    return {
+      kind: row.kind,
+      planId: row.planId ?? null,
+      planName: row.planId && (PLAN_IDS as readonly string[]).includes(row.planId) ? PLANS[row.planId as keyof typeof PLANS].name : null,
+      state: confirmed ? ("confirmed" as const) : row.stage === "failed" ? ("failed" as const) : ("confirming" as const),
+      problem: row.stage === "failed" ? (row.problem ?? "The payment did not go through. Nothing was charged.") : null,
+      sinceMs: Date.now() - row.updatedAt,
+      /** A payment page that still needs the Owner (a card was declined, or the bank asked for verification). */
+      url: row.stage === "payment_needed" ? (row.url ?? null) : null,
+    };
   },
 });
 
@@ -967,7 +1016,7 @@ export const planAndUsage = ownerQuery({
         : null,
       usage: [...usage.values()].sort((a, b) => b.credits - a.credits),
       recent: executions.slice(0, 25).map((row) => ({ id: row._id, at: row.createdAt, agent: agentName(row.agent), task: TASKS[row.task].label, units: row.completedUnits ?? row.units, credits: row.charged ?? (ACTIVE_STATES.has(row.state) ? row.credits : 0), state: row.state, settlement: row.settlement, block: row.block ? BLOCK_WORDS[row.block] : null, rateCard: row.rateCardVersion, source: row.source ?? null })),
-      topUps: { packs: topUpPacks(), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
+      topUps: { packs: topUpPacks().map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents, bonusPercent: pack.bonusPercent })), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
       // A purchase still in progress is reopened for the Owner, unless they closed it or it has sat untouched for half an hour.
       pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < 30 * MINUTE)?._id ?? null,
     };

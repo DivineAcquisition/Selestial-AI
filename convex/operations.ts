@@ -17,7 +17,7 @@ import { DETECTORS, detectorFor } from "./lib/operations/detectors";
 import { reevaluate, resolveIncident, runDetector, stateWords, verifyIncident } from "./lib/operations/incidents";
 import { ALERT_CHANNELS, ALERT_PROBLEM_WORDS, combineOutcomes, type AlertLine, type AlertProblem } from "./lib/operations/alerts";
 import { environment, isNonProduction } from "./lib/environment";
-import { messagingCharges, rateCardReadiness } from "./lib/operations/readiness";
+import { billingReadiness, messagingCharges, rateCardReadiness } from "./lib/operations/readiness";
 import { queueStaffAlert } from "./lib/operations/notify";
 import { incidentReference, ownerCard, ownerUpdate } from "./lib/operations/owner";
 import { AUTO_RECONCILE_MS, firstAttempt, reconcilable, startReconcile } from "./lib/operations/reconcile";
@@ -213,7 +213,7 @@ export const overview = staffQuery({
         problem: undelivered ? (ALERT_PROBLEM_WORDS[delivery?.problem as AlertProblem] ?? "The alert sender has not run, or has not finished, since these alerts were raised.") : null,
       },
       // Deployment settings staff should see here rather than find out from an invoice (docs/billing/03-messaging-billing.md).
-      readiness: { environment: environment(), messagingCharges: messagingCharges(), rateCard: rateCardReadiness() },
+      readiness: { environment: environment(), messagingCharges: messagingCharges(), rateCard: rateCardReadiness(), billing: billingReadiness() },
       // Truncated at 500 open incidents: the counts say so rather than pretend.
       complete: open.length < 500,
       openCount: open.length,

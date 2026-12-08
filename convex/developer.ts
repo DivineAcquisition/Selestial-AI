@@ -104,7 +104,7 @@ async function connectionWords(ctx: QueryCtx, connection: Doc<"integrationConnec
     const partner = connection.partnerId ? await ctx.db.get(connection.partnerId) : null;
     if (!partner || partner.status !== "active") return "Selestial has paused this partner's access. Nothing it sends is accepted.";
   }
-  if (company.billingLockedAt !== undefined) return "Paused while the Selestial plan is unpaid.";
+  if (company.billingStoppedAt !== undefined) return "Paused while the Selestial plan is unpaid.";
   if (!verifiedPlan(company)) return "Paused: the company has no active Selestial plan.";
   return null;
 }

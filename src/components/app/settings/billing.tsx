@@ -4,13 +4,14 @@ import { ReferEarnCard } from "@/components/partners/refer-earn";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AiFeatures } from "@/components/app/billing/ai-features";
 import { CancelFlowDialog, usd } from "@/components/app/billing/cancel-flow";
 import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/components/app/billing/early-offer";
 import { ImpactTab } from "@/components/app/billing/impact";
 import { MessagingTab, ThreeBalances } from "@/components/app/billing/messaging";
+import { PaymentReturn, usePurchaseReturn } from "@/components/app/billing/payment-return";
 import { UsageDashboard } from "@/components/app/billing/usage";
 import { AvatarStack, CreditRing, HeroCard, HeroStat, Motion, SegmentedTabs } from "@/components/app/billing/visuals";
 import { useCompany } from "@/components/app/company";
@@ -86,7 +87,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected && !!data.account} /> : null}
+      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} /> : null}
       {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
           <AiFeatures />
@@ -106,12 +107,14 @@ function ConnectedView({ data }: { data: Connected }) {
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(data.pendingIntent);
   const account = data.account;
   const tab = useTab();
+  const purchase = usePurchaseReturn();
   useEffect(() => {
-    // Back from Stripe or the billing portal: read Autumn's record again.
+    // Back from Stripe or the billing portal: read Autumn's record again. A purchase shows its own confirmation below.
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("billing") === "returned") void refresh({ companyId }).catch(() => undefined);
   }, [companyId, refresh]);
   return (
     <>
+      {purchase ? <PaymentReturn purchase={purchase} /> : null}
       {data.env === "sandbox" ? <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">Sandbox billing: test cards only, nothing is really charged{data.rateCard?.fixture ? ", and credit prices are test values, not offers" : ""}.</p> : null}
       {data.problem ? <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">AI prices aren&apos;t published for your account yet, so new AI work is paused. Everything else keeps working.</p> : null}
       {account?.notices.length ? (
@@ -315,13 +318,20 @@ function TopUps({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billin
           <>
             <p className="text-sm text-muted-foreground">{data.topUps.validity} {data.topUps.consumption}</p>
             <p className="mt-1 text-xs text-muted-foreground">A top-up adds credits only: it never unlocks an agent or a feature. The exact price is shown before you pay. Nothing is bought automatically.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {data.topUps.packs.map((pack) => (
-                <Button key={pack} size="sm" variant="outline" loading={busy} disabled={!data.account?.plan} onClick={() => void run(async () => onIntent(await topUp({ companyId, credits: pack })))}>
-                  Add {pack.toLocaleString("en-US")} credits
-                </Button>
+                <li key={pack.credits} className="flex flex-col rounded-xl border border-border bg-white p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-heading text-3xl tracking-tight text-strong">{money(pack.priceCents)}</p>
+                    <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-xs font-medium text-brand-600 ring-1 ring-brand-500/25">+{pack.bonusPercent}% bonus</span>
+                  </div>
+                  <p className="mt-1 text-sm text-strong">{pack.credits.toLocaleString("en-US")} credits</p>
+                  <Button className="mt-3" size="sm" variant="outline" loading={busy} disabled={!data.account?.plan} onClick={() => void run(async () => onIntent(await topUp({ companyId, credits: pack.credits })))}>
+                    Buy {pack.credits.toLocaleString("en-US")} credits
+                  </Button>
+                </li>
               ))}
-            </div>
+            </ul>
           </>
         )}
         <FormError message={error} />
@@ -382,6 +392,20 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
   // Asked only where a purchase can be made; the server answers "none" unless $199 would be honored.
   const offer = useQuery(api.earlyOffer.mine, canBuy && (!current || upgrading) ? { companyId } : "skip");
+  // Chosen on the pricing page before signing up (?plan=operate): its price is shown once, to confirm or close.
+  // Previewing charges nothing; only the Owner's "Confirm and pay" does.
+  const chosen = useSearchParams()?.get("plan");
+  const previewed = useRef(false);
+  useEffect(() => {
+    if (previewed.current || !canBuy || (current && !upgrading) || chosen !== "operate") return;
+    const plan = catalog.plans.find((row) => row.id === "operate" && row.onSale);
+    if (!plan) return;
+    previewed.current = true;
+    const key = `selestial:plan-preview:${companyId}`;
+    if (window.sessionStorage.getItem(key)) return;
+    window.sessionStorage.setItem(key, String(Date.now()));
+    void run(async () => setIntentId(await change({ companyId, plan: "operate" })));
+  }, [canBuy, current, upgrading, chosen, catalog.plans, companyId, change, run]);
   return (
     <Panel title="Plans">
       <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : "One plan, with six agents that work today."}</p>
@@ -557,6 +581,18 @@ export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingInten
           </p>
           <p className="text-muted-foreground">Takes effect {preview.effectiveAt ? day(preview.effectiveAt) : "once the payment is confirmed"}.</p>
           {preview.nextCycleCents !== null ? <p className="text-muted-foreground">Then {money(preview.nextCycleCents)} from {day(preview.nextCycleAt)}.</p> : null}
+          {intent.terms ? (
+            <details className="mt-1 rounded-lg border border-border bg-[#f8f9fc] px-3 py-2 text-sm">
+              <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-[#6838ef]">What you&apos;re agreeing to</summary>
+              <ul className="mt-2 grid gap-1 text-muted-foreground">
+                <li>{intent.terms.planName}, billed monthly. It renews automatically each month until you cancel{intent.offer ? `, then continues at ${money(intent.terms.regularMonthlyCents)} a month` : ""}.</li>
+                {intent.terms.agents.length ? <li>Agents included: {intent.terms.agents.join(", ")}. Other agents stay locked and show how to upgrade.</li> : null}
+                <li>{intent.terms.includedCredits ? `${n(intent.terms.includedCredits)} AI credits included each month, reset at renewal.` : "AI credits are included each month."} More AI work can be paid for with credit packs, only if you buy them.</li>
+                <li>Texts and email aren&apos;t part of the plan price: they are paid from a separate prepaid messaging balance you add funds to.</li>
+                <li>Cancel any time in Plan &amp; Usage. Access continues to the end of the month you paid for.</li>
+              </ul>
+            </details>
+          ) : null}
           {preview.lostAgents.length || preview.lostFeatures.length ? <p className="text-strong">At that date the company loses: {[...preview.lostAgents, ...preview.lostFeatures].join(", ")}. Records, completed work, signed agreements and portal data are kept. Work already started before then finishes; new work for these stops.</p> : null}
           {intent.kind === "plan_change" && intent.planId === "expand" ? <p className="text-xs text-muted-foreground">Credits used so far this month still count after the upgrade: the new allowance is Expand&apos;s, less what was already used.</p> : null}
           <div className="mt-2 flex gap-2">

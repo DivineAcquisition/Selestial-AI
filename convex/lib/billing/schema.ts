@@ -10,6 +10,7 @@ import { v } from "convex/values";
 import { literals } from "../statuses";
 import { PLAN_IDS, STORED_AGENT_IDS } from "./catalog";
 import { TASK_IDS } from "./rateCards";
+import { RETURN_PAGE_KEYS } from "./returns";
 import { CANCEL_REASONS, OFFER_IDS, STAY_NEEDS } from "./retention";
 
 export const envValidator = v.union(v.literal("sandbox"), v.literal("production"));
@@ -167,6 +168,11 @@ export const billingTables = {
     link: v.optional(v.object({ label: v.string(), path: v.string() })),
     /** The media setup it was priced for. */
     variant: v.optional(v.object({ size: v.optional(v.string()), fast: v.optional(v.boolean()), durationSeconds: v.optional(v.number()) })),
+    /**
+     * Work that a narrowly scoped, audited allowance paid for instead of the company's credits (lib/billing/allowance.ts).
+     * No credits are held or charged for it; `credits` keeps what it would have cost, for the record.
+     */
+    allowance: v.optional(v.literal("recruiter_setup")),
     /** Every step of its charge, in order: opened, held, confirmed, released, and why. */
     history: v.optional(v.array(v.object({ at: v.number(), kind: v.string(), credits: v.optional(v.number()), note: v.optional(v.string()) }))),
     createdAt: v.number(),
@@ -182,7 +188,7 @@ export const billingTables = {
   /** Each Autumn webhook once, by its delivery id. */
   /**
    * One unpaid Selestial plan invoice and what Selestial did about it (convex/billingLock.ts): each failed
-   * attempt Stripe reported, the lock after the second, the reminder, and how it ended.
+   * attempt Stripe reported, the lock on day 7, the stop 7 days later, and how it ended.
    */
   billingDunning: defineTable({
     companyId: v.id("companies"),
@@ -203,10 +209,13 @@ export const billingTables = {
     /** Why the last attempt failed, in Stripe's words (a decline message), when given. */
     lastFailure: v.optional(v.string()),
     lockedAt: v.optional(v.number()),
-    /** The agents the Owner had paused before the lock paused all of them; restored when it ends. */
+    /** When the company's systems stopped for this invoice (7 days after the lock, convex/lib/billing/lock.ts). */
+    stoppedAt: v.optional(v.number()),
+    /** The agents the Owner had paused before the stop (or, on older rows, the lock) paused all of them; restored when it ends. */
     priorPausedAgents: v.optional(v.array(v.string())),
+    /** Older rows only: the reminder before an automatic cancellation, which no longer happens. */
     reminderSentAt: v.optional(v.number()),
-    /** The last time canceling the plan was asked of Autumn, so a failure is retried hours later, not every sweep. */
+    /** Older rows only: when canceling the plan was last asked of Autumn. Selestial no longer cancels unpaid plans. */
     cancelTriedAt: v.optional(v.number()),
     /** Set once: when the invoice stopped being unpaid, and why. */
     resolvedAt: v.optional(v.number()),
@@ -218,6 +227,23 @@ export const billingTables = {
     .index("by_invoice", ["invoiceId"])
     .index("by_company_resolved", ["companyId", "resolvedAt"])
     .index("by_resolved_locked", ["resolvedAt", "lockedAt"]),
+
+  /**
+   * One row per company, environment and allowance: how much of a one-time, Selestial-paid allowance was used
+   * (lib/billing/allowance.ts). Counted in the same mutation that opens the work, so two requests can never both
+   * take the last free unit; given back when the work fails.
+   */
+  billingAllowances: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    kind: v.literal("recruiter_setup"),
+    /** The allowance's terms version in force when it was first used. */
+    version: v.string(),
+    used: v.number(),
+    cap: v.number(),
+    firstUsedAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_env_kind", ["companyId", "env", "kind"]),
 
   billingWebhooks: defineTable({
     env: envValidator,
@@ -275,6 +301,8 @@ export const billingTables = {
     offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"))),
     /** The cancellation flow a cancel or uncancel was asked from (convex/retention.ts), for the report. */
     flowId: v.optional(v.id("cancelFlows")),
+    /** The Selestial page the Owner returns to from a payment page (lib/billing/returns.ts). Unset: Plan & usage. */
+    returnTo: v.optional(literals(RETURN_PAGE_KEYS)),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_company_created", ["companyId", "createdAt"]),

@@ -270,12 +270,12 @@ describe("custom domains", () => {
       vi.setSystemTime(Date.now() + 60_000);
       // During the lock-down: staff suspend Charlie for their own reason (the time on the company does not change)...
       await staff.mutation(api.compliance.setSuspended, { companyId: during.companyId, suspended: true, note: "Reported for spam during the incident." });
-      // ...Delta's plan goes unpaid and locks, remembering the lock-down's pauses as if they were the Owner's...
+      // ...Delta's plan goes unpaid and its systems stop, remembering the lock-down's pauses as if they were the Owner's...
       const lockedAt = Date.now();
       const dunningId = await t.run(async (ctx) => {
         const all = (await ctx.db.get(unpaid.companyId))!.pausedAgents;
-        await ctx.db.patch(unpaid.companyId, { billingLockedAt: lockedAt });
-        return ctx.db.insert("billingDunning", { companyId: unpaid.companyId, env: "sandbox", invoiceId: "in_test_1", attempts: 4, amountCents: 9900, currency: "usd", hostedUrl: null, firstFailedAt: lockedAt, lastFailedAt: lockedAt, nextAttemptAt: null, lockedAt, priorPausedAgents: all, events: [], updatedAt: lockedAt });
+        await ctx.db.patch(unpaid.companyId, { billingLockedAt: lockedAt, billingStoppedAt: lockedAt });
+        return ctx.db.insert("billingDunning", { companyId: unpaid.companyId, env: "sandbox", invoiceId: "in_test_1", attempts: 4, amountCents: 9900, currency: "usd", hostedUrl: null, firstFailedAt: lockedAt, lastFailedAt: lockedAt, nextAttemptAt: null, lockedAt, stoppedAt: lockedAt, priorPausedAgents: all, events: [], updatedAt: lockedAt });
       });
       // ...and someone sets Echo's pauses by hand.
       await t.run((ctx) => ctx.db.patch(changed.companyId, { pausedAgents: ["dispatch"] }));
@@ -299,7 +299,7 @@ describe("custom domains", () => {
       const charlie = (await t.run((ctx) => ctx.db.get(during.companyId)))!;
       expect(charlie.suspendedAt).toBeDefined();
       expect(why[during.companyId]).toMatch(/suspension changed since the lock-down/);
-      // Delta: locked for an unpaid plan, so every agent stays paused, and paying gives back the Owner's own choice.
+      // Delta: stopped for an unpaid plan, so every agent stays paused, and paying gives back the Owner's own choice.
       const delta = (await t.run((ctx) => ctx.db.get(unpaid.companyId)))!;
       expect(delta.suspendedAt).toBeUndefined();
       expect(delta.billingLockedAt).toBe(lockedAt);

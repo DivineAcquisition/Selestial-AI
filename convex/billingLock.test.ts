@@ -1,9 +1,10 @@
 /**
  * @vitest-environment edge-runtime
  *
- * An unpaid Selestial plan (convex/billingLock.ts): warned after the first failed payment, locked after
- * the second, reminded at 23 days, canceled at 30, and reopened the moment it's paid. Stripe's events
- * arrive signed at /webhooks/stripe-billing; Autumn is the stand-in from tests/setupBilling.ts.
+ * An unpaid Selestial plan (convex/billingLock.ts): warned after the first failed payment and after the
+ * third, locked on day 7, its systems stopped 7 days later, never canceled by Selestial, and reopened the
+ * moment it's paid. Stripe's events arrive signed at /webhooks/stripe-billing; Autumn is the stand-in from
+ * tests/setupBilling.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +13,7 @@ import { fakeStripe } from "../tests/fakeStripe";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { CANCEL_AFTER_MS, parseInvoiceEvent, REMIND_BEFORE_CANCEL_MS } from "./lib/billing/lock";
+import { LOCK_AFTER_FIRST_FAILURE_MS, parseInvoiceEvent, STOP_AFTER_LOCK_MS } from "./lib/billing/lock";
 import { setStripeTransportForTests, signForTests } from "./lib/finance/stripe";
 import { AGENTS } from "./lib/statuses";
 
@@ -70,6 +71,15 @@ const notices = (t: T, companyId: Id<"companies">) =>
   );
 const companyRow = (t: T, companyId: Id<"companies">) => t.run((ctx) => ctx.db.get(companyId));
 
+/** Moves the clock on and runs the hourly sweep, as the cron would. */
+async function later(t: T, ms: number) {
+  vi.setSystemTime(Date.now() + ms);
+  await t.mutation(internal.billingLock.sweep, {});
+  await settle(t);
+}
+/** Past the 7 days from the first failure: the account locks if still unpaid. */
+const toLock = (t: T) => later(t, LOCK_AFTER_FIRST_FAILURE_MS + HOUR_MS);
+
 describe("an unpaid plan", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Billing tests must use mocked providers; live network is disabled."); }));
@@ -85,58 +95,111 @@ describe("an unpaid plan", () => {
     setStripeTransportForTests(null);
   });
 
-  it("warns after the first failure, locks after the second, and reopens as the Owner left it once paid", async () => {
+  it("warns after the first and third failures, locks on day 7 with everything still running, stops it 7 days later, and reopens as the Owner left it once paid", async () => {
     const s = await setup();
     const manager = await addMember(s.t, s.as, s.companyId, "mgr", "manager");
-    // The Owner had paused Recruiter themselves; that choice must survive the lock.
+    // The Owner had paused Recruiter themselves; that choice must survive the stop.
     await s.t.run((ctx) => ctx.db.patch(s.companyId, { pausedAgents: ["recruiter"] }));
 
     expect(await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 1 }))).toBe(200);
     expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
     expect(await notices(s.t, s.companyId)).toEqual(["first_failure"]);
     const warned = await s.as.query(api.billingLock.status, { companyId: s.companyId });
-    expect(warned).toMatchObject({ locked: false, warning: { amountCents: 29900, payUrl: "https://invoice.stripe.test/in_plan_1" } });
+    expect(warned).toMatchObject({ locked: false, warning: { amountCents: 29900, payUrl: "https://invoice.stripe.test/in_plan_1", lockAt: NOW + LOCK_AFTER_FIRST_FAILURE_MS } });
+
+    // Stripe tries once a day: the second and third failures lock nothing; the third says when the lock comes.
+    vi.setSystemTime(NOW + DAY);
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2 }));
+    vi.setSystemTime(NOW + 2 * DAY);
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 3, last_finalization_error: { message: "Your card was declined." } }));
+    await s.t.mutation(internal.billingLock.sweep, {});
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
+    expect(await notices(s.t, s.companyId)).toEqual(["first_failure", "lock_soon"]);
     // The workspace still opens.
     await s.as.query(api.companies.get, { companyId: s.companyId });
 
-    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2, last_finalization_error: { message: "Your card was declined." } }));
+    // Day 7: locked. Nobody can open the workspace, but the agents keep running.
+    vi.setSystemTime(NOW + LOCK_AFTER_FIRST_FAILURE_MS + HOUR_MS);
+    await s.t.mutation(internal.billingLock.sweep, {});
+    await settle(s.t);
     const locked = await companyRow(s.t, s.companyId);
     const lockedAt = locked!.billingLockedAt!;
-    expect(lockedAt - NOW).toBeLessThan(1000);
-    expect([...(locked?.pausedAgents ?? [])].sort()).toEqual([...AGENTS].sort());
-    expect(await notices(s.t, s.companyId)).toEqual(["first_failure", "locked"]);
+    expect(lockedAt).toBeGreaterThanOrEqual(NOW + LOCK_AFTER_FIRST_FAILURE_MS);
+    expect(locked?.billingStoppedAt).toBeUndefined();
+    expect(locked?.pausedAgents).toEqual(["recruiter"]);
+    expect(await notices(s.t, s.companyId)).toEqual(["first_failure", "lock_soon", "locked"]);
     expect(await s.as.query(api.companies.mine, {})).toEqual([{ companyId: s.companyId, name: "Alpha Cleaning", role: "owner", locked: true }]);
-
-    // Nobody on the team can open the workspace; the Owner can see what's owed and pay.
     for (const who of [s.as, manager]) expect(await refusal(who.query(api.companies.get, { companyId: s.companyId }))).toMatch(/locked because the Selestial plan is unpaid/);
     const forOwner = await s.as.query(api.billingLock.status, { companyId: s.companyId });
-    expect(forOwner).toMatchObject({ locked: true, owner: true, amountCents: 29900, attempts: 2, payUrl: "https://invoice.stripe.test/in_plan_1", failure: "Your card was declined.", cancelAt: lockedAt + CANCEL_AFTER_MS });
+    expect(forOwner).toMatchObject({ locked: true, stopped: false, owner: true, amountCents: 29900, attempts: 3, payUrl: "https://invoice.stripe.test/in_plan_1", failure: "Your card was declined.", stopAt: lockedAt + STOP_AFTER_LOCK_MS });
     const forManager = await manager.query(api.billingLock.status, { companyId: s.companyId });
     expect(forManager).toMatchObject({ locked: true, owner: false, payUrl: null, failure: null });
     expect(forManager.ownerName).toBeTruthy();
-    await s.as.mutation(api.billing.refresh, { companyId: s.companyId });
+
+    // 7 days locked: the systems stop. Sweeping again changes nothing more.
+    vi.setSystemTime(lockedAt + STOP_AFTER_LOCK_MS - HOUR_MS);
+    await s.t.mutation(internal.billingLock.sweep, {});
+    expect((await companyRow(s.t, s.companyId))?.billingStoppedAt).toBeUndefined();
+    await later(s.t, 2 * HOUR_MS);
+    await s.t.mutation(internal.billingLock.sweep, {});
+    const stopped = await companyRow(s.t, s.companyId);
+    expect(stopped?.billingStoppedAt).toEqual(expect.any(Number));
+    expect([...(stopped?.pausedAgents ?? [])].sort()).toEqual([...AGENTS].sort());
+    expect(await notices(s.t, s.companyId)).toEqual(["first_failure", "lock_soon", "locked", "stopped"]);
+    expect(await s.as.query(api.billingLock.status, { companyId: s.companyId })).toMatchObject({ locked: true, stopped: true });
+    // Selestial never cancels the plan by itself, however long it stays unpaid.
+    await later(s.t, 60 * DAY);
+    expect(billing.state.calls.some((call) => call.path === "/v1/billing.update")).toBe(false);
 
     // Paid: open again at once, with the Owner's own pause put back.
-    await deliver(s.t, invoiceEvent("invoice.paid", s.companyId, { attempt_count: 2, amount_remaining: 0 }));
+    await deliver(s.t, invoiceEvent("invoice.paid", s.companyId, { attempt_count: 3, amount_remaining: 0 }));
     const reopened = await companyRow(s.t, s.companyId);
     expect(reopened?.billingLockedAt).toBeUndefined();
+    expect(reopened?.billingStoppedAt).toBeUndefined();
     expect(reopened?.pausedAgents).toEqual(["recruiter"]);
-    expect(await notices(s.t, s.companyId)).toEqual(["first_failure", "locked", "reinstated"]);
+    expect(await notices(s.t, s.companyId)).toEqual(["first_failure", "lock_soon", "locked", "stopped", "reinstated"]);
     await s.as.query(api.companies.get, { companyId: s.companyId });
-    expect(await s.as.query(api.billingLock.status, { companyId: s.companyId })).toMatchObject({ locked: false, warning: null });
+    expect(await s.as.query(api.billingLock.status, { companyId: s.companyId })).toMatchObject({ locked: false, stopped: false, warning: null });
+    const types = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).map((event) => event.type));
+    expect(types).toEqual(expect.arrayContaining(["billing.account_locked", "billing.systems_stopped", "billing.account_reinstated"]));
+    expect(types).not.toContain("billing.plan_canceled_unpaid");
+  });
+
+  it("reopens a locked account whose systems were still running without touching the agents", async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { pausedAgents: ["recruiter"] }));
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 1 }));
+    await toLock(s.t);
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toEqual(expect.any(Number));
+    // The Owner changes nothing while locked; Selestial changes nothing either.
+    await deliver(s.t, invoiceEvent("invoice.paid", s.companyId, { attempt_count: 1, amount_remaining: 0 }));
+    const reopened = await companyRow(s.t, s.companyId);
+    expect(reopened).toMatchObject({ pausedAgents: ["recruiter"] });
+    expect(reopened?.billingLockedAt).toBeUndefined();
+    expect(await notices(s.t, s.companyId)).toEqual(["first_failure", "locked", "reinstated"]);
+  });
+
+  it("locks at once when a failure is first reported after the 7 days already ran out", async () => {
+    const s = await setup();
+    const failure = invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 3 });
+    vi.setSystemTime(NOW + LOCK_AFTER_FIRST_FAILURE_MS + DAY);
+    await deliver(s.t, failure);
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toEqual(expect.any(Number));
+    expect(await notices(s.t, s.companyId)).toEqual(["locked"]);
   });
 
   it("counts Stripe's attempts, however the events arrive, and applies each event once", async () => {
     const s = await setup();
-    const second = invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2 });
-    await deliver(s.t, second);
-    // The second attempt arrived first: it locks, and the late first one sends no "first failure" warning.
+    const third = invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 3 });
+    await deliver(s.t, third);
+    // The third attempt arrived first: it warns of the lock, and the late first one sends no "first failure" warning.
     await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 1 }));
-    await deliver(s.t, second);
-    expect(await notices(s.t, s.companyId)).toEqual(["locked"]);
+    await deliver(s.t, third);
+    expect(await notices(s.t, s.companyId)).toEqual(["lock_soon"]);
     const rows = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ attempts: 2, lockedAt: expect.any(Number) });
+    expect(rows[0]).toMatchObject({ attempts: 3 });
+    expect(rows[0].lockedAt).toBeUndefined();
   });
 
   it("ignores one-off purchases, invoices it never saw fail, and forged deliveries", async () => {
@@ -164,16 +227,16 @@ describe("an unpaid plan", () => {
     expect(after?.pausedAgents).toEqual(["recruiter"]);
     expect(await notices(s.t, s.companyId)).toEqual([]);
     expect(await s.as.query(api.billingLock.status, { companyId: s.companyId })).toMatchObject({ locked: false, warning: null });
-    // Nothing is left to cancel the plan 30 days later.
-    vi.setSystemTime(NOW + CANCEL_AFTER_MS + DAY);
-    await s.t.mutation(internal.billingLock.sweep, {});
-    await settle(s.t);
-    expect(billing.state.calls.some((call) => call.path === "/v1/billing.update")).toBe(false);
+    // Nothing is left to lock a week later.
+    await toLock(s.t);
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
     // The same holds for a voided invoice, and a different invoice still locks as usual.
     await deliver(s.t, invoiceEvent("invoice.voided", s.companyId, { id: "in_void" }));
     await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { id: "in_void", attempt_count: 3 }));
+    await toLock(s.t);
     expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
     await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { id: "in_next", attempt_count: 2 }));
+    await toLock(s.t);
     expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toEqual(expect.any(Number));
   });
 
@@ -183,7 +246,8 @@ describe("an unpaid plan", () => {
     process.env.STRIPE_SECRET_KEY = "sk_test_only_key";
     setStripeTransportForTests(stripe.fetch);
     stripe.state.invoices.set("in_plan_1", { id: "in_plan_1", status: "open", customer: "cus_plan_1" });
-    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2 }));
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 3 }));
+    await toLock(s.t);
     expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toEqual(expect.any(Number));
 
     // Still unpaid in Stripe: asking changes nothing, however often the Owner asks.
@@ -201,7 +265,7 @@ describe("an unpaid plan", () => {
     await s.as.mutation(api.billing.refresh, { companyId: s.companyId });
     await settle(s.t);
     expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
-    expect(await notices(s.t, s.companyId)).toEqual(["locked", "reinstated"]);
+    expect(await notices(s.t, s.companyId)).toEqual(["lock_soon", "locked", "reinstated"]);
     const [row] = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
     expect(row).toMatchObject({ resolution: "paid" });
     // A manager cannot ask on the Owner's behalf.
@@ -215,8 +279,9 @@ describe("an unpaid plan", () => {
     process.env.STRIPE_SECRET_KEY = "sk_test_only_key";
     setStripeTransportForTests(stripe.fetch);
     stripe.state.invoices.set("in_plan_1", { id: "in_plan_1", status: "paid", customer: "cus_plan_1" });
-    // Only the late failure arrives; the "paid" event was lost altogether.
+    // Only the late failure arrives; the "paid" event was lost altogether. The lock reads Stripe and lifts.
     await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2 }));
+    await toLock(s.t);
     expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
     expect((await s.t.run((ctx) => ctx.db.query("billingDunning").collect()))[0]).toMatchObject({ resolution: "paid" });
   });
@@ -230,7 +295,8 @@ describe("an unpaid plan", () => {
       return new Response(JSON.stringify({ error: { message: "No such customer" } }), { status: 404 });
     });
     await deliver(s.t, invoiceEvent("invoice.payment_failed", null, { attempt_count: 2 }));
-    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toEqual(expect.any(Number));
+    expect(await s.t.run((ctx) => ctx.db.query("billingDunning").collect())).toEqual([expect.objectContaining({ companyId: s.companyId, attempts: 2 })]);
+    expect(await notices(s.t, s.companyId)).toEqual(["first_failure"]);
 
     await deliver(s.t, invoiceEvent("invoice.payment_failed", null, { id: "in_stranger", customer: "cus_unknown", attempt_count: 2 }));
     const kept = await s.t.run((ctx) => ctx.db.query("billingWebhooks").collect());
@@ -251,64 +317,33 @@ describe("an unpaid plan", () => {
     expect((await s.t.run((ctx) => ctx.db.query("incidents").collect()))[0].resolvedAt).toBeGreaterThan(0);
   });
 
-  it("reminds the Owner 7 days before, cancels the plan after 30 days locked, and keeps the records", async () => {
+  it("is canceled only when staff with billing adjustments decide, on the plan Autumn holds, and starts the deletion clock", async () => {
     const s = await setup();
     await s.t.run((ctx) => ctx.db.patch(s.companyId, { pausedAgents: ["retention"] }));
-    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2 }));
-
-    vi.setSystemTime(NOW + CANCEL_AFTER_MS - REMIND_BEFORE_CANCEL_MS - DAY);
-    await s.t.mutation(internal.billingLock.sweep, {});
-    await settle(s.t);
-    expect(await notices(s.t, s.companyId)).toEqual(["locked"]);
-
-    vi.setSystemTime(NOW + CANCEL_AFTER_MS - REMIND_BEFORE_CANCEL_MS + DAY);
-    await s.t.mutation(internal.billingLock.sweep, {});
-    await s.t.mutation(internal.billingLock.sweep, {});
-    await settle(s.t);
-    expect(await notices(s.t, s.companyId)).toEqual(["locked", "cancel_soon"]);
-
-    vi.setSystemTime(NOW + CANCEL_AFTER_MS + HOUR_MS);
-    await s.t.mutation(internal.billingLock.sweep, {});
-    await settle(s.t);
-    const cancel = billing.state.calls.find((call) => call.path === "/v1/billing.update");
-    expect(cancel?.body).toMatchObject({ customer_id: `company_${s.companyId}`, cancel_action: "cancel_immediately" });
-    const after = await companyRow(s.t, s.companyId);
-    expect(after?.billingLockedAt).toBeUndefined();
-    expect(after?.pausedAgents).toEqual(["retention"]);
-    // Autumn now reports no plan, so agents still can't run until a plan is chosen again.
-    expect(after?.plan).toBeUndefined();
-    expect(await notices(s.t, s.companyId)).toEqual(["locked", "cancel_soon", "canceled"]);
-    const [row] = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
-    expect(row).toMatchObject({ resolution: "canceled" });
-    const types = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).map((event) => event.type));
-    expect(types).toEqual(expect.arrayContaining(["billing.account_locked", "billing.plan_canceled_unpaid", "billing.account_reinstated"]));
-  });
-
-  it("treats a cancellation Autumn already has as done, not as a failure to retry", async () => {
-    const s = await setup();
-    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2 }));
-    const [row] = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
-    // An earlier try reached Autumn and its answer was lost: this one is answered as a replay.
-    billing.state.keys.add(`dunning-cancel:${row._id}`);
-    vi.setSystemTime(NOW + CANCEL_AFTER_MS + HOUR_MS);
-    await s.t.mutation(internal.billingLock.sweep, {});
-    await settle(s.t);
-    expect((await s.t.run((ctx) => ctx.db.get(row._id)))).toMatchObject({ resolution: "canceled" });
-    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
-    expect(await notices(s.t, s.companyId)).toEqual(["locked", "canceled"]);
-  });
-
-  it("cancels the plan Autumn actually holds, so a company on the introductory plan is cancelled too, and starts the deletion clock", async () => {
-    const s = await setup();
-    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2 }));
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 3 }));
+    await toLock(s.t);
+    await later(s.t, STOP_AFTER_LOCK_MS + HOUR_MS);
     const account = await s.t.run(async (ctx) => (await ctx.db.query("billingAccounts").withIndex("by_company_env", (q) => q.eq("companyId", s.companyId)).first())!);
     await s.t.run((ctx) => ctx.db.patch(account._id, { autumnPlanId: "operate_early" }));
-    vi.setSystemTime(NOW + CANCEL_AFTER_MS + HOUR_MS);
-    await s.t.mutation(internal.billingLock.sweep, {});
+    await staffWith(s.t, { subject: "staff-billing", email: "billing@selestial.test", name: "Billing" }, ["billing.adjust"]);
+    await staffWith(s.t, { subject: "staff-plain", email: "plain@selestial.test", name: "Plain" }, []);
+    const billingStaff = s.t.withIdentity(person("staff-billing", { email: "billing@selestial.test" }));
+    const plainStaff = s.t.withIdentity(person("staff-plain", { email: "plain@selestial.test" }));
+    const [row] = await billingStaff.query(api.billingLock.lockedAccounts, {});
+    expect(row).toMatchObject({ stopped: true });
+    await expect(plainStaff.mutation(api.billingLock.cancelForNonPayment, { id: row.id, note: "Company closed its business" })).rejects.toThrow();
+    expect(await refusal(billingStaff.mutation(api.billingLock.cancelForNonPayment, { id: row.id, note: "gone" }))).toMatch(/Say why/);
+    expect(billing.state.calls.some((call) => call.path === "/v1/billing.update")).toBe(false);
+
+    await billingStaff.mutation(api.billingLock.cancelForNonPayment, { id: row.id, note: "Company closed its business in March" });
     await settle(s.t);
     const cancel = billing.state.calls.find((call) => call.path === "/v1/billing.update");
-    expect(cancel?.body).toMatchObject({ plan_id: "operate_early", cancel_action: "cancel_immediately" });
-    // The 90-day deletion clock: a request for staff, nothing deleted (convex/companyDeletion.test.ts covers it in full).
+    expect(cancel?.body).toMatchObject({ customer_id: `company_${s.companyId}`, plan_id: "operate_early", cancel_action: "cancel_immediately" });
+    const after = await companyRow(s.t, s.companyId);
+    expect(after?.billingLockedAt).toBeUndefined();
+    expect(after?.billingStoppedAt).toBeUndefined();
+    expect(after?.pausedAgents).toEqual(["retention"]);
+    expect(await notices(s.t, s.companyId)).toEqual(["lock_soon", "locked", "stopped", "canceled"]);
     const requests = await s.t.run((ctx) => ctx.db.query("trustRequests").withIndex("by_company_received", (q) => q.eq("companyId", s.companyId)).collect());
     expect(requests).toEqual([expect.objectContaining({ kind: "privacy", subtype: "deletion", status: "received" })]);
     expect((await companyRow(s.t, s.companyId))?.closingAt).toBeUndefined();
@@ -317,12 +352,13 @@ describe("an unpaid plan", () => {
   it("lets staff with billing adjustments lift a lock, with a reason, and nobody else", async () => {
     const s = await setup();
     await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 2 }));
+    await toLock(s.t);
     await staffWith(s.t, { subject: "staff-billing", email: "billing@selestial.test", name: "Billing" }, ["billing.adjust"]);
     await staffWith(s.t, { subject: "staff-plain", email: "plain@selestial.test", name: "Plain" }, []);
     const billingStaff = s.t.withIdentity(person("staff-billing", { email: "billing@selestial.test" }));
     const plainStaff = s.t.withIdentity(person("staff-plain", { email: "plain@selestial.test" }));
     const [locked] = await billingStaff.query(api.billingLock.lockedAccounts, {});
-    expect(locked).toMatchObject({ companyId: s.companyId, amountCents: 29900, cancelAt: locked.lockedAt + CANCEL_AFTER_MS });
+    expect(locked).toMatchObject({ companyId: s.companyId, amountCents: 29900, stopAt: locked.lockedAt + STOP_AFTER_LOCK_MS, stopped: false });
     await expect(plainStaff.mutation(api.billingLock.lift, { id: locked.id, note: "Paid by bank transfer" })).rejects.toThrow();
     expect(await refusal(billingStaff.mutation(api.billingLock.lift, { id: locked.id, note: "ok" }))).toMatch(/Say why/);
     await billingStaff.mutation(api.billingLock.lift, { id: locked.id, note: "Paid by bank transfer on 3/2" });

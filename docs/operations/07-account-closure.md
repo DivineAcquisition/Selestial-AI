@@ -16,7 +16,7 @@ Code: `convex/dataRights.ts`, `convex/requests.ts`, `convex/retention.ts`, `conv
 | Erasing one customer's or one cleaner's personal details | **Built, self-serve.** Owner only, with a deletion record. Opt-outs are kept. |
 | Asking for the whole company to be deleted | **A request.** `requestCompanyDeletion` files a privacy request for staff, due in 90 days. It deletes nothing. After asking, the Owner sees its status (received → in progress → completed, with the due date) and what is kept and why (Settings › Privacy & messaging; `companyDeletion.status`). |
 | Deleting a company's records | **Built, staff-run** (`convex/companyDeletion.ts`). From the request page in the staff console: a precondition checklist, the retention summary, a typed confirmation of the company's name, live progress and the final summary. Needs the Destructive actions capability (`records.destroy`). Never starts by itself. |
-| A deletion clock when a plan is cancelled for non-payment | **Built.** When the plan is cancelled after 30 days locked (`billingLock.canceled`), the same deletion request is opened automatically: status received, due in 90 days, note "plan cancelled for non-payment". It deletes nothing. |
+| A deletion clock when a plan is cancelled for non-payment | **Built.** When staff cancel a locked plan for non-payment (`billingLock.cancelForNonPayment` → `billingLock.canceled`; Selestial never cancels by itself since December 8, 2026), the same deletion request is opened automatically: status received, due in 90 days, note "plan cancelled for non-payment". It deletes nothing. |
 | Overdue deletions and failed runs | **Built.** The operations check `company_deletion` raises a staff incident when a deletion request is within 14 days of its due date and not completed, and when a run fails or stops making progress. |
 | A path to export from the locked screen | **Missing in the screen.** The backend allows export while locked; `src/components/app/billing/locked.tsx` offers only paying and switching business. |
 
@@ -212,7 +212,7 @@ require it).
 
 3. **"You may stop using Selestial at any time. Export what you need first."**
    `src/lib/trust/documents/terms.ts:179`, and the unpaid-plan flow (`docs/billing/04-unpaid-plan.md`): the
-   plan is cancelled after 30 days locked (`convex/lib/billing/lock.ts:17`, `convex/billingLock.ts:333`).
+   plan is cancelled only when staff decide (`billingLock.cancelForNonPayment`; never automatically since December 8, 2026).
    *Behaviour:* export now works while locked at the backend (`convex/dataRights.ts:50,74,98`), but the
    locked screen (`src/components/app/billing/locked.tsx`) has no way to reach it, so a locked Owner still
    cannot export without help. After cancellation nothing is deleted and nothing tells the Owner how long
