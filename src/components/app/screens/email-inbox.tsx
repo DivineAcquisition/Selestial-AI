@@ -166,15 +166,15 @@ function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
                   {item.attachments.map((file) => (
                     <li key={file.index}>
                       {file.state === "stored" ? (
-                        <Button size="xs" variant="outline" disabled={busy} onClick={() => void run(async () => {
+                        <Button size="xs" variant="outline" className="max-w-full" title={file.name} disabled={busy} onClick={() => void run(async () => {
                             const opened = await openFile({ companyId, inboundId: item.id as Id<"emailInbound">, index: file.index });
                             window.open(opened.url, "_blank", "noopener,noreferrer");
                           })}>
-                          <Paperclip aria-hidden /> {file.name}
+                          <Paperclip aria-hidden /> <span className="truncate">{file.name}</span>
                         </Button>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground" title={file.why ?? undefined}>
-                          <Paperclip className="size-3.5" aria-hidden /> {file.name} {file.state === "waiting" ? "(saving…)" : "(not kept)"}
+                        <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground" title={file.why ?? file.name}>
+                          <Paperclip className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{file.name}</span> <span className="shrink-0">{file.state === "waiting" ? "(saving…)" : "(not kept)"}</span>
                         </span>
                       )}
                     </li>

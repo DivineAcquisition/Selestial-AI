@@ -33,6 +33,8 @@ const STATE: Record<Overview["state"], { label: string; tone: "success" | "warni
   paused: { label: "Paused", tone: "error" },
   off: { label: "Off", tone: "outline" },
 };
+/** The requests the server counts toward its limit of two (convex/emailDomains.ts OPEN). */
+const OPEN_DOMAIN: readonly string[] = ["requested", "creating", "pending", "verified", "needs_attention"];
 const DOMAIN_STATE: Record<string, { label: string; tone: "success" | "warning" | "info" | "error" | "outline" }> = {
   requested: { label: "Requested", tone: "info" },
   creating: { label: "Approved, preparing records", tone: "info" },
@@ -389,9 +391,11 @@ function Domains({ view, owner }: { view: Overview; owner: boolean }) {
   const [team, setTeam] = useState<Team>("hiring");
   const [authority, setAuthority] = useState(false);
   const open = view.domains.filter((row) => row.status !== "removed");
+  // The server allows two open requests; declined or failed ones don't count, so they never block a new one.
+  const active = open.filter((row) => OPEN_DOMAIN.includes(row.status));
   return (
     <Section title="Your business domain" id="email-domain">
-      <p className="text-sm text-muted-foreground">Send from an address on your own domain, like hiring@yourcompany.com. Selestial reviews each request, then gives you the exact DNS records to add. Your Selestial address keeps working until your domain is verified.</p>
+      <p className="text-sm text-muted-foreground">Send from an address on your own domain, like hiring@yourcompany.com. Selestial reviews each request, then gives you the exact DNS records to add. Your Selestial address keeps working. Once the domain is verified, choose it under Sending preferences to send from it.</p>
       {open.length ? (
         <ul className="grid gap-3">
           {open.map((row) => (
@@ -410,7 +414,7 @@ function Domains({ view, owner }: { view: Overview; owner: boolean }) {
                 <div className="grid gap-1">
                   <p className="text-xs text-muted-foreground">Add these records at your DNS provider exactly as shown, then check:</p>
                   <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[36rem] text-left text-xs">
                       <thead className="bg-muted/50 text-muted-foreground">
                         <tr>
                           <th className="px-2 py-1.5 font-medium">Type</th>
@@ -423,15 +427,15 @@ function Domains({ view, owner }: { view: Overview; owner: boolean }) {
                       <tbody className="divide-y divide-border">
                         {row.records.map((record, index) => (
                           <tr key={index}>
-                            <td className="px-2 py-1.5">{record.type}</td>
+                            <td className="px-2 py-1.5 whitespace-nowrap">{record.type}</td>
                             <td className="px-2 py-1.5 font-mono">
                               {record.name} <CopyButton value={record.name} />
                             </td>
                             <td className="max-w-[16rem] px-2 py-1.5 font-mono break-all">
                               {record.value} <CopyButton value={record.value} />
                             </td>
-                            <td className="px-2 py-1.5">{record.priority ?? ""}</td>
-                            <td className="px-2 py-1.5">{record.status === "verified" ? "Found" : "Not found yet"}</td>
+                            <td className="px-2 py-1.5 whitespace-nowrap">{record.priority ?? ""}</td>
+                            <td className="px-2 py-1.5 whitespace-nowrap">{record.status === "verified" ? "Found" : "Not found yet"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -449,19 +453,21 @@ function Domains({ view, owner }: { view: Overview; owner: boolean }) {
                       Check now
                     </Button>
                   ) : null}
-                  <Button size="xs" variant="ghost" disabled={busy} onClick={() => void run(async () => {
-                      await remove({ companyId, domainId: row.id });
-                      setSaid(`${row.domain} removed.`);
-                    })}>
-                    Remove
-                  </Button>
+                  {row.status === "declined" ? null : (
+                    <Button size="xs" variant="ghost" disabled={busy} onClick={() => void run(async () => {
+                        await remove({ companyId, domainId: row.id });
+                        setSaid(`${row.domain} removed.`);
+                      })}>
+                      Remove
+                    </Button>
+                  )}
                 </div>
               ) : null}
             </li>
           ))}
         </ul>
       ) : null}
-      {owner && open.length < 2 ? (
+      {owner && active.length < 2 ? (
         <form
           className="grid gap-3 rounded-xl border border-dashed border-border p-4"
           onSubmit={(event) => {
@@ -543,8 +549,8 @@ function Options({ view }: { view: Overview }) {
             <Link href={option.href} className="grid h-full gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-[#6838ef]/50 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
               <span className="text-sm font-medium text-strong">{option.title}</span>
               <span className="text-xs text-muted-foreground">{option.body}</span>
-              <Badge size="sm" variant={option.tone} className="mt-1 w-fit max-w-full truncate">
-                {option.state}
+              <Badge size="sm" variant={option.tone} className="mt-1 w-fit max-w-full justify-start" title={option.state}>
+                <span className="truncate">{option.state}</span>
               </Badge>
             </Link>
           </li>
@@ -560,12 +566,19 @@ function Options({ view }: { view: Overview }) {
 export function BusinessEmail() {
   const { companyId, role } = useCompany();
   const owner = role === "owner";
-  const view = useQuery(api.managedEmail.overview, { companyId });
+  const manages = owner || role === "manager";
+  const view = useQuery(api.managedEmail.overview, manages ? { companyId } : "skip");
   const enable = useMutation(api.managedEmail.enable);
   const sendTest = useMutation(api.managedEmail.sendTest);
   const { busy, error, run } = useRun();
   const [said, setSaid] = useState<string | null>(null);
 
+  if (!manages)
+    return (
+      <Section title="Business email" id="business-email">
+        <p className="text-sm text-muted-foreground">The Owner and Managers set up the email address your company sends from.</p>
+      </Section>
+    );
   if (view === undefined) return <Skeleton className="h-64" />;
   const state = STATE[view.state];
 

@@ -162,6 +162,15 @@ describe("Selestial business email", () => {
     expect(care).toEqual([expect.objectContaining({ customerId, channel: "email" })]);
     const threads = await s.as.query(api.managedEmail.threads, { companyId: s.companyId });
     expect(threads).toEqual([expect.objectContaining({ counterpart: "dana@example.test", workflow: "care", team: "team", customerId })]);
+
+    // Erasing the customer erases her email conversation and what she wrote in it.
+    await s.as.mutation(api.dataRights.eraseCustomer, { companyId: s.companyId, customerId, confirm: "ERASE" });
+    const kept = await s.t.run(async (ctx) => ({ inbound: await ctx.db.get(inbound._id), threads: await ctx.db.query("emailThreads").collect() }));
+    expect(kept.inbound).toMatchObject({ from: "erased", to: [] });
+    expect(kept.inbound?.text).toBeUndefined();
+    expect(kept.inbound?.subject).toBeUndefined();
+    expect(kept.threads.map((row) => row.counterpart)).not.toContain("dana@example.test");
+    expect(JSON.stringify(kept)).not.toContain("windows");
   });
 
   it("keeps the conversation's address and headers on the next email, and never answers an automatic reply", async () => {
