@@ -214,12 +214,28 @@ async function lock(ctx: MutationCtx, row: Doc<"billingDunning">) {
   await ctx.scheduler.runAfter(0, internal.billingLock.recheck, { companyId: company._id });
 }
 
+/**
+ * A row locked before December 8, 2026: the old rule paused every agent at the lock and kept the Owner's own
+ * choices on the row, without a stop date. Its systems are already stopped.
+ */
+function lockedUnderOldRule(row: Doc<"billingDunning">): boolean {
+  return row.stoppedAt === undefined && row.lockedAt !== undefined && row.priorPausedAgents !== undefined;
+}
+
 /** 7 days into the lock: pauses every agent and stops integrations, keeping the Owner's own pause choices to put back. */
 async function stop(ctx: MutationCtx, row: Doc<"billingDunning">) {
   if (row.stoppedAt !== undefined || row.lockedAt === undefined || row.resolvedAt !== undefined) return;
   const company = await ctx.db.get(row.companyId);
   if (!company) return;
   const now = Date.now();
+  if (lockedUnderOldRule(row)) {
+    // Its agents were paused at the lock and the Owner's choices are kept on the row: they are never overwritten
+    // with "everything paused", and the Owner isn't told again. It is only marked stopped, so integrations and
+    // the developer API stay off and paying puts back what the Owner had.
+    await ctx.db.patch(row._id, { stoppedAt: row.lockedAt, updatedAt: now });
+    if (company.billingStoppedAt === undefined) await ctx.db.patch(company._id, { billingStoppedAt: row.lockedAt });
+    return;
+  }
   const alreadyStopped = company.billingStoppedAt !== undefined;
   await ctx.db.patch(row._id, { stoppedAt: now, updatedAt: now, ...(alreadyStopped ? {} : { priorPausedAgents: company.pausedAgents }) });
   if (!alreadyStopped) await ctx.db.patch(company._id, { billingStoppedAt: now, pausedAgents: [...AGENTS] });
@@ -341,7 +357,8 @@ export const sweep = internalMutation({
       .query("billingDunning")
       .withIndex("by_resolved_locked", (q) => q.eq("resolvedAt", undefined).gt("lockedAt", 0))
       .take(200);
-    for (const row of locked) if (row.stoppedAt === undefined && now >= stopDueAt(row.lockedAt!)) await stop(ctx, row);
+    // A row locked under the old rule is marked stopped at once: its agents were already paused at the lock.
+    for (const row of locked) if (row.stoppedAt === undefined && (lockedUnderOldRule(row) || now >= stopDueAt(row.lockedAt!))) await stop(ctx, row);
   },
 });
 
