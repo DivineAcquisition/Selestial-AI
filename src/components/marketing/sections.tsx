@@ -6,7 +6,7 @@ import { AgentMark, AgentName } from "@/components/marketing/agent-mark";
 import { panelLabel } from "@/components/marketing/agentic";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { BOOK_CALL_PATH, EXAMPLE_RECORDS, FAQ, PRICING, SETUP, SIGNUP_PATH } from "@/lib/marketing/content";
+import { BOOK_CALL_PATH, EXAMPLE_RECORDS, FAQ, OPERATE_SIGNUP_PATH, PRICING, SETUP } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
 
 /** "How does Selestial get ready for my business?": the five setup stages, a small preview, and what is scoped apart. */
@@ -111,7 +111,7 @@ export function PricingPlans() {
               </div>
 
               <div className="mt-auto grid gap-2 pt-1">
-                <Link href={SIGNUP_PATH} data-cta-position="pricing-signup" className={cn(buttonVariants({ variant: "gradient", size: "lg" }), "w-full justify-center")}>
+                <Link href={OPERATE_SIGNUP_PATH} data-cta-position="pricing-signup" className={cn(buttonVariants({ variant: "gradient", size: "lg" }), "w-full justify-center")}>
                   Sign up for {plan.offer.price}
                   {plan.offer.period}
                   <ArrowRight aria-hidden className="size-4" />

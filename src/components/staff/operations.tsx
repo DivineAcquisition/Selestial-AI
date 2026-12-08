@@ -247,6 +247,22 @@ function ReadinessPanel({ readiness }: { readiness: Overview["readiness"] }) {
             </dd>
           )}
         </div>
+        <div className="grid gap-1">
+          <dt className="font-medium text-strong">Selestial billing</dt>
+          <dd>
+            <ul className="grid gap-1.5">
+              {readiness.billing.map((check) => (
+                <li key={check.id} className="grid gap-0.5">
+                  <span className="flex flex-wrap items-center gap-2 text-strong">
+                    {check.label}
+                    <Badge variant={check.state === "ok" ? "success" : check.state === "off" ? "outline" : "warning"} size="sm">{check.state === "ok" ? "OK" : check.state === "off" ? "OFF" : check.state === "blocking" ? "BLOCKING" : "CHECK"}</Badge>
+                  </span>
+                  <span className="text-muted-foreground">{check.words}</span>
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
       </dl>
     </Panel>
   );

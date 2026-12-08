@@ -17,6 +17,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { accountFor, agentVerdict, featureVerdict, pricing, verifiedPlan } from "./access";
+import { returnAllowance, takeRecruiterSetupAllowance } from "./allowance";
 import { isFullPlan, type AgentId, type PlanFeature } from "./catalog";
 import type { Task, Variant } from "./rateCards";
 import type { Block } from "./schema";
@@ -78,6 +79,8 @@ export async function openExecution(
     link?: { label: string; path: string };
     /** The media setup, so the price matches exactly what will be made. */
     variant?: Variant;
+    /** A Selestial-paid allowance that may pay for this work instead of credits (lib/billing/allowance.ts). */
+    allowance?: "recruiter_setup";
   },
 ): Promise<Opened> {
   const existing = await ctx.db
@@ -97,6 +100,43 @@ export async function openExecution(
   if (input.agent === "chat" && knowsPlan && verifiedPlan(input.company) === null) return { ok: false, block: "plan", message: "Company Chat needs an active plan." };
   if ((input.agent === "chat" || input.agent === "studio" || input.agent === "services" || input.agent === "knowledge") && knowsPlan && verifiedPlan(input.company) !== null && !isFullPlan(verifiedPlan(input.company))) return { ok: false, block: "plan", message: "This isn't part of the Recruiter plan. Operate includes Company Chat and the rest of the platform." };
 
+  // The free initial Recruiter setup: no credits are held or charged, so credit limits do not apply; the work is
+  // recorded as the allowance's. Release and plan were checked above.
+  const now = Date.now();
+  if (input.allowance === "recruiter_setup") {
+    const free = await takeRecruiterSetupAllowance(ctx, { company: input.company, env: price.env, task: input.task, now });
+    if (free.ok) {
+      const executionId = await ctx.db.insert("aiExecutions", {
+        companyId: input.company._id,
+        env: price.env,
+        key: input.key,
+        agent: input.agent,
+        feature: input.feature,
+        task: input.task,
+        units: input.units,
+        rateCardVersion: price.card.version,
+        rate: 0,
+        credits: 0,
+        autonomous: input.autonomous,
+        memberId: input.memberId,
+        // Nothing to hold: the reservation step finds it reserved and asks billing nothing.
+        state: "reserved",
+        lockAttempts: 0,
+        lockExpiresAt: now + HOLD_MS[input.task],
+        settlement: "none",
+        settleAttempts: 0,
+        source: input.source,
+        origin: input.origin ?? (input.autonomous ? "automatic" : "member"),
+        link: input.link,
+        variant: input.variant,
+        allowance: "recruiter_setup",
+        history: [{ at: now, kind: "allowance", credits: 0, note: `Free initial Recruiter setup (${free.used} of ${free.cap}). It would have cost ${price.credits} credits on rate card ${price.card.version}; no credits are used.` }],
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { ok: true, executionId, credits: 0, repeated: false };
+    }
+  }
   const controls = account?.controls;
   // Hard limits first: nothing over them runs, approved or not.
   if (controls?.maxPerExecution !== undefined && price.credits > controls.maxPerExecution) {
@@ -116,7 +156,6 @@ export async function openExecution(
     if (spent + price.credits > controls.autonomousMonthly) return { ok: false, block: "budget", message: `Work no one asked for has used ${spent} of this month's ${controls.autonomousMonthly}-credit budget. It is paused until next month or until the Owner raises the budget.` };
   }
 
-  const now = Date.now();
   const executionId = await ctx.db.insert("aiExecutions", {
     companyId: input.company._id,
     env: price.env,
@@ -180,6 +219,14 @@ export async function finishExecution(ctx: MutationCtx, executionId: Id<"aiExecu
   const execution = await ctx.db.get(executionId);
   if (!execution) return;
   const now = Date.now();
+  if (execution.allowance && execution.state === "reserved") {
+    // Paid by an allowance: nothing was held, so there is nothing to settle. A failed answer gives its unit back.
+    const completed = "completedUnits" in outcome ? Math.max(0, Math.min(execution.units, Math.floor(outcome.completedUnits))) : 0;
+    await ctx.db.patch(executionId, { state: completed > 0 ? "completed" : "ended" in outcome ? outcome.ended : "failed", completedUnits: completed, charged: 0, settlement: "none", updatedAt: now });
+    if (completed === 0) await returnAllowance(ctx, execution, now);
+    await noteExecution(ctx, executionId, completed > 0 ? { kind: "completed", credits: 0, note: "Completed under the free initial Recruiter setup. No credits were charged." } : { kind: "ended" in outcome ? outcome.ended : "failed", credits: 0, note: "Nothing was completed, so this free setup answer was given back." });
+    return;
+  }
   if (execution.state === "reserved" || execution.state === "reserving") {
     // Work only runs after its hold is confirmed; an unconfirmed hold is always released.
     const completed = "completedUnits" in outcome && execution.state === "reserved" ? Math.max(0, Math.min(execution.units, Math.floor(outcome.completedUnits))) : 0;

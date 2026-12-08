@@ -130,6 +130,8 @@ async function startRun(ctx: MutationCtx & MemberAccess, conversation: Doc<"conv
     source: { table: "chatMessages", id: userMessageId },
     origin: "chat",
     link: { label: "Chat conversation", path: `/app/chat/${conversation._id}` },
+    // The initial Recruiter setup is free, within a fixed, audited allowance (lib/billing/allowance.ts).
+    ...(conversation.origin?.kind === "recruiter_setup" ? { allowance: "recruiter_setup" as const } : {}),
   });
   if (!opened.ok) throw userError(opened.message, "limit");
   const seq = (await lastSeq(ctx, conversation)) + 1;

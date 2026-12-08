@@ -19,6 +19,12 @@ export const BOOK_CALL_PATH = "/book-a-call";
 export const ASSESSMENT_PATH = "/assessment";
 /** Where "Sign up" goes: the account page on the app host (the public host redirects it there, src/lib/hosts.ts). */
 export const SIGNUP_PATH = "/signup";
+/**
+ * "Sign up" from the pricing card: account creation, then straight to Plan & Usage with Operate's price shown to
+ * confirm (src/components/app/settings/billing.tsx). The chosen plan rides in `next`, which sign-up keeps through
+ * every step (src/lib/auth/routes.ts safeNext); nothing is bought until the Owner confirms the exact charge.
+ */
+export const OPERATE_SIGNUP_PATH = `/signup?next=${encodeURIComponent("/app/settings/billing?plan=operate")}`;
 
 /** Any agent. Kept under both names other pages import. */
 export type AgentId = CatalogAgentId;

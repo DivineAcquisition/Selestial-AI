@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf, useRun } from "@/components/app/form";
+import { PaymentReturn, usePurchaseReturn } from "@/components/app/billing/payment-return";
 import { IntentDialog } from "@/components/app/settings/billing";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
 const WHY_NOT: Record<string, { title: string; body: string }> = {
-  closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Your demo is still booked, and we’ll talk about Recruiter on the call." },
+  closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Book a call and we’ll set Recruiter up with you; if you already booked a demo, it’s still on." },
   used: { title: "This company has already used the introductory month", body: "The $29 first month is once per company." },
   not_new: { title: "The introductory month is for companies new to Recruiter", body: "This company has had Recruiter before, so the $29 first month doesn’t apply." },
 };
@@ -52,6 +53,7 @@ export function RecruiterStart() {
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const linked = useRef(false);
+  const purchase = usePurchaseReturn();
 
   // Came here for Recruiter: the full-platform setup isn't forced on this company.
   const entered = useRef(false);
@@ -105,6 +107,7 @@ export function RecruiterStart() {
             {linkProblem}
           </p>
         ) : null}
+        {purchase && owner ? <PaymentReturn purchase={purchase} confirmedText="Billing confirmed your Recruiter subscription. Your invoice is in Plan & Usage → Billing. Set up your Recruiter below: the first setup is free and uses no credits." /> : null}
         {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
         {!state ? <Skeleton className="h-48 rounded-2xl" /> : <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />}
         <FormError message={error} />
@@ -120,6 +123,7 @@ function Terms({ state }: { state: State }) {
     <ul className="grid gap-1.5 text-sm">
       <li>Recruiter only: other agents, Company Chat and the rest of the platform come with Operate.</li>
       <li>{state.terms.credits ? `${state.terms.credits.toLocaleString("en-US")} Selestial Credits a month for Recruiter’s AI work.` : "A monthly allowance of Selestial Credits."}</li>
+      <li>Your first Recruiter setup is free: preparing your role, application form and contractor agreement with Recruiter uses no credits.</li>
       <li>Texts and email are charged separately from a prepaid messaging balance.</li>
       <li>Cancel any time in Plan &amp; Usage; access continues to the end of the month you paid for.</li>
     </ul>

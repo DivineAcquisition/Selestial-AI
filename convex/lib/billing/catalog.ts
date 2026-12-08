@@ -167,6 +167,14 @@ export const PLANS: Record<PlanId, { name: string; monthlyCents: number; positio
   },
 };
 
+/**
+ * Monthly Selestial Credits included in each plan, as approved and pushed to Autumn (docs/billing/README.md,
+ * November 16, 2026: Operate 5,000, Expand 10,000). Shown before payment; Autumn's balance remains the authority
+ * on what a company actually holds. Recruiter's allowance is not approved: it is read from
+ * SELESTIAL_RECRUITER_CREDITS (lib/demo/intro.ts), and Recruiter checkout stays closed without it.
+ */
+export const APPROVED_INCLUDED_CREDITS: Partial<Record<PlanId, number>> = { operate: 5_000, expand: 10_000 };
+
 /** In both plans. Credits pay for the AI work inside them, not for the features. */
 export const BOTH_PLANS_INCLUDE = [
   "Company Chat",

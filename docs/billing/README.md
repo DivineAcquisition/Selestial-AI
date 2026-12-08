@@ -9,6 +9,8 @@ wallet of its own.
 The code is in `convex/lib/billing/` and `convex/billing.ts`. The Owner's screen is Settings → Plan & Usage
 (`src/components/app/settings/billing.tsx`).
 
+The December 8, 2026 audit (what works, what is blocked, open questions, live cutover) is [08-audit-2026-12.md](08-audit-2026-12.md).
+
 Messaging (texts and business email, paid from a prepaid messaging balance) is described in
 [03-messaging-billing.md](03-messaging-billing.md), with the phase 1 audit in [02-messaging-audit.md](02-messaging-audit.md).
 
@@ -246,10 +248,11 @@ environment (`billingAccounts.env`), so sandbox data never counts in production.
 **In Autumn and Stripe:**
 
 1. Create the Autumn organization and connect Stripe in sandbox mode.
-2. Push the catalog:
+2. Push the catalog, only through the non-destructive process in [09-catalog-process.md](09-catalog-process.md)
+   (read-only drift check first; `atmn push --yes` deletes any live plan left out of the config):
 
    ```
-   cd billing && set -a && . ./sandbox.env.example && npx atmn push
+   cd billing && set -a && . ./sandbox.env.example && set +a && cd .. && node scripts/billing-catalog-check.mjs && cd billing && npx atmn push
    ```
 
    This creates `selestial_credits`, the `operate` and `expand` plans (group `selestial`), boolean agent
@@ -258,8 +261,9 @@ environment (`billingAccounts.env`), so sandbox data never counts in production.
    `balances.usage_alert_triggered` and `invoice.finalized`.
 4. Configure the Stripe customer portal (payment methods, billing contact, invoices).
 5. Before anything goes live:
-   - Ask Autumn to block access for past-due subscriptions (`blockOverdueEntitlements`), or confirm that
-     keeping access while past due is acceptable. The default keeps access.
+   - Past-due access: Autumn's docs (December 2026) have no `blockOverdueEntitlements` setting; past-due behavior is
+     `config.ignore_past_due` per customer or plan, and blocking on past-due means contacting Autumn. Selestial's own
+     unpaid-plan lock (04-unpaid-plan.md) restricts access after the second failed attempt.
    - Decide `reset_usage_when_enabled` for the credit item (its default is not documented).
 6. Run the sandbox end to end (below), then repeat with live keys and approved values.
 
