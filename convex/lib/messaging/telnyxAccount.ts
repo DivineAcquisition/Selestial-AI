@@ -14,7 +14,7 @@ import { isNonProduction } from "../environment";
 const API = "https://api.telnyx.com/v2";
 
 type Fetcher = typeof fetch;
-export type Answer<T> = { ok: true; value: T } | { ok: false; problem: string; retryable: boolean; status?: number };
+export type Answer<T> = { ok: true; value: T } | { ok: false; problem: string; retryable: boolean; status?: number; code?: string };
 
 async function call<T>(fetcher: Fetcher, method: "GET" | "POST" | "PUT" | "DELETE", path: string, body: unknown, read: (json: unknown) => T | null): Promise<Answer<T>> {
   const key = process.env.TELNYX_API_KEY?.trim();
@@ -44,7 +44,8 @@ async function call<T>(fetcher: Fetcher, method: "GET" | "POST" | "PUT" | "DELET
     const first = errors[0];
     const words = [first?.title, first?.detail].filter((part): part is string => typeof part === "string" && part.length > 0).join(": ");
     const retryable = response.status === 429 || response.status >= 500;
-    return { ok: false, problem: `Telnyx refused (${typeof first?.code === "string" ? `code ${first.code}` : `status ${response.status}`})${words ? `: ${words.slice(0, 300)}` : "."}`, retryable, status: response.status };
+    const code = typeof first?.code === "string" ? first.code : undefined;
+    return { ok: false, problem: `Telnyx refused (${code ? `code ${code}` : `status ${response.status}`})${words ? `: ${words.slice(0, 300)}` : "."}`, retryable, status: response.status, ...(code ? { code } : {}) };
   }
   const value = read(json);
   return value === null ? { ok: false, problem: "Telnyx answered in a shape Selestial did not expect.", retryable: false } : { ok: true, value };
@@ -88,11 +89,19 @@ export function reasons(value: unknown): { words: string | null; fields: string[
 
 export type AvailableNumber = { phoneNumber: string; locality: string | null; region: string | null; upfrontCents: number | null; monthlyCents: number | null; features: string[] };
 
+/** Telnyx answers a search that matches nothing with this error, not with an empty list. */
+const NO_NUMBERS_FOUND = "10031";
+
 /**
  * Local US numbers that can text, in an area code or, when `state` is given instead, anywhere in that state.
- * Nothing is held or bought by searching.
+ * Nothing is held or bought by searching. A search that matches nothing is an empty list, as it means.
  */
-export function searchNumbers(fetcher: Fetcher, input: { areaCode?: string; state?: string; endsWith?: string; limit: number }): Promise<Answer<AvailableNumber[]>> {
+export async function searchNumbers(fetcher: Fetcher, input: { areaCode?: string; state?: string; endsWith?: string; limit: number }): Promise<Answer<AvailableNumber[]>> {
+  const found = await searchOnce(fetcher, input);
+  return !found.ok && found.code === NO_NUMBERS_FOUND ? { ok: true, value: [] } : found;
+}
+
+function searchOnce(fetcher: Fetcher, input: { areaCode?: string; state?: string; endsWith?: string; limit: number }): Promise<Answer<AvailableNumber[]>> {
   const query = new URLSearchParams({ "filter[country_code]": "US", "filter[features][]": "sms", "filter[phone_number_type]": "local", "filter[limit]": String(input.limit) });
   if (input.areaCode) query.set("filter[national_destination_code]", input.areaCode);
   if (input.state) query.set("filter[administrative_area]", input.state);

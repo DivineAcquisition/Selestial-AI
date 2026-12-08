@@ -96,6 +96,9 @@ const WORKING: Doc<"textingRequests">["status"][] = ["approved", "provisioning",
 const OPEN: Doc<"textingRequests">["status"][] = ["requested", ...WORKING, "needs_you"];
 const SYSTEM: Actor = { kind: "system" };
 
+/** Toll-free codes: never a local number's area code, so a search in one finds nothing. */
+const TOLL_FREE_CODES = new Set(["800", "833", "844", "855", "866", "877", "888"]);
+
 // ── Searching for a number ───────────────────────────────────────────────────────────────────────
 
 /** Looks for local numbers in an area code. Nothing is held or bought. The results arrive on `search`. */
@@ -104,6 +107,7 @@ export const searchNumbersFor = ownerMutation({
   handler: async (ctx, args) => {
     const areaCode = args.areaCode.trim();
     if (!/^[2-9]\d{2}$/.test(areaCode)) throw userError("Enter a three-digit US area code, for example 512.");
+    if (TOLL_FREE_CODES.has(areaCode)) throw userError(`${areaCode} is a toll-free code, and this is for a local number. Enter the area code where your business is, for example the one on your address.`);
     if (!(await allow(ctx, `number-search:${ctx.companyId}`, 20, HOUR))) throw userError("That is a lot of searches in an hour. Try again a little later.");
     const searchId = await ctx.db.insert("numberSearches", { companyId: ctx.companyId, areaCode, status: "pending", createdAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.texting.runSearch, { searchId });

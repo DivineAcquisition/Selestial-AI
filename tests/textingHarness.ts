@@ -72,7 +72,13 @@ export function fakeTelnyx(options: { brand?: (checks: number) => Record<string,
         { phone_number: NUMBER, region_information: [{ region_type: "location", region_name: "AUSTIN" }, { region_type: "state", region_name: "TX" }], cost_information: { upfront_cost: "1.00", monthly_cost: "1.00", currency: "USD" }, features: [{ name: "sms" }, { name: "mms" }, { name: "voice" }] },
         { phone_number: OTHER, region_information: [{ region_type: "location", region_name: "AUSTIN" }, { region_type: "state", region_name: "TX" }], cost_information: { upfront_cost: "1.00", monthly_cost: "1.00", currency: "USD" }, features: [{ name: "sms" }] },
       ];
-      if (endsWith) return json({ data: all.filter((row) => row.phone_number.endsWith(endsWith) && (options.available?.() ?? true)) });
+      // Like Telnyx: a search that matches nothing is refused with code 10031, not answered with an empty list.
+      const none = () => json({ errors: [{ code: "10031", title: "Invalid request filter", detail: "No numbers found for the given filters. Please try again with best_effort=true." }] }, 400);
+      if (endsWith) {
+        const rows = all.filter((row) => row.phone_number.endsWith(endsWith) && (options.available?.() ?? true));
+        return rows.length ? json({ data: rows }) : none();
+      }
+      if (url.searchParams.get("filter[national_destination_code]") && url.searchParams.get("filter[national_destination_code]") !== "512") return none();
       return json({ data: all });
     }
     // A company's own messaging profile and its keyword answers.

@@ -21,6 +21,9 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { formatPhone, placeName, useSetup } from "./context";
 import { ChoiceCard, Note, Section, StepHeading } from "./parts";
 
+/** Toll-free codes, which are never a local number's area code (convex/texting.ts). */
+const TOLL_FREE = new Set(["800", "833", "844", "855", "866", "877", "888"]);
+
 const ROUTES = [
   { value: "new_local", title: "Get a new local number", hint: "Guided and automated: Selestial registers it with the carriers and buys it once they approve." },
   { value: "port_existing", title: "Bring a number you already have", hint: "Assisted: Selestial checks it can move and what your current carrier needs. Nothing moves without your separate signed authorization." },
@@ -127,7 +130,8 @@ function LocalNumber() {
   const { view, companyId, run, locked } = useSetup();
   const startSearch = useMutation(api.texting.searchNumbersFor);
   const choose = useMutation(api.textingSetup.chooseNumber);
-  const [areaCode, setAreaCode] = useState(() => (view.setup.business.supportPhone ?? "").replace(/\D/g, "").replace(/^1/, "").slice(0, 3));
+  // The business's own local area code to start with: a toll-free support line (833 and the like) has none.
+  const [areaCode, setAreaCode] = useState(() => [view.setup.business.supportPhone, view.setup.business.mobilePhone].map((phone) => (phone ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").slice(0, 3)).find((code) => /^[2-9]\d{2}$/.test(code) && !TOLL_FREE.has(code)) ?? "");
   const [searchId, setSearchId] = useState<Id<"numberSearches"> | null>(view.setup.number?.searchId ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const results = useQuery(api.texting.search, searchId ? { companyId, searchId } : "skip");
