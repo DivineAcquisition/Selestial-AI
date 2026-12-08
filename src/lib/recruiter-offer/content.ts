@@ -105,9 +105,9 @@ export const NAV = [
  */
 export const HERO = {
   qualifier: "For cleaning companies actively hiring cleaners",
-  headline: "Move applicants toward their first cleaning job—without chasing every next step.",
+  headline: "Hiring Cleaners Shouldn’t Become Your Second Job, Get Your Own AI Agent To Automate Your Hiring.",
   /** Must be the end of `headline`: it is shown in violet. */
-  highlight: "without chasing every next step.",
+  highlight: "Get Your Own AI Agent To Automate Your Hiring.",
   subhead: `For ${RECRUITER_PRICE}/month, your AI Recruiter organizes applications and handles configured follow-ups through interviews and onboarding, starting with your hiring details and application link.`,
   supporting: "You approve hiring decisions. Messaging and additional usage are billed separately.",
   capabilities: ["Shareable application link", "Applicant tracking", "Automated follow-ups", "Human-approved offers"],
