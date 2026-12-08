@@ -133,6 +133,37 @@ describe("Selestial business email", () => {
     expect(overview).toMatchObject({ state: "ready", enabled: true, sentToday: 1 });
   });
 
+  it("sends every other agent's customer email from the company's team address, and hands the customer's reply to Care", async () => {
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 300, messaging: { purchased: 10_000, promo: 0, promoExpiresAt: null, used: 0 } });
+    await s.t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    const customerId = await s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Dana Whitfield", kind: "home" });
+    await s.t.run(async (ctx) => ctx.db.patch(customerId, { email: "dana@example.test" }));
+    // Without the customer's recorded permission nothing goes (checked below the identity, for every agent).
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: customerId }, channel: "email", category: "operational", status: "granted", source: "web_form" });
+    // A Care answer to a customer, queued in the one shared outbox like every agent's email.
+    const messageId = await s.t.run(async (ctx) =>
+      ctx.db.insert("messages", { companyId: s.companyId, purpose: "client_care_reply", channel: "email", customerId, to: "dana@example.test", subject: "About Thursday's cleaning", body: "Hi Dana, Thursday at 9:00 works.", dedupeKey: "care-1", status: "queued", attempts: 0, agent: "care", queuedAt: Date.now() }),
+    );
+    await s.t.action(internal.messaging.deliver, { messageId });
+    await flush(s.t);
+    const sent = await s.t.run(async (ctx) => ctx.db.get(messageId));
+    expect(sent).toMatchObject({ status: "delivered", recipients: 1 });
+    const [email] = mockEmails.filter((row) => row.to === "dana@example.test");
+    expect(email.from).toMatch(/^"Alpha Cleaning · Team" <alpha-cleaning-team-[a-z0-9]{4}@mail\.selestial\.test>$/);
+    expect(email.replyTo).toMatch(new RegExp(`^e-[0-9a-f]{32}@${REPLY_DOMAIN.replace(/\./g, "\\.")}$`));
+    // The hiring address is a different one: applicants and customers never share an identity.
+    const card = await s.as.query(api.managedEmail.card, { companyId: s.companyId });
+    expect(email.from).not.toContain(card!.address);
+
+    const inbound = await arrive(s.t, { from: "Dana Whitfield <dana@example.test>", to: [email.replyTo!], subject: `Re: ${email.subject}`, text: "Great, can you also do the windows?" });
+    expect(inbound).toMatchObject({ status: "filed", handledBy: "Care", companyId: s.companyId });
+    const care = await s.t.run(async (ctx) => ctx.db.query("careMessages").collect());
+    expect(care).toEqual([expect.objectContaining({ customerId, channel: "email" })]);
+    const threads = await s.as.query(api.managedEmail.threads, { companyId: s.companyId });
+    expect(threads).toEqual([expect.objectContaining({ counterpart: "dana@example.test", workflow: "care", team: "team", customerId })]);
+  });
+
   it("keeps the conversation's address and headers on the next email, and never answers an automatic reply", async () => {
     const s = await setup();
     const email = await inviteMaria(s);

@@ -397,7 +397,8 @@ export const sweep = internalMutation({
     for (const row of old) {
       if (row.purgedAt) continue;
       for (const attachment of row.attachments ?? []) if (attachment.storageId) await ctx.storage.delete(attachment.storageId);
-      if (row.status === "filed" || row.threadId) await ctx.db.patch(row._id, { text: undefined, replyText: undefined, html: undefined, attachments: (row.attachments ?? []).map(({ storageId: _s, ...rest }) => ({ ...rest, state: "blocked" as const, why: "Removed after the retention period." })), purgedAt: now, purgeAfter: Number.MAX_SAFE_INTEGER });
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the stored file is deleted above; drop its id.
+      if (row.status === "filed" || row.threadId) await ctx.db.patch(row._id, { text: undefined, replyText: undefined, html: undefined, attachments: (row.attachments ?? []).map(({ storageId: _storageId, ...rest }) => ({ ...rest, state: "blocked" as const, why: "Removed after the retention period." })), purgedAt: now, purgeAfter: Number.MAX_SAFE_INTEGER });
       else await ctx.db.delete(row._id);
     }
   },

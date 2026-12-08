@@ -221,6 +221,9 @@ describe("Every company function is bound to the support session", () => {
     // A member's own sign-in status, read before the workspace opens so a blocked member is told why. It
     // answers only an active member of that company, and only whether the rule is on and their sign-in meets it.
     outsideWorkspace.add("./teamSecurity.ts:mine");
+    // Staff console: a company's business email suspension and daily limit (convex/emailAdmin.ts). Staff only, audited.
+    outsideWorkspace.add("./emailAdmin.ts:setRestriction");
+    outsideWorkspace.add("./emailAdmin.ts:setDailyLimit");
     // Refer & earn: whether to invite this person to their own partner profile. Personal, never a workspace action,
     // so a support session must not see it; it answers only the company's Owner, and only show or not.
     outsideWorkspace.add("./partners.ts:invitation");

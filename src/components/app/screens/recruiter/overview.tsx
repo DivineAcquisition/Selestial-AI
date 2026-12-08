@@ -12,6 +12,7 @@ import { useCompany } from "@/components/app/company";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, TextInput, useRun } from "@/components/app/form";
+import { HiringEmailCard } from "@/components/app/settings/business-email";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Loader2, PauseCircleIcon, Play, TriangleAlert } from "@/components/icons";
@@ -166,6 +167,8 @@ export function RecruiterOverviewScreen() {
             </div>
           </div>
         </Panel>
+
+        <HiringEmailCard />
 
         <FindApplicant counts={counts} onStep={(index) => router.push(`/app/agents/recruiter/applicants?step=${index}`)} />
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCompany } from "@/components/app/company";
 import { Disclosures, Messaging, Readiness } from "@/components/app/screens/compliance";
 import { Guard } from "@/components/app/settings/guard";
+import { BusinessEmail } from "@/components/app/settings/business-email";
 import { BusinessTexting } from "@/components/app/texting/business-texting";
 import { ChevronRight } from "@/components/icons";
 
@@ -45,6 +46,9 @@ function Related() {
 export function MessagingSetup() {
   return (
     <div className="grid gap-5">
+      <Guard>
+        <BusinessEmail />
+      </Guard>
       <Guard>
         <BusinessTexting />
       </Guard>

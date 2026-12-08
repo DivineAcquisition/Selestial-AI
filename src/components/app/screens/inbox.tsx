@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
@@ -19,6 +19,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { countSegments } from "../../../../convex/lib/messagingBilling/segments";
 import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 import { CareOnRecord } from "@/components/app/screens/care/related";
+import { EmailInbox } from "@/components/app/screens/email-inbox";
 
 type Row = NonNullable<ReturnType<typeof useQuery<typeof api.smsConversations.list>>>[number];
 
@@ -35,8 +36,43 @@ function when(at: number | null): string {
   return at ? new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 }
 
-/** Inbox: every text conversation, whichever number carries it, with who answers it and a way to take over. */
+const noSubscription = () => () => undefined;
+
+/** Inbox: text conversations and business email conversations, each with who answers it and a way to take over. */
 export function ConversationsScreen() {
+  // ?tab=email&thread=<id> opens an email conversation (the "An email needs a person" notice links here).
+  const search = useSyncExternalStore(noSubscription, () => window.location.search, () => "");
+  const linked = new URLSearchParams(search);
+  const [choice, setTab] = useState<"texts" | "email" | null>(null);
+  const tab = choice ?? (linked.get("tab") === "email" ? "email" : "texts");
+  const thread = linked.get("thread");
+  const tabs = (
+    <div role="tablist" aria-label="Conversations" className="mb-4 flex gap-1">
+      {(["texts", "email"] as const).map((value) => (
+        <Button key={value} role="tab" size="sm" variant={tab === value ? "secondary" : "ghost"} aria-selected={tab === value} onClick={() => setTab(value)}>
+          {value === "texts" ? "Texts" : "Email"}
+        </Button>
+      ))}
+    </div>
+  );
+  if (tab === "email") {
+    return (
+      <>
+        <PageHeader title="Inbox" lead="Every business email conversation: what your agents sent, what came back, and who answers each one. Take over whenever you want; agents stop writing the moment you do." actions={<AskAbout prompt="Which email conversations are waiting on us, and what should I reply first?" />} />
+        {tabs}
+        <EmailInbox key={thread ?? "all"} initialThread={thread} />
+      </>
+    );
+  }
+  return (
+    <>
+      {tabs}
+      <TextConversations />
+    </>
+  );
+}
+
+function TextConversations() {
   const { companyId } = useCompany();
   const rows = useQuery(api.smsConversations.list, { companyId });
   const [open, setOpen] = useState<Id<"smsConversations"> | null>(null);
