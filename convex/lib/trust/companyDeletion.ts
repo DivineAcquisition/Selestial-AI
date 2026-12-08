@@ -265,6 +265,12 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   }),
   del("smsConversations", "Which number each texting conversation runs on. The messages themselves are kept in messages."),
   del("smsInbound", "Texts received through Quo. Opt-outs they carried are kept in contactPermissions and suppressions."),
+  del("inboxNotes", "The team's internal notes on Inbox conversations."),
+  del("inboxPresence", "Who had an Inbox conversation open, for the last minute."),
+  del("inboxReads", "How far each person had read each Inbox conversation."),
+  del("inboxSavedReplies", "The team's saved replies."),
+  del("inboxMedia", "Pictures sent and received in Inbox conversations, with the stored pictures."),
+  del("inboxAssists", "Writing help people asked for in the Inbox. What it cost stays in aiExecutions."),
   // The company's own HighLevel sub-account (convex/highlevel.ts). Not Selestial's acquisition account.
   del("highlevelConnections", "The connected HighLevel sub-account, its setup choices and health."),
   del("highlevelCredentials", "Sealed HighLevel tokens (deleted on disconnect; any left are deleted here)."),

@@ -151,6 +151,16 @@ async function eraseInboxConversation(ctx: Ctx, phone: string, erasing: Id<"cust
   if (!conversation) return 0;
   const texts = await ctx.db.query("smsInbound").withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id)).take(MAX_ROWS);
   for (const text of texts) await ctx.db.patch(text._id, { body: "(erased)" });
+  // What the team kept around the conversation goes too: the pictures (with their files), the notes, and the writing help that quoted it.
+  const media = await ctx.db.query("inboxMedia").withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id)).take(MAX_ROWS);
+  for (const row of media) {
+    if (row.storageId) await ctx.storage.delete(row.storageId).catch(() => undefined);
+    await ctx.db.delete(row._id);
+  }
+  const notes = await ctx.db.query("inboxNotes").withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id)).take(MAX_ROWS);
+  for (const row of notes) await ctx.db.delete(row._id);
+  const assists = await ctx.db.query("inboxAssists").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(MAX_ROWS);
+  for (const row of assists) if (row.conversationId === conversation._id) await ctx.db.delete(row._id);
   await ctx.db.patch(conversation._id, { address: `erased:${conversation._id}` });
   return texts.length;
 }
