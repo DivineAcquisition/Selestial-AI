@@ -110,7 +110,7 @@ export function UpgradeDialog({ access, plan, onClose }: { access: AgentAccess |
               <Button variant="outline" onClick={onClose}>
                 Not now
               </Button>
-              {access.state === "upgrade" ? (
+              {access.state === "upgrade" && role === "owner" ? (
                 <Button variant="default" render={<Link href="/app/settings/billing" onClick={onClose} />}>
                   Explore plans
                 </Button>
@@ -141,6 +141,7 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
 }
 
 export function LockedAgentPage({ access, plan, onView }: { access: AgentAccess; plan: Entitlements["upgradePlan"]; onView: () => void }) {
+  const { role } = useCompany();
   const target = access.plan ?? plan;
   return (
     <main className="mx-auto grid w-full max-w-2xl gap-5 px-4 py-10 sm:px-6">
@@ -158,9 +159,10 @@ export function LockedAgentPage({ access, plan, onView }: { access: AgentAccess;
               ? `Add agents for sales, dispatch, customer follow-up and more with a full-platform plan.${target ? ` ${access.name} is included with ${target.name}.` : ""}`
               : "Your Recruiter keeps working as usual."}
           </p>
+          {access.state === "upgrade" && role !== "owner" ? <p className="text-sm text-muted-foreground">Only the company Owner can change the plan.</p> : null}
         </div>
         <div className="flex flex-wrap gap-3">
-          {access.state === "upgrade" ? (
+          {access.state === "upgrade" && role === "owner" ? (
             <Button variant="default" size="lg" render={<Link href="/app/settings/billing" />}>
               Explore plans
             </Button>

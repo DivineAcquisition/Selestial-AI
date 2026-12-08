@@ -29,7 +29,7 @@ import { normalizeHandle, RESERVED, settingsRow, slugify, defaultSettings } from
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
-import { agreementGaps, beginOnboarding, claim, noticeFacts, effectiveStatus, fail, finish, nextAtOf, onboardingOf, ownerFor, prepareAgreement, prepareApplication, prepareMessages, queueAll, queueOne, readyWords, recruiterVerified, settled, type Outcome } from "./lib/recruiter/onboarding";
+import { agreementGaps, appliesTo, beginOnboarding, claim, noticeFacts, effectiveStatus, fail, finish, nextAtOf, onboardingOf, ownerFor, prepareAgreement, prepareApplication, prepareMessages, queueAll, queueOne, readyWords, recruiterVerified, settled, type Outcome } from "./lib/recruiter/onboarding";
 import { ONBOARDING_STAGES, PREP_KEYS, type OnboardingStage, type PrepKey } from "./lib/recruiter/onboardingSchema";
 import { fieldsFor, sectionsFor } from "./lib/recruiter/form";
 import { fill } from "./lib/recruiter/formDefinition";
@@ -77,7 +77,8 @@ async function queueWork(ctx: MutationCtx, row: Doc<"recruiterOnboardings">, now
 export const state = companyQuery({
   args: {},
   handler: async (ctx) => {
-    const row = await onboardingOf(ctx, ctx.companyId);
+    const found = await onboardingOf(ctx, ctx.companyId);
+    const row = found && appliesTo(found, ctx.company) ? found : null;
     const owner = ctx.role === "owner";
     const verified = recruiterVerified(ctx.company);
     if (!row) return { exists: false as const, verified, owner };
@@ -379,7 +380,8 @@ export const retry = ownerMutation({
     const row = await mustRow(ctx);
     const task = row.tasks.find((t) => t.key === args.key);
     if (!task) throw userError("Describe the role first; then this is prepared.");
-    if (task.state === "working" || task.state === "queued") return { already: true };
+    // A task still being worked on is left alone. One whose run died (its lease has passed) is queued again.
+    if (task.state === "queued" || (task.state === "working" && (task.leaseUntil ?? 0) > Date.now())) return { already: true };
     await queueWork(ctx, row, Date.now(), args.key);
     return { already: false };
   },
@@ -484,6 +486,9 @@ export const taskFailed = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.onboardingId);
     if (!row) return null;
+    // Only the run holding this task records its failure: one for an older version changes nothing.
+    const held = row.tasks.find((t) => t.key === args.key);
+    if (!held || held.version !== args.version || held.state !== "working") return null;
     const now = Date.now();
     const { tasks, retryIn } = fail(row.tasks, args.key, args.problem.slice(0, 300), now);
     await ctx.db.patch(row._id, { tasks, nextAt: nextAtOf(tasks), updatedAt: now });
@@ -518,7 +523,9 @@ export const sweep = internalMutation({
     for (const status of ["in_progress", "complete"] as const) {
       const due = await ctx.db
         .query("recruiterOnboardings")
-        .withIndex("by_status_next", (q) => q.eq("status", status).lte("nextAt", now))
+        // Settled records have no nextAt, and missing values sort before every number: start the range at 0
+        // so they never fill the page ahead of work that is due.
+        .withIndex("by_status_next", (q) => q.eq("status", status).gte("nextAt", 0).lte("nextAt", now))
         .take(50);
       for (const row of due) {
         if (row.nextAt === undefined) continue;
@@ -652,7 +659,15 @@ export const repair = internalMutation({
       const now = Date.now();
       const reached = { companyAt: now, ...(plan.roles ? { roleAt: now } : {}), ...(complete ? { inboxAt: now, publishedAt: now, completedAt: now } : {}) };
       await ctx.db.patch(row._id, { status: complete ? "complete" : "in_progress", stage: complete ? "review" : plan.roles ? "inbox" : "company", milestones: { ...row.milestones, ...reached }, noticedVersion: complete ? row.version : undefined, updatedAt: now });
-      if (plan.roles) await queueWork(ctx, (await ctx.db.get(row._id))!, now);
+      if (plan.roles) {
+        await queueWork(ctx, (await ctx.db.get(row._id))!, now);
+        // A company that already has workforce agreements keeps them: no extra draft is prepared (the dry run says so).
+        if (plan.workforceAgreements) {
+          const queued = (await ctx.db.get(row._id))!;
+          const tasks = queued.tasks.map((t) => (t.key === "agreement" ? { ...t, state: "ready" as const, nextAt: undefined, leaseUntil: undefined, words: "Your existing agreements are kept", missing: [], updatedAt: now } : t));
+          await ctx.db.patch(row._id, { tasks, nextAt: nextAtOf(tasks) });
+        }
+      }
       results.push({ companyId, result: "repaired", complete });
     }
     return results;
