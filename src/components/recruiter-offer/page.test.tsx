@@ -1,0 +1,57 @@
+/**
+ * /recruiter: the hero's order and wording, the agentic desk still in it, the price matching the billing catalog,
+ * and the primary action going to the Recruiter-only checkout entry (through sign-up), never a required call.
+ */
+import { writeFileSync } from "node:fs";
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { PLANS, RECRUITER_INTRO } from "../../../convex/lib/billing/catalog";
+import { DESK, HERO, RECRUITER_CTA, RECRUITER_INTRO_PRICE, RECRUITER_PRICE } from "@/lib/recruiter-offer/content";
+
+import { RecruiterOfferPage } from "./page";
+
+const html = renderToStaticMarkup(<RecruiterOfferPage />);
+// With VISUAL_OUT set, the page is also written there as HTML, to be looked at with the built styles.
+if (process.env.VISUAL_OUT) writeFileSync(`${process.env.VISUAL_OUT}/recruiter.html`, html);
+const start = html.indexOf('id="recruiter-hero"');
+const hero = html.slice(start, html.indexOf('id="problem"'));
+const dollars = (cents: number) => `$${cents / 100}`;
+
+describe("recruiter hero", () => {
+  it("runs qualifier, headline, subhead, CTA, supporting line, capability strip, then the agentic desk", () => {
+    const marks = ['data-hero="qualifier"', "<h1", 'data-hero="vsl"', 'data-hero="subhead"', 'data-cta-position="hero"', 'data-hero="supporting"', 'data-hero="capabilities"', 'data-hero="desk"'];
+    const at = marks.map((mark) => hero.indexOf(mark));
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it("keeps Recruiter's desk and the other agentic visuals", () => {
+    expect(hero).toContain(DESK.label);
+    expect(html).toContain("Since you last checked");
+    expect(html).toContain('role="tablist"');
+  });
+
+  it("states the configured standard price, with the introductory month only as a note", () => {
+    expect(RECRUITER_PRICE).toBe(dollars(PLANS.recruiter.monthlyCents));
+    expect(RECRUITER_INTRO_PRICE).toBe(dollars(RECRUITER_INTRO.firstMonthCents));
+    expect(hero).toContain(`For ${RECRUITER_PRICE}/month, your AI Recruiter`);
+    expect(hero).toContain("Messaging and additional usage are billed separately.");
+    expect(hero).not.toContain(RECRUITER_INTRO_PRICE);
+    expect(html).toContain(`Your first month is ${RECRUITER_INTRO_PRICE}`);
+  });
+
+  it("lists only the verified capabilities", () => {
+    for (const item of ["Shareable application link", "Applicant tracking", "Automated follow-ups", "Human-approved offers"]) expect(hero).toContain(item);
+    expect(HERO.capabilities).toHaveLength(4);
+  });
+
+  it("sends the primary action to the Recruiter checkout entry", () => {
+    expect(RECRUITER_CTA.mode).toBe("checkout");
+    const cta = hero.match(/<a href="([^"]+)"[^>]*data-cta-position="hero"[^>]*>([^<]*)/);
+    expect(cta?.[1]).toBe(RECRUITER_CTA.path.replace(/&/g, "&amp;"));
+    expect(cta?.[1]).toContain(encodeURIComponent("/app/recruiter-start"));
+    expect(cta?.[2]).toBe("Get My AI Recruiter");
+  });
+});

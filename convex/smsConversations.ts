@@ -176,20 +176,36 @@ export const reply = companyMutation({
   args: { conversationId: v.id("smsConversations"), body: v.string(), clientKey: v.string() },
   handler: async (ctx, args) => {
     const row = await conversationOf(ctx, args.conversationId);
-    const body = args.body.trim();
-    if (!body) throw userError("Write a message first.");
-    if (body.length > 1500) throw userError("That message is too long for a text. Keep it under 1,500 characters.");
-    if (!/^[A-Za-z0-9_-]{8,64}$/.test(args.clientKey)) throw userError("Something went wrong preparing that message. Reload and try again.");
-    const people = await recipientsAt(ctx, ctx.companyId, "sms", row.address);
-    const recipient = people.length === 1 ? { kind: people[0].kind, id: people[0].id } : undefined;
-    if (row.owner.kind !== "member" || row.owner.memberId !== ctx.member._id) {
-      await ctx.db.patch(row._id, { owner: { kind: "member", memberId: ctx.member._id }, ownerReason: `${ctx.member.name} replied from the Inbox.`, ownerChangedAt: Date.now(), ownerChangedBy: ctx.member._id });
-      await holdClients(ctx, row.address, true);
-    }
-    const message = await queueMemberReply(ctx, { companyId: ctx.companyId, to: row.address, memberId: ctx.member._id, body, dedupeKey: `inbox:${row._id}:${args.clientKey}`, ...(recipient ? { recipient } : {}) });
+    const message = await memberReply(ctx, row, args.body, args.clientKey);
     return { messageId: message._id, status: message.status, problem: message.problem ?? null };
   },
 });
+
+/** The words a person may send in a reply, trimmed, or why not. */
+export function replyBody(raw: string): string {
+  const body = raw.trim();
+  if (!body) throw userError("Write a message first.");
+  if (body.length > 1500) throw userError("That message is too long for a text. Keep it under 1,500 characters.");
+  return body;
+}
+
+/**
+ * A person's reply in a conversation (the Inbox): the person takes the conversation, and the text goes through the
+ * same sending policy as every business text. The same client key twice is the same message.
+ */
+export async function memberReply(ctx: MutationCtx & { member: Doc<"members">; companyId: Id<"companies"> }, row: Doc<"smsConversations">, raw: string, clientKey: string): Promise<Doc<"messages">> {
+  const body = replyBody(raw);
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(clientKey)) throw userError("Something went wrong preparing that message. Reload and try again.");
+  const people = await recipientsAt(ctx, ctx.companyId, "sms", row.address);
+  const recipient = people.length === 1 ? { kind: people[0].kind, id: people[0].id } : undefined;
+  if (row.owner.kind !== "member" || row.owner.memberId !== ctx.member._id) {
+    await ctx.db.patch(row._id, { owner: { kind: "member", memberId: ctx.member._id }, ownerReason: `${ctx.member.name} replied from the Inbox.`, ownerChangedAt: Date.now(), ownerChangedBy: ctx.member._id });
+    await holdClients(ctx, row.address, true);
+  }
+  // Answering a conversation brings it back from Done or Snoozed.
+  if (row.doneAt !== undefined || row.snoozedUntil !== undefined) await ctx.db.patch(row._id, { doneAt: undefined, doneBy: undefined, snoozedUntil: undefined, snoozedAt: undefined, snoozedBy: undefined });
+  return queueMemberReply(ctx, { companyId: ctx.companyId, to: row.address, memberId: ctx.member._id, body, dedupeKey: `inbox:${row._id}:${clientKey}`, ...(recipient ? { recipient } : {}) });
+}
 
 /** A person takes the conversation: agents don't write in it until it is returned. */
 export const takeOver = companyMutation({

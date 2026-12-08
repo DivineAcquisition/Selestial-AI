@@ -72,7 +72,7 @@ export function telnyxProvider(fetcher: typeof fetch = fetch): MessagingProvider
         response = await fetcher(API, {
           method: "POST",
           headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "application/json", "idempotency-key": `selestial-${input.idempotencyKey}`.slice(0, 255) },
-          body: JSON.stringify({ from: input.from, to: input.to, text: input.body, type: "SMS", ...(profile ? { messaging_profile_id: profile } : {}), ...(hooks ? { webhook_url: hooks } : {}) }),
+          body: JSON.stringify({ from: input.from, to: input.to, text: input.body, ...(input.mediaUrls?.length ? { type: "MMS", media_urls: input.mediaUrls } : { type: "SMS" }), ...(profile ? { messaging_profile_id: profile } : {}), ...(hooks ? { webhook_url: hooks } : {}) }),
           signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         });
       } catch {
@@ -138,6 +138,9 @@ export async function verifyTelnyx(input: { publicKey: string; signature: string
   }
 }
 
+/** A picture or file that came with an inbound text. Telnyx keeps it at `url` for a limited time only, so it is fetched and kept at once (convex/inboxMedia.ts). */
+export type InboundMedia = { url: string; contentType: string; size: number | null };
+
 export type TelnyxEvent =
   /**
    * `unconfirmed`: finalized as `delivery_unconfirmed`, the carrier never said. `beforeCarrier`: finalized as
@@ -145,7 +148,7 @@ export type TelnyxEvent =
    */
   | { kind: "receipt"; eventId: string; providerMessageId: string; outcome: "delivered" | "failed" | "unconfirmed"; problem: string | null; costUnits: number | null; errorCode: string | null; beforeCarrier: boolean; occurredAt: number | null }
   /** `autoresponseType`: Telnyx already answered this STOP, START or HELP itself (the profile's auto-response). */
-  | { kind: "inbound"; eventId: string; from: string; to: string; text: string; receivedAt: number; providerMessageId: string | null; parts: number | null; media: number; autoresponseType: "stop" | "start" | "help" | null; messagingProfileId: string | null }
+  | { kind: "inbound"; eventId: string; from: string; to: string; text: string; receivedAt: number; providerMessageId: string | null; parts: number | null; media: number; mediaItems: InboundMedia[]; autoresponseType: "stop" | "start" | "help" | null; messagingProfileId: string | null }
   /** A 10DLC brand, campaign or number update. Only a hint: the registration's state is always read back from Telnyx. */
   | { kind: "registration"; eventId: string; type: string; brandId: string | null; campaignId: string | null; phoneNumber: string | null }
   | { kind: "ignored" };
@@ -168,6 +171,17 @@ function registrationEvent(parsed: unknown): TelnyxEvent | null {
 }
 
 /** What a webhook says, in the shape the record takes. Events that change nothing here are ignored. */
+function mediaOf(raw: unknown[] | undefined): InboundMedia[] {
+  if (!Array.isArray(raw)) return [];
+  const out: InboundMedia[] = [];
+  for (const item of raw.slice(0, 10)) {
+    const row = item as { url?: unknown; content_type?: unknown; size?: unknown } | null;
+    if (!row || typeof row.url !== "string" || !/^https:\/\//i.test(row.url)) continue;
+    out.push({ url: row.url, contentType: typeof row.content_type === "string" ? row.content_type.toLowerCase().split(";")[0].trim() : "application/octet-stream", size: typeof row.size === "number" && Number.isFinite(row.size) ? row.size : null });
+  }
+  return out;
+}
+
 export function telnyxEvent(body: string): TelnyxEvent {
   let parsed: unknown;
   try {
@@ -207,7 +221,7 @@ export function telnyxEvent(body: string): TelnyxEvent {
     const parts = typeof payload.parts === "number" && Number.isInteger(payload.parts) && payload.parts > 0 ? payload.parts : null;
     const auto = typeof payload.autoresponse_type === "string" ? payload.autoresponse_type.toLowerCase() : "";
     const autoresponseType = auto === "stop" || auto === "start" || auto === "help" ? auto : null;
-    return { kind: "inbound", eventId: data.id, from, to, text: typeof payload.text === "string" ? payload.text : "", receivedAt: occurredAt ?? Date.now(), providerMessageId: typeof payload.id === "string" ? payload.id : null, parts, media: Array.isArray(payload.media) ? payload.media.length : 0, autoresponseType, messagingProfileId: s(payload.messaging_profile_id) };
+    return { kind: "inbound", eventId: data.id, from, to, text: typeof payload.text === "string" ? payload.text : "", receivedAt: occurredAt ?? Date.now(), providerMessageId: typeof payload.id === "string" ? payload.id : null, parts, media: Array.isArray(payload.media) ? payload.media.length : 0, mediaItems: mediaOf(payload.media), autoresponseType, messagingProfileId: s(payload.messaging_profile_id) };
   }
   return { kind: "ignored" };
 }

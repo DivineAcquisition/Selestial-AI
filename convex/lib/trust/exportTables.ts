@@ -236,6 +236,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   // Texting conversations and the company's Quo connection (convex/lib/quo/schema.ts). The connection's key and webhook secret are not on it.
   { table: "smsConversations", index: "by_company_address" },
   { table: "smsInbound", index: "by_company_received" },
+  // The Inbox's own records (convex/lib/inbox/schema.ts): internal notes, saved replies, what each person read,
+  // the pictures texts carried, and the writing help people asked for.
+  { table: "inboxNotes", index: "by_company" },
+  { table: "inboxSavedReplies", index: "by_company" },
+  { table: "inboxReads", index: "by_company_member" },
+  { table: "inboxMedia", index: "by_company", omit: ["storageId", "sourceUrl"], why: "The stored picture itself is not part of the export, and the carrier's copy has expired." },
+  { table: "inboxAssists", index: "by_company" },
   { table: "quoConnections", index: "by_company" },
   // The company's own HighLevel sub-account (convex/lib/highlevel/schema.ts). The sealed tokens are not on the connection.
   { table: "highlevelConnections", index: "by_company" },
@@ -401,6 +408,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  inboxPresence: "Who has an Inbox conversation open this minute. It lapses on its own within a minute and says nothing once it has.",
   partnerReferrals: "Selestial Partners: which partner referred the company. Selestial's commission record about a third party (the partner), not the company's own data.",
   partnerCommissions: "Selestial Partners: commissions Selestial paid a partner on the company's payments. Selestial's accounting with the partner, not the company's data.",
   presenterRuns: "Only on the private presenter demo backend: which presenter built a fictional demo company, and when it is reset.",

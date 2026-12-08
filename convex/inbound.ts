@@ -9,6 +9,8 @@
  * A plain-words request to stop ("stop texting me") stops texts too, and a person checks it.
  * Anything else from someone on record becomes a task for a person to read. Nothing acts on its words.
  */
+import { keepInboundMedia } from "./lib/inbox/media";
+import type { InboundMedia } from "./lib/messaging/telnyx";
 import { salesInboundSms, salesOptedOut } from "./lib/sales/inbound";
 import { v } from "convex/values";
 
@@ -97,7 +99,7 @@ export const sms = internalMutation({
  * so a STOP is not confirmed twice and a reply does not open two tasks.
  */
 export const telnyx = internalMutation({
-  args: { eventId: v.string(), to: v.string(), from: v.string(), body: v.string(), receivedAt: v.number(), providerMessageId: v.optional(v.string()), parts: v.optional(v.number()), media: v.optional(v.number()), autoresponseType: v.optional(v.union(v.literal("stop"), v.literal("start"), v.literal("help"))) },
+  args: { eventId: v.string(), to: v.string(), from: v.string(), body: v.string(), receivedAt: v.number(), providerMessageId: v.optional(v.string()), parts: v.optional(v.number()), media: v.optional(v.number()), mediaItems: v.optional(v.array(v.object({ url: v.string(), contentType: v.string(), size: v.union(v.number(), v.null()) }))), autoresponseType: v.optional(v.union(v.literal("stop"), v.literal("start"), v.literal("help"))) },
   handler: async (ctx, args): Promise<InboundResult> => {
     const seen = await ctx.db
       .query("providerReceipts")
@@ -105,7 +107,7 @@ export const telnyx = internalMutation({
       .first();
     if (seen) return { kind: "duplicate", replied: false };
     await ctx.db.insert("providerReceipts", { provider: "telnyx", eventId: args.eventId, receivedAt: Date.now() });
-    return handleSms(ctx, { to: args.to, from: args.from, body: args.body, receivedAt: args.receivedAt, providerId: `telnyx:${args.eventId}`, billing: { providerMessageId: args.providerMessageId ?? args.eventId, parts: args.parts, mms: (args.media ?? 0) > 0 }, ...(args.autoresponseType ? { answeredBy: args.autoresponseType } : {}) });
+    return handleSms(ctx, { to: args.to, from: args.from, body: args.body, receivedAt: args.receivedAt, providerId: `telnyx:${args.eventId}`, billing: { providerMessageId: args.providerMessageId ?? args.eventId, parts: args.parts, mms: (args.media ?? 0) > 0 }, ...(args.mediaItems?.length ? { media: args.mediaItems } : {}), ...(args.autoresponseType ? { answeredBy: args.autoresponseType } : {}) });
   },
 });
 
@@ -126,6 +128,8 @@ export type ReceiveSms = {
    * so Selestial records them but sends no keyword reply of its own.
    */
   highlevel?: { connectionId: Id<"highlevelConnections">; contactId?: string; providerConversationId?: string; providerMessageId: string; agents: readonly string[] };
+  /** Pictures that came with it (Telnyx MMS). Kept with the conversation in the Inbox (convex/inboxMedia.ts). */
+  media?: InboundMedia[];
   /** The provider already answered this STOP, START or HELP itself (Telnyx `autoresponse_type`). Its state is still recorded here. */
   answeredBy?: "stop" | "help" | "start";
 };
@@ -169,7 +173,9 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     // every text received is kept with it, so the thread is complete. Received and handled even while agents are paused.
     const conversation = await ensureConversation(ctx, companyId, from, args.highlevel ? { provider: "highlevel", sender: to, highlevelConnectionId: args.highlevel.connectionId, highlevelContactId: args.highlevel.contactId, providerConversationId: args.highlevel.providerConversationId } : args.provider === "quo" && args.quo ? { provider: "quo", sender: to, connectionId: args.quo.connectionId, senderId: args.quo.senderId, providerConversationId: args.quo.providerConversationId } : { provider: "native", sender: to });
     await ctx.db.patch(conversation._id, { lastInboundAt: args.receivedAt });
-    await ctx.db.insert("smsInbound", { companyId, conversationId: conversation._id, provider: args.highlevel ? "highlevel" : args.provider === "quo" ? "quo" : "native", providerMessageId: args.highlevel?.providerMessageId ?? args.quo?.providerMessageId, body: excerpt(args.body) ?? "", receivedAt: args.receivedAt, routedTo: kind === "ignored" ? undefined : kind === "plain_stop" ? "opt_out_review" : kind });
+    const inboundId = await ctx.db.insert("smsInbound", { companyId, conversationId: conversation._id, provider: args.highlevel ? "highlevel" : args.provider === "quo" ? "quo" : "native", providerMessageId: args.highlevel?.providerMessageId ?? args.quo?.providerMessageId, body: excerpt(args.body) ?? "", receivedAt: args.receivedAt, routedTo: kind === "ignored" ? undefined : kind === "plain_stop" ? "opt_out_review" : kind });
+    // Pictures are fetched from the provider at once (it keeps them only briefly) and kept with the conversation.
+    if (args.media?.length) await keepInboundMedia(ctx, { companyId, conversationId: conversation._id, inboundId, items: args.media, at: args.receivedAt });
     // Not a keyword. Someone on record who texts the company's number is answered by a person, and a
     // cleaner's text is also read against their own visits (dispatchReplies.ts).
     // Kept in the client's conversation when the number is a client's or one of its contacts'.

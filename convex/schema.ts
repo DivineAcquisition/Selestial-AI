@@ -67,6 +67,7 @@ import { docsTables } from "./lib/docs/schema";
 import { noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog";
 import { notifyTables } from "./lib/notify/schema";
 import { quoTables } from "./lib/quo/schema";
+import { inboxTables } from "./lib/inbox/schema";
 import { areaValidator } from "./lib/areas";
 import {
   agentValidator,
@@ -1052,6 +1053,8 @@ export default defineSchema({
     ),
     /** Absent means a text. */
     channel: v.optional(v.union(v.literal("sms"), v.literal("email"))),
+    /** The text carries a picture a person attached in the Inbox (an inboxMedia row with this messageId). Sent as MMS, from Selestial's own number only. */
+    hasMedia: v.optional(v.boolean()),
     subject: v.optional(v.string()),
     replyTo: v.optional(v.string()),
     applicationId: v.optional(v.id("applications")),
@@ -1408,6 +1411,7 @@ export default defineSchema({
   ...quickbooksTables,
   ...configureTables,
   ...quoTables,
+  ...inboxTables,
   ...highlevelTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────

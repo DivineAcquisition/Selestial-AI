@@ -136,6 +136,10 @@ export const REDACTED_FIELDS: Record<string, { hide: readonly string[]; mask?: r
   inboundMessages: { hide: ["body"], mask: ["from"] },
   // The Inbox's own copy of each text received (platform review P4-023: shown in View mode without Reveal).
   smsInbound: { hide: ["body"] },
+  // The Inbox's internal notes, the writing help (it quotes the conversation) and the pictures texts carried.
+  inboxNotes: { hide: ["body"] },
+  inboxAssists: { hide: ["draft", "text"] },
+  inboxMedia: { hide: ["storageId", "sourceUrl"] },
   // A client's own texts and emails on a Client Care request (platform review P4-057: shown in View mode without Reveal).
   careMessages: { hide: ["text"] },
   financeMessages: { hide: ["body", "subject"] },
