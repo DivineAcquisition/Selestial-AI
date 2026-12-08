@@ -75,6 +75,24 @@ describe("key checks", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("reads Hunter's free account endpoint: the plan, credits left, and whether Prospector may use it yet", async () => {
+    const account = { data: { plan_name: "Free", reset_date: "2027-01-08", requests: { credits: { used: 12, available: 50 } } } };
+    const { fetcher, calls } = provider(200, account);
+    const waiting = (await byKey({ HUNTER_API_KEY: SECRET }, fetcher)).hunter;
+    expect(waiting).toMatchObject({ state: "warning" });
+    expect(waiting.detail).toContain("plan: Free");
+    expect(waiting.detail).toContain("38 credits left. They renew on 2027-01-08.");
+    expect(waiting.detail).toMatch(/HUNTER_PLATFORM_USE isn't "approved"/);
+    expect(calls[0]!.url).toBe("https://api.hunter.io/v2/account");
+    // The key goes in a header, never in the address.
+    expect(calls[0]!.url).not.toContain(SECRET);
+    expect(new Headers(calls[0]!.init?.headers).get("X-API-KEY")).toBe(SECRET);
+    expect((await byKey({ HUNTER_API_KEY: SECRET, HUNTER_PLATFORM_USE: "approved" }, provider(200, account).fetcher)).hunter.state).toBe("passed");
+    const spent = { data: { plan_name: "Free", requests: { credits: { used: 50, available: 50 } } } };
+    expect((await byKey({ HUNTER_API_KEY: SECRET, HUNTER_PLATFORM_USE: "approved" }, provider(200, spent).fetcher)).hunter.detail).toMatch(/no credits are left/);
+    expect((await byKey({ HUNTER_API_KEY: SECRET }, provider(401).fetcher)).hunter.state).toBe("failed");
+  });
+
   it("proves the sealing key by sealing and opening a value, and refuses a short one", async () => {
     expect((await byKey({ MAILBOX_TOKEN_KEY: KEY32 }, provider(200).fetcher)).sealing.state).toBe("passed");
     expect((await byKey({ MAILBOX_TOKEN_KEY: btoa("short") }, provider(200).fetcher)).sealing.state).toBe("failed");

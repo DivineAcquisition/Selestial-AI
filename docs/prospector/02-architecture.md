@@ -147,6 +147,20 @@ Each data source is an adapter for separate capabilities: discovery, enrichment,
   4. While the company's account is connected and Apollo is on, it is used instead of Selestial's account. Turning Apollo off stays the Owner's choice in the strategy.
   5. `disconnectApollo` deletes the tokens at once. Apollo stays on, through Selestial's account.
   6. The sweep deletes expired states a day later.
+- **Hunter's endpoints** (`providers/hunter.ts`; the key goes in the `X-API-KEY` header, never in an address):
+
+  | Endpoint | Used for | Charged to the company |
+  | --- | --- | --- |
+  | Discover (`POST /v2/discover`) | Finding businesses | Never (free at Hunter too) |
+  | Company Enrichment (`/v2/companies/find`) | Address, size and industry, for the fit checks | Only when it answers |
+  | Domain Search (`/v2/domain-search`) | People at a business when nobody is named | Only when it finds someone |
+  | Email Finder (`/v2/email-finder`) | The address of a person an uploaded list named without one | Only when it finds an address Prospector can use |
+  | Person Enrichment (`/v2/people/find`) | Focused mode: who an uploaded address without a title belongs to | Only when it says what they do |
+  | Email Verifier (`/v2/email-verifier`) | Every address, before anything is sent | Only for a definite answer |
+  | Combined Enrichment (`/v2/combined/find`) | In the adapter; not used by the pipeline yet | — |
+  | Account (`/v2/account`) | Key health: plan, credits left and renewal date | Free; runs before platform approval |
+
+  Each person is looked up by name once (`lookedUpAt`) and enriched once (`enrichedAt`). A person who asked Hunter to remove their data (`451 claimed_email`) is marked do-not-contact and never stored with an address. A name that reads as a desk or team ("Front Desk", "Accounts Payable") is never looked up (`splitName`). `HUNTER_CREDIT_COST_MICROS` records Selestial's cost per Hunter credit.
 - **Passing trouble isn't permanent.** "Temporarily unavailable" and "Quota exhausted" are remembered for six hours. After that, Hunter and Selestial's Apollo and Data Axle accounts are tried again, and a company's Apollo account that was connected is used again without reconnecting. A missing permission, or a disconnect, ends a company's Apollo connection until the Owner connects again; Selestial's account is used meanwhile.
 - **Places and branches.** Data Axle returns physical locations. A place without a website is kept, with its address, and is checked for fit; with no domain, no email can be found, so it stops at research. A second place with the same website as one already found becomes a location of that organization (at most 50), so a business whose headquarters is outside the area is still suitable for a branch inside it (decision 8).
 - **Selestial's cost.** Each call on Selestial's accounts records its cost in micros from `APOLLO_CREDIT_COST_MICROS` or `DATA_AXLE_RECORD_COST_MICROS`. Without them the cost is recorded as unknown, never as zero. Calls on the company's own Apollo account record no Selestial cost.

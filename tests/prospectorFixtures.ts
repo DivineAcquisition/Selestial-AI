@@ -104,6 +104,24 @@ export function prospectorTransport(fx: Fixtures): Transport {
         if (status === "pending") return json({ data: {} }, 202);
         return json({ data: { email, status, score: status === "valid" ? 95 : 40 } }, 200, { "X-Credits-Used": status === "unknown" ? "0" : "0.5" });
       }
+      if (path === "/email-finder") {
+        // One named person at a domain: charged only when an address comes back.
+        const domain = url.searchParams.get("domain") ?? "";
+        const first = (url.searchParams.get("first_name") ?? "").toLowerCase();
+        const last = (url.searchParams.get("last_name") ?? "").toLowerCase();
+        const p = (fx.people[domain] ?? []).find((row) => row.first.toLowerCase() === first && row.last.toLowerCase() === last);
+        if (p && fx.verify[p.email] === "claimed") return json({ errors: [{ id: "claimed_email" }] }, 451);
+        if (!p) return json({ data: { email: null, first_name: first, last_name: last, domain } }, 200, { "X-Credits-Used": "0" });
+        return json({ data: { email: p.email, first_name: p.first, last_name: p.last, position: p.position, score: 91, domain, provenance: p.provenance ?? "found", sources: [], ...(p.verified ? { verification: { status: p.verified, date: new Date().toISOString().slice(0, 10) } } : {}) } }, 200, { "X-Credits-Used": "1" });
+      }
+      if (path === "/people/find") {
+        // Who an address belongs to, from any fixture person with it.
+        const email = url.searchParams.get("email") ?? "";
+        if (fx.verify[email] === "claimed") return json({ errors: [{ id: "claimed_email" }] }, 451);
+        const entry = Object.entries(fx.people).flatMap(([domain, rows]) => rows.map((p) => ({ domain, p }))).find((row) => row.p.email === email);
+        if (!entry) return json({ errors: [{ id: "not_found" }] }, 404, { "X-Credits-Used": "0" });
+        return json({ data: { email, name: { givenName: entry.p.first, familyName: entry.p.last }, employment: { domain: entry.domain, name: null, title: entry.p.position, role: null, seniority: null } } }, 200, { "X-Credits-Used": "0.2" });
+      }
       return json({ errors: [{ id: "unknown_path" }] }, 404);
     }
     const site = fx.sites[url.hostname.replace(/^www\./, "")];
