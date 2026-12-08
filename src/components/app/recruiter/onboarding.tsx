@@ -293,6 +293,8 @@ function InboxStage({ state, details, heading, returned }: { state: Live; detail
   const choose = useMutation(api.recruiterOnboarding.chooseInbox);
   const { busy, error, run } = useRun();
   const inbox = state.checklist.inbox;
+  // Selestial business email: shown only when it really works (sending and replies), never as a promise.
+  const hiringEmail = useQuery(api.managedEmail.card, { companyId });
   const outcome = returned?.get("mailbox") ?? null;
   const pending = outcome === "confirm" ? returned?.get("pending") : null;
   const problem = outcome && outcome !== "confirm" ? (RETURN_WORDS[returned?.get("reason") ?? ""] ?? RETURN_WORDS[outcome] ?? RETURN_WORDS.failed) : null;
@@ -308,6 +310,14 @@ function InboxStage({ state, details, heading, returned }: { state: Live; detail
         <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-[#6838ef]" />
         <p>Signing in to Selestial with Google doesn&apos;t connect your inbox. Connecting is a separate step: Google asks you to let Selestial read recruiting email and send replies from that address. Works with Gmail and Google Workspace. You can disconnect at any time.</p>
       </div>
+      {hiringEmail ? (
+        <div className="grid gap-1 rounded-xl border border-[#6838ef]/30 bg-[#eee8ff]/60 p-4 text-sm">
+          <p className="font-medium text-strong">You don&apos;t need Gmail to email applicants</p>
+          <p className="text-muted-foreground">
+            Recruiter emails applicants as <span className="font-medium text-strong">{hiringEmail.fromName}</span> <span className="break-all">&lt;{hiringEmail.address}&gt;</span>, and their replies come to your Selestial Inbox. Connect Gmail only if you want Recruiter to find recruiting emails already in your inbox. Using Selestial email doesn&apos;t give Selestial access to your Gmail.
+          </p>
+        </div>
+      ) : null}
       {pending ? <ConfirmInbox token={pending} /> : null}
       {problem ? (
         <p role="alert" className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-strong">
@@ -432,8 +442,9 @@ function ReviewStage({ state, details, heading }: { state: Live; details: Detail
         </label>
         <FormError message={error} />
         <div className="flex justify-end">
-          <Button variant="primary" size="xl" loading={busy} disabled={!confirmed || !details.canPublish} onClick={() => void run(() => publish({ companyId, confirm: true, revision: state.revision }))}>
-            Publish application &amp; start Recruiter
+          <Button variant="primary" size="xl" className="w-full sm:w-auto" loading={busy} disabled={!confirmed || !details.canPublish} onClick={() => void run(() => publish({ companyId, confirm: true, revision: state.revision }))}>
+            <span className="sm:hidden">Publish &amp; start Recruiter</span>
+            <span className="hidden sm:inline">Publish application &amp; start Recruiter</span>
           </Button>
         </div>
       </div>
@@ -553,7 +564,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
       {
         key: "messages",
         done: checklist.messages.ready,
-        title: "Hiring messages prepared",
+        title: checklist.messages.ready ? "Hiring messages prepared" : "Hiring messages not prepared yet",
         detail: checklist.messages.ready ? "Invitation, reminder and interview invite. Recruiter asks you before sending unless you chose otherwise." : checklist.messages.words,
         action: { label: "Preview", href: "/app/agents/recruiter/hiring-setup" },
         icon: EnvelopeSimple,
@@ -563,7 +574,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.inbox.connected,
         title: checklist.inbox.connected ? "Gmail connected" : checklist.inbox.attention ? "Gmail needs reconnecting" : "Gmail not connected",
         detail: checklist.inbox.connected ? (checklist.inbox.address ?? "") : "Collect applicants who contact you by email.",
-        action: checklist.inbox.connected ? null : { label: "Connect inbox", href: "/app/agents/recruiter/hiring-setup#inbox" },
+        action: checklist.inbox.connected || !state.owner ? null : { label: "Connect inbox", href: "/app/agents/recruiter/hiring-setup#inbox" },
         icon: EnvelopeSimple,
       },
       {
@@ -571,11 +582,11 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.decisions.length === 0,
         title: checklist.decisions.length ? "Remaining decisions" : "No decisions waiting",
         detail: checklist.decisions.length ? checklist.decisions.join(" ") : "Everything setup asked is answered.",
-        action: checklist.decisions.length ? { label: "Finish setup", href: "/app/agents/recruiter/hiring-setup" } : null,
+        action: checklist.decisions.length && state.owner ? { label: "Finish setup", href: "/app/agents/recruiter/hiring-setup" } : null,
         icon: CheckCircle,
       },
     ],
-    [checklist, copied],
+    [checklist, copied, state.owner],
   );
   return (
     <ul className={`grid ${compact ? "gap-2" : "gap-3"}`}>

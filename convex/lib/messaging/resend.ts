@@ -85,3 +85,23 @@ export function receivedEmailId(body: string): string | null {
     return null;
   }
 }
+
+const noticeStrings = (value: unknown, max = 30): string[] => (Array.isArray(value) ? value.filter((row): row is string => typeof row === "string").slice(0, max).map((row) => row.slice(0, 320)) : []);
+
+/** What the service's `email.received` notice carries (no body). */
+export function receivedNotice(body: string): { emailId: string; from: string; to: string[]; cc: string[]; subject: string; messageId?: string; attachments: { id: string; filename: string; contentType: string }[] } | null {
+  try {
+    const event = JSON.parse(body) as { type?: unknown; data?: Record<string, unknown> };
+    const data = event.data ?? {};
+    const id = data.email_id;
+    if (event.type !== "email.received" || typeof id !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(id)) return null;
+    const attachments = (Array.isArray(data.attachments) ? data.attachments : [])
+      .slice(0, 30)
+      .map((row) => row as Record<string, unknown>)
+      .filter((row) => typeof row.id === "string")
+      .map((row) => ({ id: String(row.id).slice(0, 80), filename: String(row.filename ?? "attachment").slice(0, 200), contentType: String(row.content_type ?? "application/octet-stream").slice(0, 100) }));
+    return { emailId: id, from: typeof data.from === "string" ? data.from.slice(0, 320) : "", to: [...noticeStrings(data.to), ...noticeStrings(data.received_for)], cc: noticeStrings(data.cc), subject: typeof data.subject === "string" ? data.subject.slice(0, 300) : "", ...(typeof data.message_id === "string" ? { messageId: data.message_id.slice(0, 300) } : {}), attachments };
+  } catch {
+    return null;
+  }
+}

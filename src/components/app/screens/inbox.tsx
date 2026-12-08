@@ -7,9 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
+import { EmailInbox } from "@/components/app/screens/email-inbox";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { MessagesSquare } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -25,12 +27,62 @@ import { Banners, ThreadHeader, Timeline } from "./inbox/thread";
 const ASK = "Which conversations are waiting on us, and what should I reply first?";
 const VIEW_IDS = new Set<string>(["needs_you", "mine", "agents", "review", "external", "snoozed", "done", "opted_out", "all"]);
 
+type Tab = "texts" | "email";
+
+/** Texts or Email, kept in the address (?tab=email) like the rest of the Inbox's place. */
+function InboxTabs({ tab }: { tab: Tab }) {
+  const choose = (next: Tab) => {
+    const url = new URL(window.location.href);
+    if (next === "email") url.searchParams.set("tab", "email");
+    else url.searchParams.delete("tab");
+    url.searchParams.delete("thread");
+    window.history.replaceState(null, "", url.toString());
+  };
+  return (
+    <div role="tablist" aria-label="Conversations" className="flex gap-1">
+      {(["texts", "email"] as const).map((value) => (
+        <Button key={value} role="tab" size="sm" variant={tab === value ? "secondary" : "ghost"} aria-selected={tab === value} onClick={() => choose(value)}>
+          {value === "texts" ? "Texts" : "Email"}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 /**
- * The Inbox: every text conversation, whichever number carries it. Three panes on a wide screen (the list, the
+ * The Inbox: text conversations, and business email conversations (?tab=email; ?thread= opens one, which is where
+ * the "An email needs a person" notice links).
+ */
+export function ConversationsScreen() {
+  const params = useSearchParams();
+  const tab: Tab = params.get("tab") === "email" ? "email" : "texts";
+  if (tab === "email") {
+    const thread = params.get("thread");
+    return (
+      <>
+        <PageHeader
+          title="Inbox"
+          lead="Every business email conversation: what your agents sent, what came back, and who answers each one. Take over whenever you want; agents stop writing the moment you do."
+          actions={
+            <>
+              <InboxTabs tab="email" />
+              <AskAbout prompt="Which email conversations are waiting on us, and what should I reply first?" />
+            </>
+          }
+        />
+        <EmailInbox key={thread ?? "all"} initialThread={thread} />
+      </>
+    );
+  }
+  return <TextConversations tabs={<InboxTabs tab="texts" />} />;
+}
+
+/**
+ * Texts: every text conversation, whichever number carries it. Three panes on a wide screen (the list, the
  * conversation, and who the person is), one at a time on a phone. The open conversation and the view are in the
  * address (?c=, ?view=), so a link opens the same place and the phone's Back returns to the list.
  */
-export function ConversationsScreen() {
+function TextConversations({ tabs }: { tabs: React.ReactNode }) {
   const { companyId } = useCompany();
   const overview = useQuery(api.inbox.overview, { companyId });
   const params = useSearchParams();
@@ -112,7 +164,18 @@ export function ConversationsScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [rows, current, go, companyId, markDone, snooze]);
 
-  const header = <PageHeader title="Inbox" lead="Every text conversation, from your Selestial number or a connected Quo number. Agents answer until you take over." actions={<AskAbout prompt={ASK} />} />;
+  const header = (
+    <PageHeader
+      title="Inbox"
+      lead="Every text conversation, from your Selestial number or a connected Quo number. Agents answer until you take over."
+      actions={
+        <>
+          {tabs}
+          <AskAbout prompt={ASK} />
+        </>
+      }
+    />
+  );
 
   if (overview === undefined) {
     return (

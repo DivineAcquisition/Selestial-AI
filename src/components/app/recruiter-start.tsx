@@ -241,7 +241,7 @@ function Body({ state, owner, busy, onStart, onStartRegular, onContinue, onRefre
       <Card title="Your payment is being confirmed">
         <p>There’s no need to buy again. Recruiter turns on as soon as billing confirms the payment; this page updates by itself.</p>
         <div className="flex flex-wrap gap-3">
-          {state.openIntentId ? (
+          {state.openIntentId && owner ? (
             <Button variant="default" onClick={onContinue}>
               Continue the purchase
             </Button>

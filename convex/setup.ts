@@ -40,7 +40,7 @@ import { experienceKindValidator } from "./lib/booking/definition";
 import { createDraft, writeDraft } from "./lib/services/workflow";
 import { wakeActivation } from "./lib/activation/wake";
 import { TEMPLATES } from "./lib/services/templates";
-import { effectiveStatus, onboardingOf } from "./lib/recruiter/onboarding";
+import { appliesTo, effectiveStatus, onboardingOf } from "./lib/recruiter/onboarding";
 
 const STALE = "Your setup was changed somewhere else, on another tab or device. Nothing was lost: load the latest, then check it and continue.";
 
@@ -117,7 +117,8 @@ export const state = companyQuery({
     const scope = scopeOf(ctx.company);
     // A company on the Recruiter path has its own guided setup (convex/recruiterOnboarding.ts): the general
     // setup is never forced on it, and entering the workspace there never counts as Recruiter being set up.
-    const recruiter = await onboardingOf(ctx, ctx.companyId);
+    const found = await onboardingOf(ctx, ctx.companyId);
+    const recruiter = found && appliesTo(found, ctx.company) ? found : null;
     const recruiterStatus = recruiter ? effectiveStatus(recruiter, ctx.company) : null;
     const hasOpenRole = scope.recruiterOnly && !recruiter ? (await ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open")).first()) !== null : false;
     return {

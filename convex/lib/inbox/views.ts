@@ -93,22 +93,22 @@ export function fillReply(body: string, values: { first: string | null; company:
 /** The people named with @ in a note, from the team's names. Longest names first, so "@Ana Souza" beats "@Ana". */
 export function mentionsIn(body: string, members: { id: string; name: string }[]): string[] {
   const found = new Set<string>();
-  const lower = body.toLowerCase();
+  // Words a full name has claimed are blanked, so "@Ana Souza" doesn't also tell another Ana by her first name.
+  let lower = body.toLowerCase();
   const byLength = [...members].filter((m) => m.name.trim()).sort((a, b) => b.name.length - a.name.length);
-  for (const member of byLength) {
-    const full = `@${member.name.trim().toLowerCase()}`;
-    const first = `@${member.name.trim().split(/\s+/)[0].toLowerCase()}`;
-    for (const tag of [full, first]) {
-      let at = lower.indexOf(tag);
-      while (at !== -1) {
-        const next = lower[at + tag.length];
-        if (next === undefined || !/[a-z0-9]/.test(next)) {
-          found.add(member.id);
-          break;
-        }
-        at = lower.indexOf(tag, at + 1);
+  const claim = (tag: string, id: string, blank: boolean) => {
+    let at = lower.indexOf(tag);
+    while (at !== -1) {
+      const next = lower[at + tag.length];
+      if (next === undefined || !/[a-z0-9]/.test(next)) {
+        found.add(id);
+        if (!blank) return;
+        lower = lower.slice(0, at) + " ".repeat(tag.length) + lower.slice(at + tag.length);
       }
+      at = lower.indexOf(tag, at + 1);
     }
-  }
+  };
+  for (const member of byLength) claim(`@${member.name.trim().toLowerCase()}`, member.id, true);
+  for (const member of byLength) claim(`@${member.name.trim().split(/\s+/)[0].toLowerCase()}`, member.id, false);
   return [...found];
 }

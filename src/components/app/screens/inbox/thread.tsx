@@ -244,7 +244,7 @@ function Bubble({ item, conversationId, startsRun, endsRun }: { item: TextItem; 
       {item.problem ? <span className="max-w-full px-1 text-[11px] text-warning-foreground">{item.problem}</span> : null}
       {item.retry ? (
         <span className="flex items-center gap-2 px-1">
-          <Button size="xs" variant="outline" loading={busy} onClick={() => void run(() => send({ companyId, conversationId, body: item.body, clientKey: crypto.randomUUID() }))}>
+          <Button size="xs" variant="outline" loading={busy} onClick={() => void run(() => send({ companyId, conversationId, body: item.body, clientKey: `retry-${item.id}` }))}>
             <RotateCcw aria-hidden />
             Send again
           </Button>

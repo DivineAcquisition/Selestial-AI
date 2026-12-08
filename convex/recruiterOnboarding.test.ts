@@ -199,6 +199,37 @@ describe("Recruiter onboarding", () => {
     expect(after.agents.find((a: { agent: string }) => a.agent === "recruiter")).toMatchObject({ state: "included" });
   });
 
+  it("a company that only visited the Recruiter page and then bought a full plan gets the full setup, not Recruiter's", async () => {
+    const s = await recruiterCompany(null);
+    await s.as.mutation(api.recruiterOffer.enter, { companyId: s.companyId });
+    billing.customerFor(`company_${s.companyId}`).plan = "operate";
+    await sync(s.t, s.companyId);
+    const state = await s.as.query(api.setup.state, { companyId: s.companyId });
+    expect(state).toMatchObject({ required: true, recruiterRequired: false, recruiter: null });
+    expect(await view(s)).toMatchObject({ exists: false });
+    // Opening the Recruiter page again doesn't revive it.
+    await s.as.mutation(api.recruiterOffer.enter, { companyId: s.companyId });
+    expect(await s.as.query(api.setup.state, { companyId: s.companyId })).toMatchObject({ required: true, recruiterRequired: false });
+  });
+
+  it("the sweep finds a run that died even when many finished setups exist, and Retry frees it", async () => {
+    const s = await recruiterCompany();
+    await throughRole(s);
+    const row = (await s.t.run((ctx) => ctx.db.query("recruiterOnboardings").first()))!;
+    // Sixty finished setups (nothing due), then the application task's run dies while it holds the task.
+    await s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...rest } = row;
+      void _id;
+      void _creationTime;
+      for (let i = 0; i < 60; i++) await ctx.db.insert("recruiterOnboardings", { ...rest, status: "in_progress", tasks: [], nextAt: undefined });
+      const tasks = row.tasks.map((t) => (t.key === "application" ? { ...t, state: "working" as const, leaseUntil: Date.now() - 1 } : t));
+      await ctx.db.patch(row._id, { tasks, nextAt: Date.now() - 1 });
+    });
+    expect(await s.t.mutation(internal.recruiterOnboarding.sweep, {})).toMatchObject({ started: 1 });
+    // The Owner's Retry also frees a task whose run died, instead of answering "already working".
+    expect(await s.as.mutation(api.recruiterOnboarding.retry, { companyId: s.companyId, key: "application" })).toEqual({ already: false });
+  });
+
   it("repairs an older subscriber after a dry run, adopting what it has and never asking again", async () => {
     const s = await recruiterCompany();
     const needId = await s.as.mutation(api.hiringNeeds.create, { companyId: s.companyId, title: "House Cleaner", responsibilities: "Homes in Austin.", location: "Austin, TX", requiredAvailability: "Weekdays.", engagement: "contractor", openings: 1 });

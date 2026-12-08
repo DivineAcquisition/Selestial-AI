@@ -211,8 +211,10 @@ function letterParagraph(text: string): Block {
  * frame: its name or logo on top, the words as written, and a footer saying it was sent via Selestial.
  * Nothing is added to what they wrote.
  */
-export function companyLetter(input: { brand: CompanyBrand; text: string; reason: string; preheader?: string }): { html: string; text: string } {
+export function companyLetter(input: { brand: CompanyBrand; text: string; reason: string; preheader?: string; /** The company's own sign-off from its email settings, added after the words. */ signature?: string | null }): { html: string; text: string } {
   const paragraphs = input.text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const signed = input.signature?.trim();
+  if (signed && !paragraphs.some((p) => p === signed)) paragraphs.push(signed);
   const first = paragraphs.find((p) => !/https?:\/\//.test(p)) ?? paragraphs[0] ?? "";
   const { html } = renderEmail({ identity: identity(input.brand), preheader: input.preheader ?? first.slice(0, 140), blocks: paragraphs.map(letterParagraph), footer: { reason: input.reason } });
   // The plain-text version is exactly what they wrote, with the footer.

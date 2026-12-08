@@ -302,7 +302,7 @@ export const thread = companyQuery({
         status: { key: state.key, label: state.label, tone: state.tone },
         problem: m.problem ?? null,
         // A person's own reply that didn't go can be sent again as a new text. Nothing that may have gone is resent.
-        retry: byKind === "member" && (m.status === "failed" || (m.status === "not_sent" && state.refusalClass !== "suppressed")),
+        retry: byKind === "member" && m.authorId === me && (m.status === "failed" || (m.status === "not_sent" && state.refusalClass !== "suppressed")),
         card: cardFor(m, { job, assignment, invoice, cleanerName }, timezone),
         photos: m.hasMedia ? await photosOf("messageId", m._id) : [],
       });
@@ -421,8 +421,14 @@ export const markRead = companyMutation({
       .first();
     const now = Date.now();
     if (existing) {
-      // Writes only when something new arrived since, so opening a conversation doesn't write on every look.
-      if (existing.readAt >= Math.max(row.lastInboundAt ?? 0, row.lastOutboundAt ?? 0)) return null;
+      // Writes only when something new arrived since (a text, or a note naming this person), so opening a
+      // conversation doesn't write on every look.
+      const notes = await ctx.db
+        .query("inboxNotes")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", row._id).gt("createdAt", existing.readAt))
+        .take(200);
+      const mentioned = notes.some((note) => note.mentions.includes(ctx.member._id));
+      if (!mentioned && existing.readAt >= Math.max(row.lastInboundAt ?? 0, row.lastOutboundAt ?? 0)) return null;
       await ctx.db.patch(existing._id, { readAt: now });
     } else {
       await ctx.db.insert("inboxReads", { companyId: ctx.companyId, memberId: ctx.member._id, conversationId: row._id, readAt: now });
@@ -622,7 +628,8 @@ export const send = companyMutation({
       photo = { storageId: args.photo, contentType: file.contentType ?? "image/jpeg", size: file.size };
     }
     const message = await memberReply(ctx, row, args.body, args.clientKey);
-    if (photo && !message.hasMedia && message.status === "queued") {
+    // A reply that waits (sending hours, a pause) keeps its photo too, so it never goes later as the words alone.
+    if (photo && !message.hasMedia && (message.status === "queued" || message.status === "held")) {
       await ctx.db.patch(message._id, { hasMedia: true });
       await ctx.db.insert("inboxMedia", { companyId: ctx.companyId, conversationId: row._id, direction: "out", messageId: message._id, storageId: photo.storageId, contentType: photo.contentType, size: photo.size, state: "stored", at: Date.now() });
     }
