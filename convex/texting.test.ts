@@ -220,10 +220,16 @@ describe("Set up business texting", () => {
     expect(view.request).toMatchObject({ status: "needs_you", needs: { kind: "number" } });
     expect(view.request!.milestones.find((row) => row.key === "purchase")).toMatchObject({ state: "needs_you", ownerAction: true });
     expect(telnyx.posts()).not.toContain("POST /number_orders");
+    // The taken number can't simply be sent back again: it would only be found taken once more.
+    expect(view).toMatchObject({ numberOnly: true, numberTaken: true });
+    expect(view.issues.number[0]).toContain("can't be bought any more");
+    expect(await refusal(submit(as, companyId))).toContain("can't be bought any more");
+    expect((await t.run(async (ctx) => ctx.db.get(requestId)))?.status).toBe("needs_you");
 
     // The owner chooses another; it goes back through Selestial review; the brand and campaign are not filed again.
     available = true;
     await as.mutation(api.textingSetup.chooseNumber, { companyId, revision: await revision(as, companyId), searchId, phoneNumber: OTHER });
+    expect(await as.query(api.textingSetup.view, { companyId })).toMatchObject({ numberOnly: true, numberTaken: false, issues: { number: [] } });
     await submit(as, companyId);
     await admin.mutation(api.texting.approve, { requestId });
     await t.finishAllScheduledFunctions(vi.runAllTimers);

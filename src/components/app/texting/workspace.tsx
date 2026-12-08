@@ -186,11 +186,22 @@ export function TextingFrame() {
 
         <main className="min-w-0">
           <div className="grid gap-5 rounded-2xl border border-border bg-card p-5 sm:p-7">
-            {locked && step !== "progress" ? (
+            {locked && step !== "progress" && !(view.numberOnly && step === "number") ? (
               <p className="flex gap-2 rounded-xl bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
                 <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                 <span>
-                  Your details are with Selestial review or the carriers, so they can&apos;t be changed right now. See <button type="button" className="font-medium text-brand-300 underline-offset-2 hover:underline" onClick={() => void go("progress")}>Getting you ready</button> for where things stand.
+                  {view.numberOnly ? (
+                    <>
+                      The carriers approved your registration as you filed it, so only your number can change now.{" "}
+                      <button type="button" className="font-medium text-brand-300 underline-offset-2 hover:underline" onClick={() => void go("number")}>
+                        Choose another number
+                      </button>
+                      .{" "}
+                    </>
+                  ) : (
+                    <>Your details are with Selestial review or the carriers, so they can&apos;t be changed right now. </>
+                  )}
+                  See <button type="button" className="font-medium text-brand-300 underline-offset-2 hover:underline" onClick={() => void go("progress")}>Getting you ready</button> for where things stand.
                 </span>
               </p>
             ) : null}
@@ -201,7 +212,8 @@ export function TextingFrame() {
                   Reopened because Selestial&apos;s registration requirements changed: {row.words} Everything else you filled in is unchanged.
                 </p>
               ))}
-            <fieldset disabled={locked && step !== "progress" && step !== "review"} className="grid min-w-0 gap-5">
+            {/* When only the number can change, its step stays open: the number step itself keeps everything else (the kind of number) fixed. */}
+            <fieldset disabled={locked && step !== "progress" && step !== "review" && !(view.numberOnly && step === "number")} className="grid min-w-0 gap-5">
               {step === "business" ? <BusinessStep /> : step === "activities" ? <ActivitiesStep /> : step === "permission" ? <PermissionStep /> : step === "number" ? <NumberStep /> : step === "review" ? <ReviewStep /> : <ProgressStep />}
             </fieldset>
             <FormError message={error} />
