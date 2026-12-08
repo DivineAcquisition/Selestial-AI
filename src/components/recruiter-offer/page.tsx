@@ -18,8 +18,8 @@ import {
   PRICING,
   PROBLEM,
   RECRUITER_CTA,
+  RECRUITER_INTRO_NOTE,
   RECRUITER_PRICE,
-  RECRUITER_RENEWAL,
   SUPPORT_EMAIL,
   WORKFLOW,
 } from "@/lib/recruiter-offer/content";
@@ -76,40 +76,61 @@ function ModeNote({ className, inverse = false }: { className?: string; inverse?
 }
 
 /**
- * The hero, top to bottom: the headline, the Recruiter video, a button to book a call, then Recruiter's desk
- * working through an applicant. One column, so the video is the first thing under the headline on every screen.
+ * The hero: qualifier, headline, subhead, the one action, the supporting line and the capability strip, with
+ * Recruiter's desk (the agentic visual) beside them from lg and below them on smaller screens. The Recruiter video
+ * follows. Buying is the primary path; booking a call stays available as a quiet link, never required.
  */
 function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
   const [before] = HERO.headline.split(HERO.highlight);
   return (
-    <section id="recruiter-hero" aria-labelledby="recruiter-hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-[#f8f9fc] pt-32 pb-20 sm:-mt-[76px] sm:pt-36 sm:pb-28")}>
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_45%_at_50%_0%,rgba(104,56,239,0.12),transparent_70%)]" />
-      <div className={cn(shell, "flex flex-col items-center text-center")}>
-        <p className="inline-flex items-center gap-2 rounded-full border border-[#e2d9ff] bg-white px-3 py-1 text-[11px] font-semibold tracking-[0.16em] text-[#5126c7] uppercase">
-          <span aria-hidden className="size-1.5 rounded-full bg-[#6838ef]" />
-          {HERO.eyebrow}
-        </p>
-        <h1 id="recruiter-hero-title" className="mt-6 max-w-3xl font-heading font-semibold text-[34px] leading-[1.06] tracking-[-0.03em] text-strong text-balance sm:text-[52px]">
-          {before}
-          <span className="text-[#6838ef]">{HERO.highlight}</span>
-        </h1>
-
-        <div className="mt-10 w-full max-w-4xl">
-          <RecruiterVideo />
+    <section id="recruiter-hero" aria-labelledby="recruiter-hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-[#f8f9fc] pt-28 pb-20 sm:-mt-[76px] sm:pt-36 sm:pb-24")}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_45%_at_20%_0%,rgba(104,56,239,0.12),transparent_70%),radial-gradient(40%_40%_at_90%_20%,rgba(104,56,239,0.08),transparent_70%)]" />
+      <div className={cn(shell, "grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14")}>
+        <div data-hero="copy">
+          <p data-hero="qualifier" className="inline-flex max-w-full items-start gap-2 rounded-2xl border border-[#e2d9ff] bg-white px-3 py-1.5 text-[11px] leading-snug font-semibold tracking-[0.12em] text-[#5126c7] uppercase shadow-[0_8px_24px_-18px_rgba(81,38,199,0.6)] sm:items-center sm:rounded-full">
+            <span aria-hidden className="mt-[5px] size-1.5 shrink-0 rounded-full bg-[#6838ef] sm:mt-0" />
+            {HERO.qualifier}
+          </p>
+          <h1 id="recruiter-hero-title" className="mt-5 font-heading text-[32px] leading-[1.07] font-semibold tracking-[-0.03em] text-strong text-balance sm:text-[44px] lg:text-[48px]">
+            {/* A word joiner keeps the dash on the line with the word before it. */}
+            {before.replace(/\s*—$/, "\u2060—")}
+            <span className="text-[#6838ef]">{HERO.highlight}</span>
+          </h1>
+          <p data-hero="subhead" className="mt-5 max-w-xl text-[16.5px] leading-relaxed text-strong sm:text-[18px]">
+            {HERO.subhead}
+          </p>
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+            <RecruiterCta href={ctaHref} position="hero" className="w-full sm:w-auto" />
+            <RecruiterCta href={bookHref} position="hero-book" variant="link" label={HERO.book} />
+          </div>
+          <p data-hero="supporting" className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">
+            {HERO.supporting}
+          </p>
+          <div data-hero="capabilities" className="mt-7">
+            <ul aria-label="What Recruiter does" className="flex flex-wrap gap-2">
+              {HERO.capabilities.map((item) => (
+                <li key={item} className="flex items-center gap-2 rounded-xl border border-[#ece6fd] bg-white px-3 py-2 text-[13px] leading-tight font-medium whitespace-nowrap text-strong shadow-[0_10px_30px_-26px_rgba(81,38,199,0.7)]">
+                  <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#6838ef]">
+                    <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 8.5l2.5 2.5L12 5.5" />
+                    </svg>
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2.5 text-xs text-muted-foreground">{HERO.capabilityNote}</p>
+          </div>
         </div>
-
-        <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
-          <RecruiterCta href={bookHref} position="hero-book" label="Book a call" />
-          <RecruiterCta href={ctaHref} position="hero" variant="secondary" />
-        </div>
-        <p className="mt-6 max-w-2xl text-[16px] leading-relaxed text-muted-foreground sm:text-lg">{HERO.supporting}</p>
-        <p className="mt-4 text-sm text-strong">
-          <span className="font-heading text-lg">{RECRUITER_PRICE}</span>
-          <span className="text-muted-foreground"> first month, {RECRUITER_RENEWAL} · {HERO.reassurance}</span>
-        </p>
-
-        <div className="mt-12 w-full max-w-3xl text-left">
+        <div data-hero="desk" className="relative">
+          <div aria-hidden className="pointer-events-none absolute -inset-4 -z-10 rounded-[32px] bg-[radial-gradient(65%_65%_at_50%_40%,rgba(104,56,239,0.16),transparent_75%)] blur-xl" />
           <RecruiterDesk />
+        </div>
+      </div>
+      <div className={cn(shell, "mt-16 sm:mt-20")}>
+        <p className="mb-4 text-center text-xs font-semibold tracking-[0.16em] text-[#5126c7] uppercase">{HERO.video}</p>
+        <div className="mx-auto max-w-4xl">
+          <RecruiterVideo />
         </div>
       </div>
     </section>
@@ -142,6 +163,19 @@ function Problem() {
 function Workflow() {
   return (
     <Section id="how-it-works" label="How it works" title={WORKFLOW.headline} intro={WORKFLOW.intro} className="border-t border-border bg-[#f8f9fc]">
+      <ol aria-label="The path every applicant follows" className="mb-8 grid gap-2 sm:grid-cols-5">
+        {WORKFLOW.journey.map((stage, i) => {
+          const owner = i === WORKFLOW.journey.length - 1;
+          return (
+            <li key={stage} className={cn("relative flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-[13.5px] leading-snug font-medium sm:flex-col sm:items-start sm:gap-2", owner ? "border-[#6838ef]/40 bg-[#eee8ff] text-[#5126c7]" : "border-border bg-white text-strong")}>
+              <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-full font-heading text-[12px] tabular-nums", owner ? "bg-[#6838ef] text-white" : "bg-[#eee8ff] text-[#5126c7]")}>
+                {i + 1}
+              </span>
+              {stage}
+            </li>
+          );
+        })}
+      </ol>
       <WorkflowPreview />
     </Section>
   );
@@ -240,9 +274,10 @@ function Pricing({ ctaHref }: { ctaHref: string }) {
           </div>
           <p className="mt-7 flex items-baseline gap-1.5">
             <span className="font-heading text-[52px] leading-none tracking-[-0.03em] text-strong">{RECRUITER_PRICE}</span>
-            <span className="text-[15px] text-muted-foreground">first month, {RECRUITER_RENEWAL}</span>
+            <span className="text-[15px] text-muted-foreground">/month</span>
           </p>
           <p className="mt-2 text-sm text-muted-foreground">{PRICING.billing}</p>
+          <p className="mt-3 inline-block rounded-lg bg-[#eee8ff]/70 px-3 py-1.5 text-[13px] text-[#5126c7]">{RECRUITER_INTRO_NOTE}</p>
           <ul className="mt-7 grid gap-2.5">
             {PRICING.included.map((item) => (
               <li key={item} className="flex gap-2.5 text-[15px] text-strong">
