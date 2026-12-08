@@ -22,15 +22,17 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accessFor } from "./lib/activation/work";
+import { verifiedPlan } from "./lib/billing/access";
 import { noticeInApp } from "./lib/activation/notices";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { normalizeHandle, RESERVED, settingsRow, slugify, defaultSettings } from "./lib/booking/settings";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
-import { adoptExisting, agreementGaps, beginOnboarding, claim, noticeFacts, effectiveStatus, fail, finish, nextAtOf, onboardingOf, ownerFor, prepareAgreement, prepareApplication, prepareMessages, queueAll, queueOne, readyWords, recruiterVerified, settled, type Outcome } from "./lib/recruiter/onboarding";
+import { agreementGaps, beginOnboarding, claim, noticeFacts, effectiveStatus, fail, finish, nextAtOf, onboardingOf, ownerFor, prepareAgreement, prepareApplication, prepareMessages, queueAll, queueOne, readyWords, recruiterVerified, settled, type Outcome } from "./lib/recruiter/onboarding";
 import { ONBOARDING_STAGES, PREP_KEYS, type OnboardingStage, type PrepKey } from "./lib/recruiter/onboardingSchema";
 import { fieldsFor, sectionsFor } from "./lib/recruiter/form";
+import { fill } from "./lib/recruiter/formDefinition";
 import { payWords, roleBlockers, ROLE_KIND_KEYS } from "./lib/recruiter/setup";
 import { activeOf, ensureSetup, messagePreviews, publicLink, publishSetup, readiness, saveRole as saveRoleDraft, type SetupCtx } from "./lib/recruiter/setupWork";
 import { readiness as agreementReadiness } from "./lib/agreements/store";
@@ -107,8 +109,8 @@ export const state = companyQuery({
     const live_ = need?.status === "open" && Boolean(link.url);
     const decisions = [
       ...(need && !need.compensation && !row.answers.payWords ? ["Set the pay for this role. Applicants can apply first; no offer goes out until you approve pay."] : []),
-      ...gaps.decisions.map((label) => `Agreement: ${label}`),
-      ...(row.answers.later.length ? [`Left for later: ${row.answers.later.join(", ")}`] : []),
+      ...(gaps.decisions.length ? [`Agreement terms to decide: ${gaps.decisions.join(", ")}.`] : []),
+      ...(row.answers.later.length ? [`Left for later: ${row.answers.later.join(", ")}.`] : []),
     ];
     const ready = setup ? await readiness(ctx, ctx.company, setup) : null;
     const base = {
@@ -160,7 +162,7 @@ export const state = companyQuery({
           : null,
         answers: { payWords: row.answers.payWords ?? null, payFrequency: row.answers.payFrequency ?? null, later: row.answers.later },
         handle: { current: handle, suggestion },
-        application: form ? { formId: form._id, title: form.draft.copy.title, intro: form.draft.copy.intro, publishedVersion: form.publishedVersion ?? null, sections: sections.map((section) => ({ ...section, fields: fields.filter((field) => field.section === section.id) })) } : null,
+        application: form && need ? { formId: form._id, title: fill(form.draft.copy.title, { role: need.title, company: ctx.company.name }), intro: fill(form.draft.copy.intro, { role: need.title, company: ctx.company.name }), publishedVersion: form.publishedVersion ?? null, sections: sections.map((section) => ({ ...section, fields: fields.filter((field) => field.section === section.id) })) } : null,
         agreement: agreementCheck && agreement ? { missing: agreementCheck.missing, unresolved: agreementCheck.unresolved.length, warnings: agreementCheck.warnings } : null,
         messages: previews.map((p) => ({ key: p.key, title: p.title, subject: p.subject, body: p.body, timing: p.timing, trigger: p.trigger })),
         autonomy: ready?.items.find((item) => item.key === "permissions") ?? null,
@@ -207,7 +209,7 @@ export const begin = ownerMutation({
   whileLocked: true,
   handler: async (ctx) => {
     const row = await beginOnboarding(ctx, "purchase");
-    return { status: row.status, stage: row.stage };
+    return row ? { status: row.status, stage: row.stage } : null;
   },
 });
 
@@ -349,7 +351,10 @@ export const chooseInbox = ownerMutation({
     const row = await mustRow(ctx);
     assertFresh(row, args.revision);
     const now = Date.now();
-    await ctx.db.patch(row._id, { inbox: args.choice, ...(args.choice === "later" ? stagePatch(row, "review") : {}), revision: row.revision + 1, milestones: { ...row.milestones, inboxAt: row.milestones.inboxAt ?? now }, updatedAt: now });
+    // "connect" moves on once an inbox is really connected; until then it only records the choice (Google's screens do the rest).
+    const connected = args.choice === "connect" ? (await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).take(20)).some((m) => m.status === "connected") : false;
+    const moves = args.choice === "later" || connected;
+    await ctx.db.patch(row._id, { inbox: args.choice, ...(moves ? { ...stagePatch(row, "review"), milestones: { ...row.milestones, inboxAt: row.milestones.inboxAt ?? now } } : {}), revision: row.revision + 1, updatedAt: now });
     return { revision: row.revision + 1 };
   },
 });
@@ -559,7 +564,8 @@ type RepairPlan = { companyId: Id<"companies">; recruiterOnly: boolean; hasRecor
 
 /** What a repair would do for one company, from counts only: no applicant information is read or returned. */
 async function repairPlanFor(ctx: QueryCtx, company: Doc<"companies">): Promise<RepairPlan | null> {
-  if (!recruiterVerified(company) || company.deletedAt !== undefined || company.closingAt !== undefined) return null;
+  // Older Recruiter-only subscribers: a full-platform company has Recruiter inside its own setup.
+  if (verifiedPlan(company) !== "recruiter" || company.deletedAt !== undefined || company.closingAt !== undefined) return null;
   const row = await onboardingOf(ctx, company._id);
   const needs = await ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", company._id)).take(200);
   const forms = await ctx.db.query("applicationForms").withIndex("by_company_updated", (q) => q.eq("companyId", company._id)).take(100);
@@ -639,6 +645,10 @@ export const repair = internalMutation({
       }
       const access = accessFor(ctx, company, owner);
       const row = await beginOnboarding(access, "repair");
+      if (!row) {
+        results.push({ companyId, result: "skipped", complete: false });
+        continue;
+      }
       const now = Date.now();
       const reached = { companyAt: now, ...(plan.roles ? { roleAt: now } : {}), ...(complete ? { inboxAt: now, publishedAt: now, completedAt: now } : {}) };
       await ctx.db.patch(row._id, { status: complete ? "complete" : "in_progress", stage: complete ? "review" : plan.roles ? "inbox" : "company", milestones: { ...row.milestones, ...reached }, noticedVersion: complete ? row.version : undefined, updatedAt: now });

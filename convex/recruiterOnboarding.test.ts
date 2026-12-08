@@ -47,6 +47,8 @@ async function throughRole(s: Awaited<ReturnType<typeof recruiterCompany>>) {
   await settle(s.t);
 }
 
+// The state is a union (exists or not); these tests read whichever branch they set up.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const view = (s: { as: { query: (...a: never[]) => unknown }; companyId: Id<"companies"> }) => (s.as as never as { query: (f: unknown, a: unknown) => Promise<any> }).query(api.recruiterOnboarding.state, { companyId: s.companyId });
 
 describe("Recruiter onboarding", () => {
@@ -189,7 +191,7 @@ describe("Recruiter onboarding", () => {
     const by = (id: string) => before.agents.find((a: { agent: string }) => a.agent === id)!;
     expect(by("recruiter")).toMatchObject({ state: "awaiting_setup", executable: true });
     expect(by("sales")).toMatchObject({ state: "upgrade", executable: false, plan: { id: eligiblePlanFor("sales") } });
-    expect(by("sales").plan.id).not.toBe("recruiter");
+    expect(by("sales").plan?.id).not.toBe("recruiter");
     await throughRole(s);
     await s.as.mutation(api.recruiterOnboarding.setHandle, { companyId: s.companyId, handle: "bright-homes" });
     await s.as.mutation(api.recruiterOnboarding.publish, { companyId: s.companyId, confirm: true });

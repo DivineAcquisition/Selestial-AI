@@ -375,7 +375,7 @@ const SEND_ACTIONS = ["recruiter.send_invitation", "recruiter.follow_up", "recru
 
 export async function publicLink(ctx: QueryCtx, company: Doc<"companies">, need: Doc<"hiringNeeds"> | null): Promise<{ url: string | null; why: string | null }> {
   const settings = await bookingSettingsOf(ctx, company);
-  if (!settings.handle) return { url: null, why: "Your application address isn't set yet. Choose it in Recruiter setup." };
+  if (!settings.handle) return { url: null, why: "Your application address isn't set yet. Choose it in Recruiter setup, or in Booking rules." };
   if (!need) return { url: null, why: "No role yet." };
   if (!need.publicApply || need.status !== "open") return { url: null, why: "The link works once you publish." };
   return { url: `${siteOrigin()}/apply/${settings.handle}/${need.slug ?? slugify(need.title)}`, why: null };

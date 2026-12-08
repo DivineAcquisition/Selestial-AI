@@ -12,7 +12,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { insertForm } from "../../applicationForms";
 import { verifiedPlan } from "../billing/access";
-import { companyIncludesAgent } from "../billing/catalog";
+import { companyIncludesAgent, isFullPlan } from "../billing/catalog";
 import type { MemberAccess } from "../builders";
 import { createAgreement, hasManualEdits, readiness as agreementReadiness, recordAnswers, archive } from "../agreements/store";
 import { VARIABLE_BY_KEY, type Terms } from "../agreements/variables";
@@ -84,9 +84,12 @@ export async function adoptExisting(ctx: MutationCtx & MemberAccess): Promise<Id
 }
 
 /** Starts (or finds) the company's Recruiter onboarding. Safe to call on every visit. */
-export async function beginOnboarding(ctx: MutationCtx & MemberAccess, origin: Doc<"recruiterOnboardings">["origin"], now = Date.now()): Promise<Doc<"recruiterOnboardings">> {
+export async function beginOnboarding(ctx: MutationCtx & MemberAccess, origin: Doc<"recruiterOnboardings">["origin"], now = Date.now()): Promise<Doc<"recruiterOnboardings"> | null> {
   const verified = recruiterVerified(ctx.company);
   const found = await onboardingOf(ctx, ctx.companyId);
+  // A full-platform company has Recruiter inside its own setup: this guided setup is never forced on it.
+  const plan = verifiedPlan(ctx.company);
+  if (!found && plan !== null && isFullPlan(plan)) return null;
   if (found) {
     if (found.status === "purchase" && verified) {
       await ctx.db.patch(found._id, { status: "in_progress", milestones: { ...found.milestones, verifiedAt: now }, revision: found.revision + 1, updatedAt: now });
@@ -267,7 +270,8 @@ export function agreementTerms(company: Pick<Doc<"companies">, "name">, need: Do
 }
 
 /** Filled in for each person when they are hired, not a decision the company makes now. */
-const PER_HIRE = new Set(["workerName", "engagementStart", "workerAddress", "workerEmail", "workerPhone"]);
+/** Filled for each person hired, never by the company up front: who they are, when they start, who signs for them. */
+const PER_HIRE = new Set(["workerName", "engagementStart", "workerAddress", "workerEmail", "workerPhone", "counterpartySigner"]);
 
 /** The gaps in a prepared agreement, split into what is filled for each hire and what needs the company's decision. */
 export function agreementGaps(missing: string[]): { perHire: string[]; decisions: string[] } {
@@ -332,7 +336,7 @@ export async function prepareMessages(ctx: PrepCtx, row: Doc<"recruiterOnboardin
   const { need, form } = await roleOfRow(ctx, row);
   if (!need) return { state: "needs_info", words: "Waiting for the role", missing: ["Tell us about the role you're hiring for."] };
   const previews = await messagePreviews(ctx, ctx.company, need, form);
-  return { state: "ready", words: `${previews.length} hiring messages prepared. Nothing is sent until you start Recruiter`, missing: [] };
+  return { state: "ready", words: `${previews.length} hiring messages prepared for your review`, missing: [] };
 }
 
 // ── The one notice ──────────────────────────────────────────────────────────────────────────────

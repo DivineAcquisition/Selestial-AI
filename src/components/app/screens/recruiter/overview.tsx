@@ -12,6 +12,7 @@ import { useCompany } from "@/components/app/company";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, TextInput, useRun } from "@/components/app/form";
+import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Loader2, PauseCircleIcon, Play, TriangleAlert } from "@/components/icons";
@@ -131,6 +132,7 @@ export function RecruiterOverviewScreen() {
       {header}
       <FormError message={error} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+        <RecruiterHomeCard applicants={applications.length} />
         <Panel>
           <div className="flex items-start gap-3">
             <AgentAvatar agent="recruiter" size="md" />

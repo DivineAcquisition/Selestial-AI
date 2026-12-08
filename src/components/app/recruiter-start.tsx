@@ -10,6 +10,10 @@
  * is decided on the server: whether the $29 month is available, whether a purchase is still being confirmed,
  * and whether Recruiter is active. The purchase is the existing billing dialog (IntentDialog): Autumn shows the
  * exact charge, taxes included where they apply, before anything is paid.
+ *
+ * After a purchase this page is also Recruiter's guided setup (src/components/app/recruiter/onboarding.tsx):
+ * checkout returns here for the same company, the page waits for billing to confirm the payment (it never
+ * asks to buy again while it waits), and then leads the Owner through setup to a live application.
  */
 import { useMutation, useQuery } from "convex/react";
 import Image from "next/image";
@@ -18,6 +22,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { Completed, GuidedSetup, StaffStatus } from "@/components/app/recruiter/onboarding";
 import { FormError, messageOf, useRun } from "@/components/app/form";
 import { IntentDialog } from "@/components/app/settings/billing";
 import { Logo } from "@/components/brand/logo";
@@ -53,13 +58,37 @@ export function RecruiterStart() {
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const linked = useRef(false);
 
-  // Came here for Recruiter: the full-platform setup isn't forced on this company.
+  // Came here for Recruiter: its own guided setup starts (or resumes); the full-platform setup isn't forced.
+  const onboarding = useQuery(api.recruiterOnboarding.state, { companyId });
   const entered = useRef(false);
   useEffect(() => {
     if (!owner || entered.current) return;
     entered.current = true;
     void enter({ companyId }).catch(() => undefined);
   }, [owner, companyId, enter]);
+
+  // Back from checkout: the return proves nothing, so the page waits for billing to confirm it, asking
+  // billing to check again a few times (it is limited on the server), and never offers to buy again meanwhile.
+  const [returnedFromCheckout] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") !== "returned") return;
+    params.delete("checkout");
+    params.delete("company");
+    const rest = params.toString();
+    router.replace(rest ? `/app/recruiter-start?${rest}` : "/app/recruiter-start");
+  }, [router]);
+  const verified = onboarding?.verified === true || state?.active === true;
+  const checks = useRef(0);
+  useEffect(() => {
+    if (!returnedFromCheckout || verified || !owner) return;
+    const timer = window.setInterval(() => {
+      if (checks.current >= 6) return window.clearInterval(timer);
+      checks.current += 1;
+      void refresh({ companyId }).catch(() => undefined);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [returnedFromCheckout, verified, owner, refresh, companyId]);
 
   useEffect(() => {
     if (!owner || linked.current) return;
@@ -81,20 +110,23 @@ export function RecruiterStart() {
     if (state?.progress?.kind === "ready") trackOnce("recruiter_onboarding_completed", `company-${companyId}`);
   }, [state?.active, state?.introMonth, state?.progress?.kind, companyId]);
 
-  const fullScreen = setup?.required === true;
+  const fullScreen = setup?.required === true || setup?.recruiterRequired === true || (setup?.recruiter !== null && setup?.recruiter !== undefined && setup.recruiter.status !== "complete");
+  const live = onboarding && onboarding.exists ? onboarding : null;
+  const guided = live && live.status !== "purchase" ? live : null;
+  const verifying = returnedFromCheckout && !verified;
   return (
     <div className={fullScreen ? "min-h-screen bg-[#f8f9fc]" : undefined}>
       {fullScreen ? (
         <header className="border-b border-border bg-white px-5 py-4 sm:px-8">
           <div className="mx-auto flex max-w-3xl items-center justify-between">
             <Logo />
-            <span className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Recruiter</span>
+            <span className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Recruiter setup</span>
           </div>
         </header>
       ) : null}
-      <main className="mx-auto grid max-w-3xl gap-6 px-5 py-10 sm:px-8">
+      <main className="mx-auto grid max-w-3xl gap-6 px-4 py-8 sm:px-8 sm:py-10">
         <div className="flex items-center gap-4">
-          <Image src="/agents/recruiter.webp" alt="Recruiter" width={128} height={128} className="size-14 rounded-full ring-2 ring-[#eee8ff]" />
+          <Image src="/agents/recruiter.webp" alt="" width={128} height={128} className="size-14 rounded-full ring-2 ring-[#eee8ff]" />
           <div>
             <p className="text-sm text-muted-foreground">Recruiter for</p>
             <h1 className="font-heading text-3xl tracking-tight text-strong">{name}</h1>
@@ -106,7 +138,28 @@ export function RecruiterStart() {
           </p>
         ) : null}
         {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
-        {!state ? <Skeleton className="h-48 rounded-2xl" /> : <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />}
+        {!state || onboarding === undefined ? (
+          <Skeleton className="h-48 rounded-2xl" />
+        ) : guided && !owner ? (
+          <StaffStatus state={guided} />
+        ) : guided && guided.status === "complete" ? (
+          <Completed state={guided} />
+        ) : guided ? (
+          <GuidedSetup state={guided} />
+        ) : verifying ? (
+          <Card title="Confirming your purchase">
+            <p>Thanks. Billing is confirming your payment. This usually takes a few seconds, and this page moves on by itself. There&apos;s no need to buy again.</p>
+            {owner ? (
+              <div>
+                <Button variant="outline" loading={busy} onClick={() => void run(() => refresh({ companyId }))}>
+                  Check again
+                </Button>
+              </div>
+            ) : null}
+          </Card>
+        ) : (
+          <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />
+        )}
         <FormError message={error} />
       </main>
     </div>
@@ -153,7 +206,7 @@ function Ready({ state }: { state: State }) {
     );
   return (
     <div>
-      <Link href="/app/agents/recruiter/setup" className={cta} onClick={() => trackDemo("recruiter_onboarding_started")}>
+      <Link href="/app/agents/recruiter/hiring-setup" className={cta} onClick={() => trackDemo("recruiter_onboarding_started")}>
         {progress?.kind === "started" ? "Continue setup" : "Set up my Recruiter"}
       </Link>
     </div>
