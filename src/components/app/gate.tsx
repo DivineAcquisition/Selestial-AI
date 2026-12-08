@@ -1,7 +1,7 @@
 "use client";
 
 import { SecuritySettings } from "@/components/auth/security";
-import { readReferralTokens } from "@/lib/partners/referral";
+import { readReferralCode, readReferralTokens } from "@/lib/partners/referral";
 import { useAuth } from "@clerk/nextjs";
 import { ConvexProviderWithAuth, useConvexAuth, useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -116,7 +116,10 @@ function Onboarding() {
   // Shown from the claim until the person types their own.
   const companyName = touched ? name : name || claimed?.companyName || "";
   // Selestial Partners: a partner code the owner was given, if any (convex/partners.ts lockReferral).
-  const [partnerCode, setPartnerCode] = useState("");
+  // A referral link opened earlier fills it in, so the owner sees the referral was kept and the code still counts if
+  // the link's visit could not be recorded. Left empty when the link's visit was recorded: the click decides.
+  const [partnerCode, setPartnerCode] = useState(() => (readReferralTokens().length === 0 ? (readReferralCode() ?? "") : ""));
+  const [referredByLink] = useState(() => readReferralTokens().length > 0 || readReferralCode() !== null);
   const [agreed, setAgreed] = useState(false);
   const terms = currentVersion("terms");
   // Starts at the zone this browser reports, for the owner to confirm. Nothing is assumed when it reports none.
@@ -191,8 +194,8 @@ function Onboarding() {
             {zoneHint(timezone)}
           </p>
         </div>
-        <details className="text-sm text-[#3d3654]">
-          <summary className="cursor-pointer text-xs font-medium text-[#5126c7]">Referred by a Selestial Partner?</summary>
+        <details className="text-sm text-[#3d3654]" open={referredByLink || undefined}>
+          <summary className="cursor-pointer text-xs font-medium text-[#5126c7]">{referredByLink ? "Your partner referral is saved" : "Referred by a Selestial Partner?"}</summary>
           <div className="mt-2">
             <TextField label="Partner code (optional)" name="partner-code" value={partnerCode} onChange={(event) => setPartnerCode(event.target.value)} maxLength={40} autoComplete="off" />
           </div>

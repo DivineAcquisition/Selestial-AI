@@ -329,7 +329,7 @@ function ProposeRemedy({ detail, timezone }: { detail: Detail; timezone: string 
         ) : null}
         {kind === "credit" || kind === "refund" ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Amount" hint={kind === "refund" ? "The Owner approves every refund and issues it in Finance." : "The Owner records the credit in Finance's ledger."}>
+            <Field label="Amount" hint={kind === "refund" ? "The Owner approves every refund and issues it in Revenue." : "The Owner records the credit in Revenue's ledger."}>
               <MoneyField placeholder="0.00" value={amount} onChange={(text) => setAmount(text)} />
             </Field>
             {detail.invoices ? (
@@ -706,7 +706,7 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">Nothing has been handed to Dispatch, Sales, Quality or Finance. A handoff is progress, not completion: the case stays open until the result comes back.</p>
+          <p className="text-sm text-muted-foreground">Nothing has been handed to Dispatch, Sales, Quality or Revenue. A handoff is progress, not completion: the case stays open until the result comes back.</p>
         )}
         <div className="mt-3">
           <QualityOnRetentionCase caseId={caseId} />

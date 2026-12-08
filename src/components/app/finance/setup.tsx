@@ -57,7 +57,7 @@ function Setup() {
     <>
       <Link href={FINANCE_PATH} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-strong">
         <ArrowLeft className="size-4" aria-hidden />
-        Finance
+        Revenue
       </Link>
       <PageHeader title="Payments setup" lead="Where your customers' payments go, and how your invoices are made. Selestial's own plan is separate, under Settings › Plan & usage." />
       {!data ? (

@@ -26,7 +26,7 @@ const TOPICS: readonly Topic[] = [
   },
   {
     match: /\b(revenue|invoice|paid|payment|money|owe)/i,
-    answer: "Finance shows each invoice with what is paid and what is still due. In this demo every amount is example data and every payment is simulated: no card was charged and no money moved.",
+    answer: "Revenue shows each invoice with what is paid and what is still due. In this demo every amount is example data and every payment is simulated: no card was charged and no money moved.",
   },
   {
     match: /\b(quality|photo|review|complaint)/i,

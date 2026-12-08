@@ -568,7 +568,7 @@ async function archiveBlockers(ctx: QueryCtx & { companyId: Id<"companies"> }, c
     ...(plans.length + salesPlans.length ? [`${plans.length + salesPlans.length} plan${plans.length + salesPlans.length === 1 ? "" : "s"} still running or paused. End ${plans.length + salesPlans.length === 1 ? "it" : "them"} first.`] : []),
   ];
   const notes = [
-    ...(openInvoices ? [`${openInvoices} open invoice${openInvoices === 1 ? "" : "s"} stay${openInvoices === 1 ? "s" : ""} open in Finance.`] : []),
+    ...(openInvoices ? [`${openInvoices} open invoice${openInvoices === 1 ? "" : "s"} stay${openInvoices === 1 ? "s" : ""} open in Revenue.`] : []),
     "Visit history, agreements, messages and invoices are kept. The client can be restored.",
   ];
   return { blockers, notes };

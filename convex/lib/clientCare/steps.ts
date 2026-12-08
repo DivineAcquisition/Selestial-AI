@@ -265,8 +265,8 @@ async function doChange(ctx: MutationCtx, company: Doc<"companies">, request: Re
       await rememberCancelledDay(ctx, job);
       // Money already paid for it is Finance's: a person is told, and nothing is refunded or changed here.
       const invoice = await ctx.db.query("invoices").withIndex("by_company_job", (q) => q.eq("companyId", company._id).eq("jobId", job._id)).first();
-      if (invoice && invoice.totals.paidCents > 0) await openTask(ctx, { companyId: company._id, agent: "customer-care", title: `Payment on a cancelled visit for ${request.authority.name}`, nextAction: "Decide in Finance what happens to the payment already made for this visit.", dueAt: Date.now() + DAY, completionCondition: "A person decided what happens to the payment", about: { table: "careRequests", id: request._id }, key: `care.paid_cancelled:${job._id}`, actor: by });
-      return { ok: true, detail: `Cancelled the visit on ${whenOf(job.startsAt, tz)}.${invoice && invoice.totals.paidCents > 0 ? " A payment was already made for it: Finance has a task, and nothing was refunded." : ""}`, evidence: { table: "jobs", id: job._id, label: "The visit" } };
+      if (invoice && invoice.totals.paidCents > 0) await openTask(ctx, { companyId: company._id, agent: "customer-care", title: `Payment on a cancelled visit for ${request.authority.name}`, nextAction: "Decide in Revenue what happens to the payment already made for this visit.", dueAt: Date.now() + DAY, completionCondition: "A person decided what happens to the payment", about: { table: "careRequests", id: request._id }, key: `care.paid_cancelled:${job._id}`, actor: by });
+      return { ok: true, detail: `Cancelled the visit on ${whenOf(job.startsAt, tz)}.${invoice && invoice.totals.paidCents > 0 ? " A payment was already made for it: Revenue has a task, and nothing was refunded." : ""}`, evidence: { table: "jobs", id: job._id, label: "The visit" } };
     }
     case "preference": {
       const text = (p.text ?? "").trim();

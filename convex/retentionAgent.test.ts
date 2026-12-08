@@ -307,7 +307,7 @@ describe("recurring-service continuity", () => {
     const [approval] = await s.pending();
     // A Manager cannot approve a refund; the Owner's approval hands it to Finance and moves no money itself.
     expect(await refusal(manager.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" }))).toContain("Only the Owner");
-    expect((await s.approve(approval._id))?.detail).toContain("Handed to the Owner in Finance");
+    expect((await s.approve(approval._id))?.detail).toContain("Handed to the Owner in Revenue");
     expect(await s.t.run(async (ctx) => (await ctx.db.query("refunds").collect()).length)).toBe(0);
   });
 

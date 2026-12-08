@@ -83,7 +83,7 @@ export function NextServiceCard({ visit, timezone, onBook }: { visit: Visit | nu
               </dd>
             </div>
           </dl>
-          <p className="text-xs text-muted-foreground">Payment is in Finance and is never inferred from the visit.</p>
+          <p className="text-xs text-muted-foreground">Payment is in Revenue and is never inferred from the visit.</p>
         </div>
       </div>
     </Card>

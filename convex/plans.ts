@@ -83,7 +83,7 @@ export const get = companyQuery({
       upcoming: visits.filter((row) => row.date >= today).slice(0, 24),
       past: visits.filter((row) => row.date < today).slice(-12).reverse(),
       agreement: agreement ? { id: agreement._id, title: agreement.title, workflow: agreement.workflow } : null,
-      billingWords: plan.billing === "per_visit" ? "Each completed visit is invoiced on its own in Finance." : "Completed visits are gathered into one draft invoice each calendar month, for the Owner to review and issue.",
+      billingWords: plan.billing === "per_visit" ? "Each completed visit is invoiced on its own in Revenue." : "Completed visits are gathered into one draft invoice each calendar month, for the Owner to review and issue.",
       history: events.map((event) => ({ type: event.type, at: event.at })),
       today,
     };

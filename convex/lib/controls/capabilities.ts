@@ -70,9 +70,9 @@ export const CAPABILITIES: Record<string, Capability> = {
 
   "retention.request_feedback": ready(["outreach"], { routine: true }),
   "retention.offer_recurring_plan": ready(["outreach"]),
-  "retention.recover_payment": missing("Retention doesn't chase payments yet. Payment reminders are prepared in Finance, and a person approves each one."),
+  "retention.recover_payment": missing("Retention doesn't chase payments yet. Payment reminders are prepared in Revenue, and a person approves each one."),
   "retention.remedy_within_limit": ready([], {
-    measures: "The credit's amount, or for a correction visit the estimated crew pay (the original crew's pay for the same share of the visit). It is not cash moved: credits go through Finance.",
+    measures: "The credit's amount, or for a correction visit the estimated crew pay (the original crew's pay for the same share of the visit). It is not cash moved: credits go through Revenue.",
   }),
   "retention.refund_above_limit": ready([]),
   "retention.cancel_on_request": ready([]),
@@ -119,7 +119,7 @@ Object.assign(CAPABILITIES, {
   "care.skip_visit": ready(["outreach"], { note: "One visit only. The rest of a recurring series is unchanged." }),
   "care.change_plan": ready(["outreach"], { note: "Through Retention's plan-change code, for exactly the visits the client was shown. Retention is told; it never delays a cancellation." }),
   "care.add_extra": ready(["outreach"], { note: "Only an extra the visit's service publishes, at the engine's price for that visit, after the client says yes. An extra that adds time lengthens the visit through Dispatch. Custom work goes to Sales." }),
-  "care.apply_fee": missing("Care never applies a fee. When your policy sets one, the request comes to you; Finance adds it if you decide to."),
+  "care.apply_fee": missing("Care never applies a fee. When your policy sets one, the request comes to you; Revenue adds it if you decide to."),
   "care.hand_off": ready([]),
 } satisfies Record<string, Capability>);
 

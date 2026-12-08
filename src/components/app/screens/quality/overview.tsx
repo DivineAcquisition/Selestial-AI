@@ -37,7 +37,7 @@ const RUN_WORDS: Record<string, string> = {
   statement_submitted: "Took in an account or answer",
   correction_completed: "Checked a correction visit",
   case_outcome: "Read a customer outcome from Retention",
-  financial_settled: "Read a credit or refund from Finance",
+  financial_settled: "Read a credit or refund from Revenue",
   pre_service: "Checked a visit before it happens",
   upkeep: "Upkeep: requests, corrections, patterns",
   interpret: "AI reading of a case's evidence",

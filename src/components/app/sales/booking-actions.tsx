@@ -228,11 +228,11 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
                   const result = await cancel({ companyId, bookingId: existing._id, reason: why });
                   setCancelling(false);
                   setReason("");
-                  return result && result.invoiceStillOpen ? `Cancelled. The invoice is still open${result.paidCents ? ` with ${money(result.paidCents)} paid` : ""}: void or refund it in Finance.` : "Cancelled.";
+                  return result && result.invoiceStillOpen ? `Cancelled. The invoice is still open${result.paidCents ? ` with ${money(result.paidCents)} paid` : ""}: void or refund it in Revenue.` : "Cancelled.";
                 });
               }}
             >
-              <Field label="Why it is cancelled" hint="Kept with the booking. An unpaid invoice is voided; one with money on it stays open for you in Finance.">
+              <Field label="Why it is cancelled" hint="Kept with the booking. An unpaid invoice is voided; one with money on it stays open for you in Revenue.">
                 <TextInput value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} autoFocus />
               </Field>
               <div className="flex flex-wrap gap-2">

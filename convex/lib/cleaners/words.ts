@@ -110,7 +110,7 @@ export function eventText(event: Doc<"events">, labels: Map<string, string>): { 
     case "cleaner.payout_preference_recorded":
       return { text: "chose how they would like to be paid", tone: "requirement" };
     case "cleaner.payout_preference_confirmed":
-      return { text: "had their pay preference confirmed by Finance", tone: "decision" };
+      return { text: "had their pay preference confirmed in Revenue", tone: "decision" };
     case "cleaner.tax_details_given":
       return { text: "gave the details for their tax document", tone: "requirement" };
     case "cleaner.tax_certified":

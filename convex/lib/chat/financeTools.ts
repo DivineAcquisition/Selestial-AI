@@ -47,7 +47,7 @@ export const FINANCE_TOOLS: ChatTool[] = [
     name: "list_expenses",
     label: "Reading the company's expenses",
     description:
-      "The company's expenses from its own records for a period: recorded spending by category (job costs and overhead), each expense (date, vendor, amount, category, what paid for it, visit if linked), what is waiting for the Owner to review, and what the Owner paid personally and is owed back. Optionally one category. Amounts are US dollars, tax included. Card processing fees and cleaner pay are kept elsewhere (on payments and in Team Pay) and are not here. Read only: recording or changing an expense is done by the Owner in Finance.",
+      "The company's expenses from its own records for a period: recorded spending by category (job costs and overhead), each expense (date, vendor, amount, category, what paid for it, visit if linked), what is waiting for the Owner to review, and what the Owner paid personally and is owed back. Optionally one category. Amounts are US dollars, tax included. Card processing fees and cleaner pay are kept elsewhere (on payments and in Team Pay) and are not here. Read only: recording or changing an expense is done by the Owner in Revenue.",
     kind: "read",
     minimumRole: "owner",
     input: {
@@ -253,7 +253,7 @@ export const FINANCE_TOOLS: ChatTool[] = [
     name: "prepare_payment_reminders",
     label: "Preparing reminders",
     description:
-      "Prepare payment reminder drafts for open invoices, for the Owner to review, edit and approve in Finance. It never sends anything. Give invoice ids or numbers, or overdueOnly to prepare one for every overdue invoice. Returns each draft with its status and a link to review.",
+      "Prepare payment reminder drafts for open invoices, for the Owner to review, edit and approve in Revenue. It never sends anything. Give invoice ids or numbers, or overdueOnly to prepare one for every overdue invoice. Returns each draft with its status and a link to review.",
     kind: "draft",
     minimumRole: "owner",
     input: {
@@ -295,8 +295,8 @@ export const FINANCE_TOOLS: ChatTool[] = [
       return {
         status: "done",
         summary: `${prepared.length} reminder draft${prepared.length === 1 ? "" : "s"} ready for your review. Nothing was sent.`,
-        link: { href: "/app/finance?queue=1", label: "Review in Finance" },
-        data: { prepared, skipped, sent: 0, note: "Drafts only. Each one is sent only when the Owner approves its exact words in Finance." },
+        link: { href: "/app/finance?queue=1", label: "Review in Revenue" },
+        data: { prepared, skipped, sent: 0, note: "Drafts only. Each one is sent only when the Owner approves its exact words in Revenue." },
       };
     },
   },

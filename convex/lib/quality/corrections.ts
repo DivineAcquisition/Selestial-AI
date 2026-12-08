@@ -101,7 +101,7 @@ export async function proposeCorrection(ctx: MutationCtx, company: Doc<"companie
     minutes,
     estimatedCostCents: cost.estimateCents ?? undefined,
     costBasis: cost.basis,
-    approvalNeeded: "The Owner sets the crew's pay for each correction visit, which books it (Retention's rule). Any credit or refund is the Owner's in Finance.",
+    approvalNeeded: "The Owner sets the crew's pay for each correction visit, which books it (Retention's rule). Any credit or refund is the Owner's in Revenue.",
     state: "proposed",
     customer: "not_asked",
     stamp: await findingStamp(ctx, row, input.findingIds),

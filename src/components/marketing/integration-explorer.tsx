@@ -107,7 +107,7 @@ export function IntegrationExplorer() {
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground">Your team, in Finance or Setup</p>
+                <p className="text-sm text-muted-foreground">Your team, in Revenue or Setup</p>
               )}
             </dd>
           </div>

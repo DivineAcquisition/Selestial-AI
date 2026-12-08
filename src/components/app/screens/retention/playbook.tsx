@@ -29,7 +29,7 @@ const SECTIONS: { title: string; lead: string; keys: string[] }[] = [
   { title: "Writing to customers", lead: "Anything a customer sees starts on Ask me first.", keys: ["retention.request_feedback", "retention.send_case_message", "retention.reactivation_offer"] },
   { title: "Remedies and money", lead: "A remedy acts without asking only inside both limits, and only when its cost is known. Refunds are always the Owner's.", keys: ["retention.remedy_within_limit", "retention.refund_above_limit"] },
   { title: "Recurring service", lead: "A customer's own request from their private link. Cancelling is always recorded at once.", keys: ["retention.apply_plan_change", "retention.cancel_on_request"] },
-  { title: "Work with other agents", lead: "Handing a case's work to Dispatch, Sales, Quality or Finance.", keys: ["retention.hand_off", "retention.draft_review_reply"] },
+  { title: "Work with other agents", lead: "Handing a case's work to Dispatch, Sales, Quality or Revenue.", keys: ["retention.hand_off", "retention.draft_review_reply"] },
 ];
 
 type RulesForm = { guarantee: string; days: string; review: string; first: boolean; inbox: boolean; linkDays: string; due: string; quiet: string; lead: string; offered: string[] };
@@ -212,7 +212,7 @@ export function RetentionPlaybookScreen() {
       <div className="grid gap-5">
         {leave}
         <HowItWorks
-          does={["Notices relationships that need attention and opens a case", "Coordinates recovery with Dispatch, Sales, Quality or Finance", "Asks for feedback and records what happened afterward"]}
+          does={["Notices relationships that need attention and opens a case", "Coordinates recovery with Dispatch, Sales, Quality or Revenue", "Asks for feedback and records what happened afterward"]}
           comesToYou={["Safety, damage, theft and staff-conduct concerns", "Anything about a cleaner’s pay or standing", "Changing a price or what a customer owes, and every refund"]}
         />
         <PlaybookSections sections={sections} label="Retention Playbook" />

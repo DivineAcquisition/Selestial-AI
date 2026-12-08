@@ -97,7 +97,7 @@ export const summary = ownerQuery({
       stated: { completedJobs: completed.length, completedCents: completed.reduce((sum, row) => sum + row.payCents, 0) },
       finance: {
         built: true,
-        words: "Worked out from each completed job in Finance › Team Pay, where you review, approve and record payments. The amounts listed below are what each job's offer stated.",
+        words: "Worked out from each completed job in Revenue › Team Pay, where you review, approve and record payments. The amounts listed below are what each job's offer stated.",
         reviewCents: earnings.filter((e) => e.status === "calculated" || e.status === "needs_review").reduce((sum, e) => sum + (e.totalCents ?? 0), 0),
         approvedUnpaidCents: earnings.reduce((sum, e) => sum + owedOn(e).jobCents + owedOn(e).lateTipCents, 0),
         paidCents: paid.reduce((sum, p) => sum + p.amountCents, 0),

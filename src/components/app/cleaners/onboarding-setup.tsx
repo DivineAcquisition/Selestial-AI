@@ -184,7 +184,7 @@ export function OnboardingSetupScreen() {
         <GuideEditor title="4. How your jobs work" description="Your job-day procedure, offer to earnings. Cleaners must tick to confirm; opening it does not count." guide={content.jobGuide} owner={owner} onChange={(guide) => set("jobGuide", guide)} />
         <GuideEditor title="5. Dress code and expectations" description="Your standards for every job, with an optional image. Cleaners must agree explicitly." guide={content.expectations} owner={owner} onChange={(guide) => set("expectations", guide)} />
 
-        <Section title="6. How you pay" description="Only methods Finance › Team Pay can record. Choosing a method records a preference; you confirm it before the first payment. There are no automatic payouts.">
+        <Section title="6. How you pay" description="Only methods Revenue › Team Pay can record. Choosing a method records a preference; you confirm it before the first payment. There are no automatic payouts.">
           <div className="flex flex-wrap gap-2">
             {data.payMethods.map((method) => {
               const on = content.payment.methods.includes(method.id as Content["payment"]["methods"][number]);

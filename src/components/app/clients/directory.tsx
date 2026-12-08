@@ -75,7 +75,7 @@ export function ClientsScreen() {
     <div className="grid gap-5">
       <PageHeader
         title="Clients"
-        lead="Every client, their properties and the services they have. Sales, Dispatch, Retention, Agreements and Finance all read these same records."
+        lead="Every client, their properties and the services they have. Sales, Dispatch, Retention, Agreements and Revenue all read these same records."
         actions={
           <>
           <AskAbout prompt="Which clients need my attention this week, and why?" />

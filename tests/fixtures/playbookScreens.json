@@ -1064,11 +1064,11 @@
     "status": {
      "expired": false,
      "next": null,
-     "reason": "Retention doesn't chase payments yet. Payment reminders are prepared in Finance, and a person approves each one.",
+     "reason": "Retention doesn't chase payments yet. Payment reminders are prepared in Revenue, and a person approves each one.",
      "status": "unavailable",
      "words": "Unavailable"
     },
-    "unavailable": "Retention doesn't chase payments yet. Payment reminders are prepared in Finance, and a person approves each one.",
+    "unavailable": "Retention doesn't chase payments yet. Payment reminders are prepared in Revenue, and a person approves each one.",
     "until": null
    },
    {
@@ -1091,7 +1091,7 @@
     "key": "retention.remedy_within_limit",
     "label": "Re-clean or credit inside the limit",
     "level": "propose",
-    "measures": "The credit's amount, or for a correction visit the estimated crew pay (the original crew's pay for the same share of the visit). It is not cash moved: credits go through Finance.",
+    "measures": "The credit's amount, or for a correction visit the estimated crew pay (the original crew's pay for the same share of the visit). It is not cash moved: credits go through Revenue.",
     "money": true,
     "note": null,
     "ownerDecides": false,
@@ -1314,7 +1314,7 @@
     "changed": false,
     "implemented": true,
     "key": "retention.hand_off",
-    "label": "Hand work on a case to Dispatch, Sales, Quality or Finance",
+    "label": "Hand work on a case to Dispatch, Sales, Quality or Revenue",
     "level": "execute",
     "measures": null,
     "money": false,
@@ -2112,11 +2112,11 @@
     "status": {
      "expired": false,
      "next": null,
-     "reason": "Care never applies a fee. When your policy sets one, the request comes to you; Finance adds it if you decide to.",
+     "reason": "Care never applies a fee. When your policy sets one, the request comes to you; Revenue adds it if you decide to.",
      "status": "unavailable",
      "words": "Unavailable"
     },
-    "unavailable": "Care never applies a fee. When your policy sets one, the request comes to you; Finance adds it if you decide to.",
+    "unavailable": "Care never applies a fee. When your policy sets one, the request comes to you; Revenue adds it if you decide to.",
     "until": null
    },
    {
@@ -2137,7 +2137,7 @@
     "changed": false,
     "implemented": true,
     "key": "care.hand_off",
-    "label": "Hand a request to Sales, Dispatch, Quality, Retention or Finance",
+    "label": "Hand a request to Sales, Dispatch, Quality, Retention or Revenue",
     "level": "execute",
     "measures": null,
     "money": false,

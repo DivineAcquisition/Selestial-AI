@@ -79,7 +79,7 @@ export const ACTIONS: readonly ActionDef[] = [
   action("retention.send_case_message", "retention", "Write to a customer about an open concern: acknowledge it, ask a question, explain the scope, or ask whether a correction worked", "execute_and_report"),
   action("retention.apply_plan_change", "retention", "Carry out a customer's own request to skip, pause or resume their recurring service", "execute_and_report"),
   action("retention.reactivation_offer", "retention", "Send a return offer to an eligible former customer", "propose", { ceiling: "execute_and_report" }),
-  action("retention.hand_off", "retention", "Hand work on a case to Dispatch, Sales, Quality or Finance", "execute", { outsider: false }),
+  action("retention.hand_off", "retention", "Hand work on a case to Dispatch, Sales, Quality or Revenue", "execute", { outsider: false }),
   action("retention.draft_review_reply", "retention", "Draft replies to Google reviews (a person approves before anything is posted)", "execute", { outsider: false }),
 
   // Quality (convex/lib/quality). A finding, a disciplinary decision, a pay change or a serious-incident
@@ -108,7 +108,7 @@ export const ACTIONS: readonly ActionDef[] = [
   // It raises what the client pays, so the Owner always hears about it.
   action("care.add_extra", "customer-care", "Add a published extra to an upcoming visit at its current price, once the client accepts it", "execute_and_report", { ceiling: "execute_and_report" }),
   action("care.apply_fee", "customer-care", "Apply a late-change fee the client's agreement or Care's Playbook sets", "propose", { ceiling: "propose", money: true }),
-  action("care.hand_off", "customer-care", "Hand a request to Sales, Dispatch, Quality, Retention or Finance", "execute", { outsider: false }),
+  action("care.hand_off", "customer-care", "Hand a request to Sales, Dispatch, Quality, Retention or Revenue", "execute", { outsider: false }),
 
   // Marketing (convex/lib/marketing). None of these reaches anyone outside the company. Approving a campaign,
   // launching it, setting or changing an ad budget and posting to a social account are never actions: a person

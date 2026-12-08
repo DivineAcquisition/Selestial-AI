@@ -81,7 +81,7 @@ export async function priceExtra(ctx: Ctx, job: Doc<"jobs">, text: string): Prom
     .query("invoices")
     .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
     .first();
-  if (invoice && invoice.status !== "void" && invoice.status !== "draft" && extraCents > 0) return { ok: false, why: "The visit's invoice is already issued, so Finance adjusts it before an extra is added.", route: "owner" };
+  if (invoice && invoice.status !== "void" && invoice.status !== "draft" && extraCents > 0) return { ok: false, why: "The visit's invoice is already issued, so Revenue adjusts it before an extra is added.", route: "owner" };
   if (extraMinutes > 0) {
     const company = (await ctx.db.get(job.companyId))!;
     const plan = await planMove(ctx, company, job, { startsAt: job.startsAt, endsAt: job.endsAt + extraMinutes * MINUTE });

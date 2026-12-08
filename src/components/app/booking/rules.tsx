@@ -204,7 +204,7 @@ function RulesForm({ rules, onClose }: { rules: RulesData; onClose: () => void }
           <h3 className="font-medium text-strong">Payment policies</h3>
           <p className="flex items-start gap-2.5 text-sm text-muted-foreground">
             <IntegrationMark id="stripe" size="sm" />
-            <span>Card payments go to your own Stripe account through Finance. The rest is collected with a Finance invoice after the visit.</span>
+            <span>Card payments go to your own Stripe account through Revenue. The rest is collected with a Revenue invoice after the visit.</span>
           </p>
           {state.policies.map((p, i) => (
             <div key={p.id} className="space-y-3 rounded-xl border border-border p-3">

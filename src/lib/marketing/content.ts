@@ -474,7 +474,7 @@ export const PRICING = {
       agents: INCLUDED_AGENTS.map((id) => ({ id, does: AGENT_SUMMARY[id].does })),
       platform: [
         "Booking pages for your website, priced from your own services",
-        "Inbox, Calendar, Clients, Cleaners, Services and Finance",
+        "Inbox, Calendar, Clients, Cleaners, Services and Revenue",
         "Company Chat, Approvals, and Agreements with AI-guided drafting",
         "Creative Studio for campaign images and video",
         "A monthly allowance of Selestial Credits for AI work",

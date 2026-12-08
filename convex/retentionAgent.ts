@@ -53,7 +53,7 @@ type Ctx = QueryCtx & MemberAccess;
 type Case = Doc<"retentionCases">;
 
 const OPEN: CaseStatus[] = ["needs_attention", "needs_context", "action_underway", "waiting_on_customer", "monitoring"];
-const WAITING_WORDS: Record<string, string> = { dispatch: "Dispatch", sales: "Sales", finance: "the Owner, in Finance", quality: "an inspection", owner: "the Owner" };
+const WAITING_WORDS: Record<string, string> = { dispatch: "Dispatch", sales: "Sales", finance: "the Owner, in Revenue", quality: "an inspection", owner: "the Owner" };
 
 async function openCases(ctx: QueryCtx, companyId: Id<"companies">): Promise<Case[]> {
   const out: Case[] = [];

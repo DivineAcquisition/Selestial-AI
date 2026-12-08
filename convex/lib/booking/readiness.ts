@@ -87,10 +87,10 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, def: D
     if (!policy) block("The chosen payment policy no longer exists in the booking rules.", "booking_rules", "behavior.paymentPolicyId");
     else if (policy.kind !== "none") {
       const online = await onlinePaymentState(ctx, company._id);
-      if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${online.provider === "square" ? "Square" : "Stripe"} aren't ready in Finance.`, "finance", "behavior.paymentPolicyId");
+      if (!online.ready) block(`"${policy.label}" takes a card payment, but online payments through ${online.provider === "square" ? "Square" : "Stripe"} aren't ready in Revenue.`, "finance", "behavior.paymentPolicyId");
     }
   } else if (def.behavior.mode === "instant") {
-    warn("No payment is taken when booking. The visit is invoiced through Finance as usual.", "booking_rules", "behavior.paymentPolicyId");
+    warn("No payment is taken when booking. The visit is invoiced through Revenue as usual.", "booking_rules", "behavior.paymentPolicyId");
   }
 
   // Agreement: approved, and complete once a booking's facts are filled in.

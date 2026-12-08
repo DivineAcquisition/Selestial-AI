@@ -143,7 +143,7 @@ export const TASKS_V1: readonly TaskDefinition[] = [
 export const EXCLUDED_V1: readonly string[] = [
   "Failed, canceled, expired, pending and duplicate work.",
   "Drafts that were never sent. A sent draft counts as a delivered message.",
-  "Messages a person wrote, notices to your own team, sign-in codes, tests and Finance's invoices and statements.",
+  "Messages a person wrote, notices to your own team, sign-in codes, tests and Revenue's invoices and statements.",
   "Steps inside a counted workflow, such as the offers behind a staffed visit. They are listed, with no minutes of their own.",
   "Work for agents that aren't released, and anything Selestial can't show evidence for.",
 ];

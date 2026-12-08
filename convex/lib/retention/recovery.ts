@@ -287,7 +287,7 @@ export async function planRecovery(ctx: MutationCtx, company: Doc<"companies">, 
   } else if (category === "billing") {
     const action = await prepareAction(ctx, row, { kind: "billing_review", key: "billing-1", summary: `Review the charge ${customer.name} is questioning`, reason: `${row.diagnosis.reasons.join(" ")} Invoices and payments are the Owner's to read and change.`, permission: "retention.hand_off", dueAt: row.dueAt, actor: RETENTION });
     await submitAction(ctx, company, action._id, RETENTION);
-    doing = "The Owner has been asked to review the charge in Finance.";
+    doing = "The Owner has been asked to review the charge in Revenue.";
   } else {
     // Insufficient evidence: ask, or look. Nothing is concluded from photos alone.
     if (!row.areas.length && channel) {

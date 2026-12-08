@@ -1333,7 +1333,7 @@ export const activationReview = managerQuery({
       rate: { textCents, card: card.version },
       untouched: [
         "Customers aren't messaged by any of this. Sales and Customer care don't reach out to imported customers because they were imported.",
-        "Finance never reminds anyone about opening balances, and imported history never becomes invoices or pay.",
+        "Revenue never reminds anyone about opening balances, and imported history never becomes invoices or pay.",
         "No permission to text or email customers was created; documented opt-outs stay in force.",
       ],
       canRelease: !ctx.support && roleOf(ctx.member.role) === "owner",

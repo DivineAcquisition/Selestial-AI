@@ -90,7 +90,7 @@ export function TabBody({ profile, tab, propertyId, onBook, compact }: { profile
     case "documents":
       return <DocumentsTab profile={profile} />;
     case "billing":
-      return profile.canSeeBilling ? <BillingTab profile={profile} /> : <EmptyState title="Billing is the Owner's">Invoices, payments and credits are in Finance, which only the Owner can open. Ask the Owner if you need something about this client&apos;s billing.</EmptyState>;
+      return profile.canSeeBilling ? <BillingTab profile={profile} /> : <EmptyState title="Billing is the Owner's">Invoices, payments and credits are in Revenue, which only the Owner can open. Ask the Owner if you need something about this client&apos;s billing.</EmptyState>;
   }
 }
 

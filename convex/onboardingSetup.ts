@@ -187,7 +187,7 @@ export const confirmPayout = ownerMutation({
     for (const def of defs) {
       const row = (await ctx.db.query("workerRequirements").withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id).eq("key", def.key)).take(1))[0];
       if (!row || row.status === "accepted" || row.status === "waived") continue;
-      await ctx.db.patch(row._id, { status: "accepted", reviewedAt: now, reviewedBy: ctx.member._id, acceptedAt: now, reviewNote: `${PAY_METHOD_WORDS[payout.method].label} confirmed by Finance.`, updatedAt: now });
+      await ctx.db.patch(row._id, { status: "accepted", reviewedAt: now, reviewedBy: ctx.member._id, acceptedAt: now, reviewNote: `${PAY_METHOD_WORDS[payout.method].label} confirmed in Revenue.`, updatedAt: now });
       await recordEvent(ctx, { companyId: ctx.companyId, type: "cleaner.requirement_accepted", actor: byMember(ctx), subject: { table: "cleaners", id: cleaner._id }, data: { key: def.key } });
       await syncHandoffRequirement(ctx, cleaner, def.key, true, byMember(ctx), "Pay preference confirmed.");
     }

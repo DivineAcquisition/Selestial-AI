@@ -801,7 +801,7 @@
     "label": "Apply a late-change fee the client's agreement or Care Setup sets",
     "level": null,
     "money": true,
-    "note": "Care never applies a fee. When your policy sets one, the request comes to you; Finance adds it if you decide to.",
+    "note": "Care never applies a fee. When your policy sets one, the request comes to you; Revenue adds it if you decide to.",
     "standard": "propose",
     "state": "unavailable"
    },
@@ -809,7 +809,7 @@
     "ceiling": "execute",
     "implemented": true,
     "key": "care.hand_off",
-    "label": "Hand a request to Sales, Dispatch, Quality, Retention or Finance",
+    "label": "Hand a request to Sales, Dispatch, Quality, Retention or Revenue",
     "level": "execute",
     "money": false,
     "note": null,

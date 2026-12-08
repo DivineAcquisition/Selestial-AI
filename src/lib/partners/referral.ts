@@ -9,6 +9,12 @@
  */
 export const REFERRAL_COOKIE = "selestial_ref";
 export const REFERRAL_DAYS = 60;
+/**
+ * The partner code from the last referral link opened (selestial_ref_code). Kept beside the click tokens so a link
+ * still counts when its visit could not be recorded (the backend was slow or unreachable): company creation then
+ * sends the code, which lockReferral treats as a click at that moment. Only used when there are no click tokens.
+ */
+export const REFERRAL_CODE_COOKIE = "selestial_ref_code";
 const TOKEN = /^[0-9a-f]{36}$/;
 
 export function parseReferral(value: string | null | undefined): string[] {
@@ -32,6 +38,19 @@ export function referralFromCookieHeader(header: string | null | undefined): str
   if (!header) return [];
   const match = header.split(/;\s*/).find((part) => part.startsWith(`${REFERRAL_COOKIE}=`));
   return match ? parseReferral(match.slice(REFERRAL_COOKIE.length + 1)) : [];
+}
+
+/** A referral code as the link carried it, or null when it is not a possible code (6–20 of a–z, 0–9 and hyphens). */
+export function cleanReferralCode(raw: string | null | undefined): string | null {
+  const code = (raw ?? "").trim().toLowerCase();
+  return /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){5,19}$/.test(code) ? code : null;
+}
+
+/** The remembered partner code, in the browser. */
+export function readReferralCode(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.split(/;\s*/).find((part) => part.startsWith(`${REFERRAL_CODE_COOKIE}=`));
+  return match ? cleanReferralCode(decodeURIComponent(match.slice(REFERRAL_CODE_COOKIE.length + 1))) : null;
 }
 
 /** Read in the browser where the company is created (src/components/app/gate.tsx). */

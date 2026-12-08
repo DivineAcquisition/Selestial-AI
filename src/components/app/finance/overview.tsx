@@ -63,7 +63,7 @@ export function OverviewTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
 
 function OverviewSkeleton() {
   return (
-    <div className="grid gap-5" aria-busy="true" aria-label="Loading Finance">
+    <div className="grid gap-5" aria-busy="true" aria-label="Loading Revenue">
       <Skeleton className="h-9 w-48 rounded-lg" />
       <Skeleton className="h-36 rounded-2xl" />
       <div className="grid gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_22.5rem]">
@@ -144,7 +144,7 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
         })}
       </div>
       <p className="border-t border-border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-        Job profit isn&apos;t worked out in Finance yet, so nothing here is net profit. Expenses and team pay are shown on their own below.
+        Job profit isn&apos;t worked out in Revenue yet, so nothing here is net profit. Expenses and team pay are shown on their own below.
       </p>
     </section>
   );

@@ -51,7 +51,7 @@ export function OpeningBalances({ customerId }: { customerId: string }) {
     <Card title="Opening balance from your old system">
       <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
         <Lock className="size-3.5" aria-hidden />
-        For reference only. It isn&apos;t a Selestial invoice: it&apos;s never charged, reminded or added to what this client owes here. Collect it the way you did before, or create an invoice in Finance.
+        For reference only. It isn&apos;t a Selestial invoice: it&apos;s never charged, reminded or added to what this client owes here. Collect it the way you did before, or create an invoice in Revenue.
       </p>
       <ul className="divide-y divide-border text-sm">
         {data.rows.map((b) => (

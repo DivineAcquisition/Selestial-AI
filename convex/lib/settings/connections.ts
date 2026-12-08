@@ -94,7 +94,7 @@ export function connectionList(input: { mailboxes: { provider: string; status: s
     usedBy: ["Recruiter"],
   });
 
-  out.push({ key: "payments", label: "Customer payments and cleaner pay", state: "unavailable", detail: "No payment or payroll adapter is built.", usedBy: ["Finance"] });
+  out.push({ key: "payments", label: "Customer payments and cleaner pay", state: "unavailable", detail: "No payment or payroll adapter is built.", usedBy: ["Revenue"] });
   out.push({ key: "billing", label: "Selestial subscription billing", state: "unavailable", detail: "No billing provider is connected. See Plan & billing.", usedBy: ["Plan & billing"] });
   return out;
 }

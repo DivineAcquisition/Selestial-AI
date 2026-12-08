@@ -541,11 +541,11 @@ async function billing(ctx: Ctx, w: W) {
     if (propertyId && limitedTo.includes(propertyId)) invoices.push(invoice);
   }
   const open = invoices.filter((i) => i.status === "open" && i.totals.balanceCents > 0);
-  if (REFUND.test(w.text)) return handOff(ctx, w, "owner", `${request.authority.name} asked about a refund, credit or discount. Only the Owner decides that, in Finance.`, compose(w.voice, "I've passed that to the office: refunds and credits are decided by the owner. They'll get back to you."), true);
+  if (REFUND.test(w.text)) return handOff(ctx, w, "owner", `${request.authority.name} asked about a refund, credit or discount. Only the Owner decides that, in Revenue.`, compose(w.voice, "I've passed that to the office: refunds and credits are decided by the owner. They'll get back to you."), true);
   if (PAID_CLAIM.test(w.text)) {
     const latest = open[0] ?? invoices[0];
     const state = latest ? STATE_WORDS[invoiceState(latest, w.now)] : null;
-    await handOff(ctx, w, "finance", `${request.authority.name} says they paid${latest ? ` invoice ${latest.number ?? ""}`.trimEnd() : ""}. The record shows: ${state ?? "no invoice"}. Check the payment in Finance; nothing was marked paid.`, null, false);
+    await handOff(ctx, w, "finance", `${request.authority.name} says they paid${latest ? ` invoice ${latest.number ?? ""}`.trimEnd() : ""}. The record shows: ${state ?? "no invoice"}. Check the payment in Revenue; nothing was marked paid.`, null, false);
     return say(ctx, { ...w, request: (await ctx.db.get(request._id))! }, "paid-claim", "care.send_invoice_link", compose(w.voice, latest ? `Thanks for letting us know. Our record for invoice ${latest.number ?? ""} shows it as ${state!.toLowerCase()} right now; a payment can take a little while to show. I've asked the office to check it.` : "Thanks for letting us know. I've asked the office to check it."), { invoiceId: latest?._id }, "Tell the client what the invoice record shows, and that the office is checking the payment");
   }
   if (!open.length) {

@@ -1121,7 +1121,7 @@
      "inspection": false
     },
     "actualCostCents": null,
-    "approvalNeeded": "The Owner sets the crew's pay for each correction visit, which books it (Retention's rule). Any credit or refund is the Owner's in Finance.",
+    "approvalNeeded": "The Owner sets the crew's pay for each correction visit, which books it (Retention's rule). Any credit or refund is the Owner's in Revenue.",
     "areas": [
      "shower"
     ],
@@ -3133,11 +3133,11 @@
     "status": {
      "expired": false,
      "next": null,
-     "reason": "Retention doesn't chase payments yet. Payment reminders are prepared in Finance, and a person approves each one.",
+     "reason": "Retention doesn't chase payments yet. Payment reminders are prepared in Revenue, and a person approves each one.",
      "status": "unavailable",
      "words": "Unavailable"
     },
-    "unavailable": "Retention doesn't chase payments yet. Payment reminders are prepared in Finance, and a person approves each one.",
+    "unavailable": "Retention doesn't chase payments yet. Payment reminders are prepared in Revenue, and a person approves each one.",
     "until": null
    },
    {
@@ -3160,7 +3160,7 @@
     "key": "retention.remedy_within_limit",
     "label": "Re-clean or credit inside the limit",
     "level": "propose",
-    "measures": "The credit's amount, or for a correction visit the estimated crew pay (the original crew's pay for the same share of the visit). It is not cash moved: credits go through Finance.",
+    "measures": "The credit's amount, or for a correction visit the estimated crew pay (the original crew's pay for the same share of the visit). It is not cash moved: credits go through Revenue.",
     "money": true,
     "note": null,
     "ownerDecides": false,
@@ -3380,7 +3380,7 @@
     "changed": false,
     "implemented": true,
     "key": "retention.hand_off",
-    "label": "Hand work on a case to Dispatch, Sales, Quality or Finance",
+    "label": "Hand work on a case to Dispatch, Sales, Quality or Revenue",
     "level": "execute",
     "measures": null,
     "money": false,

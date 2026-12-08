@@ -72,6 +72,6 @@ export const COVERAGE: CoverageRow[] = [
   row("chat-knowledge", "Chat and company knowledge", null, null, "/app/chat"),
   row("clients", "Clients and properties", null, null, "/app/clients"),
   row("cleaners", "Cleaners directory, onboarding and crews", null, null, "/app/cleaners"),
-  row("finance", "Finance: invoices, payments and team pay", null, null, "/app/finance"),
+  row("finance", "Revenue: invoices, payments and team pay", null, null, "/app/finance"),
   row("people", "Office team and roles", null, null, "/app/settings/people"),
 ];

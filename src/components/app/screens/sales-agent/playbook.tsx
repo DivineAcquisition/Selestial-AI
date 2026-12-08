@@ -290,7 +290,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
       <Panel title="What a booking needs">
         <div className="grid gap-3 sm:grid-cols-2">
           <CheckboxRow className="sm:col-span-2" checked={settings.booking.agreementRequired} disabled={!can} onCheckedChange={(checked) => patch("booking", { ...settings.booking, agreementRequired: checked })} title="A signed service agreement before the first visit" description="Sales waits for a signed agreement under Agreements. It doesn't write or send one." />
-          <Field label="Deposit" hint="Invoiced and collected by Finance. Sales only checks it is paid.">
+          <Field label="Deposit" hint="Invoiced and collected by Revenue. Sales only checks it is paid.">
             <Select value={settings.booking.deposit.kind} onValueChange={(next) => patch("booking", { ...settings.booking, deposit: next === "percent" ? { kind: "percent", percent: 25 } : next === "fixed" ? { kind: "fixed", cents: 5000 } : { kind: "none" } })} options={[{ value: "none", label: "No deposit" }, { value: "percent", label: "A percent of the quote" }, { value: "fixed", label: "A fixed amount" }]} disabled={!can} />
           </Field>
           {settings.booking.deposit.kind === "percent" ? (

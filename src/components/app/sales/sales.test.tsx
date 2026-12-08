@@ -182,7 +182,7 @@ describe("recurring plan", () => {
         ],
         past: [],
         agreement: null,
-        billingWords: "Each completed visit is invoiced on its own in Finance.",
+        billingWords: "Each completed visit is invoiced on its own in Revenue.",
         history: [{ type: "recurring_plan.created", at: Date.UTC(2027, 2, 1) }],
         today: "2027-03-01",
       },

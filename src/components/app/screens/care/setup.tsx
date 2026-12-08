@@ -66,7 +66,7 @@ const ROUTES: Record<string, string> = {
   reschedule: "Care moves it within your policy and the team’s capacity.",
   cancellation: "Care skips or cancels within your policy.",
   complaint: "Quality reviews the visit; Retention prepares any remedy.",
-  billing: "Care answers; Finance checks a payment. Refunds are yours.",
+  billing: "Care answers; Revenue checks a payment. Refunds are yours.",
   extra: "Care adds a priced extra, or asks you.",
   new_service: "Sales gets a new inquiry.",
   general: "Care answers or hands it to a person.",
@@ -335,7 +335,7 @@ export function CareSetupScreen() {
       <div className="grid gap-5">
         {view.agent.reason ? <Readiness ready={false} words={view.agent.reason} /> : null}
         <HowItWorks
-          does={["Understands each request from the shared Inbox", "Moves, skips and answers visits within your change policy", "Hands work to Dispatch, Sales, Quality, Retention or Finance, and keeps the client updated"]}
+          does={["Understands each request from the shared Inbox", "Moves, skips and answers visits within your change policy", "Hands work to Dispatch, Sales, Quality, Retention or Revenue, and keeps the client updated"]}
           comesToYou={["Refunds, credits, discounts and contract changes", "Changes inside your notice window", "Anything it has no workflow for, or a type you leave to people"]}
         />
         <PlaybookSections sections={sections} label="Care Playbook" />

@@ -754,7 +754,7 @@ export function analyze(input: { rows: RowIn[]; existing: Existing; context: Con
     const result = get(row.id);
     for (const problem of requiredProblems("balances", row.values)) fail(row.id, problem);
     const amount = row.values.amount ? parseCents(row.values.amount.replace(/^\((.*)\)$/, "-$1")) : { cents: null };
-    if ("error" in amount) fail(row.id, /negative/.test(amount.error) ? "A credit (negative balance) isn't imported. Record credits in Finance." : amount.error);
+    if ("error" in amount) fail(row.id, /negative/.test(amount.error) ? "A credit (negative balance) isn't imported. Record credits in Revenue." : amount.error);
     else if (amount.cents === 0) {
       result.state = "skip";
       result.notes.push("Nothing is owed on this invoice, so there's no balance to bring over.");

@@ -692,7 +692,7 @@ export function ResourcesPage() {
   const links = useQuery(api.partners.links, {});
   const create = useMutation(api.partners.createLink);
   const origin = useOrigin();
-  const [destination, setDestination] = useState<(typeof DESTINATION_OPTIONS)[number]["key"]>("home");
+  const [destination, setDestination] = useState<(typeof DESTINATION_OPTIONS)[number]["key"]>("signup");
   const [campaign, setCampaign] = useState("");
   const [error, setError] = useState<string | null>(null);
   const main = useMemo(() => (links ? linkUrl(origin, links.code) : ""), [links, origin]);

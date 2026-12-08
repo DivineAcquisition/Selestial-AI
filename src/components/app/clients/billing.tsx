@@ -31,7 +31,7 @@ export function BillingTab({ profile }: { profile: Profile }) {
   return (
     <div className="grid min-w-0 gap-4">
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Lock className="size-3.5" aria-hidden /> Only the Owner sees this tab. Billing changes are made in Finance.
+        <Lock className="size-3.5" aria-hidden /> Only the Owner sees this tab. Billing changes are made in Revenue.
       </p>
       <Amounts billing={billing} />
       <OpeningBalances customerId={profile.id} />
@@ -40,12 +40,12 @@ export function BillingTab({ profile }: { profile: Profile }) {
           title="Invoices"
           action={
             <Link href={`/app/finance?customer=${profile.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 underline-offset-4 hover:underline">
-              Statement in Finance <ArrowUpRight className="size-4" aria-hidden />
+              Statement in Revenue <ArrowUpRight className="size-4" aria-hidden />
             </Link>
           }
         >
           {billing.invoices.length === 0 ? (
-            <EmptyState title="No invoices yet">Invoices for {profile.name} are created in Finance from completed visits.</EmptyState>
+            <EmptyState title="No invoices yet">Invoices for {profile.name} are created in Revenue from completed visits.</EmptyState>
           ) : (
             <div className="-mx-1 overflow-x-auto">
               <table className="w-full min-w-[34rem] text-sm">
@@ -131,7 +131,7 @@ function Amounts({ billing }: { billing: Billing }) {
       ))}
       {a.notInvoicedVisits ? (
         <p className="rounded-2xl border border-warning/30 bg-warning/[0.06] px-4 py-3 text-sm text-strong sm:col-span-2 xl:col-span-3">
-          {a.notInvoicedVisits} completed {a.notInvoicedVisits === 1 ? "visit has" : "visits have"} no invoice yet{a.notInvoicedCents ? ` (${money(a.notInvoicedCents)} at booked prices)` : ""}. Create {a.notInvoicedVisits === 1 ? "it" : "them"} in Finance.
+          {a.notInvoicedVisits} completed {a.notInvoicedVisits === 1 ? "visit has" : "visits have"} no invoice yet{a.notInvoicedCents ? ` (${money(a.notInvoicedCents)} at booked prices)` : ""}. Create {a.notInvoicedVisits === 1 ? "it" : "them"} in Revenue.
         </p>
       ) : null}
     </section>

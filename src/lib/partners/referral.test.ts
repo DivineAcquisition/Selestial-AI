@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseReferral, referralFromCookieHeader, serializeReferral, withToken } from "./referral";
+import { cleanReferralCode, parseReferral, referralFromCookieHeader, serializeReferral, withToken } from "./referral";
 
 const a = "a".repeat(36);
 const b = "b".repeat(36);
@@ -17,5 +17,12 @@ describe("referral cookie", () => {
   it("reads the cookie header", () => {
     expect(referralFromCookieHeader(`x=1; selestial_ref=${a}; y=2`)).toEqual([a]);
     expect(referralFromCookieHeader(null)).toEqual([]);
+  });
+  it("keeps only a possible partner code", () => {
+    expect(cleanReferralCode(" Jordan-Cleans ")).toBe("jordan-cleans");
+    expect(cleanReferralCode("abc")).toBeNull();
+    expect(cleanReferralCode("bad--code1")).toBeNull();
+    expect(cleanReferralCode("<script>alert</script>")).toBeNull();
+    expect(cleanReferralCode(null)).toBeNull();
   });
 });

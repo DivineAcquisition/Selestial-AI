@@ -155,7 +155,7 @@ export async function reconcile(ctx: MutationCtx, company: Doc<"companies">): Pr
       if (!customer) continue;
       const key = `dispute:${payment._id}`;
       seen.add(key);
-      await raiseSignal(ctx, { companyId, kind: "invoice_dispute", key, basis: "fact", customerId: customer._id, segment: await segmentFor(ctx, companyId, customer, null), what: `A payment of ${money(payment.dispute.amountCents)} is disputed with the card issuer (${payment.dispute.status.replace(/_/g, " ")}).`, source: { table: "payments", id: payment._id, label: "Payment", at: payment.dispute.at }, occurredAt: payment.dispute.at, missing: ["Why the customer disputed it. A dispute is handled by the Owner; Retention does not write to the customer about it."], suggestedAction: "The Owner answers the dispute in Finance. Hold any offer or outreach to this customer until it is settled.", priority: "high" });
+      await raiseSignal(ctx, { companyId, kind: "invoice_dispute", key, basis: "fact", customerId: customer._id, segment: await segmentFor(ctx, companyId, customer, null), what: `A payment of ${money(payment.dispute.amountCents)} is disputed with the card issuer (${payment.dispute.status.replace(/_/g, " ")}).`, source: { table: "payments", id: payment._id, label: "Payment", at: payment.dispute.at }, occurredAt: payment.dispute.at, missing: ["Why the customer disputed it. A dispute is handled by the Owner; Retention does not write to the customer about it."], suggestedAction: "The Owner answers the dispute in Revenue. Hold any offer or outreach to this customer until it is settled.", priority: "high" });
     }
   }
 

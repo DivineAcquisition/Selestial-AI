@@ -457,7 +457,7 @@ async function activityRow(ctx: QueryCtx, event: Doc<"events">) {
   const customer = invoice ? await ctx.db.get(invoice.customerId) : null;
   const amount = typeof event.data?.amountCents === "number" ? event.data.amountCents : null;
   const by = whoDid(event);
-  return { id: event._id, at: event.at, title: EVENT_WORDS[event.type] ?? "Finance updated", invoiceId, invoiceNumber: invoice?.number ?? null, customer: customer?.name ?? cleaner, amountCents: amount, by };
+  return { id: event._id, at: event.at, title: EVENT_WORDS[event.type] ?? "Revenue updated", invoiceId, invoiceNumber: invoice?.number ?? null, customer: customer?.name ?? cleaner, amountCents: amount, by };
 }
 
 /** The invoice list, with the filters the Invoices & Payments tab offers. */

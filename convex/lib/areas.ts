@@ -18,7 +18,7 @@ export const areaValidator = literals(AREAS);
 export const AREA_NAMES: Record<Area, string> = {
   operations: "Operations",
   recruiting: "Recruiting",
-  finance: "Finance",
+  finance: "Revenue",
   reporting: "Reporting",
   admin: "Administration",
 };

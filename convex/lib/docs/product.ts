@@ -167,7 +167,7 @@ const AGENT_PAGES: DocPage[] = [
     verify: ["Each concern in Needs Attention shows its next step and who has it.", "A credit or re-clean shows against your daily allowance.", "A plan change shows on the customer's recurring plan."],
     problems: [
       { problem: "Retention asks before every credit.", fix: "Set a limit per action and per day on Re-clean or credit inside the limit, then raise its level." },
-      { problem: "Payment reminders don't go out from Retention.", fix: "Retention doesn't chase payments yet. Payment reminders are prepared in Finance, and a person approves each one." },
+      { problem: "Payment reminders don't go out from Retention.", fix: "Retention doesn't chase payments yet. Payment reminders are prepared in Revenue, and a person approves each one." },
     ],
     openIn: { label: "Open Retention", href: "/app/agents/retention" },
     next: { label: "Review and decide approvals", href: "doc:docs-approvals" },

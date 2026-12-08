@@ -96,7 +96,7 @@ export const SETTINGS_SHORTCUTS: readonly SettingsShortcut[] = [
   { id: "sales", label: "Sales playbook", where: "Sales", href: "/app/agents/sales/playbook", purpose: "How Sales answers leads, quotes and follows up.", keywords: ["sales", "leads", "quotes", "follow-ups", "booking"], minimumRole: "office" },
   { id: "retention", label: "Retention playbook", where: "Retention", href: "/app/agents/retention/playbook", purpose: "How Retention keeps customers and wins them back.", keywords: ["retention", "churn", "win back", "renewals", "recovery"], minimumRole: "office" },
   { id: "quality", label: "Quality playbook", where: "Quality", href: "/app/agents/quality/playbook", purpose: "Standards, reviews and how complaints are handled.", keywords: ["quality", "standards", "reviews", "complaints", "corrections"], minimumRole: "office" },
-  { id: "finance", label: "Customer invoices & payments", where: "Finance", href: "/app/finance/setup", purpose: "Your own Stripe account, invoice settings, cleaner pay and tips. Not your Selestial plan.", keywords: ["invoices", "customer payments", "stripe", "tax", "terms", "numbering", "pay tiers", "tips", "expenses", "payroll"], minimumRole: "owner" },
+  { id: "finance", label: "Customer invoices & payments", where: "Revenue", href: "/app/finance/setup", purpose: "Your own Stripe account, invoice settings, cleaner pay and tips. Not your Selestial plan.", keywords: ["invoices", "customer payments", "stripe", "tax", "terms", "numbering", "pay tiers", "tips", "expenses", "payroll"], minimumRole: "owner" },
 ];
 
 /** The sections listed in the Settings menu. Pages with a parent are reached from that page. */

@@ -84,6 +84,7 @@ describe("payouts", () => {
 describe("links", () => {
   it("only sends people to approved destinations", () => {
     expect(destinationPath("recruiter")).toBe("/recruiter");
+    expect(destinationPath("signup")).toBe("/signup");
     expect(destinationPath("https://evil.example")).toBe("/");
     expect(destinationPath("__proto__")).toBe("/");
   });

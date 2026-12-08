@@ -687,7 +687,7 @@ function Booking({ detail, now }: { detail: Detail; now: number }) {
   }
   return (
     <div className="grid gap-5">
-      <Section title="What this booking needs" hint="Read from the quote, the booking, Finance and the schedule as they are now. The booking confirms itself when every line is done.">
+      <Section title="What this booking needs" hint="Read from the quote, the booking, Revenue and the schedule as they are now. The booking confirms itself when every line is done.">
         <BookingChecklist items={booking.items} />
       </Section>
       {booking.agreementToPrepare ? (

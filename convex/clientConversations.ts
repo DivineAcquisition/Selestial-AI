@@ -93,7 +93,7 @@ export const thread = companyQuery({
         status: m.status,
         statusWords: messageState(m).label,
         problem: m.problem ?? null,
-        by: m.authorId ? (names.get(m.authorId) ?? "A team member") : BILLING_PURPOSES.includes(m.purpose) ? "Finance" : "Selestial",
+        by: m.authorId ? (names.get(m.authorId) ?? "A team member") : BILLING_PURPOSES.includes(m.purpose) ? "Revenue" : "Selestial",
         draftedBy: m.draftedBy ?? null,
         billing: BILLING_PURPOSES.includes(m.purpose),
         about: m.about ?? (m.invoiceId ? { table: "invoices", id: m.invoiceId, label: "An invoice" } : null),

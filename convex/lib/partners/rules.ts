@@ -182,6 +182,8 @@ export function payoutCheck(rules: ProgramRules, p: { availableCents: number; st
 
 /** Destinations a partner link may send people to. Only these paths; never a URL from the link itself. */
 export const DESTINATIONS = {
+  // The default (December 8, 2026): a referred owner lands on account creation, not a page that leads to a call.
+  signup: { label: "Create an account", path: "/signup" },
   home: { label: "Selestial home", path: "/" },
   recruiter: { label: "Recruiter offer", path: "/recruiter" },
   platform: { label: "Full platform", path: "/ai-team" },

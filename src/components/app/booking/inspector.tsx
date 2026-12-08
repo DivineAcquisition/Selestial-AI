@@ -600,7 +600,7 @@ function BehaviorPanel({ def, change, data }: Props) {
           <Select value={b.paymentPolicyId ?? ""} onValueChange={(next) => change((d) => void (d.behavior.paymentPolicyId = (next ?? "") || null))} options={data.settings.paymentPolicies.map((p) => ({ value: p.id, label: p.label }))} emptyLabel="No payment online" placeholder="No payment online" searchable="auto" />
         </Field>
       ) : null}
-      {b.mode === "instant" && policy && policy.kind !== "none" && !data.inherited.canPayByCard ? <Notice tone="warning" title="Card payments aren't set up">This page can&apos;t be published with a payment until Finance takes card payments.</Notice> : null}
+      {b.mode === "instant" && policy && policy.kind !== "none" && !data.inherited.canPayByCard ? <Notice tone="warning" title="Card payments aren't set up">This page can&apos;t be published with a payment until Revenue takes card payments.</Notice> : null}
       <Inherited title="Deposits and payment policies live in the booking rules" href={RULES} label="Open booking rules">
         {data.settings.paymentPolicies.length} polic{data.settings.paymentPolicies.length === 1 ? "y" : "ies"} defined.
       </Inherited>

@@ -21,7 +21,7 @@ export const QUEUE_NAMES: Record<StoredHandoffQueue, string> = {
   team_coordinator: "Team Coordinator (retired)",
   customer_care: "Care",
   quality: "Quality",
-  finance: "Finance",
+  finance: "Revenue",
   sales: "Sales",
 };
 

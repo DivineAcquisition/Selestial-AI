@@ -30,7 +30,7 @@ const BY_PREFIX: readonly [string, PageStarters][] = [
   [`${ROOT}/cleaners`, { label: "Cleaners", starters: ["Which cleaners aren't ready for jobs yet, and what's missing?", "Build a cleaner onboarding checklist."] }],
   [`${ROOT}/calendar`, { label: "Calendar", starters: ["What's on the schedule for the dates I'm looking at?", "Is anyone uncovered on the days in view?"] }],
   [`${ROOT}/inbox`, { label: "Inbox", starters: ["Help me reply to this conversation.", "Summarize conversations still waiting on us."] }],
-  [`${ROOT}/finance`, { label: "Finance", starters: ["Which invoices are overdue, and by how much?", "Summarize this month's money in and out."] }],
+  [`${ROOT}/finance`, { label: "Revenue", starters: ["Which invoices are overdue, and by how much?", "Summarize this month's money in and out."] }],
   [`${ROOT}/approvals`, { label: "Approvals", starters: ["Explain the oldest approval waiting on me.", "What happens if I decline this approval?"] }],
 ];
 

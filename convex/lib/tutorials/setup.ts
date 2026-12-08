@@ -66,7 +66,7 @@ export const SETUP_TUTORIALS: Tutorial[] = [
       "Open their profile. The readiness card lists what's still needed before Dispatch can offer them work.",
       "In Onboarding & Documents, mark each requirement done, record a signed copy, or waive it.",
       "In Availability & Jobs, check their weekly hours and record any time away.",
-      "In Finance › Team pay, set their pay. Without it, Dispatch leaves them out of offers.",
+      "In Revenue › Team pay, set their pay. Without it, Dispatch leaves them out of offers.",
       "When everything needed before work is done, choose Make active.",
     ],
     format: "A cleaner who shows as Ready for assignments.",
@@ -78,7 +78,7 @@ export const SETUP_TUTORIALS: Tutorial[] = [
     defaultState: "draft",
     placements: ["cleaners.directory", "home.getting_started", "help"],
     action: { kind: "open", label: "Add your cleaners", href: "/app/cleaners" },
-    transcript: "Let's get your cleaners ready to receive work.\n\nIn Cleaners, choose Add cleaner. Enter their name, how they work with you, how to reach them, the ZIP codes they cover, and the days they can work. Adding someone doesn't message them.\n\nThey start in onboarding. Their profile lists exactly what's still needed before Dispatch can offer them work.\n\nCleaners complete most of these in their own portal, once you invite them. You can also mark an item done, record a signed copy, or waive it.\n\nAvailability shows the weekly hours Dispatch works within, and any time away.\n\nPay is set in Finance, under Team pay. Until a cleaner has a pay arrangement, Dispatch leaves them out of offers.\n\nWhen you're ready, choose Make active. They're offered work once every requirement for work is met.\n\nNext, connect your email and phone, so your agents can reach customers and cleaners.",
+    transcript: "Let's get your cleaners ready to receive work.\n\nIn Cleaners, choose Add cleaner. Enter their name, how they work with you, how to reach them, the ZIP codes they cover, and the days they can work. Adding someone doesn't message them.\n\nThey start in onboarding. Their profile lists exactly what's still needed before Dispatch can offer them work.\n\nCleaners complete most of these in their own portal, once you invite them. You can also mark an item done, record a signed copy, or waive it.\n\nAvailability shows the weekly hours Dispatch works within, and any time away.\n\nPay is set in Revenue, under Team pay. Until a cleaner has a pay arrangement, Dispatch leaves them out of offers.\n\nWhen you're ready, choose Make active. They're offered work once every requirement for work is met.\n\nNext, connect your email and phone, so your agents can reach customers and cleaners.",
     media: null,
   },
   {

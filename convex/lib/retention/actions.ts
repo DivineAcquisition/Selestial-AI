@@ -60,7 +60,7 @@ export const ACTION_WORDS: Record<ActionKind, string> = {
 };
 
 const MESSAGE_KINDS: readonly ActionKind[] = ["request_feedback", "message", "scope_clarification", "confirm_correction", "return_offer"];
-const HANDOFF_WORDS: Record<HandoffTo, string> = { dispatch: "Dispatch", sales: "Sales", finance: "Finance (the Owner)", quality: "Quality (a person)", owner: "The Owner" };
+const HANDOFF_WORDS: Record<HandoffTo, string> = { dispatch: "Dispatch", sales: "Sales", finance: "Revenue (the Owner)", quality: "Quality (a person)", owner: "The Owner" };
 
 export const whenWords = (at: number, timezone: string) => `${dayName(at, timezone)} at ${clock(at, timezone)}`;
 
@@ -288,7 +288,7 @@ function authorizes(action: Action, timezone: string): string {
     const when = action.visit.startsAt ? whenWords(action.visit.startsAt, timezone) : "a time Dispatch finds";
     return `Book one correction visit (${action.visit.minutes} minutes, ${action.visit.areas.join(", ") || "the reported work"}) for ${when}, at no charge to the customer, and hand it to Dispatch to staff. The crew is paid from the basis the Owner set. Nothing else.`;
   }
-  if (action.money) return `${action.kind === "refund" ? "Ask the Owner to refund" : "Credit"} ${money(action.money.amountCents)}${action.money.invoiceId ? " on the linked invoice" : ""}. The money moves only through Finance.`;
+  if (action.money) return `${action.kind === "refund" ? "Ask the Owner to refund" : "Credit"} ${money(action.money.amountCents)}${action.money.invoiceId ? " on the linked invoice" : ""}. The money moves only through Revenue.`;
   if (action.message) return `Send this exact ${action.message.channel === "sms" ? "text" : "email"} to the customer, if they have not written again since it was prepared: "${action.message.body.slice(0, 600)}"`;
   if (action.planChange) return `Carry out this plan change exactly as previewed: ${action.summary}`;
   return action.summary;
@@ -447,13 +447,13 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, acti
       await addEntry(ctx, row, { kind: "action", text: `Credit of ${money(amount)} recorded on invoice ${invoice.number ?? ""} by the Owner.`, source: { table: "invoiceCredits", id: creditId, label: "Credit" }, actor: decidedBy });
       return { ok: true, detail: `${money(amount)} credited. The case stays open until the outcome is recorded.` };
     }
-    const why = action.kind === "refund" ? "Refunds are issued by the Owner in Finance." : !invoice ? "There is no invoice to credit yet." : invoice.status !== "open" ? "The invoice is not open, so a credit cannot be applied to it." : !member || !isOwner(roleOf(member.role)) ? "Credits are the Owner's to record." : "The amount is more than is still owed on the invoice.";
-    const expected = `${action.kind === "refund" ? "A refund" : "A credit"} of ${money(amount)} recorded in Finance${invoice?.number ? ` against invoice ${invoice.number}` : ""}, or a recorded decision not to.`;
-    const taskId = await openHandoff(ctx, row, action, { to: "finance", title: `${action.kind === "refund" ? "Refund" : "Credit"} ${money(amount)} for ${customer.name}`, question: `${action.summary}. ${why} Record it in Finance, then mark this done.`, expected, dueAt: Date.now() + 2 * DAY });
+    const why = action.kind === "refund" ? "Refunds are issued by the Owner in Revenue." : !invoice ? "There is no invoice to credit yet." : invoice.status !== "open" ? "The invoice is not open, so a credit cannot be applied to it." : !member || !isOwner(roleOf(member.role)) ? "Credits are the Owner's to record." : "The amount is more than is still owed on the invoice.";
+    const expected = `${action.kind === "refund" ? "A refund" : "A credit"} of ${money(amount)} recorded in Revenue${invoice?.number ? ` against invoice ${invoice.number}` : ""}, or a recorded decision not to.`;
+    const taskId = await openHandoff(ctx, row, action, { to: "finance", title: `${action.kind === "refund" ? "Refund" : "Credit"} ${money(amount)} for ${customer.name}`, question: `${action.summary}. ${why} Record it in Revenue, then mark this done.`, expected, dueAt: Date.now() + 2 * DAY });
     await setAction(ctx, action, { status: "underway", handoff: { to: "finance", expected, taskId, status: "open" }, result: `${why} Handed to the Owner.` });
-    await addEntry(ctx, row, { kind: "handoff", text: `Handed to Finance (the Owner): ${action.summary}. ${why} Expected back: ${expected}`, actor: decidedBy });
+    await addEntry(ctx, row, { kind: "handoff", text: `Handed to Revenue (the Owner): ${action.summary}. ${why} Expected back: ${expected}`, actor: decidedBy });
     await moveCase(ctx, (await ctx.db.get(row._id))!, { status: "action_underway", doing: `${HANDOFF_WORDS.finance} has the ${action.kind}.`, clearNeeds: true }, SYSTEM);
-    return { ok: true, detail: `${why} Handed to the Owner in Finance. The case stays open until it is recorded.` };
+    return { ok: true, detail: `${why} Handed to the Owner in Revenue. The case stays open until it is recorded.` };
   }
 
   if (action.kind === "inspection" || action.kind === "billing_review" || action.kind === "renewal_proposal" || action.kind === "recurring_offer" || action.kind === "dispatch_review") {
@@ -481,7 +481,7 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, acti
     if (NEEDS_PERSON.includes(change.change)) {
       // A new schedule can change the price, a moved visit needs a crew's time, and what is due is the Owner's: a person decides each.
       const to: HandoffTo = change.change === "reschedule_visit" ? "dispatch" : change.change === "pause_billing" ? "finance" : "owner";
-      const expected = change.change === "reschedule_visit" ? "A new time confirmed with the customer, or a recorded reason it could not be moved." : change.change === "pause_billing" ? "What is due changed in Finance, or a recorded decision not to." : "The new schedule and its price confirmed with the customer and applied to the plan, or a recorded decision not to.";
+      const expected = change.change === "reschedule_visit" ? "A new time confirmed with the customer, or a recorded reason it could not be moved." : change.change === "pause_billing" ? "What is due changed in Revenue, or a recorded decision not to." : "The new schedule and its price confirmed with the customer and applied to the plan, or a recorded decision not to.";
       const taskId = await openHandoff(ctx, row, action, { to, title: action.summary, question: `${action.summary}. ${action.reason} Nothing has been changed.`, expected, dueAt: action.dueAt ?? Date.now() + 2 * DAY });
       await setAction(ctx, action, { status: "underway", handoff: { to, expected, taskId, status: "open" }, result: `Handed to ${HANDOFF_WORDS[to]}. Nothing has been changed yet.` });
       await addEntry(ctx, row, { kind: "handoff", text: `Handed to ${HANDOFF_WORDS[to]}: ${action.summary}. Expected back: ${expected}`, source: { table: "tasks", id: taskId, label: "Task" }, actor: decidedBy });
@@ -550,7 +550,7 @@ export async function syncHandoff(ctx: MutationCtx, action: Action): Promise<boo
     const match = rows.find((r) => r.amountCents === action.money!.amountCents && (!("reversed" in r) || !r.reversed) && (!("createdAt" in r) || (r as Doc<"refunds">).createdAt >= action.createdAt));
     if (match) {
       await enqueueQualityRun(ctx, { companyId: action.companyId, kind: "financial_settled", key: `money:${action._id}`, payload: { retentionCaseId: action.caseId } });
-      return finish(true, `${action.kind === "credit" ? "A credit" : "A refund"} of ${money(action.money.amountCents)} is recorded in Finance.`, { actualCostCents: action.money.amountCents });
+      return finish(true, `${action.kind === "credit" ? "A credit" : "A refund"} of ${money(action.money.amountCents)} is recorded in Revenue.`, { actualCostCents: action.money.amountCents });
     }
   }
   const task = handoff.taskId ? await ctx.db.get(handoff.taskId) : null;

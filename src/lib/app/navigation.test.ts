@@ -93,7 +93,7 @@ describe("the navigation definition", () => {
     // Chat leads Company (November 16, 2026). Integrations moved into Settings the same day, on the owner's request.
     // Services joined Company on November 16, 2026, moved out of Settings at the owner's request.
     // Company knowledge joined Company on December 6, 2026 (docs/knowledge/00-architecture.md).
-    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Chat", "Services", "Clients", "Cleaners", "Agreements", "Knowledge", "Finance", "Reports"]);
+    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Chat", "Services", "Clients", "Cleaners", "Agreements", "Knowledge", "Revenue", "Reports"]);
     // Help & Support sits just above Settings (December 2, 2026).
     expect(FOOTER_ITEMS.map((item) => item.label)).toEqual(["Help & Support", "Refer & earn", "Settings"]);
   });

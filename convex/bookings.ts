@@ -543,7 +543,7 @@ export const resend = companyMutation({
     const upFront = pay.policy === "deposit" || pay.policy === "full";
     const paymentDue = upFront && !paidUpFront(booking, invoice);
     if (paymentDue && (!invoice || invoice.companyId !== ctx.companyId || invoice.status !== "open")) {
-      throw userError("This booking's invoice can no longer be paid, so there is no payment link to send. Issue a new invoice for it in Finance, or cancel the booking. Nothing was sent.");
+      throw userError("This booking's invoice can no longer be paid, so there is no payment link to send. Issue a new invoice for it in Revenue, or cancel the booking. Nothing was sent.");
     }
     const agreement = booking.requirements.agreement.state;
     // The pay link refuses payment until the agreement is signed (lib/booking/agreementGate.ts), so a reminder that

@@ -91,9 +91,9 @@ function Finance() {
   if (role !== "owner") {
     return (
       <>
-        <PageHeader title="Finance" />
+        <PageHeader title="Revenue" />
         <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
-          <p className="text-base font-semibold text-strong">Finance is for the Owner</p>
+          <p className="text-base font-semibold text-strong">Revenue is for the Owner</p>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">Invoices, payments and balances are kept to the company&apos;s Owner. Ask them if you need something from here.</p>
         </div>
       </>
@@ -107,7 +107,7 @@ function Finance() {
   return (
     <>
       <PageHeader
-        title="Finance"
+        title="Revenue"
         lead="What you earned, what you're owed, and what's waiting on you. Your company's money, kept apart from your Selestial plan."
         actions={
           <>
@@ -138,7 +138,7 @@ function Finance() {
 /** Sections are buttons that say which one is open; sections still being built say "Soon" and do nothing. */
 function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab) => void }) {
   return (
-    <nav aria-label="Finance sections" className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+    <nav aria-label="Revenue sections" className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
       <div className="inline-flex min-w-full gap-1 rounded-xl border border-border bg-muted/60 p-1 sm:min-w-0">
         {FINANCE_TABS.map((tab) =>
           tab.built ? (

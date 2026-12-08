@@ -389,7 +389,7 @@ export const recordClick = serverMutation({
           .withIndex("by_code", (q) => q.eq("code", code))
           .first()
       : null;
-    const fallback = (DESTINATION_KEYS as readonly string[]).includes(args.destination ?? "") ? (args.destination as (typeof DESTINATION_KEYS)[number]) : "home";
+    const fallback = (DESTINATION_KEYS as readonly string[]).includes(args.destination ?? "") ? (args.destination as (typeof DESTINATION_KEYS)[number]) : "signup";
     if (!partner || partner.status !== "active") return { token: null, destination: fallback };
     let link: Doc<"partnerLinks"> | null = null;
     if (args.linkId) {

@@ -83,7 +83,7 @@ function WhoHandles({ status, hired }: { status: string; hired: boolean }) {
       </Link>
       {role === "owner" || role === "manager" ? (
         <Link href="/app/finance?tab=team-pay" className={link}>
-          View earnings in Finance
+          View earnings in Revenue
         </Link>
       ) : null}
     </div>

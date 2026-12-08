@@ -12,7 +12,7 @@ export const PARTNER_STATUSES = ["applied", "changes_requested", "active", "reje
 export const PARTNER_CHANNELS = ["email", "social", "community", "website", "events", "consulting", "other"] as const;
 export const REFERRAL_STATUSES = ["registered", "subscribed", "complete", "ineligible"] as const;
 export const PAYOUT_STATUSES = ["reserved", "processing", "transferred", "paid", "failed", "returned"] as const;
-export const DESTINATION_KEYS = ["home", "recruiter", "platform", "call"] as const;
+export const DESTINATION_KEYS = ["signup", "home", "recruiter", "platform", "call"] as const;
 
 const payoutStatus = literals(PAYOUT_STATUSES);
 const actor = v.union(v.object({ kind: v.literal("staff"), staffId: v.id("staff") }), v.object({ kind: v.literal("system") }), v.object({ kind: v.literal("partner"), partnerId: v.id("partners") }));

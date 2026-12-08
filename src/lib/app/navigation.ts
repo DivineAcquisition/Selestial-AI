@@ -177,7 +177,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     alsoAt: [`${APP_ROOT}/customers`],
     availability: LIVE,
     minimumRole: "office",
-    accessNote: "Everyone reads and adds clients. Access instructions and private notes are for Owners and Managers. Archiving is the Owner's or a Manager's. Billing is the Owner's, as in Finance.",
+    accessNote: "Everyone reads and adds clients. Access instructions and private notes are for Owners and Managers. Archiving is the Owner's or a Manager's. Billing is the Owner's, as in Revenue.",
   },
   {
     id: "cleaners",
@@ -211,8 +211,10 @@ export const SHARED_ITEMS: readonly NavItem[] = [
       "Everyone reads what their role allows and drafts entries. Owners and Managers approve, send back and archive, and only they add sources such as uploads and Google Drive. Owner-only entries stay the Owner's. Product help is under Help & Support, not here (docs/knowledge/00-architecture.md).",
   },
   {
+    // Shown as Revenue from December 8, 2026 (the owner's decision). The id, the /app/finance address and the
+    // "finance" access area are unchanged, so links and permissions keep working.
     id: "finance",
-    label: "Finance",
+    label: "Revenue",
     section: "shared",
     purpose: "The cleaning company's own money: customer payments, balances, cleaner pay. Not Selestial's subscription.",
     path: `${APP_ROOT}/finance`,

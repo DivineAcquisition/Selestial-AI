@@ -948,7 +948,7 @@ const TOOLS: ChatTool[] = [
     kind: "unavailable",
     minimumRole: "owner",
     input: { type: "object", properties: { customerId: { ...ID("The customer's id."), optional: true } } },
-    run: async () => unavailable("Refunds and credits are the Owner's decision and are made in Finance, where the exact amount, customer and effect are shown before anything happens: open the invoice and choose Refund on a payment, or Add credit."),
+    run: async () => unavailable("Refunds and credits are the Owner's decision and are made in Revenue, where the exact amount, customer and effect are shown before anything happens: open the invoice and choose Refund on a payment, or Add credit."),
   },
 ];
 

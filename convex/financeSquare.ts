@@ -590,7 +590,7 @@ export const disconnectPreview = ownerQuery({
       row.status === "needs_reconnect" ? "Selestial can no longer reach this Square account, so this only removes it from Selestial." : "Selestial's access to this Square account ends. Nothing changes in your Square account itself.",
       facts.openLinks ? `${facts.openLinks} unfinished Square checkout${facts.openLinks === 1 ? " is" : "s are"} closed first, so ${facts.openLinks === 1 ? "it" : "they"} can't be paid after you disconnect.` : null,
       facts.preferred ? "New payment requests can't be paid online until you choose another way to take payments in Payments setup." : null,
-      "Payments and refunds already recorded stay in Finance, with their Square references.",
+      "Payments and refunds already recorded stay in Revenue, with their Square references.",
     ].filter(Boolean) as string[];
     return { blocked, lines, bindsTo: `${row._id}:${facts.inFlight}:${facts.openLinks}:${facts.refundsInFlight}:${row.status}` };
   },
