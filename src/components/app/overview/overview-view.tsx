@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { eyebrow } from "@/components/app/agent";
+import { AgentAvatar, eyebrow } from "@/components/app/agent";
+import { type AgentAccess, isLocked, LockMark, useUpgrade } from "@/components/app/billing/entitlements";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { Briefing, type Presence } from "@/components/app/overview/briefing";
@@ -80,6 +81,7 @@ export function OverviewView({
   attention,
   footer,
   recruiterOnly = false,
+  access,
 }: {
   data: OverviewData;
   /** "Your agents are working": the Owner's first agent work, when there is any (activation). */
@@ -100,13 +102,20 @@ export function OverviewView({
   footer?: React.ReactNode;
   /** The verified plan is Recruiter only (billing.planScope): Home shows the Team department and no operations. */
   recruiterOnly?: boolean;
+  /** What the plan includes (billing.entitlements): an agent outside it is shown locked, never as working. */
+  access?: AgentAccess[];
 }) {
   const { now, timezone, today, decisions, schedule, activity, week } = data;
+  const lockOf = (agent: string) => access?.find((row) => row.agent === agent && isLocked(row)) ?? null;
   // Agents that are not built have nothing to show on a daily view; a Recruiter-only plan shows its own department.
   const team = (data.team ?? [])
     .filter((department) => !recruiterOnly || department.agents.some((agent) => agent.agent === "recruiter"))
-    .map((department) => ({ ...department, agents: department.agents.filter((agent) => agent.state !== "not_built") }))
+    .map((department) => ({ ...department, agents: department.agents.filter((agent) => agent.state !== "not_built" && !lockOf(agent.agent) && (!recruiterOnly || agent.agent === "recruiter")) }))
     .filter((department) => department.agents.length > 0);
+  const locked = (data.team ?? []).flatMap((department) => department.agents.flatMap((agent) => {
+    const row = agent.state === "not_built" ? null : lockOf(agent.agent);
+    return row ? [{ agent, row }] : [];
+  }));
   const presence: Presence[] = team.flatMap((department) => department.agents.map((agent) => ({ agent: agent.agent, name: agent.name, state: agent.state, line: presenceLine(agent, now, timezone) })));
   const measured = (week ?? []).filter((measure) => measure.state === "measured");
   return (
@@ -162,6 +171,7 @@ export function OverviewView({
         ) : (
           <TeamAtWork departments={team} now={now} timezone={timezone} onOpen={onOpen} />
         )}
+        {locked.length > 0 ? <LockedTeam locked={locked} /> : null}
       </section>
 
       <section aria-labelledby="activity-title">
@@ -213,6 +223,32 @@ export function OverviewView({
       )}
 
       {footer}
+    </div>
+  );
+}
+
+/** Agents outside the plan: visible, greyed, locked, and one press from the upgrade explanation. */
+function LockedTeam({ locked }: { locked: { agent: { agent: TeamDepartment["agents"][number]["agent"]; name: string }; row: AgentAccess }[] }) {
+  const upgrade = useUpgrade();
+  return (
+    <div className="mt-3 grid gap-2 rounded-2xl border border-dashed border-[#d9d2f3] bg-[#f8f9fc] p-4">
+      <div>
+        <p className="text-sm font-medium text-strong">Expand your AI team</p>
+        <p className="text-xs text-muted-foreground">Add agents for sales, dispatch, customer follow-up and more with a full-platform plan.</p>
+      </div>
+      <ul className="flex flex-wrap gap-2">
+        {locked.map(({ agent, row }) => (
+          <li key={agent.agent}>
+            <button type="button" onClick={() => upgrade(row)} className="flex items-center gap-2 rounded-full border border-[#e7e3f5] bg-white py-1 pr-3 pl-1 text-left opacity-75 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+              <span className="grayscale">
+                <AgentAvatar agent={agent.agent} state="not_built" size="xs" />
+              </span>
+              <span className="text-xs font-medium text-strong">{agent.name}</span>
+              <LockMark access={row} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

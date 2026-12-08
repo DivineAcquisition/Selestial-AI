@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AgentDock } from "@/components/app/agent-dock";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
+import { UpgradeProvider, useEntitlements } from "@/components/app/billing/entitlements";
 import { ClosingGate } from "@/components/app/closing";
 import { ChatBoundary } from "@/components/app/chat/boundary";
 import { HelpProvider } from "@/components/app/help/context";
@@ -45,9 +46,9 @@ import { presenterDemoBuild } from "@/lib/app/presenter-demo";
 import { DemoIndicator, PresenterConsole, PresenterStart, usePresenterStatus, usePresenting, useRecording } from "@/components/app/presenter/presenter";
 import { LANDING_PATH, SETUP_PAGES } from "@/lib/app/navigation";
 import { detectedTimeZone } from "@/lib/app/timezones";
-import { ReturnToSetup } from "@/components/app/setup/return-bar";
+import { ReturnToRecruiterSetup, ReturnToSetup } from "@/components/app/setup/return-bar";
 import { TimeZonePicker, zoneHint } from "@/components/app/setup/time-zone";
-import { allowedDuringSetup, isSetupPage } from "../../../convex/lib/setup/routes";
+import { allowedDuringRecruiterSetup, allowedDuringSetup, isSetupPage, RECRUITER_SETUP_ROOT } from "../../../convex/lib/setup/routes";
 import { AUTH, withNext } from "@/lib/auth/routes";
 
 import { api } from "../../../convex/_generated/api";
@@ -227,8 +228,10 @@ function Dock({ departments }: { departments?: TeamDepartment[] }) {
   const activity = useQuery(api.details.activity, now ? { companyId, asOf: now, limit: 6 } : "skip");
   // The chat panel takes the same corner; one floating thing at a time.
   const { panelOpen } = useChat();
-  if (!departments || panelOpen) return null;
-  return <AgentDock departments={departments} activity={activity} now={now} timezone={timezone} onOpen={open} />;
+  const entitlements = useEntitlements();
+  // Nothing shows until the plan is known, so a locked agent never appears as working.
+  if (!departments || panelOpen || entitlements === undefined) return null;
+  return <AgentDock departments={departments} access={entitlements.agents} activity={activity} now={now} timezone={timezone} onOpen={open} />;
 }
 
 /** The sidebar with the live record behind its badges. */
@@ -237,8 +240,8 @@ function LiveSidebar({ businesses, onSwitch, onNavigate }: { businesses: Busines
   const now = useNow();
   const facts = useQuery(api.overview.sidebar, now ? { companyId, asOf: now } : "skip");
   const help = useQuery(api.supportRequests.overview, { companyId });
-  const scope = useQuery(api.billing.planScope, { companyId });
-  return <Sidebar recruiterOnly={scope?.recruiterOnly === true} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} chatSessions={(close) => (
+  const entitlements = useQuery(api.billing.entitlements, { companyId });
+  return <Sidebar recruiterOnly={entitlements?.recruiterOnly === true} agentAccess={entitlements === undefined ? "loading" : entitlements.agents} company={name} companyId={companyId} businesses={businesses} onSwitchBusiness={onSwitch} role={role} facts={facts} helpAttention={help?.attention ?? 0} onNavigate={onNavigate} chatSessions={(close) => (
         <ChatBoundary compact>
           <SidebarChatList onNavigate={close} />
         </ChatBoundary>
@@ -288,18 +291,26 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   const onFounding = pathname === "/app/founding";
   // The Recruiter start (from a booked demo) is the same: shown full screen for a new company, which it then
   // takes straight to Recruiter instead of the full-platform setup (convex/recruiterOffer.ts linkBooking).
-  const onRecruiterStart = pathname === "/app/recruiter-start";
-  const inSetup = isSetupPage(pathname) || ((onFounding || onRecruiterStart) && setup?.required === true);
+  const onRecruiterStart = pathname === RECRUITER_SETUP_ROOT;
+  // Recruiter's guided setup is its own full screen until Recruiter is set up, for the Owner and for staff
+  // looking at its status. Once complete, the page opens inside the workspace like any other.
+  const recruiterOpen = setup?.recruiterRequired === true || (setup?.recruiter !== null && setup?.recruiter !== undefined && setup.recruiter.status !== "complete");
+  const inSetup = isSetupPage(pathname) || (onFounding && setup?.required === true) || (onRecruiterStart && (setup?.required === true || recruiterOpen));
   // Only an Owner who has not yet opened the workspace is taken to setup. Staff and older companies never are.
   // Pages setup itself sends them to (integrations and their OAuth returns, imports, drafts, approvals,
   // billing) stay reachable, with a bar back to setup; every other page still returns them to setup
   // (lib/setup/routes.ts). Sign-in, company and role checks are unchanged on every page.
   const handoff = setup?.required === true && !inSetup && allowedDuringSetup(pathname);
   const sendToSetup = setup?.required === true && !inSetup && !handoff;
+  // An Owner whose Recruiter plan is verified and not yet set up is led to Recruiter's guided setup, never
+  // the full-platform one. Billing recovery, help, Gmail's return and the drafts it links to stay reachable.
+  const recruiterHandoff = setup?.recruiterRequired === true && !onRecruiterStart && allowedDuringRecruiterSetup(pathname);
+  const sendToRecruiter = setup?.recruiterRequired === true && !inSetup && !recruiterHandoff && !support;
   useEffect(() => {
     if (sendToSetup) router.replace(SETUP_PATH);
-  }, [sendToSetup, router]);
-  if (company === undefined || setup === undefined || sendToSetup) return <Loading />;
+    else if (sendToRecruiter) router.replace(RECRUITER_SETUP_ROOT);
+  }, [sendToSetup, sendToRecruiter, router]);
+  if (company === undefined || setup === undefined || sendToSetup || sendToRecruiter) return <Loading />;
   // Setup is its own full screen: no sidebar, dock or chat until the owner opens the workspace.
   const own = support ? (
     <SupportBanner session={support.session} onExit={support.onExit} />
@@ -314,6 +325,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
     <>
       {presenting ? <DemoIndicator /> : null}
       {handoff && !support ? <ReturnToSetup /> : null}
+      {recruiterHandoff && !support ? <ReturnToRecruiterSetup /> : null}
       {own}
     </>
   );
@@ -328,6 +340,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   return (
     <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role }}>
       <TutorialHost welcome={!support}>
+      <UpgradeProvider>
       <NavOwnerProvider>
       <ChatProvider userId={userId} companyId={companyId}>
         <HelpProvider enabled={!support}>
@@ -360,6 +373,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
         </HelpProvider>
       </ChatProvider>
       </NavOwnerProvider>
+      </UpgradeProvider>
       </TutorialHost>
     </CompanyProvider>
   );
@@ -387,6 +401,13 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   }, [empty, looked, reconnect]);
   const [chosen, setChosen] = useState<string | null>(() => {
     try {
+      // A Recruiter checkout returns with the company it was bought for, so the purchase is confirmed for that
+      // company even when another was last open. Only a company the person belongs to is ever chosen.
+      const fromReturn = window.location.pathname === "/app/recruiter-start" ? new URLSearchParams(window.location.search).get("company") : null;
+      if (fromReturn) {
+        window.localStorage.setItem(STORED, fromReturn);
+        return fromReturn;
+      }
       return window.localStorage.getItem(STORED);
     } catch {
       return null;

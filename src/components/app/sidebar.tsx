@@ -1,5 +1,6 @@
 "use client";
 
+import { isLocked, LockMark, lockLabel, useUpgrade, type AgentAccess } from "@/components/app/billing/entitlements";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -268,8 +269,41 @@ function ChildRow({ href, label, on, onNavigate, trailing, ariaLabel, muted }: {
  * the tabs themselves, and one status beneath the name. The two controls never do each other's job, and
  * neither sits inside the other.
  */
-function AgentRow({ agent, open, active, facts, needsOperate = false, onToggle, onNavigate }: { agent: AgentNav; open: boolean; active: { agent: AgentId | null; tab: string | null }; facts?: SidebarFacts; needsOperate?: boolean; onToggle: () => void; onNavigate?: () => void }) {
+function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: { agent: AgentNav; open: boolean; active: { agent: AgentId | null; tab: string | null }; facts?: SidebarFacts; access?: AgentAccess | null | "loading"; onToggle: () => void; onNavigate?: () => void }) {
   const panel = useId();
+  const upgrade = useUpgrade();
+  // While the plan's answer loads, no agent is shown as available: a quiet row, not a link.
+  if (access === "loading") {
+    return (
+      <li aria-busy="true">
+        <span className={cn(row, "text-muted-foreground/70")}>
+          <span className={MARK}>
+            <Image src={agentPortrait(agent.id)} alt="" width={48} height={48} aria-hidden className="size-6 rounded-full object-cover opacity-50 ring-1 ring-border grayscale" />
+          </span>
+          <span className="truncate">{agent.label}</span>
+        </span>
+      </li>
+    );
+  }
+  // Outside the plan: visible, greyed, with a lock and the plan that adds it. No activity, no tabs; opening it explains the upgrade.
+  if (access && isLocked(access)) {
+    return (
+      <li>
+        <button type="button" onClick={() => upgrade(access)} aria-label={`${agent.label}: ${lockLabel(access)}. Learn more`} className={cn(row, "w-full text-left text-[#6f6a89] hover:bg-[#eee8ff]/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500")}>
+          <span className={MARK}>
+            <Image src={agentPortrait(agent.id)} alt="" width={48} height={48} aria-hidden className="size-6 rounded-full object-cover opacity-55 ring-1 ring-border grayscale" />
+          </span>
+          <span className="grid min-w-0 flex-1 gap-1">
+            <span className="truncate">{agent.label}</span>
+            <span className="flex min-w-0">
+              <LockMark access={access} />
+            </span>
+          </span>
+          <span className="size-8 shrink-0" aria-hidden />
+        </button>
+      </li>
+    );
+  }
   const built = agent.workflow === "built";
   // An agent that is not released opens its coming-soon page, at the path its overview will have.
   const notice = agent.overview.availability.status === "planned" && agent.overview.availability.notice === true;
@@ -279,8 +313,8 @@ function AgentRow({ agent, open, active, facts, needsOperate = false, onToggle, 
   const badge = built ? agentBadge(agent.id, facts) : null;
   const tabs = disclosedTabs(agent);
   const expandable = tabs.length > 0;
-  // On a Recruiter-only plan the other agents stay reachable (their records can be viewed and exported), and say what opens them.
-  const status = needsOperate ? <span className="text-[11px] leading-none font-medium text-muted-foreground">View only · needs Operate</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-[11px] leading-none font-medium text-brand-300">Coming soon</span>;
+  // Included but not set up yet (Recruiter before its guided setup is finished): say so, never "active".
+  const status = access?.state === "awaiting_setup" ? <span className="text-[11px] leading-none font-medium text-[#5126c7]">Finish setup</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-[11px] leading-none font-medium text-brand-300">Coming soon</span>;
   const name = (
     <>
       <span className={MARK}>
@@ -533,6 +567,7 @@ export function Sidebar({
   chatSessions,
   helpAttention = 0,
   recruiterOnly = false,
+  agentAccess,
 }: {
   company: string;
   companyId: string;
@@ -548,6 +583,8 @@ export function Sidebar({
   helpAttention?: number;
   /** The plan opens Recruiter alone: start on Team, and say which agents need Operate. */
   recruiterOnly?: boolean;
+  /** Each agent's state from the one entitlement policy (billing.entitlements). Undefined while it loads. */
+  agentAccess?: AgentAccess[] | "loading";
 }) {
   const pathname = usePathname();
   const help = useHelp();
@@ -591,7 +628,7 @@ export function Sidebar({
                   open={state.expanded.includes(agent.id)}
                   active={active}
                   facts={facts}
-                  needsOperate={recruiterOnly && agent.id !== "recruiter" && agent.workflow === "built"}
+                  access={agentAccess === undefined ? undefined : agentAccess === "loading" ? "loading" : (agentAccess.find((row) => row.agent === agent.id) ?? null)}
                   onToggle={() => update((before) => toggleAgent(before, agent.id))}
                   onNavigate={onNavigate}
                 />

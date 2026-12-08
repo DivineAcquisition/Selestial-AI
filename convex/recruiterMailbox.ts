@@ -56,10 +56,13 @@ export function googleRedirectUri(): string | null {
  * Where the Owner lands after Google, saying how it went: Recruiting settings for a hiring inbox
  * connected there, Connected apps for an inbox connected with purposes.
  */
-export function afterConnect(outcome: "confirm" | "failed" | "expired", origin?: string | null, shared = false, confirm?: string): string {
+export function afterConnect(outcome: "confirm" | "failed" | "expired", origin?: string | null, shared: boolean | "onboarding" = false, confirm?: string, reason?: "denied" | "permissions"): string {
   const base = returnOrigin(origin) ?? appOrigin() ?? "";
   // "confirm" carries the one-time value the app page needs to show the address and finish.
   const pending = outcome === "confirm" && confirm ? `&pending=${encodeURIComponent(confirm)}` : "";
+  const why = outcome === "failed" && reason ? `&reason=${reason}` : "";
+  // Started in Recruiter's guided setup: back to the same step, which shows the address to confirm or what went wrong.
+  if (shared === "onboarding") return `${base}/app/recruiter-start?stage=inbox&mailbox=${outcome}${pending}${why}`;
   return shared ? `${base}/app/settings/integrations?tool=gmail&result=${outcome}${pending}` : `${base}/app/agents/recruiter/hiring-setup?mailbox=${outcome}${pending}`;
 }
 
@@ -73,6 +76,8 @@ export const startGmailConnect = ownerMutation({
     canSend: v.optional(v.boolean()),
     /** The app address the Owner is on, so Google's answer comes back there. */
     returnTo: v.optional(v.string()),
+    /** Started from Recruiter's guided setup: come back to its inbox step. */
+    page: v.optional(v.literal("onboarding")),
   },
   handler: async (ctx, args) => {
     const app = googleApp();
@@ -93,6 +98,7 @@ export const startGmailConnect = ownerMutation({
       processFrom,
       canSend: args.canSend ?? true,
       returnOrigin: returnOrigin(args.returnTo) ?? undefined,
+      page: args.page,
       expiresAt: now + STATE_LIFE,
     });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "mailbox.connect_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { provider: "gmail" } });
@@ -114,7 +120,7 @@ export const takeState = internalMutation({
     const member = await ctx.db.get(row.memberId);
     // Only someone who is still this company's Owner can finish connecting its mailbox.
     if (!member || member.companyId !== row.companyId || member.status !== "active" || member.role !== "owner") return null;
-    return { stateId: row._id, companyId: row.companyId, memberId: row.memberId, folder: row.folder, sources: row.sources, processFrom: row.processFrom, canSend: row.canSend, returnOrigin: row.returnOrigin ?? null, purposes: row.purposes ?? null };
+    return { stateId: row._id, companyId: row.companyId, memberId: row.memberId, folder: row.folder, sources: row.sources, processFrom: row.processFrom, canSend: row.canSend, returnOrigin: row.returnOrigin ?? null, purposes: row.purposes ?? null, page: row.page ?? null };
   },
 });
 

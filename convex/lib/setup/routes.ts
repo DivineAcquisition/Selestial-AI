@@ -99,3 +99,29 @@ export function safeSetupPath(raw: string | null | undefined): string | null {
   const search = query.split("#")[0];
   return search && /^[A-Za-z0-9_\-.=&%+]*$/.test(search) ? `${path}?${search}` : path;
 }
+
+// ── Recruiter's guided setup ────────────────────────────────────────────────────────────────────
+
+/** Recruiter's own guided setup (convex/recruiterOnboarding.ts): full screen while it is in progress. */
+export const RECRUITER_SETUP_ROOT = "/app/recruiter-start";
+
+/**
+ * Where an Owner in Recruiter's guided setup may go without being sent back: the setup itself, billing
+ * recovery, help and support, Gmail and Google's OAuth returns, and the prepared drafts it links to for
+ * review (the agreement and the application). Everything else returns them to the setup until it's done.
+ */
+const RECRUITER_RULES: { path: string; family: boolean }[] = [
+  { path: RECRUITER_SETUP_ROOT, family: false },
+  { path: "/app/settings/billing", family: true },
+  { path: "/app/settings/integrations", family: true },
+  { path: "/app/integrations", family: true },
+  { path: "/app/help", family: true },
+  { path: "/app/agreements", family: true },
+  { path: "/app/agents/recruiter/forms", family: true },
+  { path: "/app/agents/recruiter/hiring-setup", family: false },
+];
+
+export function allowedDuringRecruiterSetup(pathname: string): boolean {
+  const path = clean(pathname);
+  return RECRUITER_RULES.some((rule) => path === rule.path || (rule.family && path.startsWith(`${rule.path}/`)));
+}

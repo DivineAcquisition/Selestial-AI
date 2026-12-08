@@ -94,6 +94,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "hiringNeeds", index: "by_company_status" },
   { table: "recruiterSetups", index: "by_company_member" },
   { table: "recruiterSetupChanges", index: "by_company_setup_at" },
+  { table: "recruiterOnboardings", index: "by_company" },
   { table: "applicants", index: "by_company_email" },
   { table: "applications", index: "by_company_stage" },
   { table: "mailboxConnections", index: "by_company", omit: ["cursor", "prospectorCursor"], why: "The mail provider's internal read positions." },
