@@ -104,7 +104,11 @@ function ConnectedView({ data }: { data: Connected }) {
   const { companyId } = useCompany();
   const refresh = useMutation(api.billing.refresh);
   const { busy, error, run } = useRun();
-  const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(data.pendingIntent);
+  const [intent, setIntent] = useState<{ id: Id<"billingIntents">; clicked: boolean } | null>(data.pendingIntent ? { id: data.pendingIntent, clicked: false } : null);
+  const intentId = intent?.id ?? null;
+  // Opened by a click on this page: the dialog may go straight on to Stripe or the portal. One restored on load is not,
+  // so coming back from Stripe never bounces the Owner there again.
+  const setIntentId = (id: Id<"billingIntents"> | null) => setIntent(id ? { id, clicked: true } : null);
   const account = data.account;
   const tab = useTab();
   const purchase = usePurchaseReturn();
@@ -127,7 +131,7 @@ function ConnectedView({ data }: { data: Connected }) {
         </ul>
       ) : null}
       <Tabs />
-      {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
+      {intentId ? <IntentDialog key={intentId} intentId={intentId} openedByClick={intent?.clicked ?? false} onClose={() => setIntentId(null)} /> : null}
       {tab === "plan" ? (
         <>
           <CurrentPlan data={data} onIntent={setIntentId} />
@@ -589,9 +593,22 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
 }
 
 /** A purchase or change in progress: Autumn's price and date, the Owner's confirmation, then the payment page if one is needed. */
-export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingIntents">; onClose: () => void }) {
+export function IntentDialog({ intentId, onClose, openedByClick = true }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean }) {
   const { companyId } = useCompany();
   const intent = useQuery(api.billing.intent, { companyId, intentId });
+  // The Owner already asked for this: "Confirm and pay" here, or the portal / update-card button. Once billing hands
+  // back the Stripe or portal link, go there in the same tab instead of asking for a second click. The link stays as a
+  // fallback in case the navigation is blocked or slow.
+  const [confirmedHere, setConfirmedHere] = useState(false);
+  const went = useRef(false);
+  const url = intent?.url ?? null;
+  const ready = !!url && (intent?.stage === "payment_needed" || intent?.stage === "done");
+  const asked = confirmedHere || (openedByClick && (intent?.kind === "portal" || intent?.kind === "payment_method"));
+  useEffect(() => {
+    if (!ready || !asked || went.current || !url) return;
+    went.current = true;
+    window.location.assign(url);
+  }, [ready, asked, url]);
   const confirm = useMutation(api.billing.confirmIntent);
   const noteJourney = useMutation(api.acquisition.noteJourney);
   const dismiss = useMutation(api.billing.dismissIntent);
@@ -642,6 +659,7 @@ export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingInten
             <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => {
               // Campaign attribution and the advertising choice, refreshed as the plan checkout opens (convex/acquisition.ts). Never blocks paying.
               if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch(() => undefined);
+              setConfirmedHere(true);
               await confirm({ companyId, intentId });
             })}>
               Confirm and pay
@@ -654,6 +672,7 @@ export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingInten
       ) : null}
       {intent.url && (intent.stage === "payment_needed" || intent.stage === "done") ? (
         <p className="mt-2 text-sm">
+          {asked ? <span className="block text-muted-foreground">Taking you there now…</span> : null}
           <a className="font-medium underline underline-offset-2" href={intent.url}>
             {intent.kind === "portal" || intent.kind === "payment_method" ? "Continue to the billing portal" : "Continue to payment"}
           </a>
