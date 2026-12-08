@@ -461,7 +461,7 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
                 <div className="flex items-center gap-3">
                   <AvatarStack agents={working.map((row) => ({ id: row.agent, label: row.name }))} />
                   <p className="text-sm text-muted-foreground">
-                    <span className="font-medium text-strong">{working.length} agents</span> working today
+                    <span className="font-medium text-strong">{working.length} agent{working.length === 1 ? "" : "s"}</span> working today
                   </p>
                 </div>
                 <ul className="grid gap-2 sm:grid-cols-2">
@@ -585,7 +585,7 @@ export function IntentDialog({ intentId, onClose }: { intentId: Id<"billingInten
             <details className="mt-1 rounded-lg border border-border bg-[#f8f9fc] px-3 py-2 text-sm">
               <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-[#6838ef]">What you&apos;re agreeing to</summary>
               <ul className="mt-2 grid gap-1 text-muted-foreground">
-                <li>{intent.terms.planName}, billed monthly. It renews automatically each month until you cancel{intent.offer ? `, then continues at ${money(intent.terms.regularMonthlyCents)} a month` : ""}.</li>
+                <li>{intent.terms.planName}, billed monthly.{intent.offer ? ` When the offer ends it's ${money(intent.terms.regularMonthlyCents)} a month.` : ""} It renews automatically each month until you cancel.</li>
                 {intent.terms.agents.length ? <li>Agents included: {intent.terms.agents.join(", ")}. Other agents stay locked and show how to upgrade.</li> : null}
                 <li>{intent.terms.includedCredits ? `${n(intent.terms.includedCredits)} AI credits included each month, reset at renewal.` : "AI credits are included each month."} More AI work can be paid for with credit packs, only if you buy them.</li>
                 <li>Texts and email aren&apos;t part of the plan price: they are paid from a separate prepaid messaging balance you add funds to.</li>

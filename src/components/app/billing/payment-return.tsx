@@ -81,7 +81,7 @@ export function PaymentReturn({ purchase, onConfirmed, confirmedText }: { purcha
       </p>
       <p className="mt-0.5 text-sm text-muted-foreground">
         {slow
-          ? "This is taking longer than usual. Some banks hold a payment for a few minutes. There's no need to pay again: a second purchase can't be made while this one is open."
+          ? "This is taking longer than usual. Some banks hold a payment for a few minutes. There's no need to pay again: wait for this one to be confirmed before buying anything else."
           : `We're waiting for billing to confirm ${what}. This page updates by itself. Nothing turns on until the payment is confirmed.`}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">

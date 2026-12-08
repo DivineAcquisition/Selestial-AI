@@ -35,7 +35,8 @@ function day(at: number, timezone?: string) {
 
 /** What the lock leaves running, so nobody worries their customers were cut off. */
 const STILL_WORKING = ["Customers can book from your booking pages", "Quote and payment links keep working", "Cleaners keep their portal and job links", "Every record is kept, nothing is deleted"];
-const PAUSED = ["Your team can't open the workspace", "Every agent is paused: no new texts, emails or AI work"];
+const PAUSED = ["Your team can't open the workspace"];
+const PAUSED_ONCE_STOPPED = "Every agent is paused: no new texts, emails or AI work";
 
 type Step = { label: string; detail: string; state: "done" | "failed" | "current" | "upcoming" };
 
@@ -257,7 +258,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
                     {line}
                   </li>
                 ))}
-                {PAUSED.map((line) => (
+                {(status.stopped ? [...PAUSED, PAUSED_ONCE_STOPPED] : PAUSED).map((line) => (
                   <li key={line} className="flex gap-2 text-muted-foreground">
                     <PauseCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
                     {line}
@@ -307,7 +308,7 @@ export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-destructive/25 bg-destructive/8 px-4 py-2.5 text-sm text-strong sm:px-6">
       <XCircle className="size-4 shrink-0 text-destructive-foreground" aria-hidden />
-      <p className="min-w-0 flex-1">
+      <p className="min-w-0 flex-1 basis-full sm:basis-auto">
         <span className="font-medium">Your Selestial payment of {money(warning.amountCents, warning.currency)} didn&rsquo;t go through.</span>{" "}
         <span className="text-muted-foreground">
           {warning.nextAttemptAt ? `We'll try again on ${day(warning.nextAttemptAt, status.timezone)}. ` : ""}If it&rsquo;s still unpaid on {day(warning.lockAt, status.timezone)}, the account locks until it&rsquo;s paid. Your agents keep running.

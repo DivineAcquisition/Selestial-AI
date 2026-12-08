@@ -397,7 +397,7 @@ describe("the Messaging tab", () => {
     expect(text).not.toContain("Move to Operate at renewal");
     expect(text).toContain("prorated");
     // The Recruiter card lists Recruiter alone; Operate's card lists all three.
-    expect(text).toContain("1 agents working today");
+    expect(text).toContain("1 agent working today");
     expect(text).toContain("3 agents working today");
     search = "";
   });
