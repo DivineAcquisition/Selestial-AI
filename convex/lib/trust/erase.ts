@@ -329,6 +329,31 @@ async function eraseJobberTeamMember(ctx: Ctx, cleanerId: Id<"cleaners">): Promi
   return erased;
 }
 
+/**
+ * A person's business email conversations (convex/managedEmail.ts) and the emails they sent in them: words and
+ * addresses blanked, attachments deleted. A conversation found only by address is erased only when it belongs to
+ * nobody else on record.
+ */
+async function eraseEmailConversations(ctx: Ctx, linked: Doc<"emailThreads">[], byAddress: Doc<"emailThreads">[]): Promise<{ threads: number; emails: number }> {
+  const threads = new Map<string, Doc<"emailThreads">>();
+  for (const thread of linked) threads.set(thread._id, thread);
+  for (const thread of byAddress) if (!thread.customerId && !thread.cleanerId && !thread.applicantId) threads.set(thread._id, thread);
+  let emails = 0;
+  for (const thread of threads.values()) {
+    const inbound = await ctx.db.query("emailInbound").withIndex("by_thread", (q) => q.eq("threadId", thread._id)).take(MAX_ROWS);
+    for (const row of inbound) {
+      for (const file of row.attachments ?? []) if (file.storageId) await ctx.storage.delete(file.storageId).catch(() => undefined);
+      await ctx.db.patch(row._id, { from: "erased", fromName: undefined, to: [], cc: undefined, subject: undefined, text: undefined, replyText: undefined, html: undefined, attachments: [] });
+      emails += 1;
+    }
+    await ctx.db.patch(thread._id, { counterpart: `erased:${thread._id}`, counterpartName: undefined, subject: undefined, about: undefined });
+  }
+  return { threads: threads.size, emails };
+}
+
+const emailWords = (erased: { threads: number; emails: number }) =>
+  `${erased.threads} email conversation${erased.threads === 1 ? "" : "s"} and ${erased.emails} email${erased.emails === 1 ? "" : "s"} received blanked; attachments deleted.`;
+
 export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">): Promise<EraseStep[]> {
   const steps: EraseStep[] = [];
   const name = customer.name;
@@ -402,6 +427,13 @@ export async function eraseCustomerRecords(ctx: Ctx, customer: Doc<"customers">)
     .take(MAX_ROWS);
   for (const message of careMessages) await ctx.db.patch(message._id, { text: "(erased)", from: "erased", sealed: undefined, status: message.status === "queued" ? "skipped" : message.status, mailbox: undefined });
   steps.push({ step: "Care requests", state: "done", detail: `${careRequests.length} request${careRequests.length === 1 ? "" : "s"} and ${careMessages.length} message${careMessages.length === 1 ? "" : "s"} blanked; anything not yet sent was stopped.` });
+  const customerEmail = customer.email?.trim().toLowerCase();
+  const customerThreads = await eraseEmailConversations(
+    ctx,
+    await ctx.db.query("emailThreads").withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id)).take(MAX_ROWS),
+    customerEmail ? await ctx.db.query("emailThreads").withIndex("by_company_counterpart", (q) => q.eq("companyId", ctx.companyId).eq("counterpart", customerEmail)).take(MAX_ROWS) : [],
+  );
+  steps.push({ step: "Business email", state: "done", detail: emailWords(customerThreads) });
   steps.push({ step: "Retention cases and feedback", state: "done", detail: `${cases.length} case${cases.length === 1 ? "" : "s"} and ${feedback.length} feedback record${feedback.length === 1 ? "" : "s"} blanked; ${careLinks.length} customer link${careLinks.length === 1 ? "" : "s"} closed.` });
 
   const properties = await ctx.db
@@ -612,10 +644,17 @@ export async function openWorkOf(ctx: Ctx, cleaner: Doc<"cleaners">): Promise<Do
 export async function eraseCleanerRecords(ctx: Ctx, cleaner: Doc<"cleaners">, actor: Actor): Promise<EraseStep[]> {
   const steps: EraseStep[] = [];
   const name = cleaner.name;
+  const cleanerEmail = cleaner.email?.trim().toLowerCase();
 
   // The verified phone is a copy of the number too (platform review P2-050).
   await ctx.db.patch(cleaner._id, { name: ERASED_CLEANER, email: undefined, phone: undefined, phoneVerified: undefined, skills: [], serviceAreas: [], pay: undefined, status: "ended" });
   steps.push({ step: "Cleaner details", state: "done", detail: "Name replaced with \"Erased cleaner\"; email, phone, skills, service areas and pay rate removed; the cleaner is ended." });
+  const cleanerThreads = await eraseEmailConversations(
+    ctx,
+    await ctx.db.query("emailThreads").withIndex("by_company_cleaner", (q) => q.eq("companyId", ctx.companyId).eq("cleanerId", cleaner._id)).take(MAX_ROWS),
+    cleanerEmail ? await ctx.db.query("emailThreads").withIndex("by_company_counterpart", (q) => q.eq("companyId", ctx.companyId).eq("counterpart", cleanerEmail)).take(MAX_ROWS) : [],
+  );
+  steps.push({ step: "Business email", state: "done", detail: emailWords(cleanerThreads) });
 
   const windows = await ctx.db
     .query("availabilityWindows")

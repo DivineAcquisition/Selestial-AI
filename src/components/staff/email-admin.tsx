@@ -35,6 +35,7 @@ function CompanyCard({ row }: { row: CompanyRow }) {
   const setDailyLimit = useMutation(api.emailAdmin.setDailyLimit);
   const { busy, error, run } = useRun();
   const [reason, setReason] = useState("");
+  const [limitReason, setLimitReason] = useState("");
   const [limit, setLimit] = useState(String(row.dailyLimit));
   const verdict = VERDICT[row.health.verdict];
   const suspended = Boolean(row.restriction);
@@ -90,26 +91,30 @@ function CompanyCard({ row }: { row: CompanyRow }) {
           });
         }}
       >
-        <Field label={suspended ? "Why sending can resume" : "Why sending is suspended"} className="min-w-64 flex-1">
+        <Field label={suspended ? "Why sending can resume" : "Reason to suspend sending"} className="min-w-64 flex-1">
           <TextInput value={reason} onChange={(event) => setReason(event.target.value)} required minLength={10} maxLength={300} />
         </Field>
         <Button type="submit" size="sm" variant={suspended ? "secondary" : "destructive"} loading={busy}>
           {suspended ? "Resume sending" : "Suspend sending"}
         </Button>
+      </form>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(async () => {
+            await setDailyLimit({ companyId: row.companyId as Id<"companies">, limit: Number(limit), reason: limitReason });
+            setLimitReason("");
+          });
+        }}
+      >
         <Field label="Daily limit" className="w-28">
           <TextInput type="number" min={0} value={limit} onChange={(event) => setLimit(event.target.value)} />
         </Field>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          loading={busy}
-          disabled={Number(limit) === row.dailyLimit || reason.trim().length < 10}
-          onClick={() => void run(async () => {
-              await setDailyLimit({ companyId: row.companyId as Id<"companies">, limit: Number(limit), reason });
-              setReason("");
-            })}
-        >
+        <Field label="Reason for the new limit" className="min-w-64 flex-1">
+          <TextInput value={limitReason} onChange={(event) => setLimitReason(event.target.value)} required minLength={10} maxLength={300} />
+        </Field>
+        <Button type="submit" size="sm" variant="outline" loading={busy} disabled={Number(limit) === row.dailyLimit || limitReason.trim().length < 10}>
           Set limit
         </Button>
       </form>
