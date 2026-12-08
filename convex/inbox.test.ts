@@ -70,6 +70,12 @@ describe("Inbox", () => {
     // Opening it clears the mention for her.
     await dana.mutation(api.inbox.markRead, { companyId: s.companyId, conversationId: id });
     expect((await rowOf(s, id, dana)).mentionsMe).toBe(false);
+    // A later mention, with no new text since she read it, also clears when she opens it.
+    vi.advanceTimersByTime(60_000);
+    await s.as.mutation(api.inbox.addNote, { companyId: s.companyId, conversationId: id, body: "@dana one more thing" });
+    expect((await rowOf(s, id, dana)).mentionsMe).toBe(true);
+    await dana.mutation(api.inbox.markRead, { companyId: s.companyId, conversationId: id });
+    expect((await rowOf(s, id, dana)).mentionsMe).toBe(false);
     const thread = await s.as.query(api.inbox.thread, { companyId: s.companyId, conversationId: id });
     expect(thread?.items.find((i) => i.kind === "note")).toMatchObject({ body: "@dana can you call her about Friday?", mentions: ["dana"] });
     await flush(s.t);
