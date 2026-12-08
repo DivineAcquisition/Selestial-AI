@@ -261,6 +261,8 @@ describe("cancellation and retention offers", () => {
     const s = await subscribed(t);
     billing.customerFor(`company_${s.companyId}`).pastDue = true;
     await t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    // The billing sync reads the card on file (lib/billing/card.ts); from here on, the flow itself asks Stripe nothing.
+    stripe.state.calls = [];
     const flow = await view(s, await open(s));
     expect(flow.offers.save10_once.eligible).toBe(false);
     expect(flow.offers.save10_once.eligible === false && flow.offers.save10_once.words).toMatch(/payment didn’t go through/);

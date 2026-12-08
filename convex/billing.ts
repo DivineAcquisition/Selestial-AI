@@ -25,9 +25,10 @@ import { entitlementsOf } from "./lib/billing/entitlements";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
+import { cardReadable, cardStatus } from "./lib/billing/card";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
 import { purchaseReturnUrl, type ReturnPage } from "./lib/billing/returns";
-import { blockValidator, DEFAULT_CONTROLS, envValidator } from "./lib/billing/schema";
+import { blockValidator, DEFAULT_CONTROLS, envValidator, storedCardValidator } from "./lib/billing/schema";
 import { companyQuery, ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -47,7 +48,8 @@ export const syncTarget = internalQuery({
     const state = billingState();
     const company = await ctx.db.get(args.companyId);
     if (!state.connected || !company) return null;
-    return { env: state.env, customerId: customerIdFor(company._id), companyName: company.name };
+    const account = await accountFor(ctx, company._id, state.env);
+    return { env: state.env, customerId: customerIdFor(company._id), companyName: company.name, stripeCustomerId: account?.stripeCustomerId ?? null };
   },
 });
 
@@ -239,7 +241,17 @@ export const sweep = internalMutation({
 // ── Keeping Selestial's copy of Autumn's record ──────────────────────────────────────────────────
 
 export const storeAccount = internalMutation({
-  args: { companyId: v.id("companies"), env: envValidator, customerId: v.string(), projection: v.string(), invoices: v.string(), ledger: v.optional(v.string()) },
+  args: {
+    companyId: v.id("companies"),
+    env: envValidator,
+    customerId: v.string(),
+    projection: v.string(),
+    invoices: v.string(),
+    ledger: v.optional(v.string()),
+    /** The card on file as Stripe just reported it (null: none). Left out when Stripe couldn't say, so the stored copy stays. */
+    card: v.optional(v.union(v.null(), storedCardValidator)),
+    stripeCustomerId: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const projection = JSON.parse(args.projection) as Projection;
     const rawInvoices = JSON.parse(args.invoices) as RawInvoice[];
@@ -248,7 +260,7 @@ export const storeAccount = internalMutation({
     let account = await accountFor(ctx, args.companyId, args.env);
     const before = account ? { plan: account.plan, endsAt: account.subscription.endsAt } : null;
     const ledger = args.ledger ? (JSON.parse(args.ledger) as Doc<"billingAccounts">["ledger"]) : undefined;
-    const fields = { plan: projection.plan, autumnPlanId: projection.autumnPlanId ?? null, subscription: projection.subscription, credits: projection.credits, syncedAt: now, syncProblem: undefined, ...(projection.messaging ? { messaging: { ...projection.messaging, at: now } } : {}), ...(invoices.length ? { invoices } : {}), ...(ledger ? { ledger } : {}) };
+    const fields = { plan: projection.plan, autumnPlanId: projection.autumnPlanId ?? null, subscription: projection.subscription, credits: projection.credits, syncedAt: now, syncProblem: undefined, ...(projection.messaging ? { messaging: { ...projection.messaging, at: now } } : {}), ...(invoices.length ? { invoices } : {}), ...(ledger ? { ledger } : {}), ...(args.card !== undefined ? { card: args.card } : {}), ...(args.stripeCustomerId ? { stripeCustomerId: args.stripeCustomerId } : {}) };
     if (account) await ctx.db.patch(account._id, fields);
     else {
       const id = await ctx.db.insert("billingAccounts", { companyId: args.companyId, env: args.env, customerId: args.customerId, controls: DEFAULT_CONTROLS, alertsSent: { period: "", percents: [] }, notices: [], invoices, ...fields });
@@ -642,6 +654,24 @@ export const refresh = ownerMutation({
   },
 });
 
+/**
+ * Asks for the card on file to be read when it never has been, for a page that needs it before the Owner can
+ * go on (the texting Review step). Quietly does nothing when a read can't help or was asked for just now.
+ */
+export const checkCard = ownerMutation({
+  args: {},
+  whileLocked: true,
+  handler: async (ctx) => {
+    const state = billingState();
+    if (!state.connected || !cardReadable(state.env)) return null;
+    const account = await accountFor(ctx, ctx.companyId, state.env);
+    if (account?.card !== undefined) return null;
+    if (!(await allow(ctx, `billing.card:${ctx.companyId}`, 3, 10 * MINUTE))) return null;
+    await ctx.scheduler.runAfter(0, internal.billing.syncCompany, { companyId: ctx.companyId });
+    return null;
+  },
+});
+
 /** The Owner closes the dialog for a purchase. It is not reopened; the purchase itself is left as it is. */
 export const dismissIntent = ownerMutation({
   args: { intentId: v.id("billingIntents") },
@@ -1012,6 +1042,8 @@ export const planAndUsage = ownerQuery({
             invoices: account.invoices,
             syncedAt: account.syncedAt,
             syncProblem: account.syncProblem ?? null,
+            // Owner-only, like everything here: the card's brand, last four digits and expiry, and nothing else.
+            card: { status: cardStatus(account.card, now), details: account.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null },
           }
         : null,
       usage: [...usage.values()].sort((a, b) => b.credits - a.credits),

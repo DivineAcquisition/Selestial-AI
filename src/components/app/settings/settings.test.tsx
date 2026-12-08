@@ -422,6 +422,61 @@ function pagePatterns(dir: string, segments: string[] = []): string[] {
   return out;
 }
 
+describe("the Billing tab", () => {
+  const plan = (card: unknown) => ({
+    connected: true,
+    env: "production",
+    problem: null,
+    rateCard: null,
+    plan: "operate",
+    catalog: { plans: [{ id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "" }], bothInclude: [], agents: [], features: [] },
+    account: { plan: "operate", subscription: { pastDue: false, startedAt: 1, periodEnd: 2, endsAt: null, scheduledPlan: null, scheduledAt: null }, credits: null, reserved: 0, controls: { alertPercents: [80], autoTopUp: { enabled: false } }, notices: [], invoices: [], syncedAt: 1, syncProblem: null, card },
+    usage: [],
+    recent: [],
+    topUps: { packs: [], validity: "", consumption: "" },
+    pendingIntent: null,
+  });
+  const render = (card: unknown) => {
+    search = "tab=billing";
+    data["billing:planAndUsage"] = plan(card);
+    const html = renderToStaticMarkup(
+      <CompanyProvider company={{ companyId, name: "Elm", timezone: "UTC", role: "owner" }}>
+        <PlanBilling />
+      </CompanyProvider>,
+    );
+    search = "";
+    return html;
+  };
+
+  it("shows the card on file by brand, last four digits and expiry, with a way to update it", () => {
+    const html = render({ status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2028 } });
+    expect(html).toContain("Card on file");
+    expect(html).toContain("Visa •••• 4242 · expires 08/28");
+    expect(html).toContain("Update card");
+    expect(html).not.toContain("Add a card");
+    expect(html).not.toContain("bg-white");
+  });
+
+  it("says when there is no card, with a way to add one", () => {
+    const html = render({ status: "none", details: null });
+    expect(html).toContain("No card on file");
+    expect(html).toContain("Add a card");
+  });
+
+  it("flags an expired card", () => {
+    const html = render({ status: "expired", details: { brand: "mastercard", last4: "5555", expMonth: 3, expYear: 2025 } });
+    expect(html).toContain("Mastercard •••• 5555 · expired 03/25");
+    expect(html).toContain("Expired 03/25. Update it so charges don&#x27;t fail.");
+    expect(html).toContain("Update card");
+  });
+
+  it("asks for a refresh when the card was never read", () => {
+    const html = render({ status: "unknown", details: null });
+    expect(html).toContain("Not checked yet");
+    expect(html).not.toMatch(/Add a card|Update card/);
+  });
+});
+
 describe("the overview and navigation", () => {
   const pages = pagePatterns(path.join(process.cwd(), "src/app"));
   const listed = SETTINGS_SECTIONS.filter((row) => !row.oldAddress);

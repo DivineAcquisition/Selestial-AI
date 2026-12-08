@@ -12,6 +12,7 @@ import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { finalizeLock, getOrCreateCustomer, listLedger, lockCredits, type RawLedgerEntry } from "./autumn";
+import { readCard, type CardRead } from "./card";
 import type { Block } from "./schema";
 import { projectCustomer } from "./projection";
 
@@ -33,7 +34,15 @@ export async function syncAccount(ctx: ActionCtx, companyId: Id<"companies">): P
   // Balance history is optional: Autumn is still rolling it out, so its absence never fails a sync.
   const history = await listLedger(target.customerId);
   const ledger = history.kind === "ok" ? JSON.stringify((history.data.list ?? []).map(ledgerRow)) : undefined;
-  await ctx.runMutation(internal.billing.storeAccount, { companyId, env: target.env, customerId: target.customerId, projection: JSON.stringify(projection), invoices: JSON.stringify(answer.data.invoices ?? []), ledger });
+  // The card on file, from Stripe. Best effort: when Stripe can't say, the card already stored is kept and the sync still counts.
+  let read: CardRead = { kind: "unknown" };
+  try {
+    read = await readCard({ env: target.env, customerId: target.customerId, stripeCustomerId: target.stripeCustomerId }, Date.now());
+  } catch {
+    read = { kind: "unknown" };
+  }
+  const card = read.kind === "known" ? { card: read.card, ...(read.stripeCustomerId ? { stripeCustomerId: read.stripeCustomerId } : {}) } : {};
+  await ctx.runMutation(internal.billing.storeAccount, { companyId, env: target.env, customerId: target.customerId, projection: JSON.stringify(projection), invoices: JSON.stringify(answer.data.invoices ?? []), ledger, ...card });
   return true;
 }
 
