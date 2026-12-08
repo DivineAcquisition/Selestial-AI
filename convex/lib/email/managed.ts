@@ -320,7 +320,7 @@ export type ManagedFrom =
   /** Send from this address, with this From and Reply-To. */
   | { kind: "send"; from: string; address: string; replyTo: string | null; thread: Doc<"emailThreads"> | null; customDomain: string | null; senderId: Id<"emailSenders"> }
   /** Don't send now: the reason, in words the Owner can act on. `until` when it can be tried again by itself. */
-  | { kind: "wait"; words: string; until?: number; code: "restricted" | "daily_limit" | "domain_unavailable" | "taken_over" | "not_ready" }
+  | { kind: "wait"; words: string; until?: number; code: "restricted" | "daily_limit" | "domain_unavailable" | "taken_over" | "in_review" | "not_ready" }
   /** The company hasn't turned managed email on: the older shared sender, as before. */
   | { kind: "legacy" };
 
@@ -346,6 +346,11 @@ export async function resolveManagedFrom(ctx: MutationCtx, message: Message, inp
   const thread = message.emailThreadId ? await ctx.db.get(message.emailThreadId) : message.purpose === "email_test" ? null : await ensureThread(ctx, message, input.to);
   // A conversation keeps its team; otherwise the record the message is about decides.
   const team = thread?.team ?? teamOf(message);
+  // Waiting for a person to read it (a reply the agents don't take, or mail from someone else): the agent's email
+  // waits, and goes when the conversation is returned to the agents (docs/email/06-managed-email.md §4.3).
+  if (thread && input.agentWritten && thread.owner.kind === "review" && thread.agentsPausedAt === undefined) {
+    return { kind: "wait", code: "in_review", words: "A person needs to read this conversation first. The agent's email waits, and goes once the conversation is returned to the agents." };
+  }
   if (thread && input.agentWritten && (thread.owner.kind !== "agents" || thread.agentsPausedAt !== undefined)) {
     return { kind: "wait", code: "taken_over", words: "Someone on your team took over this conversation, so the agent's email wasn't sent. Return the conversation to the agents, or reply yourself." };
   }

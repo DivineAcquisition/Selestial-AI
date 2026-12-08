@@ -8,12 +8,13 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { companyMutation, companyQuery, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
 import { cleanLabel, DEFAULT_DAILY_LIMIT, emailStatus, fromNameFor, prepareManagedEmail, randomKey, settingsOf, TEAM_DEFAULT_LABEL } from "./lib/email/managed";
 import { EMAIL_TEAMS, type EmailTeam } from "./lib/email/managedSchema";
-import { healthOf, queueThreadEmail, resumeManagedWaiting } from "./lib/email/managedSend";
+import { healthOf, MANAGED_WAITING, queueThreadEmail, resumeManagedWaiting } from "./lib/email/managedSend";
 import { addressOf } from "./lib/email/senders";
 import { companyLetter } from "./lib/email/templates/company";
 import { notAllowed, notFound, userError } from "./lib/errors";
@@ -154,7 +155,8 @@ export const update = ownerMutation({
     }
     if (args.dailyLimit !== undefined) {
       // The Owner can only lower their own limit. Raising it above Selestial's limit is a staff decision.
-      const ceiling = Math.max(DEFAULT_DAILY_LIMIT, settings.dailyLimit ?? 0);
+      // A limit staff set (raised or lowered) is the ceiling; before any, the default or a limit staff raised earlier.
+      const ceiling = settings.staffLimit ?? Math.max(DEFAULT_DAILY_LIMIT, settings.dailyLimit ?? 0);
       const limit = Math.round(args.dailyLimit);
       if (!Number.isFinite(limit) || limit < 10 || limit > ceiling) throw userError(`Choose a daily limit between 10 and ${ceiling}.`);
       patch.dailyLimit = limit;
@@ -372,6 +374,9 @@ export const pauseAgents = companyMutation({
 });
 
 /** Back to the agents, each in its own workflow. A conversation with someone who isn't a known contact stays with people. */
+/** An agent email held while a person read the conversation goes when it's returned, unless it waited longer than this. */
+const STALE_AFTER_REVIEW_MS = 3 * 24 * 60 * 60 * 1000;
+
 export const returnToAgents = companyMutation({
   args: { threadId: v.id("emailThreads") },
   handler: async (ctx, args) => {
@@ -379,6 +384,17 @@ export const returnToAgents = companyMutation({
     if (row.workflow === "general") throw userError("No agent answers this conversation: it isn't about an applicant, customer or cleaner. Keep it, or mark it read.");
     await ctx.db.patch(row._id, { owner: { kind: "agents" }, agentsPausedAt: undefined, ownerReason: `${ctx.member.name} returned it to the agents.`, ownerChangedAt: Date.now(), ownerChangedBy: ctx.member._id });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "email.returned_to_agents", actor: byMember(ctx), subject: { table: "emailThreads", id: row._id } });
+    // Agent emails that waited while a person read the conversation go now; ones that waited too long don't.
+    const now = Date.now();
+    const waiting = (await ctx.db.query("messages").withIndex("by_email_thread", (q) => q.eq("emailThreadId", row._id)).order("desc").take(100)).filter((m) => m.status === "held" && m.refusal === MANAGED_WAITING);
+    for (const [i, message] of waiting.entries()) {
+      if (now - message.queuedAt > STALE_AFTER_REVIEW_MS) {
+        await ctx.db.patch(message._id, { status: "not_sent", problem: "It waited more than 3 days for a person to read the conversation, so it wasn't sent." });
+        continue;
+      }
+      await ctx.db.patch(message._id, { status: "queued", refusal: undefined, problem: undefined });
+      await ctx.scheduler.runAfter(i * 1000, internal.messaging.deliver, { messageId: message._id });
+    }
     return null;
   },
 });

@@ -77,6 +77,8 @@ export const managedEmailTables = {
     restriction: v.optional(v.object({ kind: v.union(v.literal("suspended"), v.literal("health_paused")), reason: v.string(), at: v.number(), by: v.string() })),
     /** Staff-set; otherwise the default. */
     dailyLimit: v.optional(v.number()),
+    /** The last limit Selestial staff set: the Owner may go lower, never above it. */
+    staffLimit: v.optional(v.number()),
     /** Sends counted today (company time), for the daily limit. */
     today: v.optional(v.object({ day: v.string(), sent: v.number() })),
     /** Rolling 30-day delivery health, reset each window. */
