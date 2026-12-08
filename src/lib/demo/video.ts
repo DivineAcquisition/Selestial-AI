@@ -12,7 +12,7 @@
  */
 export type VideoSource =
   | { kind: "none" }
-  | { kind: "wistia"; mediaId: string; title: string; transcript?: readonly string[] }
+  | { kind: "wistia"; mediaId: string; title: string; transcript?: readonly string[]; /** A 9:16 video (a phone testimonial). Default 16:9. */ portrait?: boolean }
   | { kind: "file"; src: string; poster?: string; title: string; captions?: readonly { src: string; srclang: string; label: string }[]; transcript?: readonly string[] };
 
 /** /demo/confirmed: the pre-call welcome video (Wistia media liyugmddy3, from the embed code supplied on December 1, 2026). */

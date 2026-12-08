@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonVariants } from "@/components/ui/button-variants";
 import { BOOKING_ANCHOR, CTA } from "@/lib/campaign/ai-team";
 import { trackCampaign } from "@/lib/campaign/analytics";
 import { cn } from "@/lib/utils";
@@ -7,8 +8,9 @@ import { cn } from "@/lib/utils";
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60 focus-visible:ring-offset-2";
 
 const STYLES = {
-  primary: "inline-flex h-12 items-center justify-center gap-2 rounded-[10px] bg-[#6838ef] px-6 text-[15px] font-semibold text-white shadow-[0_12px_30px_-14px_rgba(104,56,239,0.9)] transition-colors hover:bg-[#5126c7]",
-  compact: "inline-flex h-10 items-center justify-center rounded-xl bg-[#6838ef] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#5126c7]",
+  // The design system's gradient button; the label never wraps (whitespace-nowrap in buttonVariants).
+  primary: cn(buttonVariants({ variant: "gradient", size: "xl" }), "h-12 rounded-[10px] px-6 text-[15px] font-semibold sm:h-12 sm:text-[15px]"),
+  compact: cn(buttonVariants({ variant: "gradient", size: "default" }), "h-10 rounded-xl px-4 text-sm font-semibold sm:h-10 sm:text-sm"),
   inverse: "inline-flex h-12 items-center justify-center gap-2 rounded-[10px] bg-white px-6 text-[15px] font-semibold text-[#5126c7] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.45)] transition-colors hover:bg-[#f3efff]",
 } as const;
 
@@ -45,7 +47,7 @@ export function BookingCta({ position, variant = "primary", className, onDone }:
       {CTA.label}
       {variant !== "compact" ? (
         <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" />
+          <path d="M3 8h10M9 4l4 4-4 4" />
         </svg>
       ) : null}
     </a>

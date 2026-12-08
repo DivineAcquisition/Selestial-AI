@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { RECRUITER_PRICE, RECRUITER_RENEWAL } from "@/lib/recruiter-offer/content";
+import { RECRUITER_PRICE } from "@/lib/recruiter-offer/content";
 
 import { RecruiterCta } from "./cta";
 
@@ -38,7 +38,7 @@ export function RecruiterStickyCta({ ctaHref }: { ctaHref: string }) {
     <div aria-hidden={!show} inert={!show} className={`fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur transition-transform duration-200 motion-reduce:transition-none sm:hidden ${show ? "translate-y-0" : "translate-y-full"}`}>
       <div className="flex items-center gap-3">
         <p className="min-w-0 flex-1 text-xs leading-snug text-muted-foreground">
-          <span className="block font-heading text-base text-strong">{RECRUITER_PRICE} first month</span>{RECRUITER_RENEWAL}
+          <span className="block font-heading text-base text-strong">{RECRUITER_PRICE}/month</span>Cancel any time
         </p>
         <RecruiterCta href={ctaHref} position="sticky" className="h-11 flex-[1.6] px-3 text-sm" />
       </div>

@@ -37,8 +37,13 @@ The pre-call video is never used on `/ai-team`. Until the campaign video is supp
 
 ## The campaign page
 
-One goal: a booked call. Compact header (logo + **Build My AI Team**), hero, then the VSL and the calendar side by
-side from 1280px (`xl`), stacked below that (video first). Every **Build My AI Team** button scrolls to the
+One goal: a booked call. Compact header (logo + **Map Out My AI Team**). Since December 8, 2026 the hero runs, in
+the owner's order: qualifier badge (`QUALIFIERS` / `ACTIVE_QUALIFIER`, one constant to swap), headline, **the VSL
+right under the headline**, subhead, CTA, supporting line, proof strip (product facts only). Then the approved
+customer story (`CASE_STUDY`, hidden when `approved` is false; its 9:16 testimonial loads only near the screen),
+capacity, four example workflows, control, setup (the timeline is agreed on the call: nothing in the code commits
+to one), questions, and the booking section last: what the working session covers, the three questions to think
+about, and the iClosed calendar. Every **Map Out My AI Team** button scrolls to the
 booking section (`#book`) without a route change or a new history entry, and moves focus to the calendar heading.
 On phones a sticky button appears only when neither the hero, the booking section nor the final CTA is on screen,
 so it never covers the calendar; it sits above the safe-area inset and hides while the cookie notice is open.
@@ -135,7 +140,7 @@ see it in Staff › Setup funnel › Demo bookings. Never shown to prospects; no
 | Event | Where | Counts as conversion |
 |---|---|---|
 | PageView + ViewContent(platform) | `/ai-team`, Pixel via `Trackers` | No |
-| `ai_team_cta_clicked {position}` | every Build My AI Team button | No |
+| `ai_team_cta_clicked {position}` | every Map Out My AI Team button (header, hero, control, setup, sticky) | No |
 | `ai_team_calendar_shown / _failed {provider}` | booking section | No |
 | `ai_team_video_started / _completed` | the VSL player | No |
 | Booking started | **not measured** — no reliable provider signal | — |

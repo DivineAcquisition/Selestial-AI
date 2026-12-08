@@ -19,9 +19,12 @@
  *                (lib/recruiter/interviews.ts).
  *   Onboarding   offers, agreements and a readiness checklist a person approves (lib/recruiter/settings.ts).
  *
- * BILLING: Recruiter is its own plan ($39/month, convex/lib/billing/catalog.ts). New Recruiter companies get the
- * introductory month first: $29, then $39 a month (RECRUITER_INTRO; offered here since December 2, 2026, booked call
- * or not; convex/lib/demo/intro.ts). Recruiter has a Recruiter-only entry,
+ * BILLING: Recruiter is its own plan ($39/month, convex/lib/billing/catalog.ts PLANS.recruiter). That is the price
+ * the page leads with (the owner's brief of December 8, 2026). The introductory month stays configured and is
+ * still mentioned, never as the headline price: companies new to Recruiter pay $29 for their first month, then
+ * $39 a month (RECRUITER_INTRO; convex/lib/demo/intro.ts). Messaging is paid from a separate prepaid balance and
+ * AI work beyond the plan's credit allowance from credit top-ups, so the hero says both are billed separately.
+ * Recruiter has a Recruiter-only entry,
  * /app/recruiter-start (convex/recruiterOffer.ts), which checks everything on the server: account creation or
  * sign-in, then the exact charge in the existing purchase dialog, then Recruiter's hiring setup. The page runs
  * in "checkout" mode (the Owner's decision of November 28, 2026: people can start straight from this page).
@@ -31,12 +34,12 @@
 import { AUTH, withNext } from "@/lib/auth/routes";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 
-/** Must match convex/lib/billing/catalog.ts: RECRUITER_INTRO.firstMonthCents and PLANS.recruiter.monthlyCents. */
-export const RECRUITER_PRICE = "$29";
-export const RECRUITER_REGULAR_PRICE = "$39";
-export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE} first month`;
-/** Said wherever the $29 is shown: what it renews at. */
-export const RECRUITER_RENEWAL = `then ${RECRUITER_REGULAR_PRICE}/month`;
+/** Must match convex/lib/billing/catalog.ts: PLANS.recruiter.monthlyCents and RECRUITER_INTRO.firstMonthCents (tested). */
+export const RECRUITER_PRICE = "$39";
+export const RECRUITER_INTRO_PRICE = "$29";
+export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE}/month`;
+/** The introductory month, said as a secondary note: never the headline price. */
+export const RECRUITER_INTRO_NOTE = `New to Recruiter? Your first month is ${RECRUITER_INTRO_PRICE}, then ${RECRUITER_PRICE}/month. Once per company.`;
 export const SUPPORT_EMAIL = "support@selestial.io";
 
 /**
@@ -62,8 +65,8 @@ export const CTA_LABELS = {
     note: "Online checkout for Recruiter isn’t open yet. Book a short call and the Selestial team will set up access with you.",
   },
   checkout: {
-    primary: `Start Recruiter — ${RECRUITER_PRICE_LINE}`,
-    compact: "Start Recruiter",
+    primary: "Get My AI Recruiter",
+    compact: "Get Recruiter",
     note: "",
   },
 } as const;
@@ -86,24 +89,44 @@ export const NAV = [
   { href: "#faq", label: "FAQs" },
 ];
 
+/**
+ * The hero, in order: qualifier, headline, subhead (mechanism, price, what setup starts from), the one action,
+ * the supporting line, the capability strip, then Recruiter's desk (the agentic visual, kept).
+ *
+ * Capability strip, checked December 8, 2026:
+ *   Shareable application link   published forms at /apply/<handle>/<role> (convex/lib/recruiter/setupWork.ts publicLink)
+ *   Applicant tracking           applicants and their applications per role, with status and history (convex/lib/recruiter/schema.ts)
+ *   Automated follow-ups         unfinished-application reminders, interview and onboarding reminders run on crons
+ *                                (convex/crons.ts); each kind starts switched off for new companies
+ *                                (convex/recruiterAutomation.ts), hence the note under the strip
+ *   Human-approved offers        recruiter.send_offer has a "propose" ceiling (convex/lib/permissionCatalog.ts)
+ * No inbox connection is needed to start: readiness marks Gmail "Optional" and the link works without it
+ * (setupWork.ts readiness; docs/recruiter/10-setup-workspace.md).
+ */
 export const HERO = {
-  eyebrow: "AI recruiting for cleaning companies",
+  qualifier: "For cleaning companies actively hiring cleaners",
   headline: "Hiring Cleaners Shouldn’t Become Your Second Job, Get Your Own AI Agent To Automate Your Hiring.",
   /** Must be the end of `headline`: it is shown in violet. */
   highlight: "Get Your Own AI Agent To Automate Your Hiring.",
-  supporting: "Organize applicants, keep follow-ups moving, and bring new cleaners onboard with your own AI recruiter. You make the hiring decisions.",
-  secondary: "See how it works",
+  subhead: `For ${RECRUITER_PRICE}/month, your AI Recruiter organizes applications and handles configured follow-ups through interviews and onboarding, starting with your hiring details and application link.`,
+  supporting: "You approve hiring decisions. Messaging and additional usage are billed separately.",
+  capabilities: ["Shareable application link", "Applicant tracking", "Automated follow-ups", "Human-approved offers"],
+  capabilityNote: "Automatic messages start switched off. You choose which ones run on their own.",
+  book: "Prefer to talk it through first? Book a call",
+  video: "Recruiter in two minutes",
+  /** The share card's subtitle and note (src/app/recruiter/opengraph-image.tsx). */
+  eyebrow: "AI recruiting for cleaning companies",
   reassurance: "Start with recruiting. Keep your existing cleaning software.",
 };
 
 export const PROBLEM = {
-  headline: "Hiring shouldn’t become your second job.",
+  headline: "Less chasing. Always clear who’s waiting on whom.",
   items: [
     { title: "Applications everywhere", body: "Job-board notifications, direct emails and forms land in different places, and some never get a reply." },
     { title: "Applicants go quiet", body: "A good cleaner applies on Monday. By the time someone writes back on Thursday, they’ve taken another job." },
     { title: "Onboarding stalls", body: "You said yes, but the agreement, documents, training and supplies live in your head or a spreadsheet." },
   ],
-  answer: "Recruiter gives every applicant a visible next step — who it’s waiting on, and when — so nobody slips through between the inbox, the interview and the first job.",
+  answer: "Recruiter gives every applicant a visible next step — who it’s waiting on, and when — and keeps your messages consistent, within your sending hours and the permissions you set. Offers and declines stay with you.",
 };
 
 export type WorkflowStep = {
@@ -116,8 +139,10 @@ export type WorkflowStep = {
 };
 
 export const WORKFLOW = {
-  headline: "From first application to ready for onboarding.",
-  intro: "Pick a step to see what Recruiter works with and what lands in front of you.",
+  headline: "From application to first job, one next step at a time.",
+  intro: "Every applicant moves the same way. Pick a step to see what Recruiter works with and what lands in front of you.",
+  /** The path in one line, above the interactive steps. */
+  journey: ["Application received", "Next step identified", "Follow-up handled", "Interview or onboarding progresses", "You make the hiring decisions"],
   demoNote: "Demonstration with sample data — not a live applicant account.",
   steps: [
     {
@@ -174,14 +199,15 @@ export const INCLUDED = {
   ],
 };
 
+/** Setup's essentials are what opens a role (convex/lib/recruiter/setup.ts roleBlockers); pay can wait, but no offer goes out without it. */
 export const GETTING_STARTED = {
-  headline: "Start with the role you need to fill.",
+  headline: "Start with your hiring details and your application link.",
   steps: [
-    { title: "Tell us who you need", body: "Role, location, availability, pay and the requirements that matter to you." },
-    { title: "Choose how applications arrive", body: "Share your application link, connect a Gmail hiring inbox, or both." },
-    { title: "Let Recruiter organize the next steps", body: "Review findings, prepared messages and each applicant’s progress in one place." },
+    { title: "Add the essentials", body: "The role, where and when you need people, and what the job involves. Pay, preferences and wording can be refined later." },
+    { title: "Share your application link", body: "Publish your application and share the link. Connecting a Gmail hiring inbox is optional and adds applications that arrive by email." },
+    { title: "Let Recruiter keep things moving", body: "Review findings, prepared messages and each applicant’s progress in one place. You make the hiring decisions." },
   ],
-  note: "You don’t need to set up services, pricing, scheduling or the rest of your business to start recruiting.",
+  note: "You don’t need to connect an inbox, or set up services, pricing or scheduling, to start recruiting. No offer goes out until you’ve approved pay.",
 };
 
 export const CONTROL = {
@@ -209,7 +235,7 @@ export const PRICING = {
     "Interview times, booking and reminders",
     "Offers, agreements and your onboarding checklist through readiness",
   ],
-  billing: `Your first month is ${RECRUITER_PRICE}, then ${RECRUITER_REGULAR_PRICE}/month. Billed monthly; cancel any time. New Recruiter customers only, once per company.`,
+  billing: "Billed monthly; cancel any time. Messaging and AI usage beyond your allowance are billed separately.",
   aiUsage: "AI work uses Selestial Credits. Recruiter’s monthly allowance hasn’t been published yet and will be shown here before checkout opens.",
   upsell: { title: "Need more than recruiting?", body: "Expand into the full Selestial workspace when you’re ready. Your recruiting records come with you." },
 };
@@ -243,7 +269,7 @@ export const FAQ = {
     },
     {
       q: "What does Recruiter cost, and what’s included?",
-      a: "Your first month is $29, then $39 a month until you cancel (the $29 month is for companies new to Recruiter, once per company). That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.",
+      a: "Recruiter is $39 a month until you cancel. Companies new to Recruiter pay $29 for their first month, once per company. That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.",
     },
     {
       q: "Can I upgrade later?",
@@ -257,8 +283,8 @@ export const FAQ = {
 };
 
 export const FINAL = {
-  headline: "Build your team. Get your time back.",
-  body: "Start with one role and a clearer path from application to onboarding.",
+  headline: "Build your team without chasing every applicant.",
+  body: "Start with one role, your hiring details and your application link. You make the hiring decisions.",
 };
 
 export const FOOTER = {
