@@ -205,6 +205,17 @@ describe("Set up business texting", () => {
     expect(profile.messaging.registration.coverage).not.toContainEqual({ audience: "applicant", category: "recruiting" });
   });
 
+  it("refuses a toll-free code for a local number, and answers a search that finds nothing with no numbers rather than a failure", async () => {
+    vi.stubGlobal("fetch", fakeTelnyx().fetcher);
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    expect(await refusal(as.mutation(api.texting.searchNumbersFor, { companyId, areaCode: "833" }))).toContain("toll-free");
+    // Telnyx refuses a search that matches nothing (code 10031): that is an empty answer, not a broken search.
+    const searchId = await as.mutation(api.texting.searchNumbersFor, { companyId, areaCode: "907" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await as.query(api.texting.search, { companyId, searchId })).toMatchObject({ status: "done", results: [], problem: null });
+  });
+
   it("asks the owner to choose again when the chosen number was taken, and never swaps it silently", async () => {
     let available = false;
     const telnyx = fakeTelnyx({ available: () => available });
