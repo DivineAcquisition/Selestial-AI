@@ -197,20 +197,33 @@ describe("billing allowances and purchase returns", () => {
       const drift = catalogDrift(planned, {
         plans: [
           { id: "operate", price: { amount: 249 } },
-          { id: "recruiter", price: { amount: 39 } },
+          { id: "credit_top_up", price: null },
+          { id: "credit_pack_25", items: [{ feature_id: "selestial_credits", price: { amount: 30, billing_units: 480 } }] },
           { id: "messaging_top_up", items: [{ feature_id: "messaging_balance", price: { amount: 2, billing_units: 10000 } }] },
         ],
         features: [{ id: "agent_legacy" }],
       });
       expect(drift.blocking.join("\n")).toMatch(/"agent_legacy".*delete/);
-      expect(drift.blocking.join("\n")).toMatch(/Plan "recruiter".*delete/);
+      expect(drift.blocking.join("\n")).toMatch(/Plan "credit_top_up".*delete/);
+      expect(drift.blocking.join("\n")).toMatch(/credit_pack_25.*never edited in place/);
       expect(drift.blocking.join("\n")).toMatch(/Plan "operate" costs 249 live and 299 planned/);
       expect(drift.blocking.join("\n")).toMatch(/messaging_top_up.*never edited in place/);
     });
 
-    it("never invents unapproved values: Recruiter and credit packs are left out until they are set", () => {
+    it("builds Recruiter and the credit packs from the approved values only", () => {
       const planned = plannedCatalog(env);
-      expect(planned.plans.map((row) => row.id)).toEqual(["operate", "operate_early", "expand", "messaging_top_up"]);
+      expect(planned.plans.map((row) => row.id)).toEqual(["operate", "operate_early", "expand", "recruiter", "recruiter_intro", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
+      const credits = (id: string) => planned.plans.find((row) => row.id === id)!.items.find((item) => item.featureId === "selestial_credits");
+      expect(credits("recruiter")).toMatchObject({ included: 650, reset: "month" });
+      expect(credits("recruiter_intro")).toMatchObject({ included: 650 });
+      expect(planned.plans.find((row) => row.id === "recruiter_intro")?.monthlyCents).toBe(2900);
+      // One billing unit is the whole pack: buying it is quantity = its credits, charged exactly its price.
+      expect(planned.plans.filter((row) => row.id.startsWith("credit_pack_")).map((row) => [row.addOn, row.items[0].price])).toEqual([
+        [true, { amount: 10, billingUnits: 185, interval: "one_off", billingMethod: "prepaid" }],
+        [true, { amount: 25, billingUnits: 480, interval: "one_off", billingMethod: "prepaid" }],
+        [true, { amount: 50, billingUnits: 1000, interval: "one_off", billingMethod: "prepaid" }],
+        [true, { amount: 100, billingUnits: 2090, interval: "one_off", billingMethod: "prepaid" }],
+      ]);
       expect(() => plannedCatalog({})).toThrow(/SELESTIAL_OPERATE_CREDITS/);
     });
   });

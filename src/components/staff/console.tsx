@@ -1494,17 +1494,17 @@ function AttentionItem({ row }: { row: AttentionRow }) {
 
 // ── Unpaid plans (convex/billingLock.ts) ─────────────────────────────────────────────────────────
 
-/** Accounts locked after two failed plan payments, with when each is canceled. Staff with billing adjustments can lift one. */
+/** Accounts locked for an unpaid plan, with when each one's systems stop. Staff with billing adjustments can lift one. */
 export function UnpaidPlans() {
   const rows = useQuery(api.billingLock.lockedAccounts, {});
   return (
     <>
-      <PageHeader eyebrow="Revenue & growth" title="Unpaid plans" lead="Companies whose Selestial plan payment failed twice. Their team can't open the workspace and their agents are paused; their customers' booking pages and links keep working. Paying reopens it at once; after 30 days locked the plan is canceled. Lift a lock only when it was paid another way or locked by mistake." />
+      <PageHeader eyebrow="Revenue & growth" title="Unpaid plans" lead="Companies whose Selestial plan payment is still unpaid 7 days after it first failed. Their team can't open the workspace; their agents and integrations keep running for 7 more days, then stop. Customers' booking pages and links always keep working. Paying the past-due amount reopens everything at once. Selestial never cancels an unpaid plan by itself. Lift a lock only when it was paid another way or locked by mistake." />
       {rows && rows.length > 0 ? (
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
           <StatTile label="Locked accounts" value={rows.length} tone="warning" />
           <StatTile label="Unpaid in total" value={dollars(rows.reduce((sum, row) => sum + row.amountCents, 0))} />
-          <StatTile label="Next cancellation" value={new Date(Math.min(...rows.map((row) => row.cancelAt))).toLocaleDateString("en-US", { month: "short", day: "numeric" })} tone="danger" />
+          <StatTile label="Systems stopped" value={rows.filter((row) => row.stopped).length} tone="danger" />
         </div>
       ) : null}
       {rows === undefined ? (
@@ -1513,7 +1513,7 @@ export function UnpaidPlans() {
         <EmptyState title="No account is locked" body="Every Selestial plan payment has gone through." />
       ) : (
         <div className="grid gap-3">
-          {[...rows].sort((a, b) => a.cancelAt - b.cancelAt).map((row) => (
+          {[...rows].sort((a, b) => a.stopAt - b.stopAt).map((row) => (
             <UnpaidItem key={row.id} row={row} />
           ))}
         </div>
@@ -1526,16 +1526,17 @@ type UnpaidRow = NonNullable<ReturnType<typeof useQuery<typeof api.billingLock.l
 
 function UnpaidItem({ row }: { row: UnpaidRow }) {
   const lift = useMutation(api.billingLock.lift);
+  const cancel = useMutation(api.billingLock.cancelForNonPayment);
   const { busy, error, run } = useRun();
   const [note, setNote] = useState("");
   const now = useNow();
-  const daysLeft = now ? Math.max(0, Math.ceil((row.cancelAt - now) / 86_400_000)) : null;
+  const daysLeft = !row.stopped && now ? Math.max(0, Math.ceil((row.stopAt - now) / 86_400_000)) : null;
   return (
     <QueueCard
-      tone={daysLeft !== null && daysLeft <= 7 ? "danger" : "warning"}
+      tone={row.stopped || (daysLeft !== null && daysLeft <= 2) ? "danger" : "warning"}
       title={row.company}
-      meta={`Locked ${new Date(row.lockedAt).toLocaleDateString()}${row.reminded ? " · 7-day reminder sent" : ""}`}
-      status={daysLeft !== null ? <Badge variant={daysLeft <= 7 ? "error" : "warning"}>{daysLeft} day{daysLeft === 1 ? "" : "s"} to cancellation</Badge> : null}
+      meta={`Locked ${new Date(row.lockedAt).toLocaleDateString()}`}
+      status={row.stopped ? <Badge variant="error">Systems stopped</Badge> : daysLeft !== null ? <Badge variant={daysLeft <= 2 ? "error" : "warning"}>{daysLeft} day{daysLeft === 1 ? "" : "s"} until systems stop</Badge> : null}
     >
       <div className="grid gap-3 text-sm">
         <dl className="flex flex-wrap gap-6">
@@ -1557,7 +1558,20 @@ function UnpaidItem({ row }: { row: UnpaidRow }) {
           <Button type="submit" size="sm" variant="outline" loading={busy}>
             Lift lock
           </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            loading={busy}
+            disabled={note.trim().length < 10}
+            onClick={() => {
+              if (window.confirm(`Cancel ${row.company}'s plan for non-payment? Their workspace closes until they choose a plan again, and the 90-day deletion clock starts.`)) void run(() => cancel({ id: row.id, note }));
+            }}
+          >
+            Cancel plan for non-payment
+          </Button>
         </form>
+        <p className="text-xs text-muted-foreground">Selestial never cancels an unpaid plan by itself. Cancel only when the company has gone and you have said why above.</p>
         <FormError message={error} />
       </div>
     </QueueCard>

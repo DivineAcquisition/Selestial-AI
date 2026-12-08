@@ -426,9 +426,12 @@ describe("every request is checked against the key, its connection, the company 
 
     await w.t.run((ctx) => ctx.db.patch(alpha.companyId, { plan: undefined }));
     expect(await code()).toBe("plan_inactive");
+    // Locked for an unpaid plan, the company's integrations keep running for 7 days; once its systems stop, so does the API.
     await w.t.run((ctx) => ctx.db.patch(alpha.companyId, { plan: "operate", billingLockedAt: Date.now() }));
+    expect(await code()).toBe("ok");
+    await w.t.run((ctx) => ctx.db.patch(alpha.companyId, { billingStoppedAt: Date.now() }));
     expect(await code()).toBe("plan_inactive");
-    await w.t.run((ctx) => ctx.db.patch(alpha.companyId, { billingLockedAt: undefined }));
+    await w.t.run((ctx) => ctx.db.patch(alpha.companyId, { billingLockedAt: undefined, billingStoppedAt: undefined }));
     expect(await code()).toBe("ok");
 
     await w.staff.mutation(api.developerStaff.decide, { companyId: alpha.companyId, status: "suspended", reason: "Unusual traffic." });

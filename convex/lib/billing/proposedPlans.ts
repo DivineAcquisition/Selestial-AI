@@ -80,6 +80,5 @@ export function auditProposal(): Discrepancy[] {
   }
   const early = [...liveAgents("operate"), ...EARLY_BONUS_AGENTS];
   out.push({ plan: "early", severity: "note", words: `Early-user companies have Operate plus ${EARLY_BONUS_AGENTS.map((a) => AGENT_CATALOG[a].name).join(", ")}: ${new Set(early).size} agents, at ${EARLY_OFFER.monthlyCents / 100} dollars, with Operate's allowance.` });
-  out.push({ plan: "recruiter", severity: "note", words: "The Recruiter-only plan has no approved credit allowance (SELESTIAL_RECRUITER_CREDITS is a sandbox value only)." });
   return out;
 }

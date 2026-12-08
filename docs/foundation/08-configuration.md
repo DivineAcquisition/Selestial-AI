@@ -275,7 +275,7 @@ the code has a safe default.
 | `STRIPE_PUBLISHABLE_KEY` | Served by Convex to the pay page | Public | Prod; test `pk_test_` |
 | `STRIPE_CONNECT_WEBHOOK_SECRET`, `STRIPE_BILLING_WEBHOOK_SECRET` | Verify Stripe webhooks | Secret | Per backend |
 | `AUTUMN_SECRET_KEY`, `AUTUMN_WEBHOOK_SECRET` | Plans and credits | Secret | Prod `am_sk_live_`; test `am_sk_test_` |
-| `BILLING_RATE_CARD`, `BILLING_TOP_UP_PACKS`, `EARLY_OFFER`, `RECRUITER_CHECKOUT`, `SELESTIAL_RECRUITER_CREDITS`, `RETENTION_OFFERS`, `RETENTION_ACROSS_PRICE_CHANGE` | Pricing and offers | Config | Prod |
+| `BILLING_RATE_CARD`, `BILLING_TOP_UP_PACKS`, `EARLY_OFFER`, `RECRUITER_CHECKOUT`, `SELESTIAL_RECRUITER_CREDITS` (sandbox override only), `RETENTION_OFFERS`, `RETENTION_ACROSS_PRICE_CHANGE` | Pricing and offers | Config | Prod |
 | `SQUARE_APPLICATION_ID`, `SQUARE_APPLICATION_SECRET` | Square OAuth app (each company connects its own account) | ID: Public · Secret: Secret | Prod |
 | `SQUARE_WEBHOOK_SIGNATURE_KEY`, `SQUARE_OAUTH_REDIRECT_URI`, `SQUARE_WEBHOOK_URL` | Square webhook verification and exact registered addresses | Key: Secret · others Config | Prod |
 | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET`, `QUICKBOOKS_ENVIRONMENT`, `QUICKBOOKS_REDIRECT_URI` | QuickBooks OAuth app (docs/integrations/quickbooks.md) | Secret for the secret, Config otherwise | Prod `production` keys; test `sandbox` |

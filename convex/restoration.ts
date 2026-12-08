@@ -248,12 +248,12 @@ export const release = internalMutation({
 
       // Agents: only while they are still exactly as the lock-down left them.
       const untouched = [...company.pausedAgents].sort().join(",") === ALL_PAUSED;
-      if (company.billingLockedAt !== undefined) {
-        if (company.billingLockedAt > row._creationTime) {
+      if (company.billingStoppedAt !== undefined) {
+        if (company.billingStoppedAt > row._creationTime) {
           const holder = (await ctx.db.query("billingDunning").withIndex("by_company_resolved", (q) => q.eq("companyId", company._id).eq("resolvedAt", undefined)).take(20)).find((other) => other.lockedAt !== undefined && other.priorPausedAgents !== undefined);
           if (holder) await ctx.db.patch(holder._id, { priorPausedAgents: prior });
         }
-        why.push("locked for an unpaid plan; agents stay paused until it is paid");
+        why.push("stopped for an unpaid plan; agents stay paused until it is paid");
       } else if (!untouched) why.push("agent pauses changed since the lock-down; left as they are");
       else patch.pausedAgents = prior;
 

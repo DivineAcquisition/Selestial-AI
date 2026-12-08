@@ -409,7 +409,7 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   const businesses = mine.map((row) => ({ companyId: row.companyId, name: row.name, locked: row.locked }));
   // Selestial is deleting the company at its Owner's request: its status instead of the workspace.
   if (current.closing) return <ClosingGate key={current.companyId} companyId={current.companyId as Id<"companies">} name={current.name} owner={current.role === "owner"} />;
-  // The Selestial plan is unpaid after two failed payments: the payment screen instead of the workspace.
+  // The Selestial plan is unpaid 7 days after the first failed payment: the payment screen instead of the workspace.
   if (current.locked) return <LockedGate key={current.companyId} companyId={current.companyId as Id<"companies">} businesses={businesses} onSwitch={switchTo} fallback={<Loading />} />;
   return (
     <Workspace key={current.companyId} companyId={current.companyId as Id<"companies">} role={current.role as Role} userId={userId} businesses={businesses} onSwitch={switchTo}>

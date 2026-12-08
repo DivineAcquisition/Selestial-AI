@@ -1,6 +1,6 @@
 /** Autumn's customer record, reduced to what Selestial shows and checks. Read-only: nothing here grants anything Autumn did not. */
 import type { RawCustomer } from "./autumn";
-import { AUTUMN, planIdFromAutumn, type PlanId } from "./catalog";
+import { AUTUMN, CREDIT_PURCHASE_PLANS, planIdFromAutumn, type PlanId } from "./catalog";
 
 export type Projection = {
   plan: PlanId | null;
@@ -30,7 +30,7 @@ export function projectCustomer(customer: RawCustomer, now: number): Projection 
   let credits: Projection["credits"] = null;
   if (balance) {
     const rows = balance.breakdown ?? [];
-    const isPurchased = (row: (typeof rows)[number]) => row.plan_id === AUTUMN.topUpPlan || row.reset === null || row.reset?.interval === "one_off" || (num(row.prepaid_grant) > 0 && num(row.included_grant) === 0);
+    const isPurchased = (row: (typeof rows)[number]) => CREDIT_PURCHASE_PLANS.has(row.plan_id ?? "") || row.reset === null || row.reset?.interval === "one_off" || (num(row.prepaid_grant) > 0 && num(row.included_grant) === 0);
     const purchased = rows.filter(isPurchased);
     const included = rows.filter((row) => !isPurchased(row));
     const expiries = purchased.map((row) => when(row.expires_at)).filter((value): value is number => value !== null);

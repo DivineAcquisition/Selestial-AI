@@ -318,13 +318,20 @@ function TopUps({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billin
           <>
             <p className="text-sm text-muted-foreground">{data.topUps.validity} {data.topUps.consumption}</p>
             <p className="mt-1 text-xs text-muted-foreground">A top-up adds credits only: it never unlocks an agent or a feature. The exact price is shown before you pay. Nothing is bought automatically.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {data.topUps.packs.map((pack) => (
-                <Button key={pack} size="sm" variant="outline" loading={busy} disabled={!data.account?.plan} onClick={() => void run(async () => onIntent(await topUp({ companyId, credits: pack })))}>
-                  Add {pack.toLocaleString("en-US")} credits
-                </Button>
+                <li key={pack.credits} className="flex flex-col rounded-xl border border-border bg-white p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-heading text-3xl tracking-tight text-strong">{money(pack.priceCents)}</p>
+                    <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-xs font-medium text-brand-600 ring-1 ring-brand-500/25">+{pack.bonusPercent}% bonus</span>
+                  </div>
+                  <p className="mt-1 text-sm text-strong">{pack.credits.toLocaleString("en-US")} credits</p>
+                  <Button className="mt-3" size="sm" variant="outline" loading={busy} disabled={!data.account?.plan} onClick={() => void run(async () => onIntent(await topUp({ companyId, credits: pack.credits })))}>
+                    Buy {pack.credits.toLocaleString("en-US")} credits
+                  </Button>
+                </li>
               ))}
-            </div>
+            </ul>
           </>
         )}
         <FormError message={error} />

@@ -223,7 +223,8 @@ refresh.
 - **Cancel:** `cancel_end_of_cycle`, from the Cancel subscription flow (`05-cancellation.md`). Paid access
   continues to the end of the period. "Reactivate subscription" (`uncancel`) reverses a pending
   cancellation; "Keep the current plan" drops a scheduled change.
-- **Top-ups:** offered only when `BILLING_TOP_UP_PACKS` is set.
+- **Top-ups:** the four approved credit packs ($10 = 185, $25 = 480, $50 = 1,000, $100 = 2,090 credits;
+  December 8, 2026), offered only when `BILLING_TOP_UP_PACKS` is on and only at their approved price.
   - Both plans can buy them, and they need an active plan.
   - Credits are granted only after verified payment; a missing card returns a Stripe payment page and no
     credits.
@@ -240,7 +241,8 @@ refresh.
 | `AUTUMN_SECRET_KEY` | `am_sk_test_…` (sandbox) or `am_sk_live_…` (production). Unset: AI work is paused (the owner's decision). |
 | `AUTUMN_WEBHOOK_SECRET` | Svix signing secret of the Autumn webhook pointed at `https://<deployment>.convex.site/webhooks/autumn` |
 | `BILLING_RATE_CARD` | `fixture-2026-11` (sandbox) or an approved production card |
-| `BILLING_TOP_UP_PACKS` | Top-up sizes in credits, e.g. `500,2000`. Unset: no top-ups |
+| `BILLING_TOP_UP_PACKS` | `on` for all four approved packs, or the credit amounts of some (e.g. `185,480`). Unset: no top-ups. Never offers a size that was not approved |
+| `RECRUITER_CHECKOUT` | `on` opens Recruiter checkout (650 credits a month, approved December 8, 2026), after the Recruiter plans are in Autumn |
 
 Sandbox and production are separate Autumn environments with separate keys. Selestial keys its records by
 environment (`billingAccounts.env`), so sandbox data never counts in production.
@@ -274,8 +276,9 @@ environment (`billingAccounts.env`), so sandbox data never counts in production.
   top-up plan, since top-ups are not approved). Read back from Autumn: `operate` $299/month with 5,000
   credits and `expand` $499/month with 10,000, both resetting monthly, in group `selestial`.
 - ~~Production rates~~: approved November 16, 2026 (see the rate card above). Still unpriced: video lengths other than 6 seconds, image sizes other than 1024 × 1024, the fast image model, and the tasks not built yet.
-- Top-up sizes and price per credit (`SELESTIAL_TOP_UP_PRICE`, `SELESTIAL_TOP_UP_UNITS`,
-  `BILLING_TOP_UP_PACKS`).
+- ~~Top-up sizes and prices~~: **approved December 8, 2026**, four packs (`CREDIT_PACKS` in
+  `convex/lib/billing/catalog.ts`). ~~Recruiter's allowance~~: **650 credits a month**, approved the same day.
+  Neither is pushed to Autumn yet ([08-audit-2026-12.md](08-audit-2026-12.md), Live cutover).
 - Whether purchased credits should ever expire. Autumn documents no expiry for one-off top-ups.
 - Default usage alert thresholds (the app's defaults are 50, 80 and 100% until set) and default automatic
   budgets.

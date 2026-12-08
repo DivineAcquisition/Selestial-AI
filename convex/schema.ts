@@ -458,11 +458,16 @@ export default defineSchema({
     /** Set when the deletion finished. The row stays as a tombstone so retained financial records point at something. */
     deletedAt: v.optional(v.number()),
     /**
-     * Set while the Selestial plan is unpaid after two failed payment attempts (convex/billingLock.ts).
-     * The team can't open the workspace and every agent is paused; customer-facing pages keep working.
-     * Cleared when the invoice is paid, Selestial lifts it, or the plan is canceled after 30 days.
+     * Set while the Selestial plan is unpaid 7 days after the first failed payment (convex/billingLock.ts).
+     * The team can't open the workspace; agents, integrations and customer-facing pages keep running.
+     * Cleared when the past-due invoice is paid or Selestial lifts it.
      */
     billingLockedAt: v.optional(v.number()),
+    /**
+     * Set when a lock has lasted 7 days unpaid: every agent is paused and the developer API and knowledge upkeep
+     * stop. Customer-facing pages keep working. Cleared, with the agents put back, when the invoice is paid.
+     */
+    billingStoppedAt: v.optional(v.number()),
     /**
      * The verified plan, copied from Autumn by billing sync (convex/lib/billing) and nothing else. "growth"
      * and "scale" are the retired, staff-set values: they grant nothing and are cleared by

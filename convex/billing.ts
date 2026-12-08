@@ -15,7 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
 import { eligibility, offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
@@ -354,8 +354,8 @@ async function closePaidIntents(ctx: MutationCtx, companyId: Id<"companies">, en
   const claimed = new Set(recent.map((row) => row.invoiceId).filter((id): id is string => id !== undefined));
   const isTopUp = (row: Doc<"billingIntents">) => row.kind === "top_up" || row.kind === "messaging_top_up";
   const invoiceFor = (intent: Doc<"billingIntents">) => {
-    // A messaging top-up is charged exactly its amount ($1 per 10,000 units) plus any tax, never less.
-    const least = intent.kind === "messaging_top_up" ? (intent.quantity ?? 0) / 10_000 : 0;
+    // A messaging top-up is charged exactly its amount ($1 per 10,000 units) plus any tax, never less; a credit pack its price.
+    const least = intent.kind === "messaging_top_up" ? (intent.quantity ?? 0) / 10_000 : intent.kind === "top_up" ? (CREDIT_PACKS.find((pack) => pack.planId === intent.planId)?.priceCents ?? 0) / 100 : 0;
     const found = invoices.filter((row) => row.status === "paid" && (row.plan_ids ?? []).includes(intent.planId ?? "") && row.created_at >= intent.createdAt && Number(row.total) >= least && !claimed.has(row.id)).sort((a, b) => a.created_at - b.created_at)[0];
     if (found) claimed.add(found.id);
     return found ?? null;
@@ -471,15 +471,19 @@ export function connectedOrRefuse() {
   return state;
 }
 
-/** Top-up pack sizes offered, from BILLING_TOP_UP_PACKS. Empty (the default) means top-ups are not on sale. */
-export function topUpPacks(): number[] {
+/**
+ * The approved credit packs on sale (lib/billing/catalog.ts CREDIT_PACKS). BILLING_TOP_UP_PACKS is the switch:
+ * unset (the default) means none, "on" all four, or a list of credit amounts (e.g. "185,480") those packs only.
+ * It is turned on once the pack plans are in Autumn's catalog. It can never offer a size that was not approved.
+ */
+export function topUpPacks(): CreditPack[] {
   const state = billingState();
   if (!state.connected || !state.card) return [];
-  return (process.env.BILLING_TOP_UP_PACKS ?? "")
-    .split(",")
-    .map((value) => Number(value.trim()))
-    .filter((value) => Number.isInteger(value) && value > 0 && value <= 1_000_000)
-    .slice(0, 4);
+  const raw = (process.env.BILLING_TOP_UP_PACKS ?? "").trim().toLowerCase();
+  if (!raw) return [];
+  if (raw === "on") return [...CREDIT_PACKS];
+  const sizes = new Set(raw.split(",").map((value) => Number(value.trim())));
+  return CREDIT_PACKS.filter((pack) => sizes.has(pack.credits));
 }
 
 export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro"; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
@@ -513,10 +517,11 @@ export const startTopUp = ownerMutation({
   args: { credits: v.number() },
   handler: async (ctx, args) => {
     const state = connectedOrRefuse();
-    if (!topUpPacks().includes(args.credits)) throw userError("That top-up is not offered.");
+    const pack = topUpPacks().find((row) => row.credits === args.credits);
+    if (!pack) throw userError("That top-up is not offered.");
     const account = await accountFor(ctx, ctx.companyId, state.env);
     if (!account?.plan) throw userError("Top-ups add credits to an active plan. Choose a plan first.");
-    return startIntent(ctx, { kind: "top_up", planId: AUTUMN.topUpPlan, quantity: args.credits, stage: "previewing" });
+    return startIntent(ctx, { kind: "top_up", planId: pack.planId, quantity: pack.credits, stage: "previewing" });
   },
 });
 
@@ -771,6 +776,9 @@ export const runIntent = internalAction({
         lostAgents: lost.agents,
         lostFeatures: lost.features,
       };
+      // A credit pack is sold only at its approved price: if Autumn would charge anything else, nothing is offered.
+      const pack = intent.kind === "top_up" ? CREDIT_PACKS.find((row) => row.planId === intent.planId) : undefined;
+      if (intent.kind === "top_up" && (!pack || preview.dueNowCents !== pack.priceCents)) return answered("failed", { problem: "This credit pack can't be bought right now. Nothing was charged. Please contact support@selestial.io." });
       // A note made before this preview (the last early-user place was taken) stays in front of the Owner.
       return answered("awaiting_confirmation", { preview: JSON.stringify(preview), ...(intent.problem ? { problem: intent.problem } : {}) });
     }
@@ -881,8 +889,8 @@ export const intent = ownerQuery({
     if (!row || row.companyId !== ctx.companyId) return null;
     const plan = row.kind === "plan_change" && row.planId && (PLAN_IDS as readonly string[]).includes(row.planId) ? (row.planId as keyof typeof PLANS) : null;
     // What the Owner agrees to, shown beside Autumn's exact charge before anything is paid.
-    const terms = plan ? { planName: PLANS[plan].name, regularMonthlyCents: PLANS[plan].monthlyCents, includedCredits: plan === "recruiter" ? recruiterCredits() : (APPROVED_INCLUDED_CREDITS[plan] ?? null), agents: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent)).map((agent) => AGENT_CATALOG[agent].name) } : null;
-    return { id: row._id, kind: row.kind, planId: row.planId ?? null, quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, terms };
+    const terms = plan ? { planName: PLANS[plan].name, regularMonthlyCents: PLANS[plan].monthlyCents, includedCredits: plan === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[plan], agents: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent)).map((agent) => AGENT_CATALOG[agent].name) } : null;
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, terms };
   },
 });
 
@@ -986,7 +994,7 @@ export const planAndUsage = ownerQuery({
         : null,
       usage: [...usage.values()].sort((a, b) => b.credits - a.credits),
       recent: executions.slice(0, 25).map((row) => ({ id: row._id, at: row.createdAt, agent: agentName(row.agent), task: TASKS[row.task].label, units: row.completedUnits ?? row.units, credits: row.charged ?? (ACTIVE_STATES.has(row.state) ? row.credits : 0), state: row.state, settlement: row.settlement, block: row.block ? BLOCK_WORDS[row.block] : null, rateCard: row.rateCardVersion, source: row.source ?? null })),
-      topUps: { packs: topUpPacks(), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
+      topUps: { packs: topUpPacks().map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents, bonusPercent: pack.bonusPercent })), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
       // A purchase still in progress is reopened for the Owner, unless they closed it or it has sat untouched for half an hour.
       pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < 30 * MINUTE)?._id ?? null,
     };

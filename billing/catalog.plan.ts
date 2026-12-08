@@ -3,9 +3,8 @@
  * (billing/autumn.config.ts) and for the read-only drift check that must pass first (scripts/billing-catalog-check.mjs).
  *
  * Built from the app's own plan-to-agent mapping (convex/lib/billing/catalog.ts), so the app and Autumn cannot
- * disagree about what a plan includes. Approved prices live in the app catalog; values that are not approved
- * (Recruiter's credit allowance, credit-pack prices) are read from the environment and left out when unset —
- * this file never invents a commercial value.
+ * disagree about what a plan includes. Approved prices live in the app catalog; the sandbox may override
+ * included credits through the environment — this file never invents a commercial value.
  *
  * Non-destructive rules (atmn push --yes removes from Autumn any plan left out of the config):
  *   - every plan or feature that exists in Autumn's live catalog stays listed here, even when retired
@@ -13,7 +12,7 @@
  *   - the drift check refuses a push that would remove a plan or feature, change a live price, or send sandbox
  *     test values with a live key. Changing a price is a new plan id or a new version, never an edit in place.
  */
-import { AGENT_CATALOG, AGENT_IDS, AUTUMN, EARLY_OFFER, PLAN_FEATURES, PLANS, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, PLAN_FEATURES, PLANS, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
 
 /** Bump when the planned catalog changes. Recorded in docs/billing/08-audit-2026-12.md with what changed. */
 export const CATALOG_VERSION = "2026-12-08.1";
@@ -44,9 +43,8 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
   const operateCredits = positive(env, "SELESTIAL_OPERATE_CREDITS");
   if (operateCredits === null) throw new Error("SELESTIAL_OPERATE_CREDITS is not set. Use the approved value (5000) for production, or billing/sandbox.env.example for the sandbox.");
   const expandCredits = positive(env, "SELESTIAL_EXPAND_CREDITS") ?? operateCredits * 2;
-  const recruiterCredits = positive(env, "SELESTIAL_RECRUITER_CREDITS");
-  const topUpPrice = env.SELESTIAL_TOP_UP_PRICE ? Number(env.SELESTIAL_TOP_UP_PRICE) : null;
-  const topUpUnits = positive(env, "SELESTIAL_TOP_UP_UNITS");
+  // Approved December 8, 2026 (catalog.ts). The variable overrides it for the sandbox only.
+  const recruiterCredits = positive(env, "SELESTIAL_RECRUITER_CREDITS") ?? APPROVED_INCLUDED_CREDITS.recruiter;
 
   const features: PlannedFeature[] = [
     { id: AUTUMN.credits, name: "Selestial Credits", type: "metered" },
@@ -79,15 +77,11 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
     subscription("operate", operateCredits, { id: AUTUMN.earlyPlan, name: "Operate (early-user)", monthlyCents: EARLY_OFFER.monthlyCents, extraAgents: ["quality"] }),
     subscription("expand", expandCredits),
   ];
-  if (recruiterCredits !== null) {
-    plans.push(subscription("recruiter", recruiterCredits));
-    plans.push(subscription("recruiter", recruiterCredits, { id: AUTUMN.recruiterIntroPlan, name: "Recruiter (introductory month)", monthlyCents: RECRUITER_INTRO.firstMonthCents }));
-  } else notes.push("Recruiter plans are not built: SELESTIAL_RECRUITER_CREDITS (Recruiter's monthly allowance) is not approved/set. Recruiter checkout stays closed.");
-  if (topUpPrice !== null && topUpUnits !== null) {
-    if (!Number.isFinite(topUpPrice) || topUpPrice <= 0) throw new Error("SELESTIAL_TOP_UP_PRICE must be a positive amount in dollars.");
-    // A prepaid, one-off add-on: it adds credits and nothing else.
-    plans.push({ id: AUTUMN.topUpPlan, name: "Credit top-up", addOn: true, items: [{ featureId: AUTUMN.credits, price: { amount: topUpPrice, billingUnits: topUpUnits, interval: "one_off", billingMethod: "prepaid" } }] });
-  } else notes.push("Credit packs are not built: SELESTIAL_TOP_UP_PRICE and SELESTIAL_TOP_UP_UNITS are not approved/set.");
+  plans.push(subscription("recruiter", recruiterCredits));
+  plans.push(subscription("recruiter", recruiterCredits, { id: AUTUMN.recruiterIntroPlan, name: "Recruiter (introductory month)", monthlyCents: RECRUITER_INTRO.firstMonthCents }));
+  // The approved credit packs (catalog.ts CREDIT_PACKS): one prepaid, one-off add-on each, where one billing unit is
+  // the whole pack, so buying a pack is quantity = its credits and the charge is exactly its price. Credits only.
+  for (const pack of CREDIT_PACKS) plans.push({ id: pack.planId, name: `${pack.credits.toLocaleString("en-US")} credits`, addOn: true, items: [{ featureId: AUTUMN.credits, price: { amount: pack.priceCents / 100, billingUnits: pack.credits, interval: "one_off", billingMethod: "prepaid" } }] });
   // Messaging funds: $1 buys 10,000 units ($0.0001 each), bought in whole dollars, one-off, never reset.
   plans.push({ id: AUTUMN.messagingTopUpPlan, name: "Messaging funds", addOn: true, items: [{ featureId: AUTUMN.messaging, price: { amount: 1, billingUnits: 10_000, interval: "one_off", billingMethod: "prepaid" } }] });
 

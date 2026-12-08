@@ -188,7 +188,7 @@ export const billingTables = {
   /** Each Autumn webhook once, by its delivery id. */
   /**
    * One unpaid Selestial plan invoice and what Selestial did about it (convex/billingLock.ts): each failed
-   * attempt Stripe reported, the lock after the second, the reminder, and how it ended.
+   * attempt Stripe reported, the lock on day 7, the stop 7 days later, and how it ended.
    */
   billingDunning: defineTable({
     companyId: v.id("companies"),
@@ -209,10 +209,13 @@ export const billingTables = {
     /** Why the last attempt failed, in Stripe's words (a decline message), when given. */
     lastFailure: v.optional(v.string()),
     lockedAt: v.optional(v.number()),
-    /** The agents the Owner had paused before the lock paused all of them; restored when it ends. */
+    /** When the company's systems stopped for this invoice (7 days after the lock, convex/lib/billing/lock.ts). */
+    stoppedAt: v.optional(v.number()),
+    /** The agents the Owner had paused before the stop (or, on older rows, the lock) paused all of them; restored when it ends. */
     priorPausedAgents: v.optional(v.array(v.string())),
+    /** Older rows only: the reminder before an automatic cancellation, which no longer happens. */
     reminderSentAt: v.optional(v.number()),
-    /** The last time canceling the plan was asked of Autumn, so a failure is retried hours later, not every sweep. */
+    /** Older rows only: when canceling the plan was last asked of Autumn. Selestial no longer cancels unpaid plans. */
     cancelTriedAt: v.optional(v.number()),
     /** Set once: when the invoice stopped being unpaid, and why. */
     resolvedAt: v.optional(v.number()),

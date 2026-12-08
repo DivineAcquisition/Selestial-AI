@@ -25,10 +25,8 @@ import { agentVerdict, verifiedPlan } from "./access";
 import type { AutumnEnv } from "./autumn";
 
 /**
- * The terms. AWAITING THE OWNER'S CONFIRMATION of the cap (docs/billing/08-audit-2026-12.md, question 2): the
- * requirement that initial Recruiter setup is free is the Owner's; 40 answers is the engineering safety bound
- * proposed to cover one guided setup (role, application form, agreement wording, a round of corrections) with room
- * to spare. Changing the cap or the version applies to companies that have not used the allowance yet; a row keeps
+ * The terms, approved by the Owner on December 8, 2026: 40 free setup answers per company, enough for one guided
+ * setup (role, application form, agreement wording, a round of corrections) with room to spare. Changing the cap or the version applies to companies that have not used the allowance yet; a row keeps
  * the cap it started with.
  */
 export const RECRUITER_SETUP_ALLOWANCE = { answers: 40, version: "2026-12-08.1" } as const;

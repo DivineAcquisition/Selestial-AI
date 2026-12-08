@@ -10,9 +10,9 @@ steps below.
 the app's own plan-to-agent mapping (`convex/lib/billing/catalog.ts`). `autumn.config.ts` only translates it for
 `atmn`.
 
-Some values are not approved yet: Recruiter's credit allowance and credit-pack prices. These are read from the
-environment, and the plans that need them are left out until they are set. The live catalog has no such plans
-today, so leaving them out removes nothing.
+Every commercial value is approved and in code: plan prices, included credits (Operate 5,000, Expand 10,000,
+Recruiter 650) and the four credit packs. The sandbox may override included credits through the environment
+(`billing/sandbox.env.example`). A pack's price is never edited in place: a new price is a new plan id.
 
 Retired items that still exist live stay listed: `agent_team_coordinator`, and the `agent_quality` bonus on
 `operate_early`.
@@ -41,11 +41,14 @@ names it. Then remove it from `catalog.plan.ts`.
 
 ## Last run
 
-December 8, 2026, live Autumn, approved values. No blocking problems.
+December 8, 2026, against live Autumn with the approved values (catalog `2026-12-08.1`). No blocking problems:
+no deletions and no in-place price edits. Nothing was pushed.
 
-- **Additions:** features `agent_prospector` and `feature_custom_domain`.
+- **New plans:**
+  - `recruiter` and `recruiter_intro` (650 credits);
+  - `credit_pack_10`, `credit_pack_25`, `credit_pack_50` and `credit_pack_100`.
+- **New features:** `agent_prospector` and `feature_custom_domain`.
 - **Item changes:**
-  - Operate and `operate_early` gain Marketing, Care, Prospector and Creative Studio (the app already grants them on Operate).
+  - Operate and `operate_early` gain Marketing, Care, Prospector and Creative Studio, which the app already
+    grants on Operate.
   - Expand gains Prospector and custom domain.
-
-Not pushed.
