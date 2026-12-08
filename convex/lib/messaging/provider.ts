@@ -12,7 +12,16 @@ import { telnyxProvider } from "./telnyx";
  * profile: opt-outs are kept per profile at Telnyx, so a company's texts never ride on another company's
  * profile. The mock ignores both.
  */
-export type SendInput = { to: string; from?: string; messagingProfileId?: string; body: string; idempotencyKey: string; attempt: number };
+export type SendInput = {
+  to: string;
+  from?: string;
+  messagingProfileId?: string;
+  body: string;
+  idempotencyKey: string;
+  attempt: number;
+  /** Pictures to send with the text, as URLs the provider fetches (an Inbox photo's storage URL). Sent as MMS. */
+  mediaUrls?: string[];
+};
 
 export type SendResult =
   /**

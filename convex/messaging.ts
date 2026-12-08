@@ -5,6 +5,7 @@
  * outcome is written. A send that never settles is found later and marked unconfirmed. It is not sent
  * again by itself, because nobody knows whether the first one went.
  */
+import { mediaUrlsFor } from "./lib/inbox/media";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -459,7 +460,17 @@ export const claim = internalMutation({
     // The conversation's route is fixed by its first text, so a later change of default doesn't move it.
     if (channel === "sms" && message.to && from && !hl) await ensureConversation(ctx, message.companyId, message.to, quo ? { provider: "quo", sender: quo.sender, connectionId: quo.connectionId, senderId: quo.senderId } : { provider: "native", sender: from });
     const agentWritten = sendIntent.agent !== undefined && sendIntent.origin !== "integration" && sendIntent.origin !== "manual";
-    return { to: message.to, from, messagingProfileId, body, attempt, channel, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
+    // A picture a person attached in the Inbox goes as MMS, from Selestial's own number only, by a URL Telnyx fetches.
+    const mediaUrls = channel === "sms" && message.hasMedia && !quo && !hl ? await mediaUrlsFor(ctx, message._id) : [];
+    if (message.hasMedia && mediaUrls.length === 0) {
+      // Never the words without the picture the person attached: it goes as they wrote it, or not at all.
+      const problem = quo || hl ? "Photos go only from your Selestial number, and this conversation now uses another one, so the text was not sent." : "The photo didn't pass the file check, so the text was not sent.";
+      await ctx.db.patch(message._id, { status: "not_sent", problem });
+      await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose } });
+      if (billed.kind === "reserve") await releaseCharge(ctx, billed.chargeId, "The photo could not be sent, so the text was not sent.");
+      return null;
+    }
+    return { to: message.to, from, messagingProfileId, body, attempt, channel, mediaUrls, subject: message.subject ?? "", replyTo: (managed ? managed.replyTo : message.replyTo) ?? "", fromName, via, email, threadId, notice: false, billing: billed.kind === "reserve" ? { chargeId: billed.chargeId, needsLock: billed.needsLock } : null, quo: quo ? { connectionId: quo.connectionId, senderId: quo.senderId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null, highlevel: hl ? { connectionId: hl.connectionId, contactId: hl.contactId, conversationId: hl.conversationId, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : hlEmail ? { ...hlEmail, queuedAt: message.queuedAt, agentWritten, operational: sendIntent.category === "operational" } : null };
   },
 });
 
@@ -488,6 +499,7 @@ async function claimNotice(ctx: MutationCtx, message: Doc<"messages">) {
     to: message.to!,
     from: "",
     messagingProfileId: "",
+    mediaUrls: [] as string[],
     body: composed.email.text,
     attempt,
     channel: "email" as const,
@@ -524,7 +536,7 @@ export const settle = internalMutation({
       await ctx.db.patch(message._id, { status: result.delivered ? "delivered" : "sent", providerMessageId: result.providerMessageId, sentAt: message.reconcile && result.replayed ? (message.firstAttemptedAt ?? message.attemptedAt ?? now) : now, ...(result.delivered ? { deliveredAt: now } : {}), ...(result.parts ? { segments: result.parts } : {}), problem: undefined, reconcile: undefined, ...(result.replayed ? { replayedAt: now } : {}) });
       if (message.reconcile) await logStep(ctx, message, { type: result.replayed ? "message.reconciled_sent" : "message.reconciled_now", data: { purpose: message.purpose } });
       // Charged on what the provider took: the segments it counted for a text, the recipients for an email.
-      if (charge) await captureCharge(ctx, charge._id, { count: (message.channel ?? "sms") === "sms" ? result.parts : message.recipients, provider: message.provider ?? "unknown", providerMessageId: result.providerMessageId });
+      if (charge) await captureCharge(ctx, charge._id, { count: message.hasMedia ? 1 : (message.channel ?? "sms") === "sms" ? result.parts : message.recipients, provider: message.provider ?? "unknown", providerMessageId: result.providerMessageId });
       await logStep(ctx, message, { type: "message.sent", data: { purpose: message.purpose, attempt: message.attempts } });
       if (result.delivered) await logStep(ctx, message, { type: "message.delivered", data: { purpose: message.purpose } });
       if (message.applicationId) await afterApplicantMessage(ctx, (await ctx.db.get(message._id))!, "accepted");
@@ -716,7 +728,7 @@ export const deliver = internalAction({
       return null;
     }
     // If this throws, nobody knows whether the text went. The message stays "sending" and the sweep marks it unconfirmed.
-    const result = await provider.send({ to: claimed.to, from: claimed.from || undefined, ...(claimed.messagingProfileId ? { messagingProfileId: claimed.messagingProfileId } : {}), body: claimed.body, idempotencyKey: args.messageId, attempt: claimed.attempt });
+    const result = await provider.send({ to: claimed.to, from: claimed.from || undefined, ...(claimed.messagingProfileId ? { messagingProfileId: claimed.messagingProfileId } : {}), body: claimed.body, ...(claimed.mediaUrls.length ? { mediaUrls: claimed.mediaUrls } : {}), idempotencyKey: args.messageId, attempt: claimed.attempt });
     await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
     return null;
   },

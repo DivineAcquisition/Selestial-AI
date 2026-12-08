@@ -14,7 +14,7 @@
  * happen in production.
  */
 
-export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading", "prospector_account_research", "prospector_email_lookup", "prospector_email_verification", "prospector_message_draft", "prospector_reply_reading"] as const;
+export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading", "prospector_account_research", "prospector_email_lookup", "prospector_email_verification", "prospector_message_draft", "prospector_reply_reading", "inbox_reply_assist"] as const;
 export type Task = (typeof TASK_IDS)[number];
 
 export const TASKS: Record<Task, { label: string; unit: string; available: boolean }> = {
@@ -96,6 +96,11 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
   care_message_reading: {
     label: "Care message read by AI",
     unit: "One client message read by the AI reader for Care. Messages read by the company's rules are not charged, and a reading that fails is not charged.",
+    available: true,
+  },
+  inbox_reply_assist: {
+    label: "Inbox writing help by AI",
+    unit: "One suggested reply, rewrite or conversation summary written by AI when a person asks for it in the Inbox. Saved replies, sending, and help the AI declines to write are not charged.",
     available: true,
   },
   hiring_reply_draft: {
@@ -207,6 +212,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_email_verification: 1,
       prospector_message_draft: 1,
       prospector_reply_reading: 1,
+      inbox_reply_assist: 1,
     },
   },
   {
@@ -247,6 +253,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_email_verification: null,
       prospector_message_draft: null,
       prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -292,6 +300,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_email_verification: null,
       prospector_message_draft: null,
       prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -337,6 +347,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_email_verification: null,
       prospector_message_draft: null,
       prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -381,6 +393,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_email_verification: null,
       prospector_message_draft: null,
       prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -425,6 +439,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_email_verification: null,
       prospector_message_draft: null,
       prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -465,6 +481,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_email_verification: null,
       prospector_message_draft: null,
       prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
       /** Company Knowledge is priced on 2026-12k, which includes this card's rates. */
       knowledge_document_draft: null,
       knowledge_page_reading: null,
@@ -510,6 +528,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_email_verification: null,
       prospector_message_draft: null,
       prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
       /** Each started block of 10 PDF pages, or one image, read by AI. */
@@ -562,6 +582,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_message_draft: 1,
       /** One reply read by AI. */
       prospector_reply_reading: 1,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
       /** Each started block of 10 PDF pages, or one image, read by AI. */

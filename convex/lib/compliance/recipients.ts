@@ -135,3 +135,51 @@ export async function recipientsAt(ctx: Ctx, companyId: Id<"companies">, channel
   for (const doc of applicants) if (!doc.redactedAt) out.push(applicantRecord(doc));
   return out;
 }
+
+/**
+ * `recipientsAt` for many text numbers in one read: the cleaner and client records are scanned once, and each number
+ * then costs only its indexed lookups (the client phone key, the applicant phone). The Inbox list uses it, so a list of
+ * a hundred conversations doesn't scan the people tables a hundred times. Same answers as `recipientsAt` for "sms".
+ */
+export async function smsDirectory(ctx: Ctx, companyId: Id<"companies">): Promise<(address: string) => Promise<RecipientRecord[]>> {
+  const cleaners = new Map<string, RecipientRecord[]>();
+  for (const status of CLEANER_STATUSES) {
+    const rows = await ctx.db
+      .query("cleaners")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .take(SCAN_LIMIT);
+    for (const doc of rows) {
+      const phone = normalAddress("sms", doc.phone);
+      if (phone) cleaners.set(phone, [...(cleaners.get(phone) ?? []), { kind: "cleaner", id: doc._id, name: doc.name, phone, email: normalAddress("email", doc.email) }]);
+    }
+  }
+  const customers = new Map<string, Doc<"customers">[]>();
+  for (const status of RECORD_STATUSES) {
+    const rows = await ctx.db
+      .query("customers")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .take(SCAN_LIMIT);
+    for (const row of rows) {
+      const phone = normalAddress("sms", row.phone);
+      if (phone) customers.set(phone, [...(customers.get(phone) ?? []), row]);
+    }
+  }
+  return async (address) => {
+    const out: RecipientRecord[] = [...(cleaners.get(address) ?? [])];
+    const found = new Map<string, Doc<"customers">>();
+    const keyed = await ctx.db
+      .query("customers")
+      .withIndex("by_company_phone_key", (q) => q.eq("companyId", companyId).eq("phoneKey", address))
+      .take(50);
+    for (const row of keyed) if (normalAddress("sms", row.phone) === address) found.set(row._id, row);
+    for (const row of customers.get(address) ?? []) found.set(row._id, row);
+    for (const doc of found.values()) out.push({ kind: "customer", id: doc._id, name: doc.name, phone: normalAddress("sms", doc.phone), email: normalAddress("email", doc.email) });
+    const applicants = await ctx.db
+      .query("applicants")
+      .withIndex("by_company_phone", (q) => q.eq("companyId", companyId).eq("phone", address.replace(/^\+/, "")))
+      .take(20);
+    for (const doc of applicants) if (!doc.redactedAt) out.push(applicantRecord(doc));
+    return out;
+  };
+}

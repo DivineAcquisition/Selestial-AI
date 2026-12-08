@@ -168,9 +168,15 @@ export async function planOutbound(ctx: Ctx, message: Message, input: { body: st
     const route = smsRoute(message.to ?? "");
     if (!route.ok) return { kind: "refuse", code: "route_unsupported", words: route.words };
     segments = countSegments(body);
-    if (segments.tooLong) return { kind: "refuse", code: "too_long", words: `This text would use ${segments.segments} segments; the most a text can use is 10. Shorten it or send it by email.` };
-    kind = "sms_out";
-    count = segments.segments;
+    if (message.hasMedia) {
+      // A picture message is one MMS, whatever the length of its words (an Inbox reply is at most 1,500 characters).
+      kind = "mms_out";
+      count = 1;
+    } else {
+      if (segments.tooLong) return { kind: "refuse", code: "too_long", words: `This text would use ${segments.segments} segments; the most a text can use is 10. Shorten it or send it by email.` };
+      kind = "sms_out";
+      count = segments.segments;
+    }
   } else {
     kind = "email_out";
     count = recipientCount([message.to]);

@@ -92,6 +92,16 @@ export const decide = managerMutation({
 });
 
 type DecisionInput = { decision: "approved" | "changed" | "skipped"; reasonCode?: string; note?: string; remember?: boolean };
+
+/**
+ * One decision made from another screen (the Inbox's inline drafts), with exactly the rules `decide` applies. A
+ * refusal throws, so the caller's whole change is undone with it.
+ */
+export async function decideOne(ctx: MutationCtx & MemberAccess, approvalId: Id<"approvals">, args: DecisionInput): Promise<{ carriedOut: CarriedOut | null }> {
+  const approval = await owned(ctx, approvalId);
+  const checked = await checkDecision(ctx, approval, args);
+  return applyDecision(ctx, approval, args, checked);
+}
 type Checked = { reason: DecisionReason | null; note: string | undefined };
 
 /**

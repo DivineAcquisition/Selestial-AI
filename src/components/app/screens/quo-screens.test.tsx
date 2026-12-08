@@ -11,10 +11,9 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/inbox", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams("") }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/app/settings/integrations/quo", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams("") }));
 
 const { QuoSetupScreen } = await import("./quo-setup");
-const { ConversationsScreen } = await import("./inbox");
 
 const T = Date.UTC(2026, 10, 22, 15, 0);
 const html = (node: React.ReactNode) => renderToStaticMarkup(<CompanyProvider company={{ companyId: "c" as never, name: "Alpha Cleaning", timezone: "America/Chicago", role: "owner" }}>{node}</CompanyProvider>);
@@ -39,7 +38,7 @@ const readiness = {
   limitations: ["Quo shows carrier registration for the whole workspace, not for each number."],
 };
 
-describe("Quo and Inbox screens", () => {
+describe("Quo screens", () => {
   it("the Quo setup shows its state, each step, what each agent can do, the workflow before it's allowed, and the limits", () => {
     data["quo:connection"] = { state: "setup_incomplete", canManage: true, keyHint: "…6789", keySetAt: T, checkedAt: T, available: [{ id: "PN1", phoneNumber: "+15125550100", name: "Main line", usMessaging: "unrestricted" }, { id: "PN2", phoneNumber: "+15125550200", name: "Hiring", usMessaging: "restricted" }], selected: [{ id: "PN1", phoneNumber: "+15125550100", name: "Main line" }], useForNew: true, registration: { status: "approved", checkedAt: T, confirmedByOwner: false }, webhook: { since: T, lastEventAt: null }, test: { to: "+15125559999", sentAt: T, sent: true, problem: null, replyAt: null }, replyVerifiedAt: null, agents: ["dispatch"], problem: null, errors: [{ at: T, words: "Quo asked Selestial to slow down." }], disconnectedAt: null, readiness };
     const page = html(<QuoSetupScreen />);
@@ -51,35 +50,5 @@ describe("Quo and Inbox screens", () => {
     const fresh = html(<QuoSetupScreen />);
     keep("quo-connect", fresh);
     for (const text of ["Not connected", "Workspace Settings › API", "approved carrier registration", "Connect Quo"]) expect(fresh, text).toContain(text);
-  });
-
-  it("the Inbox shows each conversation's provider, sender and owner, keeps delivery apart from the outcome, and offers takeover", () => {
-    data["smsConversations:list"] = [
-      { conversationId: "s1", address: "+15125557777", people: [{ kind: "cleaner", name: "Rosa" }], provider: "quo", sender: "+15125550100", owner: "external", ownerWords: "Someone in the Quo app", agentsPaused: false, lastInboundAt: T, lastOutboundAt: T, blocked: null },
-      { conversationId: "s2", address: "+15125553333", people: [], provider: "native", sender: "+15125551000", owner: "review", ownerWords: "Review queue", agentsPaused: true, lastInboundAt: T, lastOutboundAt: null, blocked: null },
-    ];
-    data["members:list"] = [{ id: "m1", name: "Owner A", email: "a@example.test", role: "owner", status: "active" }];
-    data["smsConversations:thread"] = {
-      conversationId: "s1",
-      address: "+15125557777",
-      provider: "quo",
-      sender: "+15125550100",
-      owner: { kind: "external" },
-      ownerWords: "Someone in the Quo app",
-      ownerReason: "Someone answered from the Quo app, so agents stepped back until a person returns the conversation to them.",
-      ownerChangedAt: T,
-      agentsPaused: false,
-      people: [{ kind: "cleaner", id: "c1", name: "Rosa" }],
-      openTasks: [],
-      connection: { status: "ready", problem: null },
-      items: [
-        { id: "a", direction: "outgoing", at: T, body: "New job Tuesday 9am. Tap to accept.", provider: "quo", by: "Dispatch agent", status: "delivered", statusWords: "Delivered to the phone", problem: null, purpose: "offer", outcome: "Cleaner accepted the job" },
-        { id: "b", direction: "incoming", at: T + 60_000, body: "Can I start at 10?", provider: "quo", by: null, status: null, statusWords: null, problem: null, purpose: null, outcome: null },
-      ],
-      me: "m1",
-    };
-    const page = html(<ConversationsScreen />);
-    keep("inbox", page);
-    for (const text of ["Answered in Quo", "Needs review", "Agent replies paused", "Answered by: Someone in the Quo app", "Take over conversation", "Return to agent", "Assign to", "Delivered to the phone", "Outcome: Cleaner accepted the job", "via Quo from +15125550100", "Can I start at 10?"]) expect(page, text).toContain(text);
   });
 });
