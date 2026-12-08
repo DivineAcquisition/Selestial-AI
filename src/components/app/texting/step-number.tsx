@@ -133,7 +133,8 @@ function LocalNumber() {
   const results = useQuery(api.texting.search, searchId ? { companyId, searchId } : "skip");
   const chosen = view.setup.number;
   const monthly = view.charges.rows.find((row) => row.key === "number")?.amount ?? "";
-  const needsNumber = view.request?.needs?.kind === "number";
+  const needsNumber = view.numberOnly;
+  const taken = view.numberTaken;
 
   async function search(event: React.FormEvent) {
     event.preventDefault();
@@ -147,20 +148,20 @@ function LocalNumber() {
 
   return (
     <>
-      {needsNumber ? <Note tone="warning">{view.request?.needs?.words}</Note> : null}
+      {needsNumber ? taken ? <Note tone="warning">{view.request?.needs?.words}</Note> : <Note>Your new number is chosen. Send it from Review: nothing else about your registration changes.</Note> : null}
 
       {chosen ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-500 bg-brand-500/5 px-4 py-3">
-          <Phone className="size-5 text-brand-300" aria-hidden />
+        <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3", taken ? "border-warning/50 bg-warning/5" : "border-brand-500 bg-brand-500/5")}>
+          <Phone className={cn("size-5", taken ? "text-warning-foreground" : "text-brand-300")} aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="text-lg font-semibold tracking-tight whitespace-nowrap text-strong tabular-nums">{formatPhone(chosen.phoneNumber)}</p>
-            <p className="text-xs text-muted-foreground">{[placeName(chosen.locality), chosen.region].filter(Boolean).join(", ") || "United States"} · your choice</p>
+            <p className={cn("text-lg font-semibold tracking-tight whitespace-nowrap tabular-nums", taken ? "text-muted-foreground line-through" : "text-strong")}>{formatPhone(chosen.phoneNumber)}</p>
+            <p className="text-xs text-muted-foreground">{[placeName(chosen.locality), chosen.region].filter(Boolean).join(", ") || "United States"} · {taken ? "no longer available, choose another below" : "your choice"}</p>
           </div>
           <Capabilities sms={chosen.sms} mms={chosen.mms} voice={chosen.voice} />
         </div>
       ) : null}
 
-      <Section title={chosen ? "Choose a different number" : "Find a number"} lead="US local numbers only.">
+      <Section title={chosen && !taken ? "Choose a different number" : "Find a number"} lead="US local numbers only.">
         <form onSubmit={(event) => void search(event)} className="flex flex-wrap items-end gap-2">
           <Field label="Area code" hint="Three digits, for example 512." className="w-40">
             <TextInput value={areaCode} onChange={(event) => setAreaCode(event.target.value.replace(/\D/g, "").slice(0, 3))} inputMode="numeric" autoComplete="off" />

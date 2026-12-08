@@ -56,7 +56,7 @@ export function ReviewStep() {
         ))}
       </Summary>
 
-      <Summary title="Your number" step="number">
+      <Summary title="Your number" step="number" editable={view.numberOnly}>
         <Row label="Number" value={view.setup.number ? `${formatPhone(view.setup.number.phoneNumber)}${view.setup.number.locality ? `, ${placeName(view.setup.number.locality)}` : ""}` : undefined} />
       </Summary>
 
@@ -112,13 +112,13 @@ export function ReviewStep() {
   );
 }
 
-function Summary({ title, step, children }: { title: string; step: StepId; children: React.ReactNode }) {
+function Summary({ title, step, editable = false, children }: { title: string; step: StepId; editable?: boolean; children: React.ReactNode }) {
   const { go, locked } = useSetup();
   return (
     <section className="grid gap-2 rounded-xl border border-border p-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-strong">{title}</h3>
-        {!locked ? (
+        {!locked || editable ? (
           <Button variant="ghost" size="sm" onClick={() => void go(step)}>
             <PenLine aria-hidden />
             Edit

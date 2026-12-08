@@ -64,6 +64,13 @@ async function requestOf(ctx: Ctx, setup: Doc<"textingSetups">): Promise<Doc<"te
  */
 const numberOnly = (request: Doc<"textingRequests"> | null) => request?.status === "needs_you" && request.needs?.kind === "number";
 
+/**
+ * Only the number can change and the setup still holds the one that couldn't be bought. Sending it back unchanged
+ * would only be checked, found taken and sent back to the owner again, so it must be replaced first.
+ */
+const stillTheTakenNumber = (setup: Doc<"textingSetups">, request: Doc<"textingRequests"> | null) => numberOnly(request) && !!setup.number && setup.number.phoneNumber === request!.phoneNumber;
+const TAKEN_WORDS = "The number you chose can't be bought any more. Choose another number, then send it from Review.";
+
 /** The owner can change their answers when nothing is filed yet, or when a correction is asked for. Not while a code is awaited, and not when only a new number is needed. */
 /**
  * A request filed with the older form that Selestial stopped, asking the company to finish this setup instead: it is
@@ -477,7 +484,7 @@ export const view = ownerQuery({
       ...pageStates.filter((row) => row.state !== "published").map((row) => (row.state === "drafted" ? `Publish your ${row.kind === "signup" ? "sign-up page" : row.kind === "terms" ? "texting terms" : "privacy policy"}.` : `Your ${row.kind === "signup" ? "sign-up page" : row.kind === "terms" ? "texting terms" : "privacy policy"} needs attention.`)),
     ];
     const route = setup.numberRoute ?? "new_local";
-    const numberIssues = route !== "new_local" ? [route === "port_existing" ? "Bringing an existing number is handled with Selestial's help. See the request on this step." : "Toll-free numbers go through a separate toll-free verification, handled with Selestial's help. See the request on this step."] : setup.number ? (setup.number.sms ? [] : ["This number can't text. Choose another."]) : ["Choose a number."];
+    const numberIssues = route !== "new_local" ? [route === "port_existing" ? "Bringing an existing number is handled with Selestial's help. See the request on this step." : "Toll-free numbers go through a separate toll-free verification, handled with Selestial's help. See the request on this step."] : setup.number ? (stillTheTakenNumber(setup, request) ? [TAKEN_WORDS] : setup.number.sms ? [] : ["This number can't text. Choose another."]) : ["Choose a number."];
     const { version: configVersion, config } = await activeConfig(ctx, now);
     const extra = await caseConfigProblems(ctx, setup, config);
     const extraFor = (step: string) => extra.filter((row) => row.step === step).map((row) => row.words);
@@ -491,6 +498,8 @@ export const view = ownerQuery({
       editable: editable(request),
       /** Only the number can change: the carriers approved everything else as filed. */
       numberOnly: numberOnly(request),
+      /** The chosen number is the one that couldn't be bought: it has to be replaced before it's sent back. */
+      numberTaken: stillTheTakenNumber(setup, request),
       secureStorage: await secretsConfigured(),
       catalog: { activities: ACTIVITIES.map(({ sample, ...row }) => ({ ...row, sample: sample(input.name) })), groups: GROUP_WORDS, verticals: VERTICALS, entities: ENTITY_WORDS },
       sources: setup.sources.map((row) => ({ ...row, words: sourceWords(row.source) })),
@@ -564,6 +573,7 @@ export const submit = ownerMutation({
     const places = placeStates(setup.places, !!signup, setup.otherPlace);
     if (!places.some((row) => row.state === "records")) problems.push("At least one place must record each person's agreement.");
     if (!setup.number?.sms) problems.push("Choose a number that can text.");
+    if (stillTheTakenNumber(setup, request)) problems.unshift(TAKEN_WORDS);
     // A toll-free number or a number being brought in is never filed through this local-number (10DLC) registration.
     if ((setup.numberRoute ?? "new_local") !== "new_local") problems.unshift("This registration is for a new local number. Bringing a number or a toll-free number is a separate request, handled on Your number.");
     const { version: configVersion, config } = await activeConfig(ctx, now);
