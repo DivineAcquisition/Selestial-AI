@@ -18,7 +18,7 @@ import { readProfile } from "../compliance/profile";
 import { appOrigin } from "../invitations";
 import { quietUntil } from "../messaging/policy";
 import { roleOf } from "../roles";
-import { lockDeadlines } from "../billing/lock";
+import { lockDueAt, stopDueAt } from "../billing/lock";
 import { EARLY_OFFER, PLANS } from "../billing/catalog";
 import { CATEGORY_INFO, EVENT_INFO, NIGHT, type NoticeFacts } from "./catalog";
 import { emailOn, noticeSuppression, preferencesOf, SUPPRESSION_WORDS } from "./preferences";
@@ -1060,7 +1060,8 @@ async function planAccess(ctx: MutationCtx, company: Doc<"companies">, ref: stri
   const amount = money(row.amountCents, row.currency);
   const base = { ...c, eyebrow: "Billing", essential: true, because: "you're the Owner, and the plan payment is part of your account" };
   const pay = { label: row.hostedUrl ? "Pay now to keep access" : "Update payment method", path: "/app" };
-  const { cancelAt } = row.lockedAt ? lockDeadlines(row.lockedAt) : { cancelAt: null };
+  const lockAt = lockDueAt(row.firstFailedAt);
+  const stopAt = row.lockedAt !== undefined ? stopDueAt(row.lockedAt) : null;
   const open = row.resolvedAt === undefined;
   switch (kind) {
     case "first_failure":
@@ -1070,14 +1071,31 @@ async function planAccess(ctx: MutationCtx, company: Doc<"companies">, ref: stri
         tone: "warning",
         subject: "Your Selestial payment didn't go through",
         heading: "Your payment didn't go through",
-        body: `We couldn't collect ${amount} for your Selestial plan. Nothing has changed yet, and we'll try again${row.nextAttemptAt ? ` on ${when(row.nextAttemptAt, c.timezone)}` : " soon"}.`,
-        note: "If the next try also fails, the account locks: your team can't open the workspace and your agents pause until it's paid. Your customers' booking pages and links keep working.",
+        body: `We couldn't collect ${amount} for your Selestial plan. Nothing has changed, and we'll try again${row.nextAttemptAt ? ` on ${when(row.nextAttemptAt, c.timezone)}` : " tomorrow"}.`,
+        note: `We try once a day, 3 times in all. If it's still unpaid on ${when(lockAt, c.timezone)}, your team can't open the workspace until it's paid. Your agents and your customers' booking pages keep running.`,
         facts: [
           { label: "Amount due", value: amount },
           { label: "Tried", value: when(row.lastFailedAt, c.timezone) },
           { label: "Reason", value: row.lastFailure ?? null },
         ],
         button: { label: "Update payment method", path: "/app/settings/billing" },
+      });
+    case "lock_soon":
+      if (!open || row.lockedAt !== undefined) return { problem: "The payment was settled, or the account already locked, before this notice went." };
+      return alertEmail({
+        ...base,
+        tone: "danger",
+        subject: `Your Selestial account locks on ${when(lockAt, c.timezone)} unless it's paid`,
+        heading: "Your account locks soon",
+        body: `We tried to collect ${amount} for your Selestial plan ${row.attempts} times and couldn't. If it's still unpaid on ${when(lockAt, c.timezone)}, your team can't open the workspace until it's paid.`,
+        note: "Your agents and your customers' booking pages keep running for 7 days after the lock. Pay before then and nothing changes.",
+        facts: [
+          { label: "Amount due", value: amount },
+          { label: "Failed attempts", value: String(row.attempts) },
+          { label: "Locks on", value: when(lockAt, c.timezone) },
+          { label: "Reason", value: row.lastFailure ?? null },
+        ],
+        button: pay,
       });
     case "locked":
       if (!open || row.lockedAt === undefined) return { problem: "The account was reopened before this notice went." };
@@ -1086,8 +1104,8 @@ async function planAccess(ctx: MutationCtx, company: Doc<"companies">, ref: stri
         tone: "danger",
         subject: "Your Selestial account is locked until the payment goes through",
         heading: "Your account is locked",
-        body: `Two payments of ${amount} for your Selestial plan didn't go through, so the workspace is locked and your agents are paused. Pay the invoice and everything opens again at once, just as you left it.`,
-        note: `Your customers can still book, open quotes and pay you, and your records are safe. If it stays unpaid, the plan is canceled on ${cancelAt ? when(cancelAt, c.timezone) : "day 30"}.`,
+        body: `${amount} for your Selestial plan is still unpaid, so your team can't open the workspace. Pay the past-due amount and everything opens again at once, just as you left it.`,
+        note: `Your agents, integrations and your customers' booking pages are still running. If it stays unpaid, they stop on ${stopAt ? when(stopAt, c.timezone) : "day 14"}. Your records are safe either way.`,
         facts: [
           { label: "Amount due", value: amount },
           { label: "Failed attempts", value: String(row.attempts) },
@@ -1096,15 +1114,15 @@ async function planAccess(ctx: MutationCtx, company: Doc<"companies">, ref: stri
         ],
         button: pay,
       });
-    case "cancel_soon":
-      if (!open || row.lockedAt === undefined) return { problem: "The account was reopened before this notice went." };
+    case "stopped":
+      if (!open || row.stoppedAt === undefined) return { problem: "The account was reopened before this notice went." };
       return alertEmail({
         ...base,
         tone: "danger",
-        subject: "Your Selestial plan will be canceled in 7 days",
-        heading: "7 days left to keep your plan",
-        body: `Your account has been locked since ${when(row.lockedAt, c.timezone)} because ${amount} is unpaid. On ${cancelAt ? when(cancelAt, c.timezone) : "day 30"} the plan is canceled.`,
-        note: "Pay before then and everything opens again at once. Your records are kept either way.",
+        subject: "Your Selestial agents have stopped",
+        heading: "Your agents have stopped",
+        body: `${amount} for your Selestial plan has been unpaid since ${when(row.firstFailedAt, c.timezone)}, so your agents are paused and integrations have stopped. Your customers can still book, open quotes and pay you.`,
+        note: "Pay the past-due amount and everything starts again at once, with your agents as you left them. Your records are kept.",
         facts: [{ label: "Amount due", value: amount }],
         button: pay,
       });
@@ -1114,7 +1132,7 @@ async function planAccess(ctx: MutationCtx, company: Doc<"companies">, ref: stri
         tone: "danger",
         subject: "Your Selestial plan was canceled",
         heading: "Your plan was canceled",
-        body: `The plan stayed unpaid for 30 days, so it was canceled. Your company's records are kept, and choosing a plan again brings your workspace and agents back.`,
+        body: `The plan stayed unpaid, so Selestial canceled it. Your company's records are kept, and choosing a plan again brings your workspace and agents back.`,
         facts: [{ label: "Unpaid", value: amount }],
         button: { label: "Choose a plan", path: "/app/settings/billing" },
       });
@@ -1125,7 +1143,7 @@ async function planAccess(ctx: MutationCtx, company: Doc<"companies">, ref: stri
         tone: "info",
         subject: "Your Selestial account is open again",
         heading: "Thanks, you're all set",
-        body: "The payment went through. Your workspace is open again and your agents are back to how you left them.",
+        body: "The payment went through. Your workspace is open again and everything is running as you left it.",
         facts: [{ label: "Paid", value: row.resolution === "paid" ? amount : null }],
         button: { label: "Open Selestial", path: "/app" },
       });

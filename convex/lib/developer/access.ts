@@ -87,7 +87,7 @@ export async function authorize(ctx: QueryCtx, input: { keyId: string; secretHas
   if (!company || company.suspendedAt !== undefined || company.closingAt !== undefined || company.deletedAt !== undefined) return { ok: false, code: "company_unavailable", key, connection };
   const access = await developerAccessOf(ctx, company._id);
   if (!access || access.status !== "granted") return { ok: false, code: "access_not_granted", key, connection };
-  if (company.billingLockedAt !== undefined) return { ok: false, code: "plan_inactive", message: "The company's Selestial plan is unpaid, so the API is paused until it is paid.", key, connection };
+  if (company.billingStoppedAt !== undefined) return { ok: false, code: "plan_inactive", message: "The company's Selestial plan is unpaid, so the API is paused until it is paid.", key, connection };
   const plan = verifiedPlan(company);
   if (!plan) return { ok: false, code: "plan_inactive", key, connection };
   const granted = within(key.scopes, connection.scopes);
@@ -116,7 +116,7 @@ export async function connectionProblem(ctx: QueryCtx, connection: Doc<"integrat
   if (!company || company.suspendedAt !== undefined || company.closingAt !== undefined || company.deletedAt !== undefined) return "company_unavailable";
   const access = await developerAccessOf(ctx, company._id);
   if (!access || access.status !== "granted") return "access_not_granted";
-  if (company.billingLockedAt !== undefined || !verifiedPlan(company)) return "plan_inactive";
+  if (company.billingStoppedAt !== undefined || !verifiedPlan(company)) return "plan_inactive";
   return null;
 }
 

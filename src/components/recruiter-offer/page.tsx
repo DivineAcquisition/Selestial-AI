@@ -388,7 +388,8 @@ export function RecruiterOfferPage() {
   // The hero's button always books a call, whatever mode the other actions are in.
   // The Recruiter offer runs on the access host, so its call is booked on that host's iClosed page.
   const bookHref = hrefFor(ACCESS_BOOK_PATH, hosts);
-  const signInHref = hrefFor(`/login?next=${encodeURIComponent("/app/agents/recruiter")}`, hosts);
+  // An existing account signing in from the offer lands on the offer and its checkout, not on a locked agent.
+  const signInHref = hrefFor(`/login?next=${encodeURIComponent("/app/recruiter-start")}`, hosts);
   const links = FOOTER.links.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
   return (
     <>

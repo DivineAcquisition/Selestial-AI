@@ -392,9 +392,9 @@ describe("billing", () => {
       const s = await setup();
       billing.seed(s.companyId, { plan: "operate", grant: 1000, cardOnFile: false });
       await sync(s.t, s.companyId);
-      expect(await refusal(s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 500 }))).toMatch(/not offered/);
-      process.env.BILLING_TOP_UP_PACKS = "500";
-      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 500 });
+      expect(await refusal(s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 480 }))).toMatch(/not offered/);
+      process.env.BILLING_TOP_UP_PACKS = "480";
+      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 480 });
       await settle(s.t);
       await s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId });
       await settle(s.t);
@@ -404,17 +404,54 @@ describe("billing", () => {
       // Paid: a retried request with the same key is a replay, not a second purchase.
       billing.customerFor(`company_${s.companyId}`).cardOnFile = true;
       billing.state.keys.clear();
-      const paid = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 500 });
+      const paid = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 480 });
       await settle(s.t);
       await s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId: paid });
       await settle(s.t);
       await s.t.action(internal.billing.runIntent, { intentId: paid });
-      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(500);
+      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(480);
       const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
-      expect(view.connected && view.account?.credits).toMatchObject({ purchased: { granted: 500, remaining: 500 }, included: { granted: 1000 } });
+      expect(view.connected && view.account?.credits).toMatchObject({ purchased: { granted: 480, remaining: 480 }, included: { granted: 1000 } });
       // A top-up adds credits, never an agent.
       const company = await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
       expect(agentVerdict(company, "quality")).toMatchObject({ ok: false });
+    });
+
+    it("sell only the approved packs, each at exactly its approved price", async () => {
+      const s = await setup();
+      billing.seed(s.companyId, { plan: "operate", grant: 1000 });
+      await sync(s.t, s.companyId);
+      process.env.BILLING_TOP_UP_PACKS = "500,185";
+      // A size that was never approved is not offered even when listed.
+      expect(await refusal(s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 500 }))).toMatch(/not offered/);
+      process.env.BILLING_TOP_UP_PACKS = "on";
+      const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
+      expect(view.connected && view.topUps.packs).toEqual([
+        { credits: 185, priceCents: 1000, bonusPercent: 10 },
+        { credits: 480, priceCents: 2500, bonusPercent: 15 },
+        { credits: 1000, priceCents: 5000, bonusPercent: 20 },
+        { credits: 2090, priceCents: 10000, bonusPercent: 25 },
+      ]);
+      // Customers see the pack, never the billing provider's plan id.
+      expect(JSON.stringify(view)).not.toContain("credit_pack_");
+      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 1000 });
+      await settle(s.t);
+      expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId })).toMatchObject({ stage: "awaiting_confirmation", preview: { dueNowCents: 5000 } });
+      expect(billing.state.calls.find((call) => call.path === "/v1/billing.preview_attach")?.body).toMatchObject({ plan_id: "credit_pack_50" });
+    });
+
+    it("are refused, with nothing charged, when billing would charge anything but the approved price", async () => {
+      const s = await setup();
+      billing.seed(s.companyId, { plan: "operate", grant: 1000 });
+      await sync(s.t, s.companyId);
+      process.env.BILLING_TOP_UP_PACKS = "on";
+      // A catalog that drifted: Autumn would charge $26 for the $25 pack.
+      billing.state.packPriceDrift = 1;
+      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 480 });
+      await settle(s.t);
+      expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId })).toMatchObject({ stage: "failed", problem: expect.stringContaining("Nothing was charged") });
+      expect(billing.state.calls.filter((call) => call.path === "/v1/billing.attach")).toHaveLength(0);
+      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(0);
     });
   });
 
@@ -496,8 +533,8 @@ describe("billing", () => {
   describe("a purchase whose outcome is not known", () => {
     const attaches = () => billing.state.calls.filter((call) => call.path === "/v1/billing.attach");
     async function topUp(s: Awaited<ReturnType<typeof setup>>) {
-      process.env.BILLING_TOP_UP_PACKS = "500";
-      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 500 });
+      process.env.BILLING_TOP_UP_PACKS = "480";
+      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 480 });
       await settle(s.t);
       await s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId });
       await settle(s.t);
@@ -513,7 +550,7 @@ describe("billing", () => {
       const intentId = await topUp(s);
       expect(attaches()).toHaveLength(2);
       expect(new Set(attaches().map((call) => call.key))).toEqual(new Set([`intent:${intentId}`]));
-      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(500);
+      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(480);
       // Autumn's record shows the paid invoice, so the purchase is closed as done, never as failed.
       expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId })).toMatchObject({ stage: "done", problem: null });
       const types = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).map((event) => event.type));
@@ -540,8 +577,8 @@ describe("billing", () => {
       // It did go through after all: the next time Autumn's record is read, the purchase is closed as paid.
       billing.state.outage = "none";
       const customer = billing.customerFor(`company_${s.companyId}`);
-      customer.purchased += 500;
-      customer.invoices.push({ id: "in_late", plan_ids: ["credit_top_up"], status: "paid", total: 5, currency: "usd", created_at: Date.now(), hosted_invoice_url: null });
+      customer.purchased += 480;
+      customer.invoices.push({ id: "in_late", plan_ids: ["credit_pack_25"], status: "paid", total: 25, currency: "usd", created_at: Date.now(), hosted_invoice_url: null });
       await sync(s.t, s.companyId);
       expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId })).toMatchObject({ stage: "done", problem: null });
     });
@@ -550,10 +587,10 @@ describe("billing", () => {
       const s = await setup();
       billing.seed(s.companyId, { plan: "operate", grant: 1000 });
       await sync(s.t, s.companyId);
-      process.env.BILLING_TOP_UP_PACKS = "500";
+      process.env.BILLING_TOP_UP_PACKS = "480";
       // Unreachable before the price was even shown: nothing was sent.
       billing.state.outage = "network";
-      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 500 });
+      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 480 });
       await settle(s.t);
       expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId })).toMatchObject({ stage: "failed", problem: expect.stringContaining("Nothing was charged") });
       expect(attaches()).toHaveLength(0);
@@ -566,8 +603,8 @@ describe("billing", () => {
       return view.connected ? view.pendingIntent : null;
     };
     async function start(s: Awaited<ReturnType<typeof setup>>) {
-      process.env.BILLING_TOP_UP_PACKS = "500";
-      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 500 });
+      process.env.BILLING_TOP_UP_PACKS = "480";
+      const intentId = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 480 });
       await settle(s.t);
       await s.as.mutation(api.billing.confirmIntent, { companyId: s.companyId, intentId });
       await settle(s.t);
@@ -590,7 +627,7 @@ describe("billing", () => {
       await settle(s.t);
       expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId })).toMatchObject({ stage: "done", url: null });
       expect(await pending(s)).toBeNull();
-      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(500);
+      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(480);
     });
 
     it("closes a plan change the same way, from the plan Autumn reports", async () => {
@@ -619,16 +656,16 @@ describe("billing", () => {
       await sync(s.t, s.companyId);
       expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId: paid })).toMatchObject({ stage: "done" });
       expect(await s.as.query(api.billing.intent, { companyId: s.companyId, intentId: abandoned })).toMatchObject({ stage: "payment_needed" });
-      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(500);
+      expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(480);
     });
 
     it("lets the Owner close a purchase in progress, and forgets one left untouched for half an hour", async () => {
       const s = await setup();
       billing.seed(s.companyId, { plan: "operate", grant: 1000, cardOnFile: false });
       await sync(s.t, s.companyId);
-      process.env.BILLING_TOP_UP_PACKS = "500";
+      process.env.BILLING_TOP_UP_PACKS = "480";
       // A price that was shown and never confirmed.
-      const previewed = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 500 });
+      const previewed = await s.as.mutation(api.billing.startTopUp, { companyId: s.companyId, credits: 480 });
       await settle(s.t);
       expect(await pending(s)).toBe(previewed);
       vi.setSystemTime(NOW + 31 * 60_000);

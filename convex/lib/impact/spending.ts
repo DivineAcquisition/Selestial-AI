@@ -12,7 +12,7 @@
  * Money is kept in two units and converted only here: cents for invoices and top-ups, whole units of $0.0001
  * for messaging (lib/messagingBilling/money.ts). Live and sandbox records are never read together.
  */
-import { AUTUMN } from "../billing/catalog";
+import { AUTUMN, CREDIT_PURCHASE_PLANS } from "../billing/catalog";
 import { UNITS_PER_CENT } from "../messagingBilling/money";
 import { addMonths } from "./periods";
 
@@ -28,7 +28,7 @@ export const unitsToCents = (units: number) => units / UNITS_PER_CENT;
 
 export function classifyInvoice(invoice: InvoiceRow, messagingInvoiceIds: ReadonlySet<string>): InvoiceKind {
   const plans = invoice.planIds ?? [];
-  if (plans.includes(AUTUMN.topUpPlan)) return "credit_top_up";
+  if (plans.some((plan) => CREDIT_PURCHASE_PLANS.has(plan))) return "credit_top_up";
   if (plans.includes(AUTUMN.messagingTopUpPlan) || messagingInvoiceIds.has(invoice.id)) return "messaging_top_up";
   if (plans.length) return "plan";
   return "other";

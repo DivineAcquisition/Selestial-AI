@@ -151,6 +151,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   // ── Selestial's own billing ledger: kept ─────────────────────────────────────────────────────────
   keep("billingAccounts", "Selestial's billing record for the company: the plan, Autumn customer id and balances. Selestial's own accounting."),
   keep("billingDunning", "Unpaid Selestial invoices and what happened to each: Selestial's own accounting."),
+  keep("billingAllowances", "How much of the free initial Recruiter setup the company used: Selestial's own billing record, and what keeps the allowance to once per company. No personal data."),
   keep("billingIntents", "Purchases the company started with Selestial. The short-lived payment address is removed.", { personal: ["url", "problem"] }),
   keep("recruiterIntros", "The booked-demo introductory Recruiter month: when it was reserved, paid and ended. Selestial's own billing record, and what keeps it to once per company. No personal data.", { personal: ["switchProblem", "releaseReason"] }),
   del("demoBookings", "The company's own Selestial demo bookings (who booked, when, and what they wanted to cover). Selestial's sales record of a person, not needed once the company is gone."),
@@ -580,6 +581,7 @@ export const COMPANY_TOMBSTONE_KEEPS: Readonly<Record<string, string>> = {
   deletedAt: "Deletion bookkeeping: when the deletion finished.",
   suspendedAt: "Set at deletion if not already: nothing is sent for the company.",
   billingLockedAt: "Billing: set and cleared only by billing (convex/billingLock.ts).",
+  billingStoppedAt: "Billing: set and cleared only by billing (convex/billingLock.ts).",
   plan: "Billing: the verified plan, written only by billing sync; Staff › Account Economics shows it.",
   agentBonuses: "Billing: the early-user Quality grant, written only by billing sync.",
   excludeFromCounts: "Keeps a test or demo company out of public counts. Not personal.",

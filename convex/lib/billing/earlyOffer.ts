@@ -26,7 +26,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { AutumnEnv } from "./autumn";
-import { AUTUMN, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS } from "./catalog";
+import { AUTUMN, CREDIT_PURCHASE_PLANS, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS } from "./catalog";
 import type { Projection } from "./projection";
 import { FOUNDING_OFFER, enrollmentState, type Campaign } from "../founding/offer";
 
@@ -80,7 +80,7 @@ export async function placesUsed(ctx: QueryCtx | MutationCtx, env: AutumnEnv, no
 }
 
 /** Autumn plan ids a Recruiter subscriber pays for without ever paying for Operate or Expand. */
-const RECRUITER_ERA_PLANS: ReadonlySet<string> = new Set([AUTUMN.plans.recruiter, AUTUMN.recruiterIntroPlan, AUTUMN.topUpPlan, AUTUMN.messagingTopUpPlan]);
+const RECRUITER_ERA_PLANS: ReadonlySet<string> = new Set([AUTUMN.plans.recruiter, AUTUMN.recruiterIntroPlan, ...CREDIT_PURCHASE_PLANS, AUTUMN.messagingTopUpPlan]);
 
 function recruiterOnlyInvoice(invoice: Doc<"billingAccounts">["invoices"][number]): boolean {
   const plans = invoice.planIds ?? [];

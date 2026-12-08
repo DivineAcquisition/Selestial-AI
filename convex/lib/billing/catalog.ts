@@ -167,6 +167,31 @@ export const PLANS: Record<PlanId, { name: string; monthlyCents: number; positio
   },
 };
 
+/**
+ * Monthly Selestial Credits included in each plan, as approved by the Owner and pushed to Autumn: Operate 5,000 and
+ * Expand 10,000 (November 16, 2026); Recruiter 650 (December 8, 2026: Operate's credits per dollar at $39). Shown
+ * before payment; Autumn's balance remains the authority on what a company actually holds.
+ */
+export const APPROVED_INCLUDED_CREDITS: Record<PlanId, number> = { operate: 5_000, expand: 10_000, recruiter: 650 };
+
+/**
+ * AI credit packs, approved by the Owner on December 8, 2026: priced from Operate's credits per dollar ($299 for
+ * 5,000, about 16.7 a dollar) with a bonus that grows with the pack (10%, 15%, 20%, 25%), rounded. Each pack is its
+ * own one-off Autumn add-on plan (prepaid, one billing unit = the whole pack), so it can be bought again and again
+ * and its price can never be edited in place. Purchased credits are used after the month's included credits and do
+ * not reset. A price change is a new plan id, never an edit (docs/billing/09-catalog-process.md).
+ */
+export const CREDIT_PACKS = [
+  { planId: "credit_pack_10", priceCents: 1_000, credits: 185, bonusPercent: 10 },
+  { planId: "credit_pack_25", priceCents: 2_500, credits: 480, bonusPercent: 15 },
+  { planId: "credit_pack_50", priceCents: 5_000, credits: 1_000, bonusPercent: 20 },
+  { planId: "credit_pack_100", priceCents: 10_000, credits: 2_090, bonusPercent: 25 },
+] as const;
+export type CreditPack = (typeof CREDIT_PACKS)[number];
+
+/** Every Autumn plan that sells credits: the packs, and the unpriced generic top-up id kept for old records. */
+export const CREDIT_PURCHASE_PLANS: ReadonlySet<string> = new Set([AUTUMN.topUpPlan, ...CREDIT_PACKS.map((pack) => pack.planId)]);
+
 /** In both plans. Credits pay for the AI work inside them, not for the features. */
 export const BOTH_PLANS_INCLUDE = [
   "Company Chat",

@@ -21,23 +21,25 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { AutumnEnv } from "../billing/autumn";
-import { AUTUMN, isFullPlan, RECRUITER_INTRO, type PlanId } from "../billing/catalog";
+import { APPROVED_INCLUDED_CREDITS, AUTUMN, isFullPlan, RECRUITER_INTRO, type PlanId } from "../billing/catalog";
 import type { Projection } from "../billing/projection";
 
 /** A reserved introductory month waits this long for its payment: as long as a payment page stays open. */
 export const INTRO_RESERVE_MS = 24 * 3_600_000;
 
 /**
- * Online checkout for Recruiter is open only when switched on (RECRUITER_CHECKOUT=on) AND a monthly credit
- * allowance is configured (SELESTIAL_RECRUITER_CREDITS, the same value pushed to Autumn). Off by default: the
- * "recruiter" and "recruiter_intro" plans must exist in Autumn first (cd billing && npx atmn push).
+ * Recruiter's monthly credit allowance: the approved 650 (lib/billing/catalog.ts APPROVED_INCLUDED_CREDITS).
+ * SELESTIAL_RECRUITER_CREDITS overrides it for the sandbox and tests only; it must match what was pushed to Autumn.
+ *
+ * Online checkout for Recruiter is open only when switched on (RECRUITER_CHECKOUT=on). Off by default: the
+ * "recruiter" and "recruiter_intro" plans must exist in Autumn first (docs/billing/09-catalog-process.md).
  */
-export function recruiterCredits(env: Record<string, string | undefined> = process.env): number | null {
+export function recruiterCredits(env: Record<string, string | undefined> = process.env): number {
   const value = Number(env.SELESTIAL_RECRUITER_CREDITS);
-  return Number.isInteger(value) && value > 0 ? value : null;
+  return env.SELESTIAL_RECRUITER_CREDITS?.trim() && Number.isInteger(value) && value > 0 ? value : APPROVED_INCLUDED_CREDITS.recruiter;
 }
 export function recruiterCheckoutOn(env: Record<string, string | undefined> = process.env): boolean {
-  return env.RECRUITER_CHECKOUT?.trim().toLowerCase() === "on" && recruiterCredits(env) !== null;
+  return env.RECRUITER_CHECKOUT?.trim().toLowerCase() === "on";
 }
 
 export async function introFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, env: AutumnEnv): Promise<Doc<"recruiterIntros"> | null> {

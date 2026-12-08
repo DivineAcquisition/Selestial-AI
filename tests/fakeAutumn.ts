@@ -3,6 +3,8 @@
  * documentation describes them, and can be told to fail the ways Autumn can: unreachable, 5xx, a 202
  * "allowed fail-open", or an Idempotency-Key replay (409). Nothing reaches the network.
  */
+import { CREDIT_PACKS } from "../convex/lib/billing/catalog";
+
 /** Autumn's plan ids: operate_early is the $199 early-user price of Operate, its own plan in the same group. */
 type PlanId = "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro";
 type Lock = { customerId: string; credits: number; expiresAt: number; finalized: "confirm" | "release" | null; properties: Record<string, unknown>; feature?: string };
@@ -54,6 +56,8 @@ export function fakeAutumn() {
     /** Balance history entries; null answers 404, as for a customer without history yet. */
     ledger: null as unknown[] | null,
     topUpPrice: 0.01,
+    /** Dollars added to an approved pack's price, to stand for a catalog that drifted from the approved one. */
+    packPriceDrift: 0,
     /** Billing controls set per customer (automatic top-ups). */
     billingControls: new Map<string, unknown>(),
   };
@@ -125,13 +129,19 @@ export function fakeAutumn() {
     customer.purchasedUsed += credits - fromIncluded;
   };
 
+  /** What Autumn charges for credits: an approved pack's price per whole pack (one billing unit), or the test price. */
+  const creditPrice = (plan: string, quantity: number) => {
+    const pack = CREDIT_PACKS.find((row) => row.planId === plan);
+    return pack ? Math.round((quantity / pack.credits) * pack.priceCents) / 100 + state.packPriceDrift : quantity * state.topUpPrice;
+  };
+
   /** A purchase takes effect: the plan or funds, and its paid invoice. */
   const purchase = (customer: Customer, body: Record<string, unknown>) => {
     const plan = body.plan_id as string;
-    if (plan === "credit_top_up") {
+    if (plan === "credit_top_up" || plan.startsWith("credit_pack_")) {
       const quantity = Number((body.feature_quantities as { quantity: number }[])[0].quantity);
       customer.purchased += quantity;
-      customer.invoices.push({ id: `in_credits_${customer.invoices.length + 1}`, plan_ids: [plan], status: "paid", total: quantity * state.topUpPrice, currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/credits" });
+      customer.invoices.push({ id: `in_credits_${customer.invoices.length + 1}`, plan_ids: [plan], status: "paid", total: creditPrice(plan, quantity), currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/credits" });
       return { customer_id: customer.id, payment_url: null };
     }
     if (plan === "messaging_top_up") {
@@ -249,9 +259,10 @@ export function fakeAutumn() {
           const total = quantity / 10_000;
           return json(200, { currency: "usd", total, subtotal: total, line_items: [{ display_name: "Messaging funds", total }], plan_activates: "on_payment", incoming: [{ plan_id: plan, effective_at: null }] });
         }
-        if (plan === "credit_top_up") {
+        if (plan === "credit_top_up" || plan.startsWith("credit_pack_")) {
           const quantity = Number((body.feature_quantities as { quantity: number }[])[0].quantity);
-          return json(200, { currency: "usd", total: quantity * state.topUpPrice, subtotal: quantity * state.topUpPrice, line_items: [{ display_name: "Credit top-up", total: quantity * state.topUpPrice }], plan_activates: "on_payment", incoming: [{ plan_id: plan, effective_at: null }] });
+          const total = creditPrice(plan, quantity);
+          return json(200, { currency: "usd", total, subtotal: total, line_items: [{ display_name: "Credit top-up", total }], plan_activates: "on_payment", incoming: [{ plan_id: plan, effective_at: null }] });
         }
         const target = plan as PlanId;
         const downgrade = customer.plan === "expand" && target === "operate";

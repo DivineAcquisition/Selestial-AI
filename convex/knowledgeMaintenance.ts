@@ -35,9 +35,9 @@ const ENTRY_PAGE = 200;
 /** The key of the daily Drive read: one per choice per day, so the pass never queues the same read twice. */
 export const dailySyncKey = (resourceId: string, at: number) => `knowledge_import:${resourceId}:day:${Math.floor(at / DAY)}`;
 
-/** Whether the company may have Selestial read its sources on its own: a full plan, not locked for an unpaid bill. */
+/** Whether the company may have Selestial read its sources on its own: a full plan, not stopped for an unpaid bill. */
 function mayReadOnItsOwn(company: Doc<"companies"> | null): company is Doc<"companies"> {
-  if (!company || company.billingLockedAt !== undefined) return false;
+  if (!company || company.billingStoppedAt !== undefined) return false;
   const plan = verifiedPlan(company);
   return !plan || isFullPlan(plan);
 }

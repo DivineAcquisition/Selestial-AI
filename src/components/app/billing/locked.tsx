@@ -84,7 +84,7 @@ function useCardUpdate(companyId: Id<"companies">) {
 }
 
 /**
- * The whole app, while the Selestial plan is unpaid after two failed payments (convex/billingLock.ts).
+ * The whole app, while the Selestial plan is unpaid 7 days after the first failed payment (convex/billingLock.ts).
  * The Owner sees what's owed and pays; everyone else sees who can. The page reopens by itself the
  * moment Stripe reports the payment, because the lock is read live.
  */
@@ -146,14 +146,14 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
   const timezone = status.timezone;
   const amount = money(status.amountCents, status.currency);
   const now = useNow();
-  const daysLeft = status.cancelAt && now ? Math.max(0, Math.ceil((status.cancelAt - now) / DAY)) : null;
+  const daysLeft = !status.stopped && status.stopAt && now ? Math.max(0, Math.ceil((status.stopAt - now) / DAY)) : null;
   const others = (businesses ?? []).filter((row) => row.companyId !== companyId);
 
   const steps: Step[] = [
     { label: "Payment didn't go through", detail: status.firstFailedAt ? day(status.firstFailedAt, timezone) : "First attempt", state: "failed" },
-    { label: "Tried again, also declined", detail: status.lastFailedAt ? `${day(status.lastFailedAt, timezone)} · attempt ${status.attempts}` : `Attempt ${status.attempts}`, state: "failed" },
-    { label: "Account locked", detail: status.lockedAt ? `Since ${day(status.lockedAt, timezone)}. Pay to reopen it at once.` : "Pay to reopen it at once.", state: "current" },
-    { label: "Plan canceled if still unpaid", detail: status.cancelAt ? `${day(status.cancelAt, timezone)}${daysLeft !== null ? ` · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left` : ""}` : "After 30 days locked", state: "upcoming" },
+    { label: "Tried again each day, also declined", detail: status.lastFailedAt ? `${day(status.lastFailedAt, timezone)} · attempt ${status.attempts}` : `Attempt ${status.attempts}`, state: "failed" },
+    { label: "Account locked", detail: status.lockedAt ? `Since ${day(status.lockedAt, timezone)}. Pay to reopen it at once.` : "Pay to reopen it at once.", state: status.stopped ? "failed" : "current" },
+    { label: status.stopped ? "Agents and integrations stopped" : "Agents and integrations stop if still unpaid", detail: status.stopAt ? `${day(status.stopAt, timezone)}${daysLeft !== null ? ` · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left` : ""}` : "7 days after the lock", state: status.stopped ? "current" : "upcoming" },
   ];
 
   return (
@@ -186,7 +186,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
               {status.companyName}&rsquo;s account is locked until the payment goes through
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-              We tried twice to collect the Selestial plan payment and both attempts were declined. {status.owner ? "Pay the invoice and your workspace reopens right away, with everything just as you left it." : `Only the Owner${status.ownerName ? `, ${status.ownerName},` : ""} can pay. Once they do, the workspace reopens for everyone right away.`}
+              The Selestial plan payment has been declined for a week. {status.stopped ? "Your agents and integrations have stopped; your customers' booking pages still work." : "Your agents, integrations and customers' booking pages are still running."} {status.owner ? "Pay the past-due amount and your workspace reopens right away, with everything just as you left it." : `Only the Owner${status.ownerName ? `, ${status.ownerName},` : ""} can pay. Once they do, the workspace reopens for everyone right away.`}
             </p>
 
             <div className="mt-6 rounded-2xl border border-border bg-background p-4 sm:p-5">
@@ -197,7 +197,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
                 </span>
                 {daysLeft !== null ? (
                   <span className="rounded-xl border border-border bg-card px-3 py-2 text-right">
-                    <span className="block text-xs text-muted-foreground">Plan canceled in</span>
+                    <span className="block text-xs text-muted-foreground">Agents stop in</span>
                     <span className="block text-sm font-semibold text-strong tabular-nums">
                       {daysLeft} day{daysLeft === 1 ? "" : "s"}
                     </span>
@@ -310,7 +310,7 @@ export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
       <p className="min-w-0 flex-1">
         <span className="font-medium">Your Selestial payment of {money(warning.amountCents, warning.currency)} didn&rsquo;t go through.</span>{" "}
         <span className="text-muted-foreground">
-          {warning.nextAttemptAt ? `We'll try again on ${day(warning.nextAttemptAt, status.timezone)}. ` : "We'll try again soon. "}If that fails too, the account locks until it&rsquo;s paid.
+          {warning.nextAttemptAt ? `We'll try again on ${day(warning.nextAttemptAt, status.timezone)}. ` : ""}If it&rsquo;s still unpaid on {day(warning.lockAt, status.timezone)}, the account locks until it&rsquo;s paid. Your agents keep running.
         </span>
       </p>
       <span className="flex shrink-0 gap-2">

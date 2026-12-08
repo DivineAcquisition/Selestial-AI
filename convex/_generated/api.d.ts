@@ -223,6 +223,7 @@ import type * as lib_attribution_model from "../lib/attribution/model.js";
 import type * as lib_authority from "../lib/authority.js";
 import type * as lib_availability from "../lib/availability.js";
 import type * as lib_billing_access from "../lib/billing/access.js";
+import type * as lib_billing_allowance from "../lib/billing/allowance.js";
 import type * as lib_billing_entitlements from "../lib/billing/entitlements.js";
 import type * as lib_billing_autumn from "../lib/billing/autumn.js";
 import type * as lib_billing_catalog from "../lib/billing/catalog.js";
@@ -235,6 +236,7 @@ import type * as lib_billing_proposedPlans from "../lib/billing/proposedPlans.js
 import type * as lib_billing_rateCards from "../lib/billing/rateCards.js";
 import type * as lib_billing_reserve from "../lib/billing/reserve.js";
 import type * as lib_billing_retention from "../lib/billing/retention.js";
+import type * as lib_billing_returns from "../lib/billing/returns.js";
 import type * as lib_billing_simulator from "../lib/billing/simulator.js";
 import type * as lib_billing_simulatorAssumptions from "../lib/billing/simulatorAssumptions.js";
 import type * as lib_booking_agreement from "../lib/booking/agreement.js";
@@ -1250,6 +1252,7 @@ declare const fullApi: ApiFromModules<{
   "lib/authority": typeof lib_authority;
   "lib/availability": typeof lib_availability;
   "lib/billing/access": typeof lib_billing_access;
+  "lib/billing/allowance": typeof lib_billing_allowance;
   "lib/billing/entitlements": typeof lib_billing_entitlements;
   "lib/billing/autumn": typeof lib_billing_autumn;
   "lib/billing/catalog": typeof lib_billing_catalog;
@@ -1262,6 +1265,7 @@ declare const fullApi: ApiFromModules<{
   "lib/billing/rateCards": typeof lib_billing_rateCards;
   "lib/billing/reserve": typeof lib_billing_reserve;
   "lib/billing/retention": typeof lib_billing_retention;
+  "lib/billing/returns": typeof lib_billing_returns;
   "lib/billing/simulator": typeof lib_billing_simulator;
   "lib/billing/simulatorAssumptions": typeof lib_billing_simulatorAssumptions;
   "lib/booking/agreement": typeof lib_booking_agreement;
