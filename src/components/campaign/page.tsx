@@ -42,35 +42,33 @@ function Section({ id, title, intro, children, className }: { id: string; title:
 function Hero() {
   return (
     <section id="hero" aria-labelledby="hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden pt-28 pb-14 sm:-mt-[76px] sm:pt-32 sm:pb-20")}>
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_15%_0%,rgba(104,56,239,0.13),transparent_70%),radial-gradient(45%_40%_at_95%_15%,rgba(104,56,239,0.08),transparent_70%)]" />
-      <div className={shell}>
-        <p data-hero="qualifier" className="inline-flex max-w-full items-start gap-2 rounded-2xl border border-[#e2d9ff] bg-white px-3 py-1.5 text-[11px] leading-snug font-semibold tracking-[0.12em] text-[#5126c7] uppercase shadow-[0_8px_24px_-18px_rgba(81,38,199,0.6)] sm:items-center sm:rounded-full sm:text-[11.5px]">
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_45%_at_50%_0%,rgba(104,56,239,0.13),transparent_70%)]" />
+      <div className={cn(shell, "flex flex-col items-center text-center")}>
+        <p data-hero="qualifier" className="inline-flex max-w-full items-start gap-2 text-left rounded-2xl border border-[#e2d9ff] bg-white px-3 py-1.5 text-[11px] leading-snug font-semibold tracking-[0.12em] text-[#5126c7] uppercase shadow-[0_8px_24px_-18px_rgba(81,38,199,0.6)] sm:items-center sm:rounded-full sm:text-[11.5px]">
           <span aria-hidden className="mt-[5px] size-1.5 shrink-0 rounded-full bg-[#6838ef] sm:mt-0" />
           {HERO.qualifier}
         </p>
-        <h1 id="hero-title" className="mt-5 max-w-[17ch] font-heading text-[32px] leading-[1.07] font-semibold tracking-[-0.03em] text-strong text-balance sm:max-w-4xl sm:text-[44px] lg:text-[54px]">
+        <h1 id="hero-title" className="mt-6 max-w-[17ch] font-heading text-[32px] leading-[1.07] font-semibold tracking-[-0.03em] text-strong text-balance sm:max-w-4xl sm:text-[46px] lg:text-[54px]">
           {HERO.headline}
         </h1>
-        <div className="mt-7 grid gap-7 sm:mt-9 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:items-center lg:gap-12">
-          <div data-hero="vsl" className="relative">
-            <div aria-hidden className="pointer-events-none absolute -inset-3 -z-10 rounded-[28px] bg-[radial-gradient(70%_70%_at_50%_40%,rgba(104,56,239,0.18),transparent_75%)] blur-xl" />
-            <CampaignVsl />
-          </div>
-          <div>
-            <p data-hero="subhead" className="max-w-xl text-[16.5px] leading-relaxed text-strong sm:text-[18px]">
+        <div data-hero="vsl" className="relative mt-8 w-full max-w-4xl text-left sm:mt-10">
+          <div aria-hidden className="pointer-events-none absolute -inset-3 -z-10 rounded-[28px] bg-[radial-gradient(70%_70%_at_50%_40%,rgba(104,56,239,0.18),transparent_75%)] blur-xl" />
+          <CampaignVsl />
+        </div>
+        <div className="flex flex-col items-center">
+            <p data-hero="subhead" className="mt-8 max-w-2xl text-[16.5px] leading-relaxed text-strong sm:mt-10 sm:text-[18px]">
               {HERO.subhead}
             </p>
-            <div className="mt-6">
+            <div className="mt-6 w-full sm:w-auto">
               <BookingCta position="hero" className="w-full sm:w-auto" />
             </div>
-            <p data-hero="supporting" className="mt-4 flex max-w-md items-start gap-2 text-sm leading-relaxed text-muted-foreground">
+            <p data-hero="supporting" className="mt-4 flex max-w-md items-start justify-center gap-2 text-sm leading-relaxed text-muted-foreground">
               <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="2.5" y="3.5" width="11" height="10" rx="2" />
                 <path d="M2.5 6.5h11M5.5 2v2.5M10.5 2v2.5" />
               </svg>
               {HERO.supporting}
             </p>
-          </div>
         </div>
         <ProofStrip />
       </div>
@@ -88,7 +86,7 @@ const PROOF_ICONS: Record<(typeof HERO.proof)[number]["icon"], ReactNode> = {
 /** Product facts, not customer results. */
 function ProofStrip() {
   return (
-    <ul data-hero="proof" aria-label="About Selestial" className="mt-10 grid gap-3 sm:mt-12 sm:grid-cols-2 lg:grid-cols-4">
+    <ul data-hero="proof" aria-label="About Selestial" className="mt-10 grid w-full gap-3 text-left sm:mt-12 sm:grid-cols-2 lg:grid-cols-4">
       {HERO.proof.map((item) => (
         <li key={item.title} className="flex items-start gap-3 rounded-2xl border border-[#ece6fd] bg-white/80 px-4 py-3.5 shadow-[0_14px_40px_-34px_rgba(81,38,199,0.6)]">
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#eee8ff] text-[#6838ef]">

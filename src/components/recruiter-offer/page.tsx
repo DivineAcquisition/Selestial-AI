@@ -84,30 +84,30 @@ function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
   const [before] = HERO.headline.split(HERO.highlight);
   return (
     <section id="recruiter-hero" aria-labelledby="recruiter-hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-[#f8f9fc] pt-28 pb-20 sm:-mt-[76px] sm:pt-36 sm:pb-24")}>
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_45%_at_20%_0%,rgba(104,56,239,0.12),transparent_70%),radial-gradient(40%_40%_at_90%_20%,rgba(104,56,239,0.08),transparent_70%)]" />
-      <div className={cn(shell, "grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14")}>
-        <div data-hero="copy">
-          <p data-hero="qualifier" className="inline-flex max-w-full items-start gap-2 rounded-2xl border border-[#e2d9ff] bg-white px-3 py-1.5 text-[11px] leading-snug font-semibold tracking-[0.12em] text-[#5126c7] uppercase shadow-[0_8px_24px_-18px_rgba(81,38,199,0.6)] sm:items-center sm:rounded-full">
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_45%_at_50%_0%,rgba(104,56,239,0.12),transparent_70%)]" />
+      <div className={cn(shell, "flex flex-col items-center text-center")}>
+        <div data-hero="copy" className="flex flex-col items-center">
+          <p data-hero="qualifier" className="inline-flex max-w-full items-start gap-2 text-left rounded-2xl border border-[#e2d9ff] bg-white px-3 py-1.5 text-[11px] leading-snug font-semibold tracking-[0.12em] text-[#5126c7] uppercase shadow-[0_8px_24px_-18px_rgba(81,38,199,0.6)] sm:items-center sm:rounded-full">
             <span aria-hidden className="mt-[5px] size-1.5 shrink-0 rounded-full bg-[#6838ef] sm:mt-0" />
             {HERO.qualifier}
           </p>
-          <h1 id="recruiter-hero-title" className="mt-5 font-heading text-[32px] leading-[1.07] font-semibold tracking-[-0.03em] text-strong text-balance sm:text-[44px] lg:text-[48px]">
+          <h1 id="recruiter-hero-title" className="mt-6 max-w-4xl font-heading text-[32px] leading-[1.07] font-semibold tracking-[-0.03em] text-strong text-balance sm:text-[46px] lg:text-[52px]">
             {/* A word joiner keeps the dash on the line with the word before it. */}
             {before.replace(/\s*—$/, "\u2060—")}
             <span className="text-[#6838ef]">{HERO.highlight}</span>
           </h1>
-          <p data-hero="subhead" className="mt-5 max-w-xl text-[16.5px] leading-relaxed text-strong sm:text-[18px]">
+          <p data-hero="subhead" className="mt-5 max-w-2xl text-[16.5px] leading-relaxed text-strong sm:text-[18px]">
             {HERO.subhead}
           </p>
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+          <div className="mt-7 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row sm:gap-5">
             <RecruiterCta href={ctaHref} position="hero" className="w-full sm:w-auto" />
             <RecruiterCta href={bookHref} position="hero-book" variant="link" label={HERO.book} />
           </div>
-          <p data-hero="supporting" className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">
+          <p data-hero="supporting" className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">
             {HERO.supporting}
           </p>
           <div data-hero="capabilities" className="mt-7">
-            <ul aria-label="What Recruiter does" className="flex flex-wrap gap-2">
+            <ul aria-label="What Recruiter does" className="flex flex-wrap justify-center gap-2">
               {HERO.capabilities.map((item) => (
                 <li key={item} className="flex items-center gap-2 rounded-xl border border-[#ece6fd] bg-white px-3 py-2 text-[13px] leading-tight font-medium whitespace-nowrap text-strong shadow-[0_10px_30px_-26px_rgba(81,38,199,0.7)]">
                   <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[#6838ef]">
@@ -122,7 +122,7 @@ function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
             <p className="mt-2.5 text-xs text-muted-foreground">{HERO.capabilityNote}</p>
           </div>
         </div>
-        <div data-hero="desk" className="relative">
+        <div data-hero="desk" className="relative mt-12 w-full max-w-3xl text-left sm:mt-14">
           <div aria-hidden className="pointer-events-none absolute -inset-4 -z-10 rounded-[32px] bg-[radial-gradient(65%_65%_at_50%_40%,rgba(104,56,239,0.16),transparent_75%)] blur-xl" />
           <RecruiterDesk />
         </div>
