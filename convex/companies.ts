@@ -1,5 +1,7 @@
 import { v } from "convex/values";
 
+import { prepareManagedEmail } from "./lib/email/managed";
+
 import { recordRegistration } from "./acquisition";
 import { journeyArg } from "./lib/acquisition/journey";
 import { lockReferral } from "./partners";
@@ -73,6 +75,9 @@ export const create = signedInMutation({
     if (args.acceptTerms !== undefined) await acceptTerms(ctx, { companyId, documentId: args.acceptTerms, memberId, userId: ctx.userId });
     // A new company starts in setup. Companies made before setup existed have no row and are never sent through it.
     await startSetup(ctx, companyId);
+    // A new company gets its own business email identity now, so agents can write without a connected inbox
+    // (docs/email/06-managed-email.md). Nothing is sent by this. Companies made before it keep their sender until the Owner chooses.
+    await prepareManagedEmail(ctx, (await ctx.db.get(companyId))!, memberId);
     return companyId;
   },
 });

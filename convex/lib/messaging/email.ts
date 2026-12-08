@@ -22,6 +22,8 @@ export type EmailInput = {
   html?: string;
   /** List-Unsubscribe and the like, checked by the shared provider. */
   headers?: Record<string, string>;
+  /** The company's own domain, verified in Selestial's records when the message was claimed (convex/lib/email/managed.ts). */
+  verifiedCustomDomain?: string;
 };
 
 export type EmailResult = SendResult | { ok: false; retryable: false; problem: string; bounced: true };
@@ -126,6 +128,7 @@ export function emailProvider(): EmailProvider | null {
         ...(input.from ? { from: input.from } : { fromName: input.fromName, fromAddress }),
         replyTo: input.replyTo || undefined,
         ...(input.headers && Object.keys(input.headers).length ? { headers: input.headers } : {}),
+        ...(input.verifiedCustomDomain ? { verifiedCustomDomain: input.verifiedCustomDomain } : {}),
       });
       // The provider took it. Whether it arrived comes later, from the webhook (convex/http.ts).
       return result.ok ? { ok: true, providerMessageId: result.providerMessageId, delivered: false } : result;

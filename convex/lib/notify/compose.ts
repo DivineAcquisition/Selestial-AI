@@ -466,6 +466,44 @@ async function quoAttention(ctx: MutationCtx, company: Doc<"companies">, ref: st
   return alertEmail({ ...base, tone: "warning", subject: "Quo needs your attention", heading: "Texts through Quo are waiting", body: `${connection.problem.words} Texts through your Quo numbers wait until it's fixed; nothing is sent through another number instead.`, button });
 }
 
+/**
+ * The company's business email needs the Owner (docs/email/06-managed-email.md). Read when it goes: a pause already
+ * lifted, or a domain whose status moved on, sends nothing. Never quotes an email's content.
+ */
+async function emailAttention(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
+  const kind = str(facts, "kind");
+  const base = { ...c, eyebrow: "Business email", essential: true, because: "you're the Owner, and business email is part of your account" };
+  const button = { label: "Open email settings", path: "/app/settings/messaging#email" };
+  if (kind === "paused") {
+    const settings = await ctx.db.query("emailSettings").withIndex("by_company", (q) => q.eq("companyId", company._id)).unique();
+    if (!settings?.restriction) return { problem: "Business email was resumed before this went." };
+    return alertEmail({ ...base, tone: "warning", subject: "Email from your business is paused", heading: "Business email is paused", body: `${settings.restriction.reason} Emails your agents prepare are kept and go once it's resumed, after every rule is checked again.`, button });
+  }
+  if (kind === "domain") {
+    const id = ref ? ctx.db.normalizeId("emailDomains", ref) : null;
+    const domain = id ? await ctx.db.get(id) : null;
+    if (!domain || domain.companyId !== company._id) return { problem: "The domain is no longer on file." };
+    const status = str(facts, "status");
+    if (status !== domain.status) return { problem: "The domain's status changed again before this went." };
+    const words: Record<string, { subject: string; body: string }> = {
+      pending: { subject: `Add the DNS records for ${domain.domain}`, body: `Selestial approved ${domain.domain}. Add the records shown in Email settings at your DNS provider, then check verification. Your current sender keeps working meanwhile.` },
+      verified: { subject: `${domain.domain} is verified`, body: `${domain.domain} is ready. Choose it as the sender for new conversations in Email settings; conversations already under way keep the address they started from.` },
+      needs_attention: { subject: `${domain.domain} needs attention`, body: `${domain.problem ?? "Its DNS records can no longer be found."} Emails set to go from it wait until it's fixed, unless you chose to start new conversations from your Selestial address instead.` },
+      declined: { subject: `${domain.domain} couldn't be added`, body: domain.declineReason ?? "Selestial couldn't add this domain. Your Selestial address keeps working." },
+    };
+    const chosen = words[domain.status];
+    if (!chosen) return { problem: "Nothing to say about this domain's status." };
+    return alertEmail({ ...base, tone: domain.status === "verified" || domain.status === "pending" ? "info" : "warning", subject: chosen.subject, heading: chosen.subject, body: chosen.body, button });
+  }
+  if (kind === "review") {
+    const id = ref ? ctx.db.normalizeId("emailThreads", ref) : null;
+    const thread = id ? await ctx.db.get(id) : null;
+    if (!thread || thread.companyId !== company._id) return { problem: "The conversation no longer exists." };
+    return alertEmail({ ...base, essential: false, because: "you're the Owner, and you asked to hear when an email needs a person", tone: "info", subject: "An email needs a person", heading: "An email needs a person", body: `${str(facts, "why") ?? "An email arrived that an agent won't answer by itself."} Open the conversation to read it and decide.`, button: { label: "Open the conversation", path: `/app/inbox?tab=email&thread=${thread._id}` } });
+  }
+  return { problem: "The notice didn't say what needs attention." };
+}
+
 /** The HighLevel connection stopped working. Read when it goes: a connection already fixed sends nothing. */
 async function highlevelAttention(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, facts: NoticeFacts | undefined, c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("highlevelConnections", ref) : null;
@@ -755,6 +793,8 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return quoAttention(ctx, company, notice.ref, facts, c);
     case "highlevel_attention":
       return highlevelAttention(ctx, company, notice.ref, facts, c);
+    case "email_attention":
+      return emailAttention(ctx, company, notice.ref, facts, c);
     case "highlevel_request":
       return highlevelRequest(ctx, company, notice.ref, facts, c);
     case "inbox_reconnect":

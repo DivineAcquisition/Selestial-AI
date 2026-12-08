@@ -9,6 +9,7 @@
  *   EMAIL_FROM            the original sender; the fallback for both
  *   RECRUITER_EMAIL_FROM  the hiring sender; a fallback for company mail
  *   PLATFORM_REPLY_TO     optional: where replies to Selestial's notices go
+ *   MANAGED_EMAIL_DOMAIN  the domain of each company's own managed address, e.g. mail.selestial.io
  *
  * When a sender isn't configured, the answer says so in words and the message waits. It is never sent
  * from some other identity instead.
@@ -40,6 +41,8 @@ function env(name: string): string | undefined {
 const MOCK_ADDRESS = "messages@mail.selestial.test";
 // The presenter demo sends nothing either (its email provider writes to the demo outbox), so it gets the same sender.
 const mock = () => env("EMAIL_PROVIDER")?.toLowerCase() === "mock" || isPresenterDemo();
+/** Nothing really leaves this deployment (tests, the presenter demo): its senders are the mock ones. */
+export const mockSending = mock;
 
 /** The domains this deployment sends from: the domains of its own configured sender addresses. */
 export function verifiedDomains(): string[] {
@@ -48,6 +51,10 @@ export function verifiedDomains(): string[] {
     const address = addressOf(env(name));
     if (address) domains.add(domainOf(address));
   }
+  // The domain each company's own managed address is on (convex/lib/email/managed.ts). Set only to a domain
+  // verified for sending with the email provider.
+  const managed = env("MANAGED_EMAIL_DOMAIN")?.toLowerCase();
+  if (managed && /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(managed)) domains.add(managed);
   if (mock()) domains.add(domainOf(MOCK_ADDRESS));
   return [...domains];
 }

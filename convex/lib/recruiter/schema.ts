@@ -634,7 +634,10 @@ export const recruiterTables = {
    */
   sourceMessages: defineTable({
     companyId: v.id("companies"),
-    connectionId: v.id("mailboxConnections"),
+    /** The connected inbox it was read from. Absent: a reply that came back to the company's managed email (convex/emailInbound.ts). */
+    connectionId: v.optional(v.id("mailboxConnections")),
+    /** A reply to managed email: the received email it was filed from. */
+    inboundId: v.optional(v.id("emailInbound")),
     providerMessageId: v.string(),
     threadId: v.optional(v.string()),
     classification: classificationValidator,

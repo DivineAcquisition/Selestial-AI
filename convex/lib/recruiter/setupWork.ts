@@ -6,6 +6,7 @@
  * Preparing (drafts, wording, timing) is done as asked. Publishing is a separate, explicit function. No
  * function here sends anything, sets pay, or raises what Recruiter may do on its own.
  */
+import { emailStatus } from "../email/managed";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { insertForm, publishDefinition, writeDraft } from "../../applicationForms";
@@ -369,7 +370,7 @@ export async function savePreferences(ctx: SetupCtx, setup: Doc<"recruiterSetups
 // ── Readiness ───────────────────────────────────────────────────────────────────────────────────
 
 export type Status = "not_started" | "draft" | "needs_info" | "ready" | "published" | "paused" | "optional";
-export type Item = { key: "role" | "application" | "messages" | "inbox" | "permissions"; label: string; status: Status; words: string; blockers: string[]; href: string | null };
+export type Item = { key: "role" | "application" | "messages" | "email" | "inbox" | "permissions"; label: string; status: Status; words: string; blockers: string[]; href: string | null };
 
 const SEND_ACTIONS = ["recruiter.send_invitation", "recruiter.follow_up", "recruiter.run_interview"] as const;
 
@@ -412,6 +413,20 @@ export async function readiness(ctx: QueryCtx, company: Doc<"companies">, setup:
   // Inbox
   const inboxes = await ctx.db.query("mailboxConnections").withIndex("by_company", (q) => q.eq("companyId", company._id)).take(20);
   const live = inboxes.find((row) => row.status === "connected");
+  // Hiring email: the company's own address on Selestial, so Recruiter can write to applicants without Gmail.
+  const mail = await emailStatus(ctx, company);
+  const gmailSends = inboxes.some((row) => row.provider === "gmail" && row.canSend && row.status === "connected");
+  if (mail.state !== "off" || !gmailSends) {
+    items.push({
+      key: "email",
+      label: "Hiring email",
+      status: mail.state === "ready" ? "published" : gmailSends ? "optional" : "needs_info",
+      words: mail.state === "ready" ? `Ready: ${mail.hiring!.fromName} <${mail.hiring!.address}>` : gmailSends ? `Recruiter emails from Gmail (${live?.address ?? "connected"})` : (mail.why ?? "Not set up"),
+      blockers: [],
+      href: "/app/settings/messaging#email",
+    });
+    if (mail.state !== "ready" && !gmailSends) open.push(`Hiring email isn't ready: ${mail.why ?? "not set up"} Recruiter can't email applicants until it is; the application link still works.`);
+  }
   const broken = inboxes.find((row) => row.status !== "connected" && row.status !== "disconnected");
   items.push({ key: "inbox", label: "Inbox connection", status: live ? "published" : "optional", words: live ? `Connected: ${live.address}` : broken ? "Needs attention. Reconnect Gmail" : "Not connected. Optional: the application link works without it", blockers: [], href: "/app/agents/recruiter/hiring-setup#inbox" });
   if (!live) open.push("Gmail isn't connected. Recruiter can't read applications that arrive by email, but you can still share the application link.");

@@ -65,7 +65,7 @@ import { verifyHighLevel } from "./lib/highlevel/client";
 import { exchange as googleExchange, googleApp as googleConnectApp, identityFrom, redirectUri as googleConnectRedirect } from "./lib/google/oauth";
 import { endpoints as googleEndpoints } from "./lib/google/platform";
 import { googleKeys, pushData, tokenKid, verifyOidc } from "./lib/google/pubsub";
-import { receivedEmailId, verifyWebhook, webhookOutcome } from "./lib/messaging/resend";
+import { receivedNotice, verifyWebhook, webhookOutcome } from "./lib/messaging/resend";
 import { clerkEvent, isClerkCode } from "./lib/platform/clerk";
 import { countSegments } from "./lib/messagingBilling/segments";
 import { sendPlatformText } from "./platformSms";
@@ -90,11 +90,11 @@ http.route({
       return verifyWebhook({ secret, id: request.headers.get("svix-id"), timestamp: request.headers.get("svix-timestamp"), signature: request.headers.get("svix-signature"), body, now: Date.now() });
     },
     handler: async (ctx, body, request) => {
-      // An email that arrived for the Sales agent: the notice has no body, so the message is fetched and filed in the background.
-      const received = receivedEmailId(body);
+      // An email that arrived at the receiving domain. The notice has no body: it is written down first (once per
+      // email, whatever svix-id a retry carries), then fetched, filed and routed in the background (convex/emailInbound.ts).
+      const received = receivedNotice(body);
       if (received) {
-        // A notice delivered again (the service retries with the same svix-id) fetches nothing the second time.
-        if (await ctx.runMutation(internal.salesInbound.firstNotice, { eventId: request.headers.get("svix-id") ?? "" })) await ctx.scheduler.runAfter(0, internal.salesInbound.fetch, { emailId: received });
+        await ctx.runMutation(internal.emailInbound.record, received);
         return;
       }
       const outcome = webhookOutcome(body);
