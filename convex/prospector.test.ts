@@ -170,6 +170,8 @@ describe("Prospector", () => {
     expect(await t.run((ctx) => ctx.db.query("prospectorOrganizations").collect())).toHaveLength(0);
     const imported = await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false });
     expect(imported.kept).toBe(5);
+    // A person listed with their address keeps their name.
+    expect(await t.run(async (ctx) => (await ctx.db.query("prospectorContacts").collect()).find((row) => row.email === "pat.lee@harbor-dental.example"))).toMatchObject({ name: "Pat Lee" });
     // The same file again is the same import.
     expect(await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false })).toMatchObject({ already: true });
 
