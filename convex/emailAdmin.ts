@@ -110,7 +110,7 @@ export const setDailyLimit = staffMutation({
     if (!Number.isFinite(limit) || limit < 0 || limit > MAX_LIMIT) throw userError(`Choose a limit between 0 and ${MAX_LIMIT}.`);
     const reason = args.reason.trim().slice(0, 300);
     if (reason.length < 10) throw userError("Say why.");
-    await ctx.db.patch(settings._id, { dailyLimit: limit, updatedAt: Date.now() });
+    await ctx.db.patch(settings._id, { dailyLimit: limit, staffLimit: limit, updatedAt: Date.now() });
     await recordEvent(ctx, { companyId: args.companyId, type: "email.limit_changed", actor: { kind: "system" }, subject: { table: "emailSettings", id: settings._id }, data: { staffId: ctx.staff._id, limit, reason } });
     if (limit > (settings.dailyLimit ?? DEFAULT_DAILY_LIMIT)) await resumeManagedWaiting(ctx, args.companyId);
     return null;

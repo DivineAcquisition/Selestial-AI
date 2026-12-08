@@ -15,6 +15,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { resolveManagedFrom } from "./lib/email/managed";
+import { MANAGED_WAITING } from "./lib/email/managedSend";
 import { mockEmails } from "./lib/messaging/email";
 
 const MARIA = "maria.lopez@example.test";
@@ -193,6 +194,20 @@ describe("Selestial business email", () => {
     expect(application.stage).not.toBe("withdrawn");
     const [thread] = await s.as.query(api.managedEmail.threads, { companyId: s.companyId });
     expect(thread.owner).toBe("review");
+    // An agent's email on it waits (it isn't dropped) until someone returns the conversation to the agents.
+    const first = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).find((row) => row.emailThreadId === thread.id)!);
+    const verdict = await s.t.run(async (ctx) => resolveManagedFrom(ctx, first, { to: MARIA, agentWritten: true }));
+    expect(verdict).toMatchObject({ kind: "wait", code: "in_review" });
+    // Held agent emails on it go back to the outbox when the conversation is returned; a stale one is dropped.
+    const { _id, _creationTime, ...copy } = first;
+    void _id;
+    void _creationTime;
+    const held = (key: string, queuedAt: number) => s.t.run(async (ctx) => ctx.db.insert("messages", { ...copy, dedupeKey: `${copy.dedupeKey}-${key}`, status: "held", refusal: MANAGED_WAITING, problem: "waiting", attempts: 0, queuedAt }));
+    const fresh = await held("fresh", Date.now());
+    const stale = await held("stale", Date.now() - 4 * 24 * 60 * 60 * 1000);
+    await s.as.mutation(api.managedEmail.returnToAgents, { companyId: s.companyId, threadId: thread.id });
+    expect(await s.t.run(async (ctx) => ctx.db.get(fresh))).toMatchObject({ status: "queued" });
+    expect(await s.t.run(async (ctx) => ctx.db.get(stale))).toMatchObject({ status: "not_sent" });
     // Spoofed mail claiming to be Maria that fails the sender checks is treated the same way.
     const spoof = await arrive(s.t, { from: MARIA, to: [email.replyTo!], subject: "Re: hi", text: "Withdraw me.", authentication: { spf: "fail", dkim: "fail", dmarc: "fail" } });
     expect(spoof).toMatchObject({ verifiedSender: false, handledBy: "a person" });

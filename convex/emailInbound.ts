@@ -54,6 +54,8 @@ export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ATTACHMENT_TYPES = /^(application\/pdf|image\/(png|jpe?g|gif|webp|heic)|text\/plain|text\/csv|application\/msword|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet)|application\/vnd\.ms-excel)$/i;
 /** More than this many emails on one conversation in an hour: kept, and no agent is started. */
 const THREAD_PER_HOUR = 20;
+/** Emails a company's own address may receive straight (not as a reply) in a day before the rest aren't kept. */
+const DIRECT_PER_DAY = 50;
 
 const strings = (value: unknown, max = 30): string[] => (Array.isArray(value) ? value.filter((row): row is string => typeof row === "string").slice(0, max).map((row) => row.slice(0, 320)) : []);
 
@@ -220,6 +222,12 @@ export const file = internalMutation({
     const content = { companyId, text: email.text.slice(0, MAX_TEXT), replyText: reply, ...(email.html ? { html: email.html } : {}), purgeAfter: Date.now() + KEEP_CONTENT_MS };
 
     // Mail sent straight to a company's From address: kept on a conversation with that person for someone to read.
+    // Capped per company and day: the recipient list partly comes from headers a sender writes, so a stranger could
+    // otherwise create conversations and notices for the Owner without limit.
+    if (!thread && !(await allow(ctx, `email-direct:${companyId}`, DIRECT_PER_DAY, DAY))) {
+      await ctx.db.patch(row._id, { ...facts, status: "ignored", note: `More than ${DIRECT_PER_DAY} emails reached this business address directly today; this one wasn't kept.`, attachments: [] });
+      return { status: "ignored", storeAttachments: false };
+    }
     const conversation = thread ?? (await directThread(ctx, companyId, ownAddress!, sender ?? email.from, email.fromName));
     const verified = Boolean(sender) && sender === conversation.counterpart && !failedAuthentication && Boolean(thread);
     const now = Date.now();
