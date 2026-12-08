@@ -159,8 +159,8 @@ async function eraseInboxConversation(ctx: Ctx, phone: string, erasing: Id<"cust
   }
   const notes = await ctx.db.query("inboxNotes").withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id)).take(MAX_ROWS);
   for (const row of notes) await ctx.db.delete(row._id);
-  const assists = await ctx.db.query("inboxAssists").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).order("desc").take(MAX_ROWS);
-  for (const row of assists) if (row.conversationId === conversation._id) await ctx.db.delete(row._id);
+  const assists = await ctx.db.query("inboxAssists").withIndex("by_conversation_member", (q) => q.eq("conversationId", conversation._id)).take(MAX_ROWS);
+  for (const row of assists) await ctx.db.delete(row._id);
   await ctx.db.patch(conversation._id, { address: `erased:${conversation._id}` });
   return texts.length;
 }

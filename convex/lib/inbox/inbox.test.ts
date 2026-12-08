@@ -74,6 +74,16 @@ describe("saved replies and mentions", () => {
     expect(mentionsIn("@anabel and @dana, thoughts?", team).sort()).toEqual(["b", "c"]);
     expect(mentionsIn("email ana@example.com", team)).toEqual([]);
   });
+
+  it("a full name doesn't also tell someone else with the same first name", () => {
+    const team = [
+      { id: "a", name: "Ana Souza" },
+      { id: "l", name: "Ana Lopez" },
+    ];
+    expect(mentionsIn("@Ana Souza can you call her?", team)).toEqual(["a"]);
+    expect(mentionsIn("@ana can one of you call?", team).sort()).toEqual(["a", "l"]);
+    expect(mentionsIn("@Ana Souza and @Ana Lopez", team).sort()).toEqual(["a", "l"]);
+  });
 });
 
 describe("cards", () => {
