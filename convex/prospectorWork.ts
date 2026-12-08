@@ -29,16 +29,16 @@ import { unseal, seal } from "./lib/recruiter/secrets";
 import { agentState, outreachState } from "./lib/prospector/access";
 import { prospectingArea } from "./lib/prospector/area";
 import { openCharge, recordProviderCost, releaseStale, settleCharge } from "./lib/prospector/credits";
-import { choosePerson, eligibility, mapVerification, needsVerification, originOf, rolesFor, titlesFor } from "./lib/prospector/contacts";
+import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName, titlesFor } from "./lib/prospector/contacts";
 import { checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
 import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
 import { openSequenceOf, prepareFirstEmail } from "./lib/prospector/outreach";
 import { apolloDiscover, apolloEnrichCompany, apolloPeople, apolloSelestialAuth, apolloToken, type ApolloAuth } from "./lib/prospector/providers/apollo";
 import { dataAxleDiscover } from "./lib/prospector/providers/dataAxle";
-import { hunterDiscover, hunterEnrichCompany, hunterDomainSearch, hunterVerify } from "./lib/prospector/providers/hunter";
+import { hunterDiscover, hunterDomainSearch, hunterEmailFinder, hunterEnrichCompany, hunterPersonEnrich, hunterVerify } from "./lib/prospector/providers/hunter";
 import { apolloLinked, connectionOf, noteProviderState, PROVIDER_INFO, providerViews, sourcesFor, type ProviderView } from "./lib/prospector/providers/index";
 import { providerFetch } from "./lib/prospector/providers/transport";
-import type { CompanyDetails, DiscoverAnswer, EnrichAnswer, Failure, FoundCompany, FoundPerson, PeopleAnswer, VerifyAnswer } from "./lib/prospector/providers/types";
+import type { CompanyDetails, DiscoverAnswer, EnrichAnswer, Failure, FinderAnswer, FoundCompany, FoundPerson, PeopleAnswer, PersonAnswer, VerifyAnswer } from "./lib/prospector/providers/types";
 import { readSite, type SiteRead } from "./lib/prospector/research";
 import { finishRun, leaseRun, LEASE_MS, MAX_ATTEMPTS, nextAttemptAfter, withStep } from "./lib/prospector/runs";
 import { stateCode } from "./lib/prospector/schedule";
@@ -61,7 +61,18 @@ type Searcher = "hunter" | "apollo";
 type Finder = Searcher | "data_axle";
 
 type Place = { city?: string; state: string };
-type ContactJob = { orgId: Id<"prospectorOrganizations">; domain: string | null; needPerson: boolean; readSite: boolean; titles: string[]; published: boolean };
+type ContactJob = {
+  orgId: Id<"prospectorOrganizations">;
+  domain: string | null;
+  needPerson: boolean;
+  readSite: boolean;
+  titles: string[];
+  published: boolean;
+  /** A person the company's list named without an address: looked up by name at the domain first (Hunter's Email Finder). */
+  seek?: { contactId: Id<"prospectorContacts">; firstName: string; lastName: string };
+  /** An address the list gave without saying whose it is: Focused mode asks who they are first (Hunter's Person Enrichment). */
+  identify?: { contactId: Id<"prospectorContacts">; email: string };
+};
 
 type Plan =
   | { kind: "discover"; providers: Finder[]; places: Place[]; queries: { target: string; keywords: string[] }[]; limit: number }
@@ -321,6 +332,7 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
   }
   const views = await providerViews(ctx, company._id, settings.sources);
   const providers = sourcesFor(views, "contacts").map((view) => view.provider).filter(searcher);
+  const hunterOn = providers.includes("hunter");
   const items: ContactJob[] = [];
   for (const org of orgs) {
     const contacts = await ctx.db
@@ -330,12 +342,25 @@ async function contactsStep(ctx: MutationCtx, run: Run, company: Doc<"companies"
     const usable = contacts.filter((c) => c.email && (c.state === "candidate" || c.state === "active"));
     const named = usable.some((c) => c.emailOrigin === "provided" || c.role !== "other");
     const readSite = Boolean(org.domain) && org.siteReadAt === undefined && (settings.mode === "focused" || !named);
-    if (named && !readSite) {
+    // Hunter's lookups by name and by address, each asked once per person.
+    const seekRow = !named && org.domain && hunterOn ? contacts.find((c) => !c.email && c.state === "candidate" && c.lookedUpAt === undefined && splitName(c.name)) : undefined;
+    const seekName = seekRow ? splitName(seekRow.name)! : null;
+    const identifyRow = settings.mode === "focused" && hunterOn ? usable.find((c) => c.emailOrigin === "provided" && !c.title && c.enrichedAt === undefined) : undefined;
+    if (named && !readSite && !identifyRow) {
       await ctx.db.patch(org._id, { stage: "researched", doneStep: "contacts", nextAction: "Verify the address before anything is sent.", updatedAt: now });
       await bump(ctx, run._id, { contacts: 1 });
       continue;
     }
-    items.push({ orgId: org._id, domain: org.domain ?? null, needPerson: !named, readSite, titles: titlesFor(rolesFor(org.target, settings.roles)), published: usable.length > 0 });
+    items.push({
+      orgId: org._id,
+      domain: org.domain ?? null,
+      needPerson: !named,
+      readSite,
+      titles: titlesFor(rolesFor(org.target, settings.roles)),
+      published: usable.length > 0,
+      ...(seekRow && seekName ? { seek: { contactId: seekRow._id, ...seekName } } : {}),
+      ...(identifyRow ? { identify: { contactId: identifyRow._id, email: identifyRow.email! } } : {}),
+    });
   }
   if (!items.length) return { kind: "continue" };
   return { kind: "contacts", providers, mode: settings.mode, items };
@@ -670,7 +695,7 @@ export const openPaid = internalMutation({
     runId: v.id("prospectorRuns"),
     key: v.string(),
     task: v.union(v.literal("prospector_account_research"), v.literal("prospector_email_lookup"), v.literal("prospector_email_verification")),
-    operation: v.union(v.literal("company_enrich"), v.literal("domain_search"), v.literal("email_verifier"), v.literal("people_enrich")),
+    operation: v.union(v.literal("company_enrich"), v.literal("domain_search"), v.literal("email_finder"), v.literal("email_verifier"), v.literal("people_enrich")),
     /** Selestial's own account that makes the call. Absent: Hunter. */
     provider: v.optional(v.union(v.literal("hunter"), v.literal("apollo"))),
     organizationId: v.optional(v.id("prospectorOrganizations")),
@@ -916,6 +941,112 @@ function verificationFrom(input: { status: string; date?: string }, provider: Pr
   return { result, providerResult: input.status.slice(0, 20), provider, checkedAt };
 }
 
+/**
+ * A named person's address from Hunter's Email Finder. Charged only when it gives Prospector an address it can use;
+ * like every address, it is verified before anything is sent. A person who asked Hunter to remove their data is
+ * never written to.
+ */
+export const applyFound = internalMutation({
+  args: { runId: v.id("prospectorRuns"), orgId: v.id("prospectorOrganizations"), contactId: v.id("prospectorContacts"), receiptId: v.id("prospectorReceipts"), answer: v.any() },
+  handler: async (ctx, args): Promise<{ found: boolean; block?: string }> => {
+    const run = await ctx.db.get(args.runId);
+    const org = await ctx.db.get(args.orgId);
+    const contact = await ctx.db.get(args.contactId);
+    if (!run || !org || !contact || contact.organizationId !== org._id || org.companyId !== run.companyId || contact.email) {
+      await settleCharge(ctx, args.receiptId, { done: false, note: "The person changed before the lookup finished." });
+      return { found: false };
+    }
+    const now = Date.now();
+    const answer = args.answer as FinderAnswer;
+    if (answer.kind === "failure") {
+      await settleCharge(ctx, args.receiptId, { done: false, note: answer.words });
+      await noteProviderState(ctx, run.companyId, "hunter", answer.state, answer.words);
+      // A passing problem is tried again when the batch goes on; anything else is not asked again.
+      if (answer.retry) return { found: false, block: answer.words };
+      await ctx.db.patch(contact._id, { lookedUpAt: now, updatedAt: now });
+      return { found: false };
+    }
+    await ctx.db.patch(contact._id, { lookedUpAt: now, updatedAt: now });
+    if (answer.kind === "claimed") {
+      await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 0, note: "The person asked not to be contacted." });
+      await ctx.db.patch(contact._id, { state: "do_not_contact", eligibility: { ok: false, reason: "Asked not to be contacted.", at: now }, updatedAt: now });
+      return { found: false };
+    }
+    if (answer.kind === "none") {
+      await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 0, providerUnits: answer.providerUnits, costMicros: answer.costMicros, note: "No address found for them; not charged." });
+      return { found: false };
+    }
+    const email = answer.person.email;
+    const known = await knownRecords(ctx, run.companyId);
+    const elsewhere = await ctx.db
+      .query("prospectorContacts")
+      .withIndex("by_company_email", (q) => q.eq("companyId", run.companyId).eq("email", email))
+      .first();
+    if (known.excludedEmails.has(email) || elsewhere || (await suppressedAddress(ctx, run.companyId, email))) {
+      await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 0, providerUnits: answer.providerUnits, costMicros: answer.costMicros, note: "The address found is already known, excluded or suppressed; not charged." });
+      return { found: false };
+    }
+    const providerVerification = answer.person.verification ? verificationFrom(answer.person.verification, "hunter", now) : null;
+    const title = contact.title ?? answer.person.position;
+    await ctx.db.patch(contact._id, {
+      email,
+      emailOrigin: originOf(answer.person),
+      emailSource: { kind: "hunter", words: answer.person.provenance === "found" ? "Found by Hunter on public sources, for the person your list named." : "Built by Hunter from the domain's usual pattern, for the person your list named; not confirmed.", at: now },
+      ...(answer.person.confidence !== undefined ? { emailScore: answer.person.confidence } : {}),
+      ...(providerVerification ? { verification: providerVerification } : {}),
+      ...(!contact.title && title ? { title, role: roleFromTitle(title), roleBasis: "source" as const } : {}),
+      updatedAt: now,
+    });
+    await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 1, providerUnits: answer.providerUnits, costMicros: answer.costMicros, note: "Found the address of the person your list named." });
+    return { found: true };
+  },
+});
+
+/**
+ * Who an address the company's list gave belongs to, from Hunter's Person Enrichment: their title decides whether they
+ * buy cleaning. Charged only when it says what they do.
+ */
+export const applyPerson = internalMutation({
+  args: { runId: v.id("prospectorRuns"), orgId: v.id("prospectorOrganizations"), contactId: v.id("prospectorContacts"), receiptId: v.id("prospectorReceipts"), answer: v.any() },
+  handler: async (ctx, args): Promise<{ found: boolean; block?: string }> => {
+    const run = await ctx.db.get(args.runId);
+    const org = await ctx.db.get(args.orgId);
+    const contact = await ctx.db.get(args.contactId);
+    if (!run || !org || !contact || contact.organizationId !== org._id || org.companyId !== run.companyId) {
+      await settleCharge(ctx, args.receiptId, { done: false, note: "The person changed before the lookup finished." });
+      return { found: false };
+    }
+    const now = Date.now();
+    const answer = args.answer as PersonAnswer;
+    if (answer.kind === "failure") {
+      await settleCharge(ctx, args.receiptId, { done: false, note: answer.words });
+      await noteProviderState(ctx, run.companyId, "hunter", answer.state, answer.words);
+      if (answer.retry) return { found: false, block: answer.words };
+      await ctx.db.patch(contact._id, { enrichedAt: now, updatedAt: now });
+      return { found: false };
+    }
+    await ctx.db.patch(contact._id, { enrichedAt: now, updatedAt: now });
+    if (answer.kind === "claimed") {
+      await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 0, note: "The person asked not to be contacted." });
+      await ctx.db.patch(contact._id, { state: "do_not_contact", eligibility: { ok: false, reason: "Asked not to be contacted.", at: now }, updatedAt: now });
+      if (contact.email) await ctx.db.insert("prospectorExclusions", { companyId: run.companyId, kind: "email", value: contact.email, reason: "The person asked the data source to remove their data.", addedBy: { kind: "reply" }, createdAt: now });
+      return { found: false };
+    }
+    const title = answer.kind === "ok" ? answer.person.title : undefined;
+    if (!title) {
+      await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 0, providerUnits: answer.providerUnits, costMicros: answer.costMicros, note: "Hunter didn't know what they do; not charged." });
+      return { found: false };
+    }
+    const person = (answer as Extract<PersonAnswer, { kind: "ok" }>).person;
+    const name = contact.name ?? ([person.firstName, person.lastName].filter(Boolean).join(" ") || undefined);
+    const role = roleFromTitle(title);
+    await ctx.db.patch(contact._id, { ...(name ? { name } : {}), title, role, roleBasis: "source", central: role === "regional_manager" || role === "purchasing", updatedAt: now });
+    await fact(ctx, org, { topic: "contact_role", statement: `${name ?? "The person at this address"} is listed as ${title}`, source: { kind: "hunter", label: "Hunter" }, confidence: "medium", contactId: contact._id });
+    await settleCharge(ctx, args.receiptId, { done: true, completedUnits: 1, providerUnits: answer.providerUnits, costMicros: answer.costMicros, note: "Found what the person on your list does." });
+    return { found: true };
+  },
+});
+
 export const applyVerify = internalMutation({
   args: { runId: v.id("prospectorRuns"), orgId: v.id("prospectorOrganizations"), contactId: v.id("prospectorContacts"), receiptId: v.optional(v.id("prospectorReceipts")), answer: v.any() },
   handler: async (ctx, args): Promise<{ block?: string }> => {
@@ -1155,9 +1286,33 @@ async function contacts(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
     // The lookup couldn't be made now (the monthly limit, billing, a source that is down): the business stays
     // suitable and is looked up when the batch goes on, rather than being recorded as having nobody to write to.
     let deferred = false;
+    // A person the company's list named: their own address, looked up by name, comes before anyone a search finds.
+    let foundByName = false;
+    if (item.seek && item.domain) {
+      const step = await paidLookup(ctx, runId, { key: `finder:${item.seek.contactId}`, task: "prospector_email_lookup", operation: "email_finder", orgId: item.orgId, contactId: item.seek.contactId }, async (receiptId) => {
+        const answer = await hunterEmailFinder(item.domain!, item.seek!.firstName, item.seek!.lastName);
+        return ctx.runMutation(internal.prospectorWork.applyFound, { runId, orgId: item.orgId, contactId: item.seek!.contactId, receiptId, answer });
+      });
+      if (step.blocked) {
+        blocked = step.blocked;
+        deferred = true;
+      }
+      foundByName = step.found;
+    }
+    // An address the list gave without saying whose: who it belongs to decides whether they buy cleaning.
+    if (item.identify && !deferred) {
+      const step = await paidLookup(ctx, runId, { key: `person:${item.identify.contactId}`, task: "prospector_account_research", operation: "people_enrich", orgId: item.orgId, contactId: item.identify.contactId }, async (receiptId) => {
+        const answer = await hunterPersonEnrich(item.identify!.email);
+        return ctx.runMutation(internal.prospectorWork.applyPerson, { runId, orgId: item.orgId, contactId: item.identify!.contactId, receiptId, answer });
+      });
+      if (step.blocked) {
+        blocked = step.blocked;
+        deferred = true;
+      }
+    }
     // Broader outreach is light: an address the business publishes is enough. Focused looks for the buyer by name.
-    const published = (site?.ok ? site.emails.length : 0) > 0 || item.published;
-    const look = item.needPerson && item.domain && !(plan.mode === "broader" && published);
+    const published = (site?.ok ? site.emails.length : 0) > 0 || item.published || foundByName;
+    const look = !deferred && !foundByName && item.needPerson && item.domain && !(plan.mode === "broader" && published);
     if (look) {
       for (const source of plan.providers) {
         if (source === "apollo") apollo = apollo === undefined ? await apolloFor(ctx, companyId) : apollo;
@@ -1196,6 +1351,25 @@ async function contacts(ctx: ActionCtx, runId: Id<"prospectorRuns">, companyId: 
     if (applied.block) blocked = applied.block;
   }
   return blocked;
+}
+
+/**
+ * One paid Hunter lookup for one person: opened against the monthly limit, held, made, then applied (which settles
+ * the charge). A lookup an earlier attempt already made is not made again. `blocked` means it couldn't be made now.
+ */
+async function paidLookup(
+  ctx: ActionCtx,
+  runId: Id<"prospectorRuns">,
+  input: { key: string; task: "prospector_email_lookup" | "prospector_account_research"; operation: "email_finder" | "people_enrich"; orgId: Id<"prospectorOrganizations">; contactId: Id<"prospectorContacts"> },
+  make: (receiptId: Id<"prospectorReceipts">) => Promise<{ found: boolean; block?: string }>,
+): Promise<{ found: boolean; blocked?: string }> {
+  const opened = await ctx.runMutation(internal.prospectorWork.openPaid, { runId, key: input.key, task: input.task, operation: input.operation, provider: "hunter", organizationId: input.orgId, contactId: input.contactId });
+  if (!opened.ok) return { found: false, blocked: opened.reason };
+  if (opened.repeated) return { found: false };
+  const refused = await hold(ctx, opened);
+  if (refused) return { found: false, blocked: refused };
+  const applied = await make(opened.receiptId);
+  return { found: applied.found, ...(applied.block ? { blocked: applied.block } : {}) };
 }
 
 async function verify(ctx: ActionCtx, runId: Id<"prospectorRuns">, plan: Extract<Plan, { kind: "verify" }>): Promise<string | null> {

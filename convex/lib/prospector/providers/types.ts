@@ -61,3 +61,11 @@ export type DiscoverInput = {
   keywords: readonly string[];
   limit: number;
 };
+
+/** What a source says about one person from their address: who they are and what they do there. */
+export type PersonDetails = { firstName?: string; lastName?: string; title?: string; role?: string; seniority?: string; domain?: string; company?: string };
+
+/** One named person's address. "claimed": the person asked the provider to remove their data. */
+export type FinderAnswer = ({ kind: "ok"; person: FoundPerson } & Usage) | ({ kind: "none" } & Usage) | { kind: "claimed" } | Failure;
+export type PersonAnswer = ({ kind: "ok"; person: PersonDetails } & Usage) | ({ kind: "not_found" } & Usage) | { kind: "claimed" } | Failure;
+export type CombinedAnswer = ({ kind: "ok"; person: PersonDetails | null; company: CompanyDetails | null } & Usage) | ({ kind: "not_found" } & Usage) | { kind: "claimed" } | Failure;

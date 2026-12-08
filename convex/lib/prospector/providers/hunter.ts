@@ -7,8 +7,13 @@
  *  - Company Enrichment (GET /v2/companies/find): 0.2 credit. The address, size and industry the fit checks need.
  *  - Domain Search (GET /v2/domain-search): 1 credit when it returns at least one result. People by department
  *    and seniority, each address marked found or inferred.
+ *  - Email Finder (GET /v2/email-finder): 1 credit, charged only when an address is found. One named person at a
+ *    domain, with how the address is known (found published, or inferred from the pattern) and its sources.
  *  - Email Verifier (GET /v2/email-verifier): 0.5 credit. valid, invalid, accept_all, webmail, disposable, unknown.
  *    A 202 means still checking: asked again, it counts once.
+ *  - Person Enrichment (GET /v2/people/find): 0.2 credit. Who an address belongs to: name, title, role, seniority.
+ *  - Combined Enrichment (GET /v2/combined/find): the person and their company from one address, in one call.
+ *  - Account (GET /v2/account): free. The plan, the credits left and when they reset; the staff key check uses it.
  *  - Errors: 401 key refused, 403 rate limit or no Discover access, 429 usage limit reached, 451 the person asked
  *    Hunter to remove their address (treated as a do-not-contact request).
  *
@@ -17,7 +22,7 @@
  * called. Costs are recorded in micros only when HUNTER_CREDIT_COST_MICROS says what a Hunter credit costs.
  */
 import { providerFetch } from "./transport";
-import type { CompanyDetails, DiscoverAnswer, DiscoverInput, EnrichAnswer, Failure, FoundPerson, PeopleAnswer, VerifyAnswer } from "./types";
+import type { CombinedAnswer, CompanyDetails, DiscoverAnswer, DiscoverInput, EnrichAnswer, Failure, FinderAnswer, FoundPerson, PeopleAnswer, PersonAnswer, PersonDetails, VerifyAnswer } from "./types";
 import type { ProviderState } from "../spec";
 
 const BASE = "https://api.hunter.io/v2";
@@ -99,14 +104,18 @@ export async function hunterDiscover(input: DiscoverInput): Promise<DiscoverAnsw
 export async function hunterEnrichCompany(domain: string): Promise<EnrichAnswer> {
   const answer = await call("/companies/find", { method: "GET", query: { domain } });
   if (!answer.ok) return answer.status === 404 ? { kind: "not_found", providerUnits: 0 } : answer.failure;
-  const data = (answer.json.data ?? {}) as Record<string, unknown>;
+  const credits = usedCredits(answer.response, 0.2);
+  return { kind: "ok", company: companyFrom((answer.json.data ?? {}) as Record<string, unknown>, domain), providerUnits: credits, costMicros: micros(credits) };
+}
+
+/** Hunter's company record (Company and Combined Enrichment share it). */
+function companyFrom(data: Record<string, unknown>, domain: string): CompanyDetails {
   const geo = (data.geo ?? {}) as Record<string, unknown>;
   const metrics = (data.metrics ?? {}) as Record<string, unknown>;
   const category = (data.category ?? {}) as Record<string, unknown>;
-  const credits = usedCredits(answer.response, 0.2);
-  const company: CompanyDetails = {
+  return {
     name: text(data.name, 160) ?? domain,
-    domain,
+    domain: (text(data.domain, 120) ?? domain).toLowerCase(),
     address: {
       line1: text(geo.streetAddress, 160),
       city: text(geo.city, 80),
@@ -121,7 +130,6 @@ export async function hunterEnrichCompany(domain: string): Promise<EnrichAnswer>
     phone: text(data.phone, 40),
     description: text(data.description, 400),
   };
-  return { kind: "ok", company, providerUnits: credits, costMicros: micros(credits) };
 }
 
 /** People at a domain in the departments that buy cleaning, most senior first. */
@@ -161,4 +169,103 @@ export async function hunterVerify(email: string): Promise<VerifyAnswer> {
   const mapped = known.find((k) => k === status) ?? "unknown";
   const credits = usedCredits(answer.response, mapped === "unknown" ? 0 : 0.5);
   return { kind: "ok", status: mapped, score: num(data.score), providerUnits: credits, costMicros: micros(credits) };
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * One named person's address at a domain. Charged only when one is found. An address Hunter saw published is
+ * "found"; one built from the domain's pattern is "inferred", and like any address it is verified before use.
+ */
+export async function hunterEmailFinder(domain: string, firstName: string, lastName: string): Promise<FinderAnswer> {
+  const answer = await call("/email-finder", { method: "GET", query: { domain, first_name: firstName, last_name: lastName } });
+  if (!answer.ok) return answer.status === 451 ? { kind: "claimed" } : answer.failure;
+  const data = (answer.json.data ?? {}) as Record<string, unknown>;
+  const email = (text(data.email, 200) ?? "").toLowerCase();
+  if (!EMAIL.test(email)) {
+    const credits = usedCredits(answer.response, 0);
+    return { kind: "none", providerUnits: credits, costMicros: micros(credits) };
+  }
+  const credits = usedCredits(answer.response, 1);
+  const verification = (data.verification ?? {}) as Record<string, unknown>;
+  const sources = Array.isArray(data.sources) ? data.sources : [];
+  const person: FoundPerson = {
+    firstName: text(data.first_name, 60) ?? firstName,
+    lastName: text(data.last_name, 60) ?? lastName,
+    email,
+    position: text(data.position, 120),
+    confidence: num(data.score),
+    // Older answers carry no provenance: an address with a source was seen published.
+    provenance: data.provenance === "found" || (data.provenance === undefined && sources.length > 0) ? "found" : "inferred",
+    ...(text(verification.status, 20) ? { verification: { status: text(verification.status, 20)!, ...(text(verification.date, 30) ? { date: text(verification.date, 30)! } : {}) } } : {}),
+  };
+  return { kind: "ok", person, providerUnits: credits, costMicros: micros(credits) };
+}
+
+function personFrom(data: Record<string, unknown>): PersonDetails {
+  const name = (data.name ?? {}) as Record<string, unknown>;
+  const employment = (data.employment ?? {}) as Record<string, unknown>;
+  return {
+    firstName: text(name.givenName, 60),
+    lastName: text(name.familyName, 60),
+    title: text(employment.title, 120),
+    role: text(employment.role, 40),
+    seniority: text(employment.seniority, 40),
+    domain: text(employment.domain, 120)?.toLowerCase(),
+    company: text(employment.name, 160),
+  };
+}
+
+/** Who an address belongs to and what they do: the title that tells Prospector whether they buy cleaning. */
+export async function hunterPersonEnrich(email: string): Promise<PersonAnswer> {
+  const answer = await call("/people/find", { method: "GET", query: { email } });
+  if (!answer.ok) return answer.status === 451 ? { kind: "claimed" } : answer.status === 404 ? { kind: "not_found", providerUnits: 0 } : answer.failure;
+  const credits = usedCredits(answer.response, 0.2);
+  return { kind: "ok", person: personFrom((answer.json.data ?? {}) as Record<string, unknown>), providerUnits: credits, costMicros: micros(credits) };
+}
+
+/** The person and their company from one address, in one call. */
+export async function hunterCombinedEnrich(email: string): Promise<CombinedAnswer> {
+  const answer = await call("/combined/find", { method: "GET", query: { email } });
+  if (!answer.ok) return answer.status === 451 ? { kind: "claimed" } : answer.status === 404 ? { kind: "not_found", providerUnits: 0 } : answer.failure;
+  const data = (answer.json.data ?? {}) as Record<string, unknown>;
+  const personRow = data.person && typeof data.person === "object" ? (data.person as Record<string, unknown>) : null;
+  const companyRow = data.company && typeof data.company === "object" ? (data.company as Record<string, unknown>) : null;
+  const domain = email.split("@")[1]?.toLowerCase() ?? "";
+  const credits = usedCredits(answer.response, 0.2);
+  return { kind: "ok", person: personRow ? personFrom(personRow) : null, company: companyRow ? companyFrom(companyRow, domain) : null, providerUnits: credits, costMicros: micros(credits) };
+}
+
+export type HunterAccount = { kind: "ok"; plan: string; resetDate: string | null; credits: { used: number; available: number; remaining: number } | null } | Failure;
+
+/**
+ * Selestial's Hunter plan and what is left of it. Free. Unlike the calls above it runs whenever a key is set, even
+ * before Hunter's platform-use confirmation, because it reads Selestial's own account and touches nobody's data.
+ */
+export async function hunterAccount(apiKey = process.env.HUNTER_API_KEY?.trim()): Promise<HunterAccount> {
+  if (!apiKey) return { kind: "failure", state: "not_configured", words: "Selestial's Hunter account isn't set up on this deployment.", retry: false };
+  let response: Response;
+  try {
+    response = await providerFetch(`${BASE}/account`, { method: "GET", headers: { "X-API-KEY": apiKey, Accept: "application/json" } });
+  } catch {
+    return failureFor(0, null);
+  }
+  let json: Record<string, unknown> = {};
+  try {
+    json = (await response.json()) as Record<string, unknown>;
+  } catch {
+    json = {};
+  }
+  if (!response.ok) return failureFor(response.status, null);
+  const data = (json.data ?? {}) as Record<string, unknown>;
+  const requests = (data.requests ?? {}) as Record<string, unknown>;
+  // A single credit pool when the plan has one; otherwise searches, which every paid lookup but verification uses.
+  const pool = (requests.credits ?? requests.searches ?? null) as Record<string, unknown> | null;
+  // Hunter gives what's left; an older answer gives only what's used of what's available.
+  const used = pool ? num(pool.used) : undefined;
+  const available = pool ? num(pool.available) : undefined;
+  const remaining = pool ? (num(pool.remaining) ?? (used !== undefined && available !== undefined ? Math.max(0, available - used) : undefined)) : undefined;
+  const credits = remaining !== undefined ? { used: used ?? 0, available: available ?? 0, remaining } : null;
+  const reset = data.reset_date;
+  return { kind: "ok", plan: text(data.plan_name, 60) ?? "Unknown plan", resetDate: typeof reset === "string" ? reset.slice(0, 10) : null, credits };
 }

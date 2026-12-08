@@ -256,6 +256,10 @@ export const prospectorTables = {
     ),
     /** Whether outreach may go to this person now, and why not. Re-decided immediately before each send. */
     eligibility: v.optional(v.object({ ok: v.boolean(), reason: v.string(), at: v.number() })),
+    /** When this named person's address was looked up by name (Hunter's Email Finder): asked once. */
+    lookedUpAt: v.optional(v.number()),
+    /** When who this address belongs to was looked up (Hunter's Person Enrichment): asked once. */
+    enrichedAt: v.optional(v.number()),
     state: literals(CONTACT_STATES),
     source: sourceValidator,
     createdAt: v.number(),

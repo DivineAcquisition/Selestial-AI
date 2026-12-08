@@ -35,6 +35,27 @@ export function roleFromTitle(title: string | undefined): Role {
   return TITLE_ROLES.find((row) => row.pattern.test(title))?.role ?? "other";
 }
 
+/**
+ * A person's first and last name from how a list wrote it ("Pat Lee", "Lee, Pat", "Dr. Pat J. Lee"), for looking
+ * their address up by name. Null when it isn't two names: a single word or a job title is never searched for.
+ */
+/** Words that name a desk or a team, not a person: "Front Desk", "Office Manager", "Accounts Payable". */
+const NOT_A_NAME = /^(front|desk|office|manager|management|team|staff|info|sales|reception|receptionist|accounts?|payable|facilities|facility|admin|administration|billing|support|department|dept|hr|operations|ops|general|contact|owner|leasing|maintenance|services?|customer|purchasing|director)$/i;
+
+export function splitName(full: string | undefined): { firstName: string; lastName: string } | null {
+  // A name with digits, an address or a slash in it is a mailbox or a desk, not a person.
+  if (!full || /[\d@/]/.test(full)) return null;
+  let text = full.replace(/\s+/g, " ").trim();
+  const comma = text.match(/^([^,]+),\s*(.+)$/);
+  if (comma) text = `${comma[2]} ${comma[1]}`;
+  const words = text
+    .split(" ")
+    .map((word) => word.replace(/^[^\p{L}]+|[^\p{L}'-]+$/gu, ""))
+    .filter((word) => word && !/^(mr|mrs|ms|miss|dr|prof|jr|sr|ii|iii|iv)$/i.test(word));
+  if (words.length < 2 || words.some((word) => !/^\p{L}[\p{L}'-]*$/u.test(word) || NOT_A_NAME.test(word))) return null;
+  return { firstName: words[0]!, lastName: words[words.length - 1]! };
+}
+
 /** The roles to look for, in order: the strategy's, or the segment's own. */
 export function rolesFor(target: string | undefined, preferred: readonly Role[]): Role[] {
   if (preferred.length) return [...preferred];

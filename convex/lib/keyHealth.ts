@@ -244,6 +244,37 @@ export const KEY_CHECKS: readonly Check[] = [
       return oauthApp(f, "Jobber", "https://api.getjobber.com/api/oauth/token", form({ client_id: id, client_secret: secret, grant_type: "refresh_token", refresh_token: PROBE_TOKEN }));
     },
   },
+  {
+    key: "hunter",
+    label: "Prospector's data source (Hunter)",
+    group: "crm",
+    names: ["HUNTER_API_KEY"],
+    run: async (env, f) => {
+      const apiKey = val(env, "HUNTER_API_KEY");
+      if (!apiKey) return missing(["HUNTER_API_KEY"]);
+      // Hunter's account endpoint is free and reads only Selestial's own plan.
+      const response = await request(f, "https://api.hunter.io/v2/account", { headers: { "X-API-KEY": apiKey, Accept: "application/json" } });
+      if (!response) return warn("Hunter didn't answer. Try again shortly.");
+      if (response.status === 401 || response.status === 403) return fail(`Hunter refused the key (${response.status}). Copy a current key from Hunter › API.`);
+      if (!response.ok) return warn(`Hunter answered ${response.status}; the key couldn't be confirmed.`);
+      let data: Record<string, unknown> = {};
+      try {
+        data = (((await response.json()) as Record<string, unknown>).data ?? {}) as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+      const plan = typeof data.plan_name === "string" ? data.plan_name.slice(0, 40) : "unknown";
+      const requests = (data.requests ?? {}) as Record<string, Record<string, unknown> | undefined>;
+      const credits = requests.credits ?? requests.searches;
+      const remaining = typeof credits?.remaining === "number" ? credits.remaining : typeof credits?.available === "number" && typeof credits.used === "number" ? Math.max(0, credits.available - credits.used) : null;
+      const reset = typeof data.reset_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.reset_date) ? ` They renew on ${data.reset_date}.` : "";
+      const left = remaining === null ? "" : ` ${remaining} credit${remaining === 1 ? "" : "s"} left.${reset}`;
+      // Prospector makes no paid call until the Owner records Hunter's written OK for platform use.
+      if (val(env, "HUNTER_PLATFORM_USE") !== "approved") return warn(`Hunter accepted the key (plan: ${plan}).${left} HUNTER_PLATFORM_USE isn't "approved", so Prospector makes no paid Hunter call yet.`);
+      if (remaining === 0) return warn(`Hunter accepted the key (plan: ${plan}), but no credits are left, so Prospector's lookups wait.${reset}`);
+      return pass(`Hunter accepted the key (plan: ${plan}, read only).${left}`);
+    },
+  },
   { key: "iclosed", label: "Selestial's call bookings (iClosed)", group: "crm", names: ["ICLOSED_API_KEY"], run: async (env, f) => (val(env, "ICLOSED_API_KEY") ? read(f, "iClosed", "https://public.api.iclosed.io/v1/eventCalls?page=1&limit=1", { Authorization: `Bearer ${val(env, "ICLOSED_API_KEY")}` }) : missing(["ICLOSED_API_KEY"])) },
   {
     key: "meta",

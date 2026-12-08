@@ -21,7 +21,7 @@ import { activeSuppressions, blockingSuppression } from "./lib/compliance/permis
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireWorkspace } from "./lib/prospector/access";
-import { roleFromTitle } from "./lib/prospector/contacts";
+import { roleFromTitle, splitName } from "./lib/prospector/contacts";
 import { domainOf, knownRecords, nameKeyOf, WEBMAIL } from "./lib/prospector/fit";
 import { wakeBlocked } from "./lib/prospector/runs";
 import { stateCode } from "./lib/prospector/schedule";
@@ -84,7 +84,7 @@ export const importRows = managerMutation({
     // Addresses already given to a business earlier in this file: one person is verified and written to once.
     const seenEmails = new Set<string>();
     const skipped: { row: number; reason: string }[] = [];
-    const keep: { index: number; name: string; nameKey: string; domain: string | null; email: string | null; contactName?: string; title?: string; phone?: string; address: Record<string, string>; employees?: number }[] = [];
+    const keep: { index: number; name: string; nameKey: string; domain: string | null; email: string | null; listedEmail: boolean; contactName?: string; title?: string; phone?: string; address: Record<string, string>; employees?: number }[] = [];
     let duplicates = 0;
     // Addresses left off a kept business: already a contact here, or on the company's suppression list.
     let addressesLeftOut = 0;
@@ -154,7 +154,9 @@ export const importRows = managerMutation({
         if (!usableEmail) addressesLeftOut += 1;
         seenEmails.add(email);
       }
-      keep.push({ index: number, name, nameKey, domain, email: usableEmail, contactName: clean(row.contactName, 120), title: clean(row.title, 120), phone: clean(row.phone, 40), address, ...(Number.isFinite(employees) && employees > 0 ? { employees } : {}) });
+      // A named person is looked up by name only when the list gave no address for them: one it gave and was left
+      // out (suppressed, already a contact) is never searched for again.
+      keep.push({ index: number, name, nameKey, domain, email: usableEmail, listedEmail: Boolean(email), contactName: clean(row.contactName, 120), title: clean(row.title, 120), phone: clean(row.phone, 40), address, ...(Number.isFinite(employees) && employees > 0 ? { employees } : {}) });
     }
     const summary = { rows: args.rows.length, kept: keep.length, duplicates, skipped: skipped.slice(0, 200), addressesLeftOut };
     if (args.dryRun) return { importId: null, ...summary, already: false, preview: keep.slice(0, 20).map((row) => ({ name: row.name, domain: row.domain, email: row.email, city: row.address.city ?? null })) };
@@ -178,6 +180,24 @@ export const importRows = managerMutation({
         createdAt: now,
         updatedAt: now,
       });
+      if (!row.listedEmail && row.contactName && row.domain && splitName(row.contactName)) {
+        // A person named on the list without an address: their address is looked up by name at the business's
+        // domain (Hunter's Email Finder) during research, and verified like any other before anything is sent.
+        const role = roleFromTitle(row.title);
+        await ctx.db.insert("prospectorContacts", {
+          companyId: ctx.companyId,
+          organizationId: orgId,
+          name: row.contactName,
+          ...(row.title ? { title: row.title } : {}),
+          role,
+          roleBasis: row.title ? "source" : "inferred",
+          central: role === "regional_manager" || role === "purchasing",
+          state: "candidate",
+          source,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
       if (row.email) {
         const role = roleFromTitle(row.title);
         await ctx.db.insert("prospectorContacts", {

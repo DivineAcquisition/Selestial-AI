@@ -170,6 +170,8 @@ describe("Prospector", () => {
     expect(await t.run((ctx) => ctx.db.query("prospectorOrganizations").collect())).toHaveLength(0);
     const imported = await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false });
     expect(imported.kept).toBe(5);
+    // A person listed with their address keeps their name.
+    expect(await t.run(async (ctx) => (await ctx.db.query("prospectorContacts").collect()).find((row) => row.email === "pat.lee@harbor-dental.example"))).toMatchObject({ name: "Pat Lee" });
     // The same file again is the same import.
     expect(await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "list-1", fileName: "austin.csv", target: "office", rows, dryRun: false })).toMatchObject({ already: true });
 
@@ -269,6 +271,76 @@ describe("Prospector", () => {
     expect(after.state).toBe("scheduled");
     expect(after.nextSendAt).toBeGreaterThan(Date.now() - 60_000);
     expect((await t.run((ctx) => ctx.db.get(message._id)))!.state).toBe("queued");
+  });
+
+  it("with Hunter: looks up a person the list named by name, asks who an untitled address belongs to, and charges only what answered", async () => {
+    process.env.HUNTER_API_KEY = "hunter-fixture-key";
+    process.env.HUNTER_PLATFORM_USE = "approved";
+    const s = await setup(t);
+    fx.people = {
+      "birch-offices.example": [{ first: "Dana", last: "Wells", email: "dana.wells@birch-offices.example", position: "Office Manager" }],
+      "oak-center.example": [{ first: "Chris", last: "Moss", email: "chris@oak-center.example", position: "Facilities Director" }],
+      "willow-hall.example": [{ first: "Robin", last: "Hale", email: "robin.hale@willow-hall.example", position: "Office Manager" }],
+    };
+    fx.verify = { "dana.wells@birch-offices.example": "valid", "chris@oak-center.example": "valid", "robin.hale@willow-hall.example": "claimed" };
+    for (const [domain, name] of [["birch-offices.example", "Birch Offices"], ["elm-suites.example", "Elm Suites"], ["oak-center.example", "Oak Center"], ["willow-hall.example", "Willow Hall"]] as const) fx.sites[domain] = { home: page(name, "Office space.") };
+
+    await s.as.mutation(api.prospector.start, { companyId: s.companyId });
+    const rows = [
+      { name: "Birch Offices", website: "birch-offices.example", contactName: "Wells, Dana", postalCode: "78701" },
+      { name: "Elm Suites", website: "elm-suites.example", contactName: "Lee Park", postalCode: "78701" },
+      { name: "Oak Center", website: "oak-center.example", email: "chris@oak-center.example", postalCode: "78702" },
+      { name: "Willow Hall", website: "willow-hall.example", contactName: "Robin Hale", postalCode: "78702" },
+      // A name alone, with nowhere to look it up, adds no one.
+      { name: "Pine Studio", contactName: "Alex Kim", postalCode: "78703" },
+    ];
+    await s.as.mutation(api.prospectorImports.importRows, { companyId: s.companyId, key: "named-1", fileName: "named.csv", target: "office", rows, dryRun: false });
+    const contactsOf = (name: string) => t.run(async (ctx) => {
+      const org = (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.name === name)!;
+      return (await ctx.db.query("prospectorContacts").collect()).filter((c) => c.organizationId === org._id);
+    });
+    expect(await contactsOf("Pine Studio")).toHaveLength(0);
+    expect(await contactsOf("Birch Offices")).toMatchObject([{ name: "Wells, Dana", state: "candidate" }]);
+
+    const { runId } = await confirm(s);
+    await settle(t, runId);
+
+    // Birch: the person the list named, found by name ("Last, First" read the right way round) and then verified.
+    const finder = fx.calls.filter((call) => call.includes("/v2/email-finder"));
+    expect(finder).toHaveLength(3);
+    const [dana] = await contactsOf("Birch Offices");
+    expect(dana).toMatchObject({ email: "dana.wells@birch-offices.example", emailOrigin: "provider_found", emailSource: { kind: "hunter" }, title: "Office Manager", verification: { provider: "hunter", result: "valid" } });
+    expect(dana!.lookedUpAt).toBeDefined();
+
+    // Elm: Hunter had no address for them. Not charged, and not asked again.
+    const [lee] = await contactsOf("Elm Suites");
+    expect(lee!.email).toBeUndefined();
+    expect(lee!.lookedUpAt).toBeDefined();
+
+    // Willow: the person asked Hunter to remove their data. Never written to, and nothing stored for them.
+    const [robin] = await contactsOf("Willow Hall");
+    expect(robin).toMatchObject({ state: "do_not_contact" });
+    expect(robin!.email).toBeUndefined();
+
+    // Oak: Focused mode asked who the address belongs to; their title decides the role.
+    const [chris] = await contactsOf("Oak Center");
+    expect(chris).toMatchObject({ title: "Facilities Director", roleBasis: "source" });
+    expect(chris!.enrichedAt).toBeDefined();
+    expect(fx.calls.filter((call) => call.includes("/v2/people/find"))).toHaveLength(1);
+
+    const receipts = await t.run((ctx) => ctx.db.query("prospectorReceipts").collect());
+    const finds = receipts.filter((r) => r.operation === "email_finder");
+    expect(finds).toHaveLength(3);
+    expect(finds.reduce((n, r) => n + r.credits, 0)).toBe(2);
+    expect(finds.filter((r) => r.credits === 0)).toHaveLength(2);
+    expect(receipts.filter((r) => r.operation === "people_enrich" && r.contactId === chris!._id).reduce((n, r) => n + r.credits, 0)).toBe(2);
+    expect(receipts.every((r) => r.status !== "pending")).toBe(true);
+
+    // Running the step again asks Hunter nothing more about the same people.
+    const before = fx.calls.length;
+    const again = await confirm(s);
+    await settle(t, again.runId);
+    expect(fx.calls.slice(before).filter((call) => call.includes("/v2/email-finder") || call.includes("/v2/people/find"))).toHaveLength(0);
   });
 
   it("stops paid work at the monthly limit before any paid call is made", async () => {
