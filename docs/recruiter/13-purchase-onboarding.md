@@ -99,6 +99,31 @@ with no record is never pushed into Recruiter setup.
    explicit confirmation checkbox, and **Publish application & start Recruiter**. Publishing approves nothing,
    sends no offer, and sends nothing to applicants.
 
+## How it looks
+
+The setup is laid out so the Owner can watch Recruiter work while they answer
+(`src/components/app/recruiter/agent-workspace.tsx`):
+
+- **Stepper** (`SetupStepper`): four numbered steps joined by lines. A finished step turns into a check and
+  the line after it fills; the current step carries a soft ring. Steps already reached can be revisited.
+- **Recruiter's workspace** (`AgentWorkspace`): on a wide screen it is a sticky panel beside the form; on a
+  phone it is one line above the form (`AgentStrip`) that opens to the full plan. It shows Recruiter's
+  portrait with a status dot, one line for what it is doing now, the plan, and the application link as it
+  takes shape.
+- **The plan** (`AgentPlan`) is built only from the server's tasks and checklist (`planOf`): build the
+  application (then open it to applicants), draft the contractor agreement or employee offer, write the
+  hiring messages, connect the hiring inbox. The counts come from the rows. Queued work shows a dashed ring,
+  and only work actually in progress moves: a spinner and an underline that travels along that one row.
+  Finished rows draw their check; rows that need the Owner are amber and say how many terms are left;
+  stopped rows offer "Try again".
+- **Stages** fade and slide into place (`StagePanel`).
+- **Completion** (`LiveBurst`): a check draws itself inside a soft violet pulse, the live application link
+  comes first with "Copy application link", then the plan and the checklist.
+
+All motion is decoration. With reduced motion, or the app's calm setting (`html[data-calm]`), every state is
+still shown, just without movement. The colours are the Recruiter palette: violet `#6838ef`, deep violet
+`#5126c7`, soft lavender `#eee8ff`, cloud white `#f8f9fc` and white cards.
+
 ## Background preparation
 
 `recruiterOnboarding.execute` runs three independent, idempotent tasks: `application`, `agreement` and

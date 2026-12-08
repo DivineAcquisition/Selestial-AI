@@ -114,17 +114,19 @@ export function RecruiterStart() {
   const live = onboarding && onboarding.exists ? onboarding : null;
   const guided = live && live.status !== "purchase" ? live : null;
   const verifying = returnedFromCheckout && !verified;
+  // The guided setup has Recruiter's workspace beside the form on a wide screen.
+  const wide = Boolean(guided && owner && guided.status !== "complete");
   return (
     <div className={fullScreen ? "min-h-screen bg-[#f8f9fc]" : undefined}>
       {fullScreen ? (
         <header className="border-b border-border bg-white px-5 py-4 sm:px-8">
-          <div className="mx-auto flex max-w-3xl items-center justify-between">
+          <div className={`mx-auto flex items-center justify-between ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
             <Logo />
             <span className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Recruiter setup</span>
           </div>
         </header>
       ) : null}
-      <main className="mx-auto grid max-w-3xl gap-6 px-4 py-8 sm:px-8 sm:py-10">
+      <main className={`mx-auto grid gap-6 px-4 py-8 sm:px-8 sm:py-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
         <div className="flex items-center gap-4">
           <Image src="/agents/recruiter.webp" alt="" width={128} height={128} className="size-14 rounded-full ring-2 ring-[#eee8ff]" />
           <div>

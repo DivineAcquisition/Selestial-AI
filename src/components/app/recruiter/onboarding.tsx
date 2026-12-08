@@ -11,7 +11,7 @@
  *
  * Everything shown comes from the server's state; nothing here decides what is paid for or ready.
  */
-import { Briefcase, Buildings, Check, CheckCircle, CircleNotch, Copy, EnvelopeSimple, FileText, Info, Link as LinkIcon, Lock, WarningCircle } from "@phosphor-icons/react";
+import { Briefcase, Buildings, Check, CheckCircle, Copy, EnvelopeSimple, FileText, Info, Link as LinkIcon, Lock, WarningCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,6 +25,7 @@ import { Checkbox, SegmentedControl } from "@/components/ui/selection";
 import { detectedTimeZone } from "@/lib/app/timezones";
 
 import { api } from "../../../../convex/_generated/api";
+import { AgentPlan, AgentStrip, AgentWorkspace, LiveBurst, SetupStepper, StagePanel } from "./agent-workspace";
 
 export type OnboardingState = NonNullable<ReturnType<typeof useQuery<typeof api.recruiterOnboarding.state>>>;
 type Live = Extract<OnboardingState, { exists: true }>;
@@ -53,36 +54,22 @@ export function GuidedSetup({ state }: { state: Live }) {
   useEffect(() => heading.current?.focus(), [stage]);
   if (!details) return null;
   return (
-    <div className="grid gap-6">
-      <nav aria-label="Recruiter setup steps">
-        <ol className="grid grid-cols-4 gap-2">
-          {STAGES.map((item, index) => {
-            const current = item.key === stage;
-            const done = index < reached && !current;
-            const Icon = item.icon;
-            return (
-              <li key={item.key}>
-                <button
-                  type="button"
-                  disabled={index > reached}
-                  aria-current={current ? "step" : undefined}
-                  onClick={() => void goTo({ companyId, stage: item.key }).catch(() => undefined)}
-                  className={`flex w-full flex-col items-start gap-1.5 rounded-xl border px-3 py-2.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm ${current ? "border-[#6838ef]/40 bg-[#eee8ff] text-[#3b1d97]" : "border-[#e7e3f5] bg-white text-muted-foreground hover:border-[#6838ef]/30"}`}
-                >
-                  <span className={`grid size-7 place-items-center rounded-full ${done ? "bg-[#6838ef] text-white" : current ? "bg-white text-[#6838ef]" : "bg-[#f3f1fa] text-[#8a84a3]"}`}>{done ? <Check weight="bold" aria-hidden className="size-3.5" /> : <Icon aria-hidden className="size-4" />}</span>
-                  <span className="font-medium">{item.label}</span>
-                  <span className="sr-only">{done ? "(done)" : current ? "(current step)" : ""}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-      <Preparing state={state} />
-      {stage === "company" ? <CompanyStage details={details} revision={state.revision} heading={heading} /> : null}
-      {stage === "role" ? <RoleStage details={details} revision={state.revision} heading={heading} /> : null}
-      {stage === "inbox" ? <InboxStage state={state} details={details} heading={heading} returned={returned} /> : null}
-      {stage === "review" ? <ReviewStage state={state} details={details} heading={heading} /> : null}
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <div className="grid min-w-0 gap-5">
+        <SetupStepper steps={STAGES} current={stage} reached={reached} onPick={(key) => void goTo({ companyId, stage: key as StageKey }).catch(() => undefined)} />
+        <div className="lg:hidden">
+          <AgentStrip state={state} />
+        </div>
+        <StagePanel stage={stage}>
+          {stage === "company" ? <CompanyStage details={details} revision={state.revision} heading={heading} /> : null}
+          {stage === "role" ? <RoleStage details={details} revision={state.revision} heading={heading} /> : null}
+          {stage === "inbox" ? <InboxStage state={state} details={details} heading={heading} returned={returned} /> : null}
+          {stage === "review" ? <ReviewStage state={state} details={details} heading={heading} /> : null}
+        </StagePanel>
+      </div>
+      <aside className="hidden lg:sticky lg:top-6 lg:block">
+        <AgentWorkspace state={state} />
+      </aside>
     </div>
   );
 }
@@ -532,42 +519,11 @@ function ApplicationPreview({ application }: { application: NonNullable<Details[
 
 // ── Preparation status ──────────────────────────────────────────────────────────────────────────
 
-const TASK_NAMES: Record<string, string> = { application: "Application", agreement: "Workforce agreement", messages: "Hiring messages" };
-const STATE_WORDS: Record<string, string> = { not_started: "Not started", queued: "Queued", working: "Working", ready: "Ready", needs_info: "Needs information", failed: "Failed", retrying: "Retrying" };
 
-/** What is being prepared in the background, with a retry for anything that stopped. */
+/** What is being prepared in the background, as Recruiter's plan, with a retry for anything that stopped. */
 export function Preparing({ state }: { state: Live }) {
-  const { companyId } = useCompany();
-  const retry = useMutation(api.recruiterOnboarding.retry);
   if (state.tasks.every((task) => task.state === "not_started")) return null;
-  return (
-    <section aria-label="Being prepared for you" className="rounded-2xl border border-[#e7e3f5] bg-white/70 px-4 py-3">
-      <ul className="grid gap-2 sm:grid-cols-3">
-        {state.tasks.map((task) => {
-          const busy = task.state === "queued" || task.state === "working" || task.state === "retrying";
-          return (
-            <li key={task.key} className="flex min-w-0 items-start gap-2 text-sm">
-              <span aria-hidden className="mt-0.5">
-                {busy ? <CircleNotch className="size-4 animate-spin text-[#6838ef] motion-reduce:animate-none" /> : task.state === "ready" ? <CheckCircle weight="fill" className="size-4 text-[#6838ef]" /> : task.state === "failed" ? <WarningCircle className="size-4 text-destructive-foreground" /> : <Info className="size-4 text-[#8a84a3]" />}
-              </span>
-              <span className="min-w-0">
-                <span className="block font-medium text-strong">{TASK_NAMES[task.key]}</span>
-                <span className="block text-xs text-muted-foreground" role="status">
-                  {STATE_WORDS[task.state]}
-                  {task.state === "ready" || task.state === "needs_info" ? ` · ${task.words}` : ""}
-                </span>
-                {task.state === "failed" && state.owner ? (
-                  <button type="button" className="text-xs font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => void retry({ companyId, key: task.key }).catch(() => undefined)}>
-                    Try again
-                  </button>
-                ) : null}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
+  return <AgentPlan state={state} />;
 }
 
 // ── Completion and the persistent checklist ─────────────────────────────────────────────────────
@@ -663,15 +619,31 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
 }
 
 export function Completed({ state }: { state: Live }) {
+  const url = state.checklist.application.url;
+  const [copied, setCopied] = useState(false);
   return (
     <div className="grid gap-6">
-      <div className={`${card} grid gap-3`}>
-        <span aria-hidden className="grid size-11 place-items-center rounded-full bg-[#eee8ff] text-[#6838ef]">
-          <CheckCircle weight="fill" className="size-6" />
-        </span>
-        <h2 className="font-heading text-2xl tracking-tight text-strong">{state.checklist.application.live ? "Recruiter is live" : "Recruiter is set up"}</h2>
-        <p className="text-[15px] text-muted-foreground">Share your application link to start collecting applicants. Recruiter keeps track of every applicant and tells you when something needs you.</p>
-        <Preparing state={state} />
+      <div className={`${card} relative grid gap-5 overflow-hidden`}>
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(90%_100%_at_50%_0%,#eee8ff_0%,rgba(238,232,255,0)_75%)]" />
+        <div className="relative grid justify-items-center gap-3 text-center">
+          <LiveBurst />
+          <h2 className="font-heading text-2xl tracking-tight text-strong sm:text-3xl">{state.checklist.application.live ? "Recruiter is live" : "Recruiter is set up"}</h2>
+          <p className="max-w-md text-[15px] text-muted-foreground">Share your application link to start collecting applicants. Recruiter keeps track of every applicant and tells you when something needs you.</p>
+        </div>
+        {url ? (
+          <div className="relative flex flex-col gap-2 rounded-xl border border-[#d9d2f3] bg-[#f8f9fc] p-3 sm:flex-row sm:items-center">
+            <LinkIcon aria-hidden className="hidden size-5 shrink-0 text-[#6838ef] sm:block" />
+            <p className="min-w-0 flex-1 truncate font-mono text-sm text-strong">{url.replace(/^https?:\/\//, "")}</p>
+            <Button variant="default" size="sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true))}>
+              <Copy aria-hidden />
+              {copied ? "Link copied" : "Copy application link"}
+            </Button>
+            <span aria-live="polite" className="sr-only">{copied ? "Application link copied." : ""}</span>
+          </div>
+        ) : null}
+        <div className="relative">
+          <Preparing state={state} />
+        </div>
       </div>
       <RecruiterChecklist state={state} />
       <div className="flex flex-wrap justify-end gap-3">
