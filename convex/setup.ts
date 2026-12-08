@@ -40,6 +40,7 @@ import { experienceKindValidator } from "./lib/booking/definition";
 import { createDraft, writeDraft } from "./lib/services/workflow";
 import { wakeActivation } from "./lib/activation/wake";
 import { TEMPLATES } from "./lib/services/templates";
+import { effectiveStatus, onboardingOf } from "./lib/recruiter/onboarding";
 
 const STALE = "Your setup was changed somewhere else, on another tab or device. Nothing was lost: load the latest, then check it and continue.";
 
@@ -113,17 +114,29 @@ export const state = companyQuery({
         }
       : null;
     const prepared = setup?.prepared ? await preparedView(ctx, ctx.companyId, setup.prepared) : { service: null, agreement: null, booking: null, hiringBrief: null };
+    const scope = scopeOf(ctx.company);
+    // A company on the Recruiter path has its own guided setup (convex/recruiterOnboarding.ts): the general
+    // setup is never forced on it, and entering the workspace there never counts as Recruiter being set up.
+    const recruiter = await onboardingOf(ctx, ctx.companyId);
+    const recruiterStatus = recruiter ? effectiveStatus(recruiter, ctx.company) : null;
+    const hasOpenRole = scope.recruiterOnly && !recruiter ? (await ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open")).first()) !== null : false;
     return {
       prepared,
       /** Only an Owner who has not yet entered the workspace is taken to setup. Nobody else, ever. */
-      required: owner && setup?.status === "in_progress",
+      required: owner && setup?.status === "in_progress" && !recruiter && !scope.recruiterOnly,
+      /**
+       * The Owner is taken to Recruiter's guided setup: their Recruiter plan is verified and Recruiter isn't set up.
+       * A purchase still being confirmed is not (the page says so and waits). Staff are never taken there.
+       */
+      recruiterRequired: owner && (recruiterStatus === "in_progress" || (!recruiter && scope.recruiterOnly && !hasOpenRole)),
+      recruiter: recruiter ? { status: recruiterStatus, stage: recruiter.stage } : null,
       canEdit: owner,
       setup: view,
       company: { name: ctx.company.name, timezone: ctx.company.timezone, postalCodes: settings.serviceAreas, hours: settings.hours.length },
       facts: known,
       agents: await agentReadiness(ctx, ctx.company),
       /** What the verified plan opens. Setup offers only these outcomes; `save` refuses the others. */
-      scope: scopeOf(ctx.company),
+      scope,
     };
   },
 });
