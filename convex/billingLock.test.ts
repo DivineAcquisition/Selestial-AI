@@ -165,6 +165,31 @@ describe("an unpaid plan", () => {
     expect(types).not.toContain("billing.plan_canceled_unpaid");
   });
 
+  it("keeps the Owner's own pause choices for an account locked under the old rule, and puts them back once paid", async () => {
+    const s = await setup();
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 1 }));
+    // Locked two days ago under the old rule: every agent paused at the lock, the Owner's choice kept on the row.
+    const lockedAt = Date.now() - 2 * DAY;
+    await s.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingDunning").first())!;
+      await ctx.db.patch(row._id, { lockedAt, priorPausedAgents: ["recruiter"] });
+      await ctx.db.patch(s.companyId, { billingLockedAt: lockedAt, pausedAgents: [...AGENTS] });
+    });
+    await later(s.t, 60 * 60_000);
+    // Marked stopped at once (integrations and the API stay off), without overwriting the Owner's choice or telling them again.
+    expect(await s.t.run((ctx) => ctx.db.query("billingDunning").first())).toMatchObject({ stoppedAt: lockedAt, priorPausedAgents: ["recruiter"] });
+    expect((await companyRow(s.t, s.companyId))?.billingStoppedAt).toBe(lockedAt);
+    await later(s.t, 10 * DAY);
+    expect(await s.t.run((ctx) => ctx.db.query("billingDunning").first())).toMatchObject({ priorPausedAgents: ["recruiter"] });
+    expect(await notices(s.t, s.companyId)).not.toContain("stopped");
+    // Paying puts back exactly what the Owner had paused.
+    await deliver(s.t, invoiceEvent("invoice.paid", s.companyId, { attempt_count: 1, amount_remaining: 0 }));
+    const reopened = await companyRow(s.t, s.companyId);
+    expect(reopened).toMatchObject({ pausedAgents: ["recruiter"] });
+    expect(reopened?.billingStoppedAt).toBeUndefined();
+    expect(reopened?.billingLockedAt).toBeUndefined();
+  });
+
   it("reopens a locked account whose systems were still running without touching the agents", async () => {
     const s = await setup();
     await s.t.run((ctx) => ctx.db.patch(s.companyId, { pausedAgents: ["recruiter"] }));
