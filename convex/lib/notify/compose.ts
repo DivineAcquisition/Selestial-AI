@@ -8,6 +8,7 @@ import { recipientsAt } from "../compliance/recipients";
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
+import { noticeFacts, readyWords } from "../recruiter/onboarding";
 import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { weeklyDigestData } from "./digest";
@@ -738,6 +739,32 @@ async function activation(ctx: MutationCtx, company: Doc<"companies">, kind: "fi
   return activationEmail({ ...c, kind, agent: lead as AgentId, focus: FOCUS_WORDS[row.focus] ?? "Your first work", outputs: outputs.slice(0, 8), waiting: waiting.slice(0, 5), blockers: blockers.slice(0, 4), failed, button: target });
 }
 
+/** Recruiter's setup has finished: written from the records as they are now, so every clause is true when it goes. */
+async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("recruiterOnboardings", ref) : null;
+  const row = id ? await ctx.db.get(id) : null;
+  if (!row || row.companyId !== company._id) return { problem: "Recruiter's setup record no longer exists." };
+  const facts = await noticeFacts(ctx, row);
+  const words = readyWords(facts);
+  const doc = facts.agreement === "employee" ? "Offer letter" : "Contractor agreement";
+  return alertEmail({
+    ...c,
+    eyebrow: "Recruiter",
+    subject: words.headline,
+    heading: words.headline,
+    body: words.body,
+    tone: "info",
+    facts: [
+      { label: "Application", value: facts.linkLive ? facts.linkUrl : "Not published yet" },
+      ...(facts.agreement ? [{ label: doc, value: facts.agreementReady ? "Draft ready for review. Nothing is signed or sent until you choose." : "Not ready yet" }] : []),
+      { label: "Hiring inbox", value: facts.inboxConnected ? "Connected" : "Not connected yet" },
+    ],
+    note: "Nothing was sent to applicants. Recruiter asks you before it sends anything unless you chose otherwise.",
+    button: facts.linkLive ? { label: "Open Recruiter", path: "/app/agents/recruiter" } : { label: "Finish setting up Recruiter", path: "/app/recruiter-start" },
+    because: "Selestial sends this once, when the Recruiter setup you started has finished.",
+  });
+}
+
 async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"companies">, member: Doc<"members">, c: Context): Promise<Built> {
   const notice = message.notice!;
   const facts = notice.facts;
@@ -810,6 +837,8 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return activation(ctx, company, "first", notice.ref, c);
     case "activation_summary":
       return activation(ctx, company, "summary", notice.ref, c);
+    case "recruiter_ready":
+      return recruiterReady(ctx, company, notice.ref, c);
     case "service_attention": {
       // Written from the incident as it is now: one that is already fixed sends nothing.
       const id = notice.ref ? ctx.db.normalizeId("incidents", notice.ref) : null;

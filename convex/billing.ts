@@ -21,6 +21,8 @@ import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
+import { entitlementsOf } from "./lib/billing/entitlements";
+import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
@@ -286,6 +288,8 @@ export const storeAccount = internalMutation({
       const intro = await onRecruiterSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
       if (intro) await recordEvent(ctx, { companyId: args.companyId, type: `billing.recruiter_intro_${intro}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
     }
+    // A Recruiter purchase confirmed late (the Owner closed the tab, or the payment took time): its guided setup opens now.
+    await onPlanSynced(ctx, args.companyId, now);
     // Funds arrived (a purchase paid on Stripe's page, an automatic top-up): messages that waited are checked again and sent.
     if (projection.messaging && projection.messaging.remaining > 0) await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: args.companyId });
   },
@@ -724,7 +728,10 @@ export const runIntent = internalAction({
     const { intent, plan } = found;
     const customerId = customerIdFor(intent.companyId);
     // A fixed Selestial page chosen on the server (lib/billing/returns.ts); a browser never supplies the address.
-    const returnUrl = purchaseReturnUrl(appOrigin(), intent.returnTo, intent._id);
+    // A Recruiter purchase returns to Recruiter's own page, for the same company, which waits for billing to
+    // confirm the payment and then opens the guided setup. The return itself proves nothing: only sync does.
+    const recruiterPurchase = intent.offer === "recruiter_intro" || (intent.kind === "plan_change" && intent.planId === "recruiter");
+    const returnUrl = purchaseReturnUrl(appOrigin(), intent.returnTo ?? (recruiterPurchase ? "recruiter_start" : "billing"), intent._id, intent.companyId);
     const answered = async (stage: "awaiting_confirmation" | "done" | "payment_needed" | "failed", extra: { preview?: string; url?: string; problem?: string } = {}): Promise<void> => {
       await ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage, ...extra });
     };
@@ -932,6 +939,21 @@ export const planScope = companyQuery({
   handler: async (ctx) => {
     const plan = verifiedPlan(ctx.company);
     return { recruiterOnly: plan !== null && !isFullPlan(plan) };
+  },
+});
+
+/**
+ * The one entitlement answer for every screen: each agent's state for this company (included, finish setup,
+ * upgrade with the plan that includes it, not released), from the verified plan and the live catalog
+ * (convex/lib/billing/entitlements.ts). Screens read this; the server checks the same policy on every call.
+ */
+export const entitlements = companyQuery({
+  args: {},
+  whileLocked: true,
+  handler: async (ctx) => {
+    const onboarding = await onboardingOf(ctx, ctx.companyId);
+    const recruiterSetUp = onboarding ? onboarding.status === "complete" : (await ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open")).first()) !== null;
+    return { ...entitlementsOf(ctx.company, { recruiter: recruiterSetUp }), onboarding: onboarding ? { status: effectiveStatus(onboarding, ctx.company), stage: onboarding.stage } : null };
   },
 });
 

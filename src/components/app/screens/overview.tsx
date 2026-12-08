@@ -15,6 +15,8 @@ import { messageOf } from "@/components/app/form";
 import { AgentsWorking } from "@/components/app/activation/home";
 import { OverviewView } from "@/components/app/overview/overview-view";
 import { ReferInvitation } from "@/components/app/referrals/invitation";
+import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
+import { useEntitlements } from "@/components/app/billing/entitlements";
 import type { PickedReason } from "@/components/app/reason-picker";
 import type { ScheduleView } from "@/components/app/overview/schedule-table";
 import { useNow } from "@/components/app/use-now";
@@ -62,6 +64,12 @@ export function OverviewScreen() {
   const activity = useQuery(api.details.activity, now ? { companyId, asOf: now, limit: 12 } : "skip");
   const week = useQuery(api.overview.week, at);
   const scope = useQuery(api.billing.planScope, { companyId });
+  const entitlements = useEntitlements();
+  const recruiterOnly = scope?.recruiterOnly === true;
+  const recruiting = useQuery(api.recruiter.overview, recruiterOnly ? { companyId } : "skip");
+  const applicants = recruiting
+    ? recruiting.newApplications + recruiting.contactNeeded + recruiting.invitationsAwaitingApproval + recruiting.incompleteApplications + recruiting.awaitingScreening + recruiting.awaitingInterview + recruiting.decisionsAwaitingOwner + recruiting.offersOut + recruiting.awaitingOnboardingHandoff + recruiting.inOnboarding
+    : undefined;
   const { approve, skip, approving, error } = useApprove();
 
   function follow(link: Link) {
@@ -89,6 +97,7 @@ export function OverviewScreen() {
       approveError={error}
       checklist={
         <>
+          {recruiterOnly ? <RecruiterHomeCard applicants={applicants} /> : null}
           <MigrationBanner />
           <IntakeReview />
           <SetupContinuation />
@@ -97,7 +106,8 @@ export function OverviewScreen() {
       }
       attention={<IssueCards place="home" />}
       footer={<ReferInvitation />}
-      recruiterOnly={scope?.recruiterOnly === true}
+      recruiterOnly={recruiterOnly}
+      access={entitlements?.agents}
     />
   );
 }

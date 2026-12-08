@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { AgentAvatar, STATE } from "@/components/app/agent";
+import { type AgentAccess, isLocked, LockMark, useUpgrade } from "@/components/app/billing/entitlements";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { presenceLine, type TeamAgent, type TeamDepartment } from "@/components/app/overview/team-at-work";
 import { ChevronDown, X } from "@/components/icons";
@@ -27,9 +28,17 @@ export function teamLine(agents: TeamAgent[]): string {
  * The team console. It stays on every page: closed, it shows who is working and whether anything is
  * with you; open, it shows what each agent is doing right now and the last things the team did.
  */
-export function AgentDock({ departments, activity, now, timezone, onOpen }: { departments: TeamDepartment[]; activity?: Described[]; now: number; timezone: string; onOpen: (ref: EventRef) => void }) {
+export function AgentDock({ departments, access, activity, now, timezone, onOpen }: { departments: TeamDepartment[]; access?: AgentAccess[]; activity?: Described[]; now: number; timezone: string; onOpen: (ref: EventRef) => void }) {
   const [open, setOpen] = useState(false);
-  const agents = departments.flatMap((department) => department.agents);
+  const upgrade = useUpgrade();
+  // An agent outside the plan is never shown as working: it sits apart, locked, and opens the upgrade.
+  const lockOf = (agent: string) => access?.find((row) => row.agent === agent && isLocked(row)) ?? null;
+  const everyone = departments.flatMap((department) => department.agents);
+  const locked = everyone.flatMap((agent) => {
+    const row = lockOf(agent.agent);
+    return row && agent.state !== "not_built" ? [{ agent, row }] : [];
+  });
+  const agents = everyone.filter((agent) => !lockOf(agent.agent));
   const built = agents.filter((agent) => agent.state !== "not_built");
   const later = agents.filter((agent) => agent.state === "not_built");
   const needsYou = built.some((agent) => agent.state === "needs_you");
@@ -83,6 +92,24 @@ export function AgentDock({ departments, activity, now, timezone, onOpen }: { de
                 );
               })}
             </ul>
+            {locked.length > 0 ? (
+              <div className="border-t border-border px-2 py-2">
+                <p className="px-2 pb-1 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Expand your AI team</p>
+                <ul className="grid gap-0.5">
+                  {locked.map(({ agent, row }) => (
+                    <li key={agent.agent}>
+                      <button type="button" onClick={() => upgrade(row)} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left opacity-70 hover:bg-muted hover:opacity-100 focus-visible:outline-2 focus-visible:outline-brand-500">
+                        <span className="grayscale">
+                          <AgentAvatar agent={agent.agent} state="not_built" size="sm" />
+                        </span>
+                        <span className="min-w-0 flex-1 text-sm font-medium text-strong">{agent.name}</span>
+                        <LockMark access={row} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {later.length > 0 ? (
               <p className="flex flex-wrap items-center gap-1.5 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
                 {later.map((agent) => (

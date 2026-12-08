@@ -14,14 +14,14 @@ import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { attach, attachBody } from "./lib/billing/autumn";
 import { AUTUMN, PLANS, RECRUITER_INTRO } from "./lib/billing/catalog";
 import { syncAccount } from "./lib/billing/reserve";
-import { areaBuilders } from "./lib/builders";
+import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { DEMO_FOCUS_WORDS, keyHash } from "./lib/demo/booking";
 import { introEligibility, introFor, linkedBooking, recruiterCheckoutOn, recruiterCredits, releaseIntro, type IntroVerdict } from "./lib/demo/intro";
 import { appOrigin } from "./lib/invitations";
 import { rateCardAt } from "./lib/messagingBilling/rates";
-import { setupOf } from "./setup";
+import { beginOnboarding } from "./lib/recruiter/onboarding";
 
 /** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { companyQuery, ownerMutation } = areaBuilders("recruiting");
@@ -66,14 +66,13 @@ async function bookingForHandoff(ctx: QueryCtx | MutationCtx, handoff: string, n
 }
 
 /**
- * A company that came for Recruiter goes straight to Recruiter: the full-platform setup (services, pricing,
- * dispatch, booking pages) is never forced on it. It stays available from the workspace.
+ * A company that came for Recruiter goes to Recruiter's own guided setup: the full-platform setup (services,
+ * pricing, dispatch, booking pages) is never forced on it, and it stays available from the workspace. Nothing
+ * is marked as set up here: Recruiter counts as set up only once its application is published
+ * (convex/recruiterOnboarding.ts). Before a purchase is verified the record waits in "purchase".
  */
-async function enterForRecruiter(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, now: number) {
-  const setup = await setupOf(ctx, ctx.companyId);
-  if (!setup || setup.status !== "in_progress") return;
-  await ctx.db.patch(setup._id, { status: "entered", milestones: { ...setup.milestones, enteredAt: now }, revision: setup.revision + 1, updatedAt: now });
-  await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.workspace_entered", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { via: "recruiter" } });
+async function enterForRecruiter(ctx: MutationCtx & MemberAccess, now: number) {
+  await beginOnboarding(ctx, "purchase", now);
 }
 
 /** /app/recruiter-start opened by its Owner (from the landing page or a booked demo): skip the full-platform setup. */

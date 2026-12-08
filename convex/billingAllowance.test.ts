@@ -120,7 +120,8 @@ describe("billing allowances and purchase returns", () => {
 
   describe("coming back from a payment page", () => {
     it("builds the return address on the server, only into Selestial's own pages", () => {
-      expect(purchaseReturnUrl("https://app.selestial.io", "recruiter_start", "abc123")).toBe("https://app.selestial.io/app/recruiter-start?billing=returned&purchase=abc123");
+      expect(purchaseReturnUrl("https://app.selestial.io", "recruiter_start", "abc123", "co456")).toBe("https://app.selestial.io/app/recruiter-start?billing=returned&purchase=abc123&checkout=returned&company=co456");
+      expect(purchaseReturnUrl("https://app.selestial.io", "billing", "abc123", "co456")).toBe("https://app.selestial.io/app/settings/billing?billing=returned&purchase=abc123");
       expect(purchaseReturnUrl("https://app.selestial.io", undefined, "abc123")).toBe("https://app.selestial.io/app/settings/billing?billing=returned&purchase=abc123");
       // A misconfigured origin never becomes a redirect target.
       expect(purchaseReturnUrl("javascript:alert(1)", "billing", "x")).toMatch(/^https:\/\/app\.selestial\.io\//);
@@ -137,7 +138,7 @@ describe("billing allowances and purchase returns", () => {
       await settle(w.t);
       const preview = billing.state.calls.find((call) => call.path === "/v1/billing.preview_attach")!;
       expect(preview.body).toMatchObject({ plan_id: "recruiter_intro" });
-      expect(preview.body.success_url).toBe(`https://app.selestial.io/app/recruiter-start?billing=returned&purchase=${intentId}`);
+      expect(preview.body.success_url).toBe(`https://app.selestial.io/app/recruiter-start?billing=returned&purchase=${intentId}&checkout=returned&company=${w.companyId}`);
       const intent = await w.as.query(api.billing.intent, { companyId: w.companyId, intentId });
       // What the Owner agrees to is shown before paying.
       expect(intent?.terms).toMatchObject({ planName: "Recruiter", regularMonthlyCents: 3900, includedCredits: 300, agents: ["Recruiter"] });
