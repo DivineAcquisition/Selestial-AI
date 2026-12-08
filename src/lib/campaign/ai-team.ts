@@ -6,7 +6,9 @@
  * Recruiter, Dispatch, Retention and Care built), convex/lib/billing/catalog.ts (Operate is the plan on sale;
  * Marketing unreleased; Quality only in Expand or as the early-user bonus), docs/care/00-architecture.md and
  * docs/migration/00-migration.md. Nothing here states a customer result; every product picture is an example.
+ * The one exception is CASE_STUDY below: a customer result the owner confirmed, shown only while it is approved.
  */
+import type { VideoSource } from "@/lib/demo/video";
 import type { PlanAgentId } from "@/lib/marketing/content";
 
 export const AI_TEAM_PATH = "/ai-team";
@@ -35,24 +37,64 @@ export const META = {
 } as const;
 
 export const CTA = {
-  label: "Build My AI Team",
-  supporting: "Let’s discuss what your agents could take off your plate.",
+  label: "Map Out My AI Team",
 } as const;
 
+/**
+ * The hero's qualifier. To change who the page speaks to, set ACTIVE_QUALIFIER to another key: one constant,
+ * no experiment framework. Written in sentence case; the badge shows it in capitals.
+ */
+export const QUALIFIERS = {
+  team: "Running a cleaning company with a team and recurring clients?",
+  revenue: "Running a cleaning company generating $10K+/month?",
+} as const;
+export const ACTIVE_QUALIFIER: keyof typeof QUALIFIERS = "team";
+
+/**
+ * Hero order (the owner's decision of December 8, 2026): qualifier, headline, VSL, subhead, CTA, supporting
+ * line, proof strip. The proof strip is product facts only (checked December 8, 2026 against
+ * convex/lib/departments.ts, convex/lib/permissionCatalog.ts and docs/migration/00-migration.md), never a
+ * customer result.
+ */
 export const HERO = {
-  audience: "For cleaning company owners",
-  headline: "You shouldn’t have to wear every hat in your cleaning business.",
-  violet: "Put AI agents to work across your operation.",
-  paragraph:
-    "You’re the owner—and somehow the salesperson, recruiter, dispatcher and customer support team, too. Selestial’s AI agents follow up with leads, move applicants forward, coordinate cleaners and keep customers engaged—within the standards you set.",
-  benefit: "More capacity to grow. Less daily chasing. You stay in control.",
+  qualifier: QUALIFIERS[ACTIVE_QUALIFIER],
+  headline: "Take on more cleaning clients without taking on more of the daily work.",
+  subhead:
+    "Selestial’s AI agents handle lead follow-up, applicant coordination, dispatch and customer follow-through through a monthly subscription, with your setup and migration scope agreed before you start.",
+  supporting: "See what you can delegate, what setup requires and which plan fits your business.",
+  proof: [
+    { icon: "team", title: "Five agents, one workspace", body: "Sales, Recruiter, Dispatch, Retention and Care" },
+    { icon: "shield", title: "A permission for every action", body: "Beyond your limits, it waits for you" },
+    { icon: "import", title: "Guided import", body: "From Jobber, Housecall Pro, BookingKoala or a spreadsheet" },
+    { icon: "meter", title: "One monthly plan", body: "Texts, calls and extra AI usage priced openly" },
+  ],
   transparency: "Selestial is AI software for your business: agents that work in your workspace, not a staffing agency or an outsourced admin team.",
 } as const;
 
 export const BOOKING = {
-  video: {
-    heading: "See what you can hand off to your AI team.",
-    copy: "See how Selestial carries the follow-up, coordination and next steps that keep coming back to you.",
+  /**
+   * The access root's booking section: a working session about the owner's operation, not a product tour.
+   * The questions are the ones the iClosed event is meant to ask (docs/marketing/ai-team-campaign.md); they are
+   * shown as things to think about, so the page stays true whether or not iClosed has them configured.
+   */
+  session: {
+    eyebrow: "Your working session",
+    heading: "Map out your AI team with us.",
+    copy: "This isn’t a generic demo. We work through your operation with you: where the follow-up, hiring and coordination still depend on you, what you could delegate first, and what setup and migration would involve.",
+    covers: [
+      "Where the daily work depends on you today.",
+      "What your agents could take on, and under which rules.",
+      "What setup and migration would involve, and how long.",
+      "Which plan fits, and what usage costs.",
+    ],
+    questionsTitle: "Worth thinking about before the call",
+    questions: [
+      "What takes the most time away from running and growing your business?",
+      "How many cleaners are working with you right now?",
+      "How are you managing the business today: Jobber, Housecall Pro, BookingKoala, ZenMaid, another platform, or spreadsheets and texts?",
+    ],
+    calendarHeading: "Pick a time for your session.",
+    calendarCopy: "Choose a time that suits you. The call is with the Selestial team, about your business.",
   },
   calendar: {
     heading: "Let’s put your AI team to work.",
@@ -109,47 +151,65 @@ export const BURDEN = {
 } as const;
 
 /**
- * One business, one morning. Each step is a connection that exists in the product: a booked visit starts
- * Dispatch's coverage (convex/jobs.ts → coverJob), and Care routes a request for work outside the booked service
- * to Sales, which owns custom scope (docs/care/00-architecture.md). Names, times and prices are made up.
+ * Four everyday pieces of follow-through, one per agent, each a path the product runs today (checked December 8,
+ * 2026): Sales quotes within your pricing rules and follows up toward a booking (convex/lib/sales/settings.ts);
+ * Recruiter reminds about unfinished applications within your sending hours (convex/crons.ts, recruiter.followUps);
+ * Dispatch offers an uncovered visit to eligible cleaners in order and raises a gap it can't fill
+ * (convex/lib/dispatch/crew.ts); Retention opens a re-engagement case only when a recurring service has ended or a
+ * person marked the customer former, never just because time passed (convex/lib/retention/relationships.ts).
+ * Names are made up.
  */
-export const COORDINATED = {
-  id: "coordinated",
-  headline: "One business. A coordinated AI team.",
-  intro: "One booking, followed from the first reply to the visit.",
-  columns: { trigger: "What happened", owner: "Who owns the next step", action: "What the agent did", owner_needed: "What still needs you" },
-  steps: [
+export const MOVING = {
+  id: "work-moving",
+  headline: "Work that keeps moving when you’re not the one pushing it.",
+  intro: "Four everyday examples of the follow-through your agents carry, each within the rules you set.",
+  youLabel: "Where you come in",
+  flows: [
     {
       agent: "sales",
-      trigger: "A customer accepts a $185 quote and asks for Friday at 9:00.",
-      action: "Sales checked Friday against your cleaners’ availability, held the time and booked the visit.",
-      needs: null,
+      title: "An inquiry becomes a booking",
+      steps: ["A new inquiry asks for a recurring clean.", "Sales collects the details and sends a quote within your pricing rules.", "No reply yet: Sales follows up.", "The customer picks a time. The visit is booked."],
+      you: "Only when the request falls outside your published services or discount rules.",
+    },
+    {
+      agent: "recruiter",
+      title: "An applicant takes the next hiring step",
+      steps: ["Dana stopped halfway through your application.", "Recruiter sends a reminder within your sending hours.", "Dana finishes and picks an interview time."],
+      you: "You decide whether to make an offer.",
     },
     {
       agent: "dispatch",
-      trigger: "The new visit needs a cleaner.",
-      action: "Dispatch offered it to eligible cleaners in order. Priya accepted; coverage is confirmed.",
-      needs: null,
+      title: "An uncovered visit gets covered",
+      steps: ["Friday’s 9:00 visit has no cleaner assigned.", "Dispatch offers it to eligible cleaners, in the order your rules set.", "Priya accepts. Coverage is confirmed."],
+      you: "Only if nobody eligible accepts in time.",
     },
     {
-      agent: "customer-care",
-      trigger: "The customer texts: “Could you also clean inside the oven?”",
-      action: "Care answered from the booking, and passed the extra work to Sales, which owns changes in scope.",
-      needs: null,
+      agent: "retention",
+      title: "A customer who stopped gets a follow-up",
+      steps: ["A recurring customer’s plan ended and nothing is booked.", "Retention opens a re-engagement case with what the record says.", "Outreach goes out within your permissions and is tracked to an outcome."],
+      you: "Approving any offer or credit above your limits.",
     },
-    {
-      agent: "sales",
-      trigger: "Inside-oven cleaning isn’t one of your published services.",
-      action: "Sales prepared the request with the customer’s details and held it, because pricing new work is your call.",
-      needs: "Price the oven add-on, or decline it. Care tells the customer either way.",
-    },
-  ] as const,
+  ],
+} as const;
+
+/** The section before the work: why growth runs into the owner's own time. Uses BURDEN's cards. */
+export const LIMIT = {
+  id: BURDEN.id,
+  headline: "Your next stage of growth needs more capacity—not more of your evenings.",
+  intro: "More clients mean more quotes to chase, more cleaners to hire and more visits to cover. Today most of that follow-up, staffing and coordination still waits on you.",
 } as const;
 
 export const CONTROL = {
   id: "control",
-  headline: "Delegate the follow-through. Keep your standards.",
-  copy: "Your prices. Your service areas. Your cleaner requirements. Your rules for customer changes. Give each agent permission to act on the responsibilities you choose.",
+  headline: "Delegate the follow-through. Keep control of the decisions.",
+  copy: "Your agents work to your standards and stop where your rules say a person decides. Each action has its own permission, so you choose what runs on its own and what waits for you.",
+  /** Each is a control the product has (permissionCatalog.ts ceilings, sales discount band, messaging monthly limit, Retention's per-action and per-day limits). */
+  points: [
+    { title: "Your standards", body: "Prices, service areas, cleaner requirements and the rules for customer changes." },
+    { title: "Your approval rules", body: "Off, propose for approval, act and tell you, or act. Hiring offers always wait for you." },
+    { title: "Your spending limits", body: "Discount bands, a monthly messaging limit, and limits on what Retention may offer." },
+    { title: "Your decisions on exceptions", body: "Anything outside your rules comes to you with the reason and what has already been done." },
+  ],
   panelTitle: "Agent permissions",
   note: "Illustrative settings. Changing them here changes nothing in any account.",
   levels: [
@@ -165,6 +225,25 @@ export const CONTROL = {
     { id: "exception", agent: "customer-care", label: "Handle an exception outside policy", level: "bring" },
   ],
   supporting: "You can see what happened, what’s in progress and what needs your decision.",
+} as const;
+
+/**
+ * What setup involves, in the order the product runs it (docs/onboarding/00-plan.md and 01-activation.md,
+ * docs/migration/00-migration.md). There is no committed delivery time anywhere in the code or the docs, so the page
+ * says the timeline is agreed on the call and never names a number of days.
+ */
+export const SETUP = {
+  id: "setup",
+  headline: "What setup involves.",
+  intro: "Setup follows the same steps for every company. How long it takes depends on what you’re moving and which workflows you start with, so we agree the timeline with you on the call.",
+  steps: [
+    { title: "Company context", body: "Your services, prices, service areas and policies, read from your own website where it helps and confirmed by you." },
+    { title: "Integrations", body: "Connect what you already use, such as Jobber, Housecall Pro or a Gmail hiring inbox, where a connection exists." },
+    { title: "Selected workflows", body: "Choose where to start and what each agent may do. Nothing is switched on just by finishing setup." },
+    { title: "Migration scope", body: "Import clients, properties, recurring plans and upcoming bookings. You review every record before anything is released." },
+    { title: "Activation", body: "Start your agents on a reviewed first batch of work, within the permissions you set." },
+  ],
+  timing: "Timeline: agreed with you on the call, once we know your scope.",
 } as const;
 
 export const FAQ = {
@@ -204,8 +283,69 @@ export const FINAL = {
 } as const;
 
 export const FOOTER = {
-  note: "Selestial is AI software for cleaning companies. Product pictures on this page are examples with made-up names and figures.",
+  note: "Selestial is AI software for cleaning companies. Product examples on this page use made-up names and figures.",
 } as const;
+
+/**
+ * A customer story, shown straight after the hero's video, and ONLY while `approved` is true.
+ *
+ * Approved by the owner on December 8, 2026 (relayed by the coordinator), with these confirmed facts: Will Cole,
+ * Mean Cleaning & Restoration, an early Selestial user; $16K in NEW monthly recurring revenue in 42 days, using
+ * Selestial; name, quote and video (Wistia 6p65esjllh, 9:16) approved for this page. Only that figure was
+ * confirmed: no other statistic from older write-ups may be added here without the owner's confirmation.
+ *
+ *   approved      set false to hide the section at once.
+ *   attribution   only "selestial" lets the page say "using Selestial". "growth-partner" credits `partner` instead.
+ *
+ * Never call it typical or guaranteed (the disclaimer says so).
+ */
+export type CaseStudy = {
+  approved: boolean;
+  attribution: "selestial" | "growth-partner";
+  /** Who the work was with when attribution is "growth-partner". */
+  partner: string;
+  /** The small label above the story. */
+  label: string;
+  person: string;
+  role: string;
+  business: string;
+  days: number;
+  stats: readonly { value: string; label: string }[];
+  /** The headline's number: must be one of `stats`. */
+  headlineStat: string;
+  quote: string;
+  video: VideoSource;
+  /** The full story: an expandable panel when it has paragraphs, a link when it has an address. Hidden when empty. */
+  story: { label: string; paragraphs: readonly string[]; href: string | null };
+  disclaimer: string;
+};
+
+export const CASE_STUDY: CaseStudy = {
+  approved: true,
+  attribution: "selestial",
+  partner: "Malik’s growth team",
+  label: "Early Selestial user",
+  person: "Will Cole",
+  role: "Owner",
+  business: "Mean Cleaning & Restoration",
+  days: 42,
+  stats: [
+    { value: "$16K", label: "New monthly recurring revenue" },
+    { value: "42 days", label: "From start to that result" },
+  ],
+  headlineStat: "$16K",
+  quote:
+    "Just want to take the time out to thank Malik for his patience, for just being very resourceful and having a passion for my business as much as I do. And also, with Malik, he’s very, very informative and very prompt, and there’s nothing that Malik doesn’t know when it comes to growing your business.",
+  video: { kind: "wistia", mediaId: "6p65esjllh", title: "Will Cole, Mean Cleaning & Restoration", portrait: true },
+  story: { label: "Read the full story", paragraphs: [], href: null },
+  disclaimer: "Individual results vary. One business’s result, not typical or guaranteed: yours depends on your market, team and offer.",
+};
+
+/** The case study's headline. Says "using Selestial" only when the attribution is Selestial's own. */
+export function caseStudyHeadline(study: CaseStudy): string {
+  const result = `${study.person}’s cleaning business generated ${study.headlineStat} in new MRR in ${study.days} days`;
+  return study.attribution === "selestial" ? `${result} using Selestial.` : `${result} working with ${study.partner}.`;
+}
 
 /** The disclaimer Meta ad landing pages carry (every page on the access host). */
 export const META_DISCLAIMER =

@@ -4,6 +4,7 @@
  * thing it's about still true (an approval still undecided, an inbox still disconnected). Otherwise the
  * notice isn't sent, and the row says why.
  */
+import { recipientsAt } from "../compliance/recipients";
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
@@ -617,6 +618,29 @@ async function calendarEventNotice(ctx: MutationCtx, company: Doc<"companies">, 
   });
 }
 
+/** A teammate named the person in an internal Inbox note. The note's words stay in the Inbox: the email says who and where. */
+async function inboxMention(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("inboxNotes", ref) : null;
+  const note = id ? await ctx.db.get(id) : null;
+  if (!note || note.companyId !== company._id) return { problem: "The note was removed before this went." };
+  const author = await ctx.db.get(note.authorId);
+  const conversation = await ctx.db.get(note.conversationId);
+  if (!conversation) return { problem: "The conversation is no longer in the Inbox." };
+  const people = await recipientsAt(ctx, company._id, "sms", conversation.address);
+  const who = people[0]?.name ?? "a conversation";
+  const by = author?.name ?? "A teammate";
+  return alertEmail({
+    ...c,
+    eyebrow: "Inbox",
+    subject: `${by} mentioned you about ${who}`,
+    heading: `${by} mentioned you`,
+    body: `${by} named you in an internal note on the conversation with ${who}. Customers never see notes.`,
+    tone: "info",
+    button: { label: "Open the conversation", path: `/app/inbox?c=${encodeURIComponent(conversation._id)}` },
+    because: "notices about what your agents and team did are on",
+  });
+}
+
 async function customerPaymentFailed(ctx: MutationCtx, ref: string | undefined, c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("payments", ref) : null;
   const payment = id ? await ctx.db.get(id) : null;
@@ -841,6 +865,8 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return prospectorNotice(ctx, company, notice.event, notice.ref, c);
     case "calendar_event":
       return calendarEventNotice(ctx, company, notice.ref, facts, c);
+    case "inbox_mention":
+      return inboxMention(ctx, company, notice.ref, c);
     case "migration_complete": {
       const id = notice.ref ? ctx.db.normalizeId("migrations", notice.ref) : null;
       const migration = id ? await ctx.db.get(id) : null;

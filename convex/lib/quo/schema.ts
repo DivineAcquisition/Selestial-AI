@@ -122,6 +122,19 @@ export const quoTables = {
     lastInboundAt: v.optional(v.number()),
     lastOutboundAt: v.optional(v.number()),
     lastExternalAt: v.optional(v.number()),
+    /** Set aside until then by a person in the Inbox. A new text from the person brings it back sooner. */
+    snoozedUntil: v.optional(v.number()),
+    snoozedAt: v.optional(v.number()),
+    snoozedBy: v.optional(v.id("members")),
+    /** Marked done in the Inbox. A new text from the person reopens it. */
+    doneAt: v.optional(v.number()),
+    doneBy: v.optional(v.id("members")),
+    /**
+     * How texts in it are carried. Absent: plain SMS (and MMS for pictures). "rcs" is reserved for RCS Business
+     * Messaging (verified sender, rich cards) once Selestial's RCS agent is registered: nothing sends RCS yet, and
+     * every rich card in the Inbox already has the plain text it goes as by SMS (lib/inbox/cards.ts).
+     */
+    channel: v.optional(v.union(v.literal("sms"), v.literal("rcs"))),
     createdAt: v.number(),
   })
     .index("by_company_address", ["companyId", "address"])

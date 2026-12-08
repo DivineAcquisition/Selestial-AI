@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { AgentMark } from "@/components/marketing/agent-mark";
-import { useInViewSequence } from "@/components/marketing/motion";
-import { BURDEN, CONTROL, COORDINATED, FAQ } from "@/lib/campaign/ai-team";
+import { BURDEN, CONTROL, FAQ, MOVING, SETUP } from "@/lib/campaign/ai-team";
 import { EXAMPLE_LABEL } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
 
@@ -41,50 +40,68 @@ export function BurdenCards() {
   );
 }
 
-/** One booking followed across agents. Steps appear in turn as it scrolls into view; reduced motion shows them all. */
-export function CoordinatedExample() {
-  const ref = useRef<HTMLOListElement>(null);
-  const shown = useInViewSequence(ref, COORDINATED.steps.length, 900);
+const AGENT_NAMES: Record<string, string> = { sales: "Sales", recruiter: "Recruiter", dispatch: "Dispatch", retention: "Retention", "customer-care": "Care" };
+
+/** Four everyday pieces of follow-through, one per agent, each labelled as an example. */
+export function WorkMoving() {
   return (
-    <div className={cn(card, "p-4 sm:p-6")}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-strong">{COORDINATED.intro}</p>
-        <ExampleTag />
-      </div>
-      <ol ref={ref} className="grid gap-3">
-        {COORDINATED.steps.map((step, index) => {
-          const visible = index < shown;
-          return (
-            <li key={index} className={cn("grid gap-3 rounded-xl border border-border bg-white p-4 transition-[opacity,transform] duration-500 motion-reduce:transition-none md:grid-cols-[minmax(0,1fr)_10rem_minmax(0,1.3fr)_minmax(0,1fr)] md:items-start", visible ? "opacity-100" : "translate-y-1 opacity-40")}>
-              <Cell label={COORDINATED.columns.trigger}>{step.trigger}</Cell>
-              <Cell label={COORDINATED.columns.owner}>
-                <span className="inline-flex items-center gap-2 font-medium text-strong">
-                  <AgentMark id={step.agent} size="sm" />
-                  {step.agent === "customer-care" ? "Care" : step.agent[0].toUpperCase() + step.agent.slice(1)}
-                </span>
-              </Cell>
-              <Cell label={COORDINATED.columns.action}>{step.action}</Cell>
-              <Cell label={COORDINATED.columns.owner_needed}>
-                {step.needs ? (
-                  <span className="block rounded-lg border border-[#f3d9a4] bg-[#fff8ea] px-2.5 py-1.5 text-[13.5px] text-[#7a4d00]">{step.needs}</span>
-                ) : (
-                  <span className="text-muted-foreground">Nothing</span>
-                )}
-              </Cell>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+    <ul className="grid gap-4 md:grid-cols-2">
+      {MOVING.flows.map((flow) => (
+        <li key={flow.agent} className={cn(card, "flex flex-col p-5 sm:p-6")}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <AgentMark id={flow.agent} size="md" live />
+              <div>
+                <p className="text-[12px] font-semibold tracking-[0.12em] text-[#5126c7] uppercase">{AGENT_NAMES[flow.agent]}</p>
+                <h3 className="font-heading text-[18px] leading-snug tracking-tight text-strong">{flow.title}</h3>
+              </div>
+            </div>
+            <ExampleTag />
+          </div>
+          <ol className="mt-5 grid gap-0">
+            {flow.steps.map((step, index) => {
+              const last = index === flow.steps.length - 1;
+              return (
+                <li key={step} className="relative flex gap-3 pb-3.5 last:pb-0">
+                  {!last ? <span aria-hidden className="absolute top-5 bottom-0 left-[9px] w-px bg-[#e2d9ff]" /> : null}
+                  <span aria-hidden className={cn("relative mt-0.5 grid size-[19px] shrink-0 place-items-center rounded-full border", last ? "border-[#6838ef] bg-[#6838ef] text-white" : "border-[#d9ccff] bg-white text-[#6838ef]")}>
+                    {last ? (
+                      <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M4 8.5l2.5 2.5L12 5.5" />
+                      </svg>
+                    ) : (
+                      <span className="size-1.5 rounded-full bg-current" />
+                    )}
+                  </span>
+                  <p className={cn("text-[14.5px] leading-relaxed", last ? "font-medium text-strong" : "text-muted-foreground")}>{step}</p>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="mt-5 rounded-xl border border-[#ece6fd] bg-[#f8f6ff] px-3.5 py-2.5 text-[13.5px] leading-snug text-strong">
+            <span className="font-semibold text-[#5126c7]">{MOVING.youLabel}: </span>
+            {flow.you}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function Cell({ label, children }: { label: string; children: React.ReactNode }) {
+/** What setup involves: five steps in the order the product runs them. */
+export function SetupSteps() {
   return (
-    <div className="min-w-0 text-[14px] leading-relaxed text-strong">
-      <p className="mb-1 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{label}</p>
-      {children}
-    </div>
+    <ol className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+      {SETUP.steps.map((step, index) => (
+        <li key={step.title} className={cn(card, "relative flex flex-col p-5")}>
+          <span aria-hidden className="grid size-9 place-items-center rounded-xl bg-[#eee8ff] font-heading text-sm text-[#5126c7] tabular-nums">
+            {index + 1}
+          </span>
+          <h3 className="mt-4 font-heading text-[17px] tracking-tight text-strong">{step.title}</h3>
+          <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{step.body}</p>
+        </li>
+      ))}
+    </ol>
   );
 }
 

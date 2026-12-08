@@ -52,6 +52,7 @@ export const HOLD_MS: Record<Task, number> = {
   prospector_email_verification: 10 * MINUTE,
   prospector_message_draft: 10 * MINUTE,
   prospector_reply_reading: 10 * MINUTE,
+  inbox_reply_assist: 5 * MINUTE,
 };
 
 export type Opened = { ok: true; executionId: Id<"aiExecutions">; credits: number; repeated: boolean } | { ok: false; block: Block; message: string };

@@ -187,4 +187,7 @@ crons.interval("knowledge erasure resume", { hours: 1 }, internal.knowledgeErasu
 crons.interval("api records and webhook deliveries catch up", { minutes: 30 }, internal.developerWebhooks.sweep, {});
 crons.interval("api logs and old webhook events are deleted", { hours: 24 }, internal.developerWebhooks.cleanup, {});
 
+// The Inbox: who had a conversation open is removed once nobody has refreshed it for a day.
+crons.interval("inbox presence is cleared", { hours: 1 }, internal.inbox.sweepPresence, {});
+
 export default crons;

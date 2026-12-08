@@ -1,0 +1,95 @@
+/**
+ * The access root (/ai-team) and its customer story: the hero keeps the owner's order (qualifier, headline, VSL,
+ * subhead, CTA, supporting line, proof strip), every booking button targets the booking section that ends the page,
+ * and the case study shows only while approved and says "using Selestial" only when Selestial is the attribution.
+ */
+import { writeFileSync } from "node:fs";
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { WelcomeVideo } from "@/components/media/welcome-video";
+import { BOOKING_ANCHOR, CASE_STUDY, caseStudyHeadline, HERO, QUALIFIERS, type CaseStudy } from "@/lib/campaign/ai-team";
+
+import { CaseStudySection } from "./case-study";
+import { AiTeamPage } from "./page";
+
+const html = renderToStaticMarkup(<AiTeamPage />);
+// With VISUAL_OUT set, the page is also written there as HTML, to be looked at with the built styles.
+if (process.env.VISUAL_OUT) {
+  writeFileSync(`${process.env.VISUAL_OUT}/ai-team.html`, html);
+  // The testimonial player as it mounts once near the screen, to check its 9:16 box.
+  writeFileSync(`${process.env.VISUAL_OUT}/case-study-player.fragment`, renderToStaticMarkup(<WelcomeVideo source={CASE_STUDY.video} fallback={null} />));
+}
+const hero = html.slice(html.indexOf('id="hero"'), html.indexOf("</section>", html.indexOf('id="hero"')));
+
+describe("access hero", () => {
+  it("shows the qualifier, headline, VSL, subhead, CTA, supporting line and proof strip in that order", () => {
+    const marks = ['data-hero="qualifier"', "<h1", 'data-hero="vsl"', 'data-hero="subhead"', 'data-cta-position="hero"', 'data-hero="supporting"', 'data-hero="proof"'];
+    const at = marks.map((mark) => hero.indexOf(mark));
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    // The VSL is the very next thing after the headline.
+    expect(hero.slice(hero.indexOf("</h1>"), hero.indexOf('data-hero="vsl"'))).not.toMatch(/<p|<a /);
+  });
+
+  it("uses the configured copy", () => {
+    expect(hero).toContain(HERO.headline);
+    expect(hero).toContain(HERO.qualifier);
+    expect(HERO.qualifier).toBe(QUALIFIERS.team);
+    expect(hero).toContain("Map Out My AI Team");
+  });
+
+  it("points every booking button at the booking section, which holds the calendar and ends the page", () => {
+    const hrefs = [...html.matchAll(/<a href="([^"]*)"[^>]*data-cta-position="([^"]+)"/g)].map((m) => m[1]);
+    expect(hrefs.length).toBeGreaterThan(2);
+    expect(new Set(hrefs)).toEqual(new Set([`#${BOOKING_ANCHOR}`]));
+    const booking = html.indexOf(`id="${BOOKING_ANCHOR}"`);
+    expect(booking).toBeGreaterThan(html.indexOf('id="questions"'));
+    expect(html.slice(booking)).toContain('data-calendar-provider="iclosed"');
+    expect(html.indexOf("<footer")).toBeGreaterThan(booking);
+  });
+
+  it("never names a setup time in days", () => {
+    expect(html).not.toMatch(/\b\d+\s*(?:business\s+)?days? (?:to set up|setup|to go live)/i);
+    expect(html).toContain("agreed with you on the call");
+  });
+});
+
+describe("case study", () => {
+  const text = (study: CaseStudy) => renderToStaticMarkup(<CaseStudySection study={study} />);
+
+  it("renders nothing while unapproved", () => {
+    expect(text({ ...CASE_STUDY, approved: false })).toBe("");
+  });
+
+  it("shows the approved story straight after the hero, with only the confirmed figures", () => {
+    expect(CASE_STUDY.approved).toBe(true);
+    const story = text(CASE_STUDY);
+    expect(story).toContain("Will Cole");
+    expect(story).toContain("Mean Cleaning &amp; Restoration");
+    expect(story).toContain("Early Selestial user");
+    expect(story).toContain("$16K");
+    expect(story).toContain("42 days");
+    expect(story).toMatch(/results vary/i);
+    expect(story).toMatch(/not typical or guaranteed/i);
+    const afterHero = html.slice(html.indexOf("</section>", html.indexOf('id="hero"')) + "</section>".length);
+    expect(afterHero.trimStart().startsWith('<section id="case-study"')).toBe(true);
+  });
+
+  it("never shows the unconfirmed figures anywhere on the page", () => {
+    for (const unconfirmed of [/91[\s-]*days?/i, /21 new bookings/i, /\b41\s*%/, /football/i, /Will Coles/]) expect(html).not.toMatch(unconfirmed);
+  });
+
+  it("says 'using Selestial' only when Selestial is the attribution", () => {
+    expect(caseStudyHeadline(CASE_STUDY)).toBe("Will Cole’s cleaning business generated $16K in new MRR in 42 days using Selestial.");
+    expect(text(CASE_STUDY)).toMatch(/using Selestial/);
+    const partner = text({ ...CASE_STUDY, attribution: "growth-partner" });
+    expect(partner).not.toMatch(/using Selestial/i);
+    expect(partner).not.toBe("");
+  });
+
+  it("keeps the testimonial at its own 9:16 shape", () => {
+    expect(CASE_STUDY.video).toMatchObject({ kind: "wistia", mediaId: "6p65esjllh", portrait: true });
+  });
+});

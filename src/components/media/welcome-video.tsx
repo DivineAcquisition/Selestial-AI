@@ -47,7 +47,7 @@ export function WelcomeVideo({ source, fallback, onStart, onComplete, className 
   if (source.kind === "none") return <>{fallback}</>;
   return (
     <figure className={cn("grid gap-3", className)}>
-      {source.kind === "wistia" ? <WistiaPlayer mediaId={source.mediaId} title={source.title} onStart={onStart} onComplete={onComplete} /> : <FilePlayer source={source} onStart={onStart} onComplete={onComplete} />}
+      {source.kind === "wistia" ? <WistiaPlayer mediaId={source.mediaId} title={source.title} portrait={source.portrait} onStart={onStart} onComplete={onComplete} /> : <FilePlayer source={source} onStart={onStart} onComplete={onComplete} />}
       {source.transcript?.length ? (
         <details className="group rounded-xl border border-border bg-white px-4 py-3 text-sm">
           <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">Read the transcript</summary>
@@ -62,9 +62,9 @@ export function WelcomeVideo({ source, fallback, onStart, onComplete, className 
   );
 }
 
-function Frame({ children, label }: { children: React.ReactNode; label: string }) {
+function Frame({ children, label, portrait = false }: { children: React.ReactNode; label: string; portrait?: boolean }) {
   return (
-    <div role="region" aria-label={label} className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border bg-[#f8f9fc] shadow-[0_24px_60px_-40px_rgba(33,26,53,0.45)]">
+    <div role="region" aria-label={label} className={cn(portrait ? "aspect-[9/16]" : "aspect-video", "relative w-full overflow-hidden rounded-2xl border border-border bg-[#f8f9fc] shadow-[0_24px_60px_-40px_rgba(33,26,53,0.45)]")}>
       {children}
     </div>
   );
@@ -78,7 +78,7 @@ function Problem({ children }: { children: React.ReactNode }) {
   );
 }
 
-function WistiaPlayer({ mediaId, title, onStart, onComplete }: { mediaId: string; title: string; onStart?: () => void; onComplete?: () => void }) {
+function WistiaPlayer({ mediaId, title, portrait = false, onStart, onComplete }: { mediaId: string; title: string; portrait?: boolean; onStart?: () => void; onComplete?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const started = useRef(false);
@@ -115,7 +115,7 @@ function WistiaPlayer({ mediaId, title, onStart, onComplete }: { mediaId: string
   }, [state, onStart, onComplete]);
 
   return (
-    <Frame label={title}>
+    <Frame label={title} portrait={portrait}>
       {/*
         Wistia's pre-initialization style, scoped to this one media id: until <wistia-player> is defined it shows
         the swatch, centered and contained, blurred 5px, holding the 16:9 space (the frame is already 16:9, so
@@ -123,7 +123,7 @@ function WistiaPlayer({ mediaId, title, onStart, onComplete }: { mediaId: string
       */}
       <style>{`wistia-player[media-id='${id}']:not(:defined){background:center / contain no-repeat url('https://fast.wistia.com/embed/medias/${id}/swatch');display:block;filter:blur(5px);height:100%}`}</style>
       <div ref={box} className="absolute inset-0">
-        {createElement("wistia-player", { "media-id": id, aspect: "1.7777777777777777", title, class: "block h-full w-full" })}
+        {createElement("wistia-player", { "media-id": id, aspect: portrait ? "0.5625" : "1.7777777777777777", title, class: "block h-full w-full" })}
       </div>
       {state === "loading" ? (
         <div role="status" className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-white/90 to-transparent px-4 pt-8 pb-3 text-center text-xs text-muted-foreground">

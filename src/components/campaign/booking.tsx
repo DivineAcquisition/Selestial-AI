@@ -1,27 +1,59 @@
 "use client";
 
 /**
- * The booking section on the access host's root: the campaign video on the left, the iClosed calendar on the right
- * (stacked, video first, below the xl breakpoint so the calendar never gets cramped). Booking happens here; nothing
- * navigates away until iClosed finishes a booking and opens the one pre-call page.
+ * The booking section that ends the access host's root: what the working session covers and what to think about
+ * beforehand on the left, the iClosed calendar on the right (stacked below the xl breakpoint so the calendar never
+ * gets cramped). Booking happens here; nothing navigates away until iClosed finishes a booking and opens the one
+ * pre-call page. The campaign video now sits in the hero (src/components/campaign/vsl.tsx).
  */
 import { useRef } from "react";
 
-import { AgentMark } from "@/components/marketing/agent-mark";
-import { WelcomeVideo } from "@/components/media/welcome-video";
-import { BOOKING, BOOKING_ANCHOR, BURDEN, ICLOSED } from "@/lib/campaign/ai-team";
+import { BOOKING, BOOKING_ANCHOR, ICLOSED } from "@/lib/campaign/ai-team";
 import { trackCampaign } from "@/lib/campaign/analytics";
-import { AI_TEAM_VSL } from "@/lib/demo/video";
 import { cn } from "@/lib/utils";
 
 import { IclosedWidget, type WidgetState } from "./iclosed-widget";
 
+const tick = (
+  <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3.5 8.5l3 3 6-7" />
+  </svg>
+);
+
 export function BookingSection() {
+  const session = BOOKING.session;
   return (
-    <section id={BOOKING_ANCHOR} aria-label="Watch and book" className="scroll-mt-20 px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8">
-      <div className="mx-auto grid max-w-[1240px] gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] xl:gap-8">
-        <VideoPanel />
-        <CalendarPanel />
+    <section id={BOOKING_ANCHOR} aria-labelledby={`${BOOKING_ANCHOR}-title`} className="scroll-mt-20 px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+      <div className="mx-auto grid max-w-[1240px] gap-6 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] xl:gap-10">
+        <div className="xl:pt-4">
+          <p className="text-xs font-semibold tracking-[0.16em] text-[#5126c7] uppercase">{session.eyebrow}</p>
+          <h2 id={`${BOOKING_ANCHOR}-title`} className="mt-3 font-heading text-[28px] leading-[1.12] tracking-[-0.02em] text-strong text-balance sm:text-[36px]">
+            {session.heading}
+          </h2>
+          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted-foreground sm:text-base">{session.copy}</p>
+          <ul className="mt-6 grid max-w-xl gap-2.5">
+            {session.covers.map((item) => (
+              <li key={item} className="flex items-start gap-2.5 text-[14.5px] leading-snug text-strong">
+                {tick}
+                {item}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-6 max-w-xl rounded-2xl border border-[#e7e1fb] bg-white p-4 sm:p-5">
+            <p className="font-heading text-[15px] tracking-tight text-strong">{session.questionsTitle}</p>
+            <ol className="mt-3 grid gap-2.5">
+              {session.questions.map((question, index) => (
+                <li key={question} className="flex gap-3 text-[14px] leading-snug text-muted-foreground">
+                  <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-[#eee8ff] text-[12px] font-semibold text-[#5126c7] tabular-nums">
+                    {index + 1}
+                  </span>
+                  {question}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+        <CalendarPanel heading={session.calendarHeading} copy={session.calendarCopy} expectations={[]} />
       </div>
     </section>
   );
@@ -29,50 +61,8 @@ export function BookingSection() {
 
 const panel = "rounded-3xl border border-[#e7e1fb] bg-white/90 shadow-[0_30px_80px_-50px_rgba(81,38,199,0.45)] backdrop-blur";
 
-function VideoPanel() {
-  return (
-    <div className={cn(panel, "flex flex-col p-4 sm:p-6 xl:self-start")}>
-      <h2 className="font-heading text-[22px] leading-tight tracking-tight text-strong sm:text-[26px]">{BOOKING.video.heading}</h2>
-      <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{BOOKING.video.copy}</p>
-      <div className="mt-5">
-        <WelcomeVideo source={AI_TEAM_VSL} onStart={() => trackCampaign("ai_team_video_started")} onComplete={() => trackCampaign("ai_team_video_completed")} fallback={<VideoPreview />} />
-      </div>
-    </div>
-  );
-}
-
-/** The unpublished state while the campaign video isn't supplied: honest, no play button, no borrowed footage. */
-function VideoPreview() {
-  return (
-    <div role="note" aria-label={BOOKING.preview.label} className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-2xl border border-[#e7e1fb] bg-[radial-gradient(120%_90%_at_20%_0%,#eee8ff_0%,#f8f9fc_55%,#ffffff_100%)] p-5">
-      <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-[#6838ef]/10 blur-3xl" />
-      <div className="relative grid max-w-md justify-items-center gap-4 text-center">
-        <div className="flex -space-x-2">
-          {BURDEN.cards.map((card) => (
-            <span key={card.agent} className="rounded-full ring-4 ring-white">
-              <AgentMark id={card.agent} size="lg" />
-            </span>
-          ))}
-        </div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#e2d9ff] bg-white px-3 py-1 text-xs font-semibold text-[#5126c7]">
-          <span aria-hidden className="size-1.5 rounded-full bg-[#6838ef]" />
-          {BOOKING.preview.label}
-        </span>
-        <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">{BOOKING.preview.body}</p>
-        <ul className="flex flex-wrap justify-center gap-1.5 text-xs font-medium text-strong">
-          {BURDEN.cards.map((card) => (
-            <li key={card.agent} className="rounded-full border border-border bg-white px-2.5 py-1">
-              {card.name}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
 /** The iClosed calendar: the access host's only booking calendar. */
-export function CalendarPanel() {
+export function CalendarPanel({ heading = BOOKING.calendar.heading, copy = BOOKING.calendar.copy, expectations = BOOKING.calendar.expectations }: { heading?: string; copy?: string; expectations?: readonly string[] } = {}) {
   const provider = "iclosed";
   const announced = useRef<string | null>(null);
   const onState = (state: WidgetState) => {
@@ -84,11 +74,12 @@ export function CalendarPanel() {
   return (
     <div className={cn(panel, "p-4 sm:p-6")} data-calendar-provider={provider}>
       <h2 id={`${BOOKING_ANCHOR}-calendar-title`} tabIndex={-1} className="font-heading text-[22px] leading-tight tracking-tight text-strong outline-none sm:text-[26px]">
-        {BOOKING.calendar.heading}
+        {heading}
       </h2>
-      <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{BOOKING.calendar.copy}</p>
+      <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{copy}</p>
+      {expectations.length ? (
       <ul className="mt-4 grid gap-2 sm:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3">
-        {BOOKING.calendar.expectations.map((item) => (
+        {expectations.map((item) => (
           <li key={item} className="flex items-start gap-2 rounded-xl bg-[#f8f9fc] px-3 py-2.5 text-[13.5px] leading-snug text-strong">
             <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3.5 8.5l3 3 6-7" />
@@ -97,6 +88,7 @@ export function CalendarPanel() {
           </li>
         ))}
       </ul>
+      ) : null}
       <div className="mt-5 overflow-hidden rounded-2xl border border-border">
           <IclosedWidget
             kind="scheduler"
