@@ -34,6 +34,7 @@ import { actorValidator, eventDataValidator, subjectValidator } from "./lib/even
 import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
 import { applicantBriefTables } from "./lib/recruiter/briefSchema";
+import { onboardingTables } from "./lib/recruiter/onboardingSchema";
 import { grantableRoleValidator, roleValidator } from "./lib/roles";
 import { businessSettingsValidator, serviceSnapshotValidator } from "./lib/settings/business";
 import { salesSettingsValidator } from "./lib/sales/agentSchema";
@@ -1389,6 +1390,7 @@ export default defineSchema({
   // ── Recruiter: hiring needs, applicants, applications and everything that hangs off them ───────
   ...recruiterTables,
   ...applicantBriefTables,
+  ...onboardingTables,
   ...marketingTables,
   // Prospector, the company's commercial acquisition agent. Nothing here is Selestial's own Growth (docs/prospector).
   ...prospectorTables,

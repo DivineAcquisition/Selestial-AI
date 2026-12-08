@@ -675,14 +675,15 @@ http.route({
       const taken = await ctx.runMutation(internal.recruiterMailbox.takeState, { stateHash });
       if (!taken) return afterConnect("expired");
       // Connected from Connected apps with purposes: the Owner goes back there.
-      const shared = taken.purposes !== null;
+      // Connected from Recruiter's guided setup: back to its inbox step.
+      const shared = taken.page === "onboarding" ? ("onboarding" as const) : taken.purposes !== null;
       const app = googleApp();
       const redirectUri = googleRedirectUri();
-      if (!code || params.get("error") || !app || !redirectUri) return afterConnect("failed", taken.returnOrigin, shared);
+      if (!code || params.get("error") || !app || !redirectUri) return afterConnect("failed", taken.returnOrigin, shared, undefined, params.get("error") === "access_denied" ? "denied" : undefined);
       const tokens = await exchangeCode(app, code, redirectUri);
       if (!tokens) return afterConnect("failed", taken.returnOrigin, shared);
       const scopes = tokens.scope.split(" ").filter(Boolean);
-      if (!scopes.includes("https://www.googleapis.com/auth/gmail.readonly")) return afterConnect("failed", taken.returnOrigin, shared);
+      if (!scopes.includes("https://www.googleapis.com/auth/gmail.readonly")) return afterConnect("failed", taken.returnOrigin, shared, undefined, "permissions");
       // The mailbox is whichever address the Owner signed in with at Google, read from Gmail itself.
       const profile = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { Authorization: `Bearer ${tokens.accessToken}` } })
         .then((response) => (response.ok ? (response.json() as Promise<{ emailAddress?: string }>) : null))

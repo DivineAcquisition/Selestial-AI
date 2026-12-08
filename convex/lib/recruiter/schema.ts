@@ -614,6 +614,8 @@ export const recruiterTables = {
     returnOrigin: v.optional(v.string()),
     /** Started from Connected apps with purposes, rather than from Recruiting settings. */
     purposes: v.optional(v.array(inboxPurposeValidator)),
+    /** Started from Recruiter's guided setup: Google's answer goes back to the same step there. */
+    page: v.optional(v.literal("onboarding")),
     expiresAt: v.number(),
     usedAt: v.optional(v.number()),
     /**
