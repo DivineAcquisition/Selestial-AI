@@ -37,6 +37,20 @@ export function recruiterVerified(company: Pick<Doc<"companies">, "plan"> & Part
   return plan !== null && companyIncludesAgent(plan, company.agentBonuses, "recruiter");
 }
 
+/** On a full-platform plan Recruiter is inside the company's own setup, so a Recruiter purchase record never leads it. */
+export function onFullPlan(company: Pick<Doc<"companies">, "plan">): boolean {
+  const plan = verifiedPlan(company);
+  return plan !== null && isFullPlan(plan);
+}
+
+/**
+ * The company's Recruiter onboarding, as it applies now. A record still waiting for a Recruiter purchase doesn't
+ * apply once the company is on a full-platform plan (it bought Operate or Expand after visiting the Recruiter page).
+ */
+export function appliesTo(row: Pick<Doc<"recruiterOnboardings">, "status">, company: Pick<Doc<"companies">, "plan">): boolean {
+  return !(row.status === "purchase" && onFullPlan(company));
+}
+
 export async function onboardingOf(ctx: QueryCtx, companyId: Id<"companies">): Promise<Doc<"recruiterOnboardings"> | null> {
   return ctx.db
     .query("recruiterOnboardings")
@@ -46,7 +60,7 @@ export async function onboardingOf(ctx: QueryCtx, companyId: Id<"companies">): P
 
 /** The status the record really has: a purchase whose plan billing has since verified is in progress. */
 export function effectiveStatus(row: Pick<Doc<"recruiterOnboardings">, "status">, company: Pick<Doc<"companies">, "plan"> & Partial<Pick<Doc<"companies">, "agentBonuses">>): Doc<"recruiterOnboardings">["status"] {
-  if (row.status === "purchase" && recruiterVerified(company)) return "in_progress";
+  if (row.status === "purchase" && recruiterVerified(company) && !onFullPlan(company)) return "in_progress";
   return row.status;
 }
 
@@ -91,6 +105,7 @@ export async function beginOnboarding(ctx: MutationCtx & MemberAccess, origin: D
   const plan = verifiedPlan(ctx.company);
   if (!found && plan !== null && isFullPlan(plan)) return null;
   if (found) {
+    if (!appliesTo(found, ctx.company)) return null;
     if (found.status === "purchase" && verified) {
       await ctx.db.patch(found._id, { status: "in_progress", milestones: { ...found.milestones, verifiedAt: now }, revision: found.revision + 1, updatedAt: now });
       await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter_onboarding.verified", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
@@ -126,7 +141,7 @@ export async function onPlanSynced(ctx: MutationCtx, companyId: Id<"companies">,
   const row = await onboardingOf(ctx, companyId);
   if (!row || row.status !== "purchase") return;
   const company = await ctx.db.get(companyId);
-  if (!company || !recruiterVerified(company)) return;
+  if (!company || !recruiterVerified(company) || onFullPlan(company)) return;
   await ctx.db.patch(row._id, { status: "in_progress", milestones: { ...row.milestones, verifiedAt: now }, revision: row.revision + 1, updatedAt: now });
   await recordEvent(ctx, { companyId, type: "recruiter_onboarding.verified", actor: { kind: "system" }, subject: { table: "companies", id: companyId }, data: { source: "billing_sync" } });
 }

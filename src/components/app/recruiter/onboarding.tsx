@@ -432,8 +432,9 @@ function ReviewStage({ state, details, heading }: { state: Live; details: Detail
         </label>
         <FormError message={error} />
         <div className="flex justify-end">
-          <Button variant="primary" size="xl" loading={busy} disabled={!confirmed || !details.canPublish} onClick={() => void run(() => publish({ companyId, confirm: true, revision: state.revision }))}>
-            Publish application &amp; start Recruiter
+          <Button variant="primary" size="xl" className="w-full sm:w-auto" loading={busy} disabled={!confirmed || !details.canPublish} onClick={() => void run(() => publish({ companyId, confirm: true, revision: state.revision }))}>
+            <span className="sm:hidden">Publish &amp; start Recruiter</span>
+            <span className="hidden sm:inline">Publish application &amp; start Recruiter</span>
           </Button>
         </div>
       </div>
@@ -553,7 +554,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
       {
         key: "messages",
         done: checklist.messages.ready,
-        title: "Hiring messages prepared",
+        title: checklist.messages.ready ? "Hiring messages prepared" : "Hiring messages not prepared yet",
         detail: checklist.messages.ready ? "Invitation, reminder and interview invite. Recruiter asks you before sending unless you chose otherwise." : checklist.messages.words,
         action: { label: "Preview", href: "/app/agents/recruiter/hiring-setup" },
         icon: EnvelopeSimple,
@@ -563,7 +564,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.inbox.connected,
         title: checklist.inbox.connected ? "Gmail connected" : checklist.inbox.attention ? "Gmail needs reconnecting" : "Gmail not connected",
         detail: checklist.inbox.connected ? (checklist.inbox.address ?? "") : "Collect applicants who contact you by email.",
-        action: checklist.inbox.connected ? null : { label: "Connect inbox", href: "/app/agents/recruiter/hiring-setup#inbox" },
+        action: checklist.inbox.connected || !state.owner ? null : { label: "Connect inbox", href: "/app/agents/recruiter/hiring-setup#inbox" },
         icon: EnvelopeSimple,
       },
       {
@@ -571,11 +572,11 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.decisions.length === 0,
         title: checklist.decisions.length ? "Remaining decisions" : "No decisions waiting",
         detail: checklist.decisions.length ? checklist.decisions.join(" ") : "Everything setup asked is answered.",
-        action: checklist.decisions.length ? { label: "Finish setup", href: "/app/agents/recruiter/hiring-setup" } : null,
+        action: checklist.decisions.length && state.owner ? { label: "Finish setup", href: "/app/agents/recruiter/hiring-setup" } : null,
         icon: CheckCircle,
       },
     ],
-    [checklist, copied],
+    [checklist, copied, state.owner],
   );
   return (
     <ul className={`grid ${compact ? "gap-2" : "gap-3"}`}>

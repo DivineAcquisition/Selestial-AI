@@ -139,7 +139,7 @@ function Mark({ status }: { status: PlanStatus }) {
 
 const SR: Record<PlanStatus, string> = { pending: "not started", queued: "queued", running: "in progress", done: "done", attention: "needs you", failed: "stopped" };
 
-function Row({ row, depth, calm, onRetry }: { row: PlanRow; depth: number; calm: boolean; onRetry: (key: NonNullable<PlanRow["retry"]>) => void }) {
+function Row({ row, depth, calm, onRetry }: { row: PlanRow; depth: number; calm: boolean; onRetry?: (key: NonNullable<PlanRow["retry"]>) => void }) {
   return (
     <motion.li
       layout={!calm}
@@ -155,7 +155,7 @@ function Row({ row, depth, calm, onRetry }: { row: PlanRow; depth: number; calm:
           {row.label}
           <span className="sr-only"> ({SR[row.status]})</span>
         </span>
-        {row.retry ? (
+        {row.retry && onRetry ? (
           <button type="button" onClick={() => onRetry(row.retry!)} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
             <ArrowClockwise aria-hidden className="size-3" /> Try again
           </button>
@@ -187,7 +187,7 @@ export function AgentPlan({ state, title = "Recruiter's plan", bare = false }: {
   const rows = planOf(state);
   const all = flat(rows);
   const done = all.filter((row) => row.status === "done").length;
-  const onRetry = (key: NonNullable<PlanRow["retry"]>) => (state.owner ? void retry({ companyId, key }).catch(() => undefined) : undefined);
+  const onRetry = state.owner ? (key: NonNullable<PlanRow["retry"]>) => void retry({ companyId, key }).catch(() => undefined) : undefined;
   return (
     <div className={bare ? "" : "rounded-xl border border-[#ece8f8] bg-[#fcfbff] p-3.5"}>
       <style>{`.plan-check{stroke-dashoffset:0}@media (prefers-reduced-motion:no-preference){html:not([data-calm="true"]) .plan-check{animation:plan-check-draw .24s cubic-bezier(.23,1,.32,1) both}}@keyframes plan-check-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}`}</style>
@@ -206,7 +206,7 @@ export function AgentPlan({ state, title = "Recruiter's plan", bare = false }: {
   );
 }
 
-function AgentRows({ row, calm, onRetry }: { row: PlanRow; calm: boolean; onRetry: (key: NonNullable<PlanRow["retry"]>) => void }) {
+function AgentRows({ row, calm, onRetry }: { row: PlanRow; calm: boolean; onRetry?: (key: NonNullable<PlanRow["retry"]>) => void }) {
   return (
     <>
       <Row row={row} depth={0} calm={calm} onRetry={onRetry} />
