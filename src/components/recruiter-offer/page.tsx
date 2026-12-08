@@ -96,7 +96,12 @@ function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
             {before.replace(/\s*—$/, "\u2060—")}
             <span className="text-[#6838ef]">{HERO.highlight}</span>
           </h1>
-          <p data-hero="subhead" className="mt-5 max-w-2xl text-[16.5px] leading-relaxed text-strong sm:text-[18px]">
+          {/* The video right below the headline, as on the Access page and as this hero had it before. */}
+          <div data-hero="vsl" className="relative mt-8 w-full max-w-4xl text-left sm:mt-10">
+            <div aria-hidden className="pointer-events-none absolute -inset-3 -z-10 rounded-[28px] bg-[radial-gradient(70%_70%_at_50%_40%,rgba(104,56,239,0.16),transparent_75%)] blur-xl" />
+            <RecruiterVideo />
+          </div>
+          <p data-hero="subhead" className="mt-8 max-w-2xl sm:mt-10 text-[16.5px] leading-relaxed text-strong sm:text-[18px]">
             {HERO.subhead}
           </p>
           <div className="mt-7 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row sm:gap-5">
@@ -125,12 +130,6 @@ function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
         <div data-hero="desk" className="relative mt-12 w-full max-w-3xl text-left sm:mt-14">
           <div aria-hidden className="pointer-events-none absolute -inset-4 -z-10 rounded-[32px] bg-[radial-gradient(65%_65%_at_50%_40%,rgba(104,56,239,0.16),transparent_75%)] blur-xl" />
           <RecruiterDesk />
-        </div>
-      </div>
-      <div className={cn(shell, "mt-16 sm:mt-20")}>
-        <p className="mb-4 text-center text-xs font-semibold tracking-[0.16em] text-[#5126c7] uppercase">{HERO.video}</p>
-        <div className="mx-auto max-w-4xl">
-          <RecruiterVideo />
         </div>
       </div>
     </section>

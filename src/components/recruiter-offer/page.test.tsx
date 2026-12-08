@@ -21,7 +21,7 @@ const dollars = (cents: number) => `$${cents / 100}`;
 
 describe("recruiter hero", () => {
   it("runs qualifier, headline, subhead, CTA, supporting line, capability strip, then the agentic desk", () => {
-    const marks = ['data-hero="qualifier"', "<h1", 'data-hero="subhead"', 'data-cta-position="hero"', 'data-hero="supporting"', 'data-hero="capabilities"', 'data-hero="desk"'];
+    const marks = ['data-hero="qualifier"', "<h1", 'data-hero="vsl"', 'data-hero="subhead"', 'data-cta-position="hero"', 'data-hero="supporting"', 'data-hero="capabilities"', 'data-hero="desk"'];
     const at = marks.map((mark) => hero.indexOf(mark));
     expect(at.every((index) => index >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
