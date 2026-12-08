@@ -141,7 +141,7 @@ export function RecruiterStart() {
             {linkProblem}
           </p>
         ) : null}
-        {purchase && owner ? <PaymentReturn purchase={purchase} confirmedText="Billing confirmed your Recruiter subscription. Your invoice is in Plan & Usage → Billing. Set up your Recruiter below: the first setup is free and uses no credits." /> : null}
+        {purchase && owner ? <PaymentReturn purchase={purchase} confirmedText="Billing confirmed your Recruiter subscription. Your invoice is in Plan & Usage → Billing. Set up your Recruiter below: the first setup is free, up to 40 setup answers, and uses no credits." /> : null}
         {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
         {!state || onboarding === undefined ? (
           <Skeleton className="h-48 rounded-2xl" />
@@ -178,7 +178,7 @@ function Terms({ state }: { state: State }) {
     <ul className="grid gap-1.5 text-sm">
       <li>Recruiter only: other agents, Company Chat and the rest of the platform come with Operate.</li>
       <li>{state.terms.credits ? `${state.terms.credits.toLocaleString("en-US")} Selestial Credits a month for Recruiter’s AI work.` : "A monthly allowance of Selestial Credits."}</li>
-      <li>Your first Recruiter setup is free: preparing your role, application form and contractor agreement with Recruiter uses no credits.</li>
+      <li>Your first Recruiter setup is free: preparing your role, application form and contractor agreement with Recruiter uses no credits, up to 40 setup answers.</li>
       <li>Texts and email are charged separately from a prepaid messaging balance.</li>
       <li>Cancel any time in Plan &amp; Usage; access continues to the end of the month you paid for.</li>
     </ul>
