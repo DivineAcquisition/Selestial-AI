@@ -1,0 +1,165 @@
+/**
+ * Task contracts between agents (Agent Coordination Engine). One agent asks another for a piece of work through a
+ * typed contract instead of a conversation: who it is from and to, the objective, the facts it carries, which
+ * catalog actions the receiver may use for it, its budget, what it should produce and how that is checked.
+ *
+ * Opening a contract:
+ *   1. refuses a capability that is not in the permission catalog or not in the receiver's lane;
+ *   2. refuses a contract deeper than MAX_HANDOFF_DEPTH, so a chain of handoffs can't fan out without end;
+ *   3. returns the existing contract for the same dedupKey, so the same need never opens twice;
+ *   4. opens a task in the receiver's lane (lib/taskState.ts), so the receiver's existing screens show it;
+ *   5. where the Owner turned the agent runtime on for the receiver, starts a run through the runtime's own
+ *      `enqueueAgentRun` with the contract's budget. The runtime's gate still decides every action at its level.
+ *
+ * Nothing here sends a message, opens a hiring role or spends money.
+ */
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { enqueueAgentRun } from "../agents/runtime/runs";
+import type { Actor } from "../lib/events";
+import { recordEvent } from "../lib/events";
+import { actionDef } from "../lib/permissionCatalog";
+import type { Agent } from "../lib/statuses";
+import { liveTaskByKey, openTask } from "../lib/taskState";
+
+export const MAX_HANDOFF_DEPTH = 2;
+const MINUTE = 60_000;
+/** A handoff's run is smaller than a default run: it has one objective. */
+export const HANDOFF_BUDGET = { maxSteps: 8, maxCostMicros: 250_000, timeoutMs: 5 * MINUTE } as const;
+
+export type Contract = {
+  companyId: Id<"companies">;
+  from: Agent;
+  to: Agent;
+  kind: string;
+  objective: string;
+  context: Record<string, string | number | boolean | null>;
+  capabilities: string[];
+  expectedOutput: string;
+  verification: string;
+  dedupKey: string;
+  situationId?: Id<"situations">;
+  parentId?: Id<"agentHandoffs">;
+  budget?: Partial<typeof HANDOFF_BUDGET>;
+  /** The receiver's task. `key` keeps it to one live task (lib/taskState.ts liveTaskByKey). */
+  task: { key: string; title: string; nextAction: string; completionCondition: string; dueAt: number };
+  /** A live task in the receiver's lane that already carries this need: the contract attaches to it instead of opening another. */
+  existingTaskId?: Id<"tasks">;
+  actor: Actor;
+};
+
+export class ContractError extends Error {}
+
+/** Checks a contract before anything is written. Throws ContractError with what is wrong. Pure apart from the parent read. */
+export async function checkContract(ctx: MutationCtx, contract: Contract): Promise<number> {
+  if (contract.from === contract.to) throw new ContractError("An agent can't hand work to itself.");
+  if (contract.capabilities.length === 0) throw new ContractError("A handoff must name what the receiver may do.");
+  for (const key of contract.capabilities) {
+    const def = actionDef(key);
+    if (!def) throw new ContractError(`"${key}" is not an action in the permission catalog.`);
+    if (def.agent !== contract.to) throw new ContractError(`"${key}" belongs to ${def.agent}, not ${contract.to}.`);
+  }
+  let depth = 0;
+  if (contract.parentId) {
+    const parent = await ctx.db.get(contract.parentId);
+    if (!parent || parent.companyId !== contract.companyId) throw new ContractError("The handoff this continues was not found.");
+    depth = parent.depth + 1;
+  }
+  if (depth > MAX_HANDOFF_DEPTH) throw new ContractError(`Handoffs may go at most ${MAX_HANDOFF_DEPTH} deep.`);
+  return depth;
+}
+
+export type Opened = { handoff: Doc<"agentHandoffs">; outcome: "opened" | "existing"; run: "started" | "merged" | "duplicate" | "runtime_off" };
+
+export async function openHandoff(ctx: MutationCtx, contract: Contract): Promise<Opened> {
+  const dedupKey = contract.dedupKey.slice(0, 300);
+  const existing = await ctx.db
+    .query("agentHandoffs")
+    .withIndex("by_company_dedup", (q) => q.eq("companyId", contract.companyId).eq("dedupKey", dedupKey))
+    .order("desc")
+    .first();
+  if (existing && (existing.status === "open" || existing.status === "accepted")) return { handoff: existing, outcome: "existing", run: existing.runId ? "duplicate" : "runtime_off" };
+
+  const depth = await checkContract(ctx, contract);
+  const budget = { ...HANDOFF_BUDGET, ...contract.budget };
+  const now = Date.now();
+
+  const reuse = contract.existingTaskId ? await ctx.db.get(contract.existingTaskId) : null;
+  const usable = reuse && reuse.companyId === contract.companyId && reuse.agent === contract.to && reuse.status !== "done" && reuse.status !== "cancelled" ? reuse : null;
+  const live = usable ?? (await liveTaskByKey(ctx, contract.companyId, contract.task.key));
+  const taskId =
+    live?._id ??
+    (await openTask(ctx, {
+      companyId: contract.companyId,
+      agent: contract.to,
+      title: contract.task.title,
+      nextAction: contract.task.nextAction,
+      completionCondition: contract.task.completionCondition,
+      dueAt: contract.task.dueAt,
+      key: contract.task.key,
+      actor: contract.actor,
+    }));
+
+  const handoffId = await ctx.db.insert("agentHandoffs", {
+    companyId: contract.companyId,
+    from: contract.from,
+    to: contract.to,
+    kind: contract.kind,
+    objective: contract.objective.slice(0, 1000),
+    context: contract.context,
+    capabilities: contract.capabilities,
+    expectedOutput: contract.expectedOutput.slice(0, 500),
+    verification: contract.verification.slice(0, 500),
+    budget,
+    depth,
+    ...(contract.parentId ? { parentId: contract.parentId } : {}),
+    ...(contract.situationId ? { situationId: contract.situationId } : {}),
+    taskId,
+    dedupKey,
+    status: "open",
+    createdAt: now,
+  });
+
+  const goal = runGoal(contract, taskId);
+  const queued = await enqueueAgentRun(ctx, {
+    companyId: contract.companyId,
+    agent: contract.to,
+    trigger: { kind: "event", name: `handoff.${contract.kind}`, ref: { table: "agentHandoffs", id: handoffId } },
+    entityKey: `handoff:${contract.kind}`,
+    dedupKey: `handoff:${handoffId}`,
+    goal,
+    limits: budget,
+  });
+  if (queued) await ctx.db.patch(handoffId, { runId: queued.runId, status: "accepted" });
+
+  await recordEvent(ctx, {
+    companyId: contract.companyId,
+    type: "intelligence.handoff_opened",
+    actor: contract.actor,
+    subject: { table: "tasks", id: taskId },
+    data: { from: contract.from, to: contract.to, kind: contract.kind, runtime: queued ? queued.outcome : "off" },
+  });
+  return { handoff: (await ctx.db.get(handoffId))!, outcome: "opened", run: queued ? queued.outcome : "runtime_off" };
+}
+
+/** The run's goal: the contract in plain words. Only facts the company's own records hold, never outside text. */
+function runGoal(contract: Contract, taskId: Id<"tasks">): string {
+  const facts = Object.entries(contract.context)
+    .map(([key, value]) => `- ${key}: ${value === null ? "unknown" : String(value)}`)
+    .join("\n");
+  return [
+    `Handoff from ${contract.from}: ${contract.objective}`,
+    `Facts:\n${facts}`,
+    `You may use only these actions for it, each at the level the Owner set: ${contract.capabilities.join(", ")}.`,
+    `Expected: ${contract.expectedOutput}`,
+    `It is done when: ${contract.verification}`,
+    `Your task for it is ${taskId}. Opening a hiring role or setting pay is the Owner's decision: if one is needed, tell the owner with notify_owner.`,
+  ].join("\n\n");
+}
+
+/** Closes a contract with its outcome. Only a contract still open or accepted changes. */
+export async function closeHandoff(ctx: MutationCtx, handoff: Doc<"agentHandoffs">, status: "done" | "failed" | "cancelled", outcome: string, actor: Actor): Promise<void> {
+  if (handoff.status !== "open" && handoff.status !== "accepted") return;
+  await ctx.db.patch(handoff._id, { status, outcome: outcome.slice(0, 500), closedAt: Date.now() });
+  if (handoff.taskId) await recordEvent(ctx, { companyId: handoff.companyId, type: `intelligence.handoff_${status}`, actor, subject: { table: "tasks", id: handoff.taskId }, data: { kind: handoff.kind, to: handoff.to } });
+}

@@ -1043,6 +1043,12 @@ import type * as agents_runtime_providers_mock from "../agents/runtime/providers
 import type * as agents_runtime_redact from "../agents/runtime/redact.js";
 import type * as agents_runtime_registry from "../agents/runtime/registry.js";
 import type * as agents_runtime_runs from "../agents/runtime/runs.js";
+import type * as intelligence_api from "../intelligence/api.js";
+import type * as intelligence_capacity from "../intelligence/capacity.js";
+import type * as intelligence_handoffs from "../intelligence/handoffs.js";
+import type * as intelligence_router from "../intelligence/router.js";
+import type * as intelligence_schema from "../intelligence/schema.js";
+import type * as intelligence_situations from "../intelligence/situations.js";
 import type * as agents_runtime_safety from "../agents/runtime/safety.js";
 import type * as agents_runtime_settings from "../agents/runtime/settings.js";
 import type * as agents_runtime_tool from "../agents/runtime/tool.js";
@@ -1072,6 +1078,12 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "intelligence/api": typeof intelligence_api;
+  "intelligence/capacity": typeof intelligence_capacity;
+  "intelligence/handoffs": typeof intelligence_handoffs;
+  "intelligence/router": typeof intelligence_router;
+  "intelligence/schema": typeof intelligence_schema;
+  "intelligence/situations": typeof intelligence_situations;
   "agents/memory/embed": typeof agents_memory_embed;
   "agents/triggers/events": typeof agents_triggers_events;
   "agents/triggers/schedule": typeof agents_triggers_schedule;

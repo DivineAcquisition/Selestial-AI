@@ -58,6 +58,10 @@ crons.interval("recruiter removes applicant details past retention", { hours: 24
 crons.interval("agent runtime closes stalled runs", { minutes: 5 }, internal.agents.runtime.loop.sweep, {});
 crons.daily("agent runtime daily sweeps", { hourUTC: 15, minuteUTC: 23 }, internal.agents.triggers.schedule.daily, {});
 
+// Situational awareness (convex/intelligence): demand against capacity for the next two weeks, per company with work
+// ahead. Deterministic, no model; one open situation per company, resolved when the days fit again.
+crons.interval("intelligence checks demand against capacity", { hours: 3 }, internal.intelligence.api.sweep, {});
+
 // Company Chat: a response whose worker stopped reporting is closed honestly instead of spinning forever.
 crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.chatRuns.sweep, {});
 

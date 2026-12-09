@@ -260,6 +260,11 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "agentRuntimeSettings", index: "by_company_agent" },
   { table: "agentRuntimeCompany", index: "by_company" },
   { table: "agentDailyUsage", index: "by_company_agent_day" },
+  // The intelligence layer (convex/intelligence/schema.ts): situations found across the business, task contracts
+  // between agents, and the decision records that explain each response.
+  { table: "situations", index: "by_company_status_seen" },
+  { table: "agentHandoffs", index: "by_company_dedup" },
+  { table: "decisionRecords", index: "by_company_agent_created" },
   { table: "agentMemories", index: "by_company_scope", omit: ["embedding"], why: "Numbers computed from the memory's own text, which is exported." },
   // Retention (convex/lib/retention/schema.ts): signals, cases and their history, actions, feedback, and background runs.
   { table: "retentionSignals", index: "by_company_status" },

@@ -280,6 +280,10 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("agentRuntimeCompany", "The company's kill switch for agent actions."),
   del("agentDailyUsage", "Daily counts of agent runs, sends and cost."),
   del("agentMemories", "What agents remember about the company and its customers, applicants and cleaners, and the Owner's notes."),
+  // The intelligence layer (convex/intelligence/schema.ts).
+  del("situations", "Situations found across the business (such as not enough cleaner time), with the forecast behind them."),
+  del("agentHandoffs", "Task contracts from one agent to another: objective, facts, allowed actions, budget and outcome."),
+  del("decisionRecords", "How each response was decided: evidence and its source, alternatives, checks and reliability."),
   // The company's own HighLevel sub-account (convex/highlevel.ts). Not Selestial's acquisition account.
   del("highlevelConnections", "The connected HighLevel sub-account, its setup choices and health."),
   del("highlevelCredentials", "Sealed HighLevel tokens (deleted on disconnect; any left are deleted here)."),

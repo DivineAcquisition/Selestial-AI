@@ -1,0 +1,89 @@
+# Intelligence layer
+
+`convex/intelligence/` is the shared intelligence layer every agent can use. It is built on the agent runtime
+(`convex/agents/`, see `docs/agents/runtime.md`) and on the platform's existing model routing (`convex/lib/ai/`),
+and does not duplicate either one.
+
+The runtime owns how an agent runs: its run loop, the permission gate, approvals, memory, each agent's tools and the
+triggers that start runs. This layer owns what connects the agents: business situations, task contracts between
+agents, decision records, routing runs to a reasoning level, and the check before a run may continue. It calls the
+runtime's exports and never edits its files or tables.
+
+## Status
+
+| Capability | State |
+|---|---|
+| Situational awareness: demand against capacity | **Built and tested.** Runs every 3 hours, with no model. |
+| Task contracts between agents (`agentHandoffs`) | **Built and tested.** Dispatch hands staffing work to Recruiter. |
+| Decision records (`decisionRecords`) | **Built and tested** for capacity decisions. |
+| Step-by-step checks inside a decision | **Built** for capacity: each step records passed, missing information, requires approval, blocked or execution failed. |
+| Reliability judged from evidence | **Built** for capacity: a read that was cut short, holds only, or a shortfall far ahead lowers it. |
+| Compute router: four levels (`router.ts`) | **Built and tested. Not wired yet:** the runtime calls it once its one-line change in `loop.ts` lands. |
+| Pre-run check `mayRun` | **Built and tested. Not wired yet.** It reads the plan and the local credit balance. It does not charge credits. |
+| Business Context Engine | Planned |
+| Best-of-N, bounded simulation | Planned |
+| Continuous improvement, evaluation data | Planned |
+| Owner screen for situations | Planned. Today the Owner sees an in-app notice, and on Ask me first a Dispatch decision task. Recruiter's existing "Urgent requests" list shows the handoff. |
+
+## Demand exceeds capacity (the first full workflow)
+
+1. **Forecast** (`capacity.ts`, pure). The forecast reads the same supply the booking calendar and Dispatch use
+   (`lib/booking/capacity.ts loadSupply`). It covers each company-local day for the next 14 days:
+   - **available:** minutes the ready team said it can work, less time off;
+   - **committed:** minutes of visits a cleaner has accepted;
+   - **open:** minutes of crew places nobody has accepted yet, plus customers' booking holds;
+   - **short:** committed plus open, beyond available.
+2. **Judge.** A short day within 3 days is **critical**, and any other short day is a **warning**. Two or more days
+   at 90% of available time or more, with none short, is **watch**. The rules carry a version
+   (`CAPACITY_RULES_VERSION`).
+3. **One situation per company.** A pass that runs again refreshes the same situation, and it resolves when the days
+   fit again. After the Owner dismisses one, the same or a milder shortfall stays quiet for 7 days.
+4. **Governed response.** It is decided on the server from the Owner's level for "Ask Recruiter for an urgent hire"
+   (`dispatch.request_urgent_hire`):
+   - **Act, or Act and notify me:** a `staffing_need` contract goes to Recruiter. On Act and notify me, the usual
+     `dispatch.reported` notice is also sent.
+   - **Ask me first:** a Dispatch decision task for the Owner. Nothing goes to Recruiter until the Owner calls
+     `intelligence/api:decide`, which only the Owner may call.
+   - **Off, paused, or not on the plan:** the Owner is told, and nothing is handed off.
+   - **Evidence not reliable enough** (a read that was cut short): held until a complete read.
+5. **Contract.** The contract names:
+   - the objective, and the facts it carries;
+   - the catalog actions Recruiter may use: `recruiter.urgent_outreach`, `recruiter.send_invitation`,
+     `recruiter.follow_up`, each still at its own level;
+   - the expected output, how it is verified, and a smaller budget (8 steps, $0.25, 5 minutes);
+   - its depth: at most 2 deep, and a dedup key.
+
+   If Dispatch's own per-visit check has already opened a Recruiter staffing gap for one of the short days, the
+   contract attaches to that task instead of opening a second one. Where the Owner turned Recruiter's runtime on, the
+   contract starts one run through `enqueueAgentRun`.
+6. **Decision record.** Every response writes one, holding:
+   - evidence, each item tagged verified, Owner preference, observation or assumption, with its source;
+   - constraints and assumptions;
+   - the alternatives considered, what was chosen and why;
+   - the checks, the reliability, and the compute used (level 3, deterministic tier, cost 0).
+
+Nothing in this workflow opens a hiring role, sets pay or sends a message. Those stay with the Owner and with
+Recruiter's own levels.
+
+## Compute router
+
+| Level | When | Tier, from `lib/ai/routing.ts` | Limits |
+|---|---|---|---|
+| 1 Rapid | `application.received` | economical | 4 steps, $0.05, 2 min |
+| 2 Operational | sweeps and most events | balanced | 8 steps, $0.15, 5 min |
+| 3 Strategic | handoffs; care, retention and no-show events | balanced | 10 steps, $0.30, 6 min |
+| 4 Deep | explicitly asked for, and only where deeper answers are on | advanced | 12 steps, $0.50, 8 min |
+
+- The level comes from what started the run, never from a model's view of its own confidence.
+- A model is switched only when the runtime's provider serves it and `AGENT_LLM_MODEL` is not pinned.
+- Moving up a tier mid-task still needs one of the objective signals in `lib/ai/routing.ts`.
+- No level's limits exceed the runtime's defaults.
+
+## Not built yet
+
+- **Per-area capacity.** Capacity is counted company-wide. One service area can be short while the company total
+  fits; Dispatch's per-visit check still catches that visit by visit.
+- **Contract enforcement inside a run.** Capabilities listed on a contract are recorded, and the gate enforces each
+  action's level, but the runtime does not yet limit a handoff run's tools to the contract's list.
+- **Credit charging.** `mayRun` is a pre-check on Selestial's copy of the balance. Runtime runs are not yet charged
+  through a rate card.
