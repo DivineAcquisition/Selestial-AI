@@ -1,0 +1,108 @@
+# Agent runtime
+
+The agent runtime (`convex/agents/`) lets each of Selestial's eight agents plan and carry out work in its own lane:
+it reads records, decides, acts, observes the result and continues, within the levels the Owner set for each action.
+It is off for every agent until the Owner turns it on in **Settings › Agents**. While it is off, the older
+workflows handle everything as before.
+
+## How a run works
+
+1. **Start.** An event in the agent's lane (`convex/agents/triggers/events.ts`) or a daily sweep
+   (`triggers/schedule.ts`) calls `enqueueAgentRun` (`runtime/runs.ts`). One event starts at most one run (its id is
+   the dedup key). An event about a record an agent is already working on joins that run's inbox instead.
+2. **Loop.** `runtime/loop.ts` runs model turns in an action. Each tool call is its own mutation through the gate.
+   A checkpoint before each turn checks: the kill switches, pause, plan, the step limit (12), the run's budget, the
+   timeout (8 minutes) and the agent's daily budget.
+3. **Gate.** `runtime/gate.ts` `runToolCall` checks these in order:
+   - the tool is in this agent's lane;
+   - no stop reason applies (global kill switch, company kill switch, paused agent, rollout flag);
+   - the input passes the tool's schema;
+   - the call has not already run (idempotency key `run:callId`);
+   - the action's level, from `lib/authority.ts`;
+   - the tool's own review (consent, STOP, quiet hours, hard rules on wording, the company's pricing);
+   - the daily send cap;
+   - the money limits, and whether the recipient is on the run's record.
+
+   The result is one of: **refused**, **proposed** (an approval with the exact frozen input), **executed**, or
+   **executed and reported**. Every step is logged in `agentRunSteps`, redacted.
+4. **Approval.** A proposal waits in Approvals. Approving carries out exactly the frozen input once, after the stop
+   reasons, schema and review are checked again (`runtime/approvals.ts`). The run then resumes with the outcome.
+   A decline with a note becomes a `rejection` memory.
+
+## Permission levels
+
+Levels come from the permission catalog (`lib/permissionCatalog.ts`): Off, Ask me first, Act and notify me, Act.
+- Anything a customer, applicant or cleaner would see starts on Ask me first in a new company.
+- The Owner can raise any action as far as Act, with three exceptions that stay Ask me first: sending a hiring
+  offer, moving a candidate forward, and an out-of-band discount.
+- Money actions also need the Owner's per-action and per-day limits before they run without review.
+- Person-only decisions (`PERSON_ONLY`) are not actions, so no level opens them.
+
+## The older workflows stand down
+
+When the runtime is on for an agent, `authorityFor` reports that agent as **paused** to every mutation that is not
+the runtime's own, so the older automatic paths take no action and nothing is handled twice. The runtime's calls
+carry their run on the context and are not affected. Queries are not affected either, so pages show levels as before.
+
+## Tools per agent (`convex/agents/tools/`)
+
+Tools reuse the executors each agent's approval queue already calls, so the gate is the one decision point.
+
+| Agent | Can do | Cannot do |
+|---|---|---|
+| Recruiter | read applications, the inbox and interview times; score; screening question, invitation, reminder, interview scheduling; draft an offer; start onboarding | send an offer (a person approves every offer) |
+| Sales | read and price an opportunity, list waiting ones, check availability; prepare and send a quote; message; follow up; request a booking | quote a price the company's pricing did not produce (held for the Owner) |
+| Dispatch | inspect visits, rank eligible cleaners, read responses; offer (first, replacement, backup, after reassignment); open coverage; propose reassignment; escalate | break a hard rule (availability, skills, areas) |
+| Care | read a request; answer, acknowledge, update; reschedule inside the notice; escalate a complaint; hand off | promise a remedy or refund |
+| Retention | find quiet customers, read signals and cases; open a concern; check in on a case | move money (no money tool yet) |
+| Quality | read visit evidence and pass rates; review a visit; suggest a finding; ask a cleaner for evidence; prepare a customer question for Retention | close a visit, approve pay, decide a finding |
+| Marketing | read context; draft a post into the content queue | publish, launch or spend |
+| Prospector (behind its flag) | list and read accounts; record research into the review list | any outreach |
+
+Every agent also has `remember`, `recall` and `notify_owner`.
+
+## Safety
+
+- **Hard rules** (`runtime/safety.ts`, checked in every send's review): no guarantees, no invented statistics, and
+  no claiming to be a person.
+- **STOP and consent** go through `lib/messaging/policy.ts`, before any approval is made and again on approval.
+- **Prompt injection:** anything a customer, applicant, cleaner or prospect wrote reaches the model only inside an
+  `<untrusted>` wrapper, and a send to a recipient who is not on the run's record is held for approval.
+- **PII:** logs store redacted input and output (`runtime/redact.ts`).
+- **Kill switches:**
+  - global: the `AGENT_RUNTIME_PAUSED` environment variable;
+  - company: Settings › Agents › Stop all agents;
+  - per agent: pause (as before), or turn the runtime off.
+
+## Memory
+
+`agentMemories` holds company memory (rules, pricing notes, tone, service area) and memory about one record. Every
+run reads the 25 most recent of each. When Staff's embedding model is on, each entry is embedded, and a run also gets
+the entries most like its goal (vector search). The Owner can add, edit and delete company memory in Settings › Agents.
+
+## Configuration
+
+| Variable | Meaning |
+|---|---|
+| `AGENT_LLM_PROVIDER` | `anthropic` (default), `mock` (tests), or `off` |
+| `AGENT_LLM_API_KEY` | API key; falls back to `ANTHROPIC_API_KEY` |
+| `AGENT_LLM_MODEL` | model id; falls back to the platform's chat model |
+| `AGENT_RUNTIME_PAUSED` | `on` stops every runtime action everywhere |
+| `AGENT_RUNTIME_PROSPECTOR` | `on` offers Prospector's runtime before Prospector is released |
+
+## Owner functions (`convex/agentRuntime.ts`)
+
+- `overview` and `setAgent`: on/off, daily budget, send cap and tone, per agent.
+- `setKillSwitch`.
+- `runs` and `run`: the run log, every step.
+- `proposal` and `editProposal`: Edit and approve, for a proposal's words only. Recipients, ids and amounts can't be
+  edited.
+- `memories`, `addMemory`, `editMemory` and `deleteMemory`.
+- `metrics`: 30 days per agent of runs, actions done alone, proposals, approval rate, refusals and cost.
+
+## Known gaps
+
+- Model cost is tracked per run and per day against the runtime's own budget. It is not yet charged as plan credits
+  through a rate card.
+- Quality reads photos as the evidence record describes them. The model is not shown the images.
+- Retention has no money tool. Remedies, refunds and payment recovery stay with the existing approval flows.

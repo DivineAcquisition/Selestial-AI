@@ -19,6 +19,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { Detail } from "../../../convex/details";
 import { DurationField, MoneyField } from "@/components/ui/fields";
+import { RuntimeProposal } from "@/components/app/agent-runtime/proposal";
 
 /** A button that first asks for a few words (a reason, a note, an outcome), then acts. */
 function WithWords({ label, placeholder, confirm, required = true, variant = "outline", onSubmit }: { label: string; placeholder: string; confirm: string; required?: boolean; variant?: "outline" | "ghost" | "destructive-outline"; onSubmit: (words: string) => Promise<unknown> }) {
@@ -442,10 +443,12 @@ function ApprovalActions({ detail, now }: { detail: Detail; now: number }) {
   const approvalId = detail.ref.id as Id<"approvals">;
   const [editingEmail, setEditingEmail] = useState(false);
   const email = approval.email ? <ProspectorEmail key={`${approval.email.subject}\n${approval.email.body}`} email={approval.email} approvalId={approvalId} decided={!approval.canDecide} onEditing={setEditingEmail} /> : null;
+  const proposed = approval.runtime ? <RuntimeProposal approvalId={approvalId} runId={approval.runtime.runId} decided={!approval.canDecide} onEditing={setEditingEmail} /> : null;
   if (!approval.canDecide)
     return (
       <div className="grid gap-3">
         {email}
+        {proposed}
         <p className="text-sm text-muted-foreground">This was already decided{approval.note ? `: ${approval.note}` : "."}</p>
       </div>
     );
@@ -460,6 +463,7 @@ function ApprovalActions({ detail, now }: { detail: Detail; now: number }) {
   return (
     <div className="grid gap-3">
       {email}
+      {proposed}
       {approval.email?.firstReview ? <p className="text-sm leading-relaxed text-muted-foreground">Once you approve this email, Prospector&apos;s other first emails, follow-ups and answers go within your limits without asking, unless you set them to Ask me first in Agent Controls.</p> : null}
       <p className="text-sm leading-relaxed text-muted-foreground">
         {approval.carriesOut ? "Approving carries the proposal out right away, after checking it is still valid." : "Approving records your decision. Carrying it out is still on a person."}
@@ -467,7 +471,7 @@ function ApprovalActions({ detail, now }: { detail: Detail; now: number }) {
       <FormError message={error} />
       {editingEmail ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Save or discard your edit to the email before deciding.
+          Save or discard your edit before deciding.
         </p>
       ) : (
         <div className="flex flex-wrap items-start gap-2">

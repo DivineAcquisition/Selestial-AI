@@ -84,6 +84,8 @@ export type Detail = {
     status: Doc<"approvals">["status"];
     canDecide: boolean;
     carriesOut: boolean;
+    /** An agent runtime proposal (convex/agents): its words can be edited before approving, and its run opened. */
+    runtime: { runId: Id<"agentRuns"> } | null;
     note: string | null;
     authorizes: string | null;
     ifWaiting: string | null;
@@ -337,7 +339,7 @@ async function approvalDetail(ctx: Ctx, approvalId: Id<"approvals">, asOf: numbe
       : { action: "Nothing further on this proposal.", when: null, ifFails: null },
     history: await history(ctx, [approval._id], asOf),
     job: null,
-    approval: { status: approval.status, canDecide: pending, carriesOut: Boolean(approval.proposal), note: approval.note ?? null, authorizes: approval.authorizes ?? null, ifWaiting: approval.ifWaiting ?? null, jobId, reasons: reasonsFor(approval), email },
+    approval: { status: approval.status, canDecide: pending, carriesOut: Boolean(approval.proposal), note: approval.note ?? null, authorizes: approval.authorizes ?? null, ifWaiting: approval.ifWaiting ?? null, jobId, reasons: reasonsFor(approval), email, runtime: approval.proposal?.kind === "agent_runtime" ? { runId: approval.proposal.runId } : null },
     task: null,
   };
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { AgentRuntimeSettings } from "@/components/app/agent-runtime/settings";
 import { AgentPermissions } from "@/components/app/screens/agent-permissions";
 import { ChevronDown } from "@/components/icons";
 import { AGENTS } from "@/lib/app/navigation";
@@ -49,6 +50,7 @@ export function AgentSettings() {
   return (
     <div className="grid gap-6">
       <AgentPermissions />
+      <AgentRuntimeSettings />
       <ComingSoon />
       <p className="text-sm text-muted-foreground">
         AI features like photo review and image creation are switched on in{" "}
