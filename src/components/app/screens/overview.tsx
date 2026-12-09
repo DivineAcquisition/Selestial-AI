@@ -14,6 +14,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
 import { AgentsWorking } from "@/components/app/activation/home";
 import { OverviewView } from "@/components/app/overview/overview-view";
+import { SituationCards } from "@/components/app/overview/situation-cards";
 import { ReferInvitation } from "@/components/app/referrals/invitation";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
 import { useEntitlements } from "@/components/app/billing/entitlements";
@@ -104,7 +105,12 @@ export function OverviewScreen() {
           {canManage(role) ? <GettingStarted placement="home.getting_started" compact /> : null}
         </>
       }
-      attention={<IssueCards place="home" />}
+      attention={
+        <>
+          <SituationCards />
+          <IssueCards place="home" />
+        </>
+      }
       footer={<ReferInvitation />}
       recruiterOnly={recruiterOnly}
       access={entitlements?.agents}

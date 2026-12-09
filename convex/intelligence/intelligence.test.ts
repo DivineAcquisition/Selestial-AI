@@ -108,7 +108,7 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     const { open } = await s.situations();
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ severity: "critical", needsOwner: false, responseState: "acted", reliability: { level: "high" } });
-    expect(open[0]!.title).toBe("Not enough cleaner time on 2027-03-02");
+    expect(open[0]!.title).toBe("Not enough cleaner time on Tue, Mar 2");
     expect(open[0]!.handoff).toMatchObject({ to: "recruiter", status: "open", runId: null });
     expect(open[0]!.explanation!.checks.map((c) => [c.name, c.status])).toEqual([
       ["Forecast read", "passed"],
@@ -159,8 +159,9 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     const requestsBefore = (await s.recruiterRequests()).length;
     const [situation] = (await s.situations()).open;
     expect(situation).toMatchObject({ needsOwner: true });
+    // One place to decide: no second, inert decision task is opened.
     const decisionTasks = await s.as.query(api.tasks.list, { companyId: s.companyId, status: "needs_decision", agent: "dispatch" });
-    expect(decisionTasks.some((task) => task.title === situation!.title)).toBe(true);
+    expect(decisionTasks.some((task) => task.title === situation!.title)).toBe(false);
 
     const manager = await addMember(s.t, s.as, s.companyId, "manager-a", "manager");
     expect(await refusal(manager.mutation(api.intelligence.api.decide, { companyId: s.companyId, situationId: situation!.situationId, decision: "send" }))).toBeTruthy();

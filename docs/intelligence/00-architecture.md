@@ -20,10 +20,10 @@ runtime's exports and never edits its files or tables.
 | Reliability judged from evidence | **Built** for capacity: a read that was cut short, holds only, or a shortfall far ahead lowers it. |
 | Compute router: four levels (`router.ts`) | **Built and tested. Not wired yet:** the runtime calls it once its one-line change in `loop.ts` lands. |
 | Pre-run check `mayRun` | **Built and tested. Not wired yet.** It reads the plan and the local credit balance. It does not charge credits. |
-| Business Context Engine | Planned |
+| Business Context Engine (`context.ts`) | **Built and tested.** Company Chat uses it for open situations. For runtime runs it is exported as `agentContext`; it is not wired in until the runtime adds it to its prompt. |
 | Best-of-N, bounded simulation | Planned |
 | Continuous improvement, evaluation data | Planned |
-| Owner screen for situations | Planned. Today the Owner sees an in-app notice, and on Ask me first a Dispatch decision task. Recruiter's existing "Urgent requests" list shows the handoff. |
+| Owner card on Home (`situation-cards.tsx`) | **Built, with component tests.** Not yet checked in a browser. Recruiter's existing "Urgent requests" list also shows the handoff. |
 
 ## Demand exceeds capacity (the first full workflow)
 
@@ -42,8 +42,9 @@ runtime's exports and never edits its files or tables.
    (`dispatch.request_urgent_hire`):
    - **Act, or Act and notify me:** a `staffing_need` contract goes to Recruiter. On Act and notify me, the usual
      `dispatch.reported` notice is also sent.
-   - **Ask me first:** a Dispatch decision task for the Owner. Nothing goes to Recruiter until the Owner calls
-     `intelligence/api:decide`, which only the Owner may call.
+   - **Ask me first:** the decision sits on the situation's card on Home, under Needs your attention. Nothing goes
+     to Recruiter until the Owner presses "Ask Recruiter to find cleaners" (`intelligence/api:decide`, which only the
+     Owner may call). No separate task is opened: Home's decision list can't carry this decision out.
    - **Off, paused, or not on the plan:** the Owner is told, and nothing is handed off.
    - **Evidence not reliable enough** (a read that was cut short): held until a complete read.
 5. **Contract.** The contract names:
@@ -64,6 +65,28 @@ runtime's exports and never edits its files or tables.
 
 Nothing in this workflow opens a hiring role, sets pay or sends a message. Those stay with the Owner and with
 Recruiter's own levels.
+
+## Business context
+
+`resolveAgentContext(ctx, companyId, agent)` returns typed items. Each one gives:
+- **section:** company, owner_confirmed, situations, services, team, hiring or decisions;
+- **kind:** verified, Owner preference or observation;
+- **source:** the table, and the record where there is one;
+- **asOf**, and whether it is **stale:** a situation after 6 hours, a decision after 7 days.
+
+It also returns what is **missing**, the sections **withheld** from that agent, and how many items were **cut** to
+stay within the budget (6,000 characters by default).
+
+- **Access by lane.** `SECTION_ACCESS` lists which sections each agent may read. For example, Recruiter gets no
+  prices and Marketing gets no team, hiring or situations. Pay, costs and margins are in no section.
+- **Never an assumption.** An AI-generated statement is never passed on as context.
+- **Records can't pose as instructions.** Text people typed is clipped to one line, with angle brackets removed.
+  Nothing a customer, applicant or cleaner wrote is included.
+- **Uses:**
+  - **Runtime runs:** `agentContext()` renders the items as prompt text, for the runtime to add to its system
+    prompt.
+  - **Company Chat:** `situationLines()` adds open situations to Chat's role-aware business summary
+    (`convex/chatRuns.ts`), so the Owner can ask what is going on.
 
 ## Compute router
 

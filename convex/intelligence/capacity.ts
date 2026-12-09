@@ -30,6 +30,12 @@ export const FALLBACK_DAY_MINUTES = 8 * 60;
 
 const MINUTE = 60_000;
 
+/** A company-local day (YYYY-MM-DD) as people say it: "Tue, Mar 2". */
+export function dayWords(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d!, 12)).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+}
+
 export type CapacityDay = {
   day: string;
   availableMinutes: number;

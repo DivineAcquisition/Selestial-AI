@@ -13,7 +13,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { settingFor } from "./lib/ai/media";
 import { chatEntryFor, chatModelOption, chatModelState, DEFAULT_CHAT_MODEL } from "./lib/ai/chatModels";
 import { REGISTRY, type Override } from "./lib/ai/registry";
@@ -32,6 +32,7 @@ import { describeRecord, toolSpecs, type RecordTable } from "./lib/chat/tools";
 import { canRead, isLive } from "./lib/knowledge/store";
 import { cleanText, docxText, sniff, WORD_TYPE } from "./lib/recruiter/documentFiles";
 import { inflateRaw } from "./lib/recruiter/inflate";
+import { situationLines } from "./intelligence/context";
 
 const TEXT_LIMIT = 120_000;
 /** A run whose worker has said nothing for this long is treated as interrupted. */
@@ -143,7 +144,7 @@ export const load = internalQuery({
         role: now.role,
         knowledge: knowledge.map((entry) => entry.title),
         now: Date.now(),
-        business: await businessContext(ctx, company, now.role),
+        business: await withSituations(ctx, company, await businessContext(ctx, company, now.role)),
         person: personContext(now.member, now.role, company.timezone),
         focus: conversation ? await conversationFocus(ctx, conversation) : null,
       }),
@@ -617,3 +618,9 @@ export const execute = internalAction({
     return null;
   },
 });
+
+/** What Selestial found happening across the business (convex/intelligence), added to Chat's business context. */
+async function withSituations(ctx: QueryCtx, company: Doc<"companies">, business: string): Promise<string> {
+  const lines = await situationLines(ctx, company._id);
+  return lines.length ? `${business}\n- Happening now, found by Selestial's checks:\n${lines.map((line) => `  ${line}`).join("\n")}` : business;
+}

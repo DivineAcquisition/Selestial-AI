@@ -1045,6 +1045,7 @@ import type * as agents_runtime_registry from "../agents/runtime/registry.js";
 import type * as agents_runtime_runs from "../agents/runtime/runs.js";
 import type * as intelligence_api from "../intelligence/api.js";
 import type * as intelligence_capacity from "../intelligence/capacity.js";
+import type * as intelligence_context from "../intelligence/context.js";
 import type * as intelligence_handoffs from "../intelligence/handoffs.js";
 import type * as intelligence_router from "../intelligence/router.js";
 import type * as intelligence_schema from "../intelligence/schema.js";
@@ -1080,6 +1081,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   "intelligence/api": typeof intelligence_api;
   "intelligence/capacity": typeof intelligence_capacity;
+  "intelligence/context": typeof intelligence_context;
   "intelligence/handoffs": typeof intelligence_handoffs;
   "intelligence/router": typeof intelligence_router;
   "intelligence/schema": typeof intelligence_schema;

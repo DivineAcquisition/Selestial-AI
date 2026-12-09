@@ -6,7 +6,7 @@
  *   3. Respond once, governed by the Owner's level for "Ask Recruiter for an urgent hire"
  *      (dispatch.request_urgent_hire), read on the server:
  *        Act / Act and notify me  -> a typed staffing handoff to Recruiter (handoffs.ts), and a notice
- *        Ask me first             -> a decision for the Owner; nothing goes to Recruiter until they say so
+ *        Ask me first             -> a decision for the Owner on the situation itself; nothing goes to Recruiter until then
  *        Off, paused, not on plan -> the Owner is told; nothing is handed off
  *      Evidence that is not reliable enough (a cut-short read) holds the response until a full read.
  *   4. Write a decision record with the evidence, alternatives, checks and reliability.
@@ -21,8 +21,8 @@ import { authorityFor, type Authority } from "../lib/authority";
 import { dayStartOf, loadSupply } from "../lib/booking/capacity";
 import { notFound } from "../lib/errors";
 import { recordEvent, type Actor } from "../lib/events";
-import { setTaskState, liveTaskByKey, openTask } from "../lib/taskState";
-import { capacityReliability, CAPACITY_RULES_VERSION, forecastCapacity, HORIZON_DAYS, judgeCapacity, type CapacityFinding, type Forecast } from "./capacity";
+import { setTaskState } from "../lib/taskState";
+import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastCapacity, HORIZON_DAYS, judgeCapacity, type CapacityFinding, type Forecast } from "./capacity";
 import { ContractError, closeHandoff, openHandoff, type Opened } from "./handoffs";
 import type { CheckStatus, ResponseState, Severity } from "./schema";
 
@@ -70,14 +70,14 @@ function minutesWords(minutes: number): string {
 
 function describe(forecast: Forecast, finding: CapacityFinding): { title: string; summary: string } {
   if (!finding.needsStaffing) {
-    const days = finding.nearDays.map((d) => d.day).join(", ");
+    const days = finding.nearDays.map((d) => dayWords(d.day)).join("; ");
     return { title: "The team is close to fully booked", summary: `Booked work fills at least 90% of the team's available time on ${finding.nearDays.length} of the next ${HORIZON_DAYS} days (${days}).` };
   }
   const worst = finding.shortDays.reduce((a, b) => (b.shortMinutes > a.shortMinutes ? b : a));
   const count = finding.shortDays.length;
   return {
-    title: count === 1 ? `Not enough cleaner time on ${worst.day}` : `Not enough cleaner time on ${count} of the next ${HORIZON_DAYS} days`,
-    summary: `Booked work is ${minutesWords(worst.shortMinutes)} more than the ready team said it can work on ${worst.day}, about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} for that day. ${forecast.cleaners} ready ${forecast.cleaners === 1 ? "cleaner has" : "cleaners have"} stated availability.`,
+    title: count === 1 ? `Not enough cleaner time on ${dayWords(worst.day)}` : `Not enough cleaner time on ${count} of the next ${HORIZON_DAYS} days`,
+    summary: `Booked work is ${minutesWords(worst.shortMinutes)} more than the ready team said it can work on ${dayWords(worst.day)}, about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} for that day. ${forecast.cleaners} ready ${forecast.cleaners === 1 ? "cleaner has" : "cleaners have"} stated availability.`,
   };
 }
 
@@ -143,7 +143,7 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
   }
 
   // Respond once per situation, and again only when a held or watched one becomes something to act on.
-  const responded = situation.handoffId !== undefined || situation.ownerTaskId !== undefined || situation.responseState === "declined";
+  const responded = situation.handoffId !== undefined || situation.responseState === "awaiting_owner" || situation.responseState === "declined";
   if (responded && open) return { situationId: situation._id, outcome: "refreshed", state: situation.responseState };
 
   const authority = await levelFor(ctx, companyId, STAFFING_ACTION);
@@ -159,7 +159,6 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
   let state = plan.state;
   let response = plan.response;
   let handoffId: Id<"agentHandoffs"> | undefined;
-  let ownerTaskId: Id<"tasks"> | undefined;
 
   if (plan.state === "acted") {
     const opened = await staffingHandoff(ctx, company, situation, finding, DISPATCH);
@@ -178,7 +177,8 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
       checks.push({ name: "Handoff opened", status: "execution_failed", detail: opened.error });
     }
   } else if (plan.state === "awaiting_owner") {
-    ownerTaskId = await ownerDecisionTask(ctx, company, situation, finding);
+    // The decision lives on the situation, decided from its card on Home (api.ts `decide`). No separate task:
+    // Home's decision list can't carry this decision out, so a task there would be a second card that does nothing.
     checks.push({ name: "Owner decision", status: "requires_approval", detail: "A decision is waiting for the Owner." });
   }
 
@@ -211,7 +211,7 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
     createdAt: now,
   });
 
-  await ctx.db.patch(situation._id, { response, responseState: state, decisionId, ...(handoffId ? { handoffId } : {}), ...(ownerTaskId ? { ownerTaskId } : {}) });
+  await ctx.db.patch(situation._id, { response, responseState: state, decisionId, ...(handoffId ? { handoffId } : {}) });
   await noticeInApp(ctx, {
     companyId,
     kind: state === "awaiting_owner" ? "approval_required" : state === "acted" ? "task_completed" : "needs_information",
@@ -238,6 +238,7 @@ export async function staffingHandoff(ctx: MutationCtx, company: Doc<"companies"
       objective: `Find enough cleaners to cover ${shortDays.length} short ${shortDays.length === 1 ? "day" : "days"} in the next ${HORIZON_DAYS} days.`,
       context: {
         shortDays: shortDays.join(", "),
+        shortDaysInWords: shortDays.map(dayWords).join("; "),
         firstShortDay: first?.day ?? null,
         cleanersNeeded: finding.cleanersNeeded,
         worstShortHours: Math.round((Math.max(...finding.shortDays.map((d) => d.shortMinutes)) / 60) * 10) / 10,
@@ -251,7 +252,7 @@ export async function staffingHandoff(ctx: MutationCtx, company: Doc<"companies"
       ...(existingTaskId ? { existingTaskId } : {}),
       task: {
         key: `recruiter.staffing_gap:forecast:${situation._id}`,
-        title: `Staffing gap: about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} needed from ${first?.day ?? "soon"}`.slice(0, 200),
+        title: `Staffing gap: about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} needed from ${first ? dayWords(first.day) : "soon"}`.slice(0, 200),
         nextAction: "Review who could be ready for the short days, and tell the owner whether a new role is needed",
         completionCondition: "Enough ready cleaners cover the short days, or the Owner has decided how to cover them",
         dueAt: Math.max(Date.now(), (first && dayStartOf(first.day, company.timezone)) || Date.now() + DAY),
@@ -281,26 +282,6 @@ async function existingGapTask(ctx: MutationCtx, company: Doc<"companies">, days
     if (hit) return hit._id;
   }
   return undefined;
-}
-
-async function ownerDecisionTask(ctx: MutationCtx, company: Doc<"companies">, situation: Doc<"situations">, finding: CapacityFinding): Promise<Id<"tasks">> {
-  const key = `intelligence.capacity:${situation._id}`;
-  const live = await liveTaskByKey(ctx, company._id, key);
-  if (live) return live._id;
-  const dueAt = Math.max(Date.now(), (finding.firstShortDay && dayStartOf(finding.firstShortDay, company.timezone)) || Date.now() + DAY);
-  const taskId = await openTask(ctx, {
-    companyId: company._id,
-    agent: "dispatch",
-    title: situation.title,
-    nextAction: "Decide whether to ask Recruiter to find cleaners",
-    completionCondition: "The Owner sent the staffing request to Recruiter or dismissed it",
-    dueAt,
-    key,
-    actor: DISPATCH,
-  });
-  const task = (await ctx.db.get(taskId))!;
-  await setTaskState(ctx, task, "needs_decision", { openQuestion: `${situation.summary} Ask Recruiter to find cleaners for these days?`.slice(0, 1000), dueAt }, DISPATCH);
-  return taskId;
 }
 
 async function resolve(ctx: MutationCtx, situation: Doc<"situations">, now: number): Promise<void> {
