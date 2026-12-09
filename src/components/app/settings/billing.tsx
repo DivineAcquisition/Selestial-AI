@@ -433,7 +433,8 @@ function CardOnFile({ card, busy, onUpdate }: { card: NonNullable<Connected["acc
           <p className="font-medium text-strong">No card on file</p>
         ) : (
           <p className="break-words font-medium text-strong">
-            {brand} •••• {details.last4} · {card.status === "expired" ? "expired" : "expires"} {expiry(details)}
+            {/* Stripe Link and bank accounts don't expire like a card (convex/lib/finance/stripe.ts paymentMethodFactsOf). */}
+            {details.brand === "link" ? "Stripe Link" : details.brand === "bank" ? `Bank account •••• ${details.last4}` : `${brand} •••• ${details.last4} · ${card.status === "expired" ? "expired" : "expires"} ${expiry(details)}`}
           </p>
         )}
         {card.status === "expired" && details ? (

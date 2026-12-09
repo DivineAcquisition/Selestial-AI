@@ -15,7 +15,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { cardFactsOf, getPlatformCustomerCard, listPlatformCards, listPlatformSubscriptionCards, searchPlatformCustomers, stripeConfig, type CardFacts } from "../finance/stripe";
+import { bestPaymentMethodFacts, getPlatformCustomerCard, listPlatformCards, listPlatformSubscriptionCards, paymentMethodFactsOf, searchPlatformCustomers, stripeConfig, type CardFacts } from "../finance/stripe";
 import { accountFor, billingState } from "./access";
 import type { AutumnEnv } from "./autumn";
 import { customerHintOfCustomer } from "./lock";
@@ -85,7 +85,8 @@ export async function readCard(target: { env: AutumnEnv; customerId: string; str
   // to server: Autumn doesn't always put the company's id in the customer's metadata, so a metadata search
   // alone can miss a card that is really there.
   const named = target.autumnStripeId && /^cus_\w+$/.test(target.autumnStripeId) ? target.autumnStripeId : null;
-  for (const id of [...new Set([target.stripeCustomerId, named].filter((row): row is string => !!row))]) {
+  // Autumn's own answer first: the customer stored from an earlier read may no longer be the one Autumn charges.
+  for (const id of [...new Set([named, target.stripeCustomerId].filter((row): row is string => !!row))]) {
     const answer = await getPlatformCustomerCard(id);
     if (answer.kind === "unavailable") return { kind: "unknown" };
     if (answer.kind === "ok" && !answer.data.deleted && (id === named || customerHintOfCustomer(answer.data) === target.customerId)) {
@@ -105,11 +106,11 @@ export async function readCard(target: { env: AutumnEnv; customerId: string; str
     if (answer.kind !== "ok" || answer.data.deleted) return { kind: "unknown" };
     customer = answer.data;
   }
-  let facts = cardFactsOf(customer.invoice_settings?.default_payment_method);
+  let facts = paymentMethodFactsOf(customer.invoice_settings?.default_payment_method);
   if (!facts) {
     const list = await listPlatformCards(customer.id);
     if (list.kind !== "ok") return { kind: "unknown" };
-    facts = cardFactsOf(list.data.data?.[0]);
+    facts = bestPaymentMethodFacts(list.data.data ?? []);
   }
   // A card given at checkout can be set on the subscription only, not on the customer: that card is charged too.
   if (!facts) {
@@ -117,7 +118,7 @@ export async function readCard(target: { env: AutumnEnv; customerId: string; str
     if (subs.kind !== "ok") return { kind: "unknown" };
     const live = (subs.data.data ?? []).filter((sub) => !["canceled", "incomplete_expired"].includes(String(sub.status)));
     for (const sub of live) {
-      facts = cardFactsOf(sub.default_payment_method);
+      facts = paymentMethodFactsOf(sub.default_payment_method);
       if (facts) break;
     }
   }

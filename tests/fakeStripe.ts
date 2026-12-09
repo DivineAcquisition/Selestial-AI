@@ -55,7 +55,7 @@ export function fakeStripe() {
     platform: {
       customers: new Map<string, { id: string; metadata: Record<string, string>; defaultPaymentMethod?: string | null }>(),
       /** Saved cards (payment methods), newest last, as `GET /v1/payment_methods` lists them. */
-      cards: new Map<string, { id: string; customer: string; card: { brand: string; last4: string; exp_month: number; exp_year: number; fingerprint: string } }>(),
+      cards: new Map<string, { id: string; customer: string; card: { brand: string; last4: string; exp_month: number; exp_year: number; fingerprint: string }; kind?: string; extra?: Record<string, unknown> }>(),
       subscriptions: new Map<string, PlatformSub>(),
       /** SetupIntents for changing the card on file (convex/billingCardUpdate.ts). */
       setupIntents: new Map<string, { id: string; customer: string; status: "requires_payment_method" | "succeeded"; client_secret: string; payment_method: string | null; metadata: Record<string, string> }>(),
@@ -105,7 +105,8 @@ export function fakeStripe() {
     };
   }
 
-  function cardBody(pm: { id: string; customer: string; card: Record<string, unknown> }) {
+  function cardBody(pm: { id: string; customer: string; card: Record<string, unknown>; kind?: string; extra?: Record<string, unknown> }) {
+    if (pm.kind) return { id: pm.id, object: "payment_method", type: pm.kind, customer: pm.customer, billing_details: { name: "Pat Owner", email: "pat@alpha.example" }, [pm.kind]: pm.extra ?? {} };
     return { id: pm.id, object: "payment_method", type: "card", customer: pm.customer, billing_details: { name: "Pat Owner", email: "pat@alpha.example" }, card: pm.card };
   }
 
@@ -124,10 +125,16 @@ export function fakeStripe() {
       const expanded = [...form.entries()].some(([key, value]) => key.startsWith("expand") && value === "invoice_settings.default_payment_method");
       return { status: 200, body: { ...rest, object: "customer", invoice_settings: { default_payment_method: pm ? (expanded ? cardBody(pm) : pm.id) : null } } };
     }
+    if (method === "GET" && (match = path.match(/^\/v1\/customers\/(cus_\w+)\/payment_methods$/))) {
+      const customer = match[1];
+      const limit = Number(form.get("limit") ?? 10);
+      const rows = [...p.cards.values()].filter((row) => row.customer === customer && (!form.get("type") || form.get("type") === (row.kind ?? "card"))).reverse().slice(0, limit);
+      return { status: 200, body: { object: "list", data: rows.map(cardBody) } };
+    }
     if (method === "GET" && path === "/v1/payment_methods") {
       const customer = form.get("customer");
       const limit = Number(form.get("limit") ?? 10);
-      const rows = [...p.cards.values()].filter((row) => row.customer === customer && form.get("type") === "card").reverse().slice(0, limit);
+      const rows = [...p.cards.values()].filter((row) => row.customer === customer && form.get("type") === (row.kind ?? "card")).reverse().slice(0, limit);
       return { status: 200, body: { object: "list", data: rows.map(cardBody) } };
     }
     if (method === "GET" && path === "/v1/subscriptions") {
@@ -322,6 +329,13 @@ export function fakeStripe() {
     addCard(customerId: string, card: { brand?: string; last4: string; expMonth: number; expYear: number }, asDefault = true) {
       const id = next("pm");
       state.platform.cards.set(id, { id, customer: customerId, card: { brand: card.brand ?? "visa", last4: card.last4, exp_month: card.expMonth, exp_year: card.expYear, fingerprint: "fp_secret" } });
+      if (asDefault) state.platform.customers.get(customerId)!.defaultPaymentMethod = id;
+      return id;
+    },
+    /** A saved payment method that isn't a card (Stripe Link, a bank account), the way Checkout can save one. */
+    addPaymentMethod(customerId: string, kind: "link" | "us_bank_account", extra: Record<string, unknown> = {}, asDefault = false) {
+      const id = next("pm");
+      state.platform.cards.set(id, { id, customer: customerId, card: { brand: "", last4: "", exp_month: 0, exp_year: 0, fingerprint: "" }, kind, extra });
       if (asDefault) state.platform.customers.get(customerId)!.defaultPaymentMethod = id;
       return id;
     },

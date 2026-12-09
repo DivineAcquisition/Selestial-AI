@@ -202,9 +202,12 @@ export function getPlatformCustomerCard(customerId: string) {
   return call<{ id: string; metadata?: Record<string, string> | null; deleted?: boolean; invoice_settings?: { default_payment_method?: unknown } | null }>("GET", `/v1/customers/${encodeURIComponent(customerId)}`, { expand: ["invoice_settings.default_payment_method"] });
 }
 
-/** The customer's most recent saved card, for when no default payment method is set. */
+/**
+ * The customer's saved payment methods of every type, newest first, for when no default is set. Every type, not only
+ * `card`: Stripe Checkout (Autumn's hosted page) often saves a Stripe Link or bank payment method instead of a card.
+ */
 export function listPlatformCards(customerId: string) {
-  return call<{ data: unknown[] }>("GET", "/v1/payment_methods", { customer: customerId, type: "card", limit: 1 });
+  return call<{ data: unknown[] }>("GET", `/v1/customers/${encodeURIComponent(customerId)}/payment_methods`, { limit: 10 });
 }
 
 /** The customer's subscriptions with their own default card filled in, for a card set on the subscription only. */
@@ -229,6 +232,29 @@ export function cardFactsOf(method: unknown): CardFacts | null {
   const expYear = Number(card.exp_year);
   if (!/^\d{4}$/.test(last4) || !Number.isInteger(expMonth) || expMonth < 1 || expMonth > 12 || !Number.isInteger(expYear) || expYear < 2000 || expYear > 2200) return null;
   return { brand: brand || "card", last4, expMonth, expYear };
+}
+
+/** Stripe Link and bank debits don't expire like a card; they are stored with this far-off expiry. */
+export const NO_EXPIRY = { expMonth: 12, expYear: 2199 } as const;
+
+/**
+ * What can be shown of any payment method Stripe can charge for the plan: a card (above), a Stripe Link wallet, or a
+ * US bank account. Still only a brand, last four digits (none for Link) and an expiry; nothing else is read.
+ */
+export function paymentMethodFactsOf(method: unknown): CardFacts | null {
+  const card = cardFactsOf(method);
+  if (card) return card;
+  if (!method || typeof method !== "object") return null;
+  const row = method as { type?: unknown; us_bank_account?: { last4?: unknown } | null; sepa_debit?: { last4?: unknown } | null };
+  if (row.type === "link") return { brand: "link", last4: "", ...NO_EXPIRY };
+  const bank = row.type === "us_bank_account" ? row.us_bank_account : row.type === "sepa_debit" ? row.sepa_debit : null;
+  if (bank && typeof bank.last4 === "string" && /^\d{4}$/.test(bank.last4)) return { brand: "bank", last4: bank.last4, ...NO_EXPIRY };
+  return null;
+}
+
+/** The first chargeable method in a list, preferring a card. */
+export function bestPaymentMethodFacts(methods: unknown[]): CardFacts | null {
+  return methods.map(cardFactsOf).find((row) => row) ?? methods.map(paymentMethodFactsOf).find((row) => row) ?? null;
 }
 
 // ── The card on file, changed in Selestial's own embedded form (convex/billingCardUpdate.ts) ───────

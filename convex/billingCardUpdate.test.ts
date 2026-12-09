@@ -135,6 +135,36 @@ describe("finding the card on file", () => {
     expect((await account(t)).stripeCustomerId).toBe(customerId);
   });
 
+  it("counts a Stripe Link wallet or bank account saved at checkout", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const customerId = stripe.platformCustomer(companyId);
+    stripe.addPaymentMethod(customerId, "link", { email: "pat@alpha.example" });
+    await sync(t, companyId);
+    expect((await account(t)).card).toMatchObject({ brand: "link", last4: "" });
+    const data = await as.query(api.billing.planAndUsage, { companyId });
+    expect(data.connected && data.account!.card.status).toBe("valid");
+    expect(JSON.stringify(await account(t))).not.toMatch(/pat@alpha/);
+
+    stripe.addPaymentMethod(customerId, "us_bank_account", { last4: "6789", bank_name: "Big Bank" }, true);
+    await sync(t, companyId);
+    expect((await account(t)).card).toMatchObject({ brand: "bank", last4: "6789" });
+  });
+
+  it("prefers the Stripe customer Autumn names over one stored earlier", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const stale = stripe.platformCustomer(companyId);
+    await sync(t, companyId);
+    expect((await account(t)).stripeCustomerId).toBe(stale);
+    const current = stripe.platformCustomer(companyId);
+    stripe.addCard(current, { last4: "4444", expMonth: 5, expYear: 2030 });
+    billing.customerFor(`company_${companyId}`).stripeId = current;
+    await sync(t, companyId);
+    expect((await account(t)).card).toMatchObject({ last4: "4444" });
+    expect((await account(t)).stripeCustomerId).toBe(current);
+  });
+
   it("reads a card set on the subscription only", async () => {
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
