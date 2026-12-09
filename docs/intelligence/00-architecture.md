@@ -21,7 +21,8 @@ runtime's exports and never edits its files or tables.
 | Compute router: four levels (`router.ts`) | **Built and tested. Not wired yet:** the runtime calls it once its one-line change in `loop.ts` lands. |
 | Pre-run check `mayRun` | **Built and tested. Not wired yet.** It reads the plan and the local credit balance. It does not charge credits. |
 | Business Context Engine (`context.ts`) | **Built and tested.** Company Chat uses it for open situations. For runtime runs it is exported as `agentContext`; it is not wired in until the runtime adds it to its prompt. |
-| Best-of-N, bounded simulation | Planned |
+| Best-of-N selection (`bestOfN.ts`) | **Built and tested** with the runtime's mock provider. One task is registered (`applicant_reply`). **Not wired:** no live flow calls it yet. |
+| Bounded simulation | Planned |
 | Continuous improvement (`improvement.ts`, `improvementJobs.ts`) | **Built and tested.** Proposals for staff from what people did with agents' proposals and situations, and shadow experiments on the capacity thresholds. Recommends only. |
 | Staff screen (`/staff/intelligence`, `staffOverview`) | **Built and tested.** Counts across companies: situations, live handoffs by lane, decision records by worst step, level and tier, and runtime runs still working. No company's details; model cost for staff admins only. |
 | Owner card on Home (`situation-cards.tsx`) | **Built, with component tests.** Not yet checked in a browser. Recruiter's existing "Urgent requests" list also shows the handoff. |
@@ -142,6 +143,32 @@ It learns only from what people already did with agents' work, and it only recom
   of 50 or more checks. An experiment ends after 28 days. Stopping one needs no rollback, because nothing it judged
   was acted on. Adopting a variant is a reviewed code change with a new `CAPACITY_RULES_VERSION`.
 - Staff see both on `/staff/intelligence`. A company's own tally is in its data export and goes with its deletion.
+
+## Best-of-N selection
+
+`bestOfN(provider, spec)` works like this:
+1. It asks for up to N candidates (at most 5), each from its own angle, with no tools.
+2. It drops any candidate that fails a deterministic check, a refusal, a cut-off answer or a provider error.
+3. It scores the rest against a written rubric in code. A model never grades itself.
+4. It selects the highest score, with ties going to the earlier candidate.
+5. It escalates to a person when nothing passes, or when the best is under `minScore`.
+
+Spending is bounded:
+- A call starts only when its estimate fits `maxCostMicros`. The estimate is the prompt plus the full answer
+  allowance.
+- A candidate at `acceptAt` ends the asking, so a good first draft costs one call.
+- Two provider failures in a row end it.
+
+Every candidate's checks, scores and cost come back for a decision record.
+
+It runs only for tasks registered in `BEST_OF_N_TASKS`, where it pays off: the answer is short, a person reads it,
+and code can check it. `applicant_reply` is the first. It keeps out:
+- promises of a job, pay or hours;
+- placeholders and links;
+- anything over the length limit.
+
+It returns text only. What happens to the text stays with the caller's gate and levels. No live flow calls it yet:
+Recruiter's drafting belongs to the agent runtime, which can adopt it.
 
 ## Not built yet
 
