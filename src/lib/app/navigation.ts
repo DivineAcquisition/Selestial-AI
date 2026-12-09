@@ -95,10 +95,22 @@ export const DEPARTMENTS: readonly Department[] = [
 
 export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "reports" | "help" | "referrals" | "settings";
 
+/**
+ * A heading in the sidebar that holds several company-wide items. It has no page and no address of its own:
+ * each item inside keeps its id, path and access (Library, from December 9, 2026).
+ */
+export type NavGroupId = "library";
+export const NAV_GROUPS: readonly { id: NavGroupId; label: string; purpose: string }[] = [
+  { id: "library", label: "Library", purpose: "What the company has written down: Company knowledge, and the agreements it keeps with customers, cleaners and other businesses." },
+];
+
 export type NavItem = Destination & {
   id: NavItemId;
   label: string;
-  section: "persistent" | "shared" | "footer";
+  /** persistent, shared and footer are drawn in the sidebar. "home" is reached from Home, not the sidebar, and highlights Home. */
+  section: "persistent" | "shared" | "footer" | "home";
+  /** The sidebar group the item is listed under. The item keeps its own id, path and access. */
+  group?: NavGroupId;
   /** What the destination is for, in a sentence. */
   purpose: string;
   /** Other paths that belong to this destination and highlight it, such as Chat's full history. */
@@ -139,6 +151,18 @@ export const PERSISTENT_ITEMS: readonly NavItem[] = [
     availability: LIVE,
     minimumRole: "office",
   },
+  {
+    // Next to Inbox from December 9, 2026 (the owner's proposal): company-wide, whichever department is selected.
+    id: "chat",
+    label: "Chat",
+    section: "persistent",
+    purpose: "The company's general assistant: ask, analyze, draft documents and request supported work, without choosing an agent first.",
+    path: `${APP_ROOT}/chat`,
+    availability: LIVE,
+    minimumRole: "office",
+    accessNote: "Each chat is private to the person who started it. What chat may change is checked in Convex against that person's role and each agent's authority.",
+    alsoAt: [`${APP_ROOT}/chats`],
+  },
   { id: "search", label: "Search", section: "persistent", purpose: "Find business records, jobs, conversations and tasks.", path: `${APP_ROOT}/search`, availability: PLANNED, minimumRole: "office" },
 ];
 
@@ -147,17 +171,6 @@ export const PERSISTENT_ITEMS: readonly NavItem[] = [
  * read: an agent tab is a view over these, never a second copy.
  */
 export const SHARED_ITEMS: readonly NavItem[] = [
-  {
-    id: "chat",
-    label: "Chat",
-    section: "shared",
-    purpose: "The company's general assistant: ask, analyze, draft documents and request supported work, without choosing an agent first.",
-    path: `${APP_ROOT}/chat`,
-    availability: LIVE,
-    minimumRole: "office",
-    accessNote: "Each chat is private to the person who started it. What chat may change is checked in Convex against that person's role and each agent's authority.",
-    alsoAt: [`${APP_ROOT}/chats`],
-  },
   {
     id: "services",
     label: "Services",
@@ -190,25 +203,27 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     accessNote: "Everyone reads the directory and profiles. Owners and Managers add, import and change records and request personnel changes. Pay is the Owner's alone, and documents are shown to whoever reviews them (docs/cleaners/00-architecture.md).",
   },
   {
-    id: "agreements",
-    label: "Agreements",
-    section: "shared",
-    purpose: "The company's own customer, workforce and business agreements: build them with Selestial, start from a template or upload one, review, send for signature and keep them through renewal.",
-    path: `${APP_ROOT}/agreements`,
-    availability: LIVE,
-    minimumRole: "office",
-    accessNote: "Customer documents are open to everyone who works customers. Workforce documents are the Owner's and Managers', and pay or classification documents are the Owner's alone. Selestial's own terms are under Settings › My account & security › Selestial terms.",
-  },
-  {
     id: "knowledge",
     label: "Knowledge",
     section: "shared",
+    group: "library",
     purpose: "What Selestial knows about how this company works: policies, procedures, service standards and answers, approved by a person and used by Chat and every agent with a citation.",
     path: `${APP_ROOT}/knowledge`,
     availability: LIVE,
     minimumRole: "office",
     accessNote:
       "Everyone reads what their role allows and drafts entries. Owners and Managers approve, send back and archive, and only they add sources such as uploads and Google Drive. Owner-only entries stay the Owner's. Product help is under Help & Support, not here (docs/knowledge/00-architecture.md).",
+  },
+  {
+    id: "agreements",
+    label: "Agreements",
+    section: "shared",
+    group: "library",
+    purpose: "The company's own customer, workforce and business agreements: build them with Selestial, start from a template or upload one, review, send for signature and keep them through renewal.",
+    path: `${APP_ROOT}/agreements`,
+    availability: LIVE,
+    minimumRole: "office",
+    accessNote: "Customer documents are open to everyone who works customers. Workforce documents are the Owner's and Managers', and pay or classification documents are the Owner's alone. Selestial's own terms are under Settings › My account & security › Selestial terms.",
   },
   {
     // Shown as Revenue from December 8, 2026 (the owner's decision). The id, the /app/finance address and the
@@ -222,10 +237,17 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     minimumRole: "owner",
     accessNote: "The Owner only, by the owner's decision on November 15, 2026. Invoices, payments, credits, refunds, Team Pay and Expenses are built; Profitability is shown as not built yet.",
   },
+];
+
+/**
+ * Destinations reached from Home rather than the sidebar. Reports was folded into Home on December 9, 2026 (the
+ * owner's proposal): Home's "This week" opens it, and it keeps its id, its address and who may open it.
+ */
+export const HOME_ITEMS: readonly NavItem[] = [
   {
     id: "reports",
     label: "Reports",
-    section: "shared",
+    section: "home",
     purpose: "Business results and agent performance.",
     path: `${APP_ROOT}/reports`,
     availability: interim(`${APP_ROOT}/insights`, "Everything beyond the weekly measures: agent performance, longer periods, breakdowns."),
@@ -271,7 +293,7 @@ export const FOOTER_ITEMS: readonly NavItem[] = [
   },
 ];
 
-export const NAV_ITEMS: readonly NavItem[] = [...PERSISTENT_ITEMS, ...SHARED_ITEMS, ...FOOTER_ITEMS];
+export const NAV_ITEMS: readonly NavItem[] = [...PERSISTENT_ITEMS, ...SHARED_ITEMS, ...HOME_ITEMS, ...FOOTER_ITEMS];
 
 /** Pages inside Settings. They have no sidebar entry: Settings links to them. They are derived from the settings catalog (settings.ts), the one place they are defined. */
 export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: string }[] = SETTINGS_SECTIONS.map(({ path, label, purpose }) => ({ path, label, purpose }));
@@ -640,7 +662,7 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (setup), where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/insights`, today: "The week's measures.", becomes: "Reports, at /app/reports, with a redirect from here." },
+  { pattern: `${APP_ROOT}/insights`, today: "Reports: the week's measures. Reached from Home's \"This week\" since December 9, 2026; it is no longer in the sidebar.", becomes: "Reports, at /app/reports, with a redirect from here." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,
     today: "A workspace per department. Nothing links to it now that Dispatch has its own screens.",

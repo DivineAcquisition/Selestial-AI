@@ -342,3 +342,77 @@ Built on PR #276 (Finance shown as Revenue, referral sign-up), which was still o
   was not changed.
 - The status dots beside words on Integrations, Stripe setup and an agent's portrait were left as they are.
   They repeat the word beside them.
+
+## 5. Company tab consolidation
+
+This is its own pull request, so it can be dropped without touching workstreams 1–4.
+
+**What changed**
+- **Chat moved up beside Inbox.** It is now in the company-wide items: Home, Approvals, Calendar, Inbox,
+  Chat, Search. It works for every department, keeps its arrow for previous chats, and keeps `/app/chat` and
+  `/app/chats`.
+- **Library holds Knowledge and Agreements.**
+  - Under Company, one "Library" row opens to its two sections, Knowledge then Agreements.
+  - Library is a heading, not a page. Each section keeps its id (`knowledge`, `agreements`), its address
+    (`/app/knowledge`, `/app/agreements`) and its access. So no old link needed a redirect.
+  - The row opens by itself on either section's pages, which are marked as the current page in it. It
+    stays open until the person closes it. When it is closed on one of those pages, the Library row itself
+    is highlighted.
+  - The breadcrumb reads "Library › Knowledge" or "Library › Agreements". "Library" is not a link.
+- **Reports was folded into Home.**
+  - Reports is no longer listed in the sidebar. Home's "This week" already opens it ("Open Reports").
+  - Its id (`reports`), its proposed address (`/app/reports`), the page that serves it today
+    (`/app/insights`) and its access (everyone in the company) are unchanged.
+  - On its page, Home is highlighted and the breadcrumb reads "Home › Reports".
+  - Revenue was the other choice. It was not taken, because Revenue is the Owner's alone: folding Reports
+    into it would have taken Reports away from Managers and Office.
+- **Kept:** Services, Clients, Cleaners and Revenue, in that order around Library.
+- How it is defined in `src/lib/app/navigation.ts`, the only definition of the sidebar:
+  - `NAV_GROUPS` (Library) and an optional `group` on an item;
+  - `HOME_ITEMS` (Reports, section "home");
+  - Chat in `PERSISTENT_ITEMS`.
+- The sidebar draws a group with the same rows, guide line and arrow as an agent's tabs. The `/app/insights`
+  row in `EXISTING_ROUTES` now says it is reached from Home.
+- `docs/foundation/01-navigation.md` and `docs/chat/01-verification.md` are updated to match.
+- No new tables, libraries or design tokens.
+
+**Redirects**
+- None were needed. No address moved: every old address opens the page it always did. The e2e script
+  checks this for `/app/knowledge`, `/app/agreements/all`, `/app/chat`, `/app/chats` and `/app/insights`.
+
+**What was checked, and how**
+- Unit tests:
+  - `navigation.test.ts` checks the new order and the Library group, and that Reports is reached from Home.
+  - It also checks that every moved item keeps its id, address and least role, and that `linkTo("reports")`
+    still opens `/app/insights`.
+  - It checks the new breadcrumbs, and that the pages still highlight their own item.
+- New `sidebar.test.tsx` renders the sidebar and checks:
+  - Chat comes right after Inbox;
+  - Library is closed on Home, and opens on an Agreements page with Agreements marked as the current page;
+  - Knowledge comes before Agreements;
+  - Revenue is still the Owner's link only;
+  - Reports is not listed, and its page highlights Home.
+- Layout: the sidebar was rendered with the app's compiled styles at 1440 and 390 px, on Home, an
+  Agreements page and Reports. It fits its column and nothing scrolls sideways.
+- `tests/e2e/redesign-screens.mjs` checks:
+  - the same order, Library opening, and Home's "Open Reports" landing on Reports with Home highlighted;
+  - each old address at three widths, still on its own page, with the right item highlighted.
+- **Not run signed in**, for the same reason as workstream 1.
+
+**For the owner to decide**
+- **"Library" twice.** Knowledge's own first tab is already called "Library": its entries list, its "Set
+  up the Library" button and its "← Library" back links. The sidebar now reads "Library › Knowledge", whose
+  first tab is again "Library". The options:
+  - rename Knowledge's tab to "All knowledge" (like Agreements' "All Agreements"), with its back links;
+  - name the sidebar group something else ("Documents" or "Reference");
+  - leave both.
+
+  I left both, because it is a wording choice.
+- **Library as a page.** Library has no address of its own. If you want one (`/app/library`, landing on a
+  choice of the two), it would be a new page and a new id. The brief kept ids and URLs, so I didn't add it.
+- **Reports in Revenue instead of Home** would hide it from Managers and Office (see above). Say if you
+  want that anyway.
+
+**Gaps left open**
+- Reports still lives at `/app/insights`. Moving it to `/app/reports` with a redirect stays in
+  "What remains" in the navigation doc.

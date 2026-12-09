@@ -1,6 +1,6 @@
 /**
  * The redesigned screens, signed in: setup essentials, Home, Recruiter's overview and Applicants, the other
- * agents' overviews in Recruiter's four parts, the shared empty states and status badges, and record links (`?open=`) on Clients, Cleaners, Sales Pipeline, Dispatch Board,
+ * agents' overviews in Recruiter's four parts, the shared empty states and status badges, the consolidated Company sidebar, and record links (`?open=`) on Clients, Cleaners, Sales Pipeline, Dispatch Board,
  * Quality Cases and Care Requests, in a real browser against the real (development) sign-in service and a
  * test backend.
  *
@@ -397,6 +397,39 @@ try {
       }
       await page.setViewportSize({ width: 1440, height: 900 });
       expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
+    });
+  }
+
+  // Company consolidation (workstream 5): Chat beside Inbox, Knowledge and Agreements under Library, Reports
+  // reached from Home. Only labels and grouping changed, so every address still opens its own page.
+  await report.check("Sidebar: Chat next to Inbox, Library holds Knowledge and Agreements, Reports is opened from Home", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE}/app`, { waitUntil: "networkidle" });
+    const nav = page.getByRole("navigation", { name: "Main" });
+    const wide = nav.getByRole("list", { name: "Company-wide" });
+    const labels = (await wide.locator(":scope > li").allInnerTexts()).map((text) => text.split("\n")[0].trim());
+    expect(labels.indexOf("Chat") === labels.indexOf("Inbox") + 1, `Company-wide items: ${labels.join(", ")}`);
+    expect((await nav.getByRole("link", { name: /^Reports$/ }).count()) === 0, "Reports is still listed in the sidebar");
+    const library = nav.getByRole("button", { name: /Library/ });
+    expect((await library.getAttribute("aria-expanded")) === "false", "Library is open on Home");
+    await library.click();
+    for (const name of ["Knowledge", "Agreements"]) await nav.getByRole("link", { name, exact: true }).waitFor({ timeout: 5000 });
+    await page.getByRole("link", { name: "Open Reports" }).click();
+    await page.waitForURL(/\/app\/insights/);
+    expect((await nav.getByRole("link", { name: "Home", exact: true }).getAttribute("aria-current")) === "page", "Home is not highlighted on Reports");
+  });
+  for (const [path, item] of [["/app/knowledge", "Knowledge"], ["/app/agreements/all", "Agreements"], ["/app/chat", "Chat"], ["/app/chats", "Chat"], ["/app/insights", "Home"]]) {
+    await report.check(`${path} still opens its own page, with ${item} highlighted, at 1440, 1000 and 390 px`, async () => {
+      for (const shape of SHAPES) {
+        await page.setViewportSize({ width: shape.width, height: shape.height });
+        await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+        expect(new URL(page.url()).pathname === path, `${path} moved to ${new URL(page.url()).pathname}`);
+        await page.locator("main h1").first().waitFor({ timeout: 30000 });
+        await noSidewaysScroll();
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: item, exact: true });
+      expect((await link.getAttribute("aria-current")) === "page", `${item} is not highlighted on ${path}`);
     });
   }
 

@@ -24,7 +24,7 @@ fixes what the model "says" and checks everything around it.
 | No model connected is said honestly | "says honestly when no model is connected…" |
 | Mobile, keyboard, focus and announced errors | Checked by hand in a browser (below). Errors use `role="alert"`; run status changes are announced in a polite live region; the panel moves focus to the composer and returns it to "Ask Selestial" on close; Escape closes menus and the panel; Enter sends and Shift+Enter makes a new line. |
 
-Navigation: `src/lib/app/navigation.test.ts` checks that Chat is under Company for every role, that
+Navigation: `src/lib/app/navigation.test.ts` checks that Chat is beside Inbox (under Company until December 9, 2026) for every role, that
 `/app/chat`, `/app/chat/[id]` and `/app/chats` highlight it, that it is never an agent tab, and that its
 pages exist.
 

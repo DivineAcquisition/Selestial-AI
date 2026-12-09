@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { AGENT_PROFILES, DEPARTMENTS as BACKEND_DEPARTMENTS } from "../../../convex/lib/departments";
 import { AGENTS as BACKEND_AGENTS } from "../../../convex/lib/statuses";
-import { AGENT_IDS, AGREEMENT_PAGES, KNOWLEDGE_PAGES, BOOKING_PAGES, MARKETING_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, LANDING_PATH, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, DEVELOPER_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
+import { AGENT_IDS, AGREEMENT_PAGES, KNOWLEDGE_PAGES, BOOKING_PAGES, MARKETING_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, HOME_ITEMS, LANDING_PATH, NAV_GROUPS, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, DEVELOPER_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
 import {
   activeFor,
   agentsIn,
@@ -89,11 +89,15 @@ describe("the navigation definition", () => {
     // The department tabs sit directly above the agents they list; the company-wide shortcuts come first.
     expect(SIDEBAR_SECTIONS).toEqual(["business", "persistent", "departments", "agents", "shared", "footer"]);
     // Calendar sits directly under Approvals (November 23, 2026).
-    expect(PERSISTENT_ITEMS.map((item) => item.label)).toEqual(["Home", "Approvals", "Calendar", "Inbox", "Search"]);
-    // Chat leads Company (November 16, 2026). Integrations moved into Settings the same day, on the owner's request.
-    // Services joined Company on November 16, 2026, moved out of Settings at the owner's request.
-    // Company knowledge joined Company on December 6, 2026 (docs/knowledge/00-architecture.md).
-    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Chat", "Services", "Clients", "Cleaners", "Agreements", "Knowledge", "Revenue", "Reports"]);
+    // Chat moved up next to Inbox on December 9, 2026 (the Company consolidation).
+    expect(PERSISTENT_ITEMS.map((item) => item.label)).toEqual(["Home", "Approvals", "Calendar", "Inbox", "Chat", "Search"]);
+    // Services joined Company on November 16, 2026, moved out of Settings at the owner's request. Company knowledge
+    // joined on December 6, 2026. On December 9, 2026 Knowledge and Agreements were grouped under Library, and
+    // Reports was folded into Home.
+    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Services", "Clients", "Cleaners", "Knowledge", "Agreements", "Revenue"]);
+    expect(SHARED_ITEMS.filter((item) => item.group === "library").map((item) => item.id)).toEqual(["knowledge", "agreements"]);
+    expect(NAV_GROUPS.map((group) => group.label)).toEqual(["Library"]);
+    expect(HOME_ITEMS.map((item) => item.id)).toEqual(["reports"]);
     // Help & Support sits just above Settings (December 2, 2026).
     expect(FOOTER_ITEMS.map((item) => item.label)).toEqual(["Help & Support", "Refer & earn", "Settings"]);
   });
@@ -301,9 +305,38 @@ describe("navigation behavior", () => {
     expect(resolvePath("/app/agents/nobody")).toBeNull();
   });
 
-  it("puts Chat under Company, for every department, with its conversations and history highlighting it", () => {
-    const chat = SHARED_ITEMS.find((item) => item.id === "chat")!;
-    expect(chat).toMatchObject({ label: "Chat", section: "shared", path: "/app/chat", availability: { status: "live" } });
+  it("consolidates Company by label and grouping only: every id, address and access area is as it was", () => {
+    // December 9, 2026: Chat beside Inbox, Knowledge and Agreements under Library, Reports reached from Home.
+    const was = {
+      chat: { path: "/app/chat", minimumRole: "office" },
+      knowledge: { path: "/app/knowledge", minimumRole: "office" },
+      agreements: { path: "/app/agreements", minimumRole: "office" },
+      reports: { path: "/app/reports", minimumRole: "office" },
+      services: { path: "/app/services", minimumRole: "office" },
+      customers: { path: "/app/clients", minimumRole: "office" },
+      cleaners: { path: "/app/cleaners", minimumRole: "office" },
+      finance: { path: "/app/finance", minimumRole: "owner" },
+    } as const;
+    for (const [id, look] of Object.entries(was)) expect(NAV_ITEMS.find((item) => item.id === id), id).toMatchObject(look);
+    expect(linkTo("reports")).toBe("/app/insights");
+    // Library is a heading in the sidebar, not a page: its items keep their own addresses and trails.
+    expect(breadcrumbsFor("/app/knowledge/review")).toEqual([
+      { label: "Library", href: null },
+      { label: "Knowledge", href: "/app/knowledge" },
+    ]);
+    expect(breadcrumbsFor("/app/agreements/all")).toEqual([
+      { label: "Library", href: null },
+      { label: "Agreements", href: "/app/agreements" },
+    ]);
+    expect(activeFor("/app/agreements/templates")).toMatchObject({ item: "agreements" });
+    expect(activeFor("/app/knowledge")).toMatchObject({ item: "knowledge" });
+    // Nothing moved address, so no old link needs a redirect; /app/insights still says what it is.
+    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/insights")?.today).toContain("Home");
+  });
+
+  it("puts Chat next to Inbox, for every department, with its conversations and history highlighting it", () => {
+    const chat = PERSISTENT_ITEMS.find((item) => item.id === "chat")!;
+    expect(chat).toMatchObject({ label: "Chat", section: "persistent", path: "/app/chat", availability: { status: "live" } });
     for (const role of ["owner", "manager", "office"] as const) expect(mayShow(chat, role)).toBe(true);
     for (const path of ["/app/chat", "/app/chat/abc123", "/app/chats", "/app/chats?q=price"]) expect(activeFor(path), path).toMatchObject({ item: "chat", agent: null });
     expect(breadcrumbsFor("/app/chat/abc123")).toEqual([{ label: "Chat", href: "/app/chat" }]);
@@ -337,8 +370,12 @@ describe("navigation behavior", () => {
     expect(activeFor("/app/clients")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/clients/abc123def456/properties")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/cleaners")).toMatchObject({ item: "cleaners" });
-    // A page that stands in for exactly one destination highlights that destination.
+    // A page that stands in for exactly one destination highlights that destination. Reports is reached from Home.
     expect(activeFor("/app/insights")).toMatchObject({ item: "reports" });
+    expect(breadcrumbsFor("/app/insights")).toEqual([
+      { label: "Home", href: "/app" },
+      { label: "Reports", href: "/app/insights" },
+    ]);
     // Dispatch's own screens highlight Dispatch and the tab; the visit panel's address does not change that.
     expect(activeFor("/app/agents/dispatch")).toMatchObject({ agent: "dispatch", tab: null, department: "operations" });
     expect(activeFor("/app/agents/dispatch/schedule")).toMatchObject({ agent: "dispatch", tab: "schedule", department: "operations" });

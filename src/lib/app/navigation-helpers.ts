@@ -10,6 +10,8 @@ import {
   DEFAULT_DEPARTMENT,
   DEPARTMENT_IDS,
   DEPARTMENTS,
+  LANDING_PATH,
+  NAV_GROUPS,
   NAV_ITEMS,
   type AgentId,
   type AgentNav,
@@ -169,7 +171,14 @@ export type Crumb = { label: string; href: string | null };
 export function breadcrumbsFor(pathname: string, owner?: NavOwner | null): Crumb[] {
   const resolved = withOwner(resolvePath(pathname), owner);
   if (!resolved) return [];
-  if (resolved.kind === "item") return [{ label: resolved.item.label, href: hrefFor(resolved.item) }];
+  if (resolved.kind === "item") {
+    const item = { label: resolved.item.label, href: hrefFor(resolved.item) };
+    // A grouped item sits under its group's name, which has no page; one reached from Home sits under Home.
+    const group = NAV_GROUPS.find((row) => row.id === resolved.item.group);
+    if (group) return [{ label: group.label, href: null }, item];
+    if (resolved.item.section === "home") return [{ label: "Home", href: LANDING_PATH }, item];
+    return [item];
+  }
   const trail: Crumb[] = [
     { label: departmentLabel(resolved.agent.department), href: null },
     { label: resolved.agent.label, href: hrefFor(resolved.agent.overview) },

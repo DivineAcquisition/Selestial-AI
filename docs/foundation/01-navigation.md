@@ -61,9 +61,10 @@ directly above the agents they choose between.
    whole workspace and its data. There is no client selector: customers and
    properties are records inside a company. No location selector until
    multi-location support exists.
-2. **Persistent navigation.** Home, Approvals, Calendar, Inbox, Search. Always
-   visible, whichever department is selected. Calendar sits directly under
-   Approvals (the owner's decision of November 23, 2026).
+2. **Persistent navigation.** Home, Approvals, Calendar, Inbox, Chat, Search.
+   Always visible, whichever department is selected. Calendar sits directly
+   under Approvals (the owner's decision of November 23, 2026). Chat moved up
+   beside Inbox on December 9, 2026.
 3. **Department tabs.** Growth | Operations | Team, under an "Agents" heading.
    Choosing one changes which agents are listed directly below. It does not
    change the business, it does not navigate, and it does not filter Home,
@@ -74,8 +75,12 @@ directly above the agents they choose between.
    one status beneath the name. An agent that is not released has no arrow
    unless one of its tabs is really built (`disclosedTabs`): its name opens
    the coming-soon page, which says what each tab will do.
-5. **Shared business navigation.** Chat, Services, Clients &
-   Properties, Cleaners, Agreements, Finance, Reports. Company-wide.
+5. **Shared business navigation**, under "Company": Services, Clients,
+   Cleaners, Library (Knowledge and Agreements), Revenue. Company-wide.
+   Library is a heading that opens to its two items. It has no page or
+   address of its own, and Knowledge and Agreements keep theirs
+   (`NAV_GROUPS`). Reports was folded into Home on December 9, 2026: Home's
+   "This week" opens it, and on its page Home is highlighted (`HOME_ITEMS`).
 6. **Footer.** Settings only, pinned below the scrolling list.
 
 How the rows line up, how the active page and an open group differ, and the
@@ -91,7 +96,7 @@ billing is separate and lives inside Settings.
 
 ## 3. Work tabs
 
-Names and order are the owner's. Playbook is always last. Chat is never a tab: it is one company-wide destination under Company, and the conversation decides which specialist's tools it needs.
+Names and order are the owner's. Playbook is always last. Chat is never a tab: it is one company-wide destination beside Inbox, and the conversation decides which specialist's tools it needs.
 
 | Agent | Tabs |
 |---|---|
@@ -206,14 +211,14 @@ Three states describe each destination:
 | Calendar | `/app/calendar` | **Live.** The company's whole schedule, read from the records that hold it: visits and crews, interviews, walkthroughs, time off, due dates, connected-calendar busy time. Dispatch › Schedule stays the staffing view over the same jobs. See `docs/calendar/00-architecture.md`. |
 | Inbox | `/app/inbox` | **Planned.** A page exists and says conversations are not built. |
 | Search | `/app/search` | **Planned.** |
-| Chat | `/app/chat` | **Live.** Under Company, for every department. The name opens the conversation workspace; a separate arrow lists New chat, Search chats, pinned and recent chats, and All chats. One conversation is `/app/chat/[id]`; the searchable, paged history is `/app/chats`. Each chat is private to the person who started it. See `docs/chat/00-architecture.md`. |
+| Chat | `/app/chat` | **Live.** Beside Inbox, for every department (under Company until December 9, 2026). The name opens the conversation workspace; a separate arrow lists New chat, Search chats, pinned and recent chats, and All chats. One conversation is `/app/chat/[id]`; the searchable, paged history is `/app/chats`. Each chat is private to the person who started it. See `docs/chat/00-architecture.md`. |
 | Services | `/app/services` | **Live.** Under Company. Services, Pricing Studio, Research & Insights, Changes; the guided builder; templates, import and setup reached from them. Moved out of Settings on November 16, 2026; `/app/settings/services` redirects. See `docs/services/00-architecture.md`. |
 | Customers & Properties | `/app/customers` | **Live.** A list and an add form; no page per customer yet. |
 | Cleaners | `/app/cleaners` | **Live.** A list and an add form; no page per cleaner yet. |
 | Finance | `/app/finance` | **Live** (November 17, 2026): Overview, Invoices & Payments, Expenses and Team Pay, with Payments setup at `/app/finance/setup`. Profitability shows as not built yet. Owner only. See `docs/finance/00-plan.md`. |
-| Reports | `/app/reports` | **Interim** at `/app/insights`. Weekly measures only. |
+| Reports | `/app/reports` | **Interim** at `/app/insights`. Weekly measures only. Reached from Home, not the sidebar, since December 9, 2026. |
 | Integrations | `/app/integrations` | **Live** as a list of every integration, what it does and which agents use it. Each connection is built in phases (`docs/integrations/00-plan.md`); none connects yet. |
-| Agreements | `/app/agreements` | **Live.** The company's own customer, workforce and business agreements (`docs/agreements/00-architecture.md`). Selestial's own Terms are under Settings. |
+| Agreements | `/app/agreements` | **Live.** Under Library, with Knowledge. The company's own customer, workforce and business agreements (`docs/agreements/00-architecture.md`). Selestial's own Terms are under Settings. |
 | Refer & earn | `/app/referrals` | **Live.** In the footer above Settings. Selestial Partners inside the app: the person's own referral link, referrals, earnings and Stripe payout setup, on the same partner record as the portal (`convex/partners.ts`). Personal, not the company's. |
 | Settings | `/app/settings` | **Live.** A routed workspace; its sections are listed in `src/lib/app/settings.ts` and described in `05-settings.md`. |
 
@@ -244,7 +249,7 @@ ids are the kebab-case of the label (`quotes-proposals`, `re-cleans`,
 | `/app/records` | Redirects to Customers & Properties. | Removed once old links have moved. |
 | `/app/team` | Redirects to Settings. The AI Team page is retired. | Removed once old links have moved. |
 | `/app/schedule` | Redirects to Dispatch › Schedule. | Removed once old links have had time to move. |
-| `/app/insights` | The week's measures. | Reports at `/app/reports`, with a redirect. |
+| `/app/insights` | Reports: the week's measures, opened from Home. | Reports at `/app/reports`, with a redirect. |
 | `/app/departments/[department]` | A workspace per department. Only Operations is linked, as the stand-in for Offers & Coverage. | Nothing directly. Departments have no page. |
 
 Every link inside the app to one of these destinations goes through

@@ -37,7 +37,7 @@ import {
   type LucideIcon,
 } from "@/components/icons";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
-import { DEPARTMENTS, FOOTER_ITEMS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
+import { DEPARTMENTS, FOOTER_ITEMS, HOME_ITEMS, NAV_GROUPS, PERSISTENT_ITEMS, SHARED_ITEMS, type AgentId, type AgentNav, type Badge, type DepartmentId, type NavGroupId, type NavItem, type NavItemId, type Role } from "@/lib/app/navigation";
 import {
   activeFor,
   agentsIn,
@@ -365,9 +365,64 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
 }
 
 /**
- * Chat, under Company. The name opens the conversation workspace; the separate arrow only shows and
+ * Chat, beside Inbox in the company-wide items. The name opens the conversation workspace; the separate arrow only shows and
  * hides previous chats, and never starts a new one. The list itself comes from the live record.
  */
+const GROUP_ICON: Record<NavGroupId, LucideIcon> = { library: BookOpen };
+
+/**
+ * A sidebar group, such as Library: a name with no page of its own, holding company-wide items that keep their
+ * own addresses. It opens by itself while one of its items is the current page, and closes only when asked.
+ */
+function GroupRow({ group, items, active, onNavigate }: { group: (typeof NAV_GROUPS)[number]; items: readonly NavItem[]; active: NavItemId | null; onNavigate?: () => void }) {
+  const holds = items.some((item) => item.id === active);
+  const [open, setOpen] = useState(holds);
+  const [held, setHeld] = useState(holds);
+  // Opening one of its items opens the group (adjusted while rendering, not in an effect).
+  if (holds !== held) {
+    setHeld(holds);
+    if (holds) setOpen(true);
+  }
+  const panel = useId();
+  const Icon = GROUP_ICON[group.id];
+  return (
+    <li>
+      <button type="button" onClick={() => setOpen((before) => !before)} aria-expanded={open} aria-controls={panel} className={cn(row, "text-left", holds && !open ? current : linked)}>
+        <span className={MARK}>
+          <Icon className={cn("size-[18px]", holds && "text-brand-300")} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{group.label}</span>
+        <ChevronRight className={cn("size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} aria-hidden />
+      </button>
+      {open ? (
+        <ul id={panel} aria-label={group.label} className={cn("mt-0.5 mb-1.5 grid gap-0.5", GUIDE)}>
+          {items.map((item) => (
+            <li key={item.id}>
+              <ChildRow href={hrefFor(item)} label={item.label} on={item.id === active} onNavigate={onNavigate} trailing={hrefFor(item) === null ? <NotBuilt /> : null} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+/** The company-wide items in their order, with grouped items drawn once, under their group, where the first of them stands. */
+function companyRows(items: readonly NavItem[]): ({ kind: "item"; item: NavItem } | { kind: "group"; group: (typeof NAV_GROUPS)[number]; items: NavItem[] })[] {
+  const rows: ({ kind: "item"; item: NavItem } | { kind: "group"; group: (typeof NAV_GROUPS)[number]; items: NavItem[] })[] = [];
+  for (const item of items) {
+    const group = NAV_GROUPS.find((row) => row.id === item.group);
+    if (!group) {
+      rows.push({ kind: "item", item });
+      continue;
+    }
+    const existing = rows.find((row) => row.kind === "group" && row.group.id === group.id);
+    if (existing && existing.kind === "group") existing.items.push(item);
+    else rows.push({ kind: "group", group, items: [item] });
+  }
+  return rows;
+}
+
 function ChatRow({ item, active, onNavigate, sessions }: { item: NavItem; active: boolean; onNavigate?: () => void; sessions?: (onNavigate?: () => void) => React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
@@ -608,11 +663,16 @@ export function Sidebar({
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
         <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-3 pt-3 pb-3">
           <ul className="grid gap-0.5" aria-label="Company-wide">
-            {shown(PERSISTENT_ITEMS).map((item) => (
-              <li key={item.id}>
-                <ItemRow item={item} active={active.item === item.id} badge={item.id === "approvals" ? approvalsBadge(facts) : null} onNavigate={onNavigate} />
-              </li>
-            ))}
+            {shown(PERSISTENT_ITEMS).map((item) =>
+              item.id === "chat" ? (
+                <ChatRow key={item.id} item={item} active={active.item === item.id} onNavigate={onNavigate} sessions={chatSessions} />
+              ) : (
+                <li key={item.id}>
+                  {/* Reports and anything else reached from Home highlight Home. */}
+                  <ItemRow item={item} active={active.item === item.id || (item.id === "home" && HOME_ITEMS.some((home) => home.id === active.item))} badge={item.id === "approvals" ? approvalsBadge(facts) : null} onNavigate={onNavigate} />
+                </li>
+              ),
+            )}
           </ul>
 
           <section aria-labelledby={`${ids}-agents-heading`} className="grid gap-2">
@@ -641,12 +701,12 @@ export function Sidebar({
               Company
             </h2>
             <ul className="grid gap-0.5">
-              {shown(SHARED_ITEMS).map((item) =>
-                item.id === "chat" ? (
-                  <ChatRow key={item.id} item={item} active={active.item === item.id} onNavigate={onNavigate} sessions={chatSessions} />
+              {companyRows(shown(SHARED_ITEMS)).map((entry) =>
+                entry.kind === "group" ? (
+                  <GroupRow key={entry.group.id} group={entry.group} items={entry.items} active={active.item} onNavigate={onNavigate} />
                 ) : (
-                  <li key={item.id}>
-                    <ItemRow item={item} active={active.item === item.id} onNavigate={onNavigate} />
+                  <li key={entry.item.id}>
+                    <ItemRow item={entry.item} active={active.item === entry.item.id} onNavigate={onNavigate} />
                   </li>
                 ),
               )}
