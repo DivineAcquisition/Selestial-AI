@@ -15,7 +15,7 @@
  */
 import type { MutationCtx } from "../../_generated/server";
 import { smsRoute } from "../messagingBilling/routes";
-import { allow } from "../rateLimit";
+import { allow, allowShared } from "../rateLimit";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -42,7 +42,7 @@ export async function codeRefusal(ctx: MutationCtx, input: { to: string; toKey: 
   if (!(await allow(ctx, `platform-code:to-day:${input.toKey}`, 10, DAY))) return "destination_limit";
   if (input.userId && !(await allow(ctx, `platform-code:user:${input.userId}`, 10, HOUR))) return "person_limit";
   if (!(await allow(ctx, `platform-code:block:${input.to.slice(0, 8)}`, 20, HOUR))) return "number_block_limit";
-  if (!(await allow(ctx, "platform-code:all", hourlyCeiling(), HOUR))) return "platform_limit";
+  if (!(await allowShared(ctx, "platform-code:all", hourlyCeiling(), HOUR))) return "platform_limit";
   return null;
 }
 

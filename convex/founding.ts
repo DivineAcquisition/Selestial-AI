@@ -24,7 +24,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { checkedAttribution, checkedClaim, enrollmentState, FOUNDING_OFFER, platformName, SETUP_PRIORITY, TEAM_SIZES, windowFrom, type Priority } from "./lib/founding/offer";
 import { factsOf, stateFact } from "./lib/setup/facts";
 import { setupOf } from "./setup";
-import { allow } from "./lib/rateLimit";
+import { allow, allowShared } from "./lib/rateLimit";
 import { text } from "./lib/text";
 
 const HOUR = 3_600_000;
@@ -135,7 +135,7 @@ export const startClaim = serverMutation({
     if (enrollmentState(await foundingCampaign(ctx), used, now) !== "open") return { status: "closed" };
     const visitor = args.visitorKey.trim().slice(0, 128) || "unknown";
     if (!(await allow(ctx, `founding:visitor:${visitor}`, CLAIMS_PER_VISITOR_PER_HOUR, HOUR))) return { status: "limited" };
-    if (!(await allow(ctx, "founding:all", CLAIMS_PER_HOUR, HOUR))) return { status: "limited" };
+    if (!(await allowShared(ctx, "founding:all", CLAIMS_PER_HOUR, HOUR))) return { status: "limited" };
     const existing = await ctx.db
       .query("foundingClaims")
       .withIndex("by_key", (q) => q.eq("claimKey", args.claimKey))

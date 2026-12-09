@@ -53,7 +53,7 @@ Vercel (public, browser):
 | Variable | Unlocks |
 | --- | --- |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Address autocomplete (restrict to Places API (New) and your domains) |
-| `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY`, `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | Google's file chooser (Picker). Without them, Owners paste Drive links |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY`, `NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER` | Google's file chooser (Picker). Required for Drive: with `drive.file`, Selestial can use only files picked in Google's chooser, so without all three Owners can't add any Drive file or folder (the card says it is still being set up). The client id is the same one as `GOOGLE_CLIENT_ID`; the app's origin (`https://app.selestial.io`) must be an Authorized JavaScript origin on that client |
 
 Addresses the deployment computes from `CONVEX_SITE_URL` (also printed by `npx convex run googleChecks:platform`):
 

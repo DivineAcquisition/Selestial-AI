@@ -407,7 +407,7 @@ export default defineSchema({
     .index("by_company", ["companyId"])
     .index("by_user", ["userId"]),
 
-  rateLimits: defineTable({ key: v.string(), windowStart: v.number(), count: v.number() }).index("by_key", ["key"]),
+  rateLimits: defineTable({ key: v.string(), windowStart: v.number(), count: v.number() }).index("by_key", ["key"]).index("by_window", ["windowStart"]),
 
   // ── Companies and the people in them ───────────────────────────────────────────────────────────
   companies: defineTable({

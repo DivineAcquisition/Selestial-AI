@@ -19,7 +19,9 @@ A setting lives where the code that **reads it runs**, and nowhere else.
 
 Next.js calls one provider directly: Google Places, for address search (`src/app/api/address/route.ts`, with
 `GOOGLE_PLACE_API`), so suggestions keep working where a browser key is refused. It answers only Selestial's
-own pages, is rate-limited, and never returns the key. Otherwise, file uploads go straight to Convex storage,
+own pages, and never returns the key. Its limits (90 a minute per visitor, `ADDRESS_SEARCHES_PER_DAY` for
+everyone, default 20,000) are kept in Convex (`convex/rateLimits.ts`) through `PUBLIC_FORM_SECRET`, because a
+count in one server copy's memory limits nothing on Vercel; without the backend it falls back to its own count. Otherwise, file uploads go straight to Convex storage,
 and Clerk's `/v1/environment` read needs no secret. Every SDK in `package.json` that talks to a provider
 (`@anthropic-ai/sdk` included) is imported only under `convex/`. So apart from `GOOGLE_PLACE_API`, a provider key in Vercel has no reader.
 
@@ -264,6 +266,7 @@ the code has a safe default.
 | `TELNYX_PUBLIC_KEY` | Verifies Telnyx webhooks | Public (a verification key) | Prod |
 | `TELNYX_MESSAGING_PROFILE_ID`, `TELNYX_WEBHOOK_URL`, `TELNYX_BALANCE_ALERT_DOLLARS` | Messaging profile, webhook address override, low-balance alert | Config | Prod |
 | `PLATFORM_SMS_CODES_FROM`, `PLATFORM_SMS_CODES_PROFILE_ID`, `PLATFORM_SMS_NOTICES_FROM`, `PLATFORM_SMS_NOTICES_PROFILE_ID`, `PLATFORM_SMS_CODES_PER_HOUR` | Selestial's own platform texts | Config | Optional |
+| `ADDRESS_SEARCHES_PER_DAY` | The daily ceiling on server address searches for everyone together (`convex/rateLimits.ts`); default 20,000 | Config | Optional |
 | `SMS_COMPANY_PER_MINUTE`, `SMS_NUMBER_PER_MINUTE` | Send-rate limits | Config | Optional |
 | `MESSAGING_BILLING`, `MESSAGING_RATE_CARD`, `MESSAGING_BILLING_SUBSIDY_NOTE` | Metering texts against credits | Config | Optional |
 

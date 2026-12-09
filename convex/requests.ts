@@ -19,7 +19,7 @@ import { serverMutation, staffMutation, staffQuery, type StaffAccess } from "./l
 import { emailProvider } from "./lib/email/provider";
 import { trustRequestEmail } from "./lib/email/trustRequest";
 import { notFound, userError } from "./lib/errors";
-import { allow } from "./lib/rateLimit";
+import { allow, allowShared } from "./lib/rateLimit";
 import { isEmail, text } from "./lib/text";
 import { dateOnly } from "./lib/trust/checks";
 import { inboxFor, randomReference, saveRequest } from "./lib/trust/requests";
@@ -157,7 +157,7 @@ export const submit = serverMutation({
     const visitorKey = args.visitorKey.trim().slice(0, 128) || "unknown";
     if (!(await allow(ctx, `requests:visitor:${visitorKey}`, PER_VISITOR_PER_HOUR, HOUR))) return { status: "limited" };
     if (!(await allow(ctx, `requests:email:${await emailKey(address)}`, PER_EMAIL_PER_DAY, DAY))) return { status: "limited" };
-    if (!(await allow(ctx, "requests:all", TOTAL_PER_HOUR, HOUR))) return { status: "limited" };
+    if (!(await allowShared(ctx, "requests:all", TOTAL_PER_HOUR, HOUR))) return { status: "limited" };
 
     const { reference } = await saveRequest(ctx, fields, { by: "requester", action: "received", detail: "Sent through the Selestial website." });
     return { status: "saved", reference };
