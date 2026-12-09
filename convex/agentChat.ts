@@ -9,58 +9,26 @@
  */
 import { v } from "convex/values";
 
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { feedThread, THREAD_PREFIX } from "./agents/chat/feed";
+import { availability, mayUse, readableThread, startAgentChat, type Access } from "./agents/chat/start";
 import { finish } from "./agents/runtime/loop";
-import { activeRun, enqueueAgentRun } from "./agents/runtime/runs";
+import { activeRun } from "./agents/runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
-import { runtimeEnabled, runtimeOffered, stopReason } from "./agents/runtime/settings";
 import type { Display } from "./agents/runtime/tool";
-import { memberMayUse, type Area } from "./lib/areas";
-import { agentVerdict } from "./lib/billing/access";
-import { managerMutation, managerQuery, type MemberAccess } from "./lib/builders";
+import { managerMutation, managerQuery } from "./lib/builders";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
 import { requireAdmitted } from "./lib/files/intake";
 import { allow } from "./lib/rateLimit";
-import { AGENTS, agentValidator, type Agent } from "./lib/statuses";
+import { AGENTS, agentValidator } from "./lib/statuses";
 import { freshUpload } from "./lib/uploads";
 
-const MESSAGE_CHARS = 8000;
 const MAX_IMAGES = 4;
-const HISTORY = 14;
 const WINDOW_MS = 5 * 60_000;
 
-/** The area an agent's work is in (lib/areas.ts). An agent not listed is Operations, open to every manager. */
-const AGENT_AREAS: Partial<Record<Agent, Area>> = { recruiter: "recruiting" };
-
-type Access = Pick<MemberAccess, "member" | "role" | "company" | "companyId">;
-
-function mayUse(ctx: Access, agent: Agent): boolean {
-  return memberMayUse(ctx.member, ctx.role, AGENT_AREAS[agent]);
-}
-
-/** Whether this person may talk to this agent now, and if not, why, in words. */
-async function availability(ctx: QueryCtx & Access, agent: Agent): Promise<{ ok: true } | { ok: false; why: string; fix?: "settings" | "plan" }> {
-  if (!mayUse(ctx, agent)) return { ok: false, why: "Your access doesn't include this agent's work. Ask the Owner if you need it." };
-  if (!runtimeOffered(agent)) return { ok: false, why: `${AGENT_PROFILES[agent].name} isn't available to chat with yet.` };
-  const verdict = agentVerdict(ctx.company, agent);
-  if (!verdict.ok && agent !== "prospector") return { ok: false, why: verdict.message, fix: "plan" };
-  if (!(await runtimeEnabled(ctx, ctx.companyId, agent))) return { ok: false, why: `${AGENT_PROFILES[agent].name} isn't switched on to work as an agent. The Owner turns it on in Settings → Agents.`, fix: "settings" };
-  const stop = await stopReason(ctx, ctx.company, agent);
-  if (stop) return { ok: false, why: stop };
-  return { ok: true };
-}
-
-/** A thread this person may read: their own chat, or the feed of an agent they may use. */
-async function readable(ctx: QueryCtx & Access, threadId: Id<"agentThreads">): Promise<Doc<"agentThreads"> | null> {
-  const thread = await ctx.db.get(threadId);
-  if (!thread || thread.companyId !== ctx.companyId) return null;
-  if (thread.kind === "chat" && thread.memberId !== ctx.member._id) return null;
-  if (!mayUse(ctx, thread.agent)) return null;
-  return thread;
-}
+const readable = (ctx: QueryCtx & Access, threadId: Id<"agentThreads">) => readableThread(ctx, ctx, threadId);
 
 async function readAt(ctx: QueryCtx & Access, threadId: Id<"agentThreads">): Promise<number> {
   const row = await ctx.db
@@ -79,7 +47,7 @@ export const agents = managerQuery({
     const out = [];
     for (const agent of AGENTS) {
       if (!mayUse(ctx, agent)) continue;
-      const state = await availability(ctx, agent);
+      const state = await availability(ctx, ctx, agent);
       const feed = await ctx.db
         .query("agentThreads")
         .withIndex("by_company_kind_agent", (q) => q.eq("companyId", ctx.companyId).eq("kind", "feed").eq("agent", agent))
@@ -258,7 +226,7 @@ export const thread = managerQuery({
       }
       messages.push({ id: message._id, role: message.role, text: message.text, images, context: message.context ?? null, createdAt: message.createdAt, run });
     }
-    const state = await availability(ctx, thread.agent);
+    const state = await availability(ctx, ctx, thread.agent);
     return {
       id: thread._id,
       agent: thread.agent,
@@ -274,41 +242,6 @@ export const thread = managerQuery({
 
 // ── Talking ──────────────────────────────────────────────────────────────────────────────────────
 
-function titleFrom(text: string): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length > 60 ? `${line.slice(0, 57)}…` : line || "New chat";
-}
-
-/** The conversation so far, as the run's goal: the model sees one message, with the history in it. */
-async function goalFor(ctx: QueryCtx & Access, thread: Doc<"agentThreads">, text: string, context: { path: string; label?: string } | undefined): Promise<string> {
-  const earlier = await ctx.db
-    .query("agentThreadMessages")
-    .withIndex("by_thread_created", (q) => q.eq("threadId", thread._id))
-    .order("desc")
-    .take(HISTORY);
-  earlier.reverse();
-  const lines: string[] = [];
-  const seen = new Set<string>();
-  for (const message of earlier) {
-    lines.push(`${message.role === "user" ? "Them" : "You"}: ${message.text.slice(0, 1500)}`);
-    if (message.runId && !seen.has(message.runId)) {
-      seen.add(message.runId);
-      const run = await ctx.db.get(message.runId);
-      if (run?.result) lines.push(`You: ${run.result.slice(0, 1500)}`);
-      else if (run?.status === "waiting_approval") lines.push("You: (proposed an action and are waiting for a decision)");
-      else if (run?.error) lines.push(`You: (stopped: ${run.error.slice(0, 200)})`);
-    }
-  }
-  const who = `${ctx.member.name ?? "A manager"} (${ctx.role})`;
-  const parts = [
-    `You are talking with ${who} of this company in Selestial's agent chat. Answer them directly and briefly, in plain words. Use your tools to look things up and to act in your lane; anything outside it, say which agent or page handles it. When a tool shows records, refer to them by name rather than repeating every detail.`,
-  ];
-  if (lines.length) parts.push(`The conversation so far:\n${lines.join("\n").slice(-12_000)}`);
-  if (context) parts.push(`They are looking at ${context.label ? `"${context.label.slice(0, 120)}" ` : ""}(${context.path.slice(0, 200)}). "This" likely means what is on that page.`);
-  parts.push(`Their new message:\n${text}`);
-  return parts.join("\n\n");
-}
-
 export const send = managerMutation({
   args: {
     threadId: v.optional(v.id("agentThreads")),
@@ -318,63 +251,10 @@ export const send = managerMutation({
     context: v.optional(v.object({ path: v.string(), label: v.optional(v.string()) })),
   },
   handler: async (ctx, args) => {
-    const text = args.text.trim().slice(0, MESSAGE_CHARS);
-    const images = args.images ?? [];
-    if (!text && !images.length) throw userError("Write a message first.");
-    if (images.length > MAX_IMAGES) throw userError(`Attach up to ${MAX_IMAGES} pictures at a time.`);
+    if ((args.images?.length ?? 0) > MAX_IMAGES) throw userError(`Attach up to ${MAX_IMAGES} pictures at a time.`);
     if (!(await allow(ctx, `agentChat.send:${ctx.member._id}`, 30, WINDOW_MS))) throw userError("That's a lot of messages in a few minutes. Wait a moment.", "limit");
-    const state = await availability(ctx, args.agent);
-    if (!state.ok) throw userError(state.why);
-    for (const id of images) {
-      const file = await ctx.db
-        .query("agentChatFiles")
-        .withIndex("by_storage", (q) => q.eq("storageId", id))
-        .first();
-      if (!file || file.memberId !== ctx.member._id || file.companyId !== ctx.companyId) notFound();
-    }
-
-    let thread: Doc<"agentThreads">;
-    const now = Date.now();
-    if (args.threadId) {
-      const found = await readable(ctx, args.threadId);
-      if (!found || found.kind !== "chat" || found.agent !== args.agent) notFound();
-      thread = found;
-    } else {
-      const id = await ctx.db.insert("agentThreads", { companyId: ctx.companyId, agent: args.agent, kind: "chat", memberId: ctx.member._id, title: titleFrom(text || "Pictures"), lastAt: now, createdAt: now });
-      thread = (await ctx.db.get(id))!;
-    }
-
-    const entityKey = `${THREAD_PREFIX}${thread._id}`;
-    const busy = await activeRun(ctx, ctx.companyId, args.agent, entityKey);
-    if (busy && images.length) throw userError(`Send pictures once ${AGENT_PROFILES[args.agent].name} has answered, or stop it first.`);
-
-    const goal = await goalFor(ctx, thread, text || "(see the pictures)", args.context);
-    const messageId = await ctx.db.insert("agentThreadMessages", {
-      companyId: ctx.companyId,
-      threadId: thread._id,
-      role: "user",
-      memberId: ctx.member._id,
-      text,
-      ...(images.length ? { images } : {}),
-      ...(args.context ? { context: { path: args.context.path.slice(0, 200), ...(args.context.label ? { label: args.context.label.slice(0, 120) } : {}) } } : {}),
-      createdAt: now,
-    });
-    const started = await enqueueAgentRun(ctx, {
-      companyId: ctx.companyId,
-      agent: args.agent,
-      trigger: { kind: "manual", name: "chat", ref: { table: "agentThreads", id: thread._id } },
-      entityKey,
-      dedupKey: `chat:${messageId}`,
-      // Joining a run already working: only the new words, as it already has the conversation.
-      goal: busy ? `${ctx.member.name ?? "They"} added: ${text}` : goal,
-      ...(images.length ? { images } : {}),
-      limits: { maxSteps: 16 },
-    });
-    if (!started) throw userError(`${AGENT_PROFILES[args.agent].name} isn't switched on to work as an agent.`);
-    await ctx.db.patch(messageId, { runId: started.runId });
-    await ctx.db.patch(thread._id, { lastAt: now, preview: (text || "Pictures").slice(0, 160) });
-    await markRead(ctx, thread._id, now);
-    return { threadId: thread._id, runId: started.runId };
+    const started = await startAgentChat(ctx, ctx, args);
+    return { threadId: started.threadId, runId: started.runId };
   },
 });
 

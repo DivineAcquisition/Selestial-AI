@@ -13,6 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { setPermission } from "../lib/compliance/permissions";
 import { recordEvent } from "../lib/events";
+import { AGENT_TEAM_TOOLS } from "../lib/chat/agentTeamTools";
 import { withImages } from "./runtime/loop";
 import type { LLMMessage } from "./runtime/provider";
 import { toAnthropicMessages } from "./runtime/providers/anthropic";
@@ -184,6 +185,41 @@ describe("agent chat", () => {
     // Another manager reads the feed too.
     const manager = await addMember(s.t, s.as, s.companyId, "manager-b", "manager");
     expect(await manager.query(api.agentChat.thread, { companyId: s.companyId, threadId: recruiter.feedId! })).not.toBeNull();
+  });
+
+  it("lets Selestial AI hand a task to an agent, opening the person's chat with it, and read the answer back", async () => {
+    const s = await setup();
+    const tool = (name: string) => AGENT_TEAM_TOOLS.find((row) => row.name === name)!;
+    const call = (name: string, args: Record<string, unknown>) =>
+      s.t.run(async (ctx) => {
+        const company = (await ctx.db.get(s.companyId))!;
+        const member = (await ctx.db.query("members").collect()).find((row) => row.companyId === s.companyId && row.role === "owner")!;
+        return tool(name).run({ ...ctx, company, member, role: "owner", conversationId: "c" as never, runId: "r" as never, idempotencyKey: "k" }, args);
+      });
+
+    // Off: the agent can't take work, and nothing is opened.
+    expect(await call("hand_to_agent", { agent: "recruiter", task: "Who applied today?" })).toMatchObject({ status: "unavailable" });
+    expect(await s.as.query(api.agentChat.threads, { companyId: s.companyId })).toEqual([]);
+
+    await s.enable();
+    const team = (await call("team_status", {})) as unknown as { data: { agents: { agent: string; canTakeWork: boolean }[] } };
+    expect(team.data.agents.find((a) => a.agent === "recruiter")).toMatchObject({ canTakeWork: true });
+
+    resetMockAgentLLM([{ toolCalls: [{ name: "t_look", input: {} }] }, { text: "Maya and Sam applied today." }]);
+    const handed = (await call("hand_to_agent", { agent: "recruiter", task: "Who applied today?" })) as unknown as { status: string; data: { threadId: string }; link: { href: string } };
+    expect(handed).toMatchObject({ status: "done", link: { href: expect.stringContaining("/app/agents/chat?agent=recruiter&thread=") } });
+    const threadId = handed.data.threadId as Id<"agentThreads">;
+    // The chat is the person's own, says Selestial AI wrote the task, and the agent was told so.
+    const thread = (await s.as.query(api.agentChat.thread, { companyId: s.companyId, threadId }))!;
+    expect(thread.messages[0].text).toBe("Selestial AI: Who applied today?");
+    expect(await call("read_agent_chat", { threadId })).toMatchObject({ status: "done" });
+
+    await s.settle();
+    expect(await call("read_agent_chat", { threadId })).toMatchObject({ status: "done", data: { status: "done", answer: "Maya and Sam applied today." } });
+    expect((mockAgentLLM.seen[0].messages[0] as { text: string }).text).toContain("Selestial AI");
+
+    // A chat that isn't with this agent can't be continued through another one.
+    expect(await call("hand_to_agent", { agent: "sales", task: "Follow up.", threadId })).toMatchObject({ status: expect.stringMatching(/refused|unavailable/) });
   });
 
   it("only attaches pictures the person uploaded themselves", async () => {

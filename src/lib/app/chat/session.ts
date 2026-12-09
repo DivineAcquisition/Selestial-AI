@@ -90,6 +90,9 @@ export const TOOL_WORDS: Record<string, { working: string; done: string }> = {
   prospector_write_to_referred: { working: "Preparing to write to the person they named", done: "Asked Prospector to write to them" },
   prospector_find_more: { working: "Preparing a research batch", done: "Started a research batch" },
   prospector_adjust_strategy: { working: "Preparing a strategy change", done: "Changed the strategy" },
+  team_status: { working: "Checking on your agents", done: "Checked on your agents" },
+  hand_to_agent: { working: "Handing this to an agent", done: "Handed to an agent" },
+  read_agent_chat: { working: "Reading the agent's answer", done: "Read the agent's answer" },
 };
 
 export const SPECIALIST_NAMES: Record<string, string> = {

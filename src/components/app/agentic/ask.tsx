@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  * records the page offers as context, and `prompt` waiting in the composer for the person to edit and send.
  * Nothing is sent by clicking it. Outside the workspace (a test, a public page) it renders nothing.
  */
-export function AskAbout({ prompt, label = "Ask Selestial", className, variant = "button" }: { prompt: string; label?: string; className?: string; variant?: "button" | "link" }) {
+export function AskAbout({ prompt, label = "Ask Selestial AI", className, variant = "button" }: { prompt: string; label?: string; className?: string; variant?: "button" | "link" }) {
   const chat = useContext(ChatContextValue);
   if (!chat) return null;
   return (

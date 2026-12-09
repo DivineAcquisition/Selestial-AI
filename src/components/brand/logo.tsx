@@ -57,6 +57,31 @@ export function LogoMark({ className }: { className?: string }) {
 }
 
 /**
+ * Selestial AI's face: the app icon as a full circle. The violet fills the whole disc and the mark sits large in
+ * it, so the logo is the circle rather than a square tile inside one.
+ */
+export function LogoCircle({ className }: { className?: string }) {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 40 40" className={cn("size-9", className)} aria-hidden>
+      <defs>
+        <linearGradient id={id} x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stopColor={ICON_TOP} />
+          <stop offset="1" stopColor={ICON_BOTTOM} />
+        </linearGradient>
+        <radialGradient id={`${id}-hl`} cx="0.3" cy="0.15" r="0.85">
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.28" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="20" cy="20" r="20" fill={`url(#${id})`} />
+      <circle cx="20" cy="20" r="20" fill={`url(#${id}-hl)`} />
+      <path d={MARK} fill="#ffffff" transform="translate(10.36 3.5) scale(0.33)" />
+    </svg>
+  );
+}
+
+/**
  * The mark beside the name. The name is an outline in the logo's own typeface, so it looks the same as the
  * logo files and loads no font. It takes the text colour: Deep Plum on light, white on dark.
  */

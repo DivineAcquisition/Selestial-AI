@@ -420,7 +420,7 @@ export const thread = companyQuery({
     const steps: Record<string, unknown> = {};
     for (const stepId of stepIds) {
       const step = await ctx.db.get(stepId);
-      if (step) steps[stepId] = { stepId, tool: step.tool, agent: step.agent ?? null, status: step.status, summary: step.summary ?? null, preview: step.preview ?? null, link: step.link ?? null, record: step.record ?? null, result: step.tool === "price_service" || step.tool === "calculate" ? (step.result ?? null) : null, mine: step.initiatedBy === ctx.member._id };
+      if (step) steps[stepId] = { stepId, tool: step.tool, agent: step.agent ?? null, status: step.status, summary: step.summary ?? null, preview: step.preview ?? null, link: step.link ?? null, record: step.record ?? null, result: step.tool === "price_service" || step.tool === "calculate" || step.tool === "hand_to_agent" ? (step.result ?? null) : null, mine: step.initiatedBy === ctx.member._id };
     }
     const artifacts: Record<string, unknown> = {};
     for (const artifactId of artifactIds) {

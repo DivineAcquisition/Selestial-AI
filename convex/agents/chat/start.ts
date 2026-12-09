@@ -1,0 +1,162 @@
+/**
+ * Starting (or continuing) a chat with one agent. Both doors use this: a person writing in agent chat
+ * (convex/agentChat.ts send) and Selestial AI handing work to an agent (lib/chat/agentTeamTools.ts). Either way
+ * the message becomes a run of that agent on the runtime, with the conversation so far as its goal, under the
+ * same gate, levels and approvals as everything else the agent does.
+ */
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { memberMayUse, type Area } from "../../lib/areas";
+import { agentVerdict } from "../../lib/billing/access";
+import { AGENT_PROFILES } from "../../lib/departments";
+import { notFound, userError } from "../../lib/errors";
+import type { Role } from "../../lib/roles";
+import type { Agent } from "../../lib/statuses";
+import { activeRun, enqueueAgentRun } from "../runtime/runs";
+import { runtimeEnabled, runtimeOffered, stopReason } from "../runtime/settings";
+import { THREAD_PREFIX } from "./feed";
+
+export type Access = { member: Doc<"members">; role: Role; company: Doc<"companies">; companyId: Id<"companies"> };
+
+const MESSAGE_CHARS = 8000;
+const HISTORY = 14;
+
+/** The area an agent's work is in (lib/areas.ts). An agent not listed is Operations, open to every manager. */
+const AGENT_AREAS: Partial<Record<Agent, Area>> = { recruiter: "recruiting" };
+
+export function mayUse(access: Pick<Access, "member" | "role">, agent: Agent): boolean {
+  return memberMayUse(access.member, access.role, AGENT_AREAS[agent]);
+}
+
+/** Whether this person may talk to this agent now, and if not, why, in words. */
+export async function availability(ctx: QueryCtx | MutationCtx, access: Access, agent: Agent): Promise<{ ok: true } | { ok: false; why: string; fix?: "settings" | "plan" }> {
+  if (!mayUse(access, agent)) return { ok: false, why: "Your access doesn't include this agent's work. Ask the Owner if you need it." };
+  if (!runtimeOffered(agent)) return { ok: false, why: `${AGENT_PROFILES[agent].name} isn't available to chat with yet.` };
+  const verdict = agentVerdict(access.company, agent);
+  if (!verdict.ok && agent !== "prospector") return { ok: false, why: verdict.message, fix: "plan" };
+  if (!(await runtimeEnabled(ctx, access.companyId, agent))) return { ok: false, why: `${AGENT_PROFILES[agent].name} isn't switched on to work as an agent. The Owner turns it on in Settings → Agents.`, fix: "settings" };
+  const stop = await stopReason(ctx, access.company, agent);
+  if (stop) return { ok: false, why: stop };
+  return { ok: true };
+}
+
+/** A thread this person may read: their own chat, or the feed of an agent they may use. */
+export async function readableThread(ctx: QueryCtx | MutationCtx, access: Access, threadId: Id<"agentThreads">): Promise<Doc<"agentThreads"> | null> {
+  const thread = await ctx.db.get(threadId);
+  if (!thread || thread.companyId !== access.companyId) return null;
+  if (thread.kind === "chat" && thread.memberId !== access.member._id) return null;
+  if (!mayUse(access, thread.agent)) return null;
+  return thread;
+}
+
+function titleFrom(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > 60 ? `${line.slice(0, 57)}…` : line || "New chat";
+}
+
+/** The conversation so far, as the run's goal: the model sees one message, with the history in it. */
+async function goalFor(ctx: MutationCtx, access: Access, thread: Doc<"agentThreads">, text: string, context: { path: string; label?: string } | undefined, via: "person" | "selestial"): Promise<string> {
+  const earlier = await ctx.db
+    .query("agentThreadMessages")
+    .withIndex("by_thread_created", (q) => q.eq("threadId", thread._id))
+    .order("desc")
+    .take(HISTORY);
+  earlier.reverse();
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  for (const message of earlier) {
+    lines.push(`${message.role === "user" ? "Them" : "You"}: ${message.text.slice(0, 1500)}`);
+    if (message.runId && !seen.has(message.runId)) {
+      seen.add(message.runId);
+      const run = await ctx.db.get(message.runId);
+      if (run?.result) lines.push(`You: ${run.result.slice(0, 1500)}`);
+      else if (run?.status === "waiting_approval") lines.push("You: (proposed an action and are waiting for a decision)");
+      else if (run?.error) lines.push(`You: (stopped: ${run.error.slice(0, 200)})`);
+    }
+  }
+  const who = `${access.member.name || "A manager"} (${access.role})`;
+  const opening =
+    via === "selestial"
+      ? `Selestial AI, the company's assistant, handed you this task on behalf of ${who}. They will read your answer in this chat. Do the work in your lane with your tools, then answer briefly in plain words: what you found or did, and anything waiting on their approval. Anything outside your lane, say which agent or page handles it.`
+      : `You are talking with ${who} of this company in Selestial's agent chat. Answer them directly and briefly, in plain words. Use your tools to look things up and to act in your lane; anything outside it, say which agent or page handles it. When a tool shows records, refer to them by name rather than repeating every detail.`;
+  const parts = [opening];
+  if (lines.length) parts.push(`The conversation so far:\n${lines.join("\n").slice(-12_000)}`);
+  if (context) parts.push(`They are looking at ${context.label ? `"${context.label.slice(0, 120)}" ` : ""}(${context.path.slice(0, 200)}). "This" likely means what is on that page.`);
+  parts.push(`${via === "selestial" ? "The task" : "Their new message"}:\n${text}`);
+  return parts.join("\n\n");
+}
+
+export type StartInput = {
+  threadId?: Id<"agentThreads">;
+  agent: Agent;
+  text: string;
+  images?: Id<"_storage">[];
+  context?: { path: string; label?: string };
+  /** Who wrote the message: the person, or Selestial AI on their behalf. */
+  via?: "person" | "selestial";
+};
+
+/** Sends one message to an agent: a new chat when there is no thread. Returns where it went and the run that answers. */
+export async function startAgentChat(ctx: MutationCtx, access: Access, input: StartInput): Promise<{ threadId: Id<"agentThreads">; runId: Id<"agentRuns">; joined: boolean }> {
+  const via = input.via ?? "person";
+  const text = input.text.trim().slice(0, MESSAGE_CHARS);
+  const images = input.images ?? [];
+  if (!text && !images.length) throw userError("Write a message first.");
+  const state = await availability(ctx, access, input.agent);
+  if (!state.ok) throw userError(state.why);
+  for (const id of images) {
+    const file = await ctx.db
+      .query("agentChatFiles")
+      .withIndex("by_storage", (q) => q.eq("storageId", id))
+      .first();
+    if (!file || file.memberId !== access.member._id || file.companyId !== access.companyId) notFound();
+  }
+
+  let thread: Doc<"agentThreads">;
+  const now = Date.now();
+  if (input.threadId) {
+    const found = await readableThread(ctx, access, input.threadId);
+    if (!found || found.kind !== "chat" || found.agent !== input.agent) notFound();
+    thread = found;
+  } else {
+    const id = await ctx.db.insert("agentThreads", { companyId: access.companyId, agent: input.agent, kind: "chat", memberId: access.member._id, title: titleFrom(text || "Pictures"), lastAt: now, createdAt: now });
+    thread = (await ctx.db.get(id))!;
+  }
+
+  const entityKey = `${THREAD_PREFIX}${thread._id}`;
+  const busy = await activeRun(ctx, access.companyId, input.agent, entityKey);
+  if (busy && images.length) throw userError(`Send pictures once ${AGENT_PROFILES[input.agent].name} has answered, or stop it first.`);
+
+  const goal = await goalFor(ctx, access, thread, text || "(see the pictures)", input.context, via);
+  const messageId = await ctx.db.insert("agentThreadMessages", {
+    companyId: access.companyId,
+    threadId: thread._id,
+    role: "user",
+    memberId: access.member._id,
+    text: via === "selestial" ? `Selestial AI: ${text}` : text,
+    ...(images.length ? { images } : {}),
+    ...(input.context ? { context: { path: input.context.path.slice(0, 200), ...(input.context.label ? { label: input.context.label.slice(0, 120) } : {}) } } : {}),
+    createdAt: now,
+  });
+  const started = await enqueueAgentRun(ctx, {
+    companyId: access.companyId,
+    agent: input.agent,
+    trigger: { kind: "manual", name: via === "selestial" ? "selestial_ai" : "chat", ref: { table: "agentThreads", id: thread._id } },
+    entityKey,
+    dedupKey: `chat:${messageId}`,
+    // Joining a run already working: only the new words, as it already has the conversation.
+    goal: busy ? `${via === "selestial" ? "Selestial AI" : access.member.name || "They"} added: ${text}` : goal,
+    ...(images.length ? { images } : {}),
+    limits: { maxSteps: 16 },
+  });
+  if (!started) throw userError(`${AGENT_PROFILES[input.agent].name} isn't switched on to work as an agent.`);
+  await ctx.db.patch(messageId, { runId: started.runId });
+  await ctx.db.patch(thread._id, { lastAt: now, preview: (text || "Pictures").slice(0, 160) });
+  const read = await ctx.db
+    .query("agentThreadReads")
+    .withIndex("by_member_thread", (q) => q.eq("memberId", access.member._id).eq("threadId", thread._id))
+    .first();
+  if (read) await ctx.db.patch(read._id, { readAt: now });
+  else await ctx.db.insert("agentThreadReads", { companyId: access.companyId, memberId: access.member._id, threadId: thread._id, readAt: now });
+  return { threadId: thread._id, runId: started.runId, joined: started.outcome === "merged" };
+}

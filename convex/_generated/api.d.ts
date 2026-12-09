@@ -17,6 +17,7 @@ import type * as agentChat from "../agentChat.js";
 import type * as agentRuntime from "../agentRuntime.js";
 import type * as agentUsage from "../agentUsage.js";
 import type * as agents_chat_feed from "../agents/chat/feed.js";
+import type * as agents_chat_start from "../agents/chat/start.js";
 import type * as agents_memory_embed from "../agents/memory/embed.js";
 import type * as agents_memory_store from "../agents/memory/store.js";
 import type * as agents_runtime_approvals from "../agents/runtime/approvals.js";
@@ -305,6 +306,7 @@ import type * as lib_calendar_customerNotice from "../lib/calendar/customerNotic
 import type * as lib_calendar_model from "../lib/calendar/model.js";
 import type * as lib_calendar_projections from "../lib/calendar/projections.js";
 import type * as lib_calendar_rules from "../lib/calendar/rules.js";
+import type * as lib_chat_agentTeamTools from "../lib/chat/agentTeamTools.js";
 import type * as lib_chat_agreementTools from "../lib/chat/agreementTools.js";
 import type * as lib_chat_applicantBriefTools from "../lib/chat/applicantBriefTools.js";
 import type * as lib_chat_applicantListTools from "../lib/chat/applicantListTools.js";
@@ -1092,6 +1094,7 @@ declare const fullApi: ApiFromModules<{
   agentRuntime: typeof agentRuntime;
   agentUsage: typeof agentUsage;
   "agents/chat/feed": typeof agents_chat_feed;
+  "agents/chat/start": typeof agents_chat_start;
   "agents/memory/embed": typeof agents_memory_embed;
   "agents/memory/store": typeof agents_memory_store;
   "agents/runtime/approvals": typeof agents_runtime_approvals;
@@ -1380,6 +1383,7 @@ declare const fullApi: ApiFromModules<{
   "lib/calendar/model": typeof lib_calendar_model;
   "lib/calendar/projections": typeof lib_calendar_projections;
   "lib/calendar/rules": typeof lib_calendar_rules;
+  "lib/chat/agentTeamTools": typeof lib_chat_agentTeamTools;
   "lib/chat/agreementTools": typeof lib_chat_agreementTools;
   "lib/chat/applicantBriefTools": typeof lib_chat_applicantBriefTools;
   "lib/chat/applicantListTools": typeof lib_chat_applicantListTools;

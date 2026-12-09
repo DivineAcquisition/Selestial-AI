@@ -9,13 +9,17 @@ import { useChat } from "@/components/app/chat/chat-context";
 import { SessionSwitcher } from "@/components/app/chat/sessions";
 import { ChatThread } from "@/components/app/chat/thread";
 import { DocumentWorkspace } from "@/components/app/chat/workspace";
-import { ArrowUpRight, Plus, Sparkles, X } from "@/components/icons";
+import { AgentSwitcher, useAgentChat } from "@/components/app/agent-chat/panel";
+import { SelestialOrb } from "@/components/app/agent-chat/orb";
+import { canManage, useCompany } from "@/components/app/company";
+import { LogoCircle } from "@/components/brand/logo";
+import { ArrowUpRight, Plus, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { useLayoutVariable } from "@/components/app/layout";
 
 const onChatPage = (pathname: string) => pathname === "/app/chat" || pathname.startsWith("/app/chat/") || pathname === "/app/chats";
 
-/** "Ask Selestial" in the app header. It opens the same chat in a panel that stays open across pages. */
+/** "Selestial AI" in the app header. It opens the same chat in a panel that stays open across pages. */
 export function AskButton() {
   const { panelOpen, openPanel, closePanel, launcher } = useChat();
   const pathname = usePathname();
@@ -28,15 +32,27 @@ export function AskButton() {
       aria-expanded={panelOpen}
       aria-controls="ask-selestial"
       // On a phone the words are hidden, so the button is named for screen readers either way.
-      aria-label="Ask Selestial"
+      aria-label="Ask Selestial AI"
       className={cn(
         "inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500",
         panelOpen ? "border-brand-500/50 bg-brand-500/15 text-brand-300" : "border-brand-500/30 bg-gradient-to-b from-brand-500/10 to-transparent text-strong hover:border-brand-500/60",
       )}
     >
-      <Sparkles className="size-4 text-brand-300" aria-hidden />
-      <span className="hidden sm:inline">Ask Selestial</span>
+      <LogoCircle className="size-5" />
+      <span className="hidden sm:inline">Selestial AI</span>
     </button>
+  );
+}
+
+/** The agents Selestial AI directs, as orbs: one tap opens that agent's own chat. Owners and Managers only. */
+function TeamRow() {
+  const { role } = useCompany();
+  const { openChat } = useAgentChat();
+  if (!canManage(role)) return null;
+  return (
+    <ChatBoundary compact>
+      <AgentSwitcher current={null} onPick={(agent) => openChat(agent, null)} />
+    </ChatBoundary>
   );
 }
 
@@ -64,7 +80,7 @@ export function ChatPanel() {
         <aside
           id="ask-selestial"
           ref={panel}
-          aria-label="Ask Selestial"
+          aria-label="Ask Selestial AI"
           className="live-enter fixed inset-0 z-panel flex flex-col bg-background sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[27rem] sm:border-l sm:border-border sm:shadow-[-24px_0_60px_-30px_rgba(27,14,69,0.45)]"
           onKeyDown={(event) => {
             if (event.key === "Escape" && !event.defaultPrevented) {
@@ -76,8 +92,11 @@ export function ChatPanel() {
         >
           <header className="flex flex-col gap-2 border-b border-border px-3 pt-3 pb-2.5">
             <div className="flex items-center gap-2">
-              <Sparkles className="size-4.5 text-brand-300" aria-hidden />
-              <h2 className="flex-1 font-heading text-base tracking-tight text-strong">Ask Selestial</h2>
+              <SelestialOrb size="md" />
+              <div className="min-w-0 flex-1">
+                <h2 className="font-heading text-base leading-tight tracking-tight text-strong">Selestial AI</h2>
+                <p className="truncate text-[11px] text-muted-foreground">Ask anything, or tell your agents what to do</p>
+              </div>
               <Link
                 href={conversationId ? `/app/chat/${conversationId}` : "/app/chat"}
                 onClick={closePanel}
@@ -86,7 +105,7 @@ export function ChatPanel() {
               >
                 <ArrowUpRight className="size-4" aria-hidden />
               </Link>
-              <button type="button" onClick={closePanel} aria-label="Close Ask Selestial" className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+              <button type="button" onClick={closePanel} aria-label="Close Selestial AI" className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
                 <X className="size-4" aria-hidden />
               </button>
             </div>
@@ -98,9 +117,12 @@ export function ChatPanel() {
                 <Plus className="size-4" aria-hidden /> New
               </button>
             </div>
-            <Link href="/app/chats" onClick={closePanel} className="self-start text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
-              All chats
-            </Link>
+            <div className="flex items-center justify-between gap-2">
+              <Link href="/app/chats" onClick={closePanel} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
+                All chats
+              </Link>
+              <TeamRow />
+            </div>
           </header>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             <ChatBoundary compact>
