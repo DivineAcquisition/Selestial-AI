@@ -46,7 +46,7 @@ describe("access hero", () => {
     expect(new Set(hrefs)).toEqual(new Set([`#${BOOKING_ANCHOR}`]));
     const booking = html.indexOf(`id="${BOOKING_ANCHOR}"`);
     expect(booking).toBeGreaterThan(html.indexOf('id="questions"'));
-    expect(html.slice(booking)).toContain('data-calendar-provider="iclosed"');
+    expect(html.slice(booking)).toContain('data-calendar-provider="cal"');
     expect(html.indexOf("<footer")).toBeGreaterThan(booking);
   });
 
