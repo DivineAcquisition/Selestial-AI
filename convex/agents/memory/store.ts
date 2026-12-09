@@ -9,6 +9,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Agent } from "../../lib/statuses";
+import { scheduleEmbedding } from "./embed";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -37,6 +38,7 @@ export async function remember(
     createdAt: now,
     updatedAt: now,
   });
+  await scheduleEmbedding(ctx, id);
   return id;
 }
 

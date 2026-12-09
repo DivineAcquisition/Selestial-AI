@@ -1,0 +1,349 @@
+/**
+ * The agent runtime, as the company sees it (convex/agents). Managers read what each agent did and why, step by
+ * step; the Owner turns the runtime on per agent, sets its daily budget, send cap and tone, edits its memory,
+ * edits a proposal before approving it, and holds the company's kill switch.
+ *
+ * Levels per action stay on the Permissions page (convex/permissions.ts); nothing here changes one.
+ */
+import { v } from "convex/values";
+
+import type { Doc, Id } from "./_generated/dataModel";
+import { scheduleEmbedding } from "./agents/memory/embed";
+import { MEMORY_CHARS, MEMORY_KINDS, remember } from "./agents/memory/store";
+import { toolFor, AGENT_TOOLS } from "./agents/runtime/registry";
+import { redact } from "./agents/runtime/redact";
+import { companyKilled, dayOf, globallyPaused, runtimeOffered, settingsOf } from "./agents/runtime/settings";
+import { toolCtx } from "./agents/runtime/gate";
+import { areaBuilders } from "./lib/builders";
+import { check, InputError } from "./lib/chat/fields";
+import { notFound, userError } from "./lib/errors";
+import { byMember, recordEvent } from "./lib/events";
+import { AGENTS, agentValidator, literals, type Agent } from "./lib/statuses";
+
+/** Admin area, as Agent Controls: every company function here is refused to a member whose areas leave it out. */
+const { managerQuery, ownerQuery, ownerMutation } = areaBuilders("admin");
+
+const DAY = 24 * 60 * 60 * 1000;
+const dollars = (micros: number) => Math.round(micros / 10_000) / 100;
+
+// ── Settings and the kill switch ─────────────────────────────────────────────────────────────────
+
+export const overview = managerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const agents = [];
+    for (const agent of AGENTS) {
+      if (!runtimeOffered(agent)) continue;
+      const settings = await settingsOf(ctx, ctx.companyId, agent);
+      const today = await ctx.db
+        .query("agentDailyUsage")
+        .withIndex("by_company_agent_day", (q) => q.eq("companyId", ctx.companyId).eq("agent", agent).eq("day", dayOf(now)))
+        .unique();
+      agents.push({
+        agent,
+        enabled: settings?.enabled ?? false,
+        dailyBudgetDollars: settings?.dailyBudgetMicros !== undefined ? dollars(settings.dailyBudgetMicros) : null,
+        dailySendCap: settings?.dailySendCap ?? null,
+        toneNotes: settings?.toneNotes ?? "",
+        tools: AGENT_TOOLS[agent].map((tool) => ({ name: tool.name, risk: tool.risk, action: tool.action ?? null })),
+        today: { runs: today?.runs ?? 0, sends: today?.sends ?? 0, proposed: today?.proposed ?? 0, executed: today?.executed ?? 0, costDollars: dollars(today?.costMicros ?? 0) },
+      });
+    }
+    const kill = await ctx.db
+      .query("agentRuntimeCompany")
+      .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
+      .unique();
+    return { agents, killed: kill?.killed ?? false, killReason: kill?.reason ?? null, globallyPaused: globallyPaused() };
+  },
+});
+
+export const setAgent = ownerMutation({
+  args: {
+    agent: agentValidator,
+    enabled: v.optional(v.boolean()),
+    dailyBudgetDollars: v.optional(v.union(v.number(), v.null())),
+    dailySendCap: v.optional(v.union(v.number(), v.null())),
+    toneNotes: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    if (!runtimeOffered(args.agent)) throw userError("This agent isn't available yet.");
+    if (args.dailyBudgetDollars != null && !(args.dailyBudgetDollars >= 0 && args.dailyBudgetDollars <= 1000)) throw userError("Set a daily budget between $0 and $1,000.");
+    if (args.dailySendCap != null && !(Number.isInteger(args.dailySendCap) && args.dailySendCap >= 0 && args.dailySendCap <= 10_000)) throw userError("Set a daily send cap as a whole number up to 10,000.");
+    if (args.toneNotes !== undefined && args.toneNotes.length > 1000) throw userError("Keep tone notes under 1,000 characters.");
+    const now = Date.now();
+    const existing = await settingsOf(ctx, ctx.companyId, args.agent);
+    const fields = {
+      ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
+      ...(args.dailyBudgetDollars !== undefined ? { dailyBudgetMicros: args.dailyBudgetDollars === null ? undefined : Math.round(args.dailyBudgetDollars * 1_000_000) } : {}),
+      ...(args.dailySendCap !== undefined ? { dailySendCap: args.dailySendCap ?? undefined } : {}),
+      ...(args.toneNotes !== undefined ? { toneNotes: args.toneNotes.trim() || undefined } : {}),
+      updatedAt: now,
+      updatedBy: ctx.member._id,
+    };
+    if (existing) await ctx.db.patch(existing._id, fields);
+    else await ctx.db.insert("agentRuntimeSettings", { companyId: ctx.companyId, agent: args.agent, enabled: false, ...fields });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "agent_runtime.settings_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { agent: args.agent, ...(args.enabled !== undefined ? { enabled: args.enabled } : {}) } });
+    return null;
+  },
+});
+
+export const setKillSwitch = ownerMutation({
+  args: { killed: v.boolean(), reason: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const row = await ctx.db
+      .query("agentRuntimeCompany")
+      .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
+      .unique();
+    const fields = { killed: args.killed, reason: args.reason?.trim().slice(0, 300) || undefined, updatedAt: Date.now(), updatedBy: ctx.member._id };
+    if (row) await ctx.db.patch(row._id, fields);
+    else await ctx.db.insert("agentRuntimeCompany", { companyId: ctx.companyId, ...fields });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: args.killed ? "agent_runtime.stopped" : "agent_runtime.resumed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
+    return null;
+  },
+});
+
+// ── Runs ─────────────────────────────────────────────────────────────────────────────────────────
+
+const runSummary = (run: Doc<"agentRuns">) => ({
+  runId: run._id,
+  agent: run.agent,
+  trigger: run.trigger,
+  goal: run.goal,
+  status: run.status,
+  turns: run.turns,
+  steps: run.steps,
+  costDollars: dollars(run.costMicros),
+  result: run.result ?? null,
+  error: run.error ?? null,
+  waitingOn: run.waitingOn ?? [],
+  createdAt: run.createdAt,
+  finishedAt: run.finishedAt ?? null,
+});
+
+export const runs = managerQuery({
+  args: { agent: v.optional(agentValidator), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = Math.min(Math.max(Math.floor(args.limit ?? 50), 1), 200);
+    const rows = args.agent
+      ? await ctx.db
+          .query("agentRuns")
+          .withIndex("by_company_agent_created", (q) => q.eq("companyId", ctx.companyId).eq("agent", args.agent!))
+          .order("desc")
+          .take(limit)
+      : await ctx.db
+          .query("agentRuns")
+          .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId))
+          .order("desc")
+          .take(limit);
+    return rows.map(runSummary);
+  },
+});
+
+export const run = managerQuery({
+  args: { runId: v.id("agentRuns") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.runId);
+    if (!row || row.companyId !== ctx.companyId) throw notFound();
+    const steps = await ctx.db
+      .query("agentRunSteps")
+      .withIndex("by_run_index", (q) => q.eq("runId", row._id))
+      .take(400);
+    return {
+      ...runSummary(row),
+      inputTokens: row.inputTokens,
+      outputTokens: row.outputTokens,
+      model: row.model ?? null,
+      steps: steps.map((step) => ({
+        index: step.index,
+        kind: step.kind,
+        text: step.text ?? null,
+        tool: step.tool ?? null,
+        action: step.action ?? null,
+        risk: step.risk ?? null,
+        decision: step.decision ?? null,
+        level: step.level ?? null,
+        why: step.why ?? null,
+        input: step.input ?? null,
+        output: step.output ?? null,
+        approvalId: step.approvalId ?? null,
+        costDollars: step.costMicros !== undefined ? dollars(step.costMicros) : null,
+        at: step.at,
+      })),
+    };
+  },
+});
+
+// ── Edit and approve ─────────────────────────────────────────────────────────────────────────────
+
+/** The words a person may change before approving: free-text fields (a message's body or subject), never a recipient, an id or an amount. */
+function editableFields(tool: ReturnType<typeof toolFor>): string[] {
+  if (!tool || tool.input.type !== "object") return [];
+  return Object.entries(tool.input.properties)
+    .filter(([key, field]) => field.type === "string" && !field.enum && (field.max ?? 0) >= 100 && !/id$/i.test(key))
+    .map(([key]) => key);
+}
+
+/** What a pending runtime proposal will do, with the fields the Owner may change before approving. */
+export const proposal = ownerQuery({
+  args: { approvalId: v.id("approvals") },
+  handler: async (ctx, args) => {
+    const approval = await ctx.db.get(args.approvalId);
+    if (!approval || approval.companyId !== ctx.companyId || approval.proposal?.kind !== "agent_runtime") throw notFound();
+    const step = await ctx.db.get(approval.proposal.stepId);
+    const run = await ctx.db.get(approval.proposal.runId);
+    if (!step || !run) throw notFound();
+    const tool = toolFor(run.agent, approval.proposal.tool);
+    const input = step.frozenInput ? (JSON.parse(step.frozenInput) as Record<string, unknown>) : null;
+    const editable = editableFields(tool);
+    return { status: approval.status, summary: approval.summary, agent: run.agent, tool: approval.proposal.tool, input, editable, runId: run._id };
+  },
+});
+
+/**
+ * The Owner changes the words of a pending proposal (a message's body or subject) before approving it. The change
+ * is checked as the agent's own was: the tool's input rules, and the tool's review (consent, STOP, the hard rules
+ * on wording). Approving afterwards carries out exactly the edited version, once.
+ */
+export const editProposal = ownerMutation({
+  args: { approvalId: v.id("approvals"), changes: v.record(v.string(), v.string()) },
+  handler: async (ctx, args) => {
+    const approval = await ctx.db.get(args.approvalId);
+    if (!approval || approval.companyId !== ctx.companyId || approval.proposal?.kind !== "agent_runtime") throw notFound();
+    if (approval.status !== "pending") throw userError("This was already decided.");
+    const step = await ctx.db.get(approval.proposal.stepId);
+    const run = await ctx.db.get(approval.proposal.runId);
+    if (!step || !run || step.frozenInput === undefined) throw userError("This was already handled.");
+    const tool = toolFor(run.agent, approval.proposal.tool);
+    if (!tool || tool.input.type !== "object") throw userError("This proposal can't be edited.");
+    const before = JSON.parse(step.frozenInput) as Record<string, unknown>;
+    const editable = editableFields(tool);
+    for (const key of Object.keys(args.changes)) if (!editable.includes(key)) throw userError(`"${key}" can't be edited here. Decline it and say what should change instead.`);
+    let input: Record<string, unknown>;
+    try {
+      input = check(tool.input, { ...before, ...args.changes }) as Record<string, unknown>;
+    } catch (error) {
+      if (error instanceof InputError) throw userError(error.message);
+      throw error;
+    }
+    const company = (await ctx.db.get(ctx.companyId))!;
+    let summary = approval.summary;
+    if (tool.review) {
+      const review = await tool.review(toolCtx(ctx, company, run, `edit:${approval._id}`), input);
+      if (review.refuse) throw userError(review.refuse);
+      summary = review.summary;
+    }
+    await ctx.db.patch(step._id, { frozenInput: JSON.stringify(input), input: redact(input) });
+    await ctx.db.patch(approval._id, { summary: summary.slice(0, 1000), authorizes: `Exactly this, once, as edited by the Owner: ${summary}`.slice(0, 2000) });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "agent_runtime.proposal_edited", actor: byMember(ctx), subject: { table: "agentRuns", id: run._id }, data: { fields: Object.keys(args.changes).join(",") } });
+    return { summary };
+  },
+});
+
+// ── Memory ───────────────────────────────────────────────────────────────────────────────────────
+
+const memoryView = (row: Doc<"agentMemories">) => ({ memoryId: row._id, scope: row.scope, entityKey: row.entityKey ?? null, agent: row.agent ?? null, kind: row.kind, text: row.text, source: row.source, updatedAt: row.updatedAt });
+
+export const memories = ownerQuery({
+  args: { entityKey: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const rows = args.entityKey
+      ? await ctx.db
+          .query("agentMemories")
+          .withIndex("by_company_entity", (q) => q.eq("companyId", ctx.companyId).eq("entityKey", args.entityKey))
+          .order("desc")
+          .take(200)
+      : await ctx.db
+          .query("agentMemories")
+          .withIndex("by_company_scope", (q) => q.eq("companyId", ctx.companyId).eq("scope", "company"))
+          .order("desc")
+          .take(200);
+    return rows.map(memoryView);
+  },
+});
+
+const kindValidator = literals(MEMORY_KINDS);
+
+export const addMemory = ownerMutation({
+  args: { text: v.string(), kind: kindValidator, entityKey: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const text = args.text.trim();
+    if (!text) throw userError("Write what the agents should remember.");
+    if (text.length > MEMORY_CHARS) throw userError(`Keep a memory under ${MEMORY_CHARS} characters.`);
+    return remember(ctx, { companyId: ctx.companyId, scope: args.entityKey ? "entity" : "company", entityKey: args.entityKey, kind: args.kind, text, source: "owner" });
+  },
+});
+
+async function ownMemory(ctx: { db: { get: (id: Id<"agentMemories">) => Promise<Doc<"agentMemories"> | null> }; companyId: Id<"companies"> }, memoryId: Id<"agentMemories">) {
+  const row = await ctx.db.get(memoryId);
+  if (!row || row.companyId !== ctx.companyId) throw notFound();
+  return row;
+}
+
+export const editMemory = ownerMutation({
+  args: { memoryId: v.id("agentMemories"), text: v.string(), kind: v.optional(kindValidator) },
+  handler: async (ctx, args) => {
+    const row = await ownMemory(ctx, args.memoryId);
+    const text = args.text.trim();
+    if (!text) throw userError("A memory can't be empty. Delete it instead.");
+    if (text.length > MEMORY_CHARS) throw userError(`Keep a memory under ${MEMORY_CHARS} characters.`);
+    await ctx.db.patch(row._id, { text, ...(args.kind ? { kind: args.kind } : {}), source: "owner", embedding: undefined, updatedAt: Date.now() });
+    await scheduleEmbedding(ctx, row._id);
+    return null;
+  },
+});
+
+export const deleteMemory = ownerMutation({
+  args: { memoryId: v.id("agentMemories") },
+  handler: async (ctx, args) => {
+    const row = await ownMemory(ctx, args.memoryId);
+    await ctx.db.delete(row._id);
+    return null;
+  },
+});
+
+// ── Metrics ──────────────────────────────────────────────────────────────────────────────────────
+
+/** The last 30 days per agent: runs, what it did on its own, what it proposed and how those were decided, and cost. */
+export const metrics = managerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const since = now - 30 * DAY;
+    const firstDay = dayOf(since);
+    const out = [];
+    for (const agent of AGENTS as readonly Agent[]) {
+      if (!runtimeOffered(agent)) continue;
+      const days = await ctx.db
+        .query("agentDailyUsage")
+        .withIndex("by_company_agent_day", (q) => q.eq("companyId", ctx.companyId).eq("agent", agent).gte("day", firstDay))
+        .take(40);
+      const steps = await ctx.db
+        .query("agentRunSteps")
+        .withIndex("by_company_agent_at", (q) => q.eq("companyId", ctx.companyId).eq("agent", agent).gte("at", since))
+        .take(3000);
+      const decided = { approved: 0, declined: 0 };
+      for (const step of steps) {
+        if (step.kind !== "tool" || !step.approvalId) continue;
+        if (step.decision === "executed" || step.decision === "executed_reported") decided.approved += 1;
+        else if (step.decision === "refused") decided.declined += 1;
+      }
+      const sum = (key: "runs" | "sends" | "proposed" | "executed" | "costMicros") => days.reduce((total, day) => total + day[key], 0);
+      const proposed = sum("proposed");
+      const executed = sum("executed");
+      out.push({
+        agent,
+        runs: sum("runs"),
+        executedOnOwn: executed,
+        proposed,
+        approvalRate: decided.approved + decided.declined ? Math.round((100 * decided.approved) / (decided.approved + decided.declined)) : null,
+        autonomyRate: executed + proposed ? Math.round((100 * executed) / (executed + proposed)) : null,
+        sends: sum("sends"),
+        costDollars: dollars(sum("costMicros")),
+        refused: steps.filter((s) => s.decision === "refused" || s.decision === "blocked").length,
+      });
+    }
+    const killed = await companyKilled(ctx, ctx.companyId);
+    return { since, agents: out, killed };
+  },
+});

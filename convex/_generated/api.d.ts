@@ -28,6 +28,7 @@ import type * as applicationForms from "../applicationForms.js";
 import type * as applications from "../applications.js";
 import type * as applyPublic from "../applyPublic.js";
 import type * as approvalRules from "../approvalRules.js";
+import type * as agentRuntime from "../agentRuntime.js";
 import type * as approvals from "../approvals.js";
 import type * as assessments from "../assessments.js";
 import type * as assignments from "../assignments.js";
@@ -1059,6 +1060,11 @@ import type * as agents_runtime_send from "../agents/runtime/send.js";
 import type * as agents_tools_common from "../agents/tools/common.js";
 import type * as agents_tools_shared from "../agents/tools/shared.js";
 
+import type * as agents_triggers_events from "../agents/triggers/events.js";
+import type * as agents_triggers_schedule from "../agents/triggers/schedule.js";
+
+import type * as agents_memory_embed from "../agents/memory/embed.js";
+
 import type {
   ApiFromModules,
   FilterApi,
@@ -1066,6 +1072,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "agents/memory/embed": typeof agents_memory_embed;
+  "agents/triggers/events": typeof agents_triggers_events;
+  "agents/triggers/schedule": typeof agents_triggers_schedule;
   "agents/runtime/send": typeof agents_runtime_send;
   "agents/tools/common": typeof agents_tools_common;
   "agents/tools/shared": typeof agents_tools_shared;
@@ -1113,6 +1122,7 @@ declare const fullApi: ApiFromModules<{
   applications: typeof applications;
   applyPublic: typeof applyPublic;
   approvalRules: typeof approvalRules;
+  agentRuntime: typeof agentRuntime;
   approvals: typeof approvals;
   assessments: typeof assessments;
   assignments: typeof assignments;

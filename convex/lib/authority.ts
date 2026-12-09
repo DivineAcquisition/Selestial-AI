@@ -14,6 +14,20 @@ export type Authority =
   /** `expired`: a temporary level above Ask me first ran out, so this is Ask me first now. */
   | { kind: "level"; level: Level; perActionCents?: number; perDayCents?: number; expired?: true };
 
+/**
+ * When an Owner turns the agent runtime on for an agent (convex/agents/runtime), the runtime handles that agent's
+ * work and the older automatic paths stand down, so nothing is handled twice: to them the agent reads as paused.
+ * The runtime's own calls carry its run (`run` on the context), and a query only shows levels, so neither is affected.
+ */
+async function runtimeHandles(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, agent: string): Promise<boolean> {
+  if (!("scheduler" in ctx) || "run" in ctx) return false;
+  const row = await ctx.db
+    .query("agentRuntimeSettings")
+    .withIndex("by_company_agent", (q) => q.eq("companyId", companyId).eq("agent", agent as never))
+    .unique();
+  return row?.enabled === true;
+}
+
 export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: string, now = Date.now()): Promise<Authority> {
   if (PERSON_ONLY.some((entry) => entry.key === action)) return { kind: "person_only" };
   const def = actionDef(action);
@@ -24,6 +38,7 @@ export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"c
   const company = await ctx.db.get(companyId);
   if (!company) return { kind: "unknown" };
   if (company.pausedAgents.includes(def.agent)) return { kind: "paused" };
+  if (await runtimeHandles(ctx, companyId, def.agent)) return { kind: "paused" };
   // Not on the company's plan (or the plan ended): the agent records, a person acts (lib/billing/access.ts agentMayAct).
   const may = await agentMayAct(ctx, company, def.agent);
   if (!may.ok) return { kind: "unavailable", why: `${may.words} A person can still do this.` };

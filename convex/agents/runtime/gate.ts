@@ -185,7 +185,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
       await logStep(ctx, run, { ...base, decision: "refused", why: "The action is not this agent's.", input });
       return answer({ status: "refused", why: "That action does not belong to this agent." }, true);
     }
-    const authority = await authorityFor(ctx, run.companyId, tool.action);
+    const authority = await authorityFor(tctx, run.companyId, tool.action);
     if (authority.kind !== "level") {
       const why = authority.kind === "person_only" ? "Only a person can do this." : authority.kind === "paused" ? "This agent is paused." : authority.kind === "unavailable" ? authority.why : "That action is not allowed.";
       await logStep(ctx, run, { ...base, decision: authority.kind === "paused" ? "blocked" : "refused", why, input });

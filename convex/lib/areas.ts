@@ -62,6 +62,7 @@ export const AREA_MODULES: Readonly<Record<string, Exclude<Area, "operations">>>
   permissions: "admin",
   approvalRules: "admin",
   controls: "admin",
+  agentRuntime: "admin",
   agentAccess: "admin",
   dataRights: "admin",
 };

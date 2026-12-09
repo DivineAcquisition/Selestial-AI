@@ -53,6 +53,11 @@ crons.interval("recruiter recovers applicant file readings", { minutes: 5 }, int
 crons.interval("recruiter sends interview reminders", { minutes: 15 }, internal.recruiter.interviewReminders, {});
 crons.interval("recruiter removes applicant details past retention", { hours: 24 }, internal.recruiter.retention, {});
 
+// The agent runtime (convex/agents): a run whose worker stopped is closed honestly, and once a day the sweeps that
+// look for work no event announces, only where the Owner turned the runtime on.
+crons.interval("agent runtime closes stalled runs", { minutes: 5 }, internal.agents.runtime.loop.sweep, {});
+crons.daily("agent runtime daily sweeps", { hourUTC: 15, minuteUTC: 23 }, internal.agents.triggers.schedule.daily, {});
+
 // Company Chat: a response whose worker stopped reporting is closed honestly instead of spinning forever.
 crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.chatRuns.sweep, {});
 
