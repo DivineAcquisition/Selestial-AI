@@ -28,6 +28,7 @@ import type * as applicationForms from "../applicationForms.js";
 import type * as applications from "../applications.js";
 import type * as applyPublic from "../applyPublic.js";
 import type * as approvalRules from "../approvalRules.js";
+import type * as agentChat from "../agentChat.js";
 import type * as agentRuntime from "../agentRuntime.js";
 import type * as approvals from "../approvals.js";
 import type * as assessments from "../assessments.js";
@@ -1065,6 +1066,8 @@ import type * as agents_triggers_schedule from "../agents/triggers/schedule.js";
 
 import type * as agents_memory_embed from "../agents/memory/embed.js";
 
+import type * as agents_chat_feed from "../agents/chat/feed.js";
+
 import type {
   ApiFromModules,
   FilterApi,
@@ -1072,6 +1075,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "agents/chat/feed": typeof agents_chat_feed;
   "agents/memory/embed": typeof agents_memory_embed;
   "agents/triggers/events": typeof agents_triggers_events;
   "agents/triggers/schedule": typeof agents_triggers_schedule;
@@ -1122,6 +1126,7 @@ declare const fullApi: ApiFromModules<{
   applications: typeof applications;
   applyPublic: typeof applyPublic;
   approvalRules: typeof approvalRules;
+  agentChat: typeof agentChat;
   agentRuntime: typeof agentRuntime;
   approvals: typeof approvals;
   assessments: typeof assessments;

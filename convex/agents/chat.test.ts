@@ -1,0 +1,229 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * Agent chat: talking to one agent runs it on the runtime with the conversation as its goal, shows its steps and
+ * what its tools display, keeps chats private, lets the agent post first in its feed when it acted on its own,
+ * and shows it pictures.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { addMember, company, readyMessaging, refusal, start } from "../../tests/harness";
+import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { setPermission } from "../lib/compliance/permissions";
+import { recordEvent } from "../lib/events";
+import { withImages } from "./runtime/loop";
+import type { LLMMessage } from "./runtime/provider";
+import { toAnthropicMessages } from "./runtime/providers/anthropic";
+import { mockAgentLLM, resetMockAgentLLM } from "./runtime/providers/mock";
+import { setTestTools } from "./runtime/registry";
+import { defineTool } from "./runtime/tool";
+
+type T = ReturnType<typeof start>;
+
+const LOOK = defineTool({
+  name: "t_look",
+  agent: "recruiter",
+  description: "Look at applicants",
+  risk: "read",
+  input: { type: "object", properties: {} },
+  async execute() {
+    return { ok: true, summary: "Found 2 applicants.", result: { applicants: ["Maya", "Sam"] }, display: [{ kind: "records", title: "Applicants", items: [{ title: "Maya", badge: "new" }, { title: "Sam" }] }, { kind: "chart", title: "Scores", points: [{ label: "Maya", value: 82 }] }] };
+  },
+});
+
+const SEND = defineTool({
+  name: "t_send",
+  agent: "recruiter",
+  description: "Send a message",
+  risk: "external_send",
+  action: "recruiter.reply_inquiry",
+  input: { type: "object", properties: { to: { type: "string" }, body: { type: "string" } } },
+  async review(_ctx, input) {
+    return { summary: `Email ${input.to}: ${input.body}`, recipient: String(input.to), recipientOnRecord: true };
+  },
+  async execute() {
+    return { ok: true, summary: "Sent" };
+  },
+});
+
+async function setup() {
+  const t = start();
+  const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+  await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
+  await readyMessaging(t, companyId);
+  await t.run(async (ctx) => {
+    const applicantId = await ctx.db.insert("applicants", { companyId, name: "Maya", email: "maya@example.com", createdAt: Date.now() });
+    await setPermission(ctx as unknown as MutationCtx, { companyId, recipient: { kind: "applicant", id: applicantId }, channel: "email", category: "recruiting", status: "granted", source: "job_application", evidence: "Applied.", recordedBy: { kind: "system" }, at: Date.now(), actor: { kind: "system" } });
+  });
+  const enable = () => as.mutation(api.agentRuntime.setAgent, { companyId, agent: "recruiter", enabled: true });
+  const settle = () => t.finishAllScheduledFunctions(vi.runAllTimers);
+  return { t, as, companyId, enable, settle };
+}
+
+describe("agent chat", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    process.env.AGENT_LLM_PROVIDER = "mock";
+    resetMockAgentLLM();
+    setTestTools("recruiter", [LOOK, SEND]);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.AGENT_LLM_PROVIDER;
+    setTestTools("recruiter", null);
+  });
+
+  it("says why an agent can't chat until the Owner switches it on", async () => {
+    const s = await setup();
+    const listed = await s.as.query(api.agentChat.agents, { companyId: s.companyId });
+    expect(listed.find((a) => a.agent === "recruiter")).toMatchObject({ available: false, fix: "settings" });
+    expect(await refusal(s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Who applied today?" }))).toMatch(/switched on/);
+  });
+
+  it("answers through a run, showing its steps and what its tools display", async () => {
+    const s = await setup();
+    await s.enable();
+    resetMockAgentLLM([{ text: "Let me look.", toolCalls: [{ name: "t_look", input: {} }] }, { text: "Maya and Sam applied today." }]);
+    const { threadId } = await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Who applied today?", context: { path: "/app/agents/recruiter", label: "Recruiter" } });
+    await s.settle();
+    const view = (await s.as.query(api.agentChat.thread, { companyId: s.companyId, threadId }))!;
+    expect(view).toMatchObject({ agent: "recruiter", kind: "chat", title: "Who applied today?" });
+    expect(view.messages).toHaveLength(1);
+    const run = view.messages[0].run!;
+    expect(run).toMatchObject({ status: "done", result: "Maya and Sam applied today." });
+    const tool = run.steps.find((step) => step.tool === "t_look")!;
+    expect(tool.decision).toBe("read");
+    expect(tool.display).toEqual([
+      { kind: "records", title: "Applicants", items: [{ title: "Maya", badge: "new" }, { title: "Sam" }] },
+      { kind: "chart", title: "Scores", points: [{ label: "Maya", value: 82 }] },
+    ]);
+    // The display is for the screen: the log keeps the result without it.
+    expect(tool.output).not.toContain("chart");
+    // The model was told who it is talking with and what page they are on.
+    expect(mockAgentLLM.seen[0].messages[0]).toMatchObject({ role: "user" });
+    const first = (mockAgentLLM.seen[0].messages[0] as { text: string }).text;
+    expect(first).toContain("Who applied today?");
+    expect(first).toContain("/app/agents/recruiter");
+
+    const threads = await s.as.query(api.agentChat.threads, { companyId: s.companyId });
+    expect(threads).toMatchObject([{ id: threadId, preview: "Maya and Sam applied today.", unread: true }]);
+    await s.as.mutation(api.agentChat.read, { companyId: s.companyId, threadId });
+    expect((await s.as.query(api.agentChat.threads, { companyId: s.companyId }))[0].unread).toBe(false);
+  });
+
+  it("carries the conversation into the next message", async () => {
+    const s = await setup();
+    await s.enable();
+    resetMockAgentLLM([{ text: "Maya applied." }]);
+    const { threadId } = await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Who applied?" });
+    await s.settle();
+    resetMockAgentLLM([{ text: "She has two years of experience." }]);
+    await s.as.mutation(api.agentChat.send, { companyId: s.companyId, threadId, agent: "recruiter", text: "Tell me about her." });
+    await s.settle();
+    const text = (mockAgentLLM.seen[0].messages[0] as { text: string }).text;
+    expect(text).toContain("Them: Who applied?");
+    expect(text).toContain("You: Maya applied.");
+    expect(text).toContain("Tell me about her.");
+  });
+
+  it("shows a proposal inline, waiting for a decision", async () => {
+    const s = await setup();
+    await s.enable();
+    resetMockAgentLLM([{ toolCalls: [{ name: "t_send", input: { to: "maya@example.com", body: "Can you start Monday?" } }] }]);
+    const { threadId } = await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Ask Maya if she can start Monday." });
+    await s.settle();
+    const run = (await s.as.query(api.agentChat.thread, { companyId: s.companyId, threadId }))!.messages[0].run!;
+    expect(run.status).toBe("waiting_approval");
+    expect(run.steps.find((step) => step.decision === "proposed")!.approval).toMatchObject({ status: "pending" });
+  });
+
+  it("keeps a chat private to the person who wrote it, and refuses Office", async () => {
+    const s = await setup();
+    await s.enable();
+    const { threadId } = await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Hi" });
+    await s.settle();
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-b", "manager");
+    expect(await manager.query(api.agentChat.thread, { companyId: s.companyId, threadId })).toBeNull();
+    expect(await manager.query(api.agentChat.threads, { companyId: s.companyId })).toEqual([]);
+    expect(await refusal(manager.mutation(api.agentChat.send, { companyId: s.companyId, threadId, agent: "recruiter", text: "Hi" }))).toBeTruthy();
+    const office = await addMember(s.t, s.as, s.companyId, "office-c", "office");
+    expect(await refusal(office.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Hi" }))).toBeTruthy();
+  });
+
+  it("stops the agent's work on a thread", async () => {
+    const s = await setup();
+    await s.enable();
+    const { threadId, runId } = await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Look into everyone." });
+    await s.as.mutation(api.agentChat.stop, { companyId: s.companyId, threadId });
+    expect(await s.t.run(async (ctx) => (await ctx.db.get(runId))!.status)).toBe("stopped");
+  });
+
+  it("lets an agent speak first in its feed when it acted or proposed on its own, and stays quiet otherwise", async () => {
+    const s = await setup();
+    await s.enable();
+    const event = () => s.t.run((ctx) => recordEvent(ctx as unknown as MutationCtx, { companyId: s.companyId, type: "application.received", actor: { kind: "system" }, subject: { table: "companies", id: s.companyId } }));
+    resetMockAgentLLM([{ toolCalls: [{ name: "t_look", input: {} }] }, { text: "Nothing to do." }]);
+    await event();
+    await s.settle();
+    expect(await s.as.query(api.agentChat.unread, { companyId: s.companyId })).toBe(0);
+
+    resetMockAgentLLM([{ text: "Maya looks strong; I asked to reply.", toolCalls: [{ name: "t_send", input: { to: "maya@example.com", body: "Thanks for applying!" } }] }]);
+    await event();
+    await s.settle();
+    const agents = await s.as.query(api.agentChat.agents, { companyId: s.companyId });
+    const recruiter = agents.find((a) => a.agent === "recruiter")!;
+    expect(recruiter).toMatchObject({ unread: true, activity: "waiting" });
+    expect(await s.as.query(api.agentChat.unread, { companyId: s.companyId })).toBe(1);
+    const feed = (await s.as.query(api.agentChat.thread, { companyId: s.companyId, threadId: recruiter.feedId! }))!;
+    expect(feed.kind).toBe("feed");
+    expect(feed.messages).toHaveLength(1);
+    expect(feed.messages[0]).toMatchObject({ role: "agent", text: expect.stringContaining("Waiting for your decision") });
+    expect(feed.messages[0].run!.steps.some((step) => step.approval?.status === "pending")).toBe(true);
+    // Another manager reads the feed too.
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-b", "manager");
+    expect(await manager.query(api.agentChat.thread, { companyId: s.companyId, threadId: recruiter.feedId! })).not.toBeNull();
+  });
+
+  it("only attaches pictures the person uploaded themselves", async () => {
+    const s = await setup();
+    await s.enable();
+    const storageId = await s.t.run((ctx) => ctx.storage.store(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" })));
+    expect(await refusal(s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Look", images: [storageId as Id<"_storage">] }))).toBeTruthy();
+  });
+});
+
+describe("pictures for the model", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const storage = {
+    get: async (id: string) => (id === "gone" ? null : id === "pdf" ? new Blob([png], { type: "application/pdf" }) : new Blob([png], { type: "image/png" })),
+  };
+
+  it("reads named files into bytes, leaves out what isn't a picture, and never passes a bare id", async () => {
+    const messages: LLMMessage[] = [
+      { role: "user", text: "Look", images: [{ storageId: "a" }, { storageId: "gone" }, { storageId: "pdf" }] },
+      { role: "assistant", text: "", toolCalls: [{ id: "c1", name: "t", input: {} }] },
+      { role: "tool", results: [{ id: "c1", content: "{}", isError: false, images: [{ storageId: "b" }] }] },
+    ];
+    const out = await withImages({ storage } as never, messages, new Map());
+    expect(out[0]).toEqual({ role: "user", text: "Look", images: [{ mediaType: "image/png", data: btoa(String.fromCharCode(...png)) }] });
+    expect((out[2] as { results: { images: unknown[] }[] }).results[0].images).toHaveLength(1);
+    // The stored conversation is unchanged.
+    expect(messages[0]).toMatchObject({ images: [{ storageId: "a" }, { storageId: "gone" }, { storageId: "pdf" }] });
+
+    const sent = toAnthropicMessages(out);
+    expect(sent[0].content).toEqual([{ type: "image", source: { type: "base64", media_type: "image/png", data: expect.any(String) } }, { type: "text", text: "Look" }]);
+    const toolTurn = sent[2].content as { type: string; content: unknown }[];
+    expect(toolTurn[0]).toMatchObject({ type: "tool_result", content: [{ type: "text", text: "{}" }, { type: "image" }] });
+  });
+
+  it("sends at most eight pictures, newest first", async () => {
+    const messages: LLMMessage[] = Array.from({ length: 5 }, (_, i) => ({ role: "user" as const, text: `m${i}`, images: [{ storageId: `x${i}` }, { storageId: `y${i}` }] }));
+    const out = await withImages({ storage } as never, messages, new Map());
+    const counts = out.map((m) => (m.role === "user" ? (m.images?.length ?? 0) : 0));
+    expect(counts).toEqual([0, 2, 2, 2, 2]);
+  });
+});
+
+export type { T };

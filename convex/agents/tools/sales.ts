@@ -79,7 +79,13 @@ export const SALES_TOOLS: AgentTool[] = [
           .take(20);
         for (const row of rows) if (row.followUps === "on") found.push({ opportunityId: row._id, title: row.title, stage, quietDays: Math.floor((ctx.now - row.updatedAt) / 86_400_000) });
       }
-      return { ok: true, summary: `Found ${found.length} waiting opportunit${found.length === 1 ? "y" : "ies"}.`, result: { opportunities: found.sort((a, b) => b.quietDays - a.quietDays).slice(0, 25) } };
+      const sorted = found.sort((a, b) => b.quietDays - a.quietDays).slice(0, 25);
+      return {
+        ok: true,
+        summary: `Found ${found.length} waiting opportunit${found.length === 1 ? "y" : "ies"}.`,
+        result: { opportunities: sorted },
+        display: sorted.length ? [{ kind: "records", title: "Waiting opportunities", items: sorted.slice(0, 8).map((o) => ({ title: o.title, subtitle: `Quiet for ${o.quietDays} day${o.quietDays === 1 ? "" : "s"}`, badge: o.stage, href: "/app/agents/sales/pipeline" })) }] : undefined,
+      };
     },
   }),
   defineTool({

@@ -12,7 +12,7 @@
  * `execute` carries it out through the same business functions the rest of Selestial uses, inside the same
  * transaction as the gate, with an idempotency key, so it happens at most once.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Field } from "../../lib/chat/fields";
 import type { IntegrationId } from "../../lib/integrations";
@@ -44,7 +44,29 @@ export type Review = {
   urgent?: boolean;
 };
 
-export type Executed = { ok: true; summary: string; result?: unknown } | { ok: false; why: string };
+/**
+ * What a tool shows the person in agent chat beside its result: records as cards, a few numbers, a small chart,
+ * or pictures. For the screen only; the model reads `result`. Pictures in `images` are also shown to the model.
+ */
+export type Display =
+  | { kind: "records"; title?: string; items: { title: string; subtitle?: string; badge?: string; href?: string }[] }
+  | { kind: "stats"; title?: string; items: { label: string; value: string }[] }
+  | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[] }
+  | { kind: "images"; title?: string; storageIds: Id<"_storage">[] };
+
+/** The most pictures one tool result shows the model. */
+export const MAX_TOOL_IMAGES = 6;
+
+export type Executed =
+  | {
+      ok: true;
+      summary: string;
+      result?: unknown;
+      display?: Display[];
+      /** Pictures the model looks at with the result (a visit's photos). The company's own files only. */
+      images?: Id<"_storage">[];
+    }
+  | { ok: false; why: string };
 
 export type AgentTool = {
   name: string;

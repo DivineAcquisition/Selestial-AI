@@ -80,7 +80,17 @@ export const RETENTION_TOOLS: AgentTool[] = [
     input: { type: "object", properties: { lookbackDays: { type: "number", optional: true, min: 30, max: 365 } } },
     async execute(ctx, input) {
       const found = await quietCustomers(ctx, typeof input.lookbackDays === "number" ? input.lookbackDays : 180);
-      return { ok: true, summary: `Found ${found.length} quiet customer${found.length === 1 ? "" : "s"}.`, result: { customers: found } };
+      return {
+        ok: true,
+        summary: `Found ${found.length} quiet customer${found.length === 1 ? "" : "s"}.`,
+        result: { customers: found },
+        display: found.length
+          ? [
+              { kind: "records", title: "Quiet customers", items: found.slice(0, 8).map((c) => ({ title: c.name, subtitle: `${c.daysSinceLast} days since the last visit · usually every ${c.usualGapDays}`, badge: `${c.visits} visits`, href: `/app/clients/${c.customerId}` })) },
+              { kind: "chart", title: "Days since last visit", unit: "days", points: found.slice(0, 10).map((c) => ({ label: c.name.split(" ")[0] ?? c.name, value: c.daysSinceLast })) },
+            ]
+          : undefined,
+      };
     },
   }),
   defineTool({

@@ -12,10 +12,16 @@
  */
 
 export type ToolCall = { id: string; name: string; input: unknown };
-export type ToolResult = { id: string; content: string; isError: boolean };
+
+/**
+ * A picture the model is shown. The stored conversation keeps only the file's id; the loop reads the file and
+ * hands the adapter its bytes just before each request (loop.ts withImages), so a transcript stays small.
+ */
+export type ImageRef = { storageId: string } | { mediaType: string; data: string };
+export type ToolResult = { id: string; content: string; isError: boolean; images?: ImageRef[] };
 
 export type LLMMessage =
-  | { role: "user"; text: string }
+  | { role: "user"; text: string; images?: ImageRef[] }
   | { role: "assistant"; text: string; toolCalls: ToolCall[] }
   | { role: "tool"; results: ToolResult[] };
 
