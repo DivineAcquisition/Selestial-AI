@@ -6,19 +6,22 @@ Built November 28, 2026. Code: `convex/demoBookings.ts`, `convex/recruiterOffer.
 
 **December 2, 2026 (owner):** the $29 first month (then $39) is no longer tied to a booked call. It is offered on
 the `/recruiter` landing page too, to any company new to Recruiter, once per company (`convex/lib/demo/intro.ts`).
-The pre-call page copy is generic (it serves every booking: GHL from the main site, iClosed from the access host),
-its "Book a call" link is gone, and "What happens on the call" is three illustrated steps.
+The pre-call page copy is generic, its "Book a call" link is gone, and "What happens on the call" is three illustrated steps.
 
-Since December 2, 2026 the page also serves iClosed bookings from `/ai-team` (its call-details widget, and
-`/webhooks/iclosed`): see docs/marketing/ai-team-campaign.md.
+**December 6, 2026 (owner):** iClosed was the booking calendar. `/book-a-call` showed the iClosed scheduler.
 
-**December 6, 2026 (owner):** iClosed is now the only booking calendar. `/book-a-call` shows the iClosed scheduler
-(`src/components/marketing/book-call-calendar.tsx`, `ICLOSED.scheduler`), which carries the page's `utm_*` and
-referrer through iClosed's own widget script; the GoHighLevel embed (`BOOK_CALL_GHL`, `ghl-embed.tsx`) is removed.
-iClosed sends its own confirmations and reminders; Selestial's Growth workspace owns nurture, call prep, recovery
-and post-call follow-up (docs/growth/00-architecture.md). Bookings made on the old GoHighLevel calendar keep working
-(`ghl_contact` links are still accepted). The GoHighLevel setup below is kept as history; retiring it is
-docs/growth/02-ghl-cutover.md.
+**December 9, 2026:** Cal.com replaces iClosed as the booking calendar across the site. The changes:
+- `/book-a-call` (www) and `/ai-team` booking section (access host) now use Cal.com's inline embed
+  (`src/components/campaign/cal-widget.tsx`, `src/components/marketing/book-call-calendar.tsx`)
+- UTM parameters from the page are passed to the Cal.com embed as metadata
+- Cal.com redirects to `/demo/confirmed` with `uid` after booking; the existing Cal.com webhook (`/webhooks/cal`,
+  `CAL_WEBHOOK_SECRET`) verifies and records the booking
+- The iClosed call-details widget is removed from `/demo/confirmed`; booking details are shown in the
+  Selestial-rendered Appointment card using data from the Cal.com webhook
+- The iClosed webhook backend (`/webhooks/iclosed`) is kept but unused, since it may still receive retries
+  from bookings made before the switch
+- Cal.com's event redirect URL should be set to `https://www.selestial.io/demo/confirmed` with parameter forwarding
+- Bookings made on the old GoHighLevel calendar keep working (`ghl_contact` links are still accepted)
 
 ## The flow
 
@@ -120,18 +123,32 @@ GoHighLevel setup, **historical** (before December 6, 2026; the sub-account that
 3. Book one test appointment, then check the workflow's Execution Logs show 200 and Staff › Setup funnel ›
    Demo bookings lists it.
 
-Cal.com setup, on the demo event type (no Cal.com API involved):
+## Cal.com setup (the current calendar, as of December 9, 2026)
 
-1. **Redirect on booking** (Advanced): `https://<public site>/demo/confirmed`. Cal.com adds `uid`, the
-   attendee's name and email to that address; the server turns `uid` into a confirmation key and redirects to
-   `/demo/confirmed#<key>` before anything renders, dropping the rest. The embed's own booking event does the
-   same, whichever arrives first.
-2. **Webhook** (Webhooks tab): `https://stoic-gazelle-731.convex.site/webhooks/cal`, a secret equal to
-   `CAL_WEBHOOK_SECRET` on the production backend, for Booking Created, Requested, Rescheduled, Cancelled and
-   Rejected. The redirect only says a booking id; the signed webhook is what confirms it. Without the webhook
+The event type is https://cal.com/malik-sannie-sfhzzi/30min ("Selestial — Built Around Your Cleaning Business", 25 min on Google Meet).
+To use a different event type, set the `NEXT_PUBLIC_CAL_BOOKING_URL` environment variable.
+
+1. **Redirect on booking** (Event Type > Advanced > Redirect on booking): `https://www.selestial.io/demo/confirmed`
+   with **parameter forwarding** enabled. Cal.com adds `uid`, the attendee's name and email to that address;
+   the server turns `uid` into a confirmation key and redirects to `/demo/confirmed#<key>` before anything
+   renders, dropping the rest.
+
+2. **Webhook** (Settings > Webhooks): Create a webhook with:
+   - URL: `https://stoic-gazelle-731.convex.site/webhooks/cal`
+   - Secret: a strong random secret (this must match `CAL_WEBHOOK_SECRET` on the Convex backend)
+   - Events: Booking Created, Booking Requested, Booking Rescheduled, Booking Cancelled, Booking Rejected
+   The redirect only says a booking id; the signed webhook is what confirms it. Without the webhook,
    the page shows "confirming", then "We couldn't confirm this booking yet".
+
 3. Optional: a booking question whose answers are exactly the five call-prep options; the page then starts
    from the answer given.
+
+### Environment variables
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_CAL_BOOKING_URL` | Vercel (Next.js) | The Cal.com booking URL. Defaults to `https://cal.com/malik-sannie-sfhzzi/30min`. Set this to change the calendar. |
+| `CAL_WEBHOOK_SECRET` | Convex | The secret of the Cal.com webhook. Must match the secret configured in Cal.com. Without it, every delivery is refused and pages stay "confirming". |
 
 The Recruiter landing page (/recruiter) also sells Recruiter directly: its buttons say "Start Recruiter — $39/month"
 and lead through sign-up to /app/recruiter-start, which offers the $29 month when a verified booking is linked

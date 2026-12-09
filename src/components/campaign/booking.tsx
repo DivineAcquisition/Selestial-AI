@@ -2,17 +2,19 @@
 
 /**
  * The booking section that ends the access host's root: what the working session covers and what to think about
- * beforehand on the left, the iClosed calendar on the right (stacked below the xl breakpoint so the calendar never
- * gets cramped). Booking happens here; nothing navigates away until iClosed finishes a booking and opens the one
- * pre-call page. The campaign video now sits in the hero (src/components/campaign/vsl.tsx).
+ * beforehand on the left, the Cal.com calendar on the right (stacked below the xl breakpoint so the calendar never
+ * gets cramped). Booking happens here; after a booking Cal.com redirects to the pre-call page.
+ * The campaign video now sits in the hero (src/components/campaign/vsl.tsx).
+ *
+ * Replaced iClosed with Cal.com December 9, 2026.
  */
 import { useRef } from "react";
 
-import { BOOKING, BOOKING_ANCHOR, ICLOSED } from "@/lib/campaign/ai-team";
+import { BOOKING, BOOKING_ANCHOR, CAL_COM } from "@/lib/campaign/ai-team";
 import { trackCampaign } from "@/lib/campaign/analytics";
 import { cn } from "@/lib/utils";
 
-import { IclosedWidget, type WidgetState } from "./iclosed-widget";
+import { CalWidget, type CalWidgetState } from "./cal-widget";
 
 const tick = (
   <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -61,11 +63,11 @@ export function BookingSection() {
 
 const panel = "rounded-3xl border border-[#e7e1fb] bg-white/90 shadow-[0_30px_80px_-50px_rgba(81,38,199,0.45)] backdrop-blur";
 
-/** The iClosed calendar: the access host's only booking calendar. */
+/** The Cal.com calendar: the access host's booking calendar (replaced iClosed December 9, 2026). */
 export function CalendarPanel({ heading = BOOKING.calendar.heading, copy = BOOKING.calendar.copy, expectations = BOOKING.calendar.expectations }: { heading?: string; copy?: string; expectations?: readonly string[] } = {}) {
-  const provider = "iclosed";
+  const provider = "cal";
   const announced = useRef<string | null>(null);
-  const onState = (state: WidgetState) => {
+  const onState = (state: CalWidgetState) => {
     if (state !== "ready" && state !== "failed") return;
     if (announced.current === state) return;
     announced.current = state;
@@ -90,11 +92,10 @@ export function CalendarPanel({ heading = BOOKING.calendar.heading, copy = BOOKI
       </ul>
       ) : null}
       <div className="mt-5 overflow-hidden rounded-2xl border border-border">
-          <IclosedWidget
-            kind="scheduler"
-            dataUrl={ICLOSED.scheduler.dataUrl}
-            title={ICLOSED.scheduler.title}
-            height={ICLOSED.scheduler.height}
+          <CalWidget
+            username={CAL_COM.username}
+            eventSlug={CAL_COM.eventSlug}
+            height={CAL_COM.height}
             onState={onState}
             renderStatus={(state, retry) =>
               state === "failed" ? (
