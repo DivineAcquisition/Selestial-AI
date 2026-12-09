@@ -117,3 +117,12 @@ Talking to an agent directly is described in [chat.md](chat.md).
 - Model cost is tracked per run and per day against the runtime's own budget. It is not yet charged as plan credits
   through a rate card.
 - Retention has no money tool. Remedies, refunds and payment recovery stay with the existing approval flows.
+
+
+## Intelligence hooks
+
+The runtime uses the intelligence layer's three hooks:
+
+- **Routing** (`convex/intelligence/router.ts`): `enqueueAgentRun` asks `routeRun` for the run's reasoning level from what started it, and records it on the run as `route` (level, tier, the model chosen, why, router version). A run whose caller set no limits takes the level's limits, which are never above the runtime defaults; chat and handoff runs keep their own. When the run starts, the routed model replaces the deployment's default, unless `AGENT_LLM_MODEL` pins one or another provider is set. Rates come from the registry's entry for that model, so cost and budgets stay exact.
+- **Pre-run check** (`mayRun`): the checkpoint before every turn stops the run when the company is closed, its plan no longer covers the agent, or its known credit balance is empty. Nothing is charged here. Prospector keeps its own entitlement path.
+- **Business context** (`convex/intelligence/context.ts` `agentContext`): the agent's own sections of what the business knows now, with sources, go into the system prompt as data.

@@ -11,6 +11,7 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { routeRun } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
 import { untrusted as wrapUntrusted } from "./safety";
 import { ACTIVE_RUN_STATUSES } from "./schema";
@@ -73,6 +74,9 @@ export async function enqueueAgentRun(
   }
 
   const now = Date.now();
+  // The reasoning level from what started the run. A caller that set its own limits (chat, handoff contracts)
+  // keeps them; otherwise the level's limits apply, which are never above the runtime's defaults.
+  const route = routeRun({ agent: input.agent, trigger: { kind: input.trigger.kind, name: input.trigger.name } });
   const runId = await ctx.db.insert("agentRuns", {
     companyId: input.companyId,
     agent: input.agent,
@@ -89,7 +93,8 @@ export async function enqueueAgentRun(
     inputTokens: 0,
     outputTokens: 0,
     costMicros: 0,
-    limits: { ...DEFAULT_LIMITS, ...input.limits },
+    limits: input.limits ? { ...DEFAULT_LIMITS, ...input.limits } : { ...route.limits },
+    route: { level: route.level, tier: route.tier, ...(route.model ? { model: route.model } : {}), why: route.why.slice(0, 400), version: route.version },
     createdAt: now,
   });
   await bumpUsage(ctx, input.companyId, input.agent, now, { runs: 1 });

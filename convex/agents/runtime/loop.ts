@@ -18,6 +18,8 @@ import { relatedMemory } from "../memory/embed";
 import { memoryLine, recentMemory } from "../memory/store";
 import { runToolCall, logStep } from "./gate";
 import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./provider";
+import { agentContext } from "../../intelligence/context";
+import { mayRun } from "../../intelligence/router";
 import { agentProvider } from "./providers";
 import { systemPrompt } from "./prompt";
 import { specsFor, toolsFor } from "./registry";
@@ -118,13 +120,16 @@ export const begin = internalMutation({
     await ctx.db.patch(run._id, { status: "running", startedAt: now, heartbeatAt: now, inbox: [], transcript: fitTranscript(messages) });
     const settings = await settingsOf(ctx, run.companyId, run.agent);
     const memory = (await recentMemory(ctx, run.companyId, run.entityKey)).map(memoryLine);
+    // What the agent should know about the business now (convex/intelligence/context.ts), within its own sections.
+    const business = await agentContext(ctx, run.companyId, run.agent, now);
     return {
+      model: run.route?.model ?? null,
       agent: run.agent,
       companyId: run.companyId,
       entityKey: run.entityKey,
       goal: run.goal,
       messages,
-      system: systemPrompt({ agent: run.agent, companyName: company.name, timezone: company.timezone, now, toneNotes: settings?.toneNotes, memory, goal: run.goal }),
+      system: systemPrompt({ agent: run.agent, companyName: company.name, timezone: company.timezone, now, toneNotes: settings?.toneNotes, memory, business, goal: run.goal }),
     };
   },
 });
@@ -141,6 +146,11 @@ export const checkpoint = internalMutation({
     if (stop) return (await finish(ctx, run, "stopped", stop), { ok: false });
     const verdict = agentVerdict(company, run.agent);
     if (!verdict.ok && run.agent !== "prospector") return (await finish(ctx, run, "stopped", verdict.message), { ok: false });
+    // The company's plan and credits, from Selestial's copy of the billing record. Nothing is charged here.
+    if (run.agent !== "prospector") {
+      const may = await mayRun(ctx, run.companyId, run.agent);
+      if (!may.ok) return (await finish(ctx, run, "stopped", may.why), { ok: false });
+    }
     if (run.turns >= run.limits.maxSteps) return (await finish(ctx, run, "stopped", `Reached the limit of ${run.limits.maxSteps} steps.`), { ok: false });
     if (run.costMicros >= run.limits.maxCostMicros) return (await finish(ctx, run, "stopped", "Reached this run's budget."), { ok: false });
     if (run.startedAt !== undefined && now - run.startedAt > run.limits.timeoutMs) return (await finish(ctx, run, "stopped", "Ran out of time."), { ok: false });
@@ -254,7 +264,8 @@ export const run = internalAction({
     const started = await ctx.runMutation(internal.agents.runtime.loop.begin, { runId: args.runId });
     if (!started) return;
     const messages: LLMMessage[] = started.messages;
-    const choice = agentProvider();
+    // The model the router chose for this run's level, unless the deployment pins its own (router.ts).
+    const choice = agentProvider(started.model ? { ...process.env, AGENT_LLM_MODEL: started.model } : process.env);
     if (!choice.ok) {
       await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words: choice.why } });
       return;

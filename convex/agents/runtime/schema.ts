@@ -69,6 +69,11 @@ export const agentRuntimeTables = {
     /** Estimated model cost in millionths of a US dollar, from the registry's published rates. */
     costMicros: v.number(),
     limits: v.object({ maxSteps: v.number(), maxCostMicros: v.number(), timeoutMs: v.number() }),
+    /**
+     * The reasoning level the compute router gave this run (convex/intelligence/router.ts), from what started it:
+     * the tier, the model it chose (absent when the deployment's own model was kept) and why.
+     */
+    route: v.optional(v.object({ level: v.number(), tier: v.string(), model: v.optional(v.string()), why: v.string(), version: v.string() })),
     provider: v.optional(v.string()),
     model: v.optional(v.string()),
     /** Approvals this run is waiting on. It resumes when the last is decided or expires. */

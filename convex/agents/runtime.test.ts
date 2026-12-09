@@ -18,6 +18,7 @@ import { holdReason } from "./runtime/gate";
 import { mockAgentLLM, resetMockAgentLLM } from "./runtime/providers/mock";
 import { redactText } from "./runtime/redact";
 import { setTestTools } from "./runtime/registry";
+import { LEVEL_LIMITS } from "../intelligence/router";
 import { enqueueAgentRun } from "./runtime/runs";
 import { outboundProblem } from "./runtime/safety";
 import { consentProblem } from "./runtime/send";
@@ -122,6 +123,37 @@ describe("agent runtime", () => {
     delete process.env.AGENT_RUNTIME_PAUSED;
     setTestTools("recruiter", null);
     setTestTools("retention", null);
+  });
+
+  describe("intelligence hooks", () => {
+    it("records the router's level, applies its limits, and gives the agent the business context", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      const event = await s.t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId: s.companyId, agent: "recruiter", trigger: { kind: "event", name: "application.received" }, entityKey: "applications:9", dedupKey: "route-1", goal: "Screen them." }));
+      const run = await s.runOf(event!.runId);
+      // A read-and-answer event is Rapid, with Rapid's smaller limits. The mock provider keeps its own model.
+      expect(run.route).toMatchObject({ level: 1, tier: "economical" });
+      expect(run.route?.model).toBeUndefined();
+      expect(run.limits).toEqual(LEVEL_LIMITS[1]);
+      // A caller that set its own limits keeps them.
+      const chat = await s.t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId: s.companyId, agent: "recruiter", trigger: { kind: "manual", name: "chat" }, entityKey: "chat:1", dedupKey: "route-2", goal: "Hi.", limits: { maxSteps: 16 } }));
+      expect((await s.runOf(chat!.runId)).limits.maxSteps).toBe(16);
+      resetMockAgentLLM([{ text: "Done." }]);
+      await settle(s.t);
+      expect(mockAgentLLM.seen[0].system).toContain("What you know about the business now");
+      expect(mockAgentLLM.seen[0].system).toContain("Alpha Cleaning");
+    });
+
+    it("stops a run at its checkpoint when the plan no longer lets the agent act", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      const started = await s.enqueue("recruiter", "applications:10", "may-1");
+      await s.t.run((ctx) => ctx.db.patch(s.companyId, { closingAt: Date.now() }));
+      await settle(s.t);
+      const run = await s.runOf(started!.runId);
+      expect(run.status).toBe("stopped");
+      expect(mockAgentLLM.seen).toHaveLength(0);
+    });
   });
 
   describe("the rollout flag", () => {
@@ -406,7 +438,8 @@ describe("agent runtime", () => {
       await settle(s.t);
       const run = await s.runOf(runId);
       expect(run.status).toBe("stopped");
-      expect(run.turns).toBe(12);
+      // The router's level for this run sets its step limit (standard work: Operational).
+      expect(run.turns).toBe(LEVEL_LIMITS[2].maxSteps);
     });
 
     it("stops at the agent's daily budget", async () => {

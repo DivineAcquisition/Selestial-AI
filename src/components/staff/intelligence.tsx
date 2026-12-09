@@ -109,8 +109,9 @@ export function IntelligenceView({ data }: { data: IntelligenceOverview }) {
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
           <Row label="By state" value={line(runs.active, RUN_LABEL)} />
           <Row label="By agent" value={line(Object.fromEntries(Object.entries(runs.byAgent).map(([k, n]) => [AGENT_LABEL(k), n])))} />
+          <Row label="Reasoning level" value={line(Object.fromEntries(Object.entries(runs.byLevel).map(([k, n]) => [k === "not recorded" ? "not recorded (older runs)" : `at level ${k}`, n])))} />
         </dl>
-        <p className="mt-2 text-xs text-muted-foreground">Finished runs, their steps and cost are in each company&apos;s agent pages. The reasoning level a run was given is not recorded on runs yet.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Finished runs, their steps and cost are in each company&apos;s agent pages. Each run records the reasoning level the router gave it.</p>
       </Panel>
     </div>
   );

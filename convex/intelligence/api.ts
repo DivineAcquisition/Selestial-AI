@@ -189,7 +189,7 @@ export const staffOverview = staffQuery({
     }
 
     // Runtime runs still working, by agent and state. Finished runs are the runtime's own report (docs/agents/runtime.md).
-    const runs = { active: {} as Record<string, number>, byAgent: {} as Record<string, number>, stale: 0 };
+    const runs = { active: {} as Record<string, number>, byAgent: {} as Record<string, number>, byLevel: {} as Record<string, number>, stale: 0 };
     for (const status of ["queued", "running", "waiting_approval"] as const) {
       const rows = await ctx.db
         .query("agentRuns")
@@ -198,6 +198,7 @@ export const staffOverview = staffQuery({
       for (const row of rows) {
         count(runs.active, status);
         count(runs.byAgent, row.agent);
+        count(runs.byLevel, row.route ? String(row.route.level) : "not recorded");
         if (status === "running" && (row.heartbeatAt ?? row.createdAt) < now - 10 * 60_000) runs.stale += 1;
       }
     }
