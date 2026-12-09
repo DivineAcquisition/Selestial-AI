@@ -1,4 +1,5 @@
 import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { LogoCircle } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
 export type Activity = "idle" | "working" | "waiting";
@@ -11,7 +12,7 @@ const SIZES = { sm: "size-7", md: "size-9", lg: "size-11", xl: "size-20" } as co
  */
 export function AgentOrb({ agent, activity = "idle", size = "md", className }: { agent: string; activity?: Activity; size?: keyof typeof SIZES; className?: string }) {
   return (
-    <span className={cn("agent-orb inline-flex shrink-0 rounded-full bg-card", SIZES[size], className)} data-activity={activity} aria-hidden>
+    <span className={cn("agent-orb inline-flex shrink-0 items-center justify-center rounded-full bg-card leading-none", SIZES[size], className)} data-activity={activity} aria-hidden>
       {size === "xl" ? (
         <span className="size-full overflow-hidden rounded-full">
           {/* eslint-disable-next-line @next/next/no-img-element -- the same portrait AgentAvatar serves, at a larger size */}
@@ -20,6 +21,15 @@ export function AgentOrb({ agent, activity = "idle", size = "md", className }: {
       ) : (
         <AgentAvatar agent={agent as AgentId} size={size === "lg" ? "lg" : size === "md" ? "md" : "sm"} />
       )}
+    </span>
+  );
+}
+
+/** Selestial AI in the same ring as the agents: the logo fills the whole circle. */
+export function SelestialOrb({ activity = "idle", size = "md", className }: { activity?: Activity; size?: keyof typeof SIZES; className?: string }) {
+  return (
+    <span className={cn("agent-orb inline-flex shrink-0 items-center justify-center rounded-full bg-card leading-none", SIZES[size], className)} data-activity={activity} aria-hidden>
+      <LogoCircle className="size-full" />
     </span>
   );
 }

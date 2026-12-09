@@ -55,3 +55,13 @@ run moves on. Every manager who may use the agent reads its Updates thread. Writ
   an agent did is exported as its runs and steps.
 - **Deletion.** Deleting a company deletes all of these tables, with the pictures. Deleting a chat removes the
   conversation and keeps the runs in the run log.
+
+## Selestial AI
+
+Company Chat is now **Selestial AI**. It answers questions and does work with its own tools, as before, and it also directs the agents (`convex/lib/chat/agentTeamTools.ts`):
+
+- `team_status` lists each agent the person may use: whether it can take work now (and why not), whether it is working or waiting on an approval, and its last answer.
+- `hand_to_agent` gives one agent a task. It opens a chat between the person and that agent, or continues one named by `threadId`, through the same `startAgentChat` the agent chat uses (`convex/agents/chat/start.ts`). The message reads "Selestial AI: …", the run's trigger is `selestial_ai`, and the agent works under its own gate, levels and approvals. Selestial AI never widens what an agent may do. It is a write for Owners and Managers.
+- `read_agent_chat` reports where a handed task stands: working, waiting on an approval (and for what), or done with the answer and the actions taken.
+
+In the thread, a handoff shows as a live card with the agent's orb, status and answer, and a button that opens that agent's chat. Selestial AI's face is the logo filling the whole circle (`LogoCircle`, `SelestialOrb`). Only one of the two panels is open at a time: the agent switcher starts with Selestial AI, and Selestial AI's panel has a row of agent orbs.

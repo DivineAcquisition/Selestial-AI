@@ -12,11 +12,13 @@ import { Markdown } from "@/components/app/chat/markdown";
 import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
-import { LogoMark } from "@/components/brand/logo";
+import { useAgentChat } from "@/components/app/agent-chat/panel";
+import { AgentOrb, SelestialOrb, type Activity } from "@/components/app/agent-chat/orb";
 import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   CircleSlash,
   Copy,
   FileText,
@@ -52,12 +54,7 @@ type Artifact = { artifactId: string; title: string; kind: string; state: string
 // ── Small pieces ─────────────────────────────────────────────────────────────────────────────────
 
 function Avatar({ live }: { live?: boolean }) {
-  return (
-    <span className="relative mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-brand-500/30 bg-card shadow-[0_6px_18px_-10px_rgba(104,56,239,0.7)]" aria-hidden>
-      <LogoMark className="size-5" />
-      {live ? <span className="live-pulse absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-brand-400" /> : null}
-    </span>
-  );
+  return <SelestialOrb activity={live ? "working" : "idle"} size="sm" className="mt-0.5" />;
 }
 
 export function Thinking() {
@@ -208,14 +205,22 @@ function ApprovalCard({ step }: { step: Step }) {
 function WorkLog({ steps }: { steps: Step[] }) {
   const open = useDetail();
   const working = steps.some((step) => step.status === "running");
+  const waiting = steps.some((step) => step.status === "awaiting_approval");
+  const [expanded, setExpanded] = useState<boolean | null>(null);
+  // Folded once the work is done, like an agent's "Worked for N steps"; open while it runs or waits on you.
+  const shown = expanded ?? (working || waiting || steps.length === 1);
   const specialists = [...new Set(steps.map((step) => step.agent).filter((agent): agent is string => Boolean(agent)))];
+  const handoffs = steps.filter((step) => step.tool === "hand_to_agent" && step.status === "done" && handoffOf(step));
   return (
-    <section aria-label="Work done for this answer" className="rounded-xl border border-border bg-card/70">
-      <header className="flex items-center gap-2 border-b border-border px-3.5 py-2 text-xs">
+    <div className="grid gap-2">
+    <section aria-label="Work done for this answer" className="overflow-hidden rounded-2xl border border-border bg-card/70">
+      <button type="button" onClick={() => setExpanded(!shown)} aria-expanded={shown} className={cn("flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-brand-500", shown && "border-b border-border")}>
         <Sparkles className="size-3.5 text-brand-300" aria-hidden />
         <span className={cn("font-medium text-strong", working && "live-shimmer-text")}>{working ? "Working" : `${steps.length} step${steps.length === 1 ? "" : "s"}`}</span>
-        {specialists.length ? <span className="text-muted-foreground">· with {specialists.map((agent) => SPECIALIST_NAMES[agent] ?? agent).join(", ")}</span> : null}
-      </header>
+        {specialists.length ? <span className="min-w-0 flex-1 truncate text-muted-foreground">· with {specialists.map((agent) => SPECIALIST_NAMES[agent] ?? agent).join(", ")}</span> : <span className="flex-1" />}
+        <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", shown && "rotate-180")} aria-hidden />
+      </button>
+      {shown ? (
       <ol className="grid px-3.5 py-2.5">
         {steps.map((step, index) => (
           <li key={step.stepId} className="relative flex gap-3 pb-3 last:pb-0">
@@ -250,7 +255,54 @@ function WorkLog({ steps }: { steps: Step[] }) {
           </li>
         ))}
       </ol>
+      ) : null}
     </section>
+    {handoffs.map((step) => <HandoffCard key={step.stepId} handoff={handoffOf(step)!} />)}
+    </div>
+  );
+}
+
+type Handoff = { agent: string; name: string; threadId: string };
+function handoffOf(step: Step): Handoff | null {
+  if (!step.result) return null;
+  try {
+    const data = JSON.parse(step.result) as Partial<Handoff>;
+    return data.agent && data.threadId ? { agent: data.agent, name: data.name ?? SPECIALIST_NAMES[data.agent] ?? data.agent, threadId: data.threadId } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Work Selestial AI handed to an agent: the agent's own chat, live. It shows whether the agent is working,
+ * waiting on an approval or done, with the start of its answer, and opens that chat beside the page.
+ */
+function HandoffCard({ handoff }: { handoff: Handoff }) {
+  const { companyId } = useCompany();
+  const { openChat } = useAgentChat();
+  const thread = useQuery(api.agentChat.thread, { companyId, threadId: handoff.threadId as Id<"agentThreads"> });
+  const run = thread?.messages.map((message) => message.run).filter((row) => row !== null).at(-1) ?? null;
+  const status = run?.status ?? "queued";
+  const activity: Activity = status === "running" || status === "queued" ? "working" : status === "waiting_approval" ? "waiting" : "idle";
+  const words = activity === "working" ? "Working on it…" : activity === "waiting" ? "Waiting on your approval" : status === "done" ? "Done" : "Stopped";
+  const answer = status === "done" ? run?.result : null;
+  return (
+    <div className="flex items-start gap-3 rounded-2xl border border-brand-500/25 bg-gradient-to-br from-brand-500/[0.07] to-transparent p-3">
+      <AgentOrb agent={handoff.agent} activity={activity} size="md" />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
+          <span className="font-semibold text-strong">{handoff.name}</span>
+          <span className={cn("text-xs", activity === "working" ? "live-shimmer-text text-muted-foreground" : activity === "waiting" ? "text-warning-foreground" : "text-muted-foreground")}>{words}</span>
+        </p>
+        {answer ? <p className="mt-0.5 line-clamp-3 text-[13px] leading-relaxed text-muted-foreground">{answer}</p> : thread === null ? <p className="mt-0.5 text-[13px] text-muted-foreground">This chat isn&apos;t yours to open.</p> : null}
+        {thread ? (
+          <button type="button" onClick={() => openChat(handoff.agent as never, handoff.threadId as Id<"agentThreads">)} className="group mt-2 inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+            Open chat with {handoff.name}
+            <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -370,7 +422,7 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
       <Avatar live={streaming} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
-          <span className="font-semibold text-strong">Selestial</span>
+          <span className="font-semibold text-strong">Selestial AI</span>
           <span className={cn("text-muted-foreground", streaming && "live-shimmer-text")}>{verbFor(message, allSteps)}</span>
           {message.answeredBy ? <span className="text-[11px] text-muted-foreground/80">· {message.answeredBy}</span> : null}
         </p>
@@ -508,12 +560,10 @@ export function EmptyChat({ compact, onPick, pageStarters }: { compact?: boolean
   return (
     <div className={cn("flex flex-col", compact ? "gap-4 py-4" : "gap-6 py-6 sm:py-10")}>
       <div className="flex items-center gap-3">
-        <span className="relative inline-flex size-11 items-center justify-center rounded-full border border-brand-500/30 bg-card shadow-[0_12px_32px_-14px_rgba(104,56,239,0.8)]" aria-hidden>
-          <LogoMark className="size-7" />
-        </span>
+        <SelestialOrb size="lg" />
         <div>
           <h2 className={cn("font-heading tracking-tight text-strong", compact ? "text-lg" : "text-2xl sm:text-3xl")}>What would you like to work on?</h2>
-          <p className="text-sm text-muted-foreground">Ask about your business, build something useful, or get work done.</p>
+          <p className="text-sm text-muted-foreground">Ask about your business, get work done, or tell your agents what to do.</p>
         </div>
       </div>
       {pageStarters ? (
@@ -599,7 +649,7 @@ export function ConversationBody({ conversationId, compact, onChoice }: { conver
       </ol>
       {error ? <NoticeLine tone="error" text={error} /> : null}
       <p className="sr-only" aria-live="polite">
-        {live ? "Selestial is working on a response." : thread.conversation.state === "awaiting_approval" ? "A step needs your approval." : thread.run?.status === "failed" ? "The response failed." : thread.run?.status === "completed" ? "The response is complete." : ""}
+        {live ? "Selestial AI is working on a response." : thread.conversation.state === "awaiting_approval" ? "A step needs your approval." : thread.run?.status === "failed" ? "The response failed." : thread.run?.status === "completed" ? "The response is complete." : ""}
       </p>
       <div ref={end} />
     </>

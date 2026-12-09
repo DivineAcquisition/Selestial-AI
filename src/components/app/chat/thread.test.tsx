@@ -60,7 +60,7 @@ describe("Ask Selestial and page starters", () => {
   });
 
   it("Ask Selestial is a named button inside the workspace and nothing outside it", () => {
-    expect(render(<AskAbout prompt="Help" />, store({}))).toContain("Ask Selestial</button>");
+    expect(render(<AskAbout prompt="Help" />, store({}))).toContain("Ask Selestial AI</button>");
     expect(render(<AskAbout prompt="Help" />, null)).toBe("");
   });
 });

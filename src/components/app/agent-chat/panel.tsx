@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
+import { useChat } from "@/components/app/chat/chat-context";
 import { canManage, useCompany } from "@/components/app/company";
 import { ArrowUpRight, ChevronDown, Plus, X } from "@/components/icons";
 import { BorderBeam } from "@/components/ui/border-beam";
@@ -14,7 +15,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Agent } from "../../../../convex/lib/statuses";
 import { Conversation } from "./conversation";
-import { ACTIVITY_WORDS, AgentOrb } from "./orb";
+import { ACTIVITY_WORDS, AgentOrb, SelestialOrb } from "./orb";
 
 type Target = { agent: Agent | null; threadId: Id<"agentThreads"> | null };
 type AgentChat = { open: boolean; target: Target; openChat: (agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => void; close: () => void; setThread: (threadId: Id<"agentThreads"> | null) => void };
@@ -51,10 +52,18 @@ const LAST = "selestial.agent-chat.last";
 export function AgentChatProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<Target>({ agent: null, threadId: null });
+  const { panelOpen, closePanel } = useChat();
+  // One conversation in front at a time: opening Selestial AI's panel puts the agent chat away, and the reverse.
+  const [seenPanel, setSeenPanel] = useState(panelOpen);
+  if (panelOpen !== seenPanel) {
+    setSeenPanel(panelOpen);
+    if (panelOpen) setOpen(false);
+  }
   const openChat = useCallback((agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => {
     setTarget((current) => ({ agent: agent ?? current.agent, threadId: threadId === undefined ? (agent && agent !== current.agent ? null : current.threadId) : threadId }));
     setOpen(true);
-  }, []);
+    if (panelOpen) closePanel();
+  }, [panelOpen, closePanel]);
   const close = useCallback(() => setOpen(false), []);
   const setThread = useCallback((threadId: Id<"agentThreads"> | null) => setTarget((current) => ({ ...current, threadId })), []);
   useEffect(() => {
@@ -102,14 +111,22 @@ export function Spark({ className }: { className?: string }) {
 }
 
 /** The agents as a row of orbs: pick who to talk to. */
-export function AgentSwitcher({ current, onPick }: { current: Agent | null; onPick: (agent: Agent) => void }) {
+export function AgentSwitcher({ current, onPick, onSelestial }: { current: Agent | null; onPick: (agent: Agent) => void; onSelestial?: () => void }) {
   const { companyId } = useCompany();
   const agents = useQuery(api.agentChat.agents, { companyId });
   return (
-    <ul className="flex items-center gap-1.5" aria-label="Agents">
+    <ul className="flex items-center gap-2" aria-label="Agents">
+      {onSelestial ? (
+        <li className="mr-1 border-r border-border pr-3">
+          <button type="button" onClick={onSelestial} title="Selestial AI · directs your agents" className="relative flex items-center justify-center rounded-full p-0.5 leading-none opacity-80 transition-all hover:opacity-100">
+            <SelestialOrb size="sm" />
+            <span className="sr-only">Selestial AI</span>
+          </button>
+        </li>
+      ) : null}
       {(agents ?? []).map((a) => (
         <li key={a.agent}>
-          <button type="button" onClick={() => onPick(a.agent)} aria-pressed={current === a.agent} title={`${a.name} · ${a.available ? ACTIVITY_WORDS[a.activity] : "Not available"}`} className={cn("relative rounded-full p-0.5 transition-all", current === a.agent ? "scale-110 ring-2 ring-brand-500" : "opacity-60 hover:opacity-100", !a.available && "grayscale")}>
+          <button type="button" onClick={() => onPick(a.agent)} aria-pressed={current === a.agent} title={`${a.name} · ${a.available ? ACTIVITY_WORDS[a.activity] : "Not available"}`} className={cn("relative flex items-center justify-center rounded-full p-0.5 leading-none transition-all", current === a.agent ? "scale-105 ring-2 ring-brand-500 ring-offset-1 ring-offset-background" : "opacity-60 hover:opacity-100", !a.available && "grayscale")}>
             <AgentOrb agent={a.agent} activity={a.activity} size="sm" />
             <span className="sr-only">{a.name}</span>
             {a.unread ? <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning ring-2 ring-card" aria-hidden /> : null}
@@ -163,6 +180,7 @@ function ThreadMenu({ agent, threadId, feedId, onPick }: { agent: Agent; threadI
 export function AgentChatPanel() {
   const { companyId, role } = useCompany();
   const { open, target, close, openChat, setThread } = useAgentChat();
+  const { openPanel } = useChat();
   const agents = useQuery(api.agentChat.agents, open && canManage(role) ? { companyId } : "skip");
   const context = usePageContext();
   useEffect(() => {
@@ -189,7 +207,7 @@ export function AgentChatPanel() {
         </button>
       </header>
       <div className="border-b border-border px-3.5 py-2">
-        <AgentSwitcher current={target.agent} onPick={(agent) => openChat(agent, null)} />
+        <AgentSwitcher current={target.agent} onPick={(agent) => openChat(agent, null)} onSelestial={() => openPanel()} />
       </div>
       <Conversation key={`${target.agent}:${target.threadId ?? "new"}`} agent={target.agent} name={row?.name ?? ""} threadId={target.threadId} onThread={setThread} context={context} about={row?.responsibility ?? null} why={row?.why ?? null} compact />
     </section>

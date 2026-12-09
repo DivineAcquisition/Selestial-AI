@@ -245,7 +245,7 @@ export function Composer({
   return (
     <div>
       <form
-        className={cn("relative rounded-2xl border border-border bg-card p-2 shadow-sm transition-colors focus-within:border-brand-500/50", !compact && "p-2.5 shadow-[0_18px_50px_-30px_rgba(104,56,239,0.55)]")}
+        className={cn("relative rounded-[1.4rem] border border-border bg-card p-2 shadow-[0_8px_30px_-12px_rgba(81,38,199,0.35)] transition-colors focus-within:border-brand-500/60", !compact && "p-2.5")}
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
