@@ -5,7 +5,7 @@
  * Search, filters, sort and paging happen on the server; the view, filters and an open quick view live in
  * the address, and coming back from a profile returns to the same place on the page.
  */
-import { AskAbout } from "@/components/app/agentic";
+import { AskAbout, EmptyState } from "@/components/app/agentic";
 import { AddMenu, ListToolbar, NoMatches, ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { MIGRATION_PATH } from "@/components/app/migration/entry";
@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { AddClientForm } from "./add-client";
-import { CategoryChips, ClientMark, day, EmptyState, RelationshipBadge, StaffingLine } from "./bits";
+import { CategoryChips, ClientMark, day, RelationshipBadge, StaffingLine } from "./bits";
 import { ClientRecord } from "./quick-view";
 import { ActionMenu } from "./menu";
 import { rememberScroll, takeScroll, useDirectoryState, viewOf, type DirectoryState } from "./state";
@@ -344,26 +344,19 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
         {filtered ? (
           <NoMatches who="nobody" detail="Try fewer words or clear a filter. Search covers names, contacts, emails, phones and addresses." onClear={onClear} />
         ) : view === "prospects" ? (
-          <EmptyState title="No prospects">A lead from Google, or a client you add as a prospect, waits here until a visit is booked.</EmptyState>
+          <EmptyState title="No prospects" detail="A lead from Google, or a client you add as a prospect, waits here until a visit is booked." />
         ) : view === "archived" ? (
-          <EmptyState title="Nothing archived">Archived clients keep their history and can be restored.</EmptyState>
+          <EmptyState title="Nothing archived" detail="Archived clients keep their history and can be restored." />
         ) : view === "all" ? (
-          <EmptyState
-            title="No clients yet"
-            action={
-              <Button variant="primary" onClick={onAdd}>
-                <Plus aria-hidden /> Add your first client
-              </Button>
-            }
-          >
-            Add a client with their first property, then book a visit or set up a recurring plan. Moving from Jobber, Housecall Pro, BookingKoala or a spreadsheet?{" "}
-            <Link href={MIGRATION_PATH} className="font-medium text-brand-300 underline-offset-2 hover:underline">
-              Bring your business to Selestial
-            </Link>
-            .
-          </EmptyState>
+          <EmptyState title="No clients yet" action={
+                                          <Button variant="primary" onClick={onAdd}>
+                                            <Plus aria-hidden /> Add your first client
+                                          </Button>
+                                        } detail={<>Add a client with their first property, then book a visit or set up a recurring plan. Moving from Jobber, Housecall Pro, BookingKoala or a spreadsheet?{" "}<Link href={MIGRATION_PATH} className="font-medium text-brand-300 underline-offset-2 hover:underline">
+                                          Bring your business to Selestial
+                                        </Link>.</>} />
         ) : (
-          <EmptyState title="No clients in this view">{VIEWS.find((v) => v.id === view)?.detail ?? RESIDENTIAL_VIEWS.find((v) => v.id === view && "detail" in v)?.label}</EmptyState>
+          <EmptyState title="No clients in this view" detail={VIEWS.find((v) => v.id === view)?.detail ?? RESIDENTIAL_VIEWS.find((v) => v.id === view && "detail" in v)?.label} />
         )}
       </div>
     );

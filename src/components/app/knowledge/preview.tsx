@@ -6,10 +6,11 @@ import { useMutation, useQuery } from "convex/react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, useRun } from "@/components/app/form";
-import { Empty, Section, ToneBadge } from "@/components/app/knowledge/shared";
+import { Section, ToneBadge } from "@/components/app/knowledge/shared";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { entryPath, KNOWLEDGE_ROOT, whenTime } from "@/lib/app/knowledge";
 
 import { api } from "../../../../convex/_generated/api";
@@ -63,7 +64,7 @@ export function TestKnowledge() {
           <FormError message={error} />
         </form>
         {data.items.length === 0 ? (
-          <Empty title="No test questions yet">Ask the questions your clients, applicants and crew ask, and see what Selestial would answer.</Empty>
+          <EmptyState title="No test questions yet" detail="Ask the questions your clients, applicants and crew ask, and see what Selestial would answer." />
         ) : (
           <ul className="grid gap-3">
             {data.items.map((item) => (

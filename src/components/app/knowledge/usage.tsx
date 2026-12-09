@@ -5,9 +5,10 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 
 import { useCompany } from "@/components/app/company";
-import { Empty, Notice, StateBadge, ToneBadge } from "@/components/app/knowledge/shared";
+import { Notice, StateBadge, ToneBadge } from "@/components/app/knowledge/shared";
 import { SegmentedControl } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { entryPath, KNOWLEDGE_ROOT, OUTCOME, whenTime } from "@/lib/app/knowledge";
 
 import { api } from "../../../../convex/_generated/api";
@@ -120,7 +121,7 @@ export function AgentUsage() {
               ))}
             </ul>
           ) : (
-            <Empty title="Not used yet">When Chat or an agent answers from Company knowledge, it shows here with the entries it cited.</Empty>
+            <EmptyState title="Not used yet" detail="When Chat or an agent answers from Company knowledge, it shows here with the entries it cited." />
           )}
         </section>
       </div>

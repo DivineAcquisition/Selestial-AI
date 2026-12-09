@@ -13,11 +13,12 @@ import { useCompany } from "@/components/app/company";
 import { ArrowUpRight, Lock } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { OpeningBalances } from "./imported";
-import { Card, EmptyState, money } from "./bits";
+import { Card, money } from "./bits";
 import type { Profile } from "./profile";
 
 type Billing = NonNullable<ReturnType<typeof useQuery<typeof api.clientBilling.summary>>>;
@@ -45,7 +46,7 @@ export function BillingTab({ profile }: { profile: Profile }) {
           }
         >
           {billing.invoices.length === 0 ? (
-            <EmptyState title="No invoices yet">Invoices for {profile.name} are created in Revenue from completed visits.</EmptyState>
+            <EmptyState title="No invoices yet" detail={<>Invoices for {profile.name}are created in Revenue from completed visits.</>} />
           ) : (
             <div className="-mx-1 overflow-x-auto">
               <table className="w-full min-w-[34rem] text-sm">

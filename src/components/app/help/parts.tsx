@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusPill as Pill, type StatusTone } from "@/components/app/agentic/status";
 import { CheckCircle2, Clock, FileImage, FileText, Hourglass, Search } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
@@ -8,22 +9,17 @@ import { AREA_INFO, AREAS, type Area, type CustomerStatus } from "../../../../co
 /** Areas a person picks from, in the order they think of them: an agent, a connection, a record, the account. */
 export const AREA_OPTIONS = AREAS.map((area) => ({ value: area, label: AREA_INFO[area].label }));
 
-const STATUS_LOOK: Record<CustomerStatus, { icon: typeof Clock; tone: string }> = {
-  received: { icon: Clock, tone: "border-border bg-muted/60 text-strong" },
-  investigating: { icon: Search, tone: "border-brand-500/30 bg-brand-500/10 text-brand-300" },
-  waiting_on_you: { icon: Hourglass, tone: "border-warning/40 bg-warning/10 text-amber-800 dark:text-amber-300" },
-  resolved: { icon: CheckCircle2, tone: "border-success/40 bg-success/10 text-success-foreground" },
+const STATUS_LOOK: Record<CustomerStatus, { icon: typeof Clock; tone: StatusTone }> = {
+  received: { icon: Clock, tone: "neutral" },
+  investigating: { icon: Search, tone: "info" },
+  waiting_on_you: { icon: Hourglass, tone: "attention" },
+  resolved: { icon: CheckCircle2, tone: "done" },
 };
 
 /** The four statuses a company sees. The words come from the server; the shape and colour only from here. */
 export function StatusPill({ status, label, className }: { status: CustomerStatus; label: string; className?: string }) {
-  const { icon: Icon, tone } = STATUS_LOOK[status];
-  return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-xs font-medium", tone, className)}>
-      <Icon className="size-3.5" aria-hidden />
-      {label}
-    </span>
-  );
+  const { icon, tone } = STATUS_LOOK[status];
+  return <Pill tone={tone} icon={icon} label={label} className={cn("shrink-0", className)} />;
 }
 
 const MINUTE = 60_000;

@@ -21,10 +21,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
-import { Empty, OpenLink, Stat } from "../quality/shared";
+import { OpenLink, Stat } from "../quality/shared";
 import { useRecordLink } from "@/components/app/agentic/record-split";
 import { CARE_NAME, CARE_PATH, plural, RequestCard, type CareOverview } from "./shared";
 
@@ -132,7 +133,7 @@ export function CareOverviewScreen() {
             </Panel>
           ) : null}
           <div className="grid gap-3">
-            {overview.decisions.length ? overview.decisions.map((card) => <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <Empty title="Nothing needs you" body="When a request needs a decision, an approval or a person to step in, it appears here with what Care found and what is missing." />}
+            {overview.decisions.length ? overview.decisions.map((card) => <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState title="Nothing needs you" detail="When a request needs a decision, an approval or a person to step in, it appears here with what Care found and what is missing." />}
           </div>
         </OverviewPart>
 
@@ -202,7 +203,7 @@ export function CareOverviewScreen() {
               )}
             />
           ) : (
-            <Empty title="Nothing in the last 7 days" body="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
+            <EmptyState title="Nothing in the last 7 days" detail="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
           )}
         </OverviewPart>
 

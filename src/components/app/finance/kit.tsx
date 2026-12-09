@@ -3,7 +3,8 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 
-import { AlertTriangle, CheckCircle2, CircleDashed, CircleSlash, Clock, Loader2, NotebookPenIcon, Plus, type LucideIcon } from "@/components/icons";
+import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
+import { AlertTriangle, CheckCircle2, CircleDashed, CircleSlash, Clock, Loader2, NotebookPenIcon, Plus } from "@/components/icons";
 import { STATE_LOOK, usd, usdShort, type InvoiceStateId } from "@/lib/app/finance";
 import { cn } from "@/lib/utils";
 
@@ -12,31 +13,21 @@ import { cn } from "@/lib/utils";
  * chart. A state is always a word with an icon; color only repeats what the word says.
  */
 
-const TONE: Record<(typeof STATE_LOOK)[InvoiceStateId]["tone"], string> = {
-  muted: "border-border bg-muted/60 text-muted-foreground",
-  info: "border-info/25 bg-info/8 text-info-foreground",
-  warning: "border-warning/30 bg-warning/10 text-warning-foreground",
-  danger: "border-destructive/30 bg-destructive/8 text-destructive-foreground",
-  success: "border-success/30 bg-success/10 text-success-foreground",
-  progress: "border-brand-500/30 bg-brand-500/8 text-info-foreground",
-};
+type Tone = (typeof STATE_LOOK)[InvoiceStateId]["tone"];
+/** Finance's tones as StatusPill tones: every state reads as an icon and words, never colour alone. */
+const TONE: Record<Tone, StatusTone> = { muted: "neutral", info: "info", warning: "attention", danger: "failed", success: "done", progress: "info" };
 
 const ICON = { draft: NotebookPenIcon, clock: Clock, half: CircleDashed, spin: Loader2, alert: AlertTriangle, check: CheckCircle2, slash: CircleSlash, plus: Plus };
 
 export function StateBadge({ state, words, className }: { state: InvoiceStateId; words: string; className?: string }) {
   const look = STATE_LOOK[state];
-  const Icon = ICON[look.icon];
-  return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-xs font-medium whitespace-nowrap", TONE[look.tone], className)}>
-      <Icon className={cn("size-3.5", look.icon === "spin" && "motion-safe:animate-spin")} aria-hidden />
-      {words}
-    </span>
-  );
+  // "spin" is a payment being processed right now: the working tone spins its icon (not under reduced motion).
+  return <StatusPill tone={look.icon === "spin" ? "working" : TONE[look.tone]} icon={ICON[look.icon]} label={words} className={cn("shrink-0 whitespace-nowrap", className)} />;
 }
 
-/** A small status chip for a payment or refund line, using the same tones. */
-export function Chip({ tone, children }: { tone: keyof typeof TONE; children: React.ReactNode }) {
-  return <span className={cn("inline-flex h-5.5 items-center rounded-md border px-1.5 text-[11px] font-medium whitespace-nowrap", TONE[tone])}>{children}</span>;
+/** A small status for a payment, refund, expense or pay line, in the same tones. */
+export function Chip({ tone, children }: { tone: Tone; children: React.ReactNode }) {
+  return <StatusPill tone={TONE[tone]} label={children} className="whitespace-nowrap" />;
 }
 
 export function Amount({ cents, className, muted }: { cents: number; className?: string; muted?: boolean }) {
@@ -57,19 +48,6 @@ export function Section({ title, description, action, children, className, flush
       </header>
       <div className={flush ? "pt-3" : "p-4 pt-3 sm:p-5 sm:pt-3"}>{children}</div>
     </section>
-  );
-}
-
-export function Empty({ icon: Icon, title, body, action }: { icon: LucideIcon; title: string; body: string; action?: React.ReactNode }) {
-  return (
-    <div className="flex flex-col items-center px-4 py-10 text-center">
-      <span className="grid size-11 place-items-center rounded-2xl border border-border bg-muted/60 text-muted-foreground">
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <p className="mt-3 text-sm font-semibold text-strong">{title}</p>
-      <p className="mt-1 max-w-sm text-sm text-muted-foreground">{body}</p>
-      {action ? <div className="mt-4">{action}</div> : null}
-    </div>
   );
 }
 

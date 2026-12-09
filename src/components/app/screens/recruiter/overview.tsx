@@ -178,7 +178,7 @@ export function RecruiterOverviewScreen() {
         <QuestionHeading id="recruiter-needs" title="Needs you" lead="Decisions and prepared messages. Nothing here is sent until you say so." />
         <section aria-labelledby="findings-new" className="grid min-w-0 gap-3">
           <SectionTitle id="findings-new" title="To decide or do" count={attention.length} hint="Things Recruiter found that need you to decide or do something." />
-          {attention.length === 0 ? <Empty text="Nothing needs you right now." /> : <Cards rows={attention} />}
+          {attention.length === 0 ? <EmptyState title="Nothing needs you right now." /> : <Cards rows={attention} />}
         </section>
 
         <section aria-labelledby="findings-ready" className="grid min-w-0 gap-3">
@@ -186,7 +186,7 @@ export function RecruiterOverviewScreen() {
             <SectionTitle id="findings-ready" title="Ready to send" count={ready.length} hint="Prepared messages, not sent. Each shows who gets it and what it says; Send is your go-ahead." />
             <BulkSend ready={ready} />
           </div>
-          {ready.length === 0 ? <Empty text="No messages are waiting to be sent." /> : <Cards rows={ready} />}
+          {ready.length === 0 ? <EmptyState title="No messages are waiting to be sent." /> : <Cards rows={ready} />}
         </section>
 
         <PossiblyHiring />
@@ -327,10 +327,6 @@ function SectionTitle({ id, title, count: n, hint }: { id: string; title: string
       <p className="text-xs text-muted-foreground">{hint}</p>
     </div>
   );
-}
-
-function Empty({ text }: { text: string }) {
-  return <EmptyState title={text} />;
 }
 
 function Cards({ rows }: { rows: FindingView[] }) {

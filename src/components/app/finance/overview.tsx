@@ -11,13 +11,14 @@ import { AlertTriangle, ArrowRight, CircleDollarSign, Clock, FileText, HistoryIc
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FINANCE_PATH, PERIODS, moment, usd, type PeriodId } from "@/lib/app/finance";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import type { FinanceNav } from "./finance-screen";
-import { Amount, Empty, Section, TrendChart, eyebrow } from "./kit";
+import { Amount, Section, TrendChart, eyebrow } from "./kit";
 import { ReadyForYou } from "./messages";
 
 type Overview = FunctionReturnType<typeof api.finance.overview>;
@@ -256,9 +257,9 @@ function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Findin
       </header>
       {findings.length === 0 ? (
         hasInvoices ? (
-          <Empty icon={CircleDollarSign} title="Nothing needs you right now" body="No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." />
+          <EmptyState inline icon={CircleDollarSign} title="Nothing needs you right now" detail="No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." />
         ) : (
-          <Empty icon={FileText} title="Start with an invoice" body="Create one from a completed visit or for any customer. It stays a draft until you issue it." action={<Button onClick={nav.newInvoice}>New invoice</Button>} />
+          <EmptyState inline icon={FileText} title="Start with an invoice" detail="Create one from a completed visit or for any customer. It stays a draft until you issue it." action={<Button onClick={nav.newInvoice}>New invoice</Button>} />
         )
       ) : (
         <ul className="divide-y divide-border">
@@ -402,7 +403,7 @@ function Activity({ rows, onOpen }: { rows: Overview["activity"]; onOpen: (id: I
   return (
     <Section title="Recent activity" description="Everything that changed money, newest first" flush>
       {rows.length === 0 ? (
-        <Empty icon={HistoryIcon} title="No activity yet" body="Invoices, payments and refunds will be listed here as they happen." />
+        <EmptyState inline icon={HistoryIcon} title="No activity yet" detail="Invoices, payments and refunds will be listed here as they happen." />
       ) : (
         <ol className="border-t border-border">
           {rows.map((row) => (

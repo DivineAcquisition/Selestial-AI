@@ -11,10 +11,10 @@ import { useNow } from "@/components/app/use-now";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
-import { Empty } from "../quality/shared";
 import { RequestWorkspace } from "./request-workspace";
 import { ModeTag, StatusPill, useRequestParam } from "./shared";
 
@@ -65,7 +65,7 @@ export function CareFollowUpsScreen() {
           ))}
         </ul>
       ) : (
-        <Empty title="Nothing is waiting" body="When Care asks a client something, hands work to the team, or promises an update, it appears here with what happens next." />
+        <EmptyState title="Nothing is waiting" detail="When Care asks a client something, hands work to the team, or promises an update, it appears here with what happens next." />
       )}
       <RequestWorkspace id={openId} onClose={close} />
     </>

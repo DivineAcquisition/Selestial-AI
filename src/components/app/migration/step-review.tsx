@@ -11,7 +11,8 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 
 import { TextInput } from "@/components/app/form";
-import { Building2, ChevronDown, ChevronRight, RotateCcw, Search, Sparkles } from "@/components/icons";
+import { EmptyState } from "@/components/app/agentic";
+import { Building2, ChevronDown, ChevronRight, CircleDashed, RotateCcw, Search, Sparkles } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CATEGORIES, CATEGORY_LABELS, FIELDS, FILE_KINDS, IMPORTABLE, KIND_LABELS, SCHEDULE_WORDS, type Category, type FileKind, type Importable } from "../../../../convex/lib/migration/rules";
 import { plural, useMigration } from "./context";
-import { Empty, Note, StateBadge, StepHeading, Tile } from "./parts";
+import { Note, StateBadge, StepHeading, Tile } from "./parts";
 
 type Row = FunctionReturnType<typeof api.migration.rows>["rows"][number];
 type Filter = "attention" | "questions" | "all" | "ready" | "update" | "duplicate" | "review" | "error" | "skip" | "held" | "failed";
@@ -132,7 +133,7 @@ export function ReviewStep() {
           <Records key={`${kind}:${filter}`} kind={kind} filter={filter} setFilter={setFilter} />
         </>
       ) : (
-        <Empty title="Nothing to review yet" body="Add a file and confirm its columns, and Selestial checks every row here." />
+        <EmptyState icon={CircleDashed} title="Nothing to review yet" detail="Add a file and confirm its columns, and Selestial checks every row here." />
       )}
     </div>
   );
@@ -193,7 +194,7 @@ function Records({ kind, filter, setFilter }: { kind: FileKind; filter: Filter; 
       {page === undefined ? (
         <div className="h-40 animate-pulse rounded-xl bg-muted/40 motion-reduce:animate-none" aria-busy="true" />
       ) : !rows.length ? (
-        <Empty title={filter === "attention" ? "Nothing needs your attention here" : "No records match"} body={filter === "attention" ? "Every record of this kind is ready, matched or skipped. Look at All to see them." : "Try another filter or search."} />
+        <EmptyState icon={CircleDashed} title={filter === "attention" ? "Nothing needs your attention here" : "No records match"} detail={filter === "attention" ? "Every record of this kind is ready, matched or skipped. Look at All to see them." : "Try another filter or search."} />
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
           {rows.map((row) => (

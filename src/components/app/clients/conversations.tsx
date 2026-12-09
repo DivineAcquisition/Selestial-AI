@@ -17,12 +17,13 @@ import { Clock, Hand, Lock, Mail, MessageSquareText, NotebookPenIcon, SendIcon, 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { localDay } from "../../../../convex/lib/chat/localDay";
-import { Card, clock, day, EmptyState, when } from "./bits";
+import { Card, clock, day, when } from "./bits";
 
 /** +15125550199 as (512) 555-0199; anything else as it is. */
 function phone(value: string | null) {
@@ -50,9 +51,7 @@ export function ConversationsTab({ profile }: { profile: Profile }) {
         <Handling profile={profile} thread={thread} />
         <section aria-label="Conversation" className="min-w-0 rounded-2xl border border-border bg-card">
           {thread.items.length === 0 ? (
-            <EmptyState title="No messages yet" className="m-4">
-              Texts and emails to and from {profile.name}, and the team&apos;s internal notes, appear here in order.
-            </EmptyState>
+            <EmptyState title="No messages yet" className="m-4" detail={<>Texts and emails to and from {profile.name}, and the team&apos;s internal notes, appear here in order.</>} />
           ) : (
             <ThreadList items={thread.items} timezone={thread.timezone} />
           )}

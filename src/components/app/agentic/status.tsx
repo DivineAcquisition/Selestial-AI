@@ -29,14 +29,32 @@ export type StatusTone = "neutral" | "working" | "info" | "attention" | "done" |
 const TONE_VARIANT: Record<StatusTone, "outline" | "info" | "warning" | "success" | "error"> = { neutral: "outline", working: "info", info: "info", attention: "warning", done: "success", failed: "error" };
 const TONE_ICON: Record<StatusTone, typeof CircleDashed> = { neutral: CircleDashed, working: LoaderCircle, info: CircleDashed, attention: Hand, done: CheckCircle2, failed: XCircle };
 
-export function StatusPill({ tone, label, icon: Icon = TONE_ICON[tone], className }: { tone: StatusTone; label: React.ReactNode; icon?: typeof CircleDashed; className?: string }) {
+export function StatusPill({
+  tone,
+  label,
+  icon: Icon = TONE_ICON[tone],
+  title,
+  size = "sm",
+  className,
+}: {
+  tone: StatusTone;
+  label: React.ReactNode;
+  icon?: typeof CircleDashed;
+  /** What the status means, shown on hover. The label alone must still say it. */
+  title?: string;
+  size?: "sm" | "default";
+  className?: string;
+}) {
   return (
-    <Badge variant={TONE_VARIANT[tone]} size="sm" className={className}>
+    <Badge variant={TONE_VARIANT[tone]} size={size} title={title} className={className}>
       <Icon aria-hidden className={tone === "working" ? "animate-spin motion-reduce:animate-none" : undefined} />
       {label}
     </Badge>
   );
 }
+
+/** For records that already word their state as a badge variant: the same meaning as a StatusPill tone. */
+export const VARIANT_TONE = { outline: "neutral", secondary: "neutral", info: "info", warning: "attention", success: "done", error: "failed" } as const satisfies Record<string, StatusTone>;
 
 const RUN_TONE: Record<RunState, StatusTone> = { queued: "neutral", running: "working", waiting: "attention", completed: "done", partial: "attention", failed: "failed", cancelled: "neutral" };
 

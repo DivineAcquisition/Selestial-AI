@@ -17,12 +17,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { CaseDrawer } from "./drawer";
-import { CaseCardView, Empty, Flag, plural, useCaseParam } from "./shared";
+import { CaseCardView, Flag, plural, useCaseParam } from "./shared";
 
 type Candidate = FunctionReturnType<typeof api.retentionAgent.reengagement>["candidates"][number];
 
@@ -146,7 +147,7 @@ export function RetentionReengagementScreen() {
               ))}
             </ul>
           ) : (
-            <Empty title="No former customer is on record" body="A customer is listed when a person marks the relationship as former, or when their recurring service ended and nothing is booked. A completed one-time job is not a customer who left, and nobody is listed for being quiet." />
+            <EmptyState title="No former customer is on record" detail="A customer is listed when a person marks the relationship as former, or when their recurring service ended and nothing is booked. A completed one-time job is not a customer who left, and nobody is listed for being quiet." />
           )}
         </Panel>
       </div>

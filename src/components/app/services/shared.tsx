@@ -1,18 +1,18 @@
 "use client";
 
+import { StatusPill, VARIANT_TONE } from "@/components/app/agentic/status";
 import { Popover } from "@base-ui/react/popover";
 import { useId, useState } from "react";
 
 import { Guard } from "@/components/app/settings/guard";
 import { Info } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { SegmentedControl, Switch } from "@/components/ui/selection";
 import { CHANGE_STATE_WORDS, centsFrom, dollarsText } from "@/lib/app/services";
 import { cn } from "@/lib/utils";
 
 import { formatCents } from "../../../../convex/lib/services/words";
 import { overlayCollisionPadding } from "@/components/ui/selection/tokens";
-import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
+import { EmptyState } from "@/components/app/agentic/empty";
 
 export { formatCents };
 
@@ -82,19 +82,20 @@ export function ServicesGuard({ children }: { children: React.ReactNode }) {
   return (
     <Guard
       fallback={(error) => (
-        <Empty title="This part of Services could not load">
-          The service may not exist, or your role may not include it. If the whole workspace is missing, the server has not been updated with it yet: deploy the latest Convex functions, then reload.
-          {error instanceof Error ? <span className="mt-2 block text-xs text-muted-foreground/80">{error.message.split("\n")[0].slice(0, 160)}</span> : null}
-        </Empty>
+        <EmptyState
+          title="This part of Services could not load"
+          detail={
+            <>
+              The service may not exist, or your role may not include it. If the whole workspace is missing, the server has not been updated with it yet: deploy the latest Convex functions, then reload.
+              {error instanceof Error ? <span className="mt-2 block text-xs text-muted-foreground/80">{error.message.split("\n")[0].slice(0, 160)}</span> : null}
+            </>
+          }
+        />
       )}
     >
       {children}
     </Guard>
   );
-}
-
-export function Empty({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
-  return <SharedEmpty title={title} detail={children} action={action} />;
 }
 
 export function Notice({ tone = "info", title, children, className }: { tone?: "info" | "warning" | "critical" | "success"; title?: string; children: React.ReactNode; className?: string }) {
@@ -114,11 +115,7 @@ export function Notice({ tone = "info", title, children, className }: { tone?: "
 
 export function ChangeBadge({ state }: { state: string }) {
   const words = CHANGE_STATE_WORDS[state] ?? { label: state, tone: "outline" as const };
-  return (
-    <Badge variant={words.tone} size="sm">
-      {words.label}
-    </Badge>
-  );
+  return <StatusPill tone={VARIANT_TONE[words.tone]} label={words.label} />;
 }
 
 /**

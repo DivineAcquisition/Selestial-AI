@@ -10,11 +10,12 @@ import { FileText, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { moment, usd, type InvoiceStateId } from "@/lib/app/finance";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { FinanceNav } from "./finance-screen";
-import { Amount, Empty, StateBadge } from "./kit";
+import { Amount, StateBadge } from "./kit";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -69,17 +70,12 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
         ) : rows.length === 0 && search.trim() ? (
           <NoMatches inline detail={`No ${filter === "all" ? "" : `${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} `}invoice matches "${search.trim()}". Search covers the customer and the invoice number.`} onClear={() => setSearch("")} />
         ) : rows.length === 0 ? (
-          <Empty
-            icon={FileText}
-            title={filter === "all" ? "No invoices yet" : "No invoices here"}
-            body={EMPTY_WORDS[filter]}
-            action={filter === "all" ? (
-              <Button onClick={nav.newInvoice}>
-                <Plus aria-hidden />
-                New invoice
-              </Button>
-            ) : undefined}
-          />
+          <EmptyState inline icon={FileText} title={filter === "all" ? "No invoices yet" : "No invoices here"} detail={EMPTY_WORDS[filter]} action={filter === "all" ? (
+                                        <Button onClick={nav.newInvoice}>
+                                          <Plus aria-hidden />
+                                          New invoice
+                                        </Button>
+                                      ) : undefined} />
         ) : (
           <>
             {/* Desk: a table. Phone: one card per invoice, the same facts in the same order. */}

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useQuery } from "convex/react";
 
 import { useCompany } from "@/components/app/company";
-import { AgreementRow, Empty, Notice } from "@/components/app/agreements/shared";
+import { AgreementRow, Notice } from "@/components/app/agreements/shared";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { AGREEMENTS_ROOT, VIEW_HINT } from "@/lib/app/agreements";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -24,21 +25,16 @@ export function AgreementsOverview() {
     <div className="grid gap-5">
       {!overview.signing.configured ? <Notice tone="warning">{overview.signing.why}</Notice> : overview.signing.testMode ? <Notice tone="warning">{overview.signing.why}</Notice> : null}
       {overview.total === 0 && overview.archived === 0 ? (
-        <Empty
-          title="No agreements yet"
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Link href={`${AGREEMENTS_ROOT}/new?mode=selestial`} className={buttonVariants({ variant: "primary", size: "sm" })}>
-                Build with Selestial
-              </Link>
-              <Link href={`${AGREEMENTS_ROOT}/new?mode=upload`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                Upload one you already have
-              </Link>
-            </div>
-          }
-        >
-          Tell Selestial what you need, start from a template, or upload an agreement you already use. Each one is a draft you review before anything is sent.
-        </Empty>
+        <EmptyState title="No agreements yet" action={
+                          <div className="flex flex-wrap justify-center gap-2">
+                            <Link href={`${AGREEMENTS_ROOT}/new?mode=selestial`} className={buttonVariants({ variant: "primary", size: "sm" })}>
+                              Build with Selestial
+                            </Link>
+                            <Link href={`${AGREEMENTS_ROOT}/new?mode=upload`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                              Upload one you already have
+                            </Link>
+                          </div>
+                        } detail="Tell Selestial what you need, start from a template, or upload an agreement you already use. Each one is a draft you review before anything is sent." />
       ) : (
         <>
           <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="What needs attention">

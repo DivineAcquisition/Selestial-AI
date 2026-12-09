@@ -6,12 +6,13 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { useCompany } from "@/components/app/company";
-import { AgreementRow, Empty, Notice } from "@/components/app/agreements/shared";
+import { AgreementRow, Notice } from "@/components/app/agreements/shared";
 import { TextInput } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { FunnelIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { CATEGORY, SORTS, VIEW_HINT, WORKFLOW } from "@/lib/app/agreements";
 
 import { api } from "../../../../convex/_generated/api";
@@ -144,7 +145,7 @@ export function Library({ preset }: { preset: Preset }) {
             }}
           />
         ) : (
-          <Empty title="Nothing here">{view && !config.views ? `No agreement in "${VIEW_LABEL[view].toLowerCase()}" right now. This view shows: ${VIEW_HINT[view].toLowerCase()}` : config.empty}</Empty>
+          <EmptyState title="Nothing here" detail={view && !config.views ? `No agreement in "${VIEW_LABEL[view].toLowerCase()}" right now. This view shows: ${VIEW_HINT[view].toLowerCase()}` : config.empty} />
         )
       ) : (
         <section className="overflow-hidden rounded-2xl border border-border bg-card">

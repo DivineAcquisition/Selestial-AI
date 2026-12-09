@@ -17,11 +17,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agreementPath, CATEGORY, LIFECYCLE, PROVENANCE, WORKFLOW, type Tone } from "@/lib/app/agreements";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Card, EmptyState } from "./bits";
+import { Card } from "./bits";
 import type { Profile } from "./profile";
 import { SUPPORTING_KINDS } from "../../../../convex/lib/agreements/catalog";
 
@@ -77,7 +78,7 @@ export function DocumentsTab({ profile }: { profile: Profile }) {
         }
       >
         {current.length === 0 ? (
-          <EmptyState title="No agreements">Agreements linked to {profile.name} or one of their properties appear here, with their versions and signing.</EmptyState>
+          <EmptyState title="No agreements" detail={<>Agreements linked to {profile.name}or one of their properties appear here, with their versions and signing.</>} />
         ) : (
           <ul className="grid gap-3">
             {current.map((a) => (

@@ -1,6 +1,6 @@
 /**
  * The redesigned screens, signed in: setup essentials, Home, Recruiter's overview and Applicants, the other
- * agents' overviews in Recruiter's four parts, and record links (`?open=`) on Clients, Cleaners, Sales Pipeline, Dispatch Board,
+ * agents' overviews in Recruiter's four parts, the shared empty states and status badges, and record links (`?open=`) on Clients, Cleaners, Sales Pipeline, Dispatch Board,
  * Quality Cases and Care Requests, in a real browser against the real (development) sign-in service and a
  * test backend.
  *
@@ -362,6 +362,42 @@ try {
         await page.keyboard.press("Escape");
       });
     }
+  }
+
+  // One look (workstream 4): the screens whose empty states and status badges moved to EmptyState and
+  // StatusPill load at every width without scrolling sideways, and a status badge is an icon and words.
+  const LOOKS = [
+    { name: "Clients", path: "/app/clients", statuses: ["Prospect", "Active", "Paused", "Former"] },
+    { name: "Cleaners", path: "/app/cleaners", statuses: ["Onboarding", "Active", "Paused", "Ready", "Not ready", "Not taking work"] },
+    { name: "Services", path: "/app/services" },
+    { name: "Agreements", path: "/app/agreements/all" },
+    { name: "Knowledge", path: "/app/knowledge" },
+    { name: "Revenue", path: "/app/finance" },
+    { name: "Marketing campaigns", path: "/app/agents/marketing/campaigns" },
+    { name: "Retention", path: "/app/agents/retention" },
+    { name: "Help", path: "/app/help" },
+  ];
+  for (const look of LOOKS) {
+    await report.check(`${look.name}: shared empty states and status badges, at 1440, 1000 and 390 px`, async () => {
+      const before = errors.length;
+      for (const shape of SHAPES) {
+        await page.setViewportSize({ width: shape.width, height: shape.height });
+        await page.goto(`${BASE}${look.path}`, { waitUntil: "networkidle" });
+        const main = page.locator("main");
+        await main.locator("h1").first().waitFor({ timeout: 30000 });
+        const until = Date.now() + 20000;
+        const loading = async () => main.locator('[data-slot="skeleton"], [aria-busy="true"]').count();
+        while ((await loading()) > 0 && Date.now() < until) await page.waitForTimeout(250);
+        expect((await loading()) === 0, `${look.name} is still loading at ${shape.width}px`);
+        await noSidewaysScroll();
+      }
+      for (const status of look.statuses ?? []) {
+        const badges = page.locator('main [data-slot="badge"]').filter({ hasText: new RegExp(`^${status}$`) });
+        for (let i = 0; i < (await badges.count()); i++) expect((await badges.nth(i).locator("svg").count()) > 0, `${look.name}: the "${status}" badge has no icon`);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
+    });
   }
 
   await report.check("Applicants on a phone: no sideways scroll, toolbar fits", async () => {

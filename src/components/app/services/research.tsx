@@ -14,13 +14,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { briefPath, centsFrom, SERVICES_ROOT, servicePath } from "@/lib/app/services";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { startingCents } from "../../../../convex/lib/services/engine";
 import { BASIS_LABELS, comparableRange } from "../../../../convex/lib/services/research";
-import { Empty, formatCents, InfoTip, Notice, SectionTitle, when } from "./shared";
+import { formatCents, InfoTip, Notice, SectionTitle, when } from "./shared";
 import { PriceStrip } from "./visuals";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { MoneyField } from "@/components/ui/fields";
@@ -140,7 +141,7 @@ export function ResearchHome() {
           <h2 id="research-list" className="font-heading text-base tracking-tight text-strong">
             Research briefs {data.briefs.length ? <span className="text-sm font-normal text-muted-foreground">· {data.briefs.length}</span> : null}
           </h2>
-          {data.briefs.length === 0 ? <Empty title="No briefs yet">{data.canStart ? "Ask in the box above. When a question needs current prices from the web, Chat offers to start a brief." : "Briefs appear here once someone starts one."}</Empty> : null}
+          {data.briefs.length === 0 ? <EmptyState title="No briefs yet" detail={data.canStart ? "Ask in the box above. When a question needs current prices from the web, Chat offers to start a brief." : "Briefs appear here once someone starts one."} /> : null}
           <ul className="grid grid-cols-1 gap-2">
             {data.briefs.map((b) => (
               <li key={b.id}>

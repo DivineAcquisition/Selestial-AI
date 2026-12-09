@@ -20,11 +20,12 @@ import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { CHANNEL_WORDS, CHANNELS, GOAL_WORDS, GOALS, SERVICE_KIND_WORDS, SERVICE_KINDS, type Channel, type Goal, type ServiceKind } from "../../../../convex/lib/marketing/spec";
-import { CampaignStatePill, campaignPath, dollars, Empty, ManualLaunchNote, PlatformPill, type CampaignList } from "./shared";
+import { CampaignStatePill, campaignPath, dollars, ManualLaunchNote, PlatformPill, type CampaignList } from "./shared";
 
 const VIEWS = [
   { id: "active", label: "Campaigns" },
@@ -127,17 +128,13 @@ export function CampaignsScreen() {
         ) : view === "offers" ? (
           <Offers campaigns={list.campaigns} />
         ) : list.campaigns.length === 0 ? (
-          <Empty
-            title={view === "archived" ? "Nothing archived" : "No campaigns yet"}
-            body={view === "archived" ? "Campaigns you archive stay here, readable, with their versions and results." : "Build your first campaign. Marketing fills in what your records show and you edit every stage before approving it."}
-            action={
-              view !== "archived" && canWork ? (
-                <Button size="sm" onClick={() => setCreating(true)}>
-                  <Plus className="size-4" aria-hidden /> Build my first campaign
-                </Button>
-              ) : undefined
-            }
-          />
+          <EmptyState title={view === "archived" ? "Nothing archived" : "No campaigns yet"} detail={view === "archived" ? "Campaigns you archive stay here, readable, with their versions and results." : "Build your first campaign. Marketing fills in what your records show and you edit every stage before approving it."} action={
+                                        view !== "archived" && canWork ? (
+                                          <Button size="sm" onClick={() => setCreating(true)}>
+                                            <Plus className="size-4" aria-hidden /> Build my first campaign
+                                          </Button>
+                                        ) : undefined
+                                      } />
         ) : (
           <ul className="grid gap-3">
             {list.campaigns.map((c) => (
@@ -173,7 +170,7 @@ export function CampaignsScreen() {
 
 function Offers({ campaigns }: { campaigns: CampaignList["campaigns"] }) {
   const withOffers = campaigns.filter((c) => c.offer);
-  if (!withOffers.length) return <Empty title="No offers yet" body="An offer is part of a campaign: a dollar amount off the first clean, a recurring-plan discount, a free add-on, or a fast quote with no discount. It is checked against the discount limits in Marketing's Playbook before approval." />;
+  if (!withOffers.length) return <EmptyState title="No offers yet" detail="An offer is part of a campaign: a dollar amount off the first clean, a recurring-plan discount, a free add-on, or a fast quote with no discount. It is checked against the discount limits in Marketing's Playbook before approval." />;
   return (
     <ul className="grid gap-3 md:grid-cols-2">
       {withOffers.map((c) => {

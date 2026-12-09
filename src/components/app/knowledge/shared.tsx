@@ -3,9 +3,10 @@
 import Link from "next/link";
 
 import { ToneBadge } from "@/components/app/agreements/shared";
+import { Lock } from "@/components/icons";
 import { entryPath, type Tone } from "@/lib/app/knowledge";
 
-export { Empty, Notice, ToneBadge } from "@/components/app/agreements/shared";
+export { Notice, ToneBadge } from "@/components/app/agreements/shared";
 
 /** An entry's state as Convex worded it. A screen never makes up a state of its own. */
 export function StateBadge({ state }: { state: { label: string; tone: Tone | "neutral" } }) {
@@ -15,7 +16,7 @@ export function StateBadge({ state }: { state: { label: string; tone: Tone | "ne
 export function AccessBadge({ access, label }: { access: string; label: string }) {
   if (access === "everyone") return null;
   return (
-    <ToneBadge tone="neutral" title={label}>
+    <ToneBadge tone="neutral" icon={Lock} title={label}>
       {access === "owner" ? "Owner only" : "Owners & Managers"}
     </ToneBadge>
   );

@@ -5,6 +5,7 @@
  * request waits on is always said; what a line rests on (a record, the client's words, a policy, a calculation)
  * is shown beside it. Nothing animates unless work is really under way.
  */
+import { StatusPill as Pill, type StatusTone } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
@@ -26,35 +27,24 @@ export const CARE_NAME = "Care";
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 type Status = CareCard["status"];
-const STATUS_LOOK: Record<Status, { icon: typeof Hand; tone: string }> = {
-  new: { icon: CircleDashed, tone: "border-brand-500/30 bg-brand-500/10 text-brand-300" },
-  in_progress: { icon: LightningIcon, tone: "border-brand-500/30 bg-brand-500/10 text-brand-300" },
-  waiting_customer: { icon: ChatIcon, tone: "border-border bg-muted text-strong" },
-  waiting_team: { icon: Hourglass, tone: "border-border bg-muted text-strong" },
-  waiting_owner: { icon: Hand, tone: "border-warning/40 bg-warning/10 text-warning-foreground" },
-  resolved: { icon: CheckCircle2, tone: "border-success/30 bg-success/10 text-success-foreground" },
-  closed_no_action: { icon: CheckCircle2, tone: "border-border bg-background text-muted-foreground" },
+const STATUS_LOOK: Record<Status, { icon: typeof Hand; tone: StatusTone }> = {
+  new: { icon: CircleDashed, tone: "info" },
+  in_progress: { icon: LightningIcon, tone: "info" },
+  waiting_customer: { icon: ChatIcon, tone: "neutral" },
+  waiting_team: { icon: Hourglass, tone: "neutral" },
+  waiting_owner: { icon: Hand, tone: "attention" },
+  resolved: { icon: CheckCircle2, tone: "done" },
+  closed_no_action: { icon: CheckCircle2, tone: "neutral" },
 };
 
 export function StatusPill({ status, words, className }: { status: Status; words: string; className?: string }) {
   const look = STATUS_LOOK[status];
-  const Icon = look.icon;
-  return (
-    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap", look.tone, className)}>
-      <Icon className="size-3.5" aria-hidden />
-      {words}
-    </span>
-  );
+  return <Pill tone={look.tone} icon={look.icon} label={words} className={cn("whitespace-nowrap", className)} />;
 }
 
 export function UrgencyFlag({ urgency }: { urgency: CareCard["urgency"] }) {
   if (urgency === "normal") return null;
-  return (
-    <span className={cn("inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-[11px] font-medium", urgency === "urgent" ? "border-destructive/30 bg-destructive/10 text-destructive-foreground" : "border-warning/40 bg-warning/10 text-warning-foreground")}>
-      <AlertTriangle className="size-3" aria-hidden />
-      {urgency === "urgent" ? "Urgent" : "Soon"}
-    </span>
-  );
+  return <Pill tone={urgency === "urgent" ? "failed" : "attention"} icon={AlertTriangle} label={urgency === "urgent" ? "Urgent" : "Soon"} />;
 }
 
 const BASIS: Record<string, { label: string; tone: string }> = {

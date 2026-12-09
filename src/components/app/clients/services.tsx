@@ -20,13 +20,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CADENCE_LABELS, SERVICE_VIEWS, type ServiceViewId } from "@/lib/app/clients";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { QuoteInput } from "../../../../convex/lib/services/engine";
 import type { Spec } from "../../../../convex/lib/services/spec";
-import { Card, day, EmptyState, money, StaffingLine, when } from "./bits";
+import { Card, day, money, StaffingLine, when } from "./bits";
 import { ActionMenu } from "./menu";
 import { VisitRow } from "./parts";
 import { SalesPlans, SalesWork, useClientSales } from "./sales";
@@ -233,7 +234,7 @@ function Plans({ profile }: { profile: Profile }) {
           </section>
         ))
       ) : sales?.plans.length ? null : (
-        <EmptyState title="No plans">Set up a recurring plan to keep visits booked ahead, or a standing arrangement to hold a rental&apos;s turnover terms. Plans agreed through a Sales booking or proposal show here too.</EmptyState>
+        <EmptyState title="No plans" detail={<>Set up a recurring plan to keep visits booked ahead, or a standing arrangement to hold a rental&apos;s turnover terms. Plans agreed through a Sales booking or proposal show here too.</>} />
       )}
       {sales ? <SalesPlans sales={sales} /> : null}
       <Modal open={creating} onClose={() => setCreating(false)} title="Set up a plan" description="Priced by Services from the job's facts, with the property's own price if it has one.">

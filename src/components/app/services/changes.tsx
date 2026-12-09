@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { changePath, SERVICES_ROOT, servicePath } from "@/lib/app/services";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -19,7 +20,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { quote as runQuote } from "../../../../convex/lib/services/engine";
 import { lowerFirst, minutesWords } from "../../../../convex/lib/services/words";
 import { defaultInput } from "./preview";
-import { ChangeBadge, day, Empty, formatCents, Notice, SectionTitle, when } from "./shared";
+import { ChangeBadge, day, formatCents, Notice, SectionTitle, when } from "./shared";
 import { useConfirm } from "@/components/ui/fields/confirm";
 
 /** Every change: waiting first, then the history. */
@@ -33,7 +34,7 @@ export function ChangesList() {
     <div className="grid grid-cols-1 gap-6">
       <section aria-labelledby="waiting">
         <SectionTitle title="Waiting">{data.canPublish ? "Changes waiting for you to review, approve or publish." : "Changes waiting for the Owner. Only the Owner approves and publishes."}</SectionTitle>
-        {open.length === 0 ? <Empty title="Nothing waiting">When a draft is submitted, it shows here with what it changes and what the specialists checked.</Empty> : <List rows={open} />}
+        {open.length === 0 ? <EmptyState title="Nothing waiting" detail="When a draft is submitted, it shows here with what it changes and what the specialists checked." /> : <List rows={open} />}
       </section>
       {past.length ? (
         <section aria-labelledby="history">

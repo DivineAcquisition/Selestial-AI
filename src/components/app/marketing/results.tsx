@@ -14,11 +14,12 @@ import { useNow } from "@/components/app/use-now";
 import { Skeleton } from "@/components/ui/skeleton";
 import { longDay } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { ConnectionsView } from "./connections";
-import { BasisTag, CampaignStatePill, campaignPath, dollars, Empty, MARKETING_PATH, OpenLink, PlatformPill, type ResultsView } from "./shared";
+import { BasisTag, CampaignStatePill, campaignPath, dollars, MARKETING_PATH, OpenLink, PlatformPill, type ResultsView } from "./shared";
 
 const VIEWS = [
   { id: "campaigns", label: "Campaign results" },
@@ -94,7 +95,7 @@ function Campaigns({ data }: { data: ResultsView }) {
     return (
       <>
         <Targets targets={data.targets} />
-        <Empty title="No launched campaigns yet" body="Results start once you launch an approved campaign yourself and record it here. Bookings and inquiries that carry its tracking code are matched from your own records; spend and clicks come from the ad platform once it is connected for reading, or from what you enter." action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>Go to Campaigns</OpenLink>} />
+        <EmptyState title="No launched campaigns yet" detail="Results start once you launch an approved campaign yourself and record it here. Bookings and inquiries that carry its tracking code are matched from your own records; spend and clicks come from the ad platform once it is connected for reading, or from what you enter." action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>Go to Campaigns</OpenLink>} />
       </>
     );
   return (
@@ -211,7 +212,7 @@ function Sources({ data }: { data: ResultsView }) {
         {s.capped ? " The most recent 3,000 of each are counted." : ""}
       </p>
       {nothing ? (
-        <Empty title="No visits or inquiries in the last 90 days" body="Once people open your booking page or Sales records an inquiry, where they came from shows here. Campaign links carry a tracking code so their visits are counted under the campaign." />
+        <EmptyState title="No visits or inquiries in the last 90 days" detail="Once people open your booking page or Sales records an inquiry, where they came from shows here. Campaign links carry a tracking code so their visits are counted under the campaign." />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <SourceTable

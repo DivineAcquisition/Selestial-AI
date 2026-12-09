@@ -266,3 +266,79 @@ Built on PR #276 (Finance shown as Revenue, referral sign-up), which was still o
 - Prospector has no overview of this kind yet. It was not in this workstream.
 - Dispatch's Completed is the activity feed. A line opens its visit or task only when the event names one.
   An event with no record has nothing to open.
+
+## 4. One look for empty states and statuses
+
+**What changed**
+- **Empty states.** Every company-app screen now draws an empty state with the shared `EmptyState`.
+  - It gains an optional `icon`. The icon only decorates: the title always says what is empty.
+  - Fourteen local copies are gone:
+    - seven wrappers that only passed their props on: Services, Agreements (and Knowledge, which re-exported
+      it), Marketing, Quality (also used by Care), Retention, Sales and Clients;
+    - seven local designs: Revenue's `kit.tsx`, Migration's `parts.tsx`, Sales' booking drafts, Billing's
+      agent-work view, the records screen, Recruiter's overview and Cleaners' first-run "Add your first
+      cleaner".
+  - The screens import `EmptyState` directly. The wording of every empty state is unchanged.
+  - Revenue's empty states keep their icon and stay borderless inside their sections (`inline`).
+  - Migration keeps its dashed-circle mark.
+- **Statuses.** Every shared status badge is now drawn by `StatusPill`, so each state reads as an icon and
+  words.
+  - `StatusPill` gains `title` (the meaning, on hover) and `size`. `VARIANT_TONE` lets records that already
+    word their state as a badge variant (Services, Prospector and Sales) use the same tones.
+  - About twenty badges were converted, by area:
+
+    | Area | Badges |
+    | --- | --- |
+    | Agreements | `ToneBadge` and the badges built on it: workflow, lifecycle, readiness, access (now with a lock) |
+    | Knowledge | state, access |
+    | Clients | relationship |
+    | Cleaners | engagement status, readiness, requirement (now with icons), attention severity (was a coloured dot and a word) |
+    | Services | change state |
+    | Help | request status |
+    | Marketing | campaign state |
+    | Prospector | stage |
+    | Retention | case status |
+    | Quality | case stage |
+    | Care | request status, urgency |
+    | Sales | stage |
+    | Revenue | invoice state, payment/expense/pay chips, message delivery |
+
+  - Each converted badge keeps its exported name and its words, so no screen's text changed. Only the look is
+    shared now.
+  - Several badges were words on a colour with no icon: Services' change state, Prospector's and Sales'
+    stages, Cleaners' requirements, and Revenue's chips. Each now has an icon, so a state never depends on
+    colour.
+  - A payment being processed right now spins, as before, and stops under reduced motion.
+- No new tables, libraries or design tokens.
+
+**What was checked, and how**
+- Unit tests:
+  - `src/components/app/consistent-look.test.tsx` renders every converted badge in every state it can take,
+    and checks that each shows an icon hidden from screen readers plus its words;
+  - it also checks `StatusPill`'s tones, title and size, and that `EmptyState`'s icon only decorates;
+  - a guard fails if a new local `Empty`/`EmptyState` component appears anywhere in the company app outside
+    `agentic/`;
+  - the existing screen tests still pass, so the words on every changed screen are unchanged.
+- Layout at 1440, 1000 and 390 px, rendered with the compiled app styles in the shell frame:
+  - 34 screens (the eight lists, Care's six screens, Quality's and Marketing's screens): 102 renders, none
+    scrolling sideways;
+  - the new pills fit in the card headers at 390 px.
+- `tests/e2e/redesign-screens.mjs` visits Clients, Cleaners, Services, Agreements, Knowledge, Revenue,
+  Marketing's campaigns, Retention and Help at the three widths:
+  - nothing is left loading and no page scrolls sideways;
+  - on Clients and Cleaners, every relationship or status badge has an icon.
+- **Not run signed in**, for the same reason as workstream 1.
+
+**Gaps left open**
+- Inline `<Badge>` uses that are not shared components were left as they are. They still say their state in
+  words, so they do not rely on colour, but some have no icon. Examples are labels in Services' builder,
+  Prospector's account pages and a few Clients tabs.
+- Tags that are not statuses were left alone:
+  - "Fact / Customer said / Hypothesis" basis tags;
+  - Services' "Customers see this";
+  - Marketing's dashed "Platform: …" line, which reports what the ad platform says, read only.
+- Sales' own `Chip` (in `sales/kit.tsx`) and the "Working" shimmer on Sales' attention badge are unchanged.
+- The staff console (`src/components/staff`) has its own small kit and is not part of the company app. It
+  was not changed.
+- The status dots beside words on Integrations, Stripe setup and an agent's portrait were left as they are.
+  They repeat the word beside them.

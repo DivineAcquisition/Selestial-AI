@@ -9,11 +9,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calendarDate, usd } from "@/lib/app/finance";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Empty, eyebrow } from "./kit";
+import { eyebrow } from "./kit";
 
 /**
  * A customer's statement: every charge, payment, refund and credit, with the running balance. Read from
@@ -73,7 +74,7 @@ function Body({ customerId, onOpenInvoice }: { customerId: Id<"customers">; onOp
         </Button>
       </div>
       {data.lines.length === 0 ? (
-        <Empty icon={FileText} title="Nothing on the statement yet" body="Issued invoices, payments, refunds and credits for this customer will appear here." />
+        <EmptyState inline icon={FileText} title="Nothing on the statement yet" detail="Issued invoices, payments, refunds and credits for this customer will appear here." />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">

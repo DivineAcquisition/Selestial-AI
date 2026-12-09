@@ -16,12 +16,13 @@ import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { CaseDrawer } from "./drawer";
-import { CaseCardView, Empty, useCaseParam, type CaseCard } from "./shared";
+import { CaseCardView, useCaseParam, type CaseCard } from "./shared";
 import { Checkbox, customerOption, SearchableSelect, Select } from "@/components/ui/selection";
 
 function NewCase({ open, onClose, onOpened }: { open: boolean; onClose: () => void; onOpened: (id: string) => void }) {
@@ -134,9 +135,9 @@ export function RetentionRecoveryScreen() {
         ) : list.length ? (
           <NoMatches detail={`No ${view === "open" ? "open" : "recently closed"} case matches "${query.trim()}".`} onClear={() => setQuery("")} />
         ) : view === "open" ? (
-          <Empty title="No concern is open" body="A case opens when a customer describes an issue in their feedback, texts about a problem, or a person records one here. It is always linked to the service it is about." action={<Button size="sm" variant="outline" onClick={() => setAdding(true)}>Open a case</Button>} />
+          <EmptyState title="No concern is open" detail="A case opens when a customer describes an issue in their feedback, texts about a problem, or a person records one here. It is always linked to the service it is about." action={<Button size="sm" variant="outline" onClick={() => setAdding(true)}>Open a case</Button>} />
         ) : (
-          <Empty title="Nothing has closed yet" body="Each closed case keeps its outcome as it actually was: confirmed by the customer, completed without their answer, or unknown." />
+          <EmptyState title="Nothing has closed yet" detail="Each closed case keeps its outcome as it actually was: confirmed by the customer, completed without their answer, or unknown." />
         )}
       </section>
       <NewCase open={adding} onClose={() => setAdding(false)} onOpened={open} />

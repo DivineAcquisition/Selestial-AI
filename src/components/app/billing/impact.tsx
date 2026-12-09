@@ -15,6 +15,7 @@ import { HeroCard, HeroStat } from "@/components/app/billing/visuals";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { ArrowRight, BarChart3, ChevronDown, ExternalLink, Info, RefreshCw, Settings2, Sparkles } from "@/components/icons";
+import { EmptyState } from "@/components/app/agentic";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -105,7 +106,13 @@ export function ImpactTab() {
           <Status view={data} recalculate={recalculate} whatIf={whatIf !== null} onRecalculate={setRecalculate} onClearWhatIf={() => setWhatIf(null)} />
           <Metrics view={data} />
           <StaffPay view={data} />
-          {data.overview.quantity === 0 ? <Empty view={data} /> : null}
+          {data.overview.quantity === 0 ? (
+            <EmptyState
+              icon={Sparkles}
+              title={data.coverage.backfilling ? "Counting your agents' work" : "No completed agent work in this period"}
+              detail={data.coverage.backfilling ? "Selestial is reading your records for the first time. Completed work appears here as it's counted." : "Work appears here once an agent finishes it: a delivered message, a staffed visit, a confirmed booking. Drafts and failed attempts aren't counted."}
+            />
+          ) : null}
           {data.agents.length ? <Agents view={data} onActivity={(agent) => setAgentFilter(agent)} /> : null}
           <Comparison view={data} onAssumptions={() => setDrawer(true)} />
           <Spending view={data} />
@@ -357,18 +364,6 @@ function StaffPay({ view }: { view: View }) {
         <FormError message={error} />
       </form>
     </section>
-  );
-}
-
-function Empty({ view }: { view: View }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
-      <Sparkles aria-hidden className="mx-auto size-6 text-brand-600" />
-      <p className="mt-2 text-base font-semibold text-strong">{view.coverage.backfilling ? "Counting your agents' work" : "No completed agent work in this period"}</p>
-      <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-        {view.coverage.backfilling ? "Selestial is reading your records for the first time. Completed work appears here as it's counted." : "Work appears here once an agent finishes it: a delivered message, a staffed visit, a confirmed booking. Drafts and failed attempts aren't counted."}
-      </p>
-    </div>
   );
 }
 

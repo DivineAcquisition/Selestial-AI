@@ -14,12 +14,13 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, todayKey, usd } from "@/lib/app/finance";
 import { useRetryKey } from "@/lib/app/retry-key";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { FinanceNav } from "./finance-screen";
-import { Chip, Empty, Notice, eyebrow } from "./kit";
+import { Chip, Notice, eyebrow } from "./kit";
 import { Checkbox, RadioButtonGroup, SegmentedControl, Select } from "@/components/ui/selection";
 import { MoneyField, PercentField, NumberField } from "@/components/ui/fields";
 
@@ -127,7 +128,7 @@ export function TeamPayTab({ nav }: { nav: Nav }) {
           </div>
           <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label="Earnings">
             {data.rows.length === 0 ? (
-              <Empty icon={Users} title="Nothing here" body={filter === "review" ? "When a job is completed, each cleaner's pay for it appears here for you to review." : "No earnings in this state right now."} />
+              <EmptyState inline icon={Users} title="Nothing here" detail={filter === "review" ? "When a job is completed, each cleaner's pay for it appears here for you to review." : "No earnings in this state right now."} />
             ) : (
               <ul className="divide-y divide-border">
                 {data.rows.map((row) => (

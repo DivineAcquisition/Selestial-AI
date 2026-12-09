@@ -16,11 +16,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
+import { EmptyState } from "@/components/app/agentic";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { Empty, Stat } from "./shared";
+import { Stat } from "./shared";
 
 const duration = (ms: number | null) => (ms === null ? "No figure yet" : ms < 60_000 ? "Under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${(ms / 3_600_000).toFixed(1)} h` : `${(ms / 86_400_000).toFixed(1)} days`);
 
@@ -107,7 +108,7 @@ export function QualityInsightsScreen() {
                     </div>
                   ) : null}
                 </div>
-              )) : <Empty title="No proposals yet" body="Quality proposes a change only from findings a person reviewed, when the same issue repeats often enough to be worth acting on." />}
+              )) : <EmptyState title="No proposals yet" detail="Quality proposes a change only from findings a person reviewed, when the same issue repeats often enough to be worth acting on." />}
               <FormError message={error} />
             </div>
           </Panel>

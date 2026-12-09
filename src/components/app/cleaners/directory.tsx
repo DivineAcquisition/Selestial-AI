@@ -9,7 +9,7 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 
-import { AskAbout, EmptyState } from "@/components/app/agentic";
+import { AskAbout, EmptyState, StatusPill } from "@/components/app/agentic";
 import { AddMenu, LayoutToggle, ListSearch, ListToolbar, NoMatches } from "@/components/app/agentic/list-toolbar";
 import { canManage, useCompany } from "@/components/app/company";
 import { useStableQuery } from "@/lib/app/stable-query";
@@ -17,7 +17,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Building2, CalendarIcon, Check, ChevronDown, ClipboardList, Clock, FunnelIcon, MessageSquareText, Plus, Sparkles, TriangleAlert, Upload, Users, X } from "@/components/icons";
+import { Building2, CalendarIcon, Check, ChevronDown, ClipboardList, Clock, Eye, FunnelIcon, Hand, MessageSquareText, Plus, Sparkles, TriangleAlert, Upload, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,9 +85,9 @@ function Overview({ overview, active, onFocus }: { overview: Directory["overview
 // ── Attention ──────────────────────────────────────────────────────────────────────────────────────
 
 const SEVERITY = {
-  urgent: { label: "Urgent", dot: "bg-destructive", text: "text-destructive-foreground" },
-  decide: { label: "Needs a decision", dot: "bg-warning", text: "text-warning-foreground" },
-  look: { label: "To look at", dot: "bg-info", text: "text-info-foreground" },
+  urgent: { label: "Urgent", tone: "failed", icon: TriangleAlert },
+  decide: { label: "Needs a decision", tone: "attention", icon: Hand },
+  look: { label: "To look at", tone: "info", icon: Eye },
 } as const;
 
 function AttentionPanel({ items, rows, onOpen }: { items: Attention[]; rows: Row[]; onOpen: (cleanerId: string, section: string) => void }) {
@@ -129,10 +129,7 @@ function AttentionPanel({ items, rows, onOpen }: { items: Attention[]; rows: Row
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
                     <span className="font-semibold text-strong">{item.title}</span>
                     <span className="text-muted-foreground">· {item.cleanerName}</span>
-                    <span className={cn("inline-flex items-center gap-1 text-[11px] font-medium", severity.text)}>
-                      <span aria-hidden className={cn("size-1.5 rounded-full", severity.dot)} />
-                      {severity.label}
-                    </span>
+                    <StatusPill tone={severity.tone} icon={severity.icon} label={severity.label} />
                   </p>
                   <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{item.detail}</p>
                   {item.selestial ? (
@@ -631,26 +628,25 @@ function NotFree({ free, rows }: { free: NonNullable<FunctionReturnType<typeof a
 
 function EmptyWorkforce({ manager, onAdd }: { manager: boolean; onAdd: () => void }) {
   return (
-    <div className="grid place-items-center rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-brand-500/10 text-brand-300">
-        <Users className="size-6" aria-hidden />
-      </span>
-      <h2 className="mt-4 font-heading text-lg text-strong">Add your first cleaner</h2>
-      <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">Add people one at a time, or import a list. Each person gets your onboarding checklist, and nobody is offered work until a person makes them active and every requirement for work is met.</p>
-      {manager ? (
-        <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button variant="primary" onClick={onAdd}>
-            <Plus aria-hidden />
-            Add cleaner
-          </Button>
-          <Button variant="outline" render={<Link href={`${CLEANERS_PATH}/import`} />}>
-            <Upload aria-hidden />
-            Import cleaners
-          </Button>
-        </div>
-      ) : (
-        <p className="mt-4 text-sm text-muted-foreground">An Owner or Manager adds cleaners.</p>
-      )}
-    </div>
+    <EmptyState
+      icon={Users}
+      className="py-14"
+      title="Add your first cleaner"
+      detail={manager ? "Add people one at a time, or import a list. Each person gets your onboarding checklist, and nobody is offered work until a person makes them active and every requirement for work is met." : "An Owner or Manager adds cleaners. Each person gets your onboarding checklist, and nobody is offered work until a person makes them active and every requirement for work is met."}
+      action={
+        manager ? (
+          <>
+            <Button variant="primary" onClick={onAdd}>
+              <Plus aria-hidden />
+              Add cleaner
+            </Button>
+            <Button variant="outline" render={<Link href={`${CLEANERS_PATH}/import`} />}>
+              <Upload aria-hidden />
+              Import cleaners
+            </Button>
+          </>
+        ) : null
+      }
+    />
   );
 }

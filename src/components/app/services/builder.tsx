@@ -19,6 +19,7 @@ import { Sheet, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet
 import { Skeleton } from "@/components/ui/skeleton";
 import { changePath, EDITOR_SECTIONS, SERVICES_ROOT, sectionOf, type EditorSection } from "@/lib/app/services";
 import { newClientKey } from "@/lib/app/chat/session";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -30,7 +31,7 @@ import { TEMPLATES } from "../../../../convex/lib/services/templates";
 import { FinishDialog, FinishPrompt, gapsOf } from "./finish";
 import { ServicePreview } from "./preview";
 import { PropertyPrices } from "./property-prices";
-import { ChangeBadge, day, Empty, formatCents, Notice, SectionTitle, Toggle, when } from "./shared";
+import { ChangeBadge, day, formatCents, Notice, SectionTitle, Toggle, when } from "./shared";
 import { BasicsStep, ExtrasStep, PricingStep, ScopeStep, TeamStep, type StepProps } from "./steps";
 
 type View = NonNullable<ReturnType<typeof useQuery<typeof api.services.service>>>;
@@ -847,9 +848,7 @@ function LiveService({ view, costs }: { view: View; costs: Parameters<typeof Ser
   const reasons = useReasonPrompt();
   if (!view.live) {
     return (
-      <Empty title="Nothing to show yet" action={<Link href={SERVICES_ROOT} className={buttonVariants({ variant: "secondary", size: "sm" })}>All services</Link>}>
-        This service has no live version{view.draft ? ", and its draft is open to Owners and Managers" : ""}.
-      </Empty>
+      <EmptyState title="Nothing to show yet" action={<Link href={SERVICES_ROOT} className={buttonVariants({ variant: "secondary", size: "sm" })}>All services</Link>} detail={<>This service has no live version{view.draft ? ", and its draft is open to Owners and Managers" : ""}.</>} />
     );
   }
   const spec = view.live.spec;

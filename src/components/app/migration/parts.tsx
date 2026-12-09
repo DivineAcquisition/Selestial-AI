@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, CircleDashed, Info, TriangleAlert } from "@/components/icons";
+import { CheckCircle2, Info, TriangleAlert } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -73,12 +73,3 @@ export function Tile({ label, value, tone = "plain", hint, onClick, active }: { 
   );
 }
 
-export function Empty({ title, body }: { title: string; body: string }) {
-  return (
-    <div className="grid justify-items-center gap-1.5 rounded-xl border border-dashed border-border px-4 py-8 text-center">
-      <CircleDashed className="size-5 text-muted-foreground" aria-hidden />
-      <p className="text-sm font-medium text-strong">{title}</p>
-      <p className="max-w-sm text-xs text-muted-foreground">{body}</p>
-    </div>
-  );
-}

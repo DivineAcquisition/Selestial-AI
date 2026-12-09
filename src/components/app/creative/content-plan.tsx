@@ -17,12 +17,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, ChoiceChips, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CONTENT_CHANNEL_WORDS, CONTENT_CHANNELS, CONTENT_FORMATS, CONTENT_PILLAR_WORDS, CONTENT_PILLARS, type ContentChannel } from "../../../../convex/lib/marketing/spec";
-import { CopyButton, Empty, plural, RunTrace, type ContentPlan as Plan } from "../marketing/shared";
+import { CopyButton, plural, RunTrace, type ContentPlan as Plan } from "../marketing/shared";
 
 /** What the plan needs to know about a Creative Studio asset. */
 export type PlanAsset = {
@@ -175,17 +176,13 @@ export function ContentPlanView({ assets, month, onMonth }: { assets: PlanAsset[
           )}
         </>
       ) : (
-        <Empty
-          title={`No posts planned for ${monthWords(month)}`}
-          body="Marketing can draft a month of posts from your services, confirmed claims and Creative Studio, or you can add posts yourself. Real-results posts use only your real photos, with the customer's permission."
-          action={
-            canEdit ? (
-              <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
-                <Plus className="size-4" aria-hidden /> Add a post
-              </Button>
-            ) : undefined
-          }
-        />
+        <EmptyState title={`No posts planned for ${monthWords(month)}`} detail="Marketing can draft a month of posts from your services, confirmed claims and Creative Studio, or you can add posts yourself. Real-results posts use only your real photos, with the customer's permission." action={
+                              canEdit ? (
+                                <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
+                                  <Plus className="size-4" aria-hidden /> Add a post
+                                </Button>
+                              ) : undefined
+                            } />
       )}
       {editing ? <PostEditor key={editing === "new" ? "new" : `${editing.id}:${editing.revision}`} item={editing === "new" ? null : editing} month={month} assets={assets} onClose={() => setEditing(null)} /> : null}
       <DraftPlan open={drafting} month={month} onClose={() => setDrafting(false)} />

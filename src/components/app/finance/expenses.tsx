@@ -14,12 +14,13 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { guessSign, guessStatementColumns, parseCsv, statementRows, type SpendSign, type StatementColumns } from "@/lib/app/expenses";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, PERIODS, todayKey, usd, type PeriodId } from "@/lib/app/finance";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { FinanceNav } from "./finance-screen";
-import { Chip, Empty, Notice, eyebrow } from "./kit";
+import { Chip, Notice, eyebrow } from "./kit";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 import { MoneyField, NumberField } from "@/components/ui/fields";
 
@@ -240,11 +241,7 @@ export function ExpensesTab({ nav }: { nav: Nav }) {
           <FormError message={error} />
           <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label="Expenses">
             {data.rows.length === 0 ? (
-              <Empty
-                icon={ReceiptIcon}
-                title={filter === "review" ? "Nothing waiting" : "Nothing here"}
-                body={filter === "review" ? "Snap or upload a receipt, add an expense by hand, or import a bank or card statement. Selestial prepares each one for you to check." : filter === "owed_back" ? "Expenses you paid personally show here until the business pays you back." : "No expenses in this view for the period."}
-              />
+              <EmptyState inline icon={ReceiptIcon} title={filter === "review" ? "Nothing waiting" : "Nothing here"} detail={filter === "review" ? "Snap or upload a receipt, add an expense by hand, or import a bank or card statement. Selestial prepares each one for you to check." : filter === "owed_back" ? "Expenses you paid personally show here until the business pays you back." : "No expenses in this view for the period."} />
             ) : (
               <ul className="divide-y divide-border">
                 {data.rows.map((row) => (

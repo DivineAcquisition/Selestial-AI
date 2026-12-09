@@ -6,12 +6,13 @@ import { useMutation, useQuery } from "convex/react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
-import { Empty, EntryListRow, Notice } from "@/components/app/knowledge/shared";
+import { EntryListRow, Notice } from "@/components/app/knowledge/shared";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { SegmentedControl } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { KNOWLEDGE_ROOT, STATE_FILTERS, teachPath, type StateFilter } from "@/lib/app/knowledge";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -31,19 +32,14 @@ export function KnowledgeLibrary() {
   if (!frame) return <Skeleton className="h-72 rounded-2xl" />;
   if (!frame.started)
     return (
-      <Empty
-        title="Start your company's Library"
-        action={
-          <div className="grid justify-items-center gap-2">
-            <Button size="sm" disabled={busy} onClick={() => run(() => start({ companyId }))}>
-              Set up the Library
-            </Button>
-            <FormError message={error} />
-          </div>
-        }
-      >
-        Selestial makes seven starting collections (services, policies, procedures, client care, team, sales and brand) and moves in anything you already confirmed for Chat. Nothing is approved for you.
-      </Empty>
+      <EmptyState title="Start your company's Library" action={
+                  <div className="grid justify-items-center gap-2">
+                    <Button size="sm" disabled={busy} onClick={() => run(() => start({ companyId }))}>
+                      Set up the Library
+                    </Button>
+                    <FormError message={error} />
+                  </div>
+                } detail="Selestial makes seven starting collections (services, policies, procedures, client care, team, sales and brand) and moves in anything you already confirmed for Chat. Nothing is approved for you." />
     );
 
   const chosen = frame.collections.find((c) => c.id === collectionId) ?? null;
@@ -85,18 +81,13 @@ export function KnowledgeLibrary() {
         {rows === undefined ? (
           <Skeleton className="h-60 rounded-2xl" />
         ) : rows.length === 0 ? (
-          <Empty
-            title={search ? "Nothing matches" : state === "all" ? "Nothing here yet" : "Nothing in this view"}
-            action={
-              search || state !== "all" ? undefined : (
-                <Link href={teachPath()} className={buttonVariants({ variant: "primary", size: "sm" })}>
-                  Teach Selestial
-                </Link>
-              )
-            }
-          >
-            {search ? "Drafts are found by their title; approved entries by their words too." : "Write it, upload a document, connect Google Drive or start from a template. Each entry is a draft until an Owner or Manager approves it."}
-          </Empty>
+          <EmptyState title={search ? "Nothing matches" : state === "all" ? "Nothing here yet" : "Nothing in this view"} action={
+                                    search || state !== "all" ? undefined : (
+                                      <Link href={teachPath()} className={buttonVariants({ variant: "primary", size: "sm" })}>
+                                        Teach Selestial
+                                      </Link>
+                                    )
+                                  } detail={search ? "Drafts are found by their title; approved entries by their words too." : "Write it, upload a document, connect Google Drive or start from a template. Each entry is a draft until an Owner or Manager approves it."} />
         ) : (
           <section className="rounded-2xl border border-border bg-card">
             <ul className="divide-y divide-border">

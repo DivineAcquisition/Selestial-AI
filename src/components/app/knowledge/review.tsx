@@ -7,11 +7,12 @@ import { useMutation, useQuery } from "convex/react";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { GapAnswer, UseSuggestion } from "@/components/app/knowledge/gap";
-import { Empty, StateBadge, ToneBadge } from "@/components/app/knowledge/shared";
+import { StateBadge, ToneBadge } from "@/components/app/knowledge/shared";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { SegmentedControl, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { entryPath, PLAYBOOK_PATHS, REVIEW_FILTERS, sourcePath, whenTime } from "@/lib/app/knowledge";
 
 import { api } from "../../../../convex/_generated/api";
@@ -46,9 +47,7 @@ export function NeedsReview() {
       {items === undefined ? (
         <Skeleton className="h-60 rounded-2xl" />
       ) : items.length === 0 ? (
-        <Empty title={status === "open" ? "Nothing needs review" : "Nothing decided yet"}>
-          {status === "open" ? "New drafts, changed sources, conflicts and questions Selestial couldn't answer show up here." : "Decisions on review items are kept here."}
-        </Empty>
+        <EmptyState title={status === "open" ? "Nothing needs review" : "Nothing decided yet"} detail={status === "open" ? "New drafts, changed sources, conflicts and questions Selestial couldn't answer show up here." : "Decisions on review items are kept here."} />
       ) : (
         <ul className="grid gap-3">
           {items.map((item) => (

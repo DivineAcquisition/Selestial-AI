@@ -19,12 +19,13 @@ import { QualityOnProperty } from "@/components/app/screens/quality/context";
 import { ArrowLeft, Lock, MapPin, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { clientPath, PROPERTY_KIND_LABELS, CADENCE_LABELS } from "@/lib/app/clients";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { addressInput, AddressInputs, emptyAddress, type AddressValue } from "./add-client";
-import { Card, EmptyState, money, PropertyKindIcon, StaffingLine } from "./bits";
+import { Card, money, PropertyKindIcon, StaffingLine } from "./bits";
 import { ActionMenu } from "./menu";
 import { AgentCard, PropertyCard, VisitRow, type PropertyRow } from "./parts";
 import type { Profile } from "./profile";
@@ -62,9 +63,7 @@ export function PropertiesTab({ profile, propertyId }: { profile: Profile; prope
           ))}
         </div>
       ) : (
-        <EmptyState title="No property yet" action={<Button variant="primary" size="sm" onClick={() => setAdding(true)}><Plus aria-hidden /> Add a property</Button>}>
-          Visits need a property. Add the address the client wants cleaned.
-        </EmptyState>
+        <EmptyState title="No property yet" action={<Button variant="primary" size="sm" onClick={() => setAdding(true)}><Plus aria-hidden /> Add a property</Button>} detail="Visits need a property. Add the address the client wants cleaned." />
       )}
       {archived.length ? (
         <details className="text-sm">

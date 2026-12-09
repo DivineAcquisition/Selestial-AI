@@ -5,12 +5,12 @@
  * only ever what the work recorded: a step is running, done with what it did, blocked with why, or skipped. There
  * is no percentage, and nothing is shown ahead of the work.
  */
+import { StatusPill, VARIANT_TONE } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
 import { Check, CircleDashed, Loader2, TriangleAlert, Minus } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../convex/_generated/api";
@@ -49,11 +49,7 @@ const STAGE_TONE: Record<string, "outline" | "info" | "success" | "warning" | "e
 };
 
 export function StageBadge({ stage, words }: { stage: string; words: string }) {
-  return (
-    <Badge variant={STAGE_TONE[stage] ?? "outline"} size="sm">
-      {words}
-    </Badge>
-  );
+  return <StatusPill tone={VARIANT_TONE[STAGE_TONE[stage] ?? "outline"]} label={words} />;
 }
 
 /** The account open over a page, kept in the address (`?account=`) so it can be linked to and survives a reload. */

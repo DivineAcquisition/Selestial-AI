@@ -15,11 +15,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { moment, usd } from "@/lib/app/finance";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Chip, Empty, Notice, eyebrow } from "./kit";
+import { Chip, Notice, eyebrow } from "./kit";
 
 /**
  * Selestial's prepared work in Finance: invoice and reminder messages it drafted, waiting for the Owner.
@@ -229,7 +230,7 @@ function ReviewBody({ onOpenInvoice }: { onOpenInvoice: (id: Id<"invoices">) => 
       {!queue ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : queue.waiting.length === 0 ? (
-        <Empty icon={CheckCircle2} title="Nothing waiting" body="Selestial will prepare reminders as invoices come due. You can also prepare one from any invoice." />
+        <EmptyState inline icon={CheckCircle2} title="Nothing waiting" detail="Selestial will prepare reminders as invoices come due. You can also prepare one from any invoice." />
       ) : (
         queue.waiting.map((draft) => <DraftCard key={draft.id} draft={draft} onOpenInvoice={onOpenInvoice} />)
       )}

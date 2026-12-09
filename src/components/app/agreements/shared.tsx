@@ -2,19 +2,16 @@
 
 import Link from "next/link";
 
-import { Badge } from "@/components/ui/badge";
+import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
+import { Lock } from "@/components/icons";
 import { ACCESS, agreementPath, isoDay, LIFECYCLE, READINESS, WORKFLOW, type Tone } from "@/lib/app/agreements";
 import { cn } from "@/lib/utils";
-import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
-const VARIANT: Record<Tone, "outline" | "info" | "warning" | "success" | "error"> = { neutral: "outline", info: "info", warning: "warning", success: "success", error: "error" };
+const TONE: Record<Tone, StatusTone> = { neutral: "neutral", info: "info", warning: "attention", success: "done", error: "failed" };
 
-export function ToneBadge({ tone, children, title }: { tone: Tone; children: React.ReactNode; title?: string }) {
-  return (
-    <Badge variant={VARIANT[tone]} size="sm" title={title}>
-      {children}
-    </Badge>
-  );
+/** An agreement or knowledge state in the shared StatusPill: an icon and words, never colour alone. */
+export function ToneBadge({ tone, children, title, icon }: { tone: Tone; children: React.ReactNode; title?: string; icon?: typeof Lock }) {
+  return <StatusPill tone={TONE[tone]} label={children} title={title} icon={icon} />;
 }
 
 export function WorkflowBadge({ workflow }: { workflow: string }) {
@@ -44,7 +41,7 @@ export function ReadinessBadge({ readiness }: { readiness: string }) {
 export function AccessBadge({ access }: { access: string }) {
   if (access === "company") return null;
   return (
-    <ToneBadge tone="neutral" title={ACCESS[access]}>
+    <ToneBadge tone="neutral" icon={Lock} title={ACCESS[access]}>
       {access === "restricted" ? "Owner only" : "Owners & Managers"}
     </ToneBadge>
   );
@@ -88,10 +85,6 @@ export function AgreementRow({ row, show = "dates" }: { row: Row; show?: "dates"
       </Link>
     </li>
   );
-}
-
-export function Empty({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
-  return <SharedEmpty title={title} detail={children} action={action} />;
 }
 
 export function Notice({ tone = "info", children, className }: { tone?: "info" | "warning" | "error"; children: React.ReactNode; className?: string }) {

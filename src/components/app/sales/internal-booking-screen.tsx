@@ -17,6 +17,7 @@ import { FormError, messageOf } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { ArrowRight, CalendarIcon, HouseIcon, MapPin, Plus, RefreshCw } from "@/components/icons";
+import { EmptyState } from "@/components/app/agentic";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -103,7 +104,21 @@ export function InternalBookingScreen() {
               <span className="sr-only">Loading booking drafts</span>
             </div>
           ) : rows.length === 0 ? (
-            <Empty show={show} onCreate={() => create("one_time")} busy={busy !== null} />
+            show === "booked" ? (
+              <EmptyState inline title="No bookings have been confirmed from here yet." detail="A booking shows here once the customer has confirmed it." />
+            ) : (
+              <EmptyState
+                inline
+                icon={HouseIcon}
+                title="No booking drafts yet"
+                detail="Start a booking when a customer calls or writes. Find or add the customer, choose the service, pick a time, and review before anything is sent. Your progress saves as you go."
+                action={
+                  <Button size="sm" disabled={busy !== null} onClick={() => create("one_time")}>
+                    <Plus aria-hidden className="size-4" /> New booking
+                  </Button>
+                }
+              />
+            )
           ) : (
             <ul className="divide-y divide-border">
               {rows.map((row) => (
@@ -164,19 +179,3 @@ export function InternalBookingScreen() {
   );
 }
 
-function Empty({ show, onCreate, busy }: { show: Show; onCreate: () => void; busy: boolean }) {
-  if (show === "booked")
-    return <p className="p-6 text-sm text-muted-foreground">No bookings have been confirmed from here yet. A booking shows here once the customer has confirmed it.</p>;
-  return (
-    <div className="flex flex-col items-start gap-3 p-6">
-      <HouseIcon aria-hidden className="size-6 text-brand-600" />
-      <div>
-        <p className="font-medium text-strong">No booking drafts yet</p>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">Start a booking when a customer calls or writes. Find or add the customer, choose the service, pick a time, and review before anything is sent. Your progress saves as you go.</p>
-      </div>
-      <Button size="sm" disabled={busy} onClick={onCreate}>
-        <Plus aria-hidden className="size-4" /> New booking
-      </Button>
-    </div>
-  );
-}

@@ -6,6 +6,7 @@
  * and drawn differently so an analysis is never read as a fact. Nothing here is a score or a confidence figure,
  * and nothing animates unless work is really under way.
  */
+import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +17,6 @@ import { until, whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../../convex/_generated/api";
-import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 export type Overview = FunctionReturnType<typeof api.quality.overview>;
 export type CaseCard = Overview["needsAttention"][number];
@@ -29,24 +29,18 @@ export const QUALITY_PATH = "/app/agents/quality";
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 type Stage = CaseCard["stage"];
-const STAGE_LOOK: Record<Stage, { icon: typeof Hand; tone: string }> = {
-  needs_context: { icon: CircleDashed, tone: "border-border bg-muted text-strong" },
-  investigating: { icon: SearchIcon, tone: "border-brand-500/30 bg-brand-500/10 text-brand-300" },
-  needs_decision: { icon: Hand, tone: "border-warning/40 bg-warning/10 text-warning-foreground" },
-  action_underway: { icon: LightningIcon, tone: "border-brand-500/30 bg-brand-500/10 text-brand-300" },
-  verifying: { icon: Eye, tone: "border-border bg-background text-muted-foreground" },
-  closed: { icon: CheckCircle2, tone: "border-border bg-background text-muted-foreground" },
+const STAGE_LOOK: Record<Stage, { icon: typeof Hand; tone: StatusTone }> = {
+  needs_context: { icon: CircleDashed, tone: "neutral" },
+  investigating: { icon: SearchIcon, tone: "info" },
+  needs_decision: { icon: Hand, tone: "attention" },
+  action_underway: { icon: LightningIcon, tone: "info" },
+  verifying: { icon: Eye, tone: "neutral" },
+  closed: { icon: CheckCircle2, tone: "neutral" },
 };
 
 export function StagePill({ stage, words, className }: { stage: Stage; words: string; className?: string }) {
   const look = STAGE_LOOK[stage];
-  const Icon = look.icon;
-  return (
-    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap", look.tone, className)}>
-      <Icon className="size-3.5" aria-hidden />
-      {words}
-    </span>
-  );
+  return <StatusPill tone={look.tone} icon={look.icon} label={words} className={cn("whitespace-nowrap", className)} />;
 }
 
 type Basis = "fact" | "customer_stated" | "cleaner_stated" | "provider_summary" | "analysis" | "missing";
@@ -163,10 +157,6 @@ export function CaseCardView({ card, now, timezone, onOpen, selected = false }: 
       </span>
     </button>
   );
-}
-
-export function Empty({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
-  return <SharedEmpty title={title} detail={body} action={action} />;
 }
 
 export function OpenLink({ href, children }: { href: string; children: React.ReactNode }) {

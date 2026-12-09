@@ -20,11 +20,12 @@ import { ArrowLeft, Mail, MessageSquareText, Phone } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientPath, CLIENTS_PATH, TABS, type TabId } from "@/lib/app/clients";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { CategoryChips, ClientMark, EmptyState, RelationshipBadge } from "./bits";
+import { CategoryChips, ClientMark, RelationshipBadge } from "./bits";
 import { BillingTab } from "./billing";
 import { ConversationsTab } from "./conversations";
 import { DocumentsTab } from "./documents";
@@ -90,7 +91,7 @@ export function TabBody({ profile, tab, propertyId, onBook, compact }: { profile
     case "documents":
       return <DocumentsTab profile={profile} />;
     case "billing":
-      return profile.canSeeBilling ? <BillingTab profile={profile} /> : <EmptyState title="Billing is the Owner's">Invoices, payments and credits are in Revenue, which only the Owner can open. Ask the Owner if you need something about this client&apos;s billing.</EmptyState>;
+      return profile.canSeeBilling ? <BillingTab profile={profile} /> : <EmptyState title="Billing is the Owner's" detail={<>Invoices, payments and credits are in Revenue, which only the Owner can open. Ask the Owner if you need something about this client&apos;s billing.</>} />;
   }
 }
 

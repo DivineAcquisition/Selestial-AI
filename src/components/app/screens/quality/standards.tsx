@@ -24,8 +24,8 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { Requirement } from "../../../../../convex/lib/quality/schema";
-import { Empty, Flag } from "./shared";
-import { ChangeReview, InheritedField } from "@/components/app/agentic";
+import { Flag } from "./shared";
+import { ChangeReview, InheritedField, EmptyState } from "@/components/app/agentic";
 import { NumberField } from "@/components/ui/fields";
 import { SegmentedControl } from "@/components/ui/selection";
 import { additions, customize, freshId, layered, requirementDiff, requirementWords, restore, updateOwn, waive } from "@/lib/app/quality-standards";
@@ -237,7 +237,7 @@ export function QualityStandardsScreen() {
                   </details>
                   {editing && g.history.some((h) => h.id === editing) ? <StandardEditor standardId={editing} parentId={data.groups.find((x) => x.key === "company")?.current?.id ?? null} onDone={() => setEditing(null)} /> : null}
                 </div>
-              )) : <Empty title="No standard yet" body="Until a company standard is published, visits are reviewed against what is already on record: the checklist, and Dispatch's photo counts. Start from a template below." />}
+              )) : <EmptyState title="No standard yet" detail="Until a company standard is published, visits are reviewed against what is already on record: the checklist, and Dispatch's photo counts. Start from a template below." />}
             </div>
           </Panel>
           {manage ? (

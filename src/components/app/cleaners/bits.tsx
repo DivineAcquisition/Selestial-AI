@@ -4,8 +4,8 @@
  * The Cleaners workspace's visual vocabulary: a person's avatar, their engagement and readiness badges, and
  * the small chips for areas, skills and crews. Every state has words; color only reinforces them.
  */
-import { Check, CircleDashed, Clock, Hand, PauseCircleIcon, TriangleAlert, UserX } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
+import { Check, CircleDashed, CircleSlash, Clock, Hand, PauseCircleIcon, TriangleAlert, UserX } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export type ReadinessState = "ready" | "blocked" | "onboarding" | "not_active";
@@ -46,17 +46,12 @@ export const ENGAGEMENT_WORDS: Record<Engagement, string> = { employee: "Employe
 export const ENGAGEMENT_SHORT: Record<Engagement, string> = { employee: "Employee", contractor: "Contractor", subcontractor: "Subcontractor" };
 export const STATUS_WORDS: Record<EngagementStatus, string> = { onboarding: "Onboarding", ready: "Active", paused: "Paused", suspended: "Suspended", ended: "Ended" };
 
-const STATUS_STYLE: Record<EngagementStatus, "info" | "success" | "warning" | "error" | "outline"> = { onboarding: "info", ready: "success", paused: "warning", suspended: "error", ended: "outline" };
+const STATUS_TONE: Record<EngagementStatus, StatusTone> = { onboarding: "info", ready: "done", paused: "attention", suspended: "failed", ended: "neutral" };
 
 /** Engagement status: whether a person made the relationship active. It says nothing about readiness. */
 export function StatusBadge({ status, size = "sm" }: { status: EngagementStatus; size?: "sm" | "default" }) {
   const Icon = status === "ready" ? Check : status === "paused" ? PauseCircleIcon : status === "suspended" ? Hand : status === "ended" ? UserX : CircleDashed;
-  return (
-    <Badge variant={STATUS_STYLE[status]} size={size}>
-      <Icon aria-hidden />
-      {STATUS_WORDS[status]}
-    </Badge>
-  );
+  return <StatusPill tone={STATUS_TONE[status]} icon={Icon} size={size} label={STATUS_WORDS[status]} />;
 }
 
 export const READINESS_WORDS: Record<ReadinessState, string> = { ready: "Ready for assignments", blocked: "Not ready for assignments", onboarding: "Onboarding", not_active: "Not taking work" };
@@ -76,14 +71,9 @@ export function ReadinessLine({ state, detail, className }: { state: ReadinessSt
 }
 
 export function ReadinessBadge({ state }: { state: ReadinessState }) {
-  const variant = state === "ready" ? "success" : state === "blocked" ? "error" : state === "onboarding" ? "info" : "outline";
-  const Icon = state === "ready" ? Check : state === "blocked" ? TriangleAlert : state === "onboarding" ? Clock : PauseCircleIcon;
-  return (
-    <Badge variant={variant} size="sm">
-      <Icon aria-hidden />
-      {state === "ready" ? "Ready" : state === "blocked" ? "Not ready" : state === "onboarding" ? "Onboarding" : "Not taking work"}
-    </Badge>
-  );
+  const tone = state === "ready" ? "done" : state === "blocked" ? "failed" : state === "onboarding" ? "info" : "neutral";
+  const icon = state === "ready" ? Check : state === "blocked" ? TriangleAlert : state === "onboarding" ? Clock : PauseCircleIcon;
+  return <StatusPill tone={tone} icon={icon} label={state === "ready" ? "Ready" : state === "blocked" ? "Not ready" : state === "onboarding" ? "Onboarding" : "Not taking work"} />;
 }
 
 /** A thin bar for onboarding progress. The words are always beside it. */
@@ -129,12 +119,9 @@ export const REQUIREMENT_STATE_WORDS = {
 export type RequirementState = keyof typeof REQUIREMENT_STATE_WORDS;
 
 export function RequirementBadge({ state }: { state: RequirementState }) {
-  const variant = state === "accepted" ? "success" : state === "waived" ? "outline" : state === "awaiting_review" || state === "submitted" ? "info" : state === "needs_changes" || state === "expired" ? "warning" : "outline";
-  return (
-    <Badge variant={variant} size="sm">
-      {REQUIREMENT_STATE_WORDS[state]}
-    </Badge>
-  );
+  const tone = state === "accepted" ? "done" : state === "awaiting_review" || state === "submitted" ? "info" : state === "needs_changes" || state === "expired" ? "attention" : "neutral";
+  const icon = state === "accepted" ? Check : state === "waived" ? CircleSlash : state === "awaiting_review" || state === "submitted" ? Clock : state === "needs_changes" || state === "expired" ? TriangleAlert : CircleDashed;
+  return <StatusPill tone={tone} icon={icon} label={REQUIREMENT_STATE_WORDS[state]} />;
 }
 
 export const EFFECT_WORDS = { blocks_assignments: "Needed before work", blocks_payment: "Needed before payment", informational: "For information" } as const;

@@ -9,7 +9,7 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookSection } from "@/components/app/agentic";
+import { HowItWorks, MessagePreview, PlaybookHistory, PlaybookSections, type PlaybookSection, EmptyState } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { PermissionRow } from "@/components/app/screens/agent-permissions";
@@ -28,8 +28,6 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { cleanerReminderMessage, cleanerRequestMessage } from "../../../../../convex/lib/quality/messages";
-import { Empty } from "./shared";
-
 type Playbook = FunctionReturnType<typeof api.quality.playbook>;
 
 const SECTIONS: { title: string; lead: string; keys: string[] }[] = [
@@ -205,7 +203,7 @@ function LinkQueue() {
   const { busy, error, run } = useRun();
   if (role === "office") return <p className="p-4 text-sm text-muted-foreground">A manager or the Owner links conversations to visits.</p>;
   if (rows === undefined) return <Skeleton className="m-4 h-24 rounded-xl" />;
-  if (!rows.length) return <div className="p-4"><Empty title="Nothing to link" body="When a call or text could be about more than one visit, or no visit at all, it waits here for a person. Quality never guesses." /></div>;
+  if (!rows.length) return <div className="p-4"><EmptyState title="Nothing to link" detail="When a call or text could be about more than one visit, or no visit at all, it waits here for a person. Quality never guesses." /></div>;
   return (
     <ul className="divide-y divide-border">
       {rows.map((a) => (

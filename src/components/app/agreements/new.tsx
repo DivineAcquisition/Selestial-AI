@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Empty, Notice, ReadinessBadge, ToneBadge } from "@/components/app/agreements/shared";
+import { Notice, ReadinessBadge, ToneBadge } from "@/components/app/agreements/shared";
 import type { Catalog } from "@/components/app/agreements/types";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Sparkles } from "@/components/icons";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agreementPath, AGREEMENTS_ROOT, CATEGORY } from "@/lib/app/agreements";
 import { useRetryKey } from "@/lib/app/retry-key";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -172,7 +173,7 @@ function FromTemplate({ catalog }: { catalog: Catalog }) {
           </ul>
         </section>
       ))}
-      {types.length === 0 ? <Empty title="Nothing here for your role">Your role cannot start this kind of document.</Empty> : null}
+      {types.length === 0 ? <EmptyState title="Nothing here for your role" detail="Your role cannot start this kind of document." /> : null}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SERVICES_ROOT } from "@/lib/app/services";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -18,7 +19,7 @@ import { profitability, type Costs } from "../../../../convex/lib/services/profi
 import type { Spec } from "../../../../convex/lib/services/spec";
 import { minutesWords, scheduleLabel } from "../../../../convex/lib/services/words";
 import { defaultInput, JobInputs, ProfitPanel, QuoteLines, ScheduleCalendar } from "./preview";
-import { Empty, formatCents, Notice, SectionTitle } from "./shared";
+import { formatCents, Notice, SectionTitle } from "./shared";
 
 import { Select } from "@/components/ui/selection";
 
@@ -41,9 +42,7 @@ export function PricingStudio() {
   if (!data) return <Skeleton className="h-96 rounded-2xl" />;
   if (data.services.length === 0) {
     return (
-      <Empty title="Nothing to test yet" action={<Link href={`${SERVICES_ROOT}/new`} className={buttonVariants({ variant: "secondary", size: "sm" })}>Add a service</Link>}>
-        This prices example jobs with your services, live or still in draft.
-      </Empty>
+      <EmptyState title="Nothing to test yet" action={<Link href={`${SERVICES_ROOT}/new`} className={buttonVariants({ variant: "secondary", size: "sm" })}>Add a service</Link>} detail="This prices example jobs with your services, live or still in draft." />
     );
   }
   return <Studio services={data.services} costs={data.canSeeCosts ? (profile?.costs ?? null) : null} canSeeCosts={data.canSeeCosts} />;

@@ -6,6 +6,7 @@
  * estimate or Selestial's experience is drawn dashed so it is never read as the company's own evidence. Work
  * shows its real steps as they happen; nothing animates unless a run is really under way.
  */
+import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useCallback, useState, useSyncExternalStore } from "react";
@@ -16,7 +17,6 @@ import type { RunState as SharedRunState } from "@/lib/app/agentic";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../convex/_generated/api";
-import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 export type MarketingOverview = FunctionReturnType<typeof api.marketing.overview>;
 export type CampaignRow = MarketingOverview["campaigns"][number];
@@ -40,25 +40,19 @@ export const plural = (count: number, one: string, many = `${one}s`) => `${count
 export const dollars = (cents: number | null | undefined) => (cents === null || cents === undefined ? "—" : `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`);
 
 type CampaignState = CampaignRow["state"];
-const STATE_LOOK: Record<CampaignState, { icon: typeof Hand; tone: string }> = {
-  draft: { icon: CircleDashed, tone: "border-border bg-muted text-strong" },
-  in_review: { icon: Hand, tone: "border-warning/40 bg-warning/10 text-warning-foreground" },
-  approved: { icon: CheckCircle2, tone: "border-success/30 bg-success/10 text-success-foreground" },
-  launched: { icon: Rocket, tone: "border-brand-500/30 bg-brand-500/10 text-brand-300" },
-  ended: { icon: CheckCircle2, tone: "border-border bg-background text-muted-foreground" },
-  archived: { icon: CircleDashed, tone: "border-border bg-background text-muted-foreground" },
+const STATE_LOOK: Record<CampaignState, { icon: typeof Hand; tone: StatusTone }> = {
+  draft: { icon: CircleDashed, tone: "neutral" },
+  in_review: { icon: Hand, tone: "attention" },
+  approved: { icon: CheckCircle2, tone: "done" },
+  launched: { icon: Rocket, tone: "info" },
+  ended: { icon: CheckCircle2, tone: "neutral" },
+  archived: { icon: CircleDashed, tone: "neutral" },
 };
 
 /** Selestial's own status: what people did here. "Launched by you" is a person's record, not a platform's. */
 export function CampaignStatePill({ state, words, className }: { state: CampaignState; words: string; className?: string }) {
   const look = STATE_LOOK[state];
-  const Icon = look.icon;
-  return (
-    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap", look.tone, className)}>
-      <Icon className="size-3.5" aria-hidden />
-      {words}
-    </span>
-  );
+  return <StatusPill tone={look.tone} icon={look.icon} label={words} className={cn("whitespace-nowrap", className)} />;
 }
 
 /** What the ad platform last reported, labelled as the platform's, with when. Never Selestial's claim. */
@@ -199,10 +193,6 @@ export function ManualLaunchNote({ className }: { className?: string }) {
       <span>Marketing prepares the work; you launch it. Selestial never creates, turns on, pauses or pays for anything in your ad accounts, and never posts for you.</span>
     </p>
   );
-}
-
-export function Empty({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
-  return <SharedEmpty title={title} detail={body} action={action} />;
 }
 
 export function OpenLink({ href, children }: { href: string; children: React.ReactNode }) {

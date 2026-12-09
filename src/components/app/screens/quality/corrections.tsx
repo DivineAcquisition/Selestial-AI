@@ -10,11 +10,12 @@ import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money, whenLabel } from "@/lib/app/format";
+import { EmptyState } from "@/components/app/agentic";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../../convex/_generated/api";
 import { CaseWorkspace } from "./case-workspace";
-import { Empty, useParam } from "./shared";
+import { useParam } from "./shared";
 
 const STEPS = ["proposed", "approved", "scheduled", "crew_accepted", "completed", "quality_verified"] as const;
 const STEP_WORDS: Record<(typeof STEPS)[number], string> = { proposed: "Proposed", approved: "Approved", scheduled: "Scheduled", crew_accepted: "Crew accepted", completed: "Completed", quality_verified: "Quality verified" };
@@ -62,7 +63,7 @@ export function QualityCorrectionsScreen() {
           })}
         </div>
       ) : (
-        <Empty title="No corrections" body="When a reviewed finding shows a service miss, a correction is scoped on its case and handed to Retention." />
+        <EmptyState title="No corrections" detail="When a reviewed finding shows a service miss, a correction is scoped on its case and handed to Retention." />
       )}
       <CaseWorkspace id={openId} onClose={close} />
     </>

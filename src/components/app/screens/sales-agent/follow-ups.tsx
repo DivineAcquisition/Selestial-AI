@@ -17,11 +17,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { until, whenLabel } from "@/lib/app/format";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import { OpportunityDrawer } from "./drawer";
-import { ChannelIcon, Empty, FOLLOW_UP_STATUS, SALES_PATH, useOpportunityParam } from "./shared";
+import { ChannelIcon, FOLLOW_UP_STATUS, SALES_PATH, useOpportunityParam } from "./shared";
 
 type Row = FunctionReturnType<typeof api.salesFollowUps.list>["scheduled"][number];
 const DAY = 24 * 60 * 60_000;
@@ -116,7 +117,7 @@ export function SalesFollowUpsScreen() {
             </p>
           ) : null}
           {data.scheduled.length === 0 && data.recent.length === 0 ? (
-            <Empty title="No follow-up is planned" body="Sales plans a reminder only when it is waiting on a customer: for missing details, for an answer to a quote, or for a booking step. It never restarts a sequence by itself." />
+            <EmptyState title="No follow-up is planned" detail="Sales plans a reminder only when it is waiting on a customer: for missing details, for an answer to a quote, or for a booking step. It never restarts a sequence by itself." />
           ) : (
             <>
               <Panel title={`Due in the next day · ${soon.length}`}>

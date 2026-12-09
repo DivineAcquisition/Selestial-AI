@@ -21,11 +21,12 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { EvidenceSections, Empty, Flag, OpenLink, QUALITY_PATH, RunSummary, useParam, type ReviewDetail } from "./shared";
+import { EvidenceSections, Flag, OpenLink, QUALITY_PATH, RunSummary, useParam, type ReviewDetail } from "./shared";
 
 const OUTCOME_LOOK: Record<string, { icon: typeof CheckCircle2; tone: string; words: string }> = {
   met: { icon: CheckCircle2, tone: "text-success-foreground", words: "Met" },
@@ -192,7 +193,7 @@ export function QualityReviewsScreen() {
             ))}
           </ul>
         ) : (
-          <div className="p-4"><Empty title="No visits to review" body="When a crew reports a visit done, Quality reviews it against your standard and it appears here." /></div>
+          <div className="p-4"><EmptyState title="No visits to review" detail="When a crew reports a visit done, Quality reviews it against your standard and it appears here." /></div>
         )}
       </Panel>
       <ReviewDrawer id={openId} onClose={close} />

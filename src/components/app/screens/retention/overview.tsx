@@ -21,11 +21,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money, whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import { CaseDrawer } from "./drawer";
-import { CaseCardView, Empty, NotConnected, OpenLink, plural, RETENTION_PATH, RetentionStatusHeader, Stat, StatusPill, useCaseParam, type Measure, type Overview } from "./shared";
+import { CaseCardView, NotConnected, OpenLink, plural, RETENTION_PATH, RetentionStatusHeader, Stat, StatusPill, useCaseParam, type Measure, type Overview } from "./shared";
 
 const LEAD = "Notices when a customer relationship needs attention, coordinates the response, and follows through until the outcome is clear.";
 
@@ -162,7 +163,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </div>
             ) : (
-              <Empty title="Nothing is waiting on you" body="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
+              <EmptyState title="Nothing is waiting on you" detail="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
             )}
           </Panel>
           <Panel title={`Overdue commitments · ${counts.overdue}`}>
@@ -181,7 +182,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <Empty title="No commitment is past its deadline" body="Every open case has a next step and a due time. One that passes its time is listed here until someone moves it." />
+              <EmptyState title="No commitment is past its deadline" detail="Every open case has a next step and a due time. One that passes its time is listed here until someone moves it." />
             )}
           </Panel>
           </div>
@@ -203,7 +204,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </div>
             ) : (
-              <Empty title="No case is under way" body="Work appears here when a correction is with Dispatch, a question is with a customer, or a correction is done and Retention is waiting to hear whether it worked." />
+              <EmptyState title="No case is under way" detail="Work appears here when a correction is with Dispatch, a question is with a customer, or a correction is done and Retention is waiting to hear whether it worked." />
             )}
           </Panel>
           <Panel title="Upcoming renewal decisions" action={<OpenLink href={`${RETENTION_PATH}/continuity-renewals`}>Continuity &amp; Renewals</OpenLink>}>
@@ -225,7 +226,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <Empty title="No renewal decision is coming up" body="A signed customer agreement with an end of term or renewal date appears here ahead of its notice deadline, with a service review assembled from the term's records." />
+              <EmptyState title="No renewal decision is coming up" detail="A signed customer agreement with an end of term or renewal date appears here ahead of its notice deadline, with a service review assembled from the term's records." />
             )}
           </Panel>
           </div>
@@ -255,7 +256,7 @@ export function RetentionOverviewScreen() {
               )}
             />
           ) : (
-            <Empty title="No case closed in the last 7 days" body="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
+            <EmptyState title="No case closed in the last 7 days" detail="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
           )}
         </Panel>
         </OverviewPart>

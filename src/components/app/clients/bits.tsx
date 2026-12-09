@@ -1,11 +1,10 @@
 "use client";
 
 /** Small pieces every Clients screen shares: the client's mark, labels in words, times on the company's clock, and empty states. */
+import { StatusPill } from "@/components/app/agentic/status";
 import { BuildingsIcon, CircleDashed, Home, PauseCircleIcon, UserX } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
 import { RELATIONSHIP_LABELS } from "@/lib/app/clients";
 import { cn } from "@/lib/utils";
-import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 const TONES = ["bg-brand-500/12 text-brand-300", "bg-sky-500/12 text-sky-700 dark:text-sky-300", "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300", "bg-amber-500/14 text-amber-800 dark:text-amber-300", "bg-rose-500/12 text-rose-700 dark:text-rose-300"];
 
@@ -34,14 +33,9 @@ export function ClientMark({ name, type, size = "md", className }: { name: strin
 
 /** The relationship in words, with an icon so it never depends on color. */
 export function RelationshipBadge({ relationship }: { relationship: keyof typeof RELATIONSHIP_LABELS }) {
-  const style = { prospect: "info", active: "success", paused: "warning", former: "outline" } as const;
-  const Icon = relationship === "paused" ? PauseCircleIcon : relationship === "former" ? UserX : relationship === "prospect" ? CircleDashed : null;
-  return (
-    <Badge variant={style[relationship]} size="sm">
-      {Icon ? <Icon aria-hidden className="size-3" /> : null}
-      {RELATIONSHIP_LABELS[relationship]}
-    </Badge>
-  );
+  const tone = { prospect: "info", active: "done", paused: "attention", former: "neutral" } as const;
+  const icon = relationship === "paused" ? PauseCircleIcon : relationship === "former" ? UserX : relationship === "prospect" ? CircleDashed : undefined;
+  return <StatusPill tone={tone[relationship]} icon={icon} label={RELATIONSHIP_LABELS[relationship]} />;
 }
 
 export function CategoryChips({ labels }: { labels: string[] }) {
@@ -98,11 +92,6 @@ export function StaffingLine({ staffing, compact }: { staffing: { state: "full" 
       </span>
     </span>
   );
-}
-
-/** Guidance for an empty place: what it is for and the one thing to do next. */
-export function EmptyState({ title, children, action, className }: { title: string; children?: React.ReactNode; action?: React.ReactNode; className?: string }) {
-  return <SharedEmpty title={title} detail={children} action={action} className={className} />;
 }
 
 export function Card({ title, action, children, className, id }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {

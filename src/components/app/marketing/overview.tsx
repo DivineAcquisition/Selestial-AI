@@ -21,12 +21,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Goal, ServiceKind } from "../../../../convex/lib/marketing/spec";
 import { MarketingChat } from "./chat";
-import { BasisTag, CampaignStatePill, campaignPath, Empty, Figure, MARKETING_LEAD, MARKETING_PATH, ManualLaunchNote, OpenLink, PlatformPill, plural, reasonOf, isPaused, RunTrace, type MarketingOverview, type RunStep } from "./shared";
+import { BasisTag, CampaignStatePill, campaignPath, Figure, MARKETING_LEAD, MARKETING_PATH, ManualLaunchNote, OpenLink, PlatformPill, plural, reasonOf, isPaused, RunTrace, type MarketingOverview, type RunStep } from "./shared";
 
 const VERDICT_WORDS: Record<string, string> = { too_early: "Too early to judge", no_data: "No results yet", keep: "Keep it running", improve: "Improve it", stop: "Consider stopping it" };
 const RUN_TITLES: Record<string, string> = { campaign_draft: "Drafting a campaign", content_plan: "Planning a month of posts", results_read: "Reading results", weekly_review: "Weekly review", research: "Gathering research" };
@@ -257,17 +258,13 @@ export function MarketingOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <Empty
-                title={anyCampaign ? "Nothing new stands out" : "Build your first campaign"}
-                body={anyCampaign ? "No card has enough evidence in your records right now. Cards appear when your schedule, services, areas or reviews show something worth acting on." : "Your records don't show enough yet for Marketing to point at one opportunity. Start with the goal you have in mind; every stage is filled in from your services and areas where it can be, and stays yours to edit."}
-                action={
-                  canWork ? (
-                    <Button size="sm" loading={busy} onClick={() => void start()}>
-                      <Plus className="size-4" aria-hidden /> Build my first campaign
-                    </Button>
-                  ) : undefined
-                }
-              />
+              <EmptyState title={anyCampaign ? "Nothing new stands out" : "Build your first campaign"} detail={anyCampaign ? "No card has enough evidence in your records right now. Cards appear when your schedule, services, areas or reviews show something worth acting on." : "Your records don't show enough yet for Marketing to point at one opportunity. Start with the goal you have in mind; every stage is filled in from your services and areas where it can be, and stays yours to edit."} action={
+                                                    canWork ? (
+                                                      <Button size="sm" loading={busy} onClick={() => void start()}>
+                                                        <Plus className="size-4" aria-hidden /> Build my first campaign
+                                                      </Button>
+                                                    ) : undefined
+                                                  } />
             )}
             {overview.missing.length ? (
               <details className="rounded-xl border border-dashed border-border px-3.5 py-2.5 text-sm">
@@ -345,7 +342,7 @@ export function MarketingOverviewScreen() {
               ))}
             </div>
           ) : (
-            <Empty title="No work in the last 7 days" body="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
+            <EmptyState title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
           )}
         </OverviewPart>
 

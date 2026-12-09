@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Empty, Notice, ReadinessBadge, ToneBadge } from "@/components/app/agreements/shared";
+import { Notice, ReadinessBadge, ToneBadge } from "@/components/app/agreements/shared";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { agreementPath, CATEGORY, READINESS, templatePath, when } from "@/lib/app/agreements";
 
 import { api } from "../../../../convex/_generated/api";
@@ -63,7 +64,7 @@ export function Templates() {
           </form>
         ) : null}
         {catalog.templates.length === 0 ? (
-          <Empty title="No company templates yet">Start from one of Selestial&apos;s starting texts below, edit the clauses to match how you work, have it reviewed and approve it. Agreements you make from it keep their own copy.</Empty>
+          <EmptyState title="No company templates yet" detail={<>Start from one of Selestial&apos;s starting texts below, edit the clauses to match how you work, have it reviewed and approve it. Agreements you make from it keep their own copy.</>} />
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {catalog.templates.map((t) => (

@@ -5,6 +5,7 @@
  * Sales prepared and on what evidence, what a quote says, what a booking still needs. Nothing here
  * animates unless a run is really in progress, and nothing shows a prompt, an id or a model's reasoning.
  */
+import { StatusPill, VARIANT_TONE } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -18,7 +19,6 @@ import { ago, money, until, whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../../convex/_generated/api";
-import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 export type Overview = FunctionReturnType<typeof api.salesInquiries.overview>;
 export type Card = FunctionReturnType<typeof api.salesInquiries.overview>["attention"][number];
@@ -78,11 +78,7 @@ export const QUOTE_STATE: Record<string, { label: string; badge: "info" | "warni
 };
 
 export function StageBadge({ stage, words }: { stage: Stage; words: string }) {
-  return (
-    <Badge variant={STAGE_LOOK[stage].badge} size="sm">
-      {words}
-    </Badge>
-  );
+  return <StatusPill tone={VARIANT_TONE[STAGE_LOOK[stage].badge]} label={words} />;
 }
 
 /** What is going on with an opportunity right now, separate from its stage. "Working" spins only while a run is running. */
@@ -548,10 +544,6 @@ export function Stat({ label, value, hint, href }: { label: string; value: strin
   ) : (
     <div className={shell}>{body}</div>
   );
-}
-
-export function Empty({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
-  return <SharedEmpty title={title} detail={body} action={action} />;
 }
 
 export function OpenLink({ href, children }: { href: string; children: React.ReactNode }) {

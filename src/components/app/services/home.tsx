@@ -12,13 +12,14 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
 import { REVIEW_ALL_PATH, SERVICES_ROOT, servicePath } from "@/lib/app/services";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import { CATEGORY_LABELS } from "../../../../convex/lib/services/spec";
 import { TutorialCard } from "@/components/app/tutorials/offer";
 
-import { Empty, Notice, when } from "./shared";
+import { Notice, when } from "./shared";
 
 type Catalog = NonNullable<ReturnType<typeof useQuery<typeof api.services.catalog>>>;
 type Row = Catalog["services"][number];
@@ -81,7 +82,7 @@ export function ServicesHome() {
         ) : null}
       </div>
       {shown.length === 0 ? (
-        <Empty title={filter === "live" ? "Nothing live yet" : filter === "drafts" ? "No drafts" : "Nothing archived"}>{filter === "live" ? "Publish a draft and it appears here. New quotes and visits use only live services." : filter === "drafts" ? "Every service matches what is live." : "Archived services stay here, with their history."}</Empty>
+        <EmptyState title={filter === "live" ? "Nothing live yet" : filter === "drafts" ? "No drafts" : "Nothing archived"} detail={filter === "live" ? "Publish a draft and it appears here. New quotes and visits use only live services." : filter === "drafts" ? "Every service matches what is live." : "Archived services stay here, with their history."} />
       ) : (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {shown.map((row) => (
@@ -289,9 +290,7 @@ function FirstTime({ catalog, start, prep }: { catalog: Catalog; start: Start | 
   const { busy, error, run } = useRun();
   if (!catalog.canDraft) {
     return (
-      <Empty title="No services yet">
-        The Owner or a Manager adds the company&apos;s services here. Once one is published, you&apos;ll see its scope and price, and new visits can use it.
-      </Empty>
+      <EmptyState title="No services yet" detail={<>The Owner or a Manager adds the company&apos;s services here. Once one is published, you&apos;ll see its scope and price, and new visits can use it.</>} />
     );
   }
   const card = prep?.cards.find((c) => c.kind === "services") ?? null;

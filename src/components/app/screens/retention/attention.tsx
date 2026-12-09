@@ -17,12 +17,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { CaseDrawer } from "./drawer";
-import { BasisTag, CaseCardView, Empty, Flag, useCaseParam, type Signal } from "./shared";
+import { BasisTag, CaseCardView, Flag, useCaseParam, type Signal } from "./shared";
 
 function SignalCard({ signal, now, timezone, onOpen }: { signal: Signal; now: number; timezone: string; onOpen: (id: string) => void }) {
   const { companyId, role } = useCompany();
@@ -131,7 +132,7 @@ export function RetentionAttentionScreen() {
               ))}
             </div>
           ) : (
-            <Empty title="No case is waiting on a person" body="A case arrives here when a step needs approval, when the record does not settle what happened, or when a concern is one only a person handles." />
+            <EmptyState title="No case is waiting on a person" detail="A case arrives here when a step needs approval, when the record does not settle what happened, or when a concern is one only a person handles." />
           )}
         </Panel>
         <Panel title={`From the records · ${openSignals.length}`} action={<span className="text-xs text-muted-foreground">Read again every ten minutes. The same evidence is one line, counted.</span>}>
@@ -144,7 +145,7 @@ export function RetentionAttentionScreen() {
               ))}
             </ul>
           ) : (
-            <Empty title="The records show nothing that needs attention" body="Retention compares plans with booked visits, payments with the service they paid for, paused service with what is still due, and agreements with their dates. That nothing is flagged does not mean every customer is satisfied." />
+            <EmptyState title="The records show nothing that needs attention" detail="Retention compares plans with booked visits, payments with the service they paid for, paused service with what is still due, and agreements with their dates. That nothing is flagged does not mean every customer is satisfied." />
           )}
         </Panel>
         {carried.length ? (

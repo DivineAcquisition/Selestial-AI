@@ -11,12 +11,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { changePath, servicePath } from "@/lib/app/services";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { bookingWords, reviewable } from "./home";
-import { ChangeBadge, Empty, Notice } from "./shared";
+import { ChangeBadge, Notice } from "./shared";
 
 type Outcome = { state: "done"; words: string } | { state: "failed"; words: string };
 const NONE = { required: false, note: "" };
@@ -93,7 +94,7 @@ export function ReviewAll() {
           Ready to {verb.toLowerCase()} <span className="font-normal text-muted-foreground">· {ready.length}</span>
         </h2>
         {ready.length === 0 ? (
-          <Empty title="Nothing ready">{work.length ? "The drafts below need something first." : "Every draft is live or waiting for review."}</Empty>
+          <EmptyState title="Nothing ready" detail={work.length ? "The drafts below need something first." : "Every draft is live or waiting for review."} />
         ) : (
           <>
             <ul className="grid gap-2">

@@ -18,13 +18,14 @@ import { AlertTriangle, Copy } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { CaseDrawer } from "./drawer";
-import { CaseCardView, Empty, Flag, NotConnected, useCaseParam } from "./shared";
+import { CaseCardView, Flag, NotConnected, useCaseParam } from "./shared";
 
 type Plans = FunctionReturnType<typeof api.retentionAgent.continuity>;
 type PlanRow = Plans["plans"][number];
@@ -236,7 +237,7 @@ export function RetentionContinuityScreen() {
               ))}
             </ul>
           ) : (
-            <Empty title="No recurring service is running" body="Recurring services set up in Clients or booked through Sales appear here, each checked against its booked visits and what is still due." />
+            <EmptyState title="No recurring service is running" detail="Recurring services set up in Clients or booked through Sales appear here, each checked against its booked visits and what is still due." />
           )}
         </Panel>
 
@@ -306,7 +307,7 @@ export function RetentionContinuityScreen() {
               </table>
             </div>
           ) : (
-            <Empty title="No customer agreement has an end of term on record" body="A signed customer agreement with a renewal or expiry date appears here with its notice deadline. Selestial prepares the service review and never renews an agreement itself." />
+            <EmptyState title="No customer agreement has an end of term on record" detail="A signed customer agreement with a renewal or expiry date appears here with its notice deadline. Selestial prepares the service review and never renews an agreement itself." />
           )}
           {renewalCases?.length ? <p className="mt-3 text-xs text-muted-foreground">{renewalCases.length === 1 ? "One renewal decision is" : `${renewalCases.length} renewal decisions are`} open. Each tracks the account and every site separately.</p> : null}
         </Panel>

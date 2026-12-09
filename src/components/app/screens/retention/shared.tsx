@@ -6,6 +6,7 @@
  * colour alone, and nothing here is a score: "No known open issues" is a statement about the record.
  * Nothing animates unless work is really under way.
  */
+import { StatusPill as Pill, type StatusTone } from "@/components/app/agentic/status";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -18,7 +19,6 @@ import { until, whenLabel } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
 import type { api } from "../../../../../convex/_generated/api";
-import { EmptyState as SharedEmpty } from "@/components/app/agentic/empty";
 
 export type Overview = FunctionReturnType<typeof api.retentionAgent.overview>;
 export type CaseCard = Overview["needsOwner"][number];
@@ -32,25 +32,19 @@ export type Measure = FunctionReturnType<typeof api.retentionAgent.outcomes>["me
 export const RETENTION_PATH = "/app/agents/retention";
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-const STATUS_LOOK: Record<Status, { icon: typeof Hand; tone: string; dot: string }> = {
-  needs_attention: { icon: Hand, tone: "border-warning/40 bg-warning/10 text-warning-foreground", dot: "bg-warning" },
-  needs_context: { icon: CircleDashed, tone: "border-border bg-muted text-strong", dot: "bg-muted-foreground" },
-  action_underway: { icon: LightningIcon, tone: "border-brand-500/30 bg-brand-500/10 text-brand-300", dot: "bg-brand-500" },
-  waiting_on_customer: { icon: Hourglass, tone: "border-border bg-background text-muted-foreground", dot: "bg-info" },
-  monitoring: { icon: Eye, tone: "border-border bg-background text-muted-foreground", dot: "bg-info" },
-  closed: { icon: CheckCircle2, tone: "border-border bg-background text-muted-foreground", dot: "bg-muted-foreground/50" },
+const STATUS_LOOK: Record<Status, { icon: typeof Hand; tone: StatusTone; dot: string }> = {
+  needs_attention: { icon: Hand, tone: "attention", dot: "bg-warning" },
+  needs_context: { icon: CircleDashed, tone: "neutral", dot: "bg-muted-foreground" },
+  action_underway: { icon: LightningIcon, tone: "info", dot: "bg-brand-500" },
+  waiting_on_customer: { icon: Hourglass, tone: "neutral", dot: "bg-info" },
+  monitoring: { icon: Eye, tone: "neutral", dot: "bg-info" },
+  closed: { icon: CheckCircle2, tone: "neutral", dot: "bg-muted-foreground/50" },
 };
 
 /** A status as words with a mark. The words carry the meaning; the mark and tint only help the eye find it. */
 export function StatusPill({ status, words, className }: { status: Status; words: string; className?: string }) {
   const look = STATUS_LOOK[status];
-  const Icon = look.icon;
-  return (
-    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap", look.tone, className)}>
-      <Icon className="size-3.5" aria-hidden />
-      {words}
-    </span>
-  );
+  return <Pill tone={look.tone} icon={look.icon} label={words} className={cn("whitespace-nowrap", className)} />;
 }
 
 const BASIS: Record<"fact" | "customer_stated" | "hypothesis", { label: string; tone: string }> = {
@@ -174,10 +168,6 @@ export function CaseCardView({ card, now, timezone, onOpen, checkInAt }: { card:
       </span>
     </button>
   );
-}
-
-export function Empty({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
-  return <SharedEmpty title={title} detail={body} action={action} />;
 }
 
 export function OpenLink({ href, children }: { href: string; children: React.ReactNode }) {

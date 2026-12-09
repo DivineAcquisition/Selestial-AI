@@ -13,9 +13,10 @@ import { useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
-import { Empty, Notice } from "@/components/app/services/shared";
+import { Notice } from "@/components/app/services/shared";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -93,9 +94,7 @@ export function BookingFormsHome() {
           ) : null}
           {!overview.plan ? <Notice tone="warning" title="Publishing needs an active plan">Booking pages come with your Selestial plan. Choose a plan in Settings to publish.</Notice> : null}
           {overview.experiences.length === 0 ? (
-            <Empty title="No booking experiences yet" action={canDraft ? <button type="button" onClick={() => setCreating(true)} className={buttonVariants({ variant: "primary", size: "sm" })}><Plus aria-hidden /> Create your first</button> : undefined}>
-              Start from a residential booking, a commercial walkthrough request, a short-term rental turnover, recurring enrollment or a campaign page. Each starts from the services you have published.
-            </Empty>
+            <EmptyState title="No booking experiences yet" action={canDraft ? <button type="button" onClick={() => setCreating(true)} className={buttonVariants({ variant: "primary", size: "sm" })}><Plus aria-hidden /> Create your first</button> : undefined} detail="Start from a residential booking, a commercial walkthrough request, a short-term rental turnover, recurring enrollment or a campaign page. Each starts from the services you have published." />
           ) : (
             <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {overview.experiences.map((x) => (

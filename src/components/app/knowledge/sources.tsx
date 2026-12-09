@@ -7,11 +7,12 @@ import { useMutation, useQuery } from "convex/react";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { DriveSources } from "@/components/app/knowledge/drive-sources";
-import { Empty, Notice, Section, ToneBadge } from "@/components/app/knowledge/shared";
+import { Notice, Section, ToneBadge } from "@/components/app/knowledge/shared";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { useConfirm } from "@/components/ui/fields/confirm";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/app/agentic";
 import { entryPath, KNOWLEDGE_ROOT, sizeWords, SOURCE_TONE, sourcePath, teachPath, when, whenTime } from "@/lib/app/knowledge";
 
 import { api } from "../../../../convex/_generated/api";
@@ -23,21 +24,16 @@ export function KnowledgeSources() {
   const { companyId, timezone } = useCompany();
   const data = useQuery(api.knowledgeSources.list, { companyId });
   if (!data) return <Skeleton className="h-72 rounded-2xl" />;
-  if (!data.canManage) return <Empty title="Sources are for Owners and Managers">You can read approved knowledge in the Library and write drafts.</Empty>;
+  if (!data.canManage) return <EmptyState title="Sources are for Owners and Managers" detail="You can read approved knowledge in the Library and write drafts." />;
   return (
     <div className="grid gap-5">
       <DriveSources />
       {data.sources.length === 0 ? (
-        <Empty
-          title="No sources yet"
-          action={
-            <Link href={teachPath("upload")} className={buttonVariants({ variant: "primary", size: "sm" })}>
-              Upload a file
-            </Link>
-          }
-        >
-          Upload a handbook, a price sheet or a checklist, paste text, or connect Google Drive. Selestial reads it and drafts entries for you to approve.
-        </Empty>
+        <EmptyState title="No sources yet" action={
+                          <Link href={teachPath("upload")} className={buttonVariants({ variant: "primary", size: "sm" })}>
+                            Upload a file
+                          </Link>
+                        } detail="Upload a handbook, a price sheet or a checklist, paste text, or connect Google Drive. Selestial reads it and drafts entries for you to approve." />
       ) : (
         <section className="rounded-2xl border border-border bg-card">
           <ul className="divide-y divide-border">

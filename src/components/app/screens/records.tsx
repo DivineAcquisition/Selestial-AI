@@ -12,6 +12,7 @@ import { Modal } from "@/components/app/modal";
 import { NewCleanerForm, NewCustomerForm } from "@/components/app/screens/forms";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Home, Plus } from "@/components/icons";
+import { EmptyState } from "@/components/app/agentic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,10 +23,6 @@ import type { Doc } from "../../../../convex/_generated/dataModel";
 import { formatCents } from "../../../../convex/lib/services/words";
 
 const KIND: Record<string, string> = { home: "Home", short_term_rental: "Short-term rental", property_manager: "Property manager", commercial: "Commercial" };
-
-function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="px-5 py-8 text-center text-sm text-muted-foreground">{children}</p>;
-}
 
 export function CustomersPanel() {
   const { companyId } = useCompany();
@@ -49,7 +46,7 @@ export function CustomersPanel() {
             <Skeleton className="h-10" />
           </div>
         ) : customers.length === 0 ? (
-          <Empty>No customers yet. Add one with their property, then schedule a visit.</Empty>
+          <EmptyState inline title="No customers yet." detail="Add one with their property, then schedule a visit." />
         ) : (
           <ul className="divide-y divide-border">
             {customers.map((customer) => (
@@ -192,7 +189,7 @@ export function CleanersPanel() {
             <Skeleton className="h-10" />
           </div>
         ) : all.length === 0 ? (
-          <Empty>No cleaners yet. Add one with the hours they said they can work.</Empty>
+          <EmptyState inline title="No cleaners yet." detail="Add one with the hours they said they can work." />
         ) : (
           <ul className="divide-y divide-border">
             {all.map((cleaner) => (
