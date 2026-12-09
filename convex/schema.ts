@@ -55,6 +55,7 @@ import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
 import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
+import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
@@ -1429,6 +1430,7 @@ export default defineSchema({
   // The shared agent runtime: runs, steps, settings, daily usage and memory (convex/agents).
   ...agentRuntimeTables,
   ...intelligenceTables,
+  ...agentChatTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────
   ...cleanersTables,

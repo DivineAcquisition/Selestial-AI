@@ -9,7 +9,8 @@
  *   3. returns the existing contract for the same dedupKey, so the same need never opens twice;
  *   4. opens a task in the receiver's lane (lib/taskState.ts), so the receiver's existing screens show it;
  *   5. where the Owner turned the agent runtime on for the receiver, starts a run through the runtime's own
- *      `enqueueAgentRun` with the contract's budget. The runtime's gate still decides every action at its level.
+ *      `enqueueAgentRun` with the contract's budget and its actions as the run's `allowedActions`: the runtime's gate
+ *      refuses anything outside the contract, and still decides every action inside it at the Owner's level.
  *
  * Nothing here sends a message, opens a hiring role or spends money.
  */
@@ -129,6 +130,8 @@ export async function openHandoff(ctx: MutationCtx, contract: Contract): Promise
     dedupKey: `handoff:${handoffId}`,
     goal,
     limits: budget,
+    // The runtime's gate refuses any action outside the contract, whatever its level (reads are always allowed).
+    allowedActions: contract.capabilities,
   });
   if (queued) await ctx.db.patch(handoffId, { runId: queued.runId, status: "accepted" });
 

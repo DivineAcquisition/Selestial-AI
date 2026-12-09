@@ -56,7 +56,8 @@ runtime's exports and never edits its files or tables.
 
    If Dispatch's own per-visit check has already opened a Recruiter staffing gap for one of the short days, the
    contract attaches to that task instead of opening a second one. Where the Owner turned Recruiter's runtime on, the
-   contract starts one run through `enqueueAgentRun`.
+   contract starts one run through `enqueueAgentRun`, with the contract's actions as its `allowedActions`. The
+   runtime's gate refuses any other action in that run.
 6. **Decision record.** Every response writes one, holding:
    - evidence, each item tagged verified, Owner preference, observation or assumption, with its source;
    - constraints and assumptions;
@@ -106,7 +107,5 @@ stay within the budget (6,000 characters by default).
 
 - **Per-area capacity.** Capacity is counted company-wide. One service area can be short while the company total
   fits; Dispatch's per-visit check still catches that visit by visit.
-- **Contract enforcement inside a run.** Capabilities listed on a contract are recorded, and the gate enforces each
-  action's level, but the runtime does not yet limit a handoff run's tools to the contract's list.
 - **Credit charging.** `mayRun` is a pre-check on Selestial's copy of the balance. Runtime runs are not yet charged
   through a rate card.

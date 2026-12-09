@@ -56,6 +56,7 @@ export async function keptByARecord(ctx: QueryCtx | MutationCtx, storageId: Id<"
     () => ctx.db.query("agreementFiles").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("expenseReceipts").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("chatUploads").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
+    () => ctx.db.query("agentChatFiles").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("migrationFiles").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first(),
     () => ctx.db.query("textingEvidence").withIndex("by_storage", (q) => q.eq("file.storageId", storageId)).first(),
     () => ctx.db.query("agreementSignatureRequests").withIndex("by_signed_file", (q) => q.eq("signedFileId", storageId)).first(),

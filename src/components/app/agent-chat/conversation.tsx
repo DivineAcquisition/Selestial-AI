@@ -1,0 +1,312 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { useEffect, useRef, useState } from "react";
+
+import { useCompany } from "@/components/app/company";
+import { messageOf } from "@/components/app/form";
+import { ArrowUp, MapPin, Paperclip, Square, X } from "@/components/icons";
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Agent } from "../../../../convex/lib/statuses";
+import { Lightbox } from "./display";
+import { AgentOrb, type Activity } from "./orb";
+import { RunBlock } from "./run";
+
+/** What each agent is good for, as first messages to try. */
+export const SUGGESTIONS: Record<Agent, string[]> = {
+  sales: ["Which leads have gone quiet?", "Draft a follow-up for my oldest open quote", "What's in my pipeline this week?"],
+  recruiter: ["Who applied this week?", "Which applicants are waiting on me?", "Score the newest applicants"],
+  dispatch: ["Which visits tomorrow have no cleaner?", "Who can cover a call-out this afternoon?", "Any visits running late today?"],
+  retention: ["Which customers are going quiet?", "Show open retention cases", "Who should I check in with this week?"],
+  quality: ["Review yesterday's completed visits", "Show pass rates by cleaner", "Which visits are missing photos?"],
+  "customer-care": ["What care requests are open?", "Any complaints that need me?", "Summarize today's customer messages"],
+  marketing: ["Draft three posts for this week", "What campaigns are running?", "Ideas for a spring promotion"],
+  prospector: ["Show suitable accounts", "Which accounts still need research?", "Who looks like the best fit?"],
+};
+
+type Pending = { key: string; name: string; preview: string; storageId: string | null; error: string | null };
+
+const MAX_PICTURES = 4;
+const ACCEPT = "image/png,image/jpeg,image/webp";
+
+function Composer({ agent, name, disabled, busy, working, onSend, onStop, context, autoFocus }: { agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean) => Promise<boolean>; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean }) {
+  const { companyId } = useCompany();
+  const uploadUrl = useMutation(api.agentChat.uploadUrl);
+  const register = useMutation(api.agentChat.registerUpload);
+  const [text, setText] = useState("");
+  const [pictures, setPictures] = useState<Pending[]>([]);
+  const [withPage, setWithPage] = useState(true);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (autoFocus) area.current?.focus();
+  }, [autoFocus, agent]);
+  useEffect(() => {
+    const node = area.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.min(node.scrollHeight, 200)}px`;
+  }, [text]);
+
+  const add = async (files: FileList | File[]) => {
+    for (const picked of Array.from(files).slice(0, MAX_PICTURES - pictures.length)) {
+      const key = `${picked.name}-${picked.size}-${Math.random()}`;
+      setPictures((list) => [...list, { key, name: picked.name, preview: URL.createObjectURL(picked), storageId: null, error: null }]);
+      try {
+        if (!ACCEPT.split(",").includes(picked.type)) throw new Error("Attach a PNG, JPEG or WebP picture.");
+        if (picked.size > 5 * 1024 * 1024) throw new Error("Pictures up to 5 MB.");
+        const url = await uploadUrl({ companyId });
+        const response = await fetch(url, { method: "POST", headers: { "Content-Type": picked.type }, body: picked });
+        if (!response.ok) throw new Error("The upload didn't finish.");
+        const { storageId } = (await response.json()) as { storageId: string };
+        await register({ companyId, storageId: storageId as Id<"_storage"> });
+        setPictures((list) => list.map((p) => (p.key === key ? { ...p, storageId } : p)));
+      } catch (error) {
+        setPictures((list) => list.map((p) => (p.key === key ? { ...p, error: messageOf(error) } : p)));
+      }
+    }
+  };
+
+  const uploading = pictures.some((p) => !p.storageId && !p.error);
+  const ready = pictures.filter((p) => p.storageId).map((p) => p.storageId!);
+  const canSend = !disabled && !busy && !uploading && (text.trim().length > 0 || ready.length > 0);
+
+  const submit = async () => {
+    if (!canSend) return;
+    const sent = await onSend(text, ready, withPage);
+    if (sent) {
+      setText("");
+      for (const p of pictures) URL.revokeObjectURL(p.preview);
+      setPictures([]);
+    }
+  };
+
+  return (
+    <div
+      className="rounded-[1.4rem] border border-border bg-card shadow-[0_8px_30px_-12px_rgba(81,38,199,0.35)] transition-colors focus-within:border-brand-500/60"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault();
+        if (event.dataTransfer.files.length) void add(event.dataTransfer.files);
+      }}
+    >
+      {pictures.length ? (
+        <ul className="flex flex-wrap gap-2 px-3 pt-3">
+          {pictures.map((p) => (
+            <li key={p.key} className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the picked file */}
+              <img src={p.preview} alt={p.name} className={cn("size-14 rounded-lg border border-border object-cover", (!p.storageId || p.error) && "opacity-50")} />
+              {!p.storageId && !p.error ? <Spinner className="absolute inset-0 m-auto size-4" /> : null}
+              {p.error ? <span className="absolute inset-x-0 bottom-0 truncate rounded-b-lg bg-destructive/90 px-1 text-[9px] text-white" title={p.error}>{p.error}</span> : null}
+              <button type="button" onClick={() => setPictures((list) => list.filter((x) => x.key !== p.key))} aria-label={`Remove ${p.name}`} className="absolute -top-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-strong">
+                <X className="size-3" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <label className="sr-only" htmlFor={`agent-composer-${agent}`}>
+        Message {name}
+      </label>
+      <textarea
+        id={`agent-composer-${agent}`}
+        ref={area}
+        rows={1}
+        value={text}
+        disabled={!!disabled}
+        onChange={(event) => setText(event.target.value)}
+        onPaste={(event) => {
+          const files = Array.from(event.clipboardData.files).filter((f) => f.type.startsWith("image/"));
+          if (files.length) void add(files);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void submit();
+          }
+        }}
+        placeholder={disabled ?? (working ? `Add to what ${name} is doing…` : `Ask ${name} anything…`)}
+        className="block max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[15px] text-strong outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+      />
+      <div className="flex items-center gap-1.5 px-2.5 pt-1 pb-2.5">
+        <input ref={file} type="file" accept={ACCEPT} multiple className="hidden" onChange={(event) => event.target.files && void add(event.target.files)} />
+        <button type="button" onClick={() => file.current?.click()} disabled={!!disabled || working || pictures.length >= MAX_PICTURES} aria-label="Attach pictures" title={working ? `Attach pictures once ${name} has answered` : "Attach pictures"} className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-strong disabled:opacity-40">
+          <Paperclip className="size-4" aria-hidden />
+        </button>
+        {context ? (
+          <button type="button" onClick={() => setWithPage((v) => !v)} aria-pressed={withPage} title={withPage ? "The agent knows which page you're on. Select to leave it out." : "Select to tell the agent which page you're on."} className={cn("inline-flex h-7 max-w-[14rem] items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors", withPage ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-border text-muted-foreground line-through")}>
+            <MapPin className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">{context.label ?? context.path}</span>
+          </button>
+        ) : null}
+        <span className="flex-1" />
+        {working ? (
+          <button type="button" onClick={onStop} aria-label={`Stop ${name}`} className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-background text-strong hover:bg-muted">
+            <Square className="size-3.5 fill-current" aria-hidden />
+          </button>
+        ) : null}
+        <button type="button" onClick={() => void submit()} disabled={!canSend} aria-label="Send" className="inline-flex size-9 items-center justify-center rounded-full bg-brand-500 text-white shadow-[0_4px_14px_-4px_rgba(104,56,239,0.8)] transition-all hover:bg-brand-400 disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none">
+          {busy ? <Spinner className="size-4" /> : <ArrowUp className="size-4" aria-hidden />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function UserBubble({ text, images, context }: { text: string; images: string[]; context: { path: string; label?: string | null } | null }) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="live-enter ml-auto flex max-w-[85%] flex-col items-end gap-1.5">
+      {images.length ? (
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {images.map((url, index) => (
+            <button key={url} type="button" onClick={() => setOpen(index)} className="overflow-hidden rounded-xl border border-border" aria-label={`Open picture ${index + 1}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a signed storage address */}
+              <img src={url} alt="" className="size-24 object-cover" />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {text ? <p className="rounded-[1.25rem] rounded-br-md bg-brand-500/15 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-strong">{text}</p> : null}
+      {context ? (
+        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+          <MapPin className="size-3" aria-hidden /> {context.label ?? context.path}
+        </span>
+      ) : null}
+      {open !== null ? <Lightbox urls={images} index={open} onIndex={setOpen} onClose={() => setOpen(null)} /> : null}
+    </div>
+  );
+}
+
+function AgentTurn({ agent, children, activity }: { agent: Agent; children: React.ReactNode; activity: Activity }) {
+  return (
+    <div className="live-enter flex gap-3">
+      <AgentOrb agent={agent} activity={activity} size="sm" className="mt-0.5" />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+function Welcome({ agent, name, about, onPick, why }: { agent: Agent; name: string; about: string | null; onPick: (text: string) => void; why: string | null }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 text-center">
+      <AgentOrb agent={agent} size="xl" activity="idle" />
+      <h2 className="mt-5 font-heading text-2xl tracking-tight text-strong">What can I do for you?</h2>
+      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted-foreground">{about ? `${name}: ${about}` : `Talk to ${name}.`}</p>
+      {why ? (
+        <p className="mt-4 max-w-sm rounded-xl border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-warning-foreground">{why}</p>
+      ) : (
+        <ul className="mt-6 flex max-w-lg flex-wrap justify-center gap-2">
+          {SUGGESTIONS[agent].map((text, index) => (
+            <li key={text} className="live-enter" style={{ animationDelay: `${100 + index * 60}ms` }}>
+              <button type="button" onClick={() => onPick(text)} className="rounded-full border border-border bg-card px-3.5 py-2 text-sm text-silver transition-colors hover:border-brand-500/50 hover:bg-brand-500/5 hover:text-strong">
+                {text}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A conversation with one agent: its turns (each a run, with steps, cards and approvals) and the composer.
+ * `threadId` null starts a new chat on the first message; a feed thread is read here and answered in a new chat.
+ */
+export function Conversation({ agent, name, threadId, onThread, context, about, why, compact }: { agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean }) {
+  const { companyId } = useCompany();
+  const view = useQuery(api.agentChat.thread, threadId ? { companyId, threadId } : "skip");
+  const send = useMutation(api.agentChat.send);
+  const stop = useMutation(api.agentChat.stop);
+  const read = useMutation(api.agentChat.read);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const feed = view?.kind === "feed";
+
+  const lastRun = view?.messages.findLast((m) => m.run)?.run ?? null;
+  const working = !feed && (lastRun?.status === "queued" || lastRun?.status === "running");
+  const waiting = lastRun?.status === "waiting_approval";
+
+  const stamp = view ? `${view.messages.length}:${view.messages.at(-1)?.run?.steps.length ?? 0}:${view.messages.at(-1)?.run?.status ?? ""}` : "";
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [stamp]);
+  useEffect(() => {
+    if (threadId && view) void read({ companyId, threadId }).catch(() => undefined);
+  }, [threadId, stamp, companyId, read, view]);
+
+  const onSend = async (text: string, images: string[], withPage: boolean): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await send({ companyId, agent, text, ...(threadId && !feed ? { threadId } : {}), ...(images.length ? { images: images as Id<"_storage">[] } : {}), ...(withPage && context ? { context } : {}) });
+      if (result.threadId !== threadId) onThread(result.threadId);
+      return true;
+    } catch (caught) {
+      setError(messageOf(caught));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const empty = !threadId || (view && view.messages.length === 0);
+  const unavailable = view ? (view.available ? null : view.why) : why;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4" : "px-4 sm:px-8")}>
+        <div className={cn("mx-auto flex min-h-full w-full flex-col", compact ? "max-w-none" : "max-w-3xl")}>
+          {threadId && view === undefined ? (
+            <div className="flex flex-1 items-center justify-center py-16">
+              <Spinner className="size-5" />
+            </div>
+          ) : empty ? (
+            <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={(text) => void onSend(text, [], true)} />
+          ) : (
+            <div className="grid gap-6 py-6">
+              {feed ? <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">What {name} did or asked on its own. Write below to start a chat about it.</p> : null}
+              {view!.messages.map((message) =>
+                message.role === "user" ? (
+                  <div key={message.id} className="grid gap-6">
+                    <UserBubble text={message.text} images={message.images} context={message.context} />
+                    {message.run ? (
+                      <AgentTurn agent={agent} activity={message.run.status === "running" || message.run.status === "queued" ? "working" : message.run.status === "waiting_approval" ? "waiting" : "idle"}>
+                        <RunBlock run={message.run} />
+                      </AgentTurn>
+                    ) : null}
+                  </div>
+                ) : (
+                  <AgentTurn key={message.id} agent={agent} activity={message.run?.status === "waiting_approval" ? "waiting" : "idle"}>
+                    <p className="mb-2 text-xs text-muted-foreground">{new Date(message.createdAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}</p>
+                    {message.run ? <RunBlock run={{ ...message.run, result: message.run.result ?? message.text }} /> : <p className="text-[15px] leading-relaxed text-strong">{message.text}</p>}
+                  </AgentTurn>
+                ),
+              )}
+              <div ref={end} />
+            </div>
+          )}
+        </div>
+      </div>
+      <div className={cn("shrink-0 pt-2 pb-3", compact ? "px-3" : "px-4 sm:px-8")}>
+        <div className={cn("mx-auto w-full", compact ? "" : "max-w-3xl")}>
+          {error ? (
+            <p role="alert" className="mb-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          {waiting && !feed ? <p className="mb-2 text-center text-xs text-warning-foreground">Waiting on your decision above.</p> : null}
+          <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus />
+          <p className="mt-1.5 text-center text-[11px] text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -97,7 +97,7 @@ async function setup() {
       if (row) await ctx.db.delete(row._id);
       await ctx.db.insert("permissions", { companyId, action, level: value, ...limits, updatedBy: ownerId, updatedAt: Date.now() });
     });
-  const enqueue = (agent: Agent, entityKey: string, dedupKey: string, extra: { untrusted?: { from?: string; text: string }[] } = {}) =>
+  const enqueue = (agent: Agent, entityKey: string, dedupKey: string, extra: { untrusted?: { from?: string; text: string }[]; allowedActions?: string[] } = {}) =>
     t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId, agent, trigger: { kind: "manual", name: "test" }, entityKey, dedupKey, goal: "Handle it.", ...extra }));
   const steps = (runId: Id<"agentRuns">) => t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", runId)).collect());
   const runOf = (runId: Id<"agentRuns">) => t.run(async (ctx) => (await ctx.db.get(runId))!);
@@ -132,6 +132,19 @@ describe("agent runtime", () => {
   });
 
   describe("the permission gate", () => {
+    it("refuses an action outside the run's contract, whatever its level, and still allows reads", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      await s.level("recruiter.reply_inquiry", "execute");
+      const { runId } = (await s.enqueue("recruiter", "agentHandoffs:1", "h1", { allowedActions: ["recruiter.schedule_interview"] }))!;
+      const answer = await s.call(runId, "c1", "t_send", { to: "maya@example.com", body: "Hello." });
+      expect(answer.isError).toBe(true);
+      expect(executed).toEqual([]);
+      expect((await s.steps(runId)).at(-1)).toMatchObject({ decision: "refused", why: expect.stringContaining("narrower purpose") });
+      const read = await s.call(runId, "c2", "t_read", { id: "1" });
+      expect(read.isError).toBe(false);
+    });
+
     it("refuses and logs an action switched Off", async () => {
       const s = await setup();
       await s.enable("recruiter");

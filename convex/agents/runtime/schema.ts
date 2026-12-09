@@ -50,6 +50,11 @@ export const agentRuntimeTables = {
     dedupKey: v.string(),
     goal: v.string(),
     untrusted: v.optional(v.array(untrustedValidator)),
+    /**
+     * When set, the only catalog actions this run may take (a handoff's contract). Reads are always allowed;
+     * any other action is refused, whatever its level.
+     */
+    allowedActions: v.optional(v.array(v.string())),
     status: runStatusValidator,
     /** The conversation so far, provider-neutral JSON (provider.ts LLMMessage[]). */
     transcript: v.string(),
@@ -109,6 +114,8 @@ export const agentRuntimeTables = {
     inputTokens: v.optional(v.number()),
     outputTokens: v.optional(v.number()),
     costMicros: v.optional(v.number()),
+    /** What the step shows in agent chat (tool.ts Display[]), as JSON. */
+    display: v.optional(v.string()),
     at: v.number(),
   })
     .index("by_run_index", ["runId", "index"])

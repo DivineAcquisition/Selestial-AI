@@ -23,18 +23,18 @@ import { authorityFor } from "../../lib/authority";
 import { check, InputError } from "../../lib/chat/fields";
 import { recordEvent } from "../../lib/events";
 import { actionDef, type Level } from "../../lib/permissionCatalog";
-import { redact } from "./redact";
+import { redact, redactText } from "./redact";
 import { toolFor } from "./registry";
 import type { Decision } from "./schema";
 import { bumpUsage, dayOf, settingsOf, stopReason } from "./settings";
-import type { AgentTool, Review, ToolCtx } from "./tool";
+import { MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
 
 const HOUR = 60 * 60_000;
 /** How long a proposal waits for a decision. Urgent ones are for work happening soon. */
 const DECIDE_WITHIN_MS = 24 * HOUR;
 const URGENT_DECIDE_WITHIN_MS = 2 * HOUR;
 
-export type CallAnswer = { content: string; isError: boolean; approvalId?: Id<"approvals"> };
+export type CallAnswer = { content: string; isError: boolean; approvalId?: Id<"approvals">; images?: string[] };
 
 export type StepFields = {
   tool: string;
@@ -50,7 +50,14 @@ export type StepFields = {
   idempotencyKey?: string;
   approvalId?: Id<"approvals">;
   amountCents?: number;
+  display?: Display[];
 };
+
+/** What a step shows on screen, redacted like the rest of the log. Too large to keep whole: not kept. */
+function displayJson(display: Display[]): string | undefined {
+  const json = redactText(JSON.stringify(display.slice(0, 6)));
+  return json.length <= 24_000 ? json : undefined;
+}
 
 /** Appends one step to the run's log and returns its id. */
 export async function logStep(ctx: MutationCtx, run: Doc<"agentRuns">, fields: StepFields & { kind?: "tool" | "note" }): Promise<Id<"agentRunSteps">> {
@@ -76,12 +83,21 @@ export async function logStep(ctx: MutationCtx, run: Doc<"agentRuns">, fields: S
     idempotencyKey: fields.idempotencyKey,
     approvalId: fields.approvalId,
     amountCents: fields.amountCents,
+    ...(fields.display?.length ? { display: displayJson(fields.display) } : {}),
     at: Date.now(),
   });
 }
 
-function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">): CallAnswer {
-  return { content: JSON.stringify(body).slice(0, 12_000), isError, ...(approvalId ? { approvalId } : {}) };
+function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">, images?: Id<"_storage">[]): CallAnswer {
+  return { content: JSON.stringify(body).slice(0, 12_000), isError, ...(approvalId ? { approvalId } : {}), ...(images?.length ? { images: images.slice(0, MAX_TOOL_IMAGES) } : {}) };
+}
+
+
+/** The result without what is only for the screen, so the log keeps the result once. */
+function outputOf(done: Executed): unknown {
+  if (!done.ok) return done;
+  const { display: _display, images: _images, ...rest } = done;
+  return rest;
 }
 
 export function toolCtx(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, idempotencyKey: string): ToolCtx {
@@ -171,8 +187,16 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
 
   if (tool.risk === "read") {
     const done = await tool.execute(tctx, input);
-    await logStep(ctx, run, { ...base, decision: "read", input, output: done });
-    return answer(done.ok ? { status: "ok", summary: done.summary, result: done.result ?? null } : { status: "not_found", why: done.why }, !done.ok);
+    await logStep(ctx, run, { ...base, decision: "read", input, output: outputOf(done), ...(done.ok ? { display: done.display } : {}) });
+    return done.ok ? answer({ status: "ok", summary: done.summary, result: done.result ?? null }, false, undefined, done.images) : answer({ status: "not_found", why: done.why }, true);
+  }
+
+  // 4b. A run started under a contract (a handoff) takes only the actions the contract lists. Internal writes that
+  // name no catalog action (its own memory) stay allowed.
+  if (run.allowedActions && tool.action && !run.allowedActions.includes(tool.action)) {
+    const why = "This work was handed over for a narrower purpose, and this action is not part of it.";
+    await logStep(ctx, run, { ...base, decision: "refused", why, input });
+    return answer({ status: "refused", why }, true);
   }
 
   // 5. Authority.
@@ -265,7 +289,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     return answer({ status: "not_done", why: done.why }, true);
   }
   const reported = level === "execute_and_report";
-  await logStep(ctx, run, { ...base, decision: reported ? "executed_reported" : "executed", level, input, output: done, amountCents: review.amountCents });
+  await logStep(ctx, run, { ...base, decision: reported ? "executed_reported" : "executed", level, input, output: outputOf(done), amountCents: review.amountCents, display: done.display });
   await bumpUsage(ctx, run.companyId, run.agent, now, { executed: 1, ...(tool.risk === "external_send" ? { sends: 1 } : {}) });
   await recordEvent(ctx, {
     companyId: run.companyId,
@@ -274,7 +298,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     subject: { table: "agentRuns", id: run._id },
     data: { tool: tool.name, action: tool.action ?? null, summary: done.summary.slice(0, 300), report: reported },
   });
-  return answer({ status: "done", summary: done.summary, result: done.result ?? null });
+  return answer({ status: "done", summary: done.summary, result: done.result ?? null }, false, undefined, done.images);
 }
 
 /** The agent's own words just before this call, as its reasoning summary on the approval card. */

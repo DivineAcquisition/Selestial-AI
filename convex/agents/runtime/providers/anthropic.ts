@@ -7,9 +7,17 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
-import { ProviderError, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
+import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
 
 type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"]; fetch?: typeof fetch };
+
+type MediaType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+const MEDIA_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+/** Only pictures already read into bytes, of a type the API takes. A bare file id is never sent. */
+function imageBlocks(images: ImageRef[] | undefined): Anthropic.ImageBlockParam[] {
+  return (images ?? []).flatMap((image) => ("data" in image && MEDIA_TYPES.includes(image.mediaType) ? [{ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType as MediaType, data: image.data } }] : []));
+}
 
 export function toAnthropicMessages(messages: LLMMessage[]): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = [];
@@ -20,14 +28,19 @@ export function toAnthropicMessages(messages: LLMMessage[]): Anthropic.MessagePa
     else out.push({ role: "user", content: blocks });
   };
   for (const message of messages) {
-    if (message.role === "user") pushUser([{ type: "text", text: message.text }]);
+    if (message.role === "user") pushUser([...imageBlocks(message.images), { type: "text", text: message.text }]);
     else if (message.role === "assistant") {
       const content: Anthropic.ContentBlockParam[] = [];
       if (message.text) content.push({ type: "text", text: message.text });
       for (const call of message.toolCalls) content.push({ type: "tool_use", id: call.id, name: call.name, input: call.input ?? {} });
       out.push({ role: "assistant", content: content.length ? content : [{ type: "text", text: "(no text)" }] });
     } else {
-      pushUser(message.results.map((result) => ({ type: "tool_result" as const, tool_use_id: result.id, content: result.content, is_error: result.isError })));
+      pushUser(
+        message.results.map((result) => {
+          const pictures = imageBlocks(result.images);
+          return { type: "tool_result" as const, tool_use_id: result.id, content: pictures.length ? [{ type: "text" as const, text: result.content }, ...pictures] : result.content, is_error: result.isError };
+        }),
+      );
     }
   }
   return out;

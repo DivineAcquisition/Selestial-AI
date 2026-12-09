@@ -1,0 +1,57 @@
+# Agent chat
+
+You can talk to each agent directly, the way you would with a chat assistant. The agent looks things up and acts
+in its own lane, shows its steps as it goes, and asks for approval inline. Company Chat stays the general
+assistant: there, nobody picks an agent first. Agent chat is for when you know who you want.
+
+## Where it is
+
+- **The orb beside the team dock**, on every page. It opens a floating panel on the agent whose pages you are on,
+  or the last one you talked to. A dot on the orb means an agent posted something you haven't read.
+- **"Chat" on each agent in the team dock.**
+- **`/app/agents/chat`**, full screen: every agent on the left, with what it is doing and its recent chats.
+
+Owners and Managers can chat. A member whose areas leave out an agent's work (for example Recruiting) doesn't see
+that agent. An agent can chat only once the Owner has switched it on as an agent (Settings → Agents) and it is on
+the company's plan.
+
+## How a message runs
+
+Every message starts a run of that agent on the runtime ([runtime.md](runtime.md)):
+
+- **Goal.** The goal is the conversation so far (the last 14 messages and the agent's answers), the new message,
+  and the page you are on, unless you turn that off with the page chip.
+- **Tools and permissions.** The agent uses the same tools, gate, levels, caps and approvals as when it works on its
+  own. Chatting never gives an agent more permission.
+- **Joining a run.** A message sent while the agent is still working joins that run and is read at its next step.
+  You can attach pictures only once it has answered.
+- **Stop.** Stop ends the run. Anything it already did stays done.
+- **Pictures.** Attach up to four PNG, JPEG or WebP pictures, 5 MB each. They pass the same file checks as other
+  uploads and are shown to the model. Only the person who uploaded a picture can attach it.
+
+## What an answer shows
+
+- **The work.** While the agent works you see a live line of what it is doing. When it finishes, this collapses
+  into "Worked for N steps". Opening it shows each tool call with what the gate decided, its input and its result,
+  redacted like the run log.
+- **What its tools showed.** Record cards that link to the record, a few numbers, a small bar chart, or pictures in
+  a grid that opens full size.
+- **Approvals, inline.** You can hold to approve or skip in the chat. "Edit or see details" opens the full approval
+  card, which has Edit and approve.
+- **Its words**, last.
+
+## Agents speak first
+
+When a run started by an event or a daily sweep did something, or asked for an approval, the agent posts in its
+**Updates** thread. A run that only looked and found nothing stays quiet. There is one post per run, updated as the
+run moves on. Every manager who may use the agent reads its Updates thread. Writing there starts a new chat.
+
+## Records
+
+- **Tables.** `agentThreads` (chat or feed), `agentThreadMessages`, `agentChatFiles` (who uploaded each picture)
+  and `agentThreadReads` (for unread dots). They are defined in `convex/agents/chat/schema.ts`. The API is
+  `convex/agentChat.ts`.
+- **Privacy.** Chats are private to the person who wrote them and are not exported, the same as Company Chat. What
+  an agent did is exported as its runs and steps.
+- **Deletion.** Deleting a company deletes all of these tables, with the pictures. Deleting a chat removes the
+  conversation and keeps the runs in the run log.

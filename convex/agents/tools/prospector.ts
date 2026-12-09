@@ -35,6 +35,7 @@ export const PROSPECTOR_TOOLS: AgentTool[] = [
         ok: true,
         summary: `Read ${rows.length} account${rows.length === 1 ? "" : "s"}.`,
         result: { accounts: rows.map((o) => ({ accountId: o._id, name: o.name, kind: o.kind, target: o.target ?? null, city: o.address?.city ?? null, employees: o.employees ?? null, fit: o.fit?.verdict ?? "unchecked", nextAction: o.nextAction ?? null })) },
+        display: rows.length ? [{ kind: "records", title: "Accounts", items: rows.slice(0, 8).map((o) => ({ title: o.name, subtitle: [o.address?.city, o.employees ? `${o.employees} employees` : null].filter(Boolean).join(" · ") || undefined, badge: o.fit?.verdict ?? "unchecked", href: "/app/agents/prospector/accounts" })) }] : undefined,
       };
     },
   }),

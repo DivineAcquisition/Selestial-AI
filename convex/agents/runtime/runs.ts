@@ -40,7 +40,21 @@ function inboxEntry(dedupKey: string, goal: string, untrusted?: Untrusted[]): st
 
 export async function enqueueAgentRun(
   ctx: MutationCtx,
-  input: { companyId: Id<"companies">; agent: Agent; trigger: Trigger; entityKey: string; dedupKey: string; goal: string; untrusted?: Untrusted[]; delayMs?: number; limits?: Partial<Doc<"agentRuns">["limits"]> },
+  input: {
+    companyId: Id<"companies">;
+    agent: Agent;
+    trigger: Trigger;
+    entityKey: string;
+    dedupKey: string;
+    goal: string;
+    untrusted?: Untrusted[];
+    /** The only catalog actions the run may take (a handoff's contract). Reads are always allowed. */
+    allowedActions?: string[];
+    /** Pictures for the first message (agent chat). Not carried into another run's inbox. */
+    images?: Id<"_storage">[];
+    delayMs?: number;
+    limits?: Partial<Doc<"agentRuns">["limits"]>;
+  },
 ): Promise<Enqueued | null> {
   if (!(await runtimeEnabled(ctx, input.companyId, input.agent))) return null;
   const dedupKey = input.dedupKey.slice(0, 300);
@@ -67,8 +81,9 @@ export async function enqueueAgentRun(
     dedupKey,
     goal: input.goal.slice(0, 4000),
     ...(input.untrusted?.length ? { untrusted: input.untrusted.slice(0, 10) } : {}),
+    ...(input.allowedActions ? { allowedActions: input.allowedActions.slice(0, 50) } : {}),
     status: "queued",
-    transcript: JSON.stringify([{ role: "user", text: firstMessage(input.goal, input.untrusted) }]),
+    transcript: JSON.stringify([{ role: "user", text: firstMessage(input.goal, input.untrusted), ...(input.images?.length ? { images: input.images.map((storageId) => ({ storageId })) } : {}) }]),
     steps: 0,
     turns: 0,
     inputTokens: 0,

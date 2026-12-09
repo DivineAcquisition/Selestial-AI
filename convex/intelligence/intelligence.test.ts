@@ -212,6 +212,8 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ agent: "recruiter", trigger: { kind: "event", name: "handoff.staffing_need" }, limits: { maxSteps: 8, maxCostMicros: 250_000 } });
     expect(runs[0]!.goal).toContain("recruiter.urgent_outreach");
+    // The runtime's gate holds the run to the contract's actions.
+    expect(runs[0]!.allowedActions).toEqual(["recruiter.urgent_outreach", "recruiter.send_invitation", "recruiter.follow_up"]);
     const [handoff] = await s.handoffs();
     expect(handoff).toMatchObject({ status: "accepted", runId: runs[0]!._id });
     await s.observe();
