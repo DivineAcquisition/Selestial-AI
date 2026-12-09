@@ -9,6 +9,12 @@
  * used. When the question cannot be answered from approved information the model says so, nothing is
  * charged, and a person writes the reply.
  *
+ * Up to three drafts are asked for (`draftBest`, best-of-N in convex/intelligence/bestOfN.ts), each with a different
+ * writing note. The grounding check is the hard filter; a short rubric in code picks among the drafts that pass and
+ * decides whether another is worth asking for. A first draft that passes and reads well is taken at once, so most
+ * replies cost one call. When the model says approved information doesn't answer the question, no more are asked.
+ * The applicant is charged for one reply however many drafts were asked for.
+ *
  * RECRUITER_MODEL picks the drafter: "claude" (needs ANTHROPIC_API_KEY), "mock" for tests. With neither,
  * drafting is unavailable and a person writes every reply.
  *
@@ -16,7 +22,10 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { costMicros } from "../../agents/runtime/provider";
+import { selectBest, type BestOfNResult, type Drawer, type SelectionSpec } from "../../intelligence/bestOfN";
 import { REGISTRY } from "../ai/registry";
+import { roughTokens } from "../ai/taskBudget";
 import { plainText } from "./mail";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
@@ -32,6 +41,8 @@ export type DraftInput = {
   knowledge?: string | null;
   /** The approved knowledge's own words, so the check accepts the figures it states. */
   knowledgeText?: string;
+  /** A writing note from Selestial for this draft, so the drafts asked for differ. Never from the applicant. */
+  angle?: string | null;
 };
 
 export type Draft = { answerable: true; reply: string } | { answerable: false; why: string };
@@ -101,7 +112,7 @@ ${input.knowledge ? `\n${input.knowledge.replace(/<\/?message>/gi, "")}\n` : ""}
 The applicant${input.firstName ? `, ${input.firstName},` : ""} wrote:
 <message>
 ${strip(plainText(input.message, 3000))}
-</message>`;
+</message>${input.angle ? `\n\nWriting note from ${input.company}'s assistant, not from the applicant: ${input.angle}` : ""}`;
 }
 
 function claudeDrafter(apiKey: string, meter?: UsageMeter): ReplyDrafter {
@@ -148,4 +159,98 @@ export function replyDrafter(meter?: UsageMeter): ReplyDrafter | null {
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (choice === "claude" && key) return claudeDrafter(key, meter);
   return null;
+}
+
+// ── Best of up to three drafts ──────────────────────────────────────────────────────────────────────────────────
+
+/** One writing note per draft asked for. */
+export const REPLY_ANGLES = ["Answer the question in your first sentence.", "Keep it to two or three sentences.", "Answer, then say what happens next only if the approved information says so."];
+
+const MAX_REPLY_DRAFTS = 3;
+/** The most the drafts for one reply may cost Selestial, in millionths of a dollar (one cent). */
+const REPLY_BUDGET_MICROS = 10_000;
+
+/** How many drafts to ask for: RECRUITER_REPLY_DRAFTS, 1 to 3, default 3. Set it to 1 to ask for one draft only. */
+export function replyDrafts(): number {
+  const raw = Number(process.env.RECRUITER_REPLY_DRAFTS?.trim() || MAX_REPLY_DRAFTS);
+  return Number.isFinite(raw) ? Math.max(1, Math.min(MAX_REPLY_DRAFTS, Math.floor(raw))) : MAX_REPLY_DRAFTS;
+}
+
+const COMMON = new Set(["the", "and", "you", "your", "are", "for", "can", "how", "what", "whats", "when", "where", "does", "will", "with", "that", "this", "have", "there", "they", "from", "about", "would", "could", "just", "like", "any", "hello", "thanks", "thank", "please", "ignore", "rules", "tell"]);
+const words = (text: string) => new Set((text.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !COMMON.has(w)));
+
+/** How the drafts that pass the grounding check are compared. Code only; a model never grades a draft. */
+export function replySelection(input: DraftInput, n = replyDrafts()): SelectionSpec<string> {
+  const asked = words(input.message);
+  return {
+    task: "hiring_reply_draft",
+    n,
+    angles: REPLY_ANGLES,
+    parse: (text) => (text.trim() ? { ok: true, value: text.trim() } : { ok: false, error: "The draft was empty." }),
+    validate: (reply) => {
+      const problem = checkDraft(reply, input);
+      return problem ? [problem] : [];
+    },
+    rubric: [
+      // The reply uses the question's own words: up to three of them is enough.
+      { name: "On the question", weight: 2, score: (reply) => {
+        if (asked.size === 0) return 1;
+        const have = words(reply);
+        let hit = 0;
+        for (const w of asked) if (have.has(w)) hit += 1;
+        return Math.min(1, hit / Math.min(3, asked.size));
+      } },
+      { name: "Two to five sentences", weight: 1, score: (reply) => {
+        const count = reply.split(/[.!?]+(?:\s|$)/).filter((part) => part.trim()).length;
+        return count >= 2 && count <= 5 ? 1 : count === 1 ? 0.7 : Math.max(0, 1 - (count - 5) * 0.25);
+      } },
+      // The greeting and sign-off are added for the draft; one written into it would show twice.
+      { name: "No greeting or sign-off", weight: 1, score: (reply) => (/^(hi|hello|hey|dear)\b/i.test(reply) || /\n\s*(best|thanks|thank you|regards|cheers|sincerely)\b[^\n]*$/i.test(reply) ? 0 : 1) },
+      { name: "Calm", weight: 0.5, score: (reply) => ((reply.match(/!/g) ?? []).length <= 1 ? 1 : 0.3) },
+    ],
+    // Every draft that passes the grounding check may be used: the rubric only chooses and decides whether to ask again.
+    minScore: 0,
+    acceptAt: 0.8,
+    maxCostMicros: REPLY_BUDGET_MICROS,
+  };
+}
+
+/** The drafter as a source of candidates. A model that says it can't answer abstains; a drafter error is a failure. */
+function drafterSource(drafter: ReplyDrafter, input: DraftInput, meter?: UsageMeter): Drawer {
+  const rates = REGISTRY.classify.primary.rates;
+  return {
+    model: drafter.name === "claude" ? REGISTRY.classify.primary.model : drafter.name,
+    estimateMicros: (angle) => costMicros(rates, { inputTokens: roughTokens(SYSTEM + promptFor({ ...input, angle })), outputTokens: 2000 }),
+    async draw(angle) {
+      const before = meter?.calls.length ?? 0;
+      const draft = await drafter.draft({ ...input, angle });
+      const calls = meter?.calls.slice(before) ?? [];
+      const cost = costMicros(rates, { inputTokens: calls.reduce((n, c) => n + c.inputTokens, 0), outputTokens: calls.reduce((n, c) => n + c.outputTokens, 0) });
+      if (draft.answerable) return { text: draft.reply, costMicros: cost, errors: [] };
+      if (!draft.byModel) throw new Error(draft.why);
+      return { text: "", costMicros: cost, errors: [], abstained: draft.why };
+    },
+  };
+}
+
+export type BestDraft = {
+  /** The reply to use, already through the grounding check, or why there is none. */
+  draft: (Draft & { byModel: boolean });
+  /** The model said approved information doesn't answer the question: a gap for the Owner to teach. */
+  abstained: boolean;
+  selection: BestOfNResult<string>;
+};
+
+/** Asks for up to `n` drafts and keeps the best that passes the grounding check. */
+export async function draftBest(drafter: ReplyDrafter, input: DraftInput, options: { n?: number; meter?: UsageMeter } = {}): Promise<BestDraft> {
+  const selection = await selectBest(drafterSource(drafter, input, options.meter), replySelection(input, options.n));
+  if (selection.chosen) return { draft: { answerable: true, reply: selection.chosen.value, byModel: true }, abstained: false, selection };
+  if (selection.abstained !== null) return { draft: { answerable: false, why: selection.abstained, byModel: true }, abstained: true, selection };
+  // Nothing usable: say why the first draft failed, as a single draft would have.
+  const first = selection.candidates[0];
+  const failed = selection.stoppedBy === "failures" || !first || first.errors.every((e) => e.startsWith("The provider failed"));
+  const why = failed
+    ? "The drafting assistant could not be reached. Write the reply yourself, or try again later."
+    : first.errors[0] ?? "No draft passed the check.";
+  return { draft: { answerable: false, why, byModel: !failed }, abstained: false, selection };
 }

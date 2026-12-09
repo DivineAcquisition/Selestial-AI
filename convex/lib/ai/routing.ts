@@ -172,9 +172,9 @@ export const POLICIES = {
     work: "Drafting a reply to an applicant from approved information",
     legacy: "economical",
     routed: { first: "economical", escalateTo: null, escalateOn: [] },
-    limits: limits({ inputTokens: 20_000, outputTokens: 2_000, calls: 1, escalations: 0 }),
+    limits: limits({ inputTokens: 60_000, outputTokens: 6_000, calls: 3, escalations: 0 }),
     wired: false,
-    note: "Already economical; a draft it declines to write is not charged.",
+    note: "Already economical; up to three drafts, the best that passes the grounding check kept (best-of-N), charged once. A draft it declines to write is not charged.",
   },
   chat_response_standard: {
     id: "chat_response_standard",

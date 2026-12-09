@@ -562,7 +562,7 @@ export const RATE_CARDS: readonly RateCard[] = [
   {
     version: "2026-12p",
     fixture: false,
-    note: "PROPOSED, not approved. The 2026-12k rates unchanged, plus Prospector (docs/prospector/01-decisions.md, decision 3): 2 credits per business researched, 2 per email found through a paid source, 1 per email verified, 1 per email written by AI and 1 per reply read by AI. Nothing Prospector does is charged until the Owner approves these and puts the card in force by setting BILLING_RATE_CARD to 2026-12p. Until then Prospector runs only its free work: uploaded lists, the free fit checks and emails composed from its approach.",
+    note: "PROPOSED, not approved. The 2026-12r rates unchanged (2026-12k plus an agent run at 1 credit, approved by the owner on December 9, 2026), plus Prospector (docs/prospector/01-decisions.md, decision 3): 2 credits per business researched, 2 per email found through a paid source, 1 per email verified, 1 per email written by AI and 1 per reply read by AI. Nothing Prospector does is charged until the Owner approves these and puts the card in force by setting BILLING_RATE_CARD to 2026-12p. Until then Prospector runs only its free work: uploaded lists, the free fit checks and emails composed from its approach.",
     rates: {
       chat_response_standard: 1,
       chat_response_advanced: 5,
@@ -597,7 +597,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: 1,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
-      agent_run: null,
+      /** One agent run that finished its work on its own, as on 2026-12r. */
+      agent_run: 1,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
       /** Each started block of 10 PDF pages, or one image, read by AI. */
