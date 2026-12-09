@@ -15,7 +15,34 @@ export const AI_TEAM_PATH = "/ai-team";
 /** The booking section every primary button scrolls to. */
 export const BOOKING_ANCHOR = "book";
 
-/** iClosed's embeds, exactly as supplied (December 2, 2026). */
+/**
+ * Cal.com booking calendar configuration (replaced iClosed December 9, 2026).
+ * The URL can be overridden with the NEXT_PUBLIC_CAL_BOOKING_URL env var.
+ */
+export const CAL_COM = {
+  /** The full Cal.com booking URL. Set NEXT_PUBLIC_CAL_BOOKING_URL to override. */
+  url: process.env.NEXT_PUBLIC_CAL_BOOKING_URL || "https://cal.com/malik-sannie-sfhzzi/30min",
+  /** Cal.com username extracted from the URL or env var. */
+  get username(): string {
+    const url = this.url;
+    const match = url.match(/cal\.com\/([^/]+)\//);
+    return match?.[1] ?? "malik-sannie-sfhzzi";
+  },
+  /** Event slug extracted from the URL or env var. */
+  get eventSlug(): string {
+    const url = this.url;
+    const match = url.match(/cal\.com\/[^/]+\/([^/?#]+)/);
+    return match?.[1] ?? "30min";
+  },
+  title: "Selestial — Built Around Your Cleaning Business",
+  /** Minimum height for the inline embed container. */
+  height: 650,
+} as const;
+
+/**
+ * iClosed's embeds (DEPRECATED December 9, 2026 — replaced by Cal.com).
+ * Kept for reference; the client widget is no longer mounted.
+ */
 export const ICLOSED = {
   script: "https://app.iclosed.io/assets/widget.js",
   origin: "https://app.iclosed.io",
