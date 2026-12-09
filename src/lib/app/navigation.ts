@@ -302,6 +302,7 @@ export const SETTINGS_PAGES: readonly { path: string; label: string; purpose: st
 export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/runs`, label: "Agent runs", purpose: "Every agent run, newest first: which agent, what started it, what it did and what it cost." },
   { path: `${APP_ROOT}/agents/runs/[runId]`, label: "Agent run", purpose: "One run step by step: each model turn and tool call, the permission gate's decision and why." },
+  { path: `${APP_ROOT}/agents/chat`, label: "Agent chat", purpose: "Talk to each agent directly: it looks things up and acts within your permissions, shows its steps, and asks for approval inline." },
 ];
 
 /** Pages inside Settings › Integrations, reached from their card there. They have no navigation entry of their own. */

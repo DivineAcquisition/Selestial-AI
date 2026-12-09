@@ -28,7 +28,7 @@ export function teamLine(agents: TeamAgent[]): string {
  * The team console. It stays on every page: closed, it shows who is working and whether anything is
  * with you; open, it shows what each agent is doing right now and the last things the team did.
  */
-export function AgentDock({ departments, access, activity, now, timezone, onOpen }: { departments: TeamDepartment[]; access?: AgentAccess[]; activity?: Described[]; now: number; timezone: string; onOpen: (ref: EventRef) => void }) {
+export function AgentDock({ departments, access, activity, now, timezone, onOpen, launcher, onChat }: { departments: TeamDepartment[]; access?: AgentAccess[]; activity?: Described[]; now: number; timezone: string; onOpen: (ref: EventRef) => void; launcher?: React.ReactNode; onChat?: (agent: string) => void }) {
   const [open, setOpen] = useState(false);
   const upgrade = useUpgrade();
   // An agent outside the plan is never shown as working: it sits apart, locked, and opens the upgrade.
@@ -80,7 +80,12 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
                   </>
                 );
                 return (
-                  <li key={agent.agent}>
+                  <li key={agent.agent} className="group/row relative">
+                    {onChat && agent.state !== "paused" ? (
+                      <button type="button" onClick={() => (setOpen(false), onChat(agent.agent))} aria-label={`Chat with ${agent.name}`} className="absolute top-2 right-2 z-10 inline-flex h-7 items-center gap-1 rounded-full border border-brand-500/40 bg-card px-2.5 text-[11px] font-medium text-brand-300 opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-brand-500/10 focus-visible:opacity-100">
+                        Chat
+                      </button>
+                    ) : null}
                     {first ? (
                       <button type="button" onClick={() => pick({ kind: "task", id: first.taskId })} className="flex w-full items-start gap-3 rounded-xl px-2 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500">
                         {body}
@@ -131,6 +136,8 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
         </section>
       ) : null}
 
+      <div className="flex max-w-full items-center gap-2">
+      {launcher}
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
@@ -152,6 +159,7 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
         </span>
         <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", open ? "" : "rotate-180")} aria-hidden />
       </button>
+      </div>
     </div>
   );
 }

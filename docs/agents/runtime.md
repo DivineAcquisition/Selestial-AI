@@ -100,9 +100,20 @@ the entries most like its goal (vector search). The Owner can add, edit and dele
 - `memories`, `addMemory`, `editMemory` and `deleteMemory`.
 - `metrics`: 30 days per agent of runs, actions done alone, proposals, approval rate, refusals and cost.
 
+## Pictures, cards and contracts
+
+- `read_visit_evidence` shows Quality up to six of the visit's photos, after-photos first. The stored conversation
+  names files by id only. The loop reads them into bytes before each request, at most eight per request
+  (`loop.ts withImages`).
+- A tool may return `display` (record cards, a few numbers, a small chart, pictures) for agent chat. It is stored
+  redacted on the step and never sent to the model.
+- `enqueueAgentRun({ allowedActions })` limits a run to the listed catalog actions, for example a handoff's
+  contract. Reads and action-less internal writes such as memory stay allowed.
+
+Talking to an agent directly is described in [chat.md](chat.md).
+
 ## Known gaps
 
 - Model cost is tracked per run and per day against the runtime's own budget. It is not yet charged as plan credits
   through a rate card.
-- Quality reads photos as the evidence record describes them. The model is not shown the images.
 - Retention has no money tool. Remedies, refunds and payment recovery stay with the existing approval flows.

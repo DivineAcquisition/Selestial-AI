@@ -1,0 +1,197 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+
+import { canManage, useCompany } from "@/components/app/company";
+import { ArrowUpRight, ChevronDown, Plus, X } from "@/components/icons";
+import { BorderBeam } from "@/components/ui/border-beam";
+import { cn } from "@/lib/utils";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Agent } from "../../../../convex/lib/statuses";
+import { Conversation } from "./conversation";
+import { ACTIVITY_WORDS, AgentOrb } from "./orb";
+
+type Target = { agent: Agent | null; threadId: Id<"agentThreads"> | null };
+type AgentChat = { open: boolean; target: Target; openChat: (agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => void; close: () => void; setThread: (threadId: Id<"agentThreads"> | null) => void };
+
+const Context = createContext<AgentChat>({ open: false, target: { agent: null, threadId: null }, openChat: () => undefined, close: () => undefined, setThread: () => undefined });
+
+export function useAgentChat(): AgentChat {
+  return useContext(Context);
+}
+
+const AGENT_PATHS: Record<string, Agent> = { sales: "sales", recruiter: "recruiter", dispatch: "dispatch", retention: "retention", quality: "quality", "customer-care": "customer-care", marketing: "marketing", prospector: "prospector" };
+
+/** The agent whose pages these are, so the launcher opens on the right one (as billing/entitlements agentForPath). */
+export function agentForPath(pathname: string): Agent | null {
+  const id = /^\/app\/agents\/([a-z-]+)/.exec(pathname)?.[1];
+  return id ? (AGENT_PATHS[id] ?? null) : null;
+}
+
+/** What page the person is on, in words, for the agent. */
+export function usePageContext(): { path: string; label?: string } | null {
+  const pathname = usePathname();
+  const [label, setLabel] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    // The page sets its title after rendering; read it a moment later.
+    const timer = window.setTimeout(() => setLabel(document.title.split(" · ")[0]?.trim() || undefined), 300);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
+  if (!pathname || pathname === "/app/agents/chat") return null;
+  return { path: pathname, label };
+}
+
+const LAST = "selestial.agent-chat.last";
+
+export function AgentChatProvider({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState<Target>({ agent: null, threadId: null });
+  const openChat = useCallback((agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => {
+    setTarget((current) => ({ agent: agent ?? current.agent, threadId: threadId === undefined ? (agent && agent !== current.agent ? null : current.threadId) : threadId }));
+    setOpen(true);
+  }, []);
+  const close = useCallback(() => setOpen(false), []);
+  const setThread = useCallback((threadId: Id<"agentThreads"> | null) => setTarget((current) => ({ ...current, threadId })), []);
+  useEffect(() => {
+    if (target.agent) window.localStorage.setItem(LAST, target.agent);
+  }, [target.agent]);
+  const value = useMemo(() => ({ open, target, openChat, close, setThread }), [open, target, openChat, close, setThread]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+
+/** The round button beside the team dock: the way into agent chat from any page. A dot when an agent spoke first. */
+export function AgentChatLauncher() {
+  const { companyId, role } = useCompany();
+  const { openChat } = useAgentChat();
+  const pathname = usePathname();
+  const unread = useQuery(api.agentChat.unread, canManage(role) ? { companyId } : "skip");
+  const agents = useQuery(api.agentChat.agents, canManage(role) ? { companyId } : "skip");
+  if (!canManage(role)) return null;
+  const working = agents?.some((a) => a.activity === "working");
+  const here = agentForPath(pathname ?? "");
+  const remembered = typeof window === "undefined" ? null : (window.localStorage.getItem(LAST) as Agent | null);
+  return (
+    <button
+      type="button"
+      onClick={() => openChat(here ?? remembered ?? agents?.find((a) => a.available)?.agent ?? "sales")}
+      aria-label={unread ? `Talk to your agents, ${unread} new` : "Talk to your agents"}
+      title="Talk to your agents"
+      className="group pointer-events-auto relative inline-flex size-(--app-dock-size) shrink-0 items-center justify-center overflow-hidden rounded-full border border-brand-500/40 bg-gradient-to-br from-brand-500 to-brand-800 text-white shadow-[0_12px_32px_-12px_rgba(81,38,199,0.8)] transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+    >
+      {working ? <BorderBeam size={40} duration={3} colorFrom="#ffffff" colorTo="#b39eff" borderWidth={2} /> : null}
+      <span className="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(255,255,255,0.35),transparent_55%)]" aria-hidden />
+      <Spark className="relative size-5 transition-transform duration-500 group-hover:rotate-90" />
+      {unread ? <span className="live-pulse absolute top-1 right-1 size-2.5 rounded-full border-2 border-brand-700 bg-warning" aria-hidden /> : null}
+    </button>
+  );
+}
+
+/** A four-point spark: the agent chat mark. */
+export function Spark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden>
+      <path d="M12 2c.6 4.6 2.4 6.9 7.4 8.2.5.1.5.8 0 .9C14.4 12.4 12.6 14.7 12 19.3c-.1.5-.8.5-.9 0-.6-4.6-2.4-6.9-7.4-8.2-.5-.1-.5-.8 0-.9C8.7 8.9 10.5 6.6 11.1 2c.1-.5.8-.5.9 0Z" />
+      <path d="M19 15.5c.2 1.6.9 2.4 2.6 2.8.2 0 .2.3 0 .3-1.7.4-2.4 1.2-2.6 2.8 0 .2-.3.2-.3 0-.2-1.6-.9-2.4-2.6-2.8-.2 0-.2-.3 0-.3 1.7-.4 2.4-1.2 2.6-2.8 0-.2.3-.2.3 0Z" opacity=".7" />
+    </svg>
+  );
+}
+
+/** The agents as a row of orbs: pick who to talk to. */
+export function AgentSwitcher({ current, onPick }: { current: Agent | null; onPick: (agent: Agent) => void }) {
+  const { companyId } = useCompany();
+  const agents = useQuery(api.agentChat.agents, { companyId });
+  return (
+    <ul className="flex items-center gap-1.5" aria-label="Agents">
+      {(agents ?? []).map((a) => (
+        <li key={a.agent}>
+          <button type="button" onClick={() => onPick(a.agent)} aria-pressed={current === a.agent} title={`${a.name} · ${a.available ? ACTIVITY_WORDS[a.activity] : "Not available"}`} className={cn("relative rounded-full p-0.5 transition-all", current === a.agent ? "scale-110 ring-2 ring-brand-500" : "opacity-60 hover:opacity-100", !a.available && "grayscale")}>
+            <AgentOrb agent={a.agent} activity={a.activity} size="sm" />
+            <span className="sr-only">{a.name}</span>
+            {a.unread ? <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning ring-2 ring-card" aria-hidden /> : null}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Recent chats with this agent, and its feed. */
+function ThreadMenu({ agent, threadId, feedId, onPick }: { agent: Agent; threadId: Id<"agentThreads"> | null; feedId: Id<"agentThreads"> | null; onPick: (id: Id<"agentThreads"> | null) => void }) {
+  const { companyId } = useCompany();
+  const [open, setOpen] = useState(false);
+  const threads = useQuery(api.agentChat.threads, open ? { companyId, agent } : "skip");
+  const current = threads?.find((t) => t.id === threadId);
+  return (
+    <div className="relative min-w-0">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex max-w-full items-center gap-1 rounded-lg px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-strong">
+        <span className="truncate">{threadId === feedId && feedId ? "Updates" : (current?.title ?? (threadId ? "This chat" : "New chat"))}</span>
+        <ChevronDown className="size-3 shrink-0" aria-hidden />
+      </button>
+      {open ? (
+        <div className="live-enter absolute top-full left-0 z-popover mt-1 w-64 rounded-xl border border-border bg-card p-1.5 shadow-xl" onMouseLeave={() => setOpen(false)}>
+          <button type="button" onClick={() => (onPick(null), setOpen(false))} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-strong hover:bg-muted">
+            <Plus className="size-3.5" aria-hidden /> New chat
+          </button>
+          {feedId ? (
+            <button type="button" onClick={() => (onPick(feedId), setOpen(false))} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-strong hover:bg-muted">
+              <Spark className="size-3.5 text-brand-300" /> Updates from this agent
+            </button>
+          ) : null}
+          {threads?.length ? <p className="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">Recent</p> : null}
+          <ul className="max-h-60 overflow-y-auto">
+            {(threads ?? []).map((t) => (
+              <li key={t.id}>
+                <button type="button" onClick={() => (onPick(t.id), setOpen(false))} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted", t.id === threadId ? "text-strong" : "text-silver")}>
+                  <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                  {t.unread ? <span className="size-1.5 shrink-0 rounded-full bg-brand-400" aria-hidden /> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The floating agent chat, in the corner of every page. It knows which page you're on. */
+export function AgentChatPanel() {
+  const { companyId, role } = useCompany();
+  const { open, target, close, openChat, setThread } = useAgentChat();
+  const agents = useQuery(api.agentChat.agents, open && canManage(role) ? { companyId } : "skip");
+  const context = usePageContext();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, close]);
+  if (!open || !target.agent || !canManage(role)) return null;
+  const row = agents?.find((a) => a.agent === target.agent);
+  return (
+    <section aria-label="Agent chat" className="live-enter fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+env(safe-area-inset-bottom))] left-(--app-dock-offset) z-floating flex h-[min(46rem,calc(100dvh-var(--app-chrome-height)-var(--app-dock-offset)*2))] flex-col overflow-hidden rounded-[1.6rem] border border-border bg-background/95 shadow-[0_30px_80px_-20px_rgba(81,38,199,0.55)] backdrop-blur-xl sm:left-auto sm:w-[30rem]">
+      <header className="flex items-center gap-3 border-b border-border px-3.5 py-2.5">
+        <AgentOrb agent={target.agent} activity={row?.activity ?? "idle"} size="md" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-strong">{row?.name ?? ""}</p>
+          <ThreadMenu agent={target.agent} threadId={target.threadId} feedId={row?.feedId ?? null} onPick={setThread} />
+        </div>
+        <Link href={`/app/agents/chat?agent=${target.agent}${target.threadId ? `&thread=${target.threadId}` : ""}`} onClick={close} aria-label="Open full screen" title="Open full screen" className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong">
+          <ArrowUpRight className="size-4" aria-hidden />
+        </Link>
+        <button type="button" onClick={close} aria-label="Close agent chat" className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-strong">
+          <X className="size-4" aria-hidden />
+        </button>
+      </header>
+      <div className="border-b border-border px-3.5 py-2">
+        <AgentSwitcher current={target.agent} onPick={(agent) => openChat(agent, null)} />
+      </div>
+      <Conversation key={`${target.agent}:${target.threadId ?? "new"}`} agent={target.agent} name={row?.name ?? ""} threadId={target.threadId} onThread={setThread} context={context} about={row?.responsibility ?? null} why={row?.why ?? null} compact />
+    </section>
+  );
+}

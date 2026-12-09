@@ -26,6 +26,8 @@ import { useRun } from "@/components/app/form";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import type { TeamDepartment } from "@/components/app/overview/team-at-work";
 import { NotificationBell } from "@/components/app/activation/bell";
+import { AgentChatLauncher, AgentChatPanel, AgentChatProvider, useAgentChat } from "@/components/app/agent-chat/panel";
+import type { Agent } from "../../../convex/lib/statuses";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
 import { SupportBanner, type SupportSession } from "@/components/app/support/banner";
@@ -231,10 +233,11 @@ function Dock({ departments }: { departments?: TeamDepartment[] }) {
   const activity = useQuery(api.details.activity, now ? { companyId, asOf: now, limit: 6 } : "skip");
   // The chat panel takes the same corner; one floating thing at a time.
   const { panelOpen } = useChat();
+  const agentChat = useAgentChat();
   const entitlements = useEntitlements();
   // Nothing shows until the plan is known, so a locked agent never appears as working.
-  if (!departments || panelOpen || entitlements === undefined) return null;
-  return <AgentDock departments={departments} access={entitlements.agents} activity={activity} now={now} timezone={timezone} onOpen={open} />;
+  if (!departments || panelOpen || agentChat.open || entitlements === undefined) return null;
+  return <AgentDock departments={departments} access={entitlements.agents} activity={activity} now={now} timezone={timezone} onOpen={open} launcher={<AgentChatLauncher />} onChat={(agent) => agentChat.openChat(agent as Agent, null)} />;
 }
 
 /** The sidebar with the live record behind its badges. */
@@ -348,6 +351,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
       <ChatProvider userId={userId} companyId={companyId}>
         <HelpProvider enabled={!support}>
         <DetailProvider>
+        <AgentChatProvider>
           <SidebarStateProvider userId={userId} companyId={companyId}>
             <AppShell
               company={company.name}
@@ -362,6 +366,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
                 support ? null : (
                   <>
                     <ChatPanel />
+                    <AgentChatPanel />
                     <HelpPanel />
                     {presenting ? <PresenterConsole /> : null}
                   </>
@@ -372,6 +377,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
               {children}
             </AppShell>
           </SidebarStateProvider>
+        </AgentChatProvider>
         </DetailProvider>
         </HelpProvider>
       </ChatProvider>
