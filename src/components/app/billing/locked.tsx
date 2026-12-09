@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
+import { CardForm } from "@/components/app/billing/card-form";
 import { useRun } from "@/components/app/form";
 import { LockedHelp } from "@/components/app/help/locked";
 import { useNow } from "@/components/app/use-now";
@@ -72,16 +73,25 @@ function Timeline({ steps }: { steps: Step[] }) {
   );
 }
 
-/** "Update card": Stripe's secure page, reached through the same billing intent the Plan & Usage page uses. */
+/**
+ * "Update card": Stripe's own card form, right on this page (components/app/billing/card-form.tsx). Where that form
+ * can't be used, Stripe's hosted page instead, reached through the same billing intent the Plan & Usage page uses.
+ */
 function useCardUpdate(companyId: Id<"companies">) {
   const portal = useMutation(api.billing.openBillingPortal);
+  const [open, setOpen] = useState(false);
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
   const intent = useQuery(api.billing.intent, intentId ? { companyId, intentId } : "skip");
   useEffect(() => {
     if (intent?.url) window.location.assign(intent.url);
   }, [intent?.url]);
   const waiting = intentId !== null && !intent?.url && !intent?.problem;
-  return { start: async () => setIntentId((await portal({ companyId, purpose: "payment_method" })) as Id<"billingIntents">), waiting, problem: intent?.problem ?? null };
+  const hosted = useCallback(() => {
+    setOpen(false);
+    void portal({ companyId, purpose: "payment_method" }).then((id) => setIntentId(id as Id<"billingIntents">));
+  }, [companyId, portal]);
+  const form = open ? <CardForm companyId={companyId} onClose={() => setOpen(false)} onFallback={hosted} /> : null;
+  return { start: async () => setOpen(true), waiting, problem: intent?.problem ?? null, form };
 }
 
 /**
@@ -230,10 +240,11 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
                 <p className="mt-1 text-muted-foreground">They&rsquo;ve been emailed the details. This page opens by itself the moment the payment goes through.</p>
               </div>
             )}
+            {card.form ? <div className="mt-4">{card.form}</div> : null}
             {error || card.problem ? <p className="mt-3 text-sm text-destructive-foreground" role="alert">{error ?? card.problem}</p> : null}
             <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
               <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-              Payments are handled on Stripe&rsquo;s secure page. Selestial never sees your card number.
+              Cards and payments are handled securely by Stripe. Selestial never sees your card number.
             </p>
           </section>
 
@@ -324,6 +335,7 @@ export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
           Update card
         </Button>
       </span>
+      {card.form ? <div className="basis-full">{card.form}</div> : null}
     </div>
   );
 }

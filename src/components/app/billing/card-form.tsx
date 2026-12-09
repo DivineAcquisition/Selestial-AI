@@ -1,0 +1,147 @@
+"use client";
+
+import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
+import { loadStripe, type Stripe } from "@stripe/stripe-js";
+import { useMutation, useQuery } from "convex/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { FormError, useRun } from "@/components/app/form";
+import { Button } from "@/components/ui/button";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+
+/** The query parameter Stripe brings the Owner back with, on the rare card that needs a redirect to verify. */
+export const CARD_SETUP_PARAM = "card_setup";
+
+const stripes = new Map<string, Promise<Stripe | null>>();
+function stripeFor(publishableKey: string) {
+  if (!stripes.has(publishableKey)) stripes.set(publishableKey, loadStripe(publishableKey));
+  return stripes.get(publishableKey)!;
+}
+
+const appearance = { theme: "stripe" as const, variables: { colorPrimary: "#6838ef", borderRadius: "10px", fontFamily: "Inter, system-ui, sans-serif" } };
+
+/**
+ * Changes the card on file inside Selestial (convex/billingCardUpdate.ts). Stripe's Payment Element collects the card
+ * with the publishable key, so the number never reaches Selestial. The server makes it the default only after Stripe
+ * confirms the SetupIntent. Where the form can't be used (no Stripe customer yet, Stripe not set up), `onFallback`
+ * sends the Owner to the hosted page instead, as before.
+ */
+export function CardForm({ companyId, resume, onClose, onFallback }: { companyId: Id<"companies">; resume?: Id<"billingCardSetups"> | null; onClose: () => void; onFallback: () => void }) {
+  const start = useMutation(api.billingCardUpdate.start);
+  const confirmed = useMutation(api.billingCardUpdate.confirmed);
+  const { error, run } = useRun();
+  const [setupId, setSetupId] = useState<Id<"billingCardSetups"> | null>(resume ?? null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    // Back from a card that needed a redirect to verify: ask the server to check with Stripe. Otherwise start a new form.
+    if (resume) void run(() => confirmed({ companyId, setupId: resume }));
+    else void run(async () => setSetupId(await start({ companyId })));
+  }, [companyId, confirmed, resume, run, start]);
+  const setup = useQuery(api.billingCardUpdate.setup, setupId ? { companyId, setupId } : "skip");
+  const fellBack = useRef(false);
+  useEffect(() => {
+    if (setup?.status === "fallback" && !fellBack.current) {
+      fellBack.current = true;
+      onFallback();
+    }
+  }, [setup?.status, onFallback]);
+  const publishableKey = setup?.publishableKey ?? null;
+  const stripe = useMemo(() => (publishableKey ? stripeFor(publishableKey) : null), [publishableKey]);
+  const restart = () => {
+    setSetupId(null);
+    void run(async () => setSetupId(await start({ companyId })));
+  };
+
+  return (
+    <div role="dialog" aria-label="Update your card" className="rounded-2xl border border-brand-500/40 bg-card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-medium text-strong">Update your card</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Entered securely with Stripe. Selestial never sees the full card number.</p>
+        </div>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+      <div className="mt-4">
+        {!setup || setup.status === "creating" || setup.status === "fallback" ? (
+          <div className="h-40 animate-pulse rounded-xl bg-muted" aria-label="Opening the card form" />
+        ) : setup.status === "ready" && stripe && setup.clientSecret ? (
+          <Elements stripe={stripe} options={{ clientSecret: setup.clientSecret, appearance }}>
+            <SaveCard companyId={companyId} setupId={setupId!} locked={setup.locked} />
+          </Elements>
+        ) : setup.status === "saving" ? (
+          <p role="status" className="text-sm text-strong">
+            Checking the card with Stripe…
+          </p>
+        ) : setup.status === "saved" ? (
+          <div role="status" className="grid gap-3">
+            <p className="text-sm text-strong">Your card is saved. Plans, top-ups and texting fees are charged to it from now on.{setup.locked ? " Your unpaid invoice was sent to it; the app reopens as soon as Stripe reports the payment." : ""}</p>
+            <div>
+              <Button size="sm" onClick={onClose}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            <p role="alert" className="text-sm text-destructive-foreground">
+              {setup.problem ?? "The card form couldn't be opened. Nothing was changed."}
+            </p>
+            <div>
+              <Button size="sm" variant="outline" onClick={restart}>
+                Try again
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+      <FormError message={error} />
+    </div>
+  );
+}
+
+function SaveCard({ companyId, setupId, locked }: { companyId: Id<"companies">; setupId: Id<"billingCardSetups">; locked: boolean }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const confirmed = useMutation(api.billingCardUpdate.confirmed);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <form
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!stripe || !elements) return;
+        setBusy(true);
+        setProblem(null);
+        const url = new URL(window.location.href);
+        url.searchParams.set(CARD_SETUP_PARAM, setupId);
+        const result = await stripe.confirmSetup({ elements, confirmParams: { return_url: url.toString() }, redirect: "if_required" });
+        if (result.error) {
+          // Shown as Stripe words it; nothing was saved.
+          setProblem(result.error.message ?? "The card wasn't saved.");
+          setBusy(false);
+          return;
+        }
+        // The browser's word proves nothing: the server reads the SetupIntent back from Stripe.
+        await confirmed({ companyId, setupId }).catch((caught: unknown) => setProblem(caught instanceof Error ? caught.message : "We couldn't confirm the card."));
+        setBusy(false);
+      }}
+    >
+      <PaymentElement options={{ layout: "tabs", wallets: { applePay: "never", googlePay: "never" } }} />
+      {locked ? <p className="mt-3 text-xs text-muted-foreground">Your unpaid plan invoice will be charged to this card once it is saved.</p> : null}
+      {problem ? (
+        <p role="alert" className="mt-3 rounded-xl border border-destructive/40 bg-destructive/8 px-3 py-2 text-sm text-destructive-foreground">
+          {problem}
+        </p>
+      ) : null}
+      <Button className="mt-4" size="sm" type="submit" loading={busy} disabled={!stripe}>
+        Save card
+      </Button>
+    </form>
+  );
+}
