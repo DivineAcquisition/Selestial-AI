@@ -22,7 +22,7 @@ runtime's exports and never edits its files or tables.
 | Pre-run check `mayRun` | **Built and tested. Not wired yet.** It reads the plan and the local credit balance. It does not charge credits. |
 | Credits for runtime runs (`charging.ts`) | **Built and tested. Not wired yet:** the runtime calls it. 1 credit per finished run (`agent_run`), on rate card `2026-12r`, approved by the owner on December 9, 2026. It takes effect once `BILLING_RATE_CARD` is set to `2026-12r`. |
 | Business Context Engine (`context.ts`) | **Built and tested.** Company Chat uses it for open situations. For runtime runs it is exported as `agentContext`; it is not wired in until the runtime adds it to its prompt. |
-| Best-of-N selection (`bestOfN.ts`) | **Built and tested** with the runtime's mock provider. One task is registered (`applicant_reply`). **Not wired:** no live flow calls it yet. |
+| Best-of-N selection (`bestOfN.ts`) | **Built, tested and live** in Recruiter's replies to applicants' questions (`hiring_reply_draft`): up to three drafts, the best that passes the grounding check kept, charged once. |
 | Bounded simulation (`simulate.ts`) | **Built and tested.** Each capacity shortfall carries what would cover it, worked out on a copy: one more cleaner, the fewest cleaners needed, or visits moved to a day with room. Shown under "Why" on the Home card. |
 | Continuous improvement (`improvement.ts`, `improvementJobs.ts`) | **Built and tested.** Proposals for staff from what people did with agents' proposals and situations, and shadow experiments on the capacity thresholds. Recommends only. |
 | Staff screen (`/staff/intelligence`, `staffOverview`) | **Built and tested.** Counts across companies: situations, live handoffs by lane, decision records by worst step, level and tier, and runtime runs still working. No company's details; model cost for staff admins only. |
@@ -132,8 +132,8 @@ all, the run goes ahead uncharged and is marked unchecked, as `mayRun` treats it
 before its first model call: no rate on the card in force, out of credits, over a budget or threshold, or not in the
 plan.
 
-The proposed Prospector card (`2026-12p`) has no `agent_run` rate. If it is approved, its successor should carry this
-rate too.
+The proposed Prospector card (`2026-12p`) carries the 2026-12r rates, agent run included, so approving it keeps
+runs charged.
 
 ## Bounded simulation
 
@@ -183,12 +183,14 @@ It learns only from what people already did with agents' work, and it only recom
 
 ## Best-of-N selection
 
-`bestOfN(provider, spec)` works like this:
+`bestOfN(provider, spec)` draws candidates from an agent runtime provider; `selectBest(drawer, spec)` draws them
+from any source, such as a feature's own drafter. Both work like this:
 1. It asks for up to N candidates (at most 5), each from its own angle, with no tools.
 2. It drops any candidate that fails a deterministic check, a refusal, a cut-off answer or a provider error.
 3. It scores the rest against a written rubric in code. A model never grades itself.
 4. It selects the highest score, with ties going to the earlier candidate.
 5. It escalates to a person when nothing passes, or when the best is under `minScore`.
+6. When the source abstains (the facts don't answer the question), it stops asking at once.
 
 Spending is bounded:
 - A call starts only when its estimate fits `maxCostMicros`. The estimate is the prompt plus the full answer
@@ -204,8 +206,23 @@ and code can check it. `applicant_reply` is the first. It keeps out:
 - placeholders and links;
 - anything over the length limit.
 
-It returns text only. What happens to the text stays with the caller's gate and levels. No live flow calls it yet:
-Recruiter's drafting belongs to the agent runtime, which can adopt it.
+It returns text only. What happens to the text stays with the caller's gate and levels.
+
+### Live: Recruiter's replies to applicants
+
+`hiring_reply_draft` (`convex/lib/recruiter/drafting.ts`, `draftBest`) is the first live use:
+- Up to three drafts are asked for, each with its own writing note. The note follows the applicant's message and is
+  marked as not theirs. `RECRUITER_REPLY_DRAFTS` (1 to 3, default 3) sets how many.
+- The existing grounding check (`checkDraft`) is the hard filter: a figure, link or address that isn't approved, or
+  any word of a hiring decision, and the draft is dropped.
+- The rubric picks among drafts that pass: on the question, two to five sentences, no greeting or sign-off (those
+  are added for it), calm. A draft at 0.8 or above is taken at once, so most replies cost one call. Any draft that
+  passes the check may be used (`minScore` 0), so the rubric never sends a grounded reply to a person.
+- When the model says approved information doesn't answer, no more drafts are asked for, and the question is
+  recorded as a knowledge gap, as before.
+- The applicant's company is charged one credit for a usable reply however many drafts were asked for. Selestial's
+  own cost per reply is capped at one cent, priced from the usage meter at the classify model's published rates.
+- The credit hold for a reply is 10 minutes (it was 5), to cover three drafts with their retries.
 
 ## Not built yet
 

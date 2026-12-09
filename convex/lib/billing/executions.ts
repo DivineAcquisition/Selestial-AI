@@ -41,7 +41,8 @@ export const HOLD_MS: Record<Task, number> = {
   campaign_generation: 60 * MINUTE,
   research_brief: 15 * MINUTE,
   sales_message_reading: 5 * MINUTE,
-  hiring_reply_draft: 5 * MINUTE,
+  /** Up to three drafts, each with the drafter's own retries. */
+  hiring_reply_draft: 10 * MINUTE,
   care_message_reading: 5 * MINUTE,
   knowledge_document_draft: 30 * MINUTE,
   knowledge_page_reading: 30 * MINUTE,

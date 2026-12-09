@@ -2,7 +2,8 @@
  * Drafting a reply to an applicant's question with AI (lib/recruiter/drafting.ts), charged as one
  * "Hiring reply drafted by AI" when a usable draft is produced. Asked for by a person from the finding,
  * or by Recruiter itself where the Owner switched "Answer routine questions" on. A draft the assistant
- * declines to write, or one that fails the grounding check, is not charged and not used.
+ * declines to write, or one that fails the grounding check, is not charged and not used. Up to three drafts are
+ * asked for and the best that passes the check is kept; the reply is still one charge.
  *
  * The draft is a prepared message like any other: shown in full, edited if wanted, and sent by a person's
  * choice, or by itself only under the Owner's automation setting (lib/recruiter/act.ts).
@@ -19,7 +20,7 @@ import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { automate, draftable, startDraft } from "./lib/recruiter/act";
 import { firstName } from "./lib/recruiter/applications";
-import { checkDraft, replyDrafter, type DraftInput } from "./lib/recruiter/drafting";
+import { checkDraft, draftBest, replyDrafter, type DraftInput } from "./lib/recruiter/drafting";
 import { payWords } from "./lib/recruiter/offers";
 import { OPEN_FINDING } from "./lib/recruiter/schema";
 import { recruiterSettings } from "./lib/recruiter/settings";
@@ -102,11 +103,12 @@ export const run = internalAction({
     // as approved information when the draft is checked.
     const knowledge = await ctx.runMutation(internal.knowledgeAgents.consult, { companyId: loaded.companyId, agent: "recruiter", audience: "external", query: loaded.input.message, purpose: "Reply to an applicant", recordGap: false, record: { table: "applications", id: loaded.applicationId, label: "Application" } });
     const input = { ...loaded.input, knowledge: knowledge.cited ? knowledge.block : null, knowledgeText: knowledge.approvedText };
-    const draft = await drafter.draft(input);
+    // Up to three drafts, the best one that passes the grounding check kept (lib/recruiter/drafting.ts). One charge.
+    const { draft, abstained } = await draftBest(drafter, input, { meter });
     await recordMeter(ctx, meter, { agent: "recruiter", task: "recruiter.reply_draft", executionId });
     const problem = draft.answerable ? checkDraft(draft.reply, input) : draft.why;
     // The applicant asked something approved information doesn't answer: a gap for the Owner, who can teach it.
-    if (!draft.answerable && draft.byModel) await ctx.runMutation(internal.knowledgeAgents.gap, { companyId: loaded.companyId, agent: "recruiter", question: loaded.input.message, record: { table: "applications", id: loaded.applicationId, label: "Application" }, blocking: true });
+    if (abstained) await ctx.runMutation(internal.knowledgeAgents.gap, { companyId: loaded.companyId, agent: "recruiter", question: loaded.input.message, record: { table: "applications", id: loaded.applicationId, label: "Application" }, blocking: true });
     await ctx.runMutation(internal.recruiterDrafts.settle, {
       findingId: args.findingId,
       executionId,

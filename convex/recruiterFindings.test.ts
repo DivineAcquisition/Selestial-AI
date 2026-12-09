@@ -287,6 +287,26 @@ describe("Recruiter's automatic sends and drafted replies", () => {
     expect(executions.filter((row) => row.task === "hiring_reply_draft").every((row) => row.state !== "completed")).toBe(true);
   });
 
+  it("asks for another draft when one fails the check, uses the one that passes, and charges one credit", async () => {
+    process.env.RECRUITER_MODEL = "mock";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    await s.as.mutation(api.recruiter.updatePlaybook, { companyId: s.companyId, settings: { hiringFaq: "Equipment: we provide all supplies and vacuums." } });
+    await invited(s);
+    await s.receive(mail({ from: `Maria Lopez <${MARIA}>`, subject: "Re: Next step", text: "Do I need my own vacuum?" }));
+    const [finding] = (await s.findings()).open;
+    let asked = 0;
+    mockDrafter.answer = () => (asked++ === 0 ? { answerable: true, reply: "Bring your own vacuum and get a $500 bonus." } : { answerable: true, reply: "You won't need your own vacuum. We provide all supplies and vacuums." });
+    await s.as.mutation(api.recruiterDrafts.request, { companyId: s.companyId, findingId: finding.findingId });
+    await flush(s.t);
+    expect(mockDrafter.seen.map((input) => input.angle)).toHaveLength(2);
+    const [ready] = await s.ready();
+    expect(ready.prepared!.preview).toContain("We provide all supplies and vacuums");
+    expect(ready.prepared!.preview).not.toContain("$500");
+    const executions = await s.t.run(async (ctx) => ctx.db.query("aiExecutions").collect());
+    expect(executions.filter((row) => row.task === "hiring_reply_draft").map((row) => [row.state, row.completedUnits])).toEqual([["completed", 1]]);
+  });
+
   it("answers a routine question by itself only with the switch on, and only from approved information", async () => {
     process.env.RECRUITER_MODEL = "mock";
     const s = await setup();

@@ -22,17 +22,17 @@ export const MAX_N = 5;
 /** Tasks where several candidates pay off, and why. A task not listed here is refused. */
 export const BEST_OF_N_TASKS = {
   applicant_reply: "A short message an applicant reads: cheap to draft, costly to get wrong, and checkable in code.",
+  hiring_reply_draft: "Recruiter's live reply to an applicant's question (convex/recruiterDrafts.ts): a draft that fails the grounding check goes to a person, so another try is worth one cheap call.",
 } as const;
 export type BestOfNTask = keyof typeof BEST_OF_N_TASKS;
 
 /** One rubric line: a score from 0 to 1, weighted. Code, never a model. */
 export type Criterion<T> = { name: string; weight: number; score: (candidate: T) => number };
 
-export type BestOfNSpec<T> = {
+/** How candidates are judged and how many are asked for: everything but where they come from. */
+export type SelectionSpec<T> = {
   task: BestOfNTask;
   n: number;
-  /** The request each candidate is drawn from. No tools: candidates are text. */
-  request: Omit<LLMRequest, "tools" | "signal" | "onText">;
   /** One line per candidate, appended to the last user message, so candidates differ (a model may give the same answer twice). */
   angles?: string[];
   parse: (text: string) => { ok: true; value: T } | { ok: false; error: string };
@@ -44,6 +44,23 @@ export type BestOfNSpec<T> = {
   /** A candidate scoring at least this is taken at once, and no more are asked for. */
   acceptAt?: number;
   maxCostMicros: number;
+};
+
+export type BestOfNSpec<T> = SelectionSpec<T> & {
+  /** The request each candidate is drawn from. No tools: candidates are text. */
+  request: Omit<LLMRequest, "tools" | "signal" | "onText">;
+};
+
+/** One candidate as its source returned it. `abstained`: the source says the facts don't allow an answer, so asking again is pointless. */
+export type Draw = { text: string; costMicros: number; errors: string[]; abstained?: string };
+
+/** Where candidates come from: an agent runtime provider (bestOfN), or a feature's own drafter (selectBest). */
+export type Drawer = {
+  model: string;
+  /** The most one draw may cost, checked against the budget before it starts. */
+  estimateMicros(angle: string | null): number;
+  /** Throws when the source failed; two failures in a row stop the asking. */
+  draw(angle: string | null): Promise<Draw>;
 };
 
 export type CandidateRecord = {
@@ -66,7 +83,9 @@ export type BestOfNResult<T> = {
   calls: number;
   spentMicros: number;
   /** What ended the asking: all N asked, the budget, or a good-enough answer. */
-  stoppedBy: "n" | "budget" | "accepted" | "failures";
+  stoppedBy: "n" | "budget" | "accepted" | "failures" | "abstained";
+  /** Why the source would not answer, when it abstained. */
+  abstained: string | null;
   model: string;
 };
 
@@ -95,7 +114,28 @@ function withAngle(request: BestOfNSpec<unknown>["request"], angle: string | nul
   return { ...request, messages, tools: [] };
 }
 
+/** Asks a runtime provider for candidates. */
+export function providerDrawer(provider: LLMProvider, spec: BestOfNSpec<unknown>): Drawer {
+  return {
+    model: provider.model,
+    estimateMicros: (angle) => estimateMicros(provider, spec, angle),
+    async draw(angle) {
+      const reply = await provider.chat(withAngle(spec.request, angle));
+      const errors: string[] = [];
+      if (reply.stop === "refusal") errors.push("The model declined.");
+      if (reply.stop === "max_tokens") errors.push("The answer was cut off.");
+      if (reply.toolCalls.length) errors.push("The model asked for tools; candidates are text only.");
+      return { text: reply.text, costMicros: costMicros(provider.rates, reply.usage), errors };
+    },
+  };
+}
+
 export async function bestOfN<T>(provider: LLMProvider, spec: BestOfNSpec<T>): Promise<BestOfNResult<T>> {
+  return selectBest(providerDrawer(provider, spec as BestOfNSpec<unknown>), spec);
+}
+
+/** Best-of-N over any source of candidates. */
+export async function selectBest<T>(drawer: Drawer, spec: SelectionSpec<T>): Promise<BestOfNResult<T>> {
   if (!(spec.task in BEST_OF_N_TASKS)) throw new Error(`Best-of-N is not set up for "${spec.task}".`);
   const n = Math.max(1, Math.min(MAX_N, Math.floor(spec.n)));
   const candidates: (CandidateRecord & { value?: T })[] = [];
@@ -103,25 +143,20 @@ export async function bestOfN<T>(provider: LLMProvider, spec: BestOfNSpec<T>): P
   let calls = 0;
   let failuresInARow = 0;
   let stoppedBy: BestOfNResult<T>["stoppedBy"] = "n";
+  let abstained: string | null = null;
 
   for (let i = 0; i < n; i += 1) {
     const angle = spec.angles?.[i] ?? null;
-    if (spent + estimateMicros(provider, spec as BestOfNSpec<unknown>, angle) > spec.maxCostMicros) {
+    if (spent + drawer.estimateMicros(angle) > spec.maxCostMicros) {
       stoppedBy = "budget";
       break;
     }
     const record: CandidateRecord & { value?: T } = { index: i, angle, valid: false, errors: [], score: null, parts: [], costMicros: 0 };
     candidates.push(record);
     calls += 1;
-    let text: string;
+    let drawn: Draw;
     try {
-      const reply = await provider.chat(withAngle(spec.request as BestOfNSpec<unknown>["request"], angle));
-      record.costMicros = costMicros(provider.rates, reply.usage);
-      spent += record.costMicros;
-      if (reply.stop === "refusal") record.errors.push("The model declined.");
-      if (reply.stop === "max_tokens") record.errors.push("The answer was cut off.");
-      if (reply.toolCalls.length) record.errors.push("The model asked for tools; candidates are text only.");
-      text = reply.text;
+      drawn = await drawer.draw(angle);
     } catch (error) {
       record.errors.push(`The provider failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300));
       failuresInARow += 1;
@@ -132,8 +167,17 @@ export async function bestOfN<T>(provider: LLMProvider, spec: BestOfNSpec<T>): P
       continue;
     }
     failuresInARow = 0;
+    record.costMicros = drawn.costMicros;
+    spent += drawn.costMicros;
+    if (drawn.abstained !== undefined) {
+      record.errors.push(`Abstained: ${drawn.abstained}`.slice(0, 300));
+      abstained = drawn.abstained;
+      stoppedBy = "abstained";
+      break;
+    }
+    record.errors.push(...drawn.errors);
     if (record.errors.length) continue;
-    const parsed = spec.parse(text);
+    const parsed = spec.parse(drawn.text);
     if (!parsed.ok) {
       record.errors.push(parsed.error);
       continue;
@@ -152,8 +196,11 @@ export async function bestOfN<T>(provider: LLMProvider, spec: BestOfNSpec<T>): P
   const ranked = candidates.filter((c) => c.valid).sort((a, b) => b.score! - a.score! || a.index - b.index);
   const best = ranked[0];
   const records: CandidateRecord[] = candidates.map((c) => ({ index: c.index, angle: c.angle, valid: c.valid, errors: c.errors, score: c.score, parts: c.parts, costMicros: c.costMicros }));
-  const base = { task: spec.task, candidates: records, calls, spentMicros: spent, stoppedBy, model: provider.model };
-  if (!best) return { ...base, outcome: "escalate", chosen: null, why: candidates.length ? "No candidate passed the checks." : "The budget did not allow one candidate." };
+  const base = { task: spec.task, candidates: records, calls, spentMicros: spent, stoppedBy, abstained, model: drawer.model };
+  if (!best) {
+    const why = abstained !== null ? "The source said the facts do not answer this." : candidates.length ? "No candidate passed the checks." : "The budget did not allow one candidate.";
+    return { ...base, outcome: "escalate", chosen: null, why };
+  }
   if (best.score! < spec.minScore) return { ...base, outcome: "escalate", chosen: null, why: `The best candidate scored ${best.score}, under the ${spec.minScore} needed.` };
   return { ...base, outcome: "selected", chosen: { index: best.index, value: best.value as T, score: best.score! }, why: `Candidate ${best.index + 1} of ${candidates.length} scored ${best.score}, the highest that passed every check.` };
 }

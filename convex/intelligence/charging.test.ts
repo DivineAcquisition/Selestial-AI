@@ -83,6 +83,10 @@ describe("credits for agent runtime runs", () => {
     expect(r.rates.agent_run).toBe(1);
     expect(k.rates.agent_run).toBeNull();
     expect({ ...r.rates, agent_run: null }).toEqual(k.rates);
-    expect(rateCard("2026-12p")!.rates.agent_run).toBeNull();
+    // The proposed Prospector card carries every 2026-12r rate, so approving it keeps agent runs charged.
+    const p = rateCard("2026-12p")!;
+    for (const [task, rate] of Object.entries(r.rates)) {
+      if (rate !== null) expect(p.rates[task as keyof typeof p.rates]).toBe(rate);
+    }
   });
 });
