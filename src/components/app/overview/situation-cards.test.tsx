@@ -20,6 +20,8 @@ const situation = {
   reliability: { level: "high", reasons: ["Based on scheduled visits and the team's stated availability."] },
   days: [{ day: "2027-03-02", availableMinutes: 540, committedMinutes: 0, openMinutes: 720, openVisits: 6, utilization: 1.33, shortMinutes: 180 }],
   areas: [],
+  skills: [],
+  options: [{ kind: "add_one", label: "One more cleaner on the short days", clears: true, shortDaysLeft: 0, shortMinutesLeft: 0, cleanersAdded: 1 }],
   handoff: null,
   explanation: { rationale: "Level: Ask me first.", alternatives: [], checks: [{ name: "Authority", status: "requires_approval", detail: "Ask me first." }], assumptions: [], evidence: [{ fact: "x", kind: "verified" }] },
   firstSeenAt: 0,

@@ -8,7 +8,7 @@ const DAY = 86_400_000;
 const DATA: IntelligenceOverview = {
   asOf: 10 * DAY,
   capped: false,
-  situations: { open: 3, companies: 2, byState: { acted: 2, awaiting_owner: 1 }, bySeverity: { critical: 1, warning: 2 }, byReliability: { high: 3 }, areaOnly: 1, needsOwner: 1, closedThisWeek: { resolved: 4, dismissed: 1 } },
+  situations: { open: 3, companies: 2, byState: { acted: 2, awaiting_owner: 1 }, bySeverity: { critical: 1, warning: 2 }, byReliability: { high: 3 }, areaOnly: 1, skillOnly: 0, needsOwner: 1, closedThisWeek: { resolved: 4, dismissed: 1 } },
   handoffs: { live: [{ from: "dispatch", to: "recruiter", kind: "staffing_need", count: 2 }], closedThisWeek: { done: 3 }, withRun: 1, oldestLiveAt: 8 * DAY },
   decisions: { thisWeek: 2001, capped: true, byAgent: { dispatch: 2001 }, byCheck: { passed: 1500, requires_approval: 501 }, byTier: { deterministic: 2001 }, byLevel: { "3": 2001 }, costMicros: null, withAssumptions: 0 },
   runs: { active: { running: 2, queued: 1 }, byAgent: { recruiter: 3 }, byLevel: { "2": 3 }, stale: 1 },

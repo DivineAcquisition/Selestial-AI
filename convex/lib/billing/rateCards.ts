@@ -14,7 +14,7 @@
  * happen in production.
  */
 
-export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading", "prospector_account_research", "prospector_email_lookup", "prospector_email_verification", "prospector_message_draft", "prospector_reply_reading", "inbox_reply_assist"] as const;
+export const TASK_IDS = ["chat_response_standard", "chat_response_advanced", "hiring_message_reading", "image_generation", "image_edit", "video_generation", "applicant_evaluation", "follow_up_draft", "dispatch_exception_analysis", "retention_assessment", "quality_review", "agreement_draft", "campaign_generation", "research_brief", "sales_message_reading", "hiring_reply_draft", "care_message_reading", "knowledge_document_draft", "knowledge_page_reading", "knowledge_preview_answer", "knowledge_transcription", "applicant_document_reading", "prospector_account_research", "prospector_email_lookup", "prospector_email_verification", "prospector_message_draft", "prospector_reply_reading", "inbox_reply_assist", "agent_run"] as const;
 export type Task = (typeof TASK_IDS)[number];
 
 export const TASKS: Record<Task, { label: string; unit: string; available: boolean }> = {
@@ -101,6 +101,11 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
   inbox_reply_assist: {
     label: "Inbox writing help by AI",
     unit: "One suggested reply, rewrite or conversation summary written by AI when a person asks for it in the Inbox. Saved replies, sending, and help the AI declines to write are not charged.",
+    available: true,
+  },
+  agent_run: {
+    label: "Agent run",
+    unit: "One agent run that finished its work on its own, within the run's limits (at most 12 steps and a few minutes). A run that fails, is stopped, or is refused before it starts is not charged.",
     available: true,
   },
   hiring_reply_draft: {
@@ -213,6 +218,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_message_draft: 1,
       prospector_reply_reading: 1,
       inbox_reply_assist: 1,
+      agent_run: 1,
     },
   },
   {
@@ -255,6 +261,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: null,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
+      agent_run: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -302,6 +309,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: null,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
+      agent_run: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -349,6 +357,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: null,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
+      agent_run: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -395,6 +404,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: null,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
+      agent_run: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -441,6 +451,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: null,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
+      agent_run: null,
     },
     specs: {
       image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
@@ -483,6 +494,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: null,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
+      agent_run: null,
       /** Company Knowledge is priced on 2026-12k, which includes this card's rates. */
       knowledge_document_draft: null,
       knowledge_page_reading: null,
@@ -530,6 +542,7 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: null,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
+      agent_run: null,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
       /** Each started block of 10 PDF pages, or one image, read by AI. */
@@ -584,6 +597,59 @@ export const RATE_CARDS: readonly RateCard[] = [
       prospector_reply_reading: 1,
       /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
       inbox_reply_assist: null,
+      agent_run: null,
+      /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
+      knowledge_document_draft: 1,
+      /** Each started block of 10 PDF pages, or one image, read by AI. */
+      knowledge_page_reading: 1,
+      /** One test answer, priced as a standard Chat answer. */
+      knowledge_preview_answer: 1,
+      /** Each started 10 minutes of a recording transcribed, charged for its measured length. */
+      knowledge_transcription: 1,
+    },
+    specs: {
+      image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
+      image_edit: { sizes: ["1024x1024"], describe: "Standard quality, 1024 × 1024, one edited image per charge." },
+      video_generation: { durations: [6], describe: "One 6-second clip at the standard resolution with the model's default audio. Other lengths have no published price yet." },
+    },
+    startingAt: { video_generation: true },
+  },
+  {
+    version: "2026-12r",
+    fixture: false,
+    note: "The 2026-12k rates unchanged, plus an agent run at 1 credit, approved by the owner on December 9, 2026 (docs/intelligence/00-architecture.md): one agent run that finished its work on its own, the same as a Chat answer. Failed, stopped and refused runs are not charged. Put in force by setting BILLING_RATE_CARD to 2026-12r. Prospector stays unpriced here, as on 2026-12k.",
+    rates: {
+      chat_response_standard: 1,
+      chat_response_advanced: 5,
+      hiring_message_reading: 1,
+      image_generation: 20,
+      image_edit: 15,
+      video_generation: 200,
+      applicant_evaluation: null,
+      follow_up_draft: null,
+      dispatch_exception_analysis: null,
+      retention_assessment: null,
+      quality_review: null,
+      agreement_draft: null,
+      /** One campaign's content, or one month's content plan, drafted by Marketing and saved. */
+      campaign_generation: 10,
+      research_brief: 10,
+      sales_message_reading: 1,
+      hiring_reply_draft: 1,
+      /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
+      care_message_reading: null,
+      /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
+      applicant_document_reading: 1,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
+      /** One agent run that finished its work on its own (agent runtime). Failed, stopped and refused runs are not charged. */
+      agent_run: 1,
       /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
       knowledge_document_draft: 1,
       /** Each started block of 10 PDF pages, or one image, read by AI. */

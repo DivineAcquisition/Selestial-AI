@@ -54,6 +54,8 @@ export const HOLD_MS: Record<Task, number> = {
   prospector_message_draft: 10 * MINUTE,
   prospector_reply_reading: 10 * MINUTE,
   inbox_reply_assist: 5 * MINUTE,
+  // An agent run is capped at 8 minutes (intelligence/router.ts level 4); the hold outlasts it with room to settle.
+  agent_run: 15 * MINUTE,
 };
 
 export type Opened = { ok: true; executionId: Id<"aiExecutions">; credits: number; repeated: boolean } | { ok: false; block: Block; message: string };

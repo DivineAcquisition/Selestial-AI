@@ -8,7 +8,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { Supply } from "../lib/booking/capacity";
 import { NOT_FOUND } from "../lib/errors";
-import { capacityReliability, forecastAreas, forecastCapacity, judgeCapacity, staffingDays } from "./capacity";
+import { capacityReliability, forecastAreas, forecastCapacity, forecastSkills, judgeCapacity, staffingDays } from "./capacity";
 import { ContractError, MAX_HANDOFF_DEPTH, openHandoff, type Contract } from "./handoffs";
 
 const MINUTE = 60_000;
@@ -78,7 +78,7 @@ describe("capacity forecast (pure)", () => {
 
     const areas = forecastAreas(s, [{ postalCode: "78702", span: visit, crew: 1 }], NOW);
     expect(areas).toEqual([{ area: "78702", day: "2027-03-02", freeMinutes: 0, openMinutes: 180, shortMinutes: 180, cleaners: 0 }]);
-    const finding = judgeCapacity(forecast, areas)!;
+    const finding = judgeCapacity(forecast, { areas })!;
     expect(finding).toMatchObject({ severity: "critical", needsStaffing: true, firstShortDay: "2027-03-02", cleanersNeeded: 1, shortDays: [] });
     expect(staffingDays(finding)).toEqual(["2027-03-02"]);
 
@@ -89,10 +89,27 @@ describe("capacity forecast (pure)", () => {
     expect(forecastAreas(s, [{ postalCode: "78701", span: visit, crew: 1 }], NOW)).toEqual([{ area: "78701", day: "2027-03-02", freeMinutes: 120, openMinutes: 180, shortMinutes: 60, cleaners: 2 }]);
   });
 
+  it("checks each skill visits need against the free time of the cleaners who have it", () => {
+    const s = supply();
+    s.cleaners.push({ id: "c2" as Id<"cleaners">, skills: ["Deep Clean"], areas: ["78701"], windows: [{ weekday: 2, startMinute: 8 * 60, endMinute: 12 * 60 }], off: [], busy: [] });
+    const visit = { startsAt: TUESDAY_8AM, endsAt: TUESDAY_8AM + 6 * HOUR };
+    s.demand = [{ span: visit, crew: 1 }];
+    const forecast = forecastCapacity(s, NOW);
+    expect(judgeCapacity(forecast)).toBeNull();
+    // 6 hours of deep cleaning; only Mae has the skill, and she works 4 hours on Tuesday.
+    const skills = forecastSkills(s, [{ postalCode: "78701", skills: ["Deep Clean"], span: visit, crew: 1 }], NOW);
+    expect(skills).toEqual([{ skill: "Deep Clean", day: "2027-03-02", freeMinutes: 240, openMinutes: 360, shortMinutes: 120, cleaners: 1 }]);
+    const finding = judgeCapacity(forecast, { skills })!;
+    expect(finding).toMatchObject({ needsStaffing: true, severity: "critical", skillShort: skills, areaShort: [], cleanersNeeded: 1 });
+    expect(capacityReliability(forecast, finding, { multiSkilled: true }).reasons.join(" ")).toContain("checked on its own");
+    // A visit with no skills adds nothing per skill.
+    expect(forecastSkills(s, [{ postalCode: "78701", span: visit, crew: 1 }], NOW)).toEqual([]);
+  });
+
   it("trusts an area finding less when the area read was cut short or cleaners are shared", () => {
     const forecast = forecastCapacity(supply(), NOW);
     const areas = forecastAreas(supply(), [{ postalCode: "78702", span: { startsAt: TUESDAY_8AM, endsAt: TUESDAY_8AM + HOUR }, crew: 1 }], NOW);
-    const finding = judgeCapacity(forecast, areas)!;
+    const finding = judgeCapacity(forecast, { areas })!;
     expect(capacityReliability(forecast, finding).level).toBe("high");
     expect(capacityReliability(forecast, finding, { areasCut: true }).level).toBe("medium");
     expect(capacityReliability(forecast, finding, { sharedCleaners: true }).reasons.join(" ")).toContain("counted in each");
@@ -140,6 +157,9 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ severity: "critical", needsOwner: false, responseState: "acted", reliability: { level: "high" } });
     expect(open[0]!.title).toBe("Not enough cleaner time on Tue, Mar 2");
+    // What would cover it, worked out on a copy: one more cleaner on Tuesday.
+    expect(open[0]!.options[0]).toMatchObject({ kind: "add_one", clears: true });
+    expect(open[0]!.explanation!.alternatives.some((a) => a.option === "Simulated: One more cleaner on the short days" && !a.chosen)).toBe(true);
     expect(open[0]!.handoff).toMatchObject({ to: "recruiter", status: "open", runId: null });
     expect(open[0]!.explanation!.checks.map((c) => [c.name, c.status])).toEqual([
       ["Forecast read", "passed"],
@@ -248,6 +268,26 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     expect(handoffs[0]!.context).toMatchObject({ shortAreas: "78702", firstShortDay: "2027-03-02", shortDays: "2027-03-02" });
   });
 
+  it("opens a situation when visits need a skill nobody free has, and hands Recruiter the skill", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const place = await dispatchPlace(as, companyId);
+    await dispatchCleaner(as, companyId, "Rosa");
+    await dispatchCleaner(as, companyId, "Mae");
+    for (let i = 0; i < 2; i += 1) {
+      await as.mutation(api.jobs.create, { companyId, ...place, serviceType: "deep", scope: "Deep clean", requiredSkills: ["Deep Clean"], startsAt: JOB_START + i * 2 * HOUR, endsAt: JOB_START + (i + 1) * 2 * HOUR, priceCents: 20_000 });
+    }
+    await as.mutation(api.permissions.set, { companyId, action: "dispatch.request_urgent_hire", level: "execute" });
+
+    expect(await t.mutation(internal.intelligence.api.observe, { companyId })).toMatchObject({ outcome: "opened", state: "acted" });
+    const { open } = await as.query(api.intelligence.api.situations, { companyId });
+    expect(open[0]!.title).toBe('Not enough cleaners with "deep clean" on Tue, Mar 2');
+    expect(open[0]!.areas).toEqual([]);
+    expect(open[0]!.skills).toEqual([{ skill: "deep clean", day: "2027-03-02", freeMinutes: 0, openMinutes: 240, shortMinutes: 240, cleaners: 0 }]);
+    const [handoff] = await t.run((ctx) => ctx.db.query("agentHandoffs").collect());
+    expect(handoff!.context).toMatchObject({ shortSkills: "deep clean", shortAreas: null });
+  });
+
   it("shows staff counts across companies, and nothing to a company's own people", async () => {
     const s = await setup(6);
     await s.observe();
@@ -255,7 +295,7 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     await s.t.run((ctx) => ctx.db.insert("staff", { userId: "staff-support", email: "support@selestial.test", name: "Sam Staffer", role: "support", status: "active", addedAt: NOW, addedBy: "console" }));
     const staff = s.t.withIdentity(person("staff-support", { email: "support@selestial.test", name: "Sam Staffer" }));
     const overview = await staff.query(api.intelligence.api.staffOverview, {});
-    expect(overview.situations).toMatchObject({ open: 1, companies: 1, byState: { acted: 1 }, bySeverity: { critical: 1 }, needsOwner: 0, areaOnly: 0 });
+    expect(overview.situations).toMatchObject({ open: 1, companies: 1, byState: { acted: 1 }, bySeverity: { critical: 1 }, needsOwner: 0, areaOnly: 0, skillOnly: 0 });
     expect(overview.handoffs.live).toEqual([{ from: "dispatch", to: "recruiter", kind: "staffing_need", count: 1 }]);
     expect(overview.decisions).toMatchObject({ thisWeek: 1, byAgent: { dispatch: 1 }, byTier: { deterministic: 1 }, byCheck: { passed: 1 }, costMicros: null });
     expect(JSON.stringify(overview)).not.toContain("Alpha Cleaning");

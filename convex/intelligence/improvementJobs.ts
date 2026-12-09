@@ -13,7 +13,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { reasonsFor } from "../lib/approvalReasons";
-import { judgeCapacity, type AreaDay, type CapacityFinding, type Forecast } from "./capacity";
+import { judgeCapacity, type CapacityFinding, type Forecast, type Groups } from "./capacity";
 import { compareJudgements, exposed, guardrailVerdict, metricsFrom, proposalsFrom, WINDOW_DAYS, IMPROVEMENT_RULES_VERSION, type ApprovalSignal, type SituationSignal, type Tally } from "./improvement";
 
 const DAY = 86_400_000;
@@ -21,7 +21,7 @@ const DAY = 86_400_000;
 export const REVIEW_READ = 2000;
 
 /** One company's shadow judgements for this pass. Cheap when nothing runs: one indexed read. */
-export async function shadowCapacity(ctx: MutationCtx, companyId: Id<"companies">, forecast: Forecast, areaShort: AreaDay[], live: CapacityFinding | null, now: number): Promise<number> {
+export async function shadowCapacity(ctx: MutationCtx, companyId: Id<"companies">, forecast: Forecast, groups: Groups, live: CapacityFinding | null, now: number): Promise<number> {
   const running = await ctx.db
     .query("experiments")
     .withIndex("by_status", (q) => q.eq("status", "running"))
@@ -29,7 +29,7 @@ export async function shadowCapacity(ctx: MutationCtx, companyId: Id<"companies"
   let observed = 0;
   for (const experiment of running) {
     if (experiment.subject !== "capacity_rules" || !exposed(companyId, experiment.key, experiment.exposureBps)) continue;
-    const variant = judgeCapacity(forecast, areaShort, experiment.variant);
+    const variant = judgeCapacity(forecast, groups, experiment.variant);
     const outcome = compareJudgements(live, variant);
     const row = await ctx.db
       .query("experimentObservations")
