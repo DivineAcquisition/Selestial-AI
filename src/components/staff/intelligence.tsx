@@ -60,6 +60,7 @@ export function IntelligenceView({ data }: { data: IntelligenceOverview }) {
           <Row label="What Selestial did" value={line(situations.byState, STATE_LABEL)} />
           <Row label="Reliability of the evidence" value={line(situations.byReliability)} />
           <Row label="Short in one area only" value={`${situations.areaOnly}, where the team's total fits`} />
+          <Row label="Short for one skill only" value={`${situations.skillOnly}, where the team's total fits`} />
           <Row label="Closed in the last 7 days" value={`${situations.closedThisWeek.resolved} resolved · ${situations.closedThisWeek.dismissed} dismissed by the Owner`} />
         </dl>
       </Panel>

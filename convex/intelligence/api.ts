@@ -91,6 +91,7 @@ export const situations = companyQuery({
         reliability: row.reliability,
         days: row.capacity?.days ?? [],
         areas: row.capacity?.areas ?? [],
+        skills: row.capacity?.skills ?? [],
         handoff: handoff ? { to: handoff.to, status: handoff.status, taskId: handoff.taskId ?? null, runId: handoff.runId ?? null, outcome: handoff.outcome ?? null } : null,
         // The explanation, for when it is asked for: shown collapsed.
         explanation: decision ? { rationale: decision.rationale, alternatives: decision.alternatives, checks: decision.checks, assumptions: decision.assumptions, evidence: decision.evidence.map((e) => ({ fact: e.fact, kind: e.kind })) } : null,
@@ -131,12 +132,14 @@ export const staffOverview = staffQuery({
       .withIndex("by_status_seen", (q) => q.eq("status", "open"))
       .take(cap + 1);
     const open = openRows.slice(0, cap);
-    const situations = { open: open.length, companies: new Set(open.map((r) => r.companyId)).size, byState: {} as Record<string, number>, bySeverity: {} as Record<string, number>, byReliability: {} as Record<string, number>, areaOnly: 0, needsOwner: 0, closedThisWeek: { resolved: 0, dismissed: 0 } };
+    const situations = { open: open.length, companies: new Set(open.map((r) => r.companyId)).size, byState: {} as Record<string, number>, bySeverity: {} as Record<string, number>, byReliability: {} as Record<string, number>, areaOnly: 0, skillOnly: 0, needsOwner: 0, closedThisWeek: { resolved: 0, dismissed: 0 } };
     for (const row of open) {
       count(situations.byState, row.responseState);
       count(situations.bySeverity, row.severity);
       count(situations.byReliability, row.reliability.level);
-      if (row.capacity && row.capacity.days.every((d) => d.shortMinutes === 0) && (row.capacity.areas?.length ?? 0) > 0) situations.areaOnly += 1;
+      const teamFits = row.capacity !== undefined && row.capacity.days.every((d) => d.shortMinutes === 0);
+      if (teamFits && (row.capacity!.areas?.length ?? 0) > 0) situations.areaOnly += 1;
+      if (teamFits && (row.capacity!.skills?.length ?? 0) > 0) situations.skillOnly += 1;
       if (row.responseState === "awaiting_owner") situations.needsOwner += 1;
     }
     for (const status of ["resolved", "dismissed"] as const) {

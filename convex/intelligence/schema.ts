@@ -82,6 +82,17 @@ const areaDayValidator = v.object({
   cleaners: v.number(),
 });
 
+/** One skill short on one day (capacity.ts `forecastSkills`). */
+const skillDayValidator = v.object({
+  skill: v.string(),
+  day: v.string(),
+  freeMinutes: v.number(),
+  openMinutes: v.number(),
+  shortMinutes: v.number(),
+  /** Ready cleaners who have the skill. */
+  cleaners: v.number(),
+});
+
 export const intelligenceTables = {
   situations: defineTable({
     companyId: v.id("companies"),
@@ -110,6 +121,8 @@ export const intelligenceTables = {
         firstShortDay: v.string(),
         /** Areas short on a day, even when the company's total fits. Absent on rows found before areas were read. */
         areas: v.optional(v.array(areaDayValidator)),
+        /** Skills short on a day. Absent on rows found before skills were read. */
+        skills: v.optional(v.array(skillDayValidator)),
       }),
     ),
     rulesVersion: v.string(),

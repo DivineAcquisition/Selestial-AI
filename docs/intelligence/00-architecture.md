@@ -13,7 +13,7 @@ runtime's exports and never edits its files or tables.
 
 | Capability | State |
 |---|---|
-| Situational awareness: demand against capacity | **Built and tested.** Runs every 3 hours, with no model. Company-wide and per service area. |
+| Situational awareness: demand against capacity | **Built and tested.** Runs every 3 hours, with no model. Company-wide, per service area and per skill. |
 | Task contracts between agents (`agentHandoffs`) | **Built and tested.** Dispatch hands staffing work to Recruiter. |
 | Decision records (`decisionRecords`) | **Built and tested** for capacity decisions. |
 | Step-by-step checks inside a decision | **Built** for capacity: each step records passed, missing information, requires approval, blocked or execution failed. |
@@ -42,7 +42,11 @@ runtime's exports and never edits its files or tables.
    - customers' booking holds carry no address, so they count only company-wide;
    - a cleaner who serves several areas counts in each, so an area can be shorter than shown.
 
-   The area read takes the nearest 300 scheduled visits. If there are more, the finding's reliability drops to medium.
+   Per skill (`forecastSkills`), for each skill an unaccepted visit needs: the free time of the ready cleaners who
+   have it (matched exactly, as Dispatch matches skills), against the visits needing it. Each skill is checked on its
+   own: it shows that nobody with a skill is free, never that one cleaner covers two skills at once.
+
+   The area and skill read takes the nearest 300 scheduled visits. If there are more, the finding's reliability drops to medium.
 2. **Judge.** A short day within 3 days is **critical**, and any other short day is a **warning**. Two or more days
    at 90% of available time or more, with none short, is **watch**. The rules carry a version
    (`CAPACITY_RULES_VERSION`).
@@ -172,7 +176,5 @@ Recruiter's drafting belongs to the agent runtime, which can adopt it.
 
 ## Not built yet
 
-- **Capacity by skill.** Areas are split out; skills are not. Dispatch's per-visit check still catches a visit
-  nobody with the skill can take.
 - **Credit charging.** `mayRun` is a pre-check on Selestial's copy of the balance. Runtime runs are not yet charged
   through a rate card.

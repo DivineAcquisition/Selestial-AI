@@ -145,6 +145,33 @@ export function SituationCard({ situation }: { situation: Situation }) {
               </table>
             </div>
           ) : null}
+          {situation.skills.length ? (
+            <div>
+              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Short skills</h4>
+              <table className="mt-1.5 w-full text-left text-sm">
+                <thead className="text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="py-1 font-normal">Skill</th>
+                    <th scope="col" className="py-1 font-normal">Day</th>
+                    <th scope="col" className="py-1 font-normal">Free time</th>
+                    <th scope="col" className="py-1 font-normal">Not yet accepted</th>
+                    <th scope="col" className="py-1 font-normal">Short by</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {situation.skills.map((skill) => (
+                    <tr key={`${skill.skill}:${skill.day}`} className="border-t border-border/60">
+                      <td className="py-1 text-strong">{skill.skill}</td>
+                      <td className="py-1">{dayLabel(skill.day)}</td>
+                      <td className="py-1">{hours(skill.freeMinutes)}</td>
+                      <td className="py-1">{hours(skill.openMinutes)}</td>
+                      <td className="py-1 font-medium text-strong">{hours(skill.shortMinutes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           {situation.explanation ? (
             <>
               <div>
