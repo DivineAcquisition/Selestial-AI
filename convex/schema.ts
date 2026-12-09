@@ -55,6 +55,7 @@ import { fixTables } from "./lib/support/fixSchema";
 import { connectorTables } from "./lib/connectors/schema";
 import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
+import { agentRuntimeTables } from "./agents/runtime/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
@@ -202,6 +203,8 @@ export const proposalValidator = v.union(
   v.object({ kind: v.literal("prospector_outreach"), sequenceId: v.id("prospectorSequences"), stamp: v.string(), firstReview: v.optional(v.boolean()) }),
   /** Hand one interested business to Sales with everything Prospector learned, if it is still Prospector's. */
   v.object({ kind: v.literal("prospector_handoff"), organizationId: v.id("prospectorOrganizations"), sequenceId: v.id("prospectorSequences") }),
+  /** A tool call the agent runtime proposed: carried out once, exactly as frozen on its step (convex/agents/runtime/approvals.ts). */
+  v.object({ kind: v.literal("agent_runtime"), runId: v.id("agentRuns"), stepId: v.id("agentRunSteps"), tool: v.string(), urgent: v.optional(v.boolean()) }),
 );
 
 /** How Dispatch works for this company. Every value is the owner's, with a default in code. */
@@ -1422,6 +1425,8 @@ export default defineSchema({
   ...quoTables,
   ...inboxTables,
   ...highlevelTables,
+  // The shared agent runtime: runs, steps, settings, daily usage and memory (convex/agents).
+  ...agentRuntimeTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────
   ...cleanersTables,

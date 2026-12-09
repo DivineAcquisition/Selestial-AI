@@ -1,0 +1,106 @@
+/**
+ * Starting agent runtime work. A run is a row first (queued), so it survives a restart and can be found, shown
+ * and replayed. Two rules keep work from being done twice:
+ *   - dedupKey names the event that started it: the same event never starts a second run;
+ *   - one active run per agent and entity: a new event for a record already being worked on is added to that
+ *     run's inbox, and the run reads it at its next step (or when it resumes after an approval).
+ *
+ * `enqueueAgentRun` returns null when the runtime is off for the agent (the rollout flag): the agent's existing
+ * workflow handles the event as before.
+ */
+import { internal } from "../../_generated/api";
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import type { Agent } from "../../lib/statuses";
+import { untrusted as wrapUntrusted } from "./safety";
+import { ACTIVE_RUN_STATUSES } from "./schema";
+import { bumpUsage, runtimeEnabled } from "./settings";
+
+const MINUTE = 60_000;
+export const DEFAULT_LIMITS = { maxSteps: 12, maxCostMicros: 500_000, timeoutMs: 8 * MINUTE } as const;
+
+export type Trigger = Doc<"agentRuns">["trigger"];
+export type Untrusted = { from?: string; channel?: string; text: string };
+
+export type Enqueued = { runId: Id<"agentRuns">; outcome: "started" | "merged" | "duplicate" };
+
+export async function activeRun(ctx: MutationCtx, companyId: Id<"companies">, agent: Agent, entityKey: string): Promise<Doc<"agentRuns"> | null> {
+  const rows = await ctx.db
+    .query("agentRuns")
+    .withIndex("by_company_agent_entity", (q) => q.eq("companyId", companyId).eq("agent", agent).eq("entityKey", entityKey))
+    .order("desc")
+    .take(5);
+  return rows.find((row) => ACTIVE_RUN_STATUSES.includes(row.status)) ?? null;
+}
+
+function inboxEntry(dedupKey: string, goal: string, untrusted?: Untrusted[]): string {
+  const body = [goal, ...(untrusted ?? []).map((item) => wrapUntrusted(item.from ?? item.channel ?? "outside", item.text))].join("\n");
+  return `[${dedupKey}] ${body}`.slice(0, 24_000);
+}
+
+export async function enqueueAgentRun(
+  ctx: MutationCtx,
+  input: { companyId: Id<"companies">; agent: Agent; trigger: Trigger; entityKey: string; dedupKey: string; goal: string; untrusted?: Untrusted[]; delayMs?: number; limits?: Partial<Doc<"agentRuns">["limits"]> },
+): Promise<Enqueued | null> {
+  if (!(await runtimeEnabled(ctx, input.companyId, input.agent))) return null;
+  const dedupKey = input.dedupKey.slice(0, 300);
+  const seen = await ctx.db
+    .query("agentRuns")
+    .withIndex("by_company_dedup", (q) => q.eq("companyId", input.companyId).eq("dedupKey", dedupKey))
+    .first();
+  if (seen) return { runId: seen._id, outcome: "duplicate" };
+
+  const active = await activeRun(ctx, input.companyId, input.agent, input.entityKey);
+  if (active) {
+    const inbox = active.inbox ?? [];
+    if (inbox.some((entry) => entry.startsWith(`[${dedupKey}]`))) return { runId: active._id, outcome: "duplicate" };
+    await ctx.db.patch(active._id, { inbox: [...inbox, inboxEntry(dedupKey, input.goal, input.untrusted)].slice(-20), untrusted: [...(active.untrusted ?? []), ...(input.untrusted ?? [])].slice(-10) });
+    return { runId: active._id, outcome: "merged" };
+  }
+
+  const now = Date.now();
+  const runId = await ctx.db.insert("agentRuns", {
+    companyId: input.companyId,
+    agent: input.agent,
+    trigger: input.trigger,
+    entityKey: input.entityKey.slice(0, 200),
+    dedupKey,
+    goal: input.goal.slice(0, 4000),
+    ...(input.untrusted?.length ? { untrusted: input.untrusted.slice(0, 10) } : {}),
+    status: "queued",
+    transcript: JSON.stringify([{ role: "user", text: firstMessage(input.goal, input.untrusted) }]),
+    steps: 0,
+    turns: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    costMicros: 0,
+    limits: { ...DEFAULT_LIMITS, ...input.limits },
+    createdAt: now,
+  });
+  await bumpUsage(ctx, input.companyId, input.agent, now, { runs: 1 });
+  await ctx.scheduler.runAfter(input.delayMs ?? 0, internal.agents.runtime.loop.run, { runId });
+  return { runId, outcome: "started" };
+}
+
+function firstMessage(goal: string, untrusted?: Untrusted[]): string {
+  const parts = [goal];
+  for (const item of untrusted ?? []) parts.push(wrapUntrusted(item.from ?? item.channel ?? "outside", item.text));
+  return parts.join("\n\n");
+}
+
+/**
+ * A decision on one of the run's approvals: what happened is added to its inbox, and once nothing else is pending
+ * the run goes on from where it stopped.
+ */
+export async function noteDecision(ctx: MutationCtx, runId: Id<"agentRuns">, approvalId: Id<"approvals">, words: string): Promise<void> {
+  const run = await ctx.db.get(runId);
+  if (!run) return;
+  const waitingOn = (run.waitingOn ?? []).filter((id) => id !== approvalId);
+  const inbox = [...(run.inbox ?? []), `[approval:${approvalId}] ${words}`].slice(-20);
+  if (run.status === "waiting_approval" && waitingOn.length === 0) {
+    await ctx.db.patch(run._id, { waitingOn, inbox, status: "queued" });
+    await ctx.scheduler.runAfter(0, internal.agents.runtime.loop.run, { runId });
+    return;
+  }
+  await ctx.db.patch(run._id, { waitingOn, inbox });
+}

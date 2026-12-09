@@ -1,0 +1,100 @@
+/**
+ * What a person's decision on a runtime proposal sets in motion (called from convex/approvals.ts).
+ *
+ *   approved: the frozen input is carried out exactly once, after the kill switches, the input schema and the
+ *             tool's own review are checked again at this moment (a STOP that arrived meanwhile still refuses it).
+ *             The idempotency key is the approval's, so approving twice, or a retry, never does it twice.
+ *   changed / skipped / expired: it never runs. A skip with a reason is remembered, so the agent learns from it.
+ *
+ * Either way the run is told what happened and resumes once nothing else is pending.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import { check, InputError } from "../../lib/chat/fields";
+import { recordEvent, type Actor } from "../../lib/events";
+import { remember } from "../memory/store";
+import { logStep, toolCtx } from "./gate";
+import { toolFor } from "./registry";
+import { noteDecision } from "./runs";
+import { bumpUsage, stopReason } from "./settings";
+
+export type CarriedOut = { ok: boolean; detail: string };
+
+export function isRuntimeProposal(approval: Pick<Doc<"approvals">, "proposal">): boolean {
+  return approval.proposal?.kind === "agent_runtime";
+}
+
+async function settleStep(ctx: MutationCtx, step: Doc<"agentRunSteps">, fields: Partial<Doc<"agentRunSteps">>) {
+  // The unredacted copy is kept only while it waits.
+  await ctx.db.patch(step._id, { ...fields, frozenInput: undefined });
+}
+
+export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"approvals">, decision: "approved" | "changed" | "skipped", decidedBy: Actor): Promise<CarriedOut | null> {
+  const proposal = approval.proposal;
+  if (proposal?.kind !== "agent_runtime") return null;
+  const step = await ctx.db.get(proposal.stepId);
+  const run = await ctx.db.get(proposal.runId);
+  if (!step || !run || step.runId !== run._id || run.companyId !== approval.companyId) return save(ctx, approval, { ok: false, detail: "The agent's work this belonged to no longer exists." });
+  if (step.decision !== "proposed" || step.frozenInput === undefined) return save(ctx, approval, { ok: false, detail: "This was already handled." });
+
+  if (decision !== "approved") {
+    await settleStep(ctx, step, { decision: "refused", why: decision === "changed" ? `A person did it their way: ${approval.note ?? ""}`.trim() : `A person said no${approval.note ? `: ${approval.note}` : "."}` });
+    if (approval.note) {
+      await remember(ctx, { companyId: run.companyId, scope: "entity", entityKey: run.entityKey, agent: run.agent, kind: "rejection", text: `The owner ${decision === "changed" ? "changed" : "declined"} "${approval.summary}": ${approval.note}`, source: "approval", runId: run._id });
+    }
+    await noteDecision(ctx, run._id, approval._id, decision === "changed" ? `A person chose to do "${approval.summary}" their own way${approval.note ? `: ${approval.note}` : ""}. Do not do it yourself.` : `A person declined "${approval.summary}"${approval.note ? `: ${approval.note}` : ""}. Do not try it again another way.`);
+    return save(ctx, approval, { ok: false, detail: decision === "changed" ? "A person is doing it their way." : "Not done, as decided." });
+  }
+
+  const company = (await ctx.db.get(run.companyId))!;
+  const tool = toolFor(run.agent, proposal.tool);
+  const refuse = async (detail: string) => {
+    await settleStep(ctx, step, { decision: "refused", why: `Approved, but not carried out: ${detail}` });
+    await noteDecision(ctx, run._id, approval._id, `"${approval.summary}" was approved but could not be carried out: ${detail}`);
+    return save(ctx, approval, { ok: false, detail });
+  };
+  if (!tool) return refuse("The tool is no longer available.");
+  const stop = await stopReason(ctx, company, run.agent);
+  if (stop) return refuse(stop);
+  let input: Record<string, unknown>;
+  try {
+    input = check(tool.input, JSON.parse(step.frozenInput)) as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof InputError || error instanceof SyntaxError) return refuse("What was proposed is no longer valid.");
+    throw error;
+  }
+  const key = `approval:${approval._id}`;
+  const already = await ctx.db
+    .query("agentRunSteps")
+    .withIndex("by_company_key", (q) => q.eq("companyId", run.companyId).eq("idempotencyKey", key))
+    .first();
+  if (already) return save(ctx, approval, { ok: true, detail: "Already carried out." });
+
+  const tctx = toolCtx(ctx, company, run, key);
+  if (tool.review) {
+    const review = await tool.review(tctx, input);
+    // The person approved the hold; only what can never happen stops it now.
+    if (review.refuse) return refuse(review.refuse);
+  }
+  const done = await tool.execute(tctx, input);
+  if (!done.ok) return refuse(done.why);
+  await settleStep(ctx, step, { why: "Approved by a person." });
+  await logStep(ctx, run, { tool: tool.name, callId: step.callId ?? "approval", action: tool.action, risk: tool.risk, decision: "executed", level: "approved", input, output: done, idempotencyKey: key, approvalId: approval._id, amountCents: step.amountCents });
+  await bumpUsage(ctx, run.companyId, run.agent, Date.now(), { executed: 1, ...(tool.risk === "external_send" ? { sends: 1 } : {}) });
+  await recordEvent(ctx, { companyId: run.companyId, type: "agent_runtime.approved_done", actor: decidedBy, subject: { table: "agentRuns", id: run._id }, data: { tool: tool.name, approvalId: approval._id } });
+  await noteDecision(ctx, run._id, approval._id, `A person approved "${approval.summary}" and it was carried out: ${done.summary}`);
+  return save(ctx, approval, { ok: true, detail: done.summary });
+}
+
+export async function afterRuntimeExpiry(ctx: MutationCtx, approval: Doc<"approvals">): Promise<void> {
+  const proposal = approval.proposal;
+  if (proposal?.kind !== "agent_runtime") return;
+  const step = await ctx.db.get(proposal.stepId);
+  if (step && step.decision === "proposed") await settleStep(ctx, step, { decision: "refused", why: "Nobody decided in time, so it did not happen." });
+  await noteDecision(ctx, proposal.runId, approval._id, `Nobody decided on "${approval.summary}" in time, so it did not happen.`);
+}
+
+async function save(ctx: MutationCtx, approval: Doc<"approvals">, carried: CarriedOut): Promise<CarriedOut> {
+  await ctx.db.patch(approval._id, { carriedOut: { ...carried, at: Date.now() } });
+  return carried;
+}

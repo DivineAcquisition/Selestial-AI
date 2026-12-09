@@ -1,0 +1,81 @@
+/**
+ * The switches around the runtime: the per-agent rollout flag, the company kill switch, the global kill switch,
+ * and today's usage against the owner's daily caps.
+ *
+ * Global kill switch: the deployment setting AGENT_RUNTIME_PAUSED=1 stops every runtime action on the deployment
+ * at its next step. Prospector's runtime is hidden: it runs only when the agent is released or the deployment sets
+ * AGENT_RUNTIME_PROSPECTOR=on, and no customer screen offers it either way.
+ */
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { agentReleased } from "../../lib/billing/catalog";
+import type { Agent } from "../../lib/statuses";
+
+type Ctx = QueryCtx | MutationCtx;
+
+export function globallyPaused(env: Record<string, string | undefined> = process.env): boolean {
+  const value = env.AGENT_RUNTIME_PAUSED?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "on";
+}
+
+/** Whether this agent's runtime may exist at all on this deployment. */
+export function runtimeOffered(agent: Agent, env: Record<string, string | undefined> = process.env): boolean {
+  if (agent !== "prospector") return true;
+  return agentReleased("prospector") || env.AGENT_RUNTIME_PROSPECTOR?.trim().toLowerCase() === "on";
+}
+
+export async function settingsOf(ctx: Ctx, companyId: Id<"companies">, agent: Agent): Promise<Doc<"agentRuntimeSettings"> | null> {
+  return ctx.db
+    .query("agentRuntimeSettings")
+    .withIndex("by_company_agent", (q) => q.eq("companyId", companyId).eq("agent", agent))
+    .unique();
+}
+
+/** The rollout flag: the runtime handles this agent's work for this company. Off by default. */
+export async function runtimeEnabled(ctx: Ctx, companyId: Id<"companies">, agent: Agent): Promise<boolean> {
+  if (!runtimeOffered(agent)) return false;
+  return (await settingsOf(ctx, companyId, agent))?.enabled === true;
+}
+
+export async function companyKilled(ctx: Ctx, companyId: Id<"companies">): Promise<boolean> {
+  const row = await ctx.db
+    .query("agentRuntimeCompany")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .unique();
+  return row?.killed === true;
+}
+
+/** Why no runtime action may happen for this agent right now, or null. */
+export async function stopReason(ctx: Ctx, company: Doc<"companies">, agent: Agent): Promise<string | null> {
+  if (globallyPaused()) return "All agent actions are paused by Selestial.";
+  if (await companyKilled(ctx, company._id)) return "All agent actions are paused for this company.";
+  if (company.pausedAgents.includes(agent)) return "This agent is paused.";
+  if (!(await runtimeEnabled(ctx, company._id, agent))) return "The agent runtime is off for this agent.";
+  return null;
+}
+
+export function dayOf(now: number): string {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+export async function usageToday(ctx: Ctx, companyId: Id<"companies">, agent: Agent, now: number): Promise<Doc<"agentDailyUsage"> | null> {
+  return ctx.db
+    .query("agentDailyUsage")
+    .withIndex("by_company_agent_day", (q) => q.eq("companyId", companyId).eq("agent", agent).eq("day", dayOf(now)))
+    .unique();
+}
+
+export async function bumpUsage(ctx: MutationCtx, companyId: Id<"companies">, agent: Agent, now: number, add: Partial<Record<"costMicros" | "sends" | "runs" | "proposed" | "executed", number>>): Promise<void> {
+  const row = await usageToday(ctx, companyId, agent, now);
+  if (!row) {
+    await ctx.db.insert("agentDailyUsage", { companyId, agent, day: dayOf(now), costMicros: add.costMicros ?? 0, sends: add.sends ?? 0, runs: add.runs ?? 0, proposed: add.proposed ?? 0, executed: add.executed ?? 0 });
+    return;
+  }
+  await ctx.db.patch(row._id, {
+    costMicros: row.costMicros + (add.costMicros ?? 0),
+    sends: row.sends + (add.sends ?? 0),
+    runs: row.runs + (add.runs ?? 0),
+    proposed: row.proposed + (add.proposed ?? 0),
+    executed: row.executed + (add.executed ?? 0),
+  });
+}

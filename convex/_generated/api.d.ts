@@ -1030,6 +1030,31 @@ import type * as tutorials from "../tutorials.js";
 import type * as valueReport from "../valueReport.js";
 import type * as workforce from "../workforce.js";
 
+import type * as agents_memory_store from "../agents/memory/store.js";
+import type * as agents_runtime_approvals from "../agents/runtime/approvals.js";
+import type * as agents_runtime_gate from "../agents/runtime/gate.js";
+import type * as agents_runtime_loop from "../agents/runtime/loop.js";
+import type * as agents_runtime_prompt from "../agents/runtime/prompt.js";
+import type * as agents_runtime_provider from "../agents/runtime/provider.js";
+import type * as agents_runtime_providers_anthropic from "../agents/runtime/providers/anthropic.js";
+import type * as agents_runtime_providers_index from "../agents/runtime/providers/index.js";
+import type * as agents_runtime_providers_mock from "../agents/runtime/providers/mock.js";
+import type * as agents_runtime_redact from "../agents/runtime/redact.js";
+import type * as agents_runtime_registry from "../agents/runtime/registry.js";
+import type * as agents_runtime_runs from "../agents/runtime/runs.js";
+import type * as agents_runtime_safety from "../agents/runtime/safety.js";
+import type * as agents_runtime_settings from "../agents/runtime/settings.js";
+import type * as agents_runtime_tool from "../agents/runtime/tool.js";
+import type * as agents_tools_care from "../agents/tools/care.js";
+import type * as agents_tools_dispatch from "../agents/tools/dispatch.js";
+import type * as agents_tools_marketing from "../agents/tools/marketing.js";
+import type * as agents_tools_memory from "../agents/tools/memory.js";
+import type * as agents_tools_prospector from "../agents/tools/prospector.js";
+import type * as agents_tools_quality from "../agents/tools/quality.js";
+import type * as agents_tools_recruiter from "../agents/tools/recruiter.js";
+import type * as agents_tools_retention from "../agents/tools/retention.js";
+import type * as agents_tools_sales from "../agents/tools/sales.js";
+
 import type {
   ApiFromModules,
   FilterApi,
@@ -1037,6 +1062,30 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "agents/memory/store": typeof agents_memory_store;
+  "agents/runtime/approvals": typeof agents_runtime_approvals;
+  "agents/runtime/gate": typeof agents_runtime_gate;
+  "agents/runtime/loop": typeof agents_runtime_loop;
+  "agents/runtime/prompt": typeof agents_runtime_prompt;
+  "agents/runtime/provider": typeof agents_runtime_provider;
+  "agents/runtime/providers/anthropic": typeof agents_runtime_providers_anthropic;
+  "agents/runtime/providers/index": typeof agents_runtime_providers_index;
+  "agents/runtime/providers/mock": typeof agents_runtime_providers_mock;
+  "agents/runtime/redact": typeof agents_runtime_redact;
+  "agents/runtime/registry": typeof agents_runtime_registry;
+  "agents/runtime/runs": typeof agents_runtime_runs;
+  "agents/runtime/safety": typeof agents_runtime_safety;
+  "agents/runtime/settings": typeof agents_runtime_settings;
+  "agents/runtime/tool": typeof agents_runtime_tool;
+  "agents/tools/care": typeof agents_tools_care;
+  "agents/tools/dispatch": typeof agents_tools_dispatch;
+  "agents/tools/marketing": typeof agents_tools_marketing;
+  "agents/tools/memory": typeof agents_tools_memory;
+  "agents/tools/prospector": typeof agents_tools_prospector;
+  "agents/tools/quality": typeof agents_tools_quality;
+  "agents/tools/recruiter": typeof agents_tools_recruiter;
+  "agents/tools/retention": typeof agents_tools_retention;
+  "agents/tools/sales": typeof agents_tools_sales;
   acquisition: typeof acquisition;
   acquisitionIntake: typeof acquisitionIntake;
   acquisitionWorkspace: typeof acquisitionWorkspace;

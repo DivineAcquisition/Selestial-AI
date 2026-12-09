@@ -28,6 +28,7 @@ import { afterQualityDecision, afterQualityExpiry, isQualityProposal } from "./l
 import { afterCareDecision, afterCareExpiry, isCareProposal } from "./lib/clientCare/approvals";
 import { afterProspectorDecision, afterProspectorExpiry, isProspectorProposal } from "./lib/prospector/approvals";
 import { afterJobberDecision, afterJobberExpiry, isJobberProposal } from "./jobberActions";
+import { afterRuntimeDecision, afterRuntimeExpiry, isRuntimeProposal } from "./agents/runtime/approvals";
 import { userError } from "./lib/errors";
 import { mayDecide } from "./lib/controls/readiness";
 import { byMember, recordEvent } from "./lib/events";
@@ -155,6 +156,7 @@ async function applyDecision(ctx: MutationCtx & MemberAccess, approval: Doc<"app
     await ctx.db.patch(approval._id, { carriedOut });
     return { carriedOut };
   }
+  if (isRuntimeProposal(approval)) return { carriedOut: await afterRuntimeDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
   if (isRecruiterProposal(approval)) return { carriedOut: await afterRecruiterDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
   if (isAgentProposal(approval)) return { carriedOut: await afterAgentDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
   if (isRetentionProposal(approval)) return { carriedOut: await afterRetentionDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
@@ -288,7 +290,8 @@ export const expireDue = internalMutation({
     for (const approval of due) {
       await ctx.db.patch(approval._id, { status: "expired" });
       await recordEvent(ctx, { companyId: approval.companyId, type: "approval.expired", actor: { kind: "system" }, subject: { table: "approvals", id: approval._id }, data: { action: approval.action } });
-      if (approval.proposal?.kind === "send_cleaner_follow_up") await afterFollowUpExpiry(ctx, { ...approval, status: "expired" });
+      if (isRuntimeProposal(approval)) await afterRuntimeExpiry(ctx, { ...approval, status: "expired" });
+      else if (approval.proposal?.kind === "send_cleaner_follow_up") await afterFollowUpExpiry(ctx, { ...approval, status: "expired" });
       else if (isRecruiterProposal(approval)) await afterRecruiterExpiry(ctx, { ...approval, status: "expired" });
       else if (approval.proposal?.kind === "sales_payment_link" || approval.proposal?.kind === "sales_price_override") await afterSalesExpiry(ctx, approval);
       else if (isAgentProposal(approval)) await afterAgentExpiry(ctx, { ...approval, status: "expired" });

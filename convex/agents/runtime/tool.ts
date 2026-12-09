@@ -1,0 +1,70 @@
+/**
+ * What an agent runtime tool is. A tool declares, before anything runs:
+ *  - its agent (its lane: a run of one agent is never given another agent's tools);
+ *  - its input, as one Field that is both the JSON Schema the model sees and the check every input passes;
+ *  - its risk tier: read, internal_write, external_send or money;
+ *  - the catalog action (convex/lib/permissionCatalog.ts) whose level decides it. Every external_send and money
+ *    tool has one, and a test holds that it exists and is marked for outsiders or money as the tier says;
+ *  - the integration it needs, if any.
+ *
+ * `review` reads the records again and checks what the model chose (a price, a time, a recipient). It can refuse,
+ * or hold the call for a person's approval whatever the level ("the price does not match your pricing rules").
+ * `execute` carries it out through the same business functions the rest of Selestial uses, inside the same
+ * transaction as the gate, with an idempotency key, so it happens at most once.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import type { Field } from "../../lib/chat/fields";
+import type { IntegrationId } from "../../lib/integrations";
+import type { Agent } from "../../lib/statuses";
+import type { Risk } from "./schema";
+
+export type ToolCtx = MutationCtx & {
+  company: Doc<"companies">;
+  run: Doc<"agentRuns">;
+  /** Names this one use. The same key is never carried out twice. */
+  idempotencyKey: string;
+  now: number;
+};
+
+export type Review = {
+  /** What will happen, in words the owner reads on the approval card and in the activity feed. */
+  summary: string;
+  /** Never allowed, whatever the level. */
+  refuse?: string;
+  /** Needs a person's approval this time, whatever the level, and why. */
+  propose?: string;
+  /** Who the send reaches (an email address or phone number), for the injection rule and the activity feed. */
+  recipient?: string;
+  /** The recipient is the record's own contact (the applicant, the client, the cleaner), read from the record. */
+  recipientOnRecord?: boolean;
+  /** Money this call moves, for the per-action and per-day limits. */
+  amountCents?: number;
+  /** A time-sensitive approval (a call-out replacement): the owner is notified at once. */
+  urgent?: boolean;
+};
+
+export type Executed = { ok: true; summary: string; result?: unknown } | { ok: false; why: string };
+
+export type AgentTool = {
+  name: string;
+  /** "any": a shared tool (memory) every agent may use, always internal. */
+  agent: Agent | "any";
+  description: string;
+  input: Field & { type: "object" };
+  risk: Risk;
+  /** The catalog action. Required for external_send and money; optional for internal writes; never for reads. */
+  action?: string;
+  integration?: IntegrationId;
+  /** Hidden from the model unless this returns true (an integration not connected, a feature off). */
+  available?: (ctx: MutationCtx, company: Doc<"companies">) => Promise<boolean>;
+  review?: (ctx: ToolCtx, input: Record<string, unknown>) => Promise<Review>;
+  execute: (ctx: ToolCtx, input: Record<string, unknown>) => Promise<Executed>;
+};
+
+export function defineTool(tool: AgentTool): AgentTool {
+  if ((tool.risk === "external_send" || tool.risk === "money") && !tool.action) throw new Error(`Tool ${tool.name} sends or moves money and must name its catalog action.`);
+  if (tool.risk === "read" && tool.action) throw new Error(`Tool ${tool.name} only reads and must not name an action.`);
+  if (tool.agent === "any" && tool.risk !== "read" && tool.risk !== "internal_write") throw new Error(`Shared tool ${tool.name} must be internal.`);
+  return tool;
+}

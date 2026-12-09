@@ -1,0 +1,294 @@
+/**
+ * The permission gate. Every tool call an agent makes passes through here, in one transaction with its
+ * execution, and nothing else in the runtime can execute a tool. In order:
+ *
+ *   1. Lane: the tool belongs to this run's agent (or is a shared internal tool).
+ *   2. Stop: global kill switch, company kill switch, agent paused, runtime off for the agent.
+ *   3. Input: checked against the tool's own schema, whatever the model was told.
+ *   4. Once: a call already carried out under the same idempotency key answers with its first result.
+ *   5. Authority: the owner's level for the tool's catalog action (lib/authority.ts): person-only, unknown,
+ *      unavailable or paused actions are refused; Off is refused and logged.
+ *   6. Review: the tool reads the records again and checks what the model chose. It may refuse, or hold for approval.
+ *   7. Holds: money over the per-action or per-day limit, a send to someone who is not on the record, and the
+ *      daily send cap all hold the call for a person (or refuse it, for the cap).
+ *   8. Level: propose creates an approval and pauses the run; execute_and_report executes and posts to the
+ *      activity feed; execute executes and logs.
+ *
+ * Reads run without a level. Internal writes without a catalog action (memory) run and are logged.
+ */
+import type { Doc, Id } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
+import { requestApproval } from "../../lib/approvalQueue";
+import { authorityFor } from "../../lib/authority";
+import { check, InputError } from "../../lib/chat/fields";
+import { recordEvent } from "../../lib/events";
+import { actionDef, type Level } from "../../lib/permissionCatalog";
+import { redact } from "./redact";
+import { toolFor } from "./registry";
+import type { Decision } from "./schema";
+import { bumpUsage, dayOf, settingsOf, stopReason } from "./settings";
+import type { AgentTool, Review, ToolCtx } from "./tool";
+
+const HOUR = 60 * 60_000;
+/** How long a proposal waits for a decision. Urgent ones are for work happening soon. */
+const DECIDE_WITHIN_MS = 24 * HOUR;
+const URGENT_DECIDE_WITHIN_MS = 2 * HOUR;
+
+export type CallAnswer = { content: string; isError: boolean; approvalId?: Id<"approvals"> };
+
+export type StepFields = {
+  tool: string;
+  callId: string;
+  action?: string;
+  risk?: AgentTool["risk"];
+  decision: Decision;
+  level?: string;
+  why?: string;
+  input?: unknown;
+  output?: unknown;
+  frozenInput?: string;
+  idempotencyKey?: string;
+  approvalId?: Id<"approvals">;
+  amountCents?: number;
+};
+
+/** Appends one step to the run's log and returns its id. */
+export async function logStep(ctx: MutationCtx, run: Doc<"agentRuns">, fields: StepFields & { kind?: "tool" | "note" }): Promise<Id<"agentRunSteps">> {
+  const fresh = (await ctx.db.get(run._id))!;
+  const index = fresh.steps;
+  await ctx.db.patch(run._id, { steps: index + 1, heartbeatAt: Date.now() });
+  return ctx.db.insert("agentRunSteps", {
+    companyId: run.companyId,
+    runId: run._id,
+    agent: run.agent,
+    index,
+    kind: fields.kind ?? "tool",
+    tool: fields.tool,
+    callId: fields.callId,
+    action: fields.action,
+    risk: fields.risk,
+    decision: fields.decision,
+    level: fields.level,
+    why: fields.why,
+    input: fields.input === undefined ? undefined : redact(fields.input),
+    output: fields.output === undefined ? undefined : redact(fields.output),
+    frozenInput: fields.frozenInput,
+    idempotencyKey: fields.idempotencyKey,
+    approvalId: fields.approvalId,
+    amountCents: fields.amountCents,
+    at: Date.now(),
+  });
+}
+
+function answer(body: Record<string, unknown>, isError = false, approvalId?: Id<"approvals">): CallAnswer {
+  return { content: JSON.stringify(body).slice(0, 12_000), isError, ...(approvalId ? { approvalId } : {}) };
+}
+
+export function toolCtx(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, idempotencyKey: string): ToolCtx {
+  return Object.assign(Object.create(null), ctx, { db: ctx.db, scheduler: ctx.scheduler, storage: ctx.storage, auth: ctx.auth, company, run, idempotencyKey, now: Date.now() }) as ToolCtx;
+}
+
+/** Money an action already moved today through the runtime, for its per-day limit. */
+async function movedToday(ctx: MutationCtx, run: Doc<"agentRuns">, action: string, now: number): Promise<number> {
+  const since = Date.parse(`${dayOf(now)}T00:00:00Z`);
+  const steps = await ctx.db
+    .query("agentRunSteps")
+    .withIndex("by_company_agent_at", (q) => q.eq("companyId", run.companyId).eq("agent", run.agent).gte("at", since))
+    .collect();
+  return steps.filter((step) => step.action === action && (step.decision === "executed" || step.decision === "executed_reported")).reduce((sum, step) => sum + (step.amountCents ?? 0), 0);
+}
+
+/** Why this call must wait for a person whatever the level, or null. Pure rules over what review found. */
+export function holdReason(input: {
+  tool: Pick<AgentTool, "risk">;
+  review: Review;
+  recipientOnRecord: boolean;
+  perActionCents?: number;
+  perDayCents?: number;
+  movedToday: number;
+}): string | null {
+  if (input.review.propose) return input.review.propose;
+  if (input.tool.risk === "money") {
+    const amount = input.review.amountCents ?? 0;
+    if (input.perActionCents === undefined || input.perDayCents === undefined) return "No money limits are set for this action, so a person approves each one.";
+    if (amount > input.perActionCents) return `It is more than the limit per action.`;
+    if (input.movedToday + amount > input.perDayCents) return `It would pass today's limit for this action.`;
+  }
+  // Prompt-injection defense: what a message, email, application or web page says can never widen who hears from
+  // the agent. A send to anyone who is not on the record this run works on waits for a person.
+  if (input.tool.risk === "external_send" && !input.recipientOnRecord) return "The recipient is not on the record this work is about, so a person checks it first.";
+  return null;
+}
+
+/**
+ * One tool call, start to finish. Throws only for a failure inside `execute`; the loop records it and the whole
+ * transaction (including any partial write) is undone.
+ */
+export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call: { id: string; name: string; input: unknown }): Promise<CallAnswer> {
+  const run = await ctx.db.get(runId);
+  if (!run) return answer({ status: "error", why: "The run no longer exists." }, true);
+  const company = (await ctx.db.get(run.companyId))!;
+  const key = `${run._id}:${call.id}`;
+
+  // 1. Lane.
+  const tool = toolFor(run.agent, call.name);
+  if (!tool) {
+    await logStep(ctx, run, { tool: call.name, callId: call.id, decision: "invalid", why: "Not a tool in this agent's lane.", input: call.input });
+    return answer({ status: "refused", why: `There is no tool "${call.name}" for this agent.` }, true);
+  }
+  const base = { tool: tool.name, callId: call.id, action: tool.action, risk: tool.risk, idempotencyKey: key };
+
+  // 2. Stop.
+  const stop = await stopReason(ctx, company, run.agent);
+  if (stop) {
+    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "blocked", why: stop, input: call.input });
+    return answer({ status: "blocked", why: stop }, true);
+  }
+
+  // 3. Input.
+  let input: Record<string, unknown>;
+  try {
+    input = check(tool.input, call.input) as Record<string, unknown>;
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "invalid", why: error.message, input: call.input });
+    return answer({ status: "invalid_input", why: error.message }, true);
+  }
+
+  // 4. Once.
+  const earlier = await ctx.db
+    .query("agentRunSteps")
+    .withIndex("by_company_key", (q) => q.eq("companyId", run.companyId).eq("idempotencyKey", key))
+    .first();
+  if (earlier && earlier.decision !== "invalid") return answer({ status: "already_done", decision: earlier.decision, result: earlier.output ?? null });
+
+  if (tool.available && !(await tool.available(ctx, company))) {
+    await logStep(ctx, run, { ...base, decision: "blocked", why: "What this tool needs is not connected.", input });
+    return answer({ status: "blocked", why: "What this tool needs is not connected or not switched on." }, true);
+  }
+
+  const tctx = toolCtx(ctx, company, run, key);
+
+  if (tool.risk === "read") {
+    const done = await tool.execute(tctx, input);
+    await logStep(ctx, run, { ...base, decision: "read", input, output: done });
+    return answer(done.ok ? { status: "ok", summary: done.summary, result: done.result ?? null } : { status: "not_found", why: done.why }, !done.ok);
+  }
+
+  // 5. Authority.
+  let level: Level = "execute";
+  let perActionCents: number | undefined;
+  let perDayCents: number | undefined;
+  if (tool.action) {
+    const def = actionDef(tool.action);
+    if (!def || def.agent !== run.agent) {
+      await logStep(ctx, run, { ...base, decision: "refused", why: "The action is not this agent's.", input });
+      return answer({ status: "refused", why: "That action does not belong to this agent." }, true);
+    }
+    const authority = await authorityFor(ctx, run.companyId, tool.action);
+    if (authority.kind !== "level") {
+      const why = authority.kind === "person_only" ? "Only a person can do this." : authority.kind === "paused" ? "This agent is paused." : authority.kind === "unavailable" ? authority.why : "That action is not allowed.";
+      await logStep(ctx, run, { ...base, decision: authority.kind === "paused" ? "blocked" : "refused", why, input });
+      return answer({ status: "refused", why }, true);
+    }
+    level = authority.level;
+    perActionCents = authority.perActionCents;
+    perDayCents = authority.perDayCents;
+  }
+  if (level === "off") {
+    const why = "The owner has this action switched off.";
+    await logStep(ctx, run, { ...base, decision: "refused", level, why, input });
+    return answer({ status: "refused", why }, true);
+  }
+
+  // 6. Review.
+  const review: Review = tool.review ? await tool.review(tctx, input) : { summary: tool.description };
+  if (review.refuse) {
+    await logStep(ctx, run, { ...base, decision: "refused", why: review.refuse, input });
+    return answer({ status: "refused", why: review.refuse }, true);
+  }
+
+  // 7. Holds.
+  const now = Date.now();
+  if (tool.risk === "external_send") {
+    const settings = await settingsOf(ctx, run.companyId, run.agent);
+    const usage = await ctx.db
+      .query("agentDailyUsage")
+      .withIndex("by_company_agent_day", (q) => q.eq("companyId", run.companyId).eq("agent", run.agent).eq("day", dayOf(now)))
+      .unique();
+    if (settings?.dailySendCap !== undefined && (usage?.sends ?? 0) >= settings.dailySendCap) {
+      const why = "Today's send limit for this agent is reached. It sends again tomorrow.";
+      await logStep(ctx, run, { ...base, decision: "refused", level, why, input });
+      return answer({ status: "refused", why }, true);
+    }
+  }
+  const hold = holdReason({
+    tool,
+    review,
+    recipientOnRecord: review.recipientOnRecord === true,
+    perActionCents,
+    perDayCents,
+    movedToday: tool.risk === "money" && tool.action ? await movedToday(ctx, run, tool.action, now) : 0,
+  });
+
+  // 8. Level.
+  if ((level === "propose" || hold) && !tool.action) {
+    // An internal write with no catalog action has no approval to wait on: it simply does not happen.
+    const why = hold ?? "This needs a person.";
+    await logStep(ctx, run, { ...base, decision: "refused", why, input });
+    return answer({ status: "refused", why }, true);
+  }
+  if (level === "propose" || hold) {
+    const why = hold ?? "The owner asked to approve this first.";
+    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(input), amountCents: review.amountCents });
+    const approvalId = await requestApproval(ctx, {
+      companyId: run.companyId,
+      action: tool.action!,
+      summary: review.summary.slice(0, 1000),
+      reason: `${why} ${lastReasoning(run)}`.trim().slice(0, 2000),
+      authorizes: `Exactly this, once: ${review.summary}`.slice(0, 2000),
+      ifWaiting: "Nothing happens until someone decides. If nobody decides in time, it does not happen.",
+      decideBy: now + (review.urgent ? URGENT_DECIDE_WITHIN_MS : DECIDE_WITHIN_MS),
+      proposal: { kind: "agent_runtime", runId: run._id, stepId, tool: tool.name, ...(review.urgent ? { urgent: true } : {}) },
+    });
+    await ctx.db.patch(stepId, { approvalId });
+    const fresh = (await ctx.db.get(run._id))!;
+    await ctx.db.patch(run._id, { waitingOn: [...(fresh.waitingOn ?? []), approvalId] });
+    await bumpUsage(ctx, run.companyId, run.agent, now, { proposed: 1 });
+    if (review.urgent) await notifyUrgent(ctx, run, approvalId, review.summary);
+    return answer({ status: "proposed", approvalId, why, note: "Waiting for a person to decide. Do not try this again or another way; move on or finish." }, false, approvalId);
+  }
+
+  const done = await tool.execute(tctx, input);
+  if (!done.ok) {
+    await logStep(ctx, run, { ...base, decision: "refused", level, why: done.why, input });
+    return answer({ status: "not_done", why: done.why }, true);
+  }
+  const reported = level === "execute_and_report";
+  await logStep(ctx, run, { ...base, decision: reported ? "executed_reported" : "executed", level, input, output: done, amountCents: review.amountCents });
+  await bumpUsage(ctx, run.companyId, run.agent, now, { executed: 1, ...(tool.risk === "external_send" ? { sends: 1 } : {}) });
+  await recordEvent(ctx, {
+    companyId: run.companyId,
+    type: reported ? "agent_runtime.acted_reported" : "agent_runtime.acted",
+    actor: { kind: "agent", agent: run.agent },
+    subject: { table: "agentRuns", id: run._id },
+    data: { tool: tool.name, action: tool.action ?? null, summary: done.summary.slice(0, 300), report: reported },
+  });
+  return answer({ status: "done", summary: done.summary, result: done.result ?? null });
+}
+
+/** The agent's own words just before this call, as its reasoning summary on the approval card. */
+function lastReasoning(run: Doc<"agentRuns">): string {
+  try {
+    const transcript = JSON.parse(run.transcript) as { role: string; text?: string }[];
+    const last = [...transcript].reverse().find((message) => message.role === "assistant" && message.text);
+    return last?.text ? `Agent's reasoning: ${last.text.slice(0, 1200)}` : "";
+  } catch {
+    return "";
+  }
+}
+
+/** A time-sensitive approval tells the owners at once, through the notices they already receive. */
+async function notifyUrgent(ctx: MutationCtx, run: Doc<"agentRuns">, approvalId: Id<"approvals">, summary: string): Promise<void> {
+  await recordEvent(ctx, { companyId: run.companyId, type: "agent_runtime.urgent_approval", actor: { kind: "agent", agent: run.agent }, subject: { table: "approvals", id: approvalId }, data: { summary: summary.slice(0, 300) } });
+}

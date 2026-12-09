@@ -1,0 +1,71 @@
+/**
+ * The Anthropic adapter. Translates the runtime's neutral messages to the Messages API and back. The assistant
+ * turn is rebuilt from its text and tool calls; no extended thinking is requested, so nothing else must be
+ * passed back unchanged between steps.
+ *
+ * NOT VERIFIED against the live API in this build: no key was available (as for lib/chat/claude.ts).
+ */
+import Anthropic from "@anthropic-ai/sdk";
+
+import { ProviderError, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
+
+type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"]; fetch?: typeof fetch };
+
+export function toAnthropicMessages(messages: LLMMessage[]): Anthropic.MessageParam[] {
+  const out: Anthropic.MessageParam[] = [];
+  /** Consecutive user turns (tool results, then news since the last step) are sent as one turn. */
+  const pushUser = (blocks: Anthropic.ContentBlockParam[]) => {
+    const last = out.at(-1);
+    if (last?.role === "user") last.content = [...(typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content), ...blocks];
+    else out.push({ role: "user", content: blocks });
+  };
+  for (const message of messages) {
+    if (message.role === "user") pushUser([{ type: "text", text: message.text }]);
+    else if (message.role === "assistant") {
+      const content: Anthropic.ContentBlockParam[] = [];
+      if (message.text) content.push({ type: "text", text: message.text });
+      for (const call of message.toolCalls) content.push({ type: "tool_use", id: call.id, name: call.name, input: call.input ?? {} });
+      out.push({ role: "assistant", content: content.length ? content : [{ type: "text", text: "(no text)" }] });
+    } else {
+      pushUser(message.results.map((result) => ({ type: "tool_result" as const, tool_use_id: result.id, content: result.content, is_error: result.isError })));
+    }
+  }
+  return out;
+}
+
+export function anthropicProvider(options: Options): LLMProvider {
+  const client = new Anthropic({ apiKey: options.apiKey, timeout: options.timeoutMs, maxRetries: 2, fetch: options.fetch });
+  return {
+    name: "anthropic",
+    model: options.model,
+    rates: options.rates,
+    async chat(request: LLMRequest): Promise<LLMReply> {
+      try {
+        const message = await client.messages.create(
+          {
+            model: options.model,
+            max_tokens: request.maxTokens,
+            // The frozen part first, so the prompt cache can reuse it across the steps of a run.
+            system: [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }],
+            tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.input_schema as Anthropic.Tool.InputSchema })),
+            messages: toAnthropicMessages(request.messages),
+          },
+          { signal: request.signal },
+        );
+        const text = message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
+        if (text && request.onText) request.onText(text);
+        const toolCalls = message.content.flatMap((block) => (block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : []));
+        const stop = message.stop_reason === "refusal" ? "refusal" : message.stop_reason === "max_tokens" ? "max_tokens" : toolCalls.length > 0 ? "tool_use" : "end";
+        const usage = message.usage;
+        return { stop, text, toolCalls, usage: { inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens }, model: message.model };
+      } catch (error) {
+        if (error instanceof Anthropic.APIUserAbortError) throw new ProviderError("Stopped.", false);
+        if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ProviderError("The model provider refused the key.", false);
+        if (error instanceof Anthropic.BadRequestError) throw new ProviderError("The model could not take this request.", false);
+        if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.APIConnectionError) throw new ProviderError("The model provider is busy or unreachable.", true);
+        if (error instanceof Anthropic.APIError) throw new ProviderError("The model provider had a problem.", (error.status ?? 500) >= 500);
+        throw new ProviderError("The model's answer was interrupted.", true);
+      }
+    },
+  };
+}

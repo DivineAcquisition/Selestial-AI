@@ -1,3 +1,4 @@
+import { actionDef } from "./permissionCatalog";
 import type { Doc } from "../_generated/dataModel";
 import { ownerOnly } from "./retention/approvals";
 
@@ -109,6 +110,7 @@ const BY_KIND: Record<ProposalKind, DecisionReasons> = {
   jobber_action: JOBBER,
   prospector_outreach: PROSPECTOR,
   prospector_handoff: { skip: [r("not_ready", "Not ready for Sales yet"), r("know_them", "We already know them")], change: [r("contact_myself", "I'll follow up myself")] },
+  agent_runtime: { skip: [r("not_now", "Not now"), r("wrong_call", "That's not the right call"), r("wrong_words", "The wording isn't right")], change: [r("do_myself", "I'll do it my own way")] },
 };
 
 const NEEDS_ONE_BY_ONE: readonly ProposalKind[] = ["sales_price_override", "plan_change", "proposal_rates", "send_hiring_offer", "decline_application"];
@@ -119,6 +121,8 @@ export function needsOneByOne(approval: Pick<Doc<"approvals">, "proposal" | "act
   if (kind && NEEDS_ONE_BY_ONE.includes(kind)) return true;
   // Prospector's first-email review is read, and perhaps edited, on its own.
   if (approval.proposal?.kind === "prospector_outreach" && approval.proposal.firstReview) return true;
+  // A runtime proposal that moves money or makes a hiring offer is read on its own, like the workflows' own.
+  if (kind === "agent_runtime" && (actionDef(approval.action)?.money || approval.action === "recruiter.send_offer")) return true;
   return kind === "retention_action" && ownerOnly(approval);
 }
 

@@ -1,0 +1,68 @@
+/**
+ * The model behind the agent runtime, behind one interface so the provider can change without touching agent
+ * logic. Messages are provider-neutral: each adapter translates them to its own API and back. A provider only
+ * ever returns text and tool calls; it writes nothing. Tools do, after the gate (gate.ts).
+ *
+ * Chosen by deployment settings (providers/index.ts):
+ *   AGENT_LLM_PROVIDER  "anthropic" (default) | "mock" | "off"
+ *   AGENT_LLM_MODEL     the provider's model id; defaults to the registry's chat model
+ *   AGENT_LLM_API_KEY   the provider's key; falls back to the provider's usual key (ANTHROPIC_API_KEY)
+ *
+ * A new provider is one adapter file plus a case in providers/index.ts.
+ */
+
+export type ToolCall = { id: string; name: string; input: unknown };
+export type ToolResult = { id: string; content: string; isError: boolean };
+
+export type LLMMessage =
+  | { role: "user"; text: string }
+  | { role: "assistant"; text: string; toolCalls: ToolCall[] }
+  | { role: "tool"; results: ToolResult[] };
+
+export type LLMTool = { name: string; description: string; input_schema: Record<string, unknown> };
+
+export type LLMRequest = {
+  system: string;
+  messages: LLMMessage[];
+  tools: LLMTool[];
+  maxTokens: number;
+  signal?: AbortSignal;
+  /** Streaming is optional: an adapter that streams calls this as text arrives. */
+  onText?: (delta: string) => void;
+};
+
+export type LLMReply = {
+  /** end: answered. tool_use: wants tools run. max_tokens: cut off. refusal: declined. */
+  stop: "end" | "tool_use" | "max_tokens" | "refusal";
+  text: string;
+  toolCalls: ToolCall[];
+  usage: { inputTokens: number; outputTokens: number };
+  model: string;
+};
+
+export interface LLMProvider {
+  /** "anthropic", "mock", ... */
+  readonly name: string;
+  readonly model: string;
+  /** USD per million tokens, for the cost estimate and budgets. Null: unknown, counted as zero and shown as unknown. */
+  readonly rates: { inputPerMTok: number | null; outputPerMTok: number | null };
+  chat(request: LLMRequest): Promise<LLMReply>;
+}
+
+/** A failure the run records in words. `retryable`: the same request may succeed later. */
+export class ProviderError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** Estimated cost of one reply in millionths of a dollar. */
+export function costMicros(rates: LLMProvider["rates"], usage: LLMReply["usage"]): number {
+  const input = (rates.inputPerMTok ?? 0) * usage.inputTokens;
+  const output = (rates.outputPerMTok ?? 0) * usage.outputTokens;
+  // rate is $ per 1e6 tokens, so rate * tokens is already micro-dollars.
+  return Math.round(input + output);
+}

@@ -220,6 +220,9 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("apiRecords"), id: v.id("apiRecords") }),
   v.object({ table: v.literal("webhookEndpoints"), id: v.id("webhookEndpoints") }),
   v.object({ table: v.literal("webhookDeliveries"), id: v.id("webhookDeliveries") }),
+  // The agent runtime (convex/agents/runtime).
+  v.object({ table: v.literal("agentRuns"), id: v.id("agentRuns") }),
+  v.object({ table: v.literal("agentMemories"), id: v.id("agentMemories") }),
 );
 export type Subject = typeof subjectValidator.type;
 
