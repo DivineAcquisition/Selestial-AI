@@ -1048,6 +1048,8 @@ import type * as intelligence_api from "../intelligence/api.js";
 import type * as intelligence_capacity from "../intelligence/capacity.js";
 import type * as intelligence_context from "../intelligence/context.js";
 import type * as intelligence_handoffs from "../intelligence/handoffs.js";
+import type * as intelligence_improvement from "../intelligence/improvement.js";
+import type * as intelligence_improvementJobs from "../intelligence/improvementJobs.js";
 import type * as intelligence_router from "../intelligence/router.js";
 import type * as intelligence_schema from "../intelligence/schema.js";
 import type * as intelligence_situations from "../intelligence/situations.js";
@@ -1086,6 +1088,8 @@ declare const fullApi: ApiFromModules<{
   "intelligence/capacity": typeof intelligence_capacity;
   "intelligence/context": typeof intelligence_context;
   "intelligence/handoffs": typeof intelligence_handoffs;
+  "intelligence/improvement": typeof intelligence_improvement;
+  "intelligence/improvementJobs": typeof intelligence_improvementJobs;
   "intelligence/router": typeof intelligence_router;
   "intelligence/schema": typeof intelligence_schema;
   "intelligence/situations": typeof intelligence_situations;

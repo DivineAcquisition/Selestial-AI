@@ -61,6 +61,9 @@ crons.daily("agent runtime daily sweeps", { hourUTC: 15, minuteUTC: 23 }, intern
 // Situational awareness (convex/intelligence): demand against capacity for the next two weeks, per company with work
 // ahead. Deterministic, no model; one open situation per company, resolved when the days fit again.
 crons.interval("intelligence checks demand against capacity", { hours: 3 }, internal.intelligence.api.sweep, {});
+// Continuous improvement: what people did with agents' work becomes proposals for staff, and shadow experiments are
+// tallied and stopped when a guardrail trips (convex/intelligence/improvementJobs.ts). Recommends only.
+crons.interval("intelligence reviews what people did with agents' work", { hours: 6 }, internal.intelligence.api.review, {});
 
 // Company Chat: a response whose worker stopped reporting is closed honestly instead of spinning forever.
 crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.chatRuns.sweep, {});

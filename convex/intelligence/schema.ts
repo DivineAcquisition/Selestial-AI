@@ -10,6 +10,9 @@
  *  - decisionRecords: a structured account of one decision: evidence with its source and kind, constraints,
  *    alternatives, what was chosen and why, the step-by-step checks and how reliable the result is. Never a model's
  *    private reasoning. A record may point at an agent runtime step (agentRunSteps) without changing that table.
+ *
+ * Continuous improvement adds improvementProposals and experiments, which are Selestial's and hold no company's
+ * content, and experimentObservations, one company's tally for one shadow experiment.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -17,6 +20,10 @@ import { v } from "convex/values";
 import { agentValidator, literals } from "../lib/statuses";
 
 export const SITUATION_KINDS = ["capacity_shortfall"] as const;
+export const PROPOSAL_KINDS = ["often_skipped", "often_changed", "often_expires", "fails_when_carried_out", "situations_dismissed"] as const;
+export const PROPOSAL_STATUSES = ["open", "accepted", "rejected", "cleared"] as const;
+export const EXPERIMENT_STATUSES = ["proposed", "running", "suspended", "stopped"] as const;
+export type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
 export type SituationKind = (typeof SITUATION_KINDS)[number];
 
 export const SITUATION_STATUSES = ["open", "resolved", "dismissed"] as const;
@@ -181,4 +188,77 @@ export const intelligenceTables = {
     .index("by_company_step", ["companyId", "stepId"])
     /** Staff's view across companies (api.ts `staffOverview`). */
     .index("by_created", ["createdAt"]),
+
+  // ── Continuous improvement (improvement.ts). Platform-wide: counts across companies, no company's content. ──────
+  /** A pattern in what people did with agents' work, for Selestial staff to look at. Never adopted on its own. */
+  improvementProposals: defineTable({
+    /** One row per pattern ("often_skipped:<action>"): a later review refreshes it instead of adding another. */
+    key: v.string(),
+    kind: literals(PROPOSAL_KINDS),
+    agent: agentValidator,
+    action: v.optional(v.string()),
+    title: v.string(),
+    recommendation: v.string(),
+    /** Counts only, over the window, across at least two companies. Reasons are labels from the fixed lists. */
+    evidence: v.object({
+      windowDays: v.number(),
+      decided: v.number(),
+      matched: v.number(),
+      rate: v.number(),
+      companies: v.number(),
+      reasons: v.array(v.object({ label: v.string(), count: v.number() })),
+    }),
+    /** open: waiting on staff. accepted: staff will act on it. rejected: staff decided not to. cleared: the pattern went away. */
+    status: literals(PROPOSAL_STATUSES),
+    decidedBy: v.optional(v.id("staff")),
+    note: v.optional(v.string()),
+    rulesVersion: v.string(),
+    firstSeenAt: v.number(),
+    lastSeenAt: v.number(),
+    closedAt: v.optional(v.number()),
+  })
+    .index("by_key", ["key"])
+    .index("by_status_seen", ["status", "lastSeenAt"]),
+
+  /**
+   * A shadow experiment: alternative capacity thresholds judged next to the live ones on a sample of companies. It
+   * records only how the two judgements compare. It never opens a situation, hands off work or tells anyone.
+   */
+  experiments: defineTable({
+    key: v.string(),
+    subject: v.literal("capacity_rules"),
+    hypothesis: v.string(),
+    /** The live rules it is compared with, by version. */
+    baselineVersion: v.string(),
+    variant: v.object({ nearCapacity: v.number(), criticalWithinDays: v.number() }),
+    /** The share of companies in the sample, in basis points (at most improvement.ts EXPERIMENT_LIMITS.maxExposureBps). */
+    exposureBps: v.number(),
+    guardrail: v.object({ maxVariantOnlyRate: v.number(), minPasses: v.number() }),
+    status: literals(EXPERIMENT_STATUSES),
+    createdBy: v.id("staff"),
+    approvedBy: v.optional(v.id("staff")),
+    startedAt: v.optional(v.number()),
+    endedAt: v.optional(v.number()),
+    endedBy: v.optional(v.union(v.literal("staff"), v.literal("guardrail"), v.literal("time"))),
+    endedWhy: v.optional(v.string()),
+    /** The last tally of its observations (improvementJobs.ts `review`). */
+    results: v.optional(v.object({ companies: v.number(), passes: v.number(), agree: v.number(), variantOnly: v.number(), baselineOnly: v.number(), severityDiffers: v.number(), at: v.number() })),
+    createdAt: v.number(),
+  })
+    .index("by_key", ["key"])
+    .index("by_status", ["status"]),
+
+  /** One company's tally for one experiment. One row per pair, updated in place, so companies never contend. */
+  experimentObservations: defineTable({
+    companyId: v.id("companies"),
+    experimentId: v.id("experiments"),
+    passes: v.number(),
+    agree: v.number(),
+    variantOnly: v.number(),
+    baselineOnly: v.number(),
+    severityDiffers: v.number(),
+    lastAt: v.number(),
+  })
+    .index("by_company_experiment", ["companyId", "experimentId"])
+    .index("by_experiment", ["experimentId"]),
 };

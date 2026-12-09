@@ -22,7 +22,7 @@ runtime's exports and never edits its files or tables.
 | Pre-run check `mayRun` | **Built and tested. Not wired yet.** It reads the plan and the local credit balance. It does not charge credits. |
 | Business Context Engine (`context.ts`) | **Built and tested.** Company Chat uses it for open situations. For runtime runs it is exported as `agentContext`; it is not wired in until the runtime adds it to its prompt. |
 | Best-of-N, bounded simulation | Planned |
-| Continuous improvement, evaluation data | Planned |
+| Continuous improvement (`improvement.ts`, `improvementJobs.ts`) | **Built and tested.** Proposals for staff from what people did with agents' proposals and situations, and shadow experiments on the capacity thresholds. Recommends only. |
 | Staff screen (`/staff/intelligence`, `staffOverview`) | **Built and tested.** Counts across companies: situations, live handoffs by lane, decision records by worst step, level and tier, and runtime runs still working. No company's details; model cost for staff admins only. |
 | Owner card on Home (`situation-cards.tsx`) | **Built, with component tests.** Not yet checked in a browser. Recruiter's existing "Urgent requests" list also shows the handoff. |
 
@@ -111,6 +111,37 @@ stay within the budget (6,000 characters by default).
 - A model is switched only when the runtime's provider serves it and `AGENT_LLM_MODEL` is not pinned.
 - Moving up a tier mid-task still needs one of the objective signals in `lib/ai/routing.ts`.
 - No level's limits exceed the runtime's defaults.
+
+## Continuous improvement
+
+It learns only from what people already did with agents' work, and it only recommends. A review runs every 6 hours.
+
+- **Signals.** It reads the last 30 days of decided proposals: approved, changed, skipped or left to expire.
+  - It also reads the reason code picked from the fixed list, and whether an approved proposal could be carried out.
+  - It reads how Owners closed situations.
+  - It keeps the agent, the action, the outcome and the reason's label from the list. Nothing else is kept: not
+    the proposal's words, not a note a person typed, not a reason an agent wrote, and no customer's details.
+- **Proposals** (`improvementProposals`). A pattern becomes a proposal when it clears all three bars: 10 decisions
+  or more, at 2 companies or more, over a threshold:
+  - skipped 50% of the time or more;
+  - changed 40% or more;
+  - left to expire 40% or more;
+  - approved but couldn't be carried out 20% or more;
+  - situations dismissed by the Owner 40% or more.
+
+  A later review refreshes the same row. A staff admin accepts or rejects it, and that decision stands. An open
+  proposal clears when its pattern goes away, but never on a capped read. Accepting one changes nothing by itself.
+- **Shadow experiments** (`experiments`, `experimentObservations`). A staff admin proposes other capacity
+  thresholds (near capacity, critical within). Another admin approves it; the proposer may approve only when there is
+  no other active admin. While it runs:
+  - each capacity pass for a company in its sample also judges the same forecast with the variant;
+  - it counts how the two judgements compare, and never acts on the variant's;
+  - the sample is at most 20% of companies, chosen by a stable hash, with at most 3 experiments active.
+
+  The review suspends an experiment when the variant raises situations the live rules don't on more than a quarter
+  of 50 or more checks. An experiment ends after 28 days. Stopping one needs no rollback, because nothing it judged
+  was acted on. Adopting a variant is a reviewed code change with a new `CAPACITY_RULES_VERSION`.
+- Staff see both on `/staff/intelligence`. A company's own tally is in its data export and goes with its deletion.
 
 ## Not built yet
 

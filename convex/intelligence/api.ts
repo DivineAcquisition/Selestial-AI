@@ -5,15 +5,20 @@
  * - `observe` is one company's capacity pass (situations.ts). Idempotent.
  * - `situations` and `decide` are the Owner's: what is happening, and the decision on one waiting for them.
  * - `staffOverview` is Selestial staff's view across companies, counts only.
+ * - `review` (cron), `improvement` and the experiment and proposal decisions are continuous improvement
+ *   (improvement.ts, improvementJobs.ts): staff's, and recommendations only.
  */
 import { v } from "convex/values";
 
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
-import { areaBuilders, staffQuery } from "../lib/builders";
-import { HORIZON_DAYS } from "./capacity";
-import type { CheckStatus } from "./schema";
+import { areaBuilders, staffMutation, staffQuery } from "../lib/builders";
+import { notFound, userError } from "../lib/errors";
+import { CAPACITY_RULES_VERSION, HORIZON_DAYS, LIVE_RULES } from "./capacity";
+import { EXPERIMENT_LIMITS, IMPROVEMENT_RULES, IMPROVEMENT_RULES_VERSION } from "./improvement";
+import { review as reviewImprovement, tallyOf } from "./improvementJobs";
+import type { CheckStatus, ExperimentStatus } from "./schema";
 import { decideSituation, observeCapacity } from "./situations";
 
 const { companyQuery, ownerMutation } = areaBuilders("operations");
@@ -200,5 +205,155 @@ export const staffOverview = staffQuery({
     // Model cost is for staff admins only, as in Account Economics.
     const { costMicros, ...rest } = decisions;
     return { asOf: now, capped: openRows.length > cap, situations, handoffs, decisions: { ...rest, costMicros: ctx.staff.role === "admin" ? costMicros : null }, runs };
+  },
+});
+
+// ── Continuous improvement (improvement.ts). Staff only; recommendations only. ─────────────────────────────────
+
+export const review = internalMutation({
+  args: {},
+  handler: async (ctx) => reviewImprovement(ctx),
+});
+
+/** Staff › Intelligence: improvement proposals and shadow experiments. Counts and labels only, no company's content. */
+export const improvement = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const open = await ctx.db
+      .query("improvementProposals")
+      .withIndex("by_status_seen", (q) => q.eq("status", "open"))
+      .order("desc")
+      .take(50);
+    const decided: typeof open = [];
+    for (const status of ["accepted", "rejected", "cleared"] as const) {
+      decided.push(
+        ...(await ctx.db
+          .query("improvementProposals")
+          .withIndex("by_status_seen", (q) => q.eq("status", status))
+          .order("desc")
+          .take(10)),
+      );
+    }
+    const experiments = [];
+    for (const status of ["proposed", "running", "suspended", "stopped"] as const) {
+      experiments.push(
+        ...(await ctx.db
+          .query("experiments")
+          .withIndex("by_status", (q) => q.eq("status", status))
+          .order("desc")
+          .take(status === "stopped" ? 10 : 20)),
+      );
+    }
+    const proposal = (row: (typeof open)[number]) => ({ id: row._id, kind: row.kind, agent: row.agent, action: row.action ?? null, title: row.title, recommendation: row.recommendation, evidence: row.evidence, status: row.status, note: row.note ?? null, firstSeenAt: row.firstSeenAt, lastSeenAt: row.lastSeenAt });
+    return {
+      canDecide: ctx.staff.role === "admin",
+      me: ctx.staff._id,
+      rules: { version: IMPROVEMENT_RULES_VERSION, ...IMPROVEMENT_RULES },
+      live: { version: CAPACITY_RULES_VERSION, ...LIVE_RULES },
+      limits: EXPERIMENT_LIMITS,
+      proposals: { open: open.map(proposal), decided: decided.sort((a, b) => b.lastSeenAt - a.lastSeenAt).slice(0, 15).map(proposal) },
+      experiments: experiments.map((row) => ({
+        id: row._id,
+        key: row.key,
+        hypothesis: row.hypothesis,
+        baselineVersion: row.baselineVersion,
+        variant: row.variant,
+        exposureBps: row.exposureBps,
+        guardrail: row.guardrail,
+        status: row.status,
+        mine: row.createdBy === ctx.staff._id,
+        approved: row.approvedBy !== undefined,
+        startedAt: row.startedAt ?? null,
+        endedAt: row.endedAt ?? null,
+        endedBy: row.endedBy ?? null,
+        endedWhy: row.endedWhy ?? null,
+        results: row.results ?? null,
+        createdAt: row.createdAt,
+      })),
+    };
+  },
+});
+
+/** A staff admin accepts a proposal (staff will act on it, by a change Selestial reviews) or rejects it. */
+export const decideProposal = staffMutation({
+  args: { proposalId: v.id("improvementProposals"), decision: v.union(v.literal("accepted"), v.literal("rejected")), note: v.optional(v.string()) },
+  adminOnly: true,
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.proposalId);
+    if (!row) notFound();
+    if (row.status !== "open") throw userError("This proposal was already decided or has cleared.");
+    const note = args.note?.trim().slice(0, 500);
+    await ctx.db.patch(row._id, { status: args.decision, decidedBy: ctx.staff._id, closedAt: Date.now(), ...(note ? { note } : {}) });
+    return { status: args.decision };
+  },
+});
+
+const ACTIVE: ExperimentStatus[] = ["proposed", "running"];
+
+/** A staff admin proposes a shadow experiment on the capacity thresholds. It runs only once an admin approves it. */
+export const proposeExperiment = staffMutation({
+  args: { hypothesis: v.string(), nearCapacity: v.number(), criticalWithinDays: v.number(), exposureBps: v.number() },
+  adminOnly: true,
+  handler: async (ctx, args) => {
+    const hypothesis = args.hypothesis.trim();
+    if (hypothesis.length < 10 || hypothesis.length > 500) throw userError("Say in a sentence what the experiment should show (10 to 500 characters).");
+    const { nearCapacity: near, criticalWithinDays: within, maxExposureBps, maxActive } = EXPERIMENT_LIMITS;
+    if (!(args.nearCapacity >= near.min && args.nearCapacity <= near.max)) throw userError(`"Near capacity" must be between ${near.min * 100}% and ${near.max * 100}%.`);
+    if (!Number.isInteger(args.criticalWithinDays) || args.criticalWithinDays < within.min || args.criticalWithinDays > within.max) throw userError(`"Critical within" must be ${within.min} to ${within.max} whole days.`);
+    if (!Number.isInteger(args.exposureBps) || args.exposureBps < 1 || args.exposureBps > maxExposureBps) throw userError(`The sample must be between 0.01% and ${maxExposureBps / 100}% of companies.`);
+    if (args.nearCapacity === LIVE_RULES.nearCapacity && args.criticalWithinDays === LIVE_RULES.criticalWithinDays) throw userError("These are the live rules. Change at least one threshold.");
+    let active = 0;
+    for (const status of ACTIVE) active += (await ctx.db.query("experiments").withIndex("by_status", (q) => q.eq("status", status)).take(maxActive)).length;
+    if (active >= maxActive) throw userError(`At most ${maxActive} experiments may be proposed or running at once.`);
+    const now = Date.now();
+    const key = `capacity-${now.toString(36)}`;
+    const id = await ctx.db.insert("experiments", {
+      key,
+      subject: "capacity_rules",
+      hypothesis,
+      baselineVersion: CAPACITY_RULES_VERSION,
+      variant: { nearCapacity: args.nearCapacity, criticalWithinDays: args.criticalWithinDays },
+      exposureBps: args.exposureBps,
+      guardrail: { maxVariantOnlyRate: 0.25, minPasses: 50 },
+      status: "proposed",
+      createdBy: ctx.staff._id,
+      createdAt: now,
+    });
+    return { experimentId: id, key };
+  },
+});
+
+/**
+ * Starts a proposed experiment. Another admin approves it; the admin who proposed it may approve only when Selestial
+ * has no other active admin. The live rules must be the ones it was proposed against.
+ */
+export const approveExperiment = staffMutation({
+  args: { experimentId: v.id("experiments") },
+  adminOnly: true,
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.experimentId);
+    if (!row) notFound();
+    if (row.status !== "proposed") throw userError("Only a proposed experiment can be approved.");
+    if (row.baselineVersion !== CAPACITY_RULES_VERSION) throw userError("The live rules changed since this was proposed. Propose it again against the current rules.");
+    if (row.createdBy === ctx.staff._id) {
+      const admins = (await ctx.db.query("staff").take(500)).filter((s) => s.role === "admin" && s.status === "active" && s._id !== ctx.staff._id);
+      if (admins.length > 0) throw userError("Another staff admin approves an experiment you proposed.");
+    }
+    await ctx.db.patch(row._id, { status: "running", approvedBy: ctx.staff._id, startedAt: Date.now() });
+    return { status: "running" as const };
+  },
+});
+
+/** Stops an experiment. Nothing to undo: a shadow experiment never acted. Its observations stay for the record. */
+export const stopExperiment = staffMutation({
+  args: { experimentId: v.id("experiments"), why: v.optional(v.string()) },
+  adminOnly: true,
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.experimentId);
+    if (!row) notFound();
+    if (row.status === "stopped") return { status: "stopped" as const };
+    const now = Date.now();
+    await ctx.db.patch(row._id, { status: "stopped", endedAt: now, endedBy: "staff", endedWhy: args.why?.trim().slice(0, 300) || "Stopped by staff.", results: { ...(await tallyOf(ctx, row._id)), at: now } });
+    return { status: "stopped" as const };
   },
 });

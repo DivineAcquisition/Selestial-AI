@@ -17,6 +17,7 @@ import type { Span } from "../lib/availability";
 import { localParts } from "../lib/availability";
 import type { CleanerSupply, Supply } from "../lib/booking/capacity";
 import { addLocalDays, atLocalMinute, startOfLocalDay } from "../lib/time";
+import type { CapacityRules } from "./improvement";
 import type { ReliabilityLevel, Severity } from "./schema";
 
 /** Names these rules. Change it whenever a threshold below changes, so a stored situation says which rules found it. */
@@ -209,16 +210,19 @@ export function staffingDays(finding: Pick<CapacityFinding, "shortDays" | "areaS
   return [...new Set([...finding.shortDays.map((d) => d.day), ...finding.areaShort.map((a) => a.day)])].sort();
 }
 
+/** The live thresholds. A shadow experiment (improvement.ts) judges the same forecast with others, and never acts on them. */
+export const LIVE_RULES: CapacityRules = { nearCapacity: NEAR_CAPACITY, criticalWithinDays: CRITICAL_WITHIN_DAYS };
+
 /** Whether the forecast shows a situation, and how serious. Null when the days ahead fit. Pure. */
-export function judgeCapacity(forecast: Forecast, areaShort: AreaDay[] = []): CapacityFinding | null {
+export function judgeCapacity(forecast: Forecast, areaShort: AreaDay[] = [], rules: CapacityRules = LIVE_RULES): CapacityFinding | null {
   const shortDays = forecast.days.filter((d) => d.shortMinutes > 0);
-  const nearDays = forecast.days.filter((d) => d.shortMinutes === 0 && d.utilization !== null && d.utilization >= NEAR_CAPACITY);
+  const nearDays = forecast.days.filter((d) => d.shortMinutes === 0 && d.utilization !== null && d.utilization >= rules.nearCapacity);
   if (shortDays.length === 0 && areaShort.length === 0 && nearDays.length < 2) return null;
   const perDay = Math.max(60, forecast.averageDayMinutes);
   const maxShort = Math.max(0, ...shortDays.map((d) => d.shortMinutes), ...areaShort.map((a) => a.shortMinutes));
   const cleanersNeeded = maxShort > 0 ? Math.ceil(maxShort / perDay) : 0;
   const days = staffingDays({ shortDays, areaShort });
-  const soon = new Set(forecast.days.slice(0, CRITICAL_WITHIN_DAYS).map((d) => d.day));
+  const soon = new Set(forecast.days.slice(0, rules.criticalWithinDays).map((d) => d.day));
   const severity: Severity = days.some((d) => soon.has(d)) ? "critical" : days.length > 0 ? "warning" : "watch";
   return { severity, shortDays, nearDays, firstShortDay: days[0] ?? null, cleanersNeeded, areaShort, needsStaffing: days.length > 0 };
 }

@@ -283,6 +283,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   // The intelligence layer (convex/intelligence/schema.ts).
   del("situations", "Situations found across the business (such as not enough cleaner time), with the forecast behind them."),
   del("agentHandoffs", "Task contracts from one agent to another: objective, facts, allowed actions, budget and outcome."),
+  del("experimentObservations", "How this company's capacity checks compared under a shadow experiment's thresholds: counts only."),
   del("decisionRecords", "How each response was decided: evidence and its source, alternatives, checks and reliability."),
   // Agent chat (convex/agents/chat/schema.ts).
   del("agentThreads", "Agent chats and each agent's feed."),

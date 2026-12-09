@@ -10,6 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ImprovementPanels } from "@/components/staff/improvement";
 import { StatTile } from "@/components/staff/ui";
 
 import { api } from "../../../convex/_generated/api";
@@ -98,7 +99,7 @@ export function IntelligenceView({ data }: { data: IntelligenceOverview }) {
           <Row label="Recorded" value={`${atLeast(decisions.thisWeek, decisions.capped)}`} />
           <Row label="By agent" value={line(Object.fromEntries(Object.entries(decisions.byAgent).map(([k, n]) => [AGENT_LABEL(k), n])))} />
           <Row label="Worst step in each" value={line(decisions.byCheck, CHECK_LABEL)} />
-          <Row label="Reasoning level" value={line(Object.fromEntries(Object.entries(decisions.byLevel).map(([k, n]) => [`level ${k}`, n])))} />
+          <Row label="Reasoning level" value={line(Object.fromEntries(Object.entries(decisions.byLevel).map(([k, n]) => [`at level ${k}`, n])))} />
           <Row label="Compute" value={decisions.costMicros === null ? line(decisions.byTier) : `${line(decisions.byTier)} · ${dollars(decisions.costMicros)} of model cost`} />
           <Row label="Resting on an assumption" value={`${decisions.withAssumptions}`} />
         </dl>
@@ -129,7 +130,10 @@ export function IntelligencePanel() {
   return (
     <>
       <PageHeader title="Intelligence" lead="What the intelligence layer found and did across companies. Counts only: no company's details." />
-      {data === undefined ? <Skeleton className="h-64 rounded-2xl" /> : <IntelligenceView data={data} />}
+      <div className="grid gap-5">
+        {data === undefined ? <Skeleton className="h-64 rounded-2xl" /> : <IntelligenceView data={data} />}
+        <ImprovementPanels />
+      </div>
     </>
   );
 }

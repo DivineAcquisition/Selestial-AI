@@ -26,6 +26,7 @@ import { recordEvent, type Actor } from "../lib/events";
 import { setTaskState } from "../lib/taskState";
 import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastAreas, forecastCapacity, HORIZON_DAYS, judgeCapacity, staffingDays, type AreaDemand, type CapacityFinding, type Forecast } from "./capacity";
 import { ContractError, closeHandoff, openHandoff, type Opened } from "./handoffs";
+import { shadowCapacity } from "./improvementJobs";
 import type { CheckStatus, ResponseState, Severity } from "./schema";
 
 export const STAFFING_ACTION = "dispatch.request_urgent_hire";
@@ -146,7 +147,10 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
   const supply = await loadSupply(ctx, company, now, now + (HORIZON_DAYS + 1) * DAY);
   const forecast = forecastCapacity(supply, now);
   const areaRead = await loadAreaDemand(ctx, companyId, now, now + (HORIZON_DAYS + 1) * DAY);
-  const finding = judgeCapacity(forecast, forecastAreas(supply, areaRead.demand, now));
+  const areaShort = forecastAreas(supply, areaRead.demand, now);
+  const finding = judgeCapacity(forecast, areaShort);
+  // Shadow experiments judge the same forecast with other thresholds and only count how they compare.
+  await shadowCapacity(ctx, companyId, forecast, areaShort, finding, now);
   const open = await ctx.db
     .query("situations")
     .withIndex("by_company_key_status", (q) => q.eq("companyId", companyId).eq("key", CAPACITY_KEY).eq("status", "open"))
