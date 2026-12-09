@@ -5,9 +5,9 @@
  */
 export const KNOWLEDGE_ROOT = "/app/knowledge";
 
-/** The workspace's navigation, in order. The Library is the item's own page. */
+/** The workspace's navigation, in order. All knowledge is the item's own page ("Library" is the sidebar group above Knowledge and Agreements). */
 export const KNOWLEDGE_TABS = [
-  { id: "library", label: "Library", href: KNOWLEDGE_ROOT },
+  { id: "library", label: "All knowledge", href: KNOWLEDGE_ROOT },
   { id: "review", label: "Needs review", href: `${KNOWLEDGE_ROOT}/review` },
   { id: "usage", label: "Agent usage", href: `${KNOWLEDGE_ROOT}/usage` },
   { id: "sources", label: "Sources", href: `${KNOWLEDGE_ROOT}/sources` },

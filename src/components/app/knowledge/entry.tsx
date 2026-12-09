@@ -39,7 +39,7 @@ export function KnowledgeEntry({ entryId }: { entryId: string }) {
     <div className="grid gap-5">
       <div className="grid gap-1.5">
         <Link href={KNOWLEDGE_ROOT} className="text-sm font-medium text-brand-600 hover:underline">
-          ← Library
+          ← All knowledge
         </Link>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-heading text-xl tracking-tight text-strong">{entry.title}</h2>

@@ -32,7 +32,7 @@ export function TeachSelestial() {
     <div className="grid gap-5">
       <div className="grid gap-1">
         <Link href={mode ? teachPath() : KNOWLEDGE_ROOT} className="text-sm font-medium text-brand-600 hover:underline">
-          ← {mode ? "All ways to teach" : "Library"}
+          ← {mode ? "All ways to teach" : "All knowledge"}
         </Link>
         <h2 className="font-heading text-xl tracking-tight text-strong">{chosen ? chosen.label : "Teach Selestial"}</h2>
         <p className="text-sm text-muted-foreground">{chosen ? chosen.hint : "Nothing you add here is used until an Owner or Manager approves it. Approved knowledge is cited wherever Chat or an agent uses it."}</p>

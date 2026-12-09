@@ -54,11 +54,12 @@ beforeEach(() => {
 });
 
 describe("the Company knowledge workspace", () => {
-  it("has Library, Needs review, Agent usage and Sources, with Teach Selestial", () => {
-    expect(KNOWLEDGE_TABS.map((t) => t.label)).toEqual(["Library", "Needs review", "Agent usage", "Sources"]);
+  it("has All knowledge, Needs review, Agent usage and Sources, with Teach Selestial", () => {
+    // "Library" is the sidebar group that holds Knowledge and Agreements, so Knowledge's own list is "All knowledge" (December 9, 2026).
+    expect(KNOWLEDGE_TABS.map((t) => t.label)).toEqual(["All knowledge", "Needs review", "Agent usage", "Sources"]);
     data["knowledgeBase:workspace"] = workspace();
     const html = as("owner", <KnowledgeLayout>x</KnowledgeLayout>);
-    for (const label of ["Company knowledge", "Teach Selestial", "Use a template", "Library", "Needs review", "Agent usage", "Sources"]) expect(html, label).toContain(label);
+    for (const label of ["Company knowledge", "Teach Selestial", "Use a template", "All knowledge", "Needs review", "Agent usage", "Sources"]) expect(html, label).toContain(label);
     expect(html).toContain('aria-current="page"');
   });
 
@@ -67,9 +68,9 @@ describe("the Company knowledge workspace", () => {
     expect(as("office", <KnowledgeLayout>x</KnowledgeLayout>)).not.toContain("/app/knowledge/sources");
   });
 
-  it("asks to set up the Library first, and then lists entries with their state", () => {
+  it("asks to set up Company knowledge first, and then lists entries with their state", () => {
     data["knowledgeBase:workspace"] = workspace({ started: false });
-    expect(as("owner", <KnowledgeLibrary />)).toContain("Set up the Library");
+    expect(as("owner", <KnowledgeLibrary />)).toContain("Set up Company knowledge");
     data["knowledgeBase:workspace"] = workspace();
     data["knowledgeBase:library"] = [row];
     const html = as("owner", <KnowledgeLibrary />);

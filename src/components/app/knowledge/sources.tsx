@@ -24,7 +24,7 @@ export function KnowledgeSources() {
   const { companyId, timezone } = useCompany();
   const data = useQuery(api.knowledgeSources.list, { companyId });
   if (!data) return <Skeleton className="h-72 rounded-2xl" />;
-  if (!data.canManage) return <EmptyState title="Sources are for Owners and Managers" detail="You can read approved knowledge in the Library and write drafts." />;
+  if (!data.canManage) return <EmptyState title="Sources are for Owners and Managers" detail="You can read approved knowledge in All knowledge and write drafts." />;
   return (
     <div className="grid gap-5">
       <DriveSources />

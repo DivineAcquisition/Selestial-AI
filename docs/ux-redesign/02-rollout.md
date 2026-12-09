@@ -400,14 +400,10 @@ This is its own pull request, so it can be dropped without touching workstreams 
 - **Not run signed in**, for the same reason as workstream 1.
 
 **For the owner to decide**
-- **"Library" twice.** Knowledge's own first tab is already called "Library": its entries list, its "Set
-  up the Library" button and its "← Library" back links. The sidebar now reads "Library › Knowledge", whose
-  first tab is again "Library". The options:
-  - rename Knowledge's tab to "All knowledge" (like Agreements' "All Agreements"), with its back links;
-  - name the sidebar group something else ("Documents" or "Reference");
-  - leave both.
-
-  I left both, because it is a wording choice.
+- **"Library" twice: decided December 9, 2026.** Knowledge's own first tab was also called "Library". The
+  owner chose to rename it: Knowledge's list is now **All knowledge**, like Agreements' "All Agreements".
+  Its back links ("← All knowledge"), its first-run button ("Set up Company knowledge") and the Sources note
+  changed with it. The tab's id (`library`) and its address (`/app/knowledge`) did not change.
 - **Library as a page.** Library has no address of its own. If you want one (`/app/library`, landing on a
   choice of the two), it would be a new page and a new id. The brief kept ids and URLs, so I didn't add it.
 - **Reports in Revenue instead of Home** would hide it from Managers and Office (see above). Say if you

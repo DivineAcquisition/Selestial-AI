@@ -22,7 +22,7 @@ Decisions are in the architecture document, section 1.
 Built:
 - Records, retrieval and review queue in `convex/lib/knowledge/*`, `convex/knowledgeBase.ts`,
   `convex/knowledgeSources.ts` (uploads, paste, extraction, AI-read go-ahead, drafting, removal).
-- Workspace at `/app/knowledge` (sidebar: Company, "Knowledge"): Library, Needs review, Agent usage,
+- Workspace at `/app/knowledge` (sidebar: Company › Library › Knowledge since December 9, 2026): All knowledge (called Library until then), Needs review, Agent usage,
   Sources, entry page with versions and approval, Teach Selestial (write, upload, paste, templates;
   Chat, web and voice explained), the support matrix.
 - Rate card `2026-12k` with the three knowledge tasks.

@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-/** The Library: collections down the side, entries this person may read, filtered by state and words. */
+/** All knowledge: collections down the side, entries this person may read, filtered by state and words. */
 export function KnowledgeLibrary() {
   const { companyId } = useCompany();
   const frame = useQuery(api.knowledgeBase.workspace, { companyId });
@@ -32,10 +32,10 @@ export function KnowledgeLibrary() {
   if (!frame) return <Skeleton className="h-72 rounded-2xl" />;
   if (!frame.started)
     return (
-      <EmptyState title="Start your company's Library" action={
+      <EmptyState title="Start your company's knowledge" action={
                   <div className="grid justify-items-center gap-2">
                     <Button size="sm" disabled={busy} onClick={() => run(() => start({ companyId }))}>
-                      Set up the Library
+                      Set up Company knowledge
                     </Button>
                     <FormError message={error} />
                   </div>

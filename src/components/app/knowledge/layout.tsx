@@ -15,7 +15,7 @@ import { api } from "../../../../convex/_generated/api";
 
 /**
  * Every Company knowledge page sits inside this: Teach Selestial, and the workspace's own navigation. An entry
- * or a source opens in the same frame so the way back is always the Library. Sources are the Owner's and
+ * or a source opens in the same frame so the way back is always All knowledge. Sources are the Owner's and
  * Managers', so the tab is not offered to Office.
  */
 export function KnowledgeLayout({ children }: { children: React.ReactNode }) {
