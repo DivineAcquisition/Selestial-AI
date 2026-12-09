@@ -101,7 +101,7 @@ const refusedByLimit = new Counter("refused_by_limit");
 const think = () => Math.random() * 2;
 
 export function pages() {
-  for (const path of ["/", "/security", "/privacy", "/sign-in"]) {
+  for (const path of ["/", "/security", "/privacy", "/login"]) {
     const res = http.get(`${BASE_URL}${path}`, { tags: { name: `GET ${path}` }, responseCallback: http.expectedStatuses(200, 404) });
     check(res, { [`${path} answers`]: (r) => r.status === 200 || r.status === 404 });
   }

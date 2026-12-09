@@ -24,7 +24,7 @@ k6 run -e PROFILE=load ... tests/load/public.k6.js
 
 | Scenario | What it sends | What passing means |
 |---|---|---|
-| `pages` | GET `/`, `/security`, `/privacy`, `/sign-in` | 95% answered within 1.5 s |
+| `pages` | GET `/`, `/security`, `/privacy`, `/login` | 95% answered within 1.5 s |
 | `webhooks` | Unsigned POSTs to the Stripe, Clerk, Telnyx, HighLevel and Google lead webhooks, and `/health` | Every one refused with a 4xx, 95% within 0.8 s: forged traffic is turned away cheaply |
 | `counters` | Many visitors at once on the address-search limiter (`convex/rateLimits.ts`) and its shared daily ceiling | No errors and 95% within 0.8 s while dozens of requests count against the same ceiling |
 | `address` | Real address searches through `/api/address` | Off unless named in `SCENARIOS`: each allowed search is a paid Google request. Refusals (429) are expected past 90 a minute |
