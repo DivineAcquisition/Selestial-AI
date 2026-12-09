@@ -23,6 +23,8 @@ type Customer = {
   purchased: number;
   purchasedUsed: number;
   cardOnFile: boolean;
+  /** The Stripe customer Autumn charges (`stripe_id`), when one has been made. */
+  stripeId?: string;
   /** The messaging balance, in units of $0.0001: purchased and promotional grants, and what was used (refunds lower it). */
   messaging: { purchased: number; promo: number; promoExpiresAt: number | null; used: number };
   invoices: { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null }[];
@@ -113,6 +115,7 @@ export function fakeAutumn() {
   const view = (customer: Customer) => ({
     id: customer.id,
     env: "sandbox",
+    stripe_id: customer.stripeId ?? null,
     subscriptions: [
       ...(customer.plan ? [{ plan_id: customer.plan, status: "active", past_due: customer.pastDue, canceled_at: customer.canceledAt, expires_at: customer.canceledAt ? customer.periodEnd : null, started_at: customer.startedAt ?? 1, current_period_start: customer.periodEnd - 30 * 86_400_000, current_period_end: customer.periodEnd }] : []),
       ...(customer.scheduled ? [{ plan_id: customer.scheduled, status: "scheduled", past_due: false, canceled_at: null, expires_at: null, started_at: customer.periodEnd, current_period_start: null, current_period_end: null }] : []),

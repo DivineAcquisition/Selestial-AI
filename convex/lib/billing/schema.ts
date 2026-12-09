@@ -315,6 +315,24 @@ export const billingTables = {
   }).index("by_company_created", ["companyId", "createdAt"]),
 
   /**
+   * The Owner changing the card on file in Selestial's own page (convex/billingCardUpdate.ts): a SetupIntent on
+   * Selestial's Stripe account, filled in by Stripe's Payment Element in the browser. The client secret is kept
+   * only while the form is open; the card is made the default only after Stripe itself says it was saved.
+   */
+  billingCardSetups: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    memberId: v.id("members"),
+    status: v.union(v.literal("creating"), v.literal("ready"), v.literal("saving"), v.literal("saved"), v.literal("failed"), v.literal("fallback")),
+    stripeCustomerId: v.optional(v.string()),
+    setupIntentId: v.optional(v.string()),
+    clientSecret: v.optional(v.string()),
+    problem: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_created", ["companyId", "createdAt"]),
+
+  /**
    * The early-user offer (convex/earlyOffer.ts): one row per company that ever held or reserved a place,
    * kept after cancellation so a company that held one never gets the price again. A place counts while
    * the row is reserved (and not past reservedUntil), claimed or ended. Released rows never paid and use no place.

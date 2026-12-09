@@ -171,6 +171,7 @@ export type RawPlatformSubscription = {
   billing_cycle_anchor?: number;
   trial_end?: number | null;
   schedule?: string | { id: string } | null;
+  default_payment_method?: string | { id: string } | null;
   discount?: { id: string; coupon?: { id: string } } | null;
   discounts?: (string | { id: string; coupon?: { id: string } | null; source?: { coupon?: string | { id: string } | null } | null })[];
   items?: {
@@ -201,9 +202,17 @@ export function getPlatformCustomerCard(customerId: string) {
   return call<{ id: string; metadata?: Record<string, string> | null; deleted?: boolean; invoice_settings?: { default_payment_method?: unknown } | null }>("GET", `/v1/customers/${encodeURIComponent(customerId)}`, { expand: ["invoice_settings.default_payment_method"] });
 }
 
-/** The customer's most recent saved card, for when no default payment method is set. */
+/**
+ * The customer's saved payment methods of every type, newest first, for when no default is set. Every type, not only
+ * `card`: Stripe Checkout (Autumn's hosted page) often saves a Stripe Link or bank payment method instead of a card.
+ */
 export function listPlatformCards(customerId: string) {
-  return call<{ data: unknown[] }>("GET", "/v1/payment_methods", { customer: customerId, type: "card", limit: 1 });
+  return call<{ data: unknown[] }>("GET", `/v1/customers/${encodeURIComponent(customerId)}/payment_methods`, { limit: 10 });
+}
+
+/** The customer's subscriptions with their own default card filled in, for a card set on the subscription only. */
+export function listPlatformSubscriptionCards(customerId: string) {
+  return call<{ data: { id: string; status: string; default_payment_method?: unknown }[] }>("GET", "/v1/subscriptions", { customer: customerId, status: "all", limit: 10, expand: ["data.default_payment_method"] });
 }
 
 export type CardFacts = { brand: string; last4: string; expMonth: number; expYear: number };
@@ -223,6 +232,74 @@ export function cardFactsOf(method: unknown): CardFacts | null {
   const expYear = Number(card.exp_year);
   if (!/^\d{4}$/.test(last4) || !Number.isInteger(expMonth) || expMonth < 1 || expMonth > 12 || !Number.isInteger(expYear) || expYear < 2000 || expYear > 2200) return null;
   return { brand: brand || "card", last4, expMonth, expYear };
+}
+
+/** Stripe Link and bank debits don't expire like a card; they are stored with this far-off expiry. */
+export const NO_EXPIRY = { expMonth: 12, expYear: 2199 } as const;
+
+/**
+ * What can be shown of any payment method Stripe can charge for the plan: a card (above), a Stripe Link wallet, or a
+ * US bank account. Still only a brand, last four digits (none for Link) and an expiry; nothing else is read.
+ */
+export function paymentMethodFactsOf(method: unknown): CardFacts | null {
+  const card = cardFactsOf(method);
+  if (card) return card;
+  if (!method || typeof method !== "object") return null;
+  const row = method as { type?: unknown; us_bank_account?: { last4?: unknown } | null; sepa_debit?: { last4?: unknown } | null };
+  if (row.type === "link") return { brand: "link", last4: "", ...NO_EXPIRY };
+  const bank = row.type === "us_bank_account" ? row.us_bank_account : row.type === "sepa_debit" ? row.sepa_debit : null;
+  if (bank && typeof bank.last4 === "string" && /^\d{4}$/.test(bank.last4)) return { brand: "bank", last4: bank.last4, ...NO_EXPIRY };
+  return null;
+}
+
+/** The first chargeable method in a list, preferring a card. */
+export function bestPaymentMethodFacts(methods: unknown[]): CardFacts | null {
+  return methods.map(cardFactsOf).find((row) => row) ?? methods.map(paymentMethodFactsOf).find((row) => row) ?? null;
+}
+
+// ── The card on file, changed in Selestial's own embedded form (convex/billingCardUpdate.ts) ───────
+
+export type RawSetupIntent = {
+  id: string;
+  status: "requires_payment_method" | "requires_confirmation" | "requires_action" | "processing" | "canceled" | "succeeded";
+  client_secret?: string | null;
+  customer?: string | { id: string } | null;
+  payment_method?: string | { id: string } | null;
+  metadata?: Record<string, string> | null;
+  last_setup_error?: { message?: string | null } | null;
+};
+
+/**
+ * A SetupIntent on Selestial's own account that saves a card to the company's Stripe customer for later
+ * charges (plans, top-ups, texting fees). Its client secret goes to the Owner's browser, where Stripe's own
+ * Payment Element collects the card with the publishable key: the card number never touches Selestial.
+ */
+export function createPlatformSetupIntent(input: { customerId: string; setupId: string; companyId: string }) {
+  return call<RawSetupIntent>(
+    "POST",
+    "/v1/setup_intents",
+    { customer: input.customerId, usage: "off_session", payment_method_types: ["card"], metadata: { selestial_card_setup: input.setupId, selestial_company: input.companyId } },
+    { idempotencyKey: `card-setup:${input.setupId}` },
+  );
+}
+
+export function getPlatformSetupIntent(setupIntentId: string) {
+  return call<RawSetupIntent>("GET", `/v1/setup_intents/${encodeURIComponent(setupIntentId)}`, {});
+}
+
+/** Makes a saved card the one the customer's invoices are charged to. */
+export function setPlatformDefaultCard(customerId: string, paymentMethodId: string) {
+  return call<{ id: string }>("POST", `/v1/customers/${encodeURIComponent(customerId)}`, { invoice_settings: { default_payment_method: paymentMethodId } });
+}
+
+/** A subscription that names its own card would keep charging that one: it is moved to the new card too. */
+export function setPlatformSubscriptionCard(subscriptionId: string, paymentMethodId: string) {
+  return call<{ id: string }>("POST", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, { default_payment_method: paymentMethodId });
+}
+
+/** Pays an unpaid plan invoice with the card just saved. Keyed so a retry is one payment. */
+export function payPlatformInvoice(invoiceId: string, paymentMethodId: string, idempotencyKey: string) {
+  return call<RawPlatformInvoice>("POST", `/v1/invoices/${encodeURIComponent(invoiceId)}/pay`, { payment_method: paymentMethodId }, { idempotencyKey });
 }
 
 export function listPlatformSubscriptions(customerId: string) {

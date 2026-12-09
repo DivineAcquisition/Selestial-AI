@@ -96,7 +96,7 @@ async function call<T>(path: string, body: Record<string, unknown>, options: { i
 type RawBreakdown = { plan_id: string | null; included_grant: number; prepaid_grant: number; remaining: number; usage: number; reset: { interval: string; resets_at: number | null } | null; expires_at: number | null };
 type RawBalance = { feature_id: string; granted: number; remaining: number; usage: number; unlimited: boolean; next_reset_at: number | null; breakdown?: RawBreakdown[] };
 type RawSubscription = { plan_id: string; status: "active" | "scheduled"; past_due: boolean; canceled_at: number | null; expires_at: number | null; started_at: number | null; current_period_start: number | null; current_period_end: number | null; add_on?: boolean };
-export type RawCustomer = { id: string; env?: string; subscriptions?: RawSubscription[]; purchases?: { plan_id: string; expires_at: number | null; started_at: number | null; quantity?: number }[]; balances?: Record<string, RawBalance | null>; invoices?: RawInvoice[] };
+export type RawCustomer = { id: string; env?: string; /** The Stripe customer Autumn charges for this company. */ stripe_id?: string | null; subscriptions?: RawSubscription[]; purchases?: { plan_id: string; expires_at: number | null; started_at: number | null; quantity?: number }[]; balances?: Record<string, RawBalance | null>; invoices?: RawInvoice[] };
 export type RawInvoice = { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null };
 
 export function getOrCreateCustomer(customerId: string, name: string) {
