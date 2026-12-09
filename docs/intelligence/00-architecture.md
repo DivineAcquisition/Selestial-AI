@@ -23,6 +23,7 @@ runtime's exports and never edits its files or tables.
 | Business Context Engine (`context.ts`) | **Built and tested.** Company Chat uses it for open situations. For runtime runs it is exported as `agentContext`; it is not wired in until the runtime adds it to its prompt. |
 | Best-of-N, bounded simulation | Planned |
 | Continuous improvement, evaluation data | Planned |
+| Staff screen (`/staff/intelligence`, `staffOverview`) | **Built and tested.** Counts across companies: situations, live handoffs by lane, decision records by worst step, level and tier, and runtime runs still working. No company's details; model cost for staff admins only. |
 | Owner card on Home (`situation-cards.tsx`) | **Built, with component tests.** Not yet checked in a browser. Recruiter's existing "Urgent requests" list also shows the handoff. |
 
 ## Demand exceeds capacity (the first full workflow)

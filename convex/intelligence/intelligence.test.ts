@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, HOUR, JOB_START, NOW, refusal, start } from "../../tests/harness";
+import { addMember, company, dispatchCleaner, dispatchJob, dispatchPlace, HOUR, JOB_START, NOW, person, refusal, start } from "../../tests/harness";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { Supply } from "../lib/booking/capacity";
@@ -246,6 +246,20 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     const handoffs = await t.run((ctx) => ctx.db.query("agentHandoffs").collect());
     expect(handoffs).toHaveLength(1);
     expect(handoffs[0]!.context).toMatchObject({ shortAreas: "78702", firstShortDay: "2027-03-02", shortDays: "2027-03-02" });
+  });
+
+  it("shows staff counts across companies, and nothing to a company's own people", async () => {
+    const s = await setup(6);
+    await s.observe();
+    expect(await refusal(s.as.query(api.intelligence.api.staffOverview, {}))).toBeTruthy();
+    await s.t.run((ctx) => ctx.db.insert("staff", { userId: "staff-support", email: "support@selestial.test", name: "Sam Staffer", role: "support", status: "active", addedAt: NOW, addedBy: "console" }));
+    const staff = s.t.withIdentity(person("staff-support", { email: "support@selestial.test", name: "Sam Staffer" }));
+    const overview = await staff.query(api.intelligence.api.staffOverview, {});
+    expect(overview.situations).toMatchObject({ open: 1, companies: 1, byState: { acted: 1 }, bySeverity: { critical: 1 }, needsOwner: 0, areaOnly: 0 });
+    expect(overview.handoffs.live).toEqual([{ from: "dispatch", to: "recruiter", kind: "staffing_need", count: 1 }]);
+    expect(overview.decisions).toMatchObject({ thisWeek: 1, byAgent: { dispatch: 1 }, byTier: { deterministic: 1 }, byCheck: { passed: 1 }, costMicros: null });
+    expect(JSON.stringify(overview)).not.toContain("Alpha Cleaning");
+    expect(JSON.stringify(overview)).not.toContain("Tue, Mar 2");
   });
 
   it("keeps each company's situations to itself", async () => {

@@ -149,7 +149,9 @@ export const intelligenceTables = {
   })
     .index("by_company_dedup", ["companyId", "dedupKey"])
     .index("by_company_to_status", ["companyId", "to", "status"])
-    .index("by_company_task", ["companyId", "taskId"]),
+    .index("by_company_task", ["companyId", "taskId"])
+    /** Staff's view across companies (api.ts `staffOverview`). */
+    .index("by_status_created", ["status", "createdAt"]),
 
   decisionRecords: defineTable({
     companyId: v.id("companies"),
@@ -176,5 +178,7 @@ export const intelligenceTables = {
   })
     .index("by_company_situation", ["companyId", "situationId"])
     .index("by_company_agent_created", ["companyId", "agent", "createdAt"])
-    .index("by_company_step", ["companyId", "stepId"]),
+    .index("by_company_step", ["companyId", "stepId"])
+    /** Staff's view across companies (api.ts `staffOverview`). */
+    .index("by_created", ["createdAt"]),
 };
