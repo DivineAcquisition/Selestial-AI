@@ -11,6 +11,8 @@ import { AskAbout } from "@/components/app/agentic/ask";
 import Link from "next/link";
 
 import { ShowMore } from "@/components/app/agentic/more";
+import { EmptyState } from "@/components/app/agentic/empty";
+import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -138,6 +140,8 @@ export function SalesOverviewScreen() {
   const blockers = gaps.filter((row) => row.key === "services" || row.key === "texting" || row.key === "email");
   const first = overview.attention[0] ?? null;
   const batchWaiting = !overview.firstBatch.decided ? overview.firstBatch.waiting : 0;
+  const bookedWeek = overview.recentBookings.filter((booking) => now - booking.wonAt <= WEEK_MS);
+  const doneWeek = overview.recentActions.filter((action) => action.status !== "prepared" && action.status !== "awaiting_approval" && now - action.updatedAt <= WEEK_MS);
 
   const briefing = [
     counts.open === 0 ? "No inquiry is open." : `${plural(counts.open, "open opportunity", "open opportunities")}: ${counts.needsYou} waiting on you, ${counts.awaitingDetails} waiting on details from the customer, ${counts.quotesWithCustomer} with a quote in the customer’s hands, ${counts.bookingPending} accepted and being booked.`,
@@ -202,29 +206,41 @@ export function SalesOverviewScreen() {
           </Panel>
         ) : null}
 
-        <ReviewQueue onOpen={open} />
+        <OverviewPart id="sales-needs" title="Needs you" lead="Messages Sales is holding for your review, and opportunities whose next step is yours. Nothing here is sent until you say so." action={<Link href={`${SALES_PATH}/pipeline`} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">Open the pipeline</Link>}>
+          <ReviewQueue onOpen={open} />
+          {overview.attention.length === 0 ? (
+            <EmptyState title="No opportunity is waiting on a person." />
+          ) : (
+            <ul className="grid gap-2 lg:grid-cols-2">
+              {overview.attention.map((card) => (
+                <li key={card.opportunityId}>
+                  <OpportunityCard card={card} now={now} timezone={timezone} onOpen={open} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </OverviewPart>
 
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          <Panel title={`Needs you · ${overview.attention.length}`} action={<Link href={`${SALES_PATH}/pipeline`} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">Open the pipeline</Link>}>
-            {overview.attention.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No opportunity is waiting on a person.</p>
+        <OverviewPart id="sales-working" title="Working on" lead="Open opportunities by where they stand: waiting on customers, quotes out, bookings being made, and follow-ups coming up.">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+          <Stat label="New inquiries" value={String(counts.newInquiries)} href={`${SALES_PATH}/pipeline?stage=new`} />
+          <Stat label="Awaiting details" value={String(counts.awaitingDetails)} hint="Waiting on the customer" href={`${SALES_PATH}/pipeline?stage=qualifying`} />
+          <Stat label="Quotes to review" value={String(counts.quotesForReview)} hint="Yours to approve" href={`${SALES_PATH}/quotes-proposals`} />
+          <Stat label="Quotes with customers" value={String(counts.quotesWithCustomer)} href={`${SALES_PATH}/pipeline?stage=quote_sent`} />
+          <Stat label="Booking pending" value={String(counts.bookingPending)} hint="Accepted, not yet booked" href={`${SALES_PATH}/pipeline?stage=booking_pending`} />
+          <Stat label="Follow-ups due" value={String(counts.followUpsDue)} hint="In the next 24 hours" href={`${SALES_PATH}/follow-ups`} />
+        </div>
+
+        </OverviewPart>
+
+        <OverviewPart id="sales-done" title="Completed" lead="What Sales sent or finished, and the bookings confirmed, in the last 7 days. Each opens its opportunity.">
+          <div className="grid items-start gap-5 xl:grid-cols-2">
+          <Panel title={`Bookings confirmed · ${bookedWeek.length}`}>
+            {bookedWeek.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No booking from Sales was confirmed in the last 7 days. A booking counts when it is confirmed, not when a quote is accepted.</p>
             ) : (
               <ul className="grid gap-2">
-                {overview.attention.map((card) => (
-                  <li key={card.opportunityId}>
-                    <OpportunityCard card={card} now={now} timezone={timezone} onOpen={open} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-
-          <Panel title="Recent bookings">
-            {overview.recentBookings.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No booking has come from the agent yet. A booking appears here when it is confirmed, not when a quote is accepted.</p>
-            ) : (
-              <ul className="grid gap-2">
-                {overview.recentBookings.map((booking) => (
+                {bookedWeek.map((booking) => (
                   <li key={booking.opportunityId} className="grid gap-1 rounded-xl border border-border bg-background px-3.5 py-3 text-sm">
                     <span className="flex flex-wrap items-center justify-between gap-2">
                       <button type="button" onClick={() => open(booking.opportunityId)} className="font-semibold text-strong underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
@@ -242,31 +258,32 @@ export function SalesOverviewScreen() {
                       <Badge variant={booking.crew === "accepted" ? "success" : "outline"} size="sm">
                         {booking.crew === "accepted" ? "Crew confirmed" : booking.crew === "offered" ? "Crew offered, not confirmed" : "No crew yet · with Dispatch"}
                       </Badge>
-
                     </span>
                   </li>
                 ))}
               </ul>
             )}
           </Panel>
-        </div>
+            <Panel title={`Sent or finished · ${doneWeek.length}`}>
+              {doneWeek.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Sales sent or finished nothing in the last 7 days.</p>
+              ) : (
+                <ShowMore as="ul" className="grid gap-2.5" first={4} noun="actions" items={doneWeek} itemKey={(action) => action.actionId} render={(action) => <ActionCard action={action} now={now} timezone={timezone} onOpen={open} />} />
+              )}
+            </Panel>
+          </div>
+        </OverviewPart>
 
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-          <Stat label="New inquiries" value={String(counts.newInquiries)} href={`${SALES_PATH}/pipeline?stage=new`} />
-          <Stat label="Awaiting details" value={String(counts.awaitingDetails)} hint="Waiting on the customer" href={`${SALES_PATH}/pipeline?stage=qualifying`} />
-          <Stat label="Quotes to review" value={String(counts.quotesForReview)} hint="Yours to approve" href={`${SALES_PATH}/quotes-proposals`} />
-          <Stat label="Quotes with customers" value={String(counts.quotesWithCustomer)} href={`${SALES_PATH}/pipeline?stage=quote_sent`} />
-          <Stat label="Booking pending" value={String(counts.bookingPending)} hint="Accepted, not yet booked" href={`${SALES_PATH}/pipeline?stage=booking_pending`} />
-          <Stat label="Follow-ups due" value={String(counts.followUpsDue)} hint="In the next 24 hours" href={`${SALES_PATH}/follow-ups`} />
-        </div>
-
-        <Panel title="What Sales has been doing">
-          {overview.recentActions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Sales has not prepared or sent anything yet.</p>
-          ) : (
-            <ShowMore as="ul" className="grid gap-2.5 lg:grid-cols-2" first={4} noun="actions" items={overview.recentActions.slice(0, 8)} itemKey={(action) => action.actionId} render={(action) => <ActionCard action={action} now={now} timezone={timezone} onOpen={open} />} />
-          )}
-        </Panel>
+        <AskList
+          id="sales-ask"
+          agent="Sales"
+          items={[
+            { label: "Show the pipeline", href: `${SALES_PATH}/pipeline` },
+            { label: "Show follow-ups due", href: `${SALES_PATH}/follow-ups` },
+            { label: "Ask which opportunities are waiting on me", prompt: "Which open sales opportunities are waiting on me, and what is the next step on each?" },
+            { label: "Ask where one opportunity stands", prompt: "Where does this sales opportunity stand, what was quoted, and what happens next? Customer: " },
+          ]}
+        />
 
         <Measures measures={overview.measures} />
       </div>

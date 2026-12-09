@@ -10,6 +10,7 @@ import { AskAbout } from "@/components/app/agentic/ask";
 import Link from "next/link";
 
 import { ShowMore } from "@/components/app/agentic/more";
+import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -111,6 +112,7 @@ export function RetentionOverviewScreen() {
   const counts = overview.counts;
   const { briefing, next } = briefingOf(overview);
   const first = overview.needsOwner[0];
+  const closedWeek = overview.outcomes.filter((card) => card.outcome && now - card.outcome.at <= WEEK_MS);
 
   return (
     <>
@@ -150,8 +152,9 @@ export function RetentionOverviewScreen() {
           }
         />
 
-        <div className="grid gap-5 xl:grid-cols-2">
-          <Panel title={`Needs you · ${counts.needsOwner}`} action={counts.needsOwner > overview.needsOwner.length ? <OpenLink href={`${RETENTION_PATH}/needs-attention`}>See all</OpenLink> : undefined}>
+        <OverviewPart id="retention-needs" title="Needs you" lead="Remedies to approve, cases the record doesn't settle, and commitments past their deadline.">
+          <div className="grid items-start gap-5 xl:grid-cols-2">
+          <Panel title={`Cases waiting on you · ${counts.needsOwner}`} action={counts.needsOwner > overview.needsOwner.length ? <OpenLink href={`${RETENTION_PATH}/needs-attention`}>See all</OpenLink> : undefined}>
             {overview.needsOwner.length ? (
               <div className="grid gap-3">
                 {overview.needsOwner.map((card) => (
@@ -162,28 +165,6 @@ export function RetentionOverviewScreen() {
               <Empty title="Nothing is waiting on you" body="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
             )}
           </Panel>
-          <Panel title={`Retention is working · ${counts.working}`}>
-            {overview.working.length ? (
-              <div className="grid gap-3">
-                {overview.working.map((card) => (
-                  <CaseCardView key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} />
-                ))}
-              </div>
-            ) : (
-              <Empty title="No case is under way" body="Work appears here when a correction is with Dispatch, a question is with a customer, or a correction is done and Retention is waiting to hear whether it worked." />
-            )}
-          </Panel>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Stat label="Needs you" value={String(counts.needsOwner)} hint="Cases waiting on a person" href={`${RETENTION_PATH}/needs-attention`} tone={counts.needsOwner ? "warn" : undefined} />
-          <Stat label="Being worked" value={String(counts.working)} hint="Under way or waiting on a customer" href={`${RETENTION_PATH}/recovery`} />
-          <Stat label="Overdue" value={String(counts.overdue)} hint="Commitments past their deadline" href={`${RETENTION_PATH}/needs-attention`} tone={counts.overdue ? "warn" : undefined} />
-          <Stat label="Signals" value={String(counts.signals)} hint="From the records, not yet picked up" href={`${RETENTION_PATH}/needs-attention`} />
-          <Stat label="Renewals" value={String(counts.renewals)} hint="Decisions coming up" href={`${RETENTION_PATH}/continuity-renewals`} />
-        </div>
-
-        <div className="grid gap-5 xl:grid-cols-2">
           <Panel title={`Overdue commitments · ${counts.overdue}`}>
             {overview.overdue.length ? (
               <ul className="grid gap-2">
@@ -201,6 +182,28 @@ export function RetentionOverviewScreen() {
               </ul>
             ) : (
               <Empty title="No commitment is past its deadline" body="Every open case has a next step and a due time. One that passes its time is listed here until someone moves it." />
+            )}
+          </Panel>
+          </div>
+        </OverviewPart>
+
+        <OverviewPart id="retention-working" title="Working on" lead="Corrections with Dispatch, questions with customers, and renewal decisions coming up.">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Stat label="Being worked" value={String(counts.working)} hint="Under way or waiting on a customer" href={`${RETENTION_PATH}/recovery`} />
+          <Stat label="Overdue" value={String(counts.overdue)} hint="Commitments past their deadline" href={`${RETENTION_PATH}/needs-attention`} tone={counts.overdue ? "warn" : undefined} />
+          <Stat label="Signals" value={String(counts.signals)} hint="From the records, not yet picked up" href={`${RETENTION_PATH}/needs-attention`} />
+          <Stat label="Renewals" value={String(counts.renewals)} hint="Decisions coming up" href={`${RETENTION_PATH}/continuity-renewals`} />
+        </div>
+          <div className="grid items-start gap-5 xl:grid-cols-2">
+          <Panel title={`Cases being worked · ${counts.working}`} action={<OpenLink href={`${RETENTION_PATH}/recovery`}>Recovery</OpenLink>}>
+            {overview.working.length ? (
+              <div className="grid gap-3">
+                {overview.working.map((card) => (
+                  <CaseCardView key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} />
+                ))}
+              </div>
+            ) : (
+              <Empty title="No case is under way" body="Work appears here when a correction is with Dispatch, a question is with a customer, or a correction is done and Retention is waiting to hear whether it worked." />
             )}
           </Panel>
           <Panel title="Upcoming renewal decisions" action={<OpenLink href={`${RETENTION_PATH}/continuity-renewals`}>Continuity &amp; Renewals</OpenLink>}>
@@ -225,16 +228,18 @@ export function RetentionOverviewScreen() {
               <Empty title="No renewal decision is coming up" body="A signed customer agreement with an end of term or renewal date appears here ahead of its notice deadline, with a service review assembled from the term's records." />
             )}
           </Panel>
-        </div>
+          </div>
+        </OverviewPart>
 
-        <Panel title="Recent outcomes" action={<span className="text-xs text-muted-foreground">Cases closed in the last 30 days</span>}>
-          {overview.outcomes.length ? (
+        <OverviewPart id="retention-done" title="Completed" lead="Cases closed in the last 7 days, each with what actually happened. Each opens its case.">
+        <Panel title={`Cases closed · ${closedWeek.length}`}>
+          {closedWeek.length ? (
             <ShowMore
               as="ul"
               className="grid gap-2"
               first={4}
               noun="outcomes"
-              items={overview.outcomes}
+              items={closedWeek}
               itemKey={(card) => card.caseId}
               render={(card) => (
                   <button type="button" onClick={() => open(card.caseId)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3.5 py-3 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
@@ -250,9 +255,21 @@ export function RetentionOverviewScreen() {
               )}
             />
           ) : (
-            <Empty title="No case has closed yet" body="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
+            <Empty title="No case closed in the last 7 days" body="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
           )}
         </Panel>
+        </OverviewPart>
+
+        <AskList
+          id="retention-ask"
+          agent="Retention"
+          items={[
+            { label: "Show cases waiting on you", href: `${RETENTION_PATH}/needs-attention` },
+            { label: "Show recovery cases", href: `${RETENTION_PATH}/recovery` },
+            { label: "Ask which cases are waiting on me, and what is due next", prompt: "Which retention cases are waiting on me, and what is due next on each?" },
+            { label: "Ask about one client's open cases", prompt: "What retention cases are open for this client, and what is Selestial doing on each? Client: " },
+          ]}
+        />
 
         <Panel title="What the records show" action={<span className="text-xs text-muted-foreground">Counts of records, with what each is out of</span>}>
           {report ? (

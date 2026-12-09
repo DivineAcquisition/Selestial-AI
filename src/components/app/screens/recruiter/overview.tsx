@@ -7,6 +7,7 @@ import { useContext, useState } from "react";
 
 import { EmptyState } from "@/components/app/agentic/empty";
 import { ShowMore } from "@/components/app/agentic/more";
+import { QuestionHeading } from "@/components/app/agentic/overview-parts";
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
@@ -239,17 +240,6 @@ export function RecruiterOverviewScreen() {
         <AskRecruiter canSetUp={role === "owner"} />
       </div>
     </>
-  );
-}
-
-function QuestionHeading({ id, title, lead }: { id: string; title: string; lead: string }) {
-  return (
-    <div className="-mb-2 border-t border-border pt-4">
-      <h2 id={id} className="font-heading text-xl tracking-tight text-strong">
-        {title}
-      </h2>
-      <p className="text-sm text-muted-foreground">{lead}</p>
-    </div>
   );
 }
 

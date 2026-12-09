@@ -1,6 +1,6 @@
 /**
  * The redesigned screens, signed in: setup essentials, Home, Recruiter's overview and Applicants, the other
- * agents' overviews, and record links (`?open=`) on Clients, Cleaners, Sales Pipeline, Dispatch Board,
+ * agents' overviews in Recruiter's four parts, and record links (`?open=`) on Clients, Cleaners, Sales Pipeline, Dispatch Board,
  * Quality Cases and Care Requests, in a real browser against the real (development) sign-in service and a
  * test backend.
  *
@@ -178,27 +178,41 @@ try {
     await shot("applicants-board-open");
   });
 
-  // The other agents follow Recruiter's order: what needs a person comes before the counts, and Ask offers
-  // only a question that agent's chat tools can answer.
+  // Agent overviews (workstream 3): every agent answers Recruiter's four questions in the same order: Needs
+  // you, Working on, Completed (the last 7 days) and Ask. Setup gaps sit above Needs you, and the page never
+  // scrolls sideways or is left loading at 1440, 1000 or 390 px.
   const AGENTS = [
-    { path: "sales", name: "Sales", count: "Waiting on the customer", ask: true },
-    { path: "dispatch", name: "Dispatch", count: "Counted from today", ask: true },
-    { path: "quality", name: "Quality", count: "Cases and reviews waiting on a person", ask: true },
-    { path: "retention", name: "Retention", count: "Cases waiting on a person", ask: true },
-    { path: "customer-care", name: "Care", count: "Requests waiting on a person", ask: true },
+    { path: "sales", name: "Sales" },
+    { path: "dispatch", name: "Dispatch" },
+    { path: "quality", name: "Quality" },
+    { path: "retention", name: "Retention" },
+    { path: "customer-care", name: "Care" },
+    { path: "marketing", name: "Marketing" },
   ];
   for (const agent of AGENTS) {
-    await report.check(`${agent.name} overview puts Needs you before its counts`, async () => {
+    await report.check(`${agent.name} overview answers Needs you, Working on, Completed and Ask, in that order`, async () => {
       const before = errors.length;
-      await page.goto(`${BASE}/app/agents/${agent.path}`, { waitUntil: "networkidle" });
-      await page.getByRole("heading", { name: /^Needs you/ }).first().waitFor({ timeout: 30000 });
-      const text = await page.locator("main").innerText();
-      const needs = text.indexOf("Needs you");
-      const counts = text.indexOf(agent.count);
-      expect(counts > needs, `"${agent.count}" (${counts}) comes before Needs you (${needs})`);
-      const ask = await page.locator("main").getByRole("button", { name: "Ask Selestial" }).count();
-      expect(agent.ask ? ask > 0 : ask === 0, `Ask Selestial shown ${ask} times`);
-      await shot(`${agent.path}-overview`);
+      for (const width of [1440, 1000, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(`${BASE}/app/agents/${agent.path}`, { waitUntil: "networkidle" });
+        const main = page.locator("main");
+        const headings = ["Needs you", "Working on", "Completed", `Ask ${agent.name}`];
+        for (const name of headings) await main.getByRole("heading", { name, exact: true }).last().waitFor({ timeout: 30000 });
+        const until = Date.now() + 20000;
+        const loading = async () => main.locator('[data-slot="skeleton"], [aria-busy="true"]').count();
+        while ((await loading()) > 0 && Date.now() < until) await page.waitForTimeout(250);
+        expect((await loading()) === 0, `${agent.name} is still loading at ${width}px`);
+        const tops = [];
+        for (const name of headings) tops.push((await main.getByRole("heading", { name, exact: true }).last().boundingBox())?.y ?? -1);
+        expect(tops.every((top, i) => top > (i ? tops[i - 1] : -1)), `${agent.name} parts out of order at ${width}px: ${tops.join(", ")}`);
+        const text = await main.innerText();
+        expect(text.includes("last 7 days"), `${agent.name}'s Completed does not say it covers the last 7 days`);
+        const gaps = text.search(/Before .+ can do all of its work|Connections and work that need attention/);
+        if (gaps > -1) expect(gaps < text.lastIndexOf("Needs you"), `${agent.name}'s setup gaps are below Needs you`);
+        await noSidewaysScroll();
+        if (width === 1440) await shot(`${agent.path}-overview`);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
       expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
     });
   }

@@ -9,6 +9,8 @@ import { useMutation, useQuery } from "convex/react";
 
 import { AskAbout } from "@/components/app/agentic/ask";
 import { ShowMore } from "@/components/app/agentic/more";
+import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
+import { useDetail } from "@/components/app/detail-panel";
 import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -65,6 +67,9 @@ export function QualityOverviewScreen() {
   const now = useNow();
   // A case opens at its own address, beside the Cases list.
   const open = useRecordLink("qualityCase");
+  // A visit opens in the shared visit sheet, over the overview.
+  const detail = useDetail();
+  const openVisit = (jobId: string) => detail({ kind: "job", id: jobId as never });
   const overview = useStableQuery(api.quality.overview, now ? { companyId, asOf: now } : "skip");
   const permissions = useQuery(api.permissions.list, { companyId });
   const setPaused = useMutation(api.companies.setPausedAgents);
@@ -84,6 +89,9 @@ export function QualityOverviewScreen() {
   }
   const c = overview.counts;
   const h = header(overview);
+  const active = overview.work.recent.filter((r) => r.status === "running" || r.status === "queued" || r.status === "blocked");
+  const finished = overview.work.recent.filter((r) => !active.includes(r) && now - r.at <= WEEK_MS);
+  const closedWeek = overview.outcomes.filter((card) => card.closed && now - card.closed.at <= WEEK_MS);
   const pausedAgents = permissions?.pausedAgents ?? [];
   return (
     <>
@@ -147,22 +155,11 @@ export function QualityOverviewScreen() {
           </Panel>
         ) : null}
 
-        <Panel title="Needs you" action={<OpenLink href={`${QUALITY_PATH}/cases`}>All cases</OpenLink>}>
-          <div className="grid gap-3 p-4">
+        <OverviewPart id="quality-needs" title="Needs you" lead="Cases and visit reviews waiting on a person. Nothing is decided until you say so." action={<OpenLink href={`${QUALITY_PATH}/cases`}>All cases</OpenLink>}>
+          <div className="grid gap-3">
             {overview.needsAttention.length ? overview.needsAttention.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <Empty title="Nothing needs a decision" body="When a review, a report or a conversation needs a person, it appears here with what was found and what is missing." />}
           </div>
-        </Panel>
-
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Stat label="Decisions" value={String(c.decisions)} hint="Cases and reviews waiting on a person" href={`${QUALITY_PATH}/cases`} tone={c.decisions ? "warn" : undefined} />
-          <Stat label="Waiting on evidence" value={String(c.waiting)} hint="Requests out or awaiting approval" href={`${QUALITY_PATH}/reviews`} />
-          <Stat label="Open cases" value={String(c.cases)} href={`${QUALITY_PATH}/cases`} />
-          <Stat label="Link reviews" value={String(c.associations)} hint="Conversations a person matches to a visit" href={`${QUALITY_PATH}/playbook#associations`} tone={c.associations ? "warn" : undefined} />
-          <Stat label="Closed, 14 days" value={String(c.verifiedRecently)} hint="With what actually happened" />
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Panel title="Reviews waiting on a decision" action={<OpenLink href={`${QUALITY_PATH}/reviews`}>Reviews</OpenLink>}>
+          <Panel title={`Visit reviews waiting on a decision · ${overview.reviews.length}`} action={<OpenLink href={`${QUALITY_PATH}/reviews`}>Reviews</OpenLink>}>
             <ul className="divide-y divide-border">
               {overview.reviews.length ? overview.reviews.map((r) => (
                 <li key={r.id} className="grid gap-1 px-4 py-3">
@@ -173,66 +170,109 @@ export function QualityOverviewScreen() {
               )) : <li className="px-4 py-6 text-sm text-muted-foreground">No review is waiting on a decision.</li>}
             </ul>
           </Panel>
-          <Panel title="Waiting on evidence">
-            <ul className="divide-y divide-border">
-              {overview.waiting.length ? overview.waiting.map((w) => (
-                <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                  <span className="min-w-0">
-                    <span className="block font-medium text-strong">{w.purpose} · {w.who}</span>
-                    <span className="block text-xs text-muted-foreground">{w.statusWords}{w.job ? ` · ${w.job.service}, ${w.job.day}` : ""}</span>
-                  </span>
-                  <span className={cn("text-xs", w.overdue ? "font-semibold text-destructive-foreground" : "text-muted-foreground")}>{w.overdue ? "Past due" : `Due ${whenLabel(w.dueAt, now, timezone)}`}</span>
-                </li>
-              )) : <li className="px-4 py-6 text-sm text-muted-foreground">Nothing is waiting on a cleaner or a customer.</li>}
-            </ul>
-          </Panel>
-        </div>
+        </OverviewPart>
 
-        <Panel title="What Quality has been doing">
-          <div className="grid gap-3 p-4">
-            <p className="text-xs text-muted-foreground">
-              {c.decisions || c.waiting ? null : "Quiet. "}
-              {overview.work.counts.running} running · {overview.work.counts.queued} queued · {overview.work.counts.blocked} waiting · {overview.work.counts.failed} could not finish
-            </p>
-            {overview.work.recent.length ? (
-              <ShowMore
-                className="grid gap-3"
-                items={overview.work.recent}
-                noun="results"
-                itemKey={(r) => r.id}
-                render={(r) => (
-                  <div className="rounded-xl border border-border bg-background p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-strong">{RUN_WORDS[r.kind] ?? r.kind}</p>
-                      <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Badge variant={r.status === "failed" ? "error" : r.status === "blocked" ? "warning" : "outline"} size="sm">{STATUS_WORDS[r.status] ?? r.status}</Badge>
-                        {whenLabel(r.at, now, timezone)}
+        <OverviewPart id="quality-working" title="Working on" lead="Open cases, evidence Quality asked for, and the work it is running now.">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label="Decisions" value={String(c.decisions)} hint="Cases and reviews waiting on a person" href={`${QUALITY_PATH}/cases`} tone={c.decisions ? "warn" : undefined} />
+            <Stat label="Waiting on evidence" value={String(c.waiting)} hint="Requests out or awaiting approval" href={`${QUALITY_PATH}/reviews`} />
+            <Stat label="Open cases" value={String(c.cases)} href={`${QUALITY_PATH}/cases`} />
+            <Stat label="Link reviews" value={String(c.associations)} hint="Conversations a person matches to a visit" href={`${QUALITY_PATH}/playbook#associations`} tone={c.associations ? "warn" : undefined} />
+          </div>
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <Panel title="Waiting on evidence">
+              <ul className="divide-y divide-border">
+                {overview.waiting.length ? overview.waiting.map((w) => {
+                  const body = (
+                    <>
+                      <span className="min-w-0">
+                        <span className="block font-medium text-strong">{w.purpose} · {w.who}</span>
+                        <span className="block text-xs text-muted-foreground">{w.statusWords}{w.job ? ` · ${w.job.service}, ${w.job.day}` : ""}</span>
                       </span>
-                    </div>
-                    {r.result ? <p className="mt-1 text-sm text-foreground">{r.result}</p> : null}
-                    {r.checked.length || r.found.length || r.next.length || r.blockedReason ? (
-                      <details className="mt-2">
-                        <summary className="cursor-pointer text-xs font-medium text-brand-300">What I checked, found and will do next</summary>
-                        <div className="mt-2">
-                          <RunSummary checked={r.checked} found={r.found} next={r.next} now={now} timezone={timezone} blockedReason={r.blockedReason} />
-                        </div>
-                      </details>
-                    ) : null}
-                  </div>
-                )}
-              />
-            ) : (
-              <Empty title="No work yet" body="Quality starts when a crew reports a visit done, evidence arrives, or a concern is reported." />
-            )}
+                      <span className={cn("text-xs", w.overdue ? "font-semibold text-destructive-foreground" : "text-muted-foreground")}>{w.overdue ? "Past due" : `Due ${whenLabel(w.dueAt, now, timezone)}`}</span>
+                    </>
+                  );
+                  return (
+                    <li key={w.id}>
+                      {w.job ? (
+                        <button type="button" onClick={() => openVisit(w.job!.id)} className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left text-sm hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">{body}</button>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">{body}</div>
+                      )}
+                    </li>
+                  );
+                }) : <li className="px-4 py-6 text-sm text-muted-foreground">Nothing is waiting on a cleaner or a customer.</li>}
+              </ul>
+            </Panel>
+            <Panel title="Running now">
+              <div className="grid gap-3 p-4">
+                <p className="text-xs text-muted-foreground">
+                  {overview.work.counts.running} running · {overview.work.counts.queued} queued · {overview.work.counts.blocked} waiting · {overview.work.counts.failed} could not finish
+                </p>
+                {active.length ? active.map((r) => <RunCard key={r.id} run={r} now={now} timezone={timezone} onCase={open} onVisit={openVisit} />) : <p className="text-sm text-muted-foreground">{overview.agent.paused ? "Quality is paused and is running nothing." : "Nothing is running right now."}</p>}
+              </div>
+            </Panel>
           </div>
-        </Panel>
+        </OverviewPart>
 
-        <Panel title="Recently closed">
-          <div className="grid gap-3 p-4">
-            {overview.outcomes.length ? overview.outcomes.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <p className="text-sm text-muted-foreground">No case closed in the last 14 days.</p>}
+        <OverviewPart id="quality-done" title="Completed" lead="Cases closed and work finished in the last 7 days. Each opens the case or visit it concerned.">
+          <div className="grid gap-3">
+            {closedWeek.length ? closedWeek.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <Empty title="No case closed in the last 7 days" body="A case closes with what actually happened, never just because time passed." />}
           </div>
-        </Panel>
+          <Panel title="What Quality finished">
+            <div className="grid gap-3 p-4">
+              {finished.length ? <ShowMore className="grid gap-3" items={finished} noun="results" itemKey={(r) => r.id} render={(r) => <RunCard run={r} now={now} timezone={timezone} onCase={open} onVisit={openVisit} />} /> : <Empty title="No finished work in the last 7 days" body="Quality starts when a crew reports a visit done, evidence arrives, or a concern is reported." />}
+            </div>
+          </Panel>
+        </OverviewPart>
+
+        <AskList
+          id="quality-ask"
+          agent="Quality"
+          items={[
+            { label: "Show every open case", href: `${QUALITY_PATH}/cases` },
+            { label: "Show visit reviews waiting on a decision", href: `${QUALITY_PATH}/reviews` },
+            { label: "Ask which cases need a person, and why", prompt: "Which open Quality cases need a person, and what was found on each?" },
+            { label: "Ask what a case shows and what is missing", prompt: "Explain this Quality case: what the record shows, what was said, and what is still missing. Case: " },
+            { label: "Ask how a visit's review went", prompt: "Explain the Quality review of this visit: which requirements were met, missing or couldn't be checked. Visit: " },
+          ]}
+        />
       </div>
     </>
+  );
+}
+
+type Run = Overview["work"]["recent"][number];
+
+/** One piece of Quality's work: what it was, how it ended, what it checked and found, and the record it concerned. */
+function RunCard({ run: r, now, timezone, onCase, onVisit }: { run: Run; now: number; timezone: string; onCase: (id: string) => void; onVisit: (id: string) => void }) {
+  return (
+    <div className="rounded-xl border border-border bg-background p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-strong">{RUN_WORDS[r.kind] ?? r.kind}</p>
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant={r.status === "failed" ? "error" : r.status === "blocked" ? "warning" : "outline"} size="sm">{STATUS_WORDS[r.status] ?? r.status}</Badge>
+          {whenLabel(r.at, now, timezone)}
+        </span>
+      </div>
+      {r.result ? <p className="mt-1 text-sm text-foreground">{r.result}</p> : null}
+      {r.checked.length || r.found.length || r.next.length || r.blockedReason ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-medium text-brand-300">What I checked, found and will do next</summary>
+          <div className="mt-2">
+            <RunSummary checked={r.checked} found={r.found} next={r.next} now={now} timezone={timezone} blockedReason={r.blockedReason} />
+          </div>
+        </details>
+      ) : null}
+      {r.caseId ? (
+        <Button className="mt-2" size="xs" variant="outline" onClick={() => onCase(r.caseId!)}>
+          Open the case
+        </Button>
+      ) : r.jobId ? (
+        <Button className="mt-2" size="xs" variant="outline" onClick={() => onVisit(r.jobId!)}>
+          Open the visit
+        </Button>
+      ) : null}
+    </div>
   );
 }

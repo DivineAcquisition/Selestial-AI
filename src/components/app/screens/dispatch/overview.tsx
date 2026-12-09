@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
+import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useRecordLink } from "@/components/app/agentic/record-split";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, useRun } from "@/components/app/form";
@@ -132,7 +133,7 @@ export function DispatchOverviewScreen() {
   const tasks = [...overview.tasks].sort((a, b) => a.dueAt - b.dueAt);
   const withPerson = tasks.filter((task) => task.withPerson || task.handoffTo !== null || task.status === "needs_decision");
   const withDispatch = tasks.filter((task) => !withPerson.includes(task));
-  const did = activity?.filter((event) => event.actor.agent === "dispatch").slice(0, 12);
+  const did = activity?.filter((event) => event.actor.agent === "dispatch" && now - event.at <= WEEK_MS).slice(0, 12);
 
   return (
     <>
@@ -192,15 +193,16 @@ export function DispatchOverviewScreen() {
           </div>
         </Panel>
 
-        <section aria-labelledby="dispatch-approvals">
-          <h2 id="dispatch-approvals" className="mb-3 font-heading text-lg tracking-tight text-strong">
-            Needs you
-          </h2>
-          <DecisionsScreen department="Operations" />
-        </section>
-
         {overview.truncated ? <Incomplete what="visits" shown={200} total={overview.total} /> : null}
 
+        <OverviewPart id="dispatch-needs" title="Needs you" lead="Dispatch's proposals waiting for your decision, and tasks it handed to a person.">
+          <DecisionsScreen department="Operations" />
+          <Panel title={`Tasks with a person · ${withPerson.length}`}>
+            <TaskList list={withPerson} empty="No Dispatch task is with a person." now={now} timezone={timezone} onOpen={(taskId) => open({ kind: "task", id: taskId })} />
+          </Panel>
+        </OverviewPart>
+
+        <OverviewPart id="dispatch-working" title="Working on" lead="Today's and tomorrow's visits by what they still need, and the tasks Dispatch is handling itself.">
         <section aria-label="Today and tomorrow, counted">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {counts.map((count) => {
@@ -253,20 +255,29 @@ export function DispatchOverviewScreen() {
             </Panel>
           ) : null}
         </section>
-
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          <Panel title="With a person">
-            <TaskList list={withPerson} empty="No Dispatch task is with a person." now={now} timezone={timezone} onOpen={(taskId) => open({ kind: "task", id: taskId })} />
-          </Panel>
-          <Panel title="With Dispatch">
+          <Panel title={`Tasks with Dispatch · ${withDispatch.length}`}>
             <TaskList list={withDispatch} empty={overview.paused ? "Dispatch is paused and is working on nothing." : "Dispatch has no open task of its own."} now={now} timezone={timezone} onOpen={(taskId) => open({ kind: "task", id: taskId })} />
           </Panel>
-        </div>
+        </OverviewPart>
 
-        <Panel title="What Dispatch has been doing">
-          {did === undefined ? <Skeleton className="h-24" /> : <ActivityFeed events={did} now={now} timezone={timezone} onOpen={open} empty="Dispatch has done nothing in the company’s latest activity." />}
-          <p className="mt-3 text-xs text-muted-foreground">Taken from the company’s 60 most recent events. A visit’s full history is on the visit.</p>
-        </Panel>
+        <OverviewPart id="dispatch-done" title="Completed" lead="What Dispatch did in the last 7 days. Each opens the visit or task it concerned.">
+          <Panel>
+            {did === undefined ? <Skeleton className="h-24" /> : <ActivityFeed events={did} now={now} timezone={timezone} onOpen={open} empty="Dispatch did nothing in the last 7 days of the company's latest activity." />}
+            <p className="mt-3 text-xs text-muted-foreground">Taken from the company’s 60 most recent events. A visit’s full history is on the visit.</p>
+          </Panel>
+        </OverviewPart>
+
+        <AskList
+          id="dispatch-ask"
+          agent="Dispatch"
+          items={[
+            { label: "Show the Dispatch Board", href: linkTo("dispatch.dispatch-board") ?? undefined },
+            { label: "Show offers and coverage", href: linkTo("dispatch.offers-coverage") ?? undefined },
+            { label: "Ask which visits are short of cleaners, and who is free", prompt: "Are any visits today or tomorrow unstaffed or not yet accepted, and who is free to cover them?" },
+            { label: "Ask why a visit isn't staffed", prompt: "Why isn't this visit fully staffed, and which cleaners could take it? Visit: " },
+            { label: "Ask who is free at a time", prompt: "Which cleaners are free and ready to work at this time? When: " },
+          ]}
+        />
       </div>
     </>
   );

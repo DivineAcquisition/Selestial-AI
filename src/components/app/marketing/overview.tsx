@@ -5,6 +5,7 @@
  * doing. Every card rests on the company's own records and says so; a card with too little evidence is not shown,
  * and an empty company sees what to do first instead of invented opportunities. Nothing here launches anything.
  */
+import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useMutation } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -75,6 +76,10 @@ export function MarketingOverviewScreen() {
       const id = await create({ companyId, ...(input.goal ? { goal: input.goal } : {}), ...(input.serviceKind ? { serviceKind: input.serviceKind } : {}), ...(input.postalCodes?.length ? { postalCodes: input.postalCodes } : {}) });
       router.push(campaignPath(id));
     });
+  const waitingCampaigns = overview.campaigns.filter((c) => c.state === "in_review");
+  const otherCampaigns = overview.campaigns.filter((c) => c.state !== "in_review");
+  const activeRuns = overview.runs.filter((r) => r.state === "queued" || r.state === "running");
+  const doneRuns = overview.runs.filter((r) => !activeRuns.includes(r) && now > 0 && now - (r.finishedAt ?? r.queuedAt) <= WEEK_MS);
   const anyCampaign = overview.counts.draft + overview.counts.in_review + overview.counts.approved + overview.counts.launched + overview.counts.ended + overview.counts.archived > 0;
 
   return (
@@ -154,6 +159,56 @@ export function MarketingOverviewScreen() {
           </p>
         ) : null}
 
+        <OverviewPart id="marketing-needs" title="Needs you" lead="Campaigns waiting for your approval, weekly reviews to read, and what your records say is worth marketing. Nothing launches until you do it.">
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+          <Panel title={`Campaigns waiting for approval · ${waitingCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
+            {waitingCampaigns.length ? (
+              <ul className="divide-y divide-border">
+                {waitingCampaigns.map((c) => (
+                  <li key={c.id}>
+                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-strong">{c.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {c.channelWords}
+                          {c.version ? ` · version ${c.version.number}` : ""}
+                          {now ? ` · updated ${whenLabel(c.updatedAt, now, timezone)}` : ""}
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap gap-1.5">
+                        <CampaignStatePill state={c.state} words={c.stateWords} />
+                        {c.state === "launched" || c.state === "ended" ? <PlatformPill platform={c.platform} now={now} /> : null}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-6 text-sm text-muted-foreground">No campaign is waiting for approval.</p>
+            )}
+          </Panel>
+
+          <Panel title="Weekly reviews waiting for you">
+            {overview.reviews.length ? (
+              <ul className="divide-y divide-border">
+                {overview.reviews.map((r) => (
+                  <li key={r.id}>
+                    <a href={campaignPath(r.campaignId)} className="grid gap-0.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
+                      <span className="text-sm font-semibold text-strong">
+                        {r.campaign}: {VERDICT_WORDS[r.verdict] ?? r.verdict}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        Week of {r.week}. {r.recommendation}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-6 text-sm text-muted-foreground">No review is open. Each launched campaign gets one every Monday once it has a week of results.</p>
+            )}
+          </Panel>
+          </div>
         <Panel title="What your records say is worth marketing now">
           <div className="grid gap-3 p-4">
             {overview.opportunities.length ? (
@@ -227,6 +282,9 @@ export function MarketingOverviewScreen() {
           </div>
         </Panel>
 
+        </OverviewPart>
+
+        <OverviewPart id="marketing-working" title="Working on" lead="Drafts, campaigns ready for you to launch or already running, this month's posts, and what Marketing is drafting now.">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Figure label="Drafts" value={String(overview.counts.draft)} />
           <Figure label="Waiting for approval" value={String(overview.counts.in_review)} tone={overview.counts.in_review ? "warn" : undefined} />
@@ -234,54 +292,34 @@ export function MarketingOverviewScreen() {
           <Figure label="Launched by you" value={String(overview.counts.launched)} />
         </div>
 
-        <Panel title="Campaigns" action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
-          {overview.campaigns.length ? (
-            <ul className="divide-y divide-border">
-              {overview.campaigns.map((c) => (
-                <li key={c.id}>
-                  <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-strong">{c.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {c.channelWords}
-                        {c.version ? ` · version ${c.version.number}` : ""}
-                        {now ? ` · updated ${whenLabel(c.updatedAt, now, timezone)}` : ""}
-                      </span>
-                    </span>
-                    <span className="flex flex-wrap gap-1.5">
-                      <CampaignStatePill state={c.state} words={c.stateWords} />
-                      {c.state === "launched" || c.state === "ended" ? <PlatformPill platform={c.platform} now={now} /> : null}
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="px-4 py-6 text-sm text-muted-foreground">No campaigns yet.</p>
-          )}
-        </Panel>
-
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Panel title="Weekly reviews waiting for you">
-            {overview.reviews.length ? (
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+          <Panel title={`Campaigns · ${otherCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
+            {otherCampaigns.length ? (
               <ul className="divide-y divide-border">
-                {overview.reviews.map((r) => (
-                  <li key={r.id}>
-                    <a href={campaignPath(r.campaignId)} className="grid gap-0.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
-                      <span className="text-sm font-semibold text-strong">
-                        {r.campaign}: {VERDICT_WORDS[r.verdict] ?? r.verdict}
+                {otherCampaigns.map((c) => (
+                  <li key={c.id}>
+                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-strong">{c.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {c.channelWords}
+                          {c.version ? ` · version ${c.version.number}` : ""}
+                          {now ? ` · updated ${whenLabel(c.updatedAt, now, timezone)}` : ""}
+                        </span>
                       </span>
-                      <span className="text-xs text-muted-foreground">
-                        Week of {r.week}. {r.recommendation}
+                      <span className="flex flex-wrap gap-1.5">
+                        <CampaignStatePill state={c.state} words={c.stateWords} />
+                        {c.state === "launched" || c.state === "ended" ? <PlatformPill platform={c.platform} now={now} /> : null}
                       </span>
                     </a>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-6 text-sm text-muted-foreground">No review is open. Each launched campaign gets one every Monday once it has a week of results.</p>
+              <p className="px-4 py-6 text-sm text-muted-foreground">No other campaign is in progress.</p>
             )}
           </Panel>
+
           <Panel title="Posts this month" action={<OpenLink href={`${MARKETING_PATH}/content-creative?view=plan&month=${overview.content.month}`}>Content plan</OpenLink>}>
             <div className="grid grid-cols-3 gap-3 p-4">
               <Figure label="Planned" value={String(overview.content.planned)} />
@@ -289,22 +327,39 @@ export function MarketingOverviewScreen() {
               <Figure label="Posted by you" value={String(overview.content.posted)} />
             </div>
           </Panel>
-        </div>
-
-        <section aria-labelledby="marketing-activity" className="grid gap-3">
-          <h2 id="marketing-activity" className="text-sm font-semibold text-strong">
-            What Marketing has been doing
-          </h2>
-          {overview.runs.length ? (
+          </div>
+          {activeRuns.length ? (
             <div className="grid gap-3 lg:grid-cols-2">
-              {overview.runs.slice(0, 4).map((r) => (
-                <RunTrace key={r.id} title={`${RUN_TITLES[r.kind] ?? "Working"}${now ? ` · ${whenLabel(r.queuedAt, now, timezone)}` : ""}`} state={r.state} steps={r.steps as RunStep[]} error={r.error} />
+              {activeRuns.map((r) => (
+                <RunWithCampaign key={r.id} run={r} now={now} timezone={timezone} />
+              ))}
+            </div>
+          ) : null}
+        </OverviewPart>
+
+        <OverviewPart id="marketing-done" title="Completed" lead="What Marketing drafted or planned in the last 7 days, step by step, with what it cost. Each opens its campaign.">
+          {doneRuns.length ? (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {doneRuns.slice(0, 6).map((r) => (
+                <RunWithCampaign key={r.id} run={r} now={now} timezone={timezone} />
               ))}
             </div>
           ) : (
             <Empty title="No work in the last 7 days" body="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
           )}
-        </section>
+        </OverviewPart>
+
+        <AskList
+          id="marketing-ask"
+          agent="Marketing"
+          items={[
+            { label: "Show every campaign", href: `${MARKETING_PATH}/campaigns` },
+            { label: "Show this month's content plan", href: `${MARKETING_PATH}/content-creative?view=plan&month=${overview.content.month}` },
+            overview.access.workspace.ok && { label: "Ask which campaigns are waiting on me", prompt: "Which Marketing campaigns are waiting for my approval or my launch, and what does each still need?" },
+            overview.access.workspace.ok && { label: "Ask what my records say is worth marketing", prompt: "What do my records say is worth marketing right now, and what is the evidence for each?" },
+            canWork && { label: "Ask Marketing to plan next month's posts", prompt: "Plan next month's organic posts as drafts I can edit. Don't post anything." },
+          ]}
+        />
 
         <details className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">
           <summary className="cursor-pointer font-medium text-strong">What has worked for cleaning companies like yours</summary>
@@ -318,5 +373,17 @@ export function MarketingOverviewScreen() {
       </div>
       <MarketingChat open={chat} onClose={() => setChat(false)} />
     </>
+  );
+}
+
+type Run = MarketingOverview["runs"][number];
+
+/** One piece of Marketing's work, with a way to the campaign it was for. */
+function RunWithCampaign({ run: r, now, timezone }: { run: Run; now: number; timezone: string }) {
+  return (
+    <div className="grid content-start gap-2">
+      <RunTrace title={`${RUN_TITLES[r.kind] ?? "Working"}${now ? ` · ${whenLabel(r.queuedAt, now, timezone)}` : ""}`} state={r.state} steps={r.steps as RunStep[]} error={r.error} />
+      {r.campaignId ? <OpenLink href={campaignPath(r.campaignId)}>Open the campaign</OpenLink> : null}
+    </div>
   );
 }

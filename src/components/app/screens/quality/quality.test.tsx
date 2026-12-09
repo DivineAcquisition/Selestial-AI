@@ -79,6 +79,22 @@ describe("Quality's screens", () => {
     noScores(page);
   });
 
+  it("the overview is in Recruiter's four parts, setup problems first, and every finished piece of work opens its record", () => {
+    const page = html(<QualityOverviewScreen />);
+    keep("overview-four-parts", page);
+    const words = page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const at = ["Needs you", "Working on", "Completed", "Ask Quality"].map((part) => words.indexOf(part));
+    expect(at.every((index) => index > -1), at.join(",")).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    const problems = words.indexOf("Connections and work that need attention");
+    if (problems > -1) expect(problems).toBeLessThan(at[0]);
+    // Each card says how to open what it concerned; no card is a dead end.
+    const done = words.slice(at[2], at[3]);
+    const runs = (sample.overview as { work: { recent: { status: string; at: number; caseId: string | null; jobId: string | null }[] } }).work.recent.filter((r) => !["running", "queued", "blocked"].includes(r.status) && NOW - r.at <= 7 * 86_400_000);
+    const linked = runs.filter((r) => r.caseId || r.jobId).length;
+    expect((done.match(/Open the (case|visit)/g) ?? []).length).toBe(linked);
+  });
+
   it("reviews list every completed visit with its record, and a missing photo is waiting on evidence, not a failure", () => {
     const page = html(<QualityReviewsScreen />);
     keep("reviews", page);

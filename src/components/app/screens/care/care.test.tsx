@@ -63,7 +63,12 @@ describe("Care screens", () => {
     const page = html(<CareOverviewScreen />);
     keep("01-overview", page);
     const words = text(page);
-    for (const line of ["Care", "Waiting on you", "Urgent", "Lee Chen", "Promised updates due", "Steps that didn't go through", "What Care has been doing", "Pause Care"]) expect(words, line).toContain(line);
+    for (const line of ["Care", "Waiting on you", "Urgent", "Lee Chen", "Promised updates due", "Steps that didn't go through", "Pause Care"]) expect(words, line).toContain(line);
+    // The four parts, in Recruiter's order: Needs you, Working on, Completed (7 days), Ask.
+    const at = ["Needs you", "Working on", "Completed", "Ask Care"].map((part) => words.indexOf(part));
+    expect(at.every((index) => index > -1), at.join(",")).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(words).toContain("in the last 7 days");
     expect(words).toContain("Your company's rules read each message. No AI credits are used.");
     honest(page);
   });

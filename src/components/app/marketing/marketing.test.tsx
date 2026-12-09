@@ -138,6 +138,23 @@ describe("Marketing screens", () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
+  it("lays the overview out in Recruiter's four parts, with a campaign waiting for approval under Needs you", () => {
+    const waiting = { id: campaignId, name: "Spring deep cleans", channelWords: "Meta ads to your booking page", version: { number: 1, state: "in_review", origin: "agent" }, updatedAt: Date.UTC(2026, 11, 1), state: "in_review", stateWords: "Waiting for approval", platform: null };
+    data["marketing:overview"] = { ...emptyOverview, setup: { done: true, claims: 1 }, counts: { ...emptyOverview.counts, in_review: 1 }, campaigns: [waiting] } as never;
+    const page = render("owner", <MarketingOverviewScreen />);
+    snapshot("overview-in-four-parts", page);
+    const words = text(page);
+    const at = ["Needs you", "Working on", "Completed", "Ask Marketing"].map((part) => words.lastIndexOf(part));
+    expect(at.every((index) => index > -1), at.join(",")).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    const needs = words.slice(at[0], at[1]);
+    expect(needs).toContain("Campaigns waiting for approval · 1");
+    expect(needs).toContain("Spring deep cleans");
+    expect(words.slice(at[1], at[2])).toContain("No other campaign is in progress.");
+    expect(words.slice(at[2], at[3])).toContain("No work in the last 7 days");
+    expect(words).toContain("Show every campaign");
+  });
+
   it("lists campaigns with Selestial's status and the platform's report apart, and offers no launch button", () => {
     const row = { id: campaignId, name: "Move-out cleans · Meta", goal: "more_bookings" as const, goalWords: "More booked cleanings", channel: "meta_to_booking" as const, channelWords: "Meta ads to your booking page", state: "launched" as const, stateWords: "Launched by you", platform, trackingCode: "sel-abc123", version: { number: 2, state: "approved" as const, origin: "person" as const }, approved: true, launchedAt: Date.UTC(2026, 10, 20), updatedAt: Date.UTC(2026, 11, 1), offer: null };
     data["marketing:campaigns"] = { campaigns: [row], canEdit: true, access: ok } satisfies CampaignList;

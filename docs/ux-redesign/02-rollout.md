@@ -169,3 +169,100 @@ Built on PR #276 (Finance shown as Revenue, referral sign-up), which was still o
 - Cleaners has no view tabs: its four overview tiles already filter the directory, and repeating them as tabs
   would show the same choice twice.
 - Revenue's other tabs (Team pay, Expenses, Statements) were not in this workstream.
+
+## 3. Agent overview pages
+
+**What changed**
+- Six agent overviews now use Recruiter's layout: Sales, Dispatch, Quality, Retention, Care and Marketing.
+  Each one answers four questions in the same order:
+  - **Needs you:** what is waiting on a person. Nothing here happens until they say so.
+  - **Working on:** what the agent has under way, with the counts that used to open each page.
+  - **Completed:** what the agent finished in the last 7 days, and nothing older. The lead says so.
+  - **Ask:** common requests to start from.
+- Setup gaps stay above Needs you, where they were:
+  - Sales: "Before Sales can do all of its work";
+  - Quality: "Connections and work that need attention";
+  - the other agents: the status card's "Next".
+- **Every card opens its record:**
+  - opportunities and actions open in Sales' record panel;
+  - Quality's finished work says "Open the case" or "Open the visit" when it concerned one;
+  - Dispatch's tasks open the task, and its events open the visit or task they name;
+  - Retention's and Care's cards open the case or request;
+  - Marketing's runs link to their campaign.
+- **Ask offers only what the agent's chat tools can finish.**
+  - Links go to the page that answers the request. Chat requests start the chat with the words filled in, and
+    the person can change them before anything is sent.
+  - Chat requests show only where the chat is there to take them.
+  - Marketing's chat requests show only to people who can use its workspace. "Plan next month's posts" shows
+    only to people who may run Marketing.
+
+| Agent | Links | Chat requests, and the tool that answers each |
+| --- | --- | --- |
+| Sales | the pipeline; follow-ups due | which opportunities wait on me, and where one stands (`list_sales_opportunities`, `get_record`) |
+| Dispatch | the Dispatch Board; offers and coverage | which visits are short of cleaners and who is free (`list_jobs`, `cleaners_free_at`); why a visit isn't staffed (`inspect_visit_staffing`); who is free at a time (`cleaners_free_at`) |
+| Quality | open cases; visit reviews waiting on a decision | which cases need a person (`list_quality_cases`); what a case shows (`explain_quality_case`); how a visit's review went (`explain_quality_review`) |
+| Retention | cases waiting on you; recovery | which cases wait on me; one client's open cases (`list_retention_cases`) |
+| Care | requests waiting for you; promised updates | which requests wait on me; which are urgent and who has each (`list_care_requests`) |
+| Marketing | every campaign; this month's content plan | which campaigns wait on me, and what is worth marketing (`marketing_overview`); plan next month's posts as drafts (`plan_marketing_content`) |
+
+- What moved where, by agent:
+  - **Sales:**
+    - Needs you holds the review queue and the opportunities whose next step is a person's.
+    - Completed holds bookings confirmed and messages sent or finished.
+    - The 30-day measures stay at the end.
+  - **Dispatch:**
+    - Needs you holds the decisions and the tasks with a person.
+    - Working on holds the day's counts and Dispatch's own tasks.
+    - Completed holds Dispatch's activity.
+  - **Quality:**
+    - Needs you holds the cases needing a decision and the visit reviews waiting on one.
+    - Working on holds the counts, the evidence it is waiting on, and what is running now.
+    - Completed holds the cases closed and the finished work.
+  - **Retention:**
+    - Needs you holds the cases waiting on the owner and overdue commitments.
+    - Working on holds the cases being worked and renewals.
+    - Completed holds the cases closed, each with what actually happened.
+    - "Needs you" is no longer repeated as a count under Working on.
+  - **Care:**
+    - Needs you holds urgent requests and decisions.
+    - Working on holds promised updates and steps that didn't go through.
+    - Completed holds what Care did, with the week's counts of requests resolved and steps carried out.
+  - **Marketing:**
+    - Needs you holds the campaigns waiting for approval, the weekly reviews and the opportunities.
+    - Working on holds the other campaigns, posts and runs under way.
+    - Completed holds the runs that finished.
+- Shared pieces live in `agentic/overview-parts.tsx`: `OverviewPart`, `QuestionHeading` (moved out of
+  Recruiter), `AskList` and `WEEK_MS`. No new tables, libraries or design tokens.
+
+**What was checked, and how**
+- Unit tests:
+  - `agent-overviews.test.tsx` covers Sales, Dispatch and Retention. Each checks:
+    - the four parts in order, with setup gaps above Needs you;
+    - Completed keeps the last 7 days: a record from 2 days ago shows and one from 20 days ago does not;
+    - the Ask requests.
+    - For Sales, it also checks that chat requests are hidden when no chat is there to take them.
+  - The Quality, Care and Marketing screen tests check the four parts in order. Quality also checks that every
+    finished piece of work tied to a case or visit has its open button.
+- Layout at 1440, 1000 and 390 px, rendered with the app's compiled styles in the shell frame. The pages
+  were written out by the tests above with `VISUAL_OUT` (or `MARKETING_SNAPSHOT_DIR`), on the test data and
+  on Marketing's empty overview:
+  - no overview scrolls sideways;
+  - none is left with a loading placeholder.
+- `tests/e2e/redesign-screens.mjs` now checks all six overviews at the three widths:
+  - the four headings appear in order on the page;
+  - Completed says "last 7 days";
+  - setup gaps are above Needs you;
+  - nothing is left loading and the page doesn't scroll sideways.
+  - This replaces the older "Needs you before its counts" check. That check looked for count labels that
+    moved in this workstream.
+- **Not run signed in**, for the same reason as workstream 1.
+
+**Gaps left open**
+- Completed is limited to what each overview already loads:
+  - Sales: its recent bookings and actions;
+  - Quality: its recent runs;
+  - Dispatch: the company's 60 most recent events.
+  A busy week can therefore show fewer items than happened. Each part links to its full list.
+- Prospector has no overview of this kind yet. It was not in this workstream.
+- Dispatch's Completed is the activity feed. A line opens its visit or task only when the event names one.
+  An event with no record has nothing to open.
