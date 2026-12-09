@@ -143,16 +143,11 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         className={cn(
-          "pointer-events-auto relative inline-flex h-(--app-dock-size) max-w-full items-center gap-2.5 overflow-hidden rounded-full border bg-card py-1.5 pr-3.5 pl-2 text-sm shadow-[0_12px_32px_-12px_rgba(81,38,199,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+          "pointer-events-auto relative inline-flex h-(--app-dock-size) max-w-full items-center gap-2.5 overflow-hidden rounded-full border bg-card py-1.5 pr-3.5 pl-4 text-sm shadow-[0_12px_32px_-12px_rgba(81,38,199,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
           needsYou ? "border-warning/60" : "border-brand-500/40",
         )}
       >
         {needsYou || working ? <BorderBeam size={50} duration={needsYou ? 6 : 4} colorFrom={needsYou ? "#f0b45c" : "#6838ef"} colorTo="#b39eff" borderWidth={2} /> : null}
-        <span className="flex -space-x-1.5">
-          {agents.map((agent) => (
-            <AgentAvatar key={agent.agent} agent={agent.agent} state={agent.state} size="sm" />
-          ))}
-        </span>
         <span className="min-w-0 text-left leading-tight">
           <span className="block text-xs font-semibold text-strong">Your team</span>
           <span className={cn("block truncate text-[11px]", needsYou ? "font-medium text-warning-foreground" : "text-muted-foreground")}>{teamLine(agents)}</span>
