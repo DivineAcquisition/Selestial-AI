@@ -20,9 +20,10 @@ runtime's exports and never edits its files or tables.
 | Reliability judged from evidence | **Built** for capacity: a read that was cut short, holds only, or a shortfall far ahead lowers it. |
 | Compute router: four levels (`router.ts`) | **Built and tested. Not wired yet:** the runtime calls it once its one-line change in `loop.ts` lands. |
 | Pre-run check `mayRun` | **Built and tested. Not wired yet.** It reads the plan and the local credit balance. It does not charge credits. |
+| Credits for runtime runs (`charging.ts`) | **Built and tested. Not wired yet:** the runtime calls it. 1 credit per finished run (`agent_run`), on rate card `2026-12r`, approved by the owner on December 9, 2026. It takes effect once `BILLING_RATE_CARD` is set to `2026-12r`. |
 | Business Context Engine (`context.ts`) | **Built and tested.** Company Chat uses it for open situations. For runtime runs it is exported as `agentContext`; it is not wired in until the runtime adds it to its prompt. |
 | Best-of-N selection (`bestOfN.ts`) | **Built and tested** with the runtime's mock provider. One task is registered (`applicant_reply`). **Not wired:** no live flow calls it yet. |
-| Bounded simulation | Planned |
+| Bounded simulation (`simulate.ts`) | **Built and tested.** Each capacity shortfall carries what would cover it, worked out on a copy: one more cleaner, the fewest cleaners needed, or visits moved to a day with room. Shown under "Why" on the Home card. |
 | Continuous improvement (`improvement.ts`, `improvementJobs.ts`) | **Built and tested.** Proposals for staff from what people did with agents' proposals and situations, and shadow experiments on the capacity thresholds. Recommends only. |
 | Staff screen (`/staff/intelligence`, `staffOverview`) | **Built and tested.** Counts across companies: situations, live handoffs by lane, decision records by worst step, level and tier, and runtime runs still working. No company's details; model cost for staff admins only. |
 | Owner card on Home (`situation-cards.tsx`) | **Built, with component tests.** Not yet checked in a browser. Recruiter's existing "Urgent requests" list also shows the handoff. |
@@ -117,6 +118,38 @@ stay within the budget (6,000 characters by default).
 - Moving up a tier mid-task still needs one of the objective signals in `lib/ai/routing.ts`.
 - No level's limits exceed the runtime's defaults.
 
+## Credits for runtime runs
+
+A runtime run that finishes its work is one unit of `agent_run`. It is 1 credit on rate card `2026-12r`, approved by
+the owner on December 9, 2026: the `2026-12k` rates unchanged, plus this. It goes through the same lifecycle as other
+AI work (`lib/billing/executions.ts`):
+1. It is priced, and plan, agent and spending controls are checked.
+2. Autumn holds the credit.
+3. The credit is charged if the run is done, and released if the run fails or is stopped.
+
+There is one charge per run (key `agent-run:<runId>`), so asking twice charges once. When billing isn't connected at
+all, the run goes ahead uncharged and is marked unchecked, as `mayRun` treats it. Any other refusal stops the run
+before its first model call: no rate on the card in force, out of credits, over a budget or threshold, or not in the
+plan.
+
+The proposed Prospector card (`2026-12p`) has no `agent_run` rate. If it is approved, its successor should carry this
+rate too.
+
+## Bounded simulation
+
+For each shortfall, the capacity pass tries a few ways out on a copy of the forecast (`simulateCapacity`):
+- **One more cleaner.** Free on the short days for the team's average day, in the short areas, with the short skills.
+- **The fewest such cleaners** that clear every short day, up to 5.
+- **Moving unaccepted visits.** A visit moves from a short day to the same time one to three days later. A move is
+  kept only if it lowers the shortfall and the new day stays clear. At most 10 moves.
+
+Each option says whether it clears every short day. If not, it says what is left: the short days, and the minutes
+short, counting each day's worst group once.
+
+A pass is bounded at 60 forecasts and is deterministic. The options appear in the decision record as alternatives
+not chosen, and under "Why" on the Home card. Nothing is carried out: moving a visit means asking the customer, and
+adding a cleaner means hiring. Both stay with the Owner and Recruiter.
+
 ## Continuous improvement
 
 It learns only from what people already did with agents' work, and it only recommends. A review runs every 6 hours.
@@ -176,5 +209,9 @@ Recruiter's drafting belongs to the agent runtime, which can adopt it.
 
 ## Not built yet
 
-- **Credit charging.** `mayRun` is a pre-check on Selestial's copy of the balance. Runtime runs are not yet charged
-  through a rate card.
+- **Charging wired into runs.** `charging.ts` is ready. The runtime calls it:
+  - `openRunCharge` when a run is enqueued;
+  - `reserveRunCharge` before the first model call;
+  - `settleRunCharge` when the run ends.
+
+  Until the runtime does, and until `BILLING_RATE_CARD` is `2026-12r`, runs stay uncharged.
