@@ -64,6 +64,17 @@ const capacityDayValidator = v.object({
   shortMinutes: v.number(),
 });
 
+/** One service area short on one day (capacity.ts `forecastAreas`). */
+const areaDayValidator = v.object({
+  area: v.string(),
+  day: v.string(),
+  freeMinutes: v.number(),
+  openMinutes: v.number(),
+  shortMinutes: v.number(),
+  /** Ready cleaners who serve the area. */
+  cleaners: v.number(),
+});
+
 export const intelligenceTables = {
   situations: defineTable({
     companyId: v.id("companies"),
@@ -90,6 +101,8 @@ export const intelligenceTables = {
         /** Extra cleaner-days the busiest short day needs, at the team's average working day. */
         cleanersNeeded: v.number(),
         firstShortDay: v.string(),
+        /** Areas short on a day, even when the company's total fits. Absent on rows found before areas were read. */
+        areas: v.optional(v.array(areaDayValidator)),
       }),
     ),
     rulesVersion: v.string(),

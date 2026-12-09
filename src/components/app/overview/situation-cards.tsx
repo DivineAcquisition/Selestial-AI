@@ -118,6 +118,33 @@ export function SituationCard({ situation }: { situation: Situation }) {
               </table>
             </div>
           ) : null}
+          {situation.areas.length ? (
+            <div>
+              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Short areas</h4>
+              <table className="mt-1.5 w-full text-left text-sm">
+                <thead className="text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="py-1 font-normal">Area</th>
+                    <th scope="col" className="py-1 font-normal">Day</th>
+                    <th scope="col" className="py-1 font-normal">Free time</th>
+                    <th scope="col" className="py-1 font-normal">Not yet accepted</th>
+                    <th scope="col" className="py-1 font-normal">Short by</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {situation.areas.map((area) => (
+                    <tr key={`${area.area}:${area.day}`} className="border-t border-border/60">
+                      <td className="py-1 text-strong">{area.area}</td>
+                      <td className="py-1">{dayLabel(area.day)}</td>
+                      <td className="py-1">{hours(area.freeMinutes)}</td>
+                      <td className="py-1">{hours(area.openMinutes)}</td>
+                      <td className="py-1 font-medium text-strong">{hours(area.shortMinutes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           {situation.explanation ? (
             <>
               <div>

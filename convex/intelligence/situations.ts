@@ -20,9 +20,11 @@ import { noticeInApp } from "../lib/activation/notices";
 import { authorityFor, type Authority } from "../lib/authority";
 import { dayStartOf, loadSupply } from "../lib/booking/capacity";
 import { notFound } from "../lib/errors";
+import { normalizePostalCode } from "../lib/settings/business";
+import { ACTIVE_ASSIGNMENT } from "../lib/statuses";
 import { recordEvent, type Actor } from "../lib/events";
 import { setTaskState } from "../lib/taskState";
-import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastCapacity, HORIZON_DAYS, judgeCapacity, type CapacityFinding, type Forecast } from "./capacity";
+import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastAreas, forecastCapacity, HORIZON_DAYS, judgeCapacity, staffingDays, type AreaDemand, type CapacityFinding, type Forecast } from "./capacity";
 import { ContractError, closeHandoff, openHandoff, type Opened } from "./handoffs";
 import type { CheckStatus, ResponseState, Severity } from "./schema";
 
@@ -31,6 +33,9 @@ export const CAPACITY_KEY = "capacity_shortfall";
 /** After the Owner dismisses a shortfall, the same or a milder one is not raised again for this long. */
 export const DISMISS_QUIET_MS = 7 * 86_400_000;
 const DAY = 86_400_000;
+const MINUTE = 60_000;
+/** Scheduled visits one area read takes, nearest first. Past it, later days are not split by area (reliability says so). */
+export const AREA_VISIT_READ = 300;
 const SEVERITY_RANK: Record<Severity, number> = { watch: 0, warning: 1, critical: 2 };
 const DISPATCH: Actor = { kind: "agent", agent: "dispatch" };
 
@@ -63,6 +68,13 @@ function planFor(authority: Authority, finding: CapacityFinding, reliable: boole
   return { state: "observed", response: `Nothing was handed to Recruiter. ${why}`, authorityWords: why, check: { status: "blocked", detail: why } };
 }
 
+function shortWords(finding: CapacityFinding): string {
+  const team = finding.shortDays.length;
+  const areas = new Set(finding.areaShort.map((a) => a.area)).size;
+  const parts = [team > 0 ? `${team} short ${team === 1 ? "day" : "days"} for the whole team` : null, areas > 0 ? `${areas} ${areas === 1 ? "area" : "areas"} short on ${new Set(finding.areaShort.map((a) => a.day)).size} ${new Set(finding.areaShort.map((a) => a.day)).size === 1 ? "day" : "days"}` : null];
+  return `${parts.filter(Boolean).join("; ")}.`;
+}
+
 function minutesWords(minutes: number): string {
   const hours = Math.round((minutes / 60) * 10) / 10;
   return `${hours} ${hours === 1 ? "hour" : "hours"}`;
@@ -73,12 +85,55 @@ function describe(forecast: Forecast, finding: CapacityFinding): { title: string
     const days = finding.nearDays.map((d) => dayWords(d.day)).join("; ");
     return { title: "The team is close to fully booked", summary: `Booked work fills at least 90% of the team's available time on ${finding.nearDays.length} of the next ${HORIZON_DAYS} days (${days}).` };
   }
+  if (finding.shortDays.length === 0) {
+    const worst = finding.areaShort.reduce((a, b) => (b.shortMinutes > a.shortMinutes ? b : a));
+    const areas = [...new Set(finding.areaShort.map((a) => a.area))];
+    const days = staffingDays(finding);
+    const where = areas.length === 1 ? areas[0]! : `${areas.length} service areas`;
+    return {
+      title: days.length === 1 ? `Not enough cleaners for ${where} on ${dayWords(days[0]!)}` : `Not enough cleaners for ${where} on ${days.length} of the next ${HORIZON_DAYS} days`,
+      summary: `Visits in ${worst.area} on ${dayWords(worst.day)} need ${minutesWords(worst.shortMinutes)} more than the ${worst.cleaners === 0 ? "no ready cleaners who serve it have" : `${worst.cleaners} ready ${worst.cleaners === 1 ? "cleaner who serves it has" : "cleaners who serve it have"}`} free, about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} there. The team as a whole has room that day.`,
+    };
+  }
   const worst = finding.shortDays.reduce((a, b) => (b.shortMinutes > a.shortMinutes ? b : a));
   const count = finding.shortDays.length;
+  const shortAreas = [...new Set(finding.areaShort.map((a) => a.area))];
+  const areaNote = shortAreas.length > 0 ? ` Areas short on their own: ${shortAreas.join(", ")}.` : "";
   return {
     title: count === 1 ? `Not enough cleaner time on ${dayWords(worst.day)}` : `Not enough cleaner time on ${count} of the next ${HORIZON_DAYS} days`,
-    summary: `Booked work is ${minutesWords(worst.shortMinutes)} more than the ready team said it can work on ${dayWords(worst.day)}, about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} for that day. ${forecast.cleaners} ready ${forecast.cleaners === 1 ? "cleaner has" : "cleaners have"} stated availability.`,
+    summary: `Booked work is ${minutesWords(worst.shortMinutes)} more than the ready team said it can work on ${dayWords(worst.day)}, about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} for that day. ${forecast.cleaners} ready ${forecast.cleaners === 1 ? "cleaner has" : "cleaners have"} stated availability.${areaNote}`,
   };
+}
+
+/**
+ * Each scheduled visit's unaccepted crew places with its postal code, nearest first. Holds carry no address and stay in
+ * the company-wide count. `cut` is true when the read stopped before the window's end.
+ */
+export async function loadAreaDemand(ctx: QueryCtx, companyId: Id<"companies">, from: number, to: number): Promise<{ demand: AreaDemand[]; cut: boolean }> {
+  const jobs = await ctx.db
+    .query("jobs")
+    .withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "scheduled").gte("startsAt", from - DAY).lt("startsAt", to))
+    .take(AREA_VISIT_READ);
+  const postal = new Map<string, string>();
+  const demand: AreaDemand[] = [];
+  for (const job of jobs) {
+    const span = { startsAt: job.startsAt, endsAt: job.endsAt + (job.arrivalWindowMinutes ?? 0) * MINUTE };
+    if (span.endsAt <= from) continue;
+    const assignments = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_job", (q) => q.eq("companyId", companyId).eq("jobId", job._id))
+      .take(30);
+    const crew = Math.max(0, (job.requiredCrew ?? 1) - assignments.filter((a) => ACTIVE_ASSIGNMENT.includes(a.status)).length);
+    if (crew === 0) continue;
+    let code = postal.get(job.propertyId);
+    if (code === undefined) {
+      const property = await ctx.db.get(job.propertyId);
+      code = property ? normalizePostalCode(property.address.postalCode) : "";
+      postal.set(job.propertyId, code);
+    }
+    if (code) demand.push({ postalCode: code, span, crew });
+  }
+  return { demand, cut: jobs.length === AREA_VISIT_READ };
 }
 
 export type Observed = { situationId: Id<"situations"> | null; outcome: "none" | "opened" | "refreshed" | "resolved" | "quiet"; state?: ResponseState };
@@ -90,7 +145,8 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
 
   const supply = await loadSupply(ctx, company, now, now + (HORIZON_DAYS + 1) * DAY);
   const forecast = forecastCapacity(supply, now);
-  const finding = judgeCapacity(forecast);
+  const areaRead = await loadAreaDemand(ctx, companyId, now, now + (HORIZON_DAYS + 1) * DAY);
+  const finding = judgeCapacity(forecast, forecastAreas(supply, areaRead.demand, now));
   const open = await ctx.db
     .query("situations")
     .withIndex("by_company_key_status", (q) => q.eq("companyId", companyId).eq("key", CAPACITY_KEY).eq("status", "open"))
@@ -102,8 +158,8 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
     return { situationId: open._id, outcome: "resolved" };
   }
 
-  const reliability = capacityReliability(forecast, finding);
-  const capacity = { horizonDays: HORIZON_DAYS, days: forecast.days, cleanersNeeded: finding.cleanersNeeded, firstShortDay: finding.firstShortDay ?? finding.nearDays[0]!.day };
+  const reliability = capacityReliability(forecast, finding, { areasCut: areaRead.cut, sharedCleaners: supply.cleaners.some((c) => c.areas.length > 1) });
+  const capacity = { horizonDays: HORIZON_DAYS, days: forecast.days, cleanersNeeded: finding.cleanersNeeded, firstShortDay: finding.firstShortDay ?? finding.nearDays[0]!.day, ...(finding.areaShort.length > 0 ? { areas: finding.areaShort } : {}) };
   const { title, summary } = describe(forecast, finding);
 
   if (!open) {
@@ -152,7 +208,7 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
 
   const checks: { name: string; status: CheckStatus; detail: string }[] = [
     { name: "Forecast read", status: forecast.through === undefined ? "passed" : "missing_information", detail: forecast.through === undefined ? "Every visit and hold in the window was read." : "The read was cut short." },
-    { name: "Shortfall found", status: "passed", detail: finding.needsStaffing ? `${finding.shortDays.length} short ${finding.shortDays.length === 1 ? "day" : "days"}.` : "Busy, not short." },
+    { name: "Shortfall found", status: "passed", detail: finding.needsStaffing ? shortWords(finding) : "Busy, not short." },
     { name: "Authority", ...plan.check },
   ];
 
@@ -191,9 +247,18 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
       { fact: summary, kind: "verified", source: { table: "jobs", read: `scheduled and in-progress visits, ${forecast.days[0]!.day} to ${forecast.days.at(-1)!.day}` }, asOf: now },
       { fact: `${forecast.cleaners} ready cleaners with stated weekly availability, less time off.`, kind: "verified", source: { table: "availabilityWindows", read: "ready cleaners" }, asOf: now },
       { fact: `An average working day for this team is ${minutesWords(forecast.averageDayMinutes)}.`, kind: "observation", source: { table: "availabilityWindows" }, asOf: now },
+      ...finding.areaShort.slice(0, 5).map((a) => ({
+        fact: `${a.area} on ${dayWords(a.day)}: ${minutesWords(a.openMinutes)} of visits nobody has accepted, ${minutesWords(a.freeMinutes)} free among ${a.cleaners} ready ${a.cleaners === 1 ? "cleaner" : "cleaners"} who serve it.`,
+        kind: "verified" as const,
+        source: { table: "jobs", read: `scheduled visits in ${a.area}` },
+        asOf: now,
+      })),
     ],
     constraints: ["Only the Owner opens a hiring role or sets pay.", "Recruiter's own levels decide any message to an applicant."],
-    assumptions: ["Visits booked later will add to demand; the forecast counts only what is booked now.", "Capacity is counted company-wide, not per service area."],
+    assumptions: [
+      "Visits booked later will add to demand; the forecast counts only what is booked now.",
+      "Per area, a cleaner who serves several areas counts in each, and customers' unfinished bookings count only company-wide.",
+    ],
     alternatives: [
       { option: "Ask Recruiter to find cleaners for the short days", chosen: plan.state === "acted" || plan.state === "awaiting_owner", why: plan.authorityWords },
       { option: "Wait and check again", chosen: plan.state === "held" || (plan.state === "observed" && !finding.needsStaffing), why: plan.state === "held" ? "The evidence was incomplete." : "No day is short yet." },
@@ -226,8 +291,9 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
 
 /** The staffing contract to Recruiter. Errors in the contract are returned, never thrown into the caller's pass. */
 export async function staffingHandoff(ctx: MutationCtx, company: Doc<"companies">, situation: Doc<"situations">, finding: CapacityFinding, actor: Actor): Promise<{ ok: true; opened: Opened } | { ok: false; error: string }> {
-  const shortDays = finding.shortDays.map((d) => d.day);
-  const first = finding.shortDays[0];
+  const shortDays = staffingDays(finding);
+  const first = shortDays[0];
+  const areas = [...new Set(finding.areaShort.map((a) => a.area))];
   const existingTaskId = await existingGapTask(ctx, company, shortDays);
   try {
     const opened = await openHandoff(ctx, {
@@ -239,9 +305,11 @@ export async function staffingHandoff(ctx: MutationCtx, company: Doc<"companies"
       context: {
         shortDays: shortDays.join(", "),
         shortDaysInWords: shortDays.map(dayWords).join("; "),
-        firstShortDay: first?.day ?? null,
+        firstShortDay: first ?? null,
+        shortAreas: areas.length > 0 ? areas.join(", ") : null,
+        shortAreaDays: finding.areaShort.length > 0 ? finding.areaShort.map((a) => `${a.area} ${dayWords(a.day)}`).join("; ") : null,
         cleanersNeeded: finding.cleanersNeeded,
-        worstShortHours: Math.round((Math.max(...finding.shortDays.map((d) => d.shortMinutes)) / 60) * 10) / 10,
+        worstShortHours: Math.round((Math.max(0, ...finding.shortDays.map((d) => d.shortMinutes), ...finding.areaShort.map((a) => a.shortMinutes)) / 60) * 10) / 10,
         severity: finding.severity,
       },
       capabilities: ["recruiter.urgent_outreach", "recruiter.send_invitation", "recruiter.follow_up"],
@@ -252,10 +320,10 @@ export async function staffingHandoff(ctx: MutationCtx, company: Doc<"companies"
       ...(existingTaskId ? { existingTaskId } : {}),
       task: {
         key: `recruiter.staffing_gap:forecast:${situation._id}`,
-        title: `Staffing gap: about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} needed from ${first ? dayWords(first.day) : "soon"}`.slice(0, 200),
+        title: `Staffing gap: about ${finding.cleanersNeeded} more ${finding.cleanersNeeded === 1 ? "cleaner" : "cleaners"} needed${areas.length === 1 ? ` in ${areas[0]}` : ""} from ${first ? dayWords(first) : "soon"}`.slice(0, 200),
         nextAction: "Review who could be ready for the short days, and tell the owner whether a new role is needed",
         completionCondition: "Enough ready cleaners cover the short days, or the Owner has decided how to cover them",
-        dueAt: Math.max(Date.now(), (first && dayStartOf(first.day, company.timezone)) || Date.now() + DAY),
+        dueAt: Math.max(Date.now(), (first && dayStartOf(first, company.timezone)) || Date.now() + DAY),
       },
       actor,
     });
@@ -329,5 +397,7 @@ export async function decideSituation(ctx: MutationCtx, member: Doc<"members">, 
 function findingFrom(situation: Doc<"situations">): CapacityFinding {
   const days = situation.capacity!.days;
   const shortDays = days.filter((d) => d.shortMinutes > 0);
-  return { severity: situation.severity, shortDays, nearDays: days.filter((d) => d.shortMinutes === 0 && d.utilization !== null && d.utilization >= 0.9), firstShortDay: shortDays[0]?.day ?? null, cleanersNeeded: situation.capacity!.cleanersNeeded, needsStaffing: shortDays.length > 0 };
+  const areaShort = situation.capacity!.areas ?? [];
+  const all = staffingDays({ shortDays, areaShort });
+  return { severity: situation.severity, shortDays, nearDays: days.filter((d) => d.shortMinutes === 0 && d.utilization !== null && d.utilization >= 0.9), firstShortDay: all[0] ?? null, cleanersNeeded: situation.capacity!.cleanersNeeded, areaShort, needsStaffing: all.length > 0 };
 }

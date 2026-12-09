@@ -13,7 +13,7 @@ runtime's exports and never edits its files or tables.
 
 | Capability | State |
 |---|---|
-| Situational awareness: demand against capacity | **Built and tested.** Runs every 3 hours, with no model. |
+| Situational awareness: demand against capacity | **Built and tested.** Runs every 3 hours, with no model. Company-wide and per service area. |
 | Task contracts between agents (`agentHandoffs`) | **Built and tested.** Dispatch hands staffing work to Recruiter. |
 | Decision records (`decisionRecords`) | **Built and tested** for capacity decisions. |
 | Step-by-step checks inside a decision | **Built** for capacity: each step records passed, missing information, requires approval, blocked or execution failed. |
@@ -33,6 +33,14 @@ runtime's exports and never edits its files or tables.
    - **committed:** minutes of visits a cleaner has accepted;
    - **open:** minutes of crew places nobody has accepted yet, plus customers' booking holds;
    - **short:** committed plus open, beyond available.
+
+   Per service area (`forecastAreas`), for each area with unaccepted visits: the free time (available less
+   accepted) of the ready cleaners who serve it, against its unaccepted visits. An area can be short on a day the
+   team's total fits. Two limits are stated in the reliability reasons and the decision's assumptions:
+   - customers' booking holds carry no address, so they count only company-wide;
+   - a cleaner who serves several areas counts in each, so an area can be shorter than shown.
+
+   The area read takes the nearest 300 scheduled visits. If there are more, the finding's reliability drops to medium.
 2. **Judge.** A short day within 3 days is **critical**, and any other short day is a **warning**. Two or more days
    at 90% of available time or more, with none short, is **watch**. The rules carry a version
    (`CAPACITY_RULES_VERSION`).
@@ -105,7 +113,7 @@ stay within the budget (6,000 characters by default).
 
 ## Not built yet
 
-- **Per-area capacity.** Capacity is counted company-wide. One service area can be short while the company total
-  fits; Dispatch's per-visit check still catches that visit by visit.
+- **Capacity by skill.** Areas are split out; skills are not. Dispatch's per-visit check still catches a visit
+  nobody with the skill can take.
 - **Credit charging.** `mayRun` is a pre-check on Selestial's copy of the balance. Runtime runs are not yet charged
   through a rate card.

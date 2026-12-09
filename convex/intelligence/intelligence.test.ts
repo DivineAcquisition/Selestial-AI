@@ -8,7 +8,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { Supply } from "../lib/booking/capacity";
 import { NOT_FOUND } from "../lib/errors";
-import { capacityReliability, forecastCapacity, judgeCapacity } from "./capacity";
+import { capacityReliability, forecastAreas, forecastCapacity, judgeCapacity, staffingDays } from "./capacity";
 import { ContractError, MAX_HANDOFF_DEPTH, openHandoff, type Contract } from "./handoffs";
 
 const MINUTE = 60_000;
@@ -65,6 +65,37 @@ describe("capacity forecast (pure)", () => {
 
     const cut = forecastCapacity(supply({ demand: [{ span: { startsAt: TUESDAY_8AM, endsAt: TUESDAY_8AM + 12 * HOUR }, crew: 1 }], through: JOB_START }), NOW);
     expect(capacityReliability(cut, judgeCapacity(cut)!).level).toBe("low");
+  });
+
+  it("splits unaccepted visits by service area: an area can be short while the team's total fits", () => {
+    const s = supply();
+    s.cleaners.push({ id: "c2" as Id<"cleaners">, skills: [], areas: ["78701"], windows: [{ weekday: 2, startMinute: 8 * 60, endMinute: 17 * 60 }], off: [], busy: [] });
+    const visit = { startsAt: TUESDAY_8AM, endsAt: TUESDAY_8AM + 3 * HOUR };
+    s.demand = [{ span: visit, crew: 1 }];
+    const forecast = forecastCapacity(s, NOW);
+    expect(forecast.days.find((d) => d.day === "2027-03-02")!.shortMinutes).toBe(0);
+    expect(judgeCapacity(forecast)).toBeNull();
+
+    const areas = forecastAreas(s, [{ postalCode: "78702", span: visit, crew: 1 }], NOW);
+    expect(areas).toEqual([{ area: "78702", day: "2027-03-02", freeMinutes: 0, openMinutes: 180, shortMinutes: 180, cleaners: 0 }]);
+    const finding = judgeCapacity(forecast, areas)!;
+    expect(finding).toMatchObject({ severity: "critical", needsStaffing: true, firstShortDay: "2027-03-02", cleanersNeeded: 1, shortDays: [] });
+    expect(staffingDays(finding)).toEqual(["2027-03-02"]);
+
+    // Served areas count each cleaner's free time, less what they have accepted.
+    s.cleaners[0]!.busy = [{ startsAt: TUESDAY_8AM, endsAt: TUESDAY_8AM + 8 * HOUR }];
+    expect(forecastAreas(s, [{ postalCode: "78701", span: visit, crew: 1 }], NOW)).toEqual([]);
+    s.cleaners[1]!.busy = [{ startsAt: TUESDAY_8AM, endsAt: TUESDAY_8AM + 8 * HOUR }];
+    expect(forecastAreas(s, [{ postalCode: "78701", span: visit, crew: 1 }], NOW)).toEqual([{ area: "78701", day: "2027-03-02", freeMinutes: 120, openMinutes: 180, shortMinutes: 60, cleaners: 2 }]);
+  });
+
+  it("trusts an area finding less when the area read was cut short or cleaners are shared", () => {
+    const forecast = forecastCapacity(supply(), NOW);
+    const areas = forecastAreas(supply(), [{ postalCode: "78702", span: { startsAt: TUESDAY_8AM, endsAt: TUESDAY_8AM + HOUR }, crew: 1 }], NOW);
+    const finding = judgeCapacity(forecast, areas)!;
+    expect(capacityReliability(forecast, finding).level).toBe("high");
+    expect(capacityReliability(forecast, finding, { areasCut: true }).level).toBe("medium");
+    expect(capacityReliability(forecast, finding, { sharedCleaners: true }).reasons.join(" ")).toContain("counted in each");
   });
 });
 
@@ -192,6 +223,29 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     expect(await s.handoffs()).toHaveLength(0);
     const [situation] = (await s.situations()).open;
     expect(situation!.explanation!.checks.find((c) => c.name === "Authority")).toMatchObject({ status: "blocked" });
+  });
+
+  it("opens a situation for one short service area when the team's total fits, and hands Recruiter the area", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await dispatchCleaner(as, companyId, "Rosa");
+    await dispatchCleaner(as, companyId, "Mae");
+    const customerId = await as.mutation(api.customers.create, { companyId, name: "Lee Park", kind: "home" });
+    const propertyId = await as.mutation(api.properties.create, { companyId, customerId, kind: "home", address: { line1: "4 Oak Ave", city: "Austin", region: "TX", postalCode: "78702" } });
+    for (let i = 0; i < 2; i += 1) await dispatchJob(as, companyId, { customerId, propertyId }, { startsAt: JOB_START + i * 2 * HOUR, endsAt: JOB_START + (i + 1) * 2 * HOUR });
+    await as.mutation(api.permissions.set, { companyId, action: "dispatch.request_urgent_hire", level: "execute" });
+
+    expect(await t.mutation(internal.intelligence.api.observe, { companyId })).toMatchObject({ outcome: "opened", state: "acted" });
+    const { open } = await as.query(api.intelligence.api.situations, { companyId });
+    expect(open).toHaveLength(1);
+    expect(open[0]!.title).toBe("Not enough cleaners for 78702 on Tue, Mar 2");
+    expect(open[0]!.days.every((d) => d.shortMinutes === 0)).toBe(true);
+    expect(open[0]!.areas).toEqual([{ area: "78702", day: "2027-03-02", freeMinutes: 0, openMinutes: 240, shortMinutes: 240, cleaners: 0 }]);
+    expect(open[0]!.explanation!.evidence.some((e) => e.fact.startsWith("78702 on Tue, Mar 2"))).toBe(true);
+
+    const handoffs = await t.run((ctx) => ctx.db.query("agentHandoffs").collect());
+    expect(handoffs).toHaveLength(1);
+    expect(handoffs[0]!.context).toMatchObject({ shortAreas: "78702", firstShortDay: "2027-03-02", shortDays: "2027-03-02" });
   });
 
   it("keeps each company's situations to itself", async () => {
