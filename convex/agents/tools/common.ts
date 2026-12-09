@@ -1,0 +1,50 @@
+/**
+ * Helpers the agent tool files share. A model gives record ids as text; every one is normalized against its
+ * table and checked to belong to the run's company before anything reads or writes it.
+ */
+import type { Doc, Id, TableNames } from "../../_generated/dataModel";
+import type { Category, Channel, Recipient } from "../../lib/compliance/schema";
+import { outboundProblem } from "../runtime/safety";
+import { consentProblem } from "../runtime/send";
+import type { Review, ToolCtx } from "../runtime/tool";
+
+type CompanyTable = { [K in TableNames]: Doc<K> extends { companyId: Id<"companies"> } ? K : never }[TableNames];
+
+/** The record, if the id is valid for the table and the record is this company's. */
+export async function own<T extends CompanyTable>(ctx: ToolCtx, table: T, id: unknown): Promise<Doc<T> | null> {
+  if (typeof id !== "string") return null;
+  const normal = ctx.db.normalizeId(table, id);
+  if (!normal) return null;
+  const doc = (await ctx.db.get(normal)) as (Doc<T> & { companyId: Id<"companies"> }) | null;
+  return doc && doc.companyId === ctx.run.companyId ? doc : null;
+}
+
+/** The id this run is about, when its entity is a record of this table ("applications:<id>"). */
+export function entityId(run: Doc<"agentRuns">, table: string): string | null {
+  const [kind, id] = run.entityKey.split(":");
+  return kind === table && id ? id : null;
+}
+
+/** The record is the one this run is about. A send to anyone else is held for a person (gate.ts, injection). */
+export function isRunEntity(run: Doc<"agentRuns">, table: string, id: string): boolean {
+  return entityId(run, table) === id;
+}
+
+/**
+ * The checks every send runs in its review: the hard rules on its words, and consent (STOP, unsubscribe,
+ * permission, registration). Returns a refusal, or null.
+ */
+export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: string | null | undefined; recipient?: Recipient; category: Category; words: string[] }): Promise<string | null> {
+  for (const words of input.words) {
+    const problem = outboundProblem(words);
+    if (problem) return problem;
+  }
+  if (!input.to) return "There is no address on the record to send to.";
+  return consentProblem(ctx, { companyId: ctx.run.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, agent: ctx.run.agent });
+}
+
+export function refuse(summary: string, why: string): Review {
+  return { summary, refuse: why };
+}
+
+export const idField = (what: string) => ({ type: "string" as const, max: 64, description: `The ${what}'s id.` });

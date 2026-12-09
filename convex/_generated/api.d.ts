@@ -1055,6 +1055,10 @@ import type * as agents_tools_recruiter from "../agents/tools/recruiter.js";
 import type * as agents_tools_retention from "../agents/tools/retention.js";
 import type * as agents_tools_sales from "../agents/tools/sales.js";
 
+import type * as agents_runtime_send from "../agents/runtime/send.js";
+import type * as agents_tools_common from "../agents/tools/common.js";
+import type * as agents_tools_shared from "../agents/tools/shared.js";
+
 import type {
   ApiFromModules,
   FilterApi,
@@ -1062,6 +1066,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "agents/runtime/send": typeof agents_runtime_send;
+  "agents/tools/common": typeof agents_tools_common;
+  "agents/tools/shared": typeof agents_tools_shared;
   "agents/memory/store": typeof agents_memory_store;
   "agents/runtime/approvals": typeof agents_runtime_approvals;
   "agents/runtime/gate": typeof agents_runtime_gate;

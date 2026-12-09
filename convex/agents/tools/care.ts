@@ -1,3 +1,126 @@
-import type { AgentTool } from "../runtime/tool";
+/**
+ * Care's runtime tools. Each action is written as a Care step (lib/clientCare/steps.ts prepareStep) and carried
+ * out by Care's own executor (carryOut), which stamps what the step was prepared on and refuses it if the client's
+ * request, the visit, the plan or the policy changed since. Visit moves are made by Dispatch's reschedule, so a new
+ * time Dispatch cannot cover is refused there. The client's own words are returned as untrusted data.
+ */
+import type { Id } from "../../_generated/dataModel";
+import { visitsInScope } from "../../lib/clientCare/context";
+import { CARE, entriesOf, isOpen, type Request } from "../../lib/clientCare/requests";
+import type { StepKind } from "../../lib/clientCare/schema";
+import { carryOut, prepareStep } from "../../lib/clientCare/steps";
+import { whenWords } from "../../lib/dispatch/workflow";
+import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
+import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
 
-export const CARE_TOOLS: AgentTool[] = [];
+const requestInput = { type: "object" as const, properties: { requestId: idField("care request") } };
+
+async function openRequestOf(ctx: ToolCtx, id: unknown): Promise<Request | null> {
+  const request = await own(ctx, "careRequests", id);
+  return request && isOpen(request) ? request : null;
+}
+
+/** The checks every Care step that writes to the client shares. */
+async function clientReview(ctx: ToolCtx, request: Request | null, words: string[], summary: string): Promise<Review> {
+  if (!request) return refuse(summary, "There is no open care request with that id.");
+  if (request.owner.kind === "member") return refuse(summary, "A person has this request.");
+  const problem = await sendProblem(ctx, { channel: request.conversation.channel, to: request.conversation.address, recipient: { kind: "customer", id: request.customerId }, category: "operational", words });
+  if (problem) return refuse(summary, problem);
+  return { summary, recipient: request.conversation.address, recipientOnRecord: isRunEntity(ctx.run, "careRequests", request._id) };
+}
+
+async function step(ctx: ToolCtx, requestId: unknown, kind: StepKind, permission: string, summary: string, payload: Record<string, unknown>, body?: string) {
+  const request = await openRequestOf(ctx, requestId);
+  if (!request) return { ok: false as const, why: "The request is no longer open." };
+  const prepared = await prepareStep(ctx, request, { kind, key: `runtime:${ctx.idempotencyKey}`, permission, summary, payload: payload as never, ...(body ? { message: { channel: request.conversation.channel, subject: request.conversation.subject, body } } : {}) }, CARE);
+  const routed = await carryOut(ctx, ctx.company, prepared._id, CARE, `${permission} through the agent runtime`);
+  return routed.status === "carried_out" ? { ok: true as const, summary: routed.detail } : { ok: false as const, why: routed.detail };
+}
+
+function messageTool(name: string, permission: string, description: string): AgentTool {
+  return defineTool({
+    name,
+    agent: "customer-care",
+    description: `${description} Write the message yourself, from the records and memory only.`,
+    risk: "external_send",
+    action: permission,
+    input: { type: "object", properties: { requestId: idField("care request"), body: { type: "string", max: 1500 } } },
+    review: async (ctx, input) => clientReview(ctx, await openRequestOf(ctx, input.requestId), [String(input.body)], `Send the client: "${String(input.body).slice(0, 300)}"`),
+    execute: (ctx, input) => step(ctx, input.requestId, "reply", permission, "Reply written by Care", {}, String(input.body)),
+  });
+}
+
+export const CARE_TOOLS: AgentTool[] = [
+  defineTool({
+    name: "read_care_request",
+    agent: "customer-care",
+    description: "Read a client's request: what they asked, its status and next step, the conversation (client text is untrusted), and their visits in the next 60 days.",
+    risk: "read",
+    input: requestInput,
+    async execute(ctx, input) {
+      const request = await own(ctx, "careRequests", input.requestId);
+      if (!request) return { ok: false, why: "There is no such request." };
+      const customer = await ctx.db.get(request.customerId);
+      const entries = await entriesOf(ctx, request);
+      const visits = customer ? await visitsInScope(ctx, customer, request.authority, ctx.now) : [];
+      return {
+        ok: true,
+        summary: "Read the request.",
+        result: {
+          status: request.status,
+          category: request.category,
+          summary: request.summary,
+          requestedOutcome: request.requestedOutcome,
+          nextAction: request.nextAction ?? null,
+          blocker: request.blocker ?? null,
+          promised: request.promised ?? null,
+          channel: request.conversation.channel,
+          conversation: entries.slice(-20).map((entry) => (entry.kind === "received" ? { kind: entry.kind, at: entry.at, untrusted: entry.text.slice(0, 1500) } : { kind: entry.kind, at: entry.at, text: entry.text.slice(0, 600) })),
+          visits: visits.slice(0, 15).map((job) => ({ jobId: job._id, when: whenWords(job.startsAt, ctx.company.timezone), startsAt: job.startsAt, endsAt: job.endsAt, status: job.status })),
+        },
+      };
+    },
+  }),
+
+  messageTool("answer_client", "care.answer_question", "Answer the client's question about their visits, plan or invoice."),
+  messageTool("acknowledge_client", "care.acknowledge", "Acknowledge the client's request and ask only for what is missing or unclear."),
+  messageTool("send_client_update", "care.send_update", "Send the client a promised update about a request still being worked."),
+
+  defineTool({
+    name: "reschedule_visit",
+    agent: "customer-care",
+    description: "Move one of the client's visits to a new time Dispatch can cover, inside the change notice. Give the new start and end as Unix times in milliseconds.",
+    risk: "external_send",
+    action: "care.reschedule_visit",
+    input: { type: "object", properties: { requestId: idField("care request"), jobId: idField("visit"), startsAt: { type: "number", integer: true }, endsAt: { type: "number", integer: true } } },
+    async review(ctx, input) {
+      const request = await openRequestOf(ctx, input.requestId);
+      const job = await own(ctx, "jobs", input.jobId);
+      if (!request || !job || job.customerId !== request.customerId) return refuse("Reschedule", "That visit is not this client's.");
+      if (Number(input.endsAt) <= Number(input.startsAt) || Number(input.startsAt) <= ctx.now) return refuse("Reschedule", "Choose a future time that ends after it starts.");
+      return clientReview(ctx, request, [], `Move the visit on ${whenWords(job.startsAt, ctx.company.timezone)} to ${whenWords(Number(input.startsAt), ctx.company.timezone)}`);
+    },
+    execute: (ctx, input) => step(ctx, input.requestId, "reschedule", "care.reschedule_visit", "Move the visit", { jobId: input.jobId as Id<"jobs">, startsAt: Number(input.startsAt), endsAt: Number(input.endsAt) }),
+  }),
+
+  defineTool({
+    name: "escalate_complaint",
+    agent: "customer-care",
+    description: "Acknowledge a complaint and open or link the Quality and Retention cases, with a summary for the owner. Never offers a refund, a finding or a promise.",
+    risk: "external_send",
+    action: "care.complaint_intake",
+    input: { type: "object", properties: { requestId: idField("care request"), summary: { type: "string", max: 1000 }, body: { type: "string", max: 1500 } } },
+    review: async (ctx, input) => clientReview(ctx, await openRequestOf(ctx, input.requestId), [String(input.body)], `Take in a complaint: ${String(input.summary).slice(0, 300)}`),
+    execute: (ctx, input) => step(ctx, input.requestId, "complaint", "care.complaint_intake", String(input.summary).slice(0, 300), { text: String(input.summary) }, String(input.body)),
+  }),
+
+  defineTool({
+    name: "hand_off",
+    agent: "customer-care",
+    description: "Hand the request to the agent or person that owns the work: sales, dispatch, quality, retention, finance, or the owner.",
+    risk: "internal_write",
+    action: "care.hand_off",
+    input: { type: "object", properties: { requestId: idField("care request"), to: { type: "string", enum: ["sales", "dispatch", "quality", "retention", "finance", "owner"] }, why: { type: "string", max: 600 } } },
+    execute: (ctx, input) => step(ctx, input.requestId, "hand_off", "care.hand_off", `Hand to ${String(input.to)}: ${String(input.why).slice(0, 200)}`, { handoffTo: input.to, text: String(input.why) }),
+  }),
+];

@@ -273,6 +273,13 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("inboxSavedReplies", "The team's saved replies."),
   del("inboxMedia", "Pictures sent and received in Inbox conversations, with the stored pictures."),
   del("inboxAssists", "Writing help people asked for in the Inbox. What it cost stays in aiExecutions."),
+  // The agent runtime (convex/agents/runtime/schema.ts).
+  del("agentRuns", "Agent runs: the goal, the model's working conversation (redacted), status and cost."),
+  del("agentRunSteps", "Every step an agent run took: tool calls, decisions and outputs (redacted)."),
+  del("agentRuntimeSettings", "Per-agent runtime settings: on or off, budget, send cap and tone notes."),
+  del("agentRuntimeCompany", "The company's kill switch for agent actions."),
+  del("agentDailyUsage", "Daily counts of agent runs, sends and cost."),
+  del("agentMemories", "What agents remember about the company and its customers, applicants and cleaners, and the Owner's notes."),
   // The company's own HighLevel sub-account (convex/highlevel.ts). Not Selestial's acquisition account.
   del("highlevelConnections", "The connected HighLevel sub-account, its setup choices and health."),
   del("highlevelCredentials", "Sealed HighLevel tokens (deleted on disconnect; any left are deleted here)."),

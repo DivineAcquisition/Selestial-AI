@@ -254,6 +254,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "highlevelConnections", index: "by_company" },
   { table: "highlevelMessages", index: "by_company_occurred" },
   { table: "highlevelContacts", index: "by_company_state" },
+  // The agent runtime (convex/agents/runtime/schema.ts): each run, every step it took, its settings, usage and memory.
+  { table: "agentRuns", index: "by_company_created", omit: ["transcript"], why: "The model's working copy of the conversation; every step it took is exported in agentRunSteps." },
+  { table: "agentRunSteps", index: "by_company_key" },
+  { table: "agentRuntimeSettings", index: "by_company_agent" },
+  { table: "agentRuntimeCompany", index: "by_company" },
+  { table: "agentDailyUsage", index: "by_company_agent_day" },
+  { table: "agentMemories", index: "by_company_scope", omit: ["embedding"], why: "Numbers computed from the memory's own text, which is exported." },
   // Retention (convex/lib/retention/schema.ts): signals, cases and their history, actions, feedback, and background runs.
   { table: "retentionSignals", index: "by_company_status" },
   { table: "retentionCases", index: "by_company_status" },

@@ -12,6 +12,7 @@ import { QUALITY_TOOLS } from "../tools/quality";
 import { RECRUITER_TOOLS } from "../tools/recruiter";
 import { RETENTION_TOOLS } from "../tools/retention";
 import { SALES_TOOLS } from "../tools/sales";
+import { SHARED_TOOLS } from "../tools/shared";
 import { jsonSchema } from "../../lib/chat/fields";
 import type { LLMTool } from "./provider";
 import type { AgentTool } from "./tool";
@@ -35,7 +36,7 @@ export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
 }
 
 export function toolsFor(agent: Agent): AgentTool[] {
-  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...MEMORY_TOOLS];
+  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...MEMORY_TOOLS];
 }
 
 export function toolFor(agent: Agent, name: string): AgentTool | undefined {

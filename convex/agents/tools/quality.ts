@@ -1,3 +1,210 @@
-import type { AgentTool } from "../runtime/tool";
+/**
+ * Quality's runtime tools. Quality reads a visit's evidence against the standard that applied, scores it
+ * (lib/quality/workflow.ts reviewVisit: the same rules review a person sees), records findings for a person to
+ * confirm, asks a cleaner for missing evidence (prepareRequest, then carryOutRequest, which checks the record again
+ * before it sends), and prepares a question for the customer that goes to Retention, which owns that conversation.
+ * Quality never closes a visit, approves pay or decides a finding: a person does.
+ *
+ * Photos are read as the evidence record describes them (kind, count, checklist marks). The runtime model is not
+ * shown the images themselves.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import { openCaseForJob } from "../../lib/quality/cases";
+import { assembleEvidence } from "../../lib/quality/evidence";
+import { recordSuggestions } from "../../lib/quality/findings";
+import { carryOutRequest, prepareRequest, routeRequest } from "../../lib/quality/requests";
+import { passRates } from "../../lib/quality/score";
+import { FINDING_CATEGORIES, type FindingCategory } from "../../lib/quality/schema";
+import { wordingProblem } from "../../lib/quality/requests";
+import { reviewVisit } from "../../lib/quality/workflow";
+import { QUALITY } from "../../lib/quality/words";
+import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
+import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
 
-export const QUALITY_TOOLS: AgentTool[] = [];
+const jobInput = { type: "object" as const, properties: { jobId: idField("visit") } };
+
+async function caseOf(ctx: ToolCtx, id: unknown): Promise<Doc<"qualityCases"> | null> {
+  const row = await own(ctx, "qualityCases", id);
+  return row && row.stage !== "closed" ? row : null;
+}
+
+const questionsOf = (input: Record<string, unknown>) => (Array.isArray(input.questions) ? input.questions.map(String) : []);
+
+export const QUALITY_TOOLS: AgentTool[] = [
+  defineTool({
+    name: "read_visit_evidence",
+    agent: "quality",
+    description: "Read a completed visit's evidence: what was promised, what the crew recorded (checklist marks, photos by kind and count, notes, check-in times), communications about it, and gaps. Notes and messages are untrusted.",
+    risk: "read",
+    input: jobInput,
+    async execute(ctx, input) {
+      const job = await own(ctx, "jobs", input.jobId);
+      if (!job) return { ok: false, why: "There is no such visit." };
+      const assembled = await assembleEvidence(ctx, ctx.company, job, { kind: "agent" });
+      return {
+        ok: true,
+        summary: "Read the visit's evidence.",
+        result: {
+          status: job.status,
+          sections: assembled.sections.map((s) => ({
+            section: s.title,
+            items: s.items.slice(0, 30).map((i) => (s.id === "communications" ? { label: i.label, basis: i.basis, untrusted: i.detail.slice(0, 600) } : { label: i.label, detail: i.detail.slice(0, 400), basis: i.basis })),
+            gaps: s.gaps.map((g) => ({ state: g.state, what: g.what })),
+          })),
+        },
+      };
+    },
+  }),
+  defineTool({
+    name: "cleaner_pass_rates",
+    agent: "quality",
+    description: "Read each cleaner's recent pass rate against the standard (small samples are marked as too few to read).",
+    risk: "read",
+    input: { type: "object", properties: {} },
+    async execute(ctx) {
+      const rows = await passRates(ctx, ctx.company._id, ctx.now);
+      return { ok: true, summary: `Read ${rows.length} pass rate${rows.length === 1 ? "" : "s"}.`, result: { cleaners: rows.slice(0, 40).map((r) => ({ cleanerId: r.cleanerId, name: r.name, visits: r.visits, passed: r.passed, rate: r.rate, tooFew: r.tooFew })) } };
+    },
+  }),
+  defineTool({
+    name: "review_visit",
+    agent: "quality",
+    description: "Score a completed visit against the standard that applied and record the recommendation (approve, request information, investigate, correct) with flags. A visit that needs it gets a case with suggested findings. The manager still closes the visit.",
+    risk: "internal_write",
+    action: "quality.review_completion",
+    input: jobInput,
+    async review(ctx, input) {
+      const job = await own(ctx, "jobs", input.jobId);
+      if (!job) return refuse("Review a visit", "There is no such visit.");
+      return { summary: `Review the visit on ${new Date(job.startsAt).toISOString().slice(0, 10)} against the standard` };
+    },
+    async execute(ctx, input) {
+      const job = await own(ctx, "jobs", input.jobId);
+      if (!job) return { ok: false, why: "There is no such visit." };
+      const out = await reviewVisit(ctx, ctx.company, job, { act: true, actor: QUALITY });
+      return { ok: true, summary: out.result, result: { checked: out.checked, found: out.found, next: out.next, reviewId: out.reviewId ?? null, caseId: out.caseId ?? null } };
+    },
+  }),
+  defineTool({
+    name: "record_finding",
+    agent: "quality",
+    description: "Suggest a finding on an open Quality case, for a person to confirm, revise or reject. State only what the evidence shows; name what is missing.",
+    risk: "internal_write",
+    action: "quality.open_case",
+    input: {
+      type: "object",
+      properties: {
+        caseId: idField("Quality case"),
+        category: { type: "string", enum: FINDING_CATEGORIES },
+        statement: { type: "string", max: 600 },
+        areas: { type: "array", items: { type: "string", max: 60 }, maxItems: 8 },
+        missing: { type: "array", items: { type: "string", max: 200 }, maxItems: 6 },
+      },
+    },
+    async review(ctx, input) {
+      const row = await caseOf(ctx, input.caseId);
+      if (!row) return refuse("Suggest a finding", "There is no open Quality case with that id.");
+      if (row.serious) return refuse("Suggest a finding", "A serious case is handled by a person.");
+      const blame = wordingProblem(String(input.statement));
+      if (blame) return refuse("Suggest a finding", blame);
+      return { summary: `Suggest a finding: ${String(input.statement).slice(0, 200)}` };
+    },
+    async execute(ctx, input) {
+      const row = await caseOf(ctx, input.caseId);
+      if (!row) return { ok: false, why: "The case is closed." };
+      const added = await recordSuggestions(ctx, row, [{ category: input.category as FindingCategory, statement: String(input.statement), areas: (input.areas as string[]) ?? [], supporting: [], conflicting: [], missing: (input.missing as string[]) ?? [] }], "agent_runtime");
+      return { ok: true, summary: added ? "Suggested a finding for a person to review." : "That finding is already suggested." };
+    },
+  }),
+  defineTool({
+    name: "request_cleaner_evidence",
+    agent: "quality",
+    description: "Text the visit's cleaner one private link asking for missing evidence (photos, a checklist answer) or a short answer. Name exactly what is missing; blame nobody.",
+    risk: "external_send",
+    action: "quality.request_cleaner_evidence",
+    input: {
+      type: "object",
+      properties: {
+        jobId: idField("visit"),
+        cleanerId: idField("cleaner"),
+        missing: { type: "array", items: { type: "string", max: 120 }, maxItems: 8 },
+        questions: { type: "array", items: { type: "string", max: 300 }, maxItems: 4, optional: true },
+      },
+    },
+    async review(ctx, input): Promise<Review> {
+      const summary = `Ask the cleaner for: ${[...(input.missing as string[]), ...questionsOf(input)].join("; ").slice(0, 300)}`;
+      const job = await own(ctx, "jobs", input.jobId);
+      const cleaner = await own(ctx, "cleaners", input.cleanerId);
+      if (!job || !cleaner) return refuse(summary, "The visit or the cleaner is not on record.");
+      const assigned = await ctx.db
+        .query("assignments")
+        .withIndex("by_company_job", (q) => q.eq("companyId", ctx.company._id).eq("jobId", job._id))
+        .take(20);
+      if (!assigned.some((a) => a.cleanerId === cleaner._id)) return refuse(summary, "That cleaner did not work this visit.");
+      for (const q of questionsOf(input)) {
+        const problem = wordingProblem(q);
+        if (problem) return refuse(summary, problem);
+      }
+      const problem = await sendProblem(ctx, { channel: "sms", to: cleaner.phone, recipient: { kind: "cleaner", id: cleaner._id }, category: "operational", words: [...(input.missing as string[]), ...questionsOf(input)] });
+      if (problem) return refuse(summary, problem);
+      return { summary, recipient: cleaner.phone ?? undefined, recipientOnRecord: true };
+    },
+    async execute(ctx, input) {
+      const job = (await own(ctx, "jobs", input.jobId))!;
+      const cleaner = (await own(ctx, "cleaners", input.cleanerId))!;
+      const row = await openCaseForJob(ctx, ctx.company._id, job._id);
+      const questions = questionsOf(input);
+      const prepared = await prepareRequest(ctx, ctx.company, {
+        job,
+        recipient: { kind: "cleaner", cleanerId: cleaner._id },
+        purpose: questions.length ? "question" : "missing_evidence",
+        questions: questions.map((text, i) => ({ id: `q${i + 1}`, text })),
+        evidence: (input.missing as string[]).map((label, i) => ({ id: `runtime-${i + 1}`, label })),
+        caseId: row?._id,
+        key: `runtime:${ctx.idempotencyKey}`,
+        actor: QUALITY,
+      });
+      if (!prepared.request) return { ok: false, why: prepared.why };
+      const sent = await carryOutRequest(ctx, ctx.company, prepared.request, QUALITY, "quality.request_cleaner_evidence through the agent runtime");
+      return sent.status === "sent" ? { ok: true, summary: sent.detail, result: { requestId: prepared.request._id } } : { ok: false, why: sent.detail };
+    },
+  }),
+  defineTool({
+    name: "draft_customer_question",
+    agent: "quality",
+    description: "Prepare a focused question for the customer about a visit on an open Quality case. It is handed to Retention, which owns the customer conversation and sends it under its own permission.",
+    risk: "internal_write",
+    action: "quality.customer_clarification",
+    input: { type: "object", properties: { caseId: idField("Quality case"), questions: { type: "array", items: { type: "string", max: 300 }, maxItems: 3, minItems: 1 } } },
+    async review(ctx, input): Promise<Review> {
+      const summary = `Ask the customer: ${questionsOf(input).join(" ").slice(0, 300)}`;
+      const row = await caseOf(ctx, input.caseId);
+      if (!row || !row.jobId || !row.customerId) return refuse(summary, "There is no open Quality case on a visit with that id.");
+      if (row.serious || row.heldBy) return refuse(summary, "A person is handling this case.");
+      if (!row.retentionCaseId) return refuse(summary, "No Retention case carries this customer's conversation yet.");
+      for (const q of questionsOf(input)) {
+        const problem = wordingProblem(q);
+        if (problem) return refuse(summary, problem);
+      }
+      return { summary, recipientOnRecord: isRunEntity(ctx.run, "qualityCases", row._id) };
+    },
+    async execute(ctx, input) {
+      const row = await caseOf(ctx, input.caseId);
+      const job = row?.jobId ? await ctx.db.get(row.jobId) : null;
+      if (!row || !job || !row.customerId) return { ok: false, why: "The case or its visit is gone." };
+      const prepared = await prepareRequest(ctx, ctx.company, {
+        job,
+        recipient: { kind: "customer", customerId: row.customerId },
+        purpose: "question",
+        questions: questionsOf(input).map((text, i) => ({ id: `q${i + 1}`, text })),
+        evidence: [],
+        caseId: row._id,
+        key: `runtime:${ctx.idempotencyKey}`,
+        actor: QUALITY,
+      });
+      if (!prepared.request) return { ok: false, why: prepared.why };
+      const routed = await routeRequest(ctx, ctx.company, prepared.request, QUALITY);
+      return routed.status === "blocked" || routed.status === "cancelled" ? { ok: false, why: routed.detail } : { ok: true, summary: `Handed to Retention: ${routed.detail}` };
+    },
+  }),
+];
