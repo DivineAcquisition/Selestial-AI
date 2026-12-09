@@ -27,6 +27,7 @@ import { setTaskState } from "../lib/taskState";
 import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastAreas, forecastCapacity, forecastSkills, HORIZON_DAYS, judgeCapacity, staffingDays, type AreaDemand, type CapacityFinding, type Forecast } from "./capacity";
 import { ContractError, closeHandoff, openHandoff, type Opened } from "./handoffs";
 import { shadowCapacity } from "./improvementJobs";
+import { simulateCapacity } from "./simulate";
 import type { CheckStatus, ResponseState, Severity } from "./schema";
 
 export const STAFFING_ACTION = "dispatch.request_urgent_hire";
@@ -156,7 +157,7 @@ export async function loadAreaDemand(ctx: QueryCtx, companyId: Id<"companies">, 
       code = property ? normalizePostalCode(property.address.postalCode) : "";
       postal.set(job.propertyId, code);
     }
-    if (code || job.requiredSkills.length > 0) demand.push({ postalCode: code, skills: job.requiredSkills, span, crew });
+    demand.push({ postalCode: code, skills: job.requiredSkills, span, crew });
   }
   return { demand, cut: jobs.length === AREA_VISIT_READ };
 }
@@ -187,7 +188,9 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
   }
 
   const reliability = capacityReliability(forecast, finding, { areasCut: areaRead.cut, sharedCleaners: supply.cleaners.some((c) => c.areas.length > 1), multiSkilled: supply.cleaners.some((c) => c.skills.length > 1) });
-  const capacity = { horizonDays: HORIZON_DAYS, days: forecast.days, cleanersNeeded: finding.cleanersNeeded, firstShortDay: finding.firstShortDay ?? finding.nearDays[0]!.day, ...(finding.areaShort.length > 0 ? { areas: finding.areaShort } : {}), ...(finding.skillShort.length > 0 ? { skills: finding.skillShort } : {}) };
+  const capacity = { horizonDays: HORIZON_DAYS, days: forecast.days, cleanersNeeded: finding.cleanersNeeded, firstShortDay: finding.firstShortDay ?? finding.nearDays[0]!.day, ...(finding.areaShort.length > 0 ? { areas: finding.areaShort } : {}), ...(finding.skillShort.length > 0 ? { skills: finding.skillShort } : {}),
+    // What would clear it, tried on a copy of the forecast (simulate.ts). Nothing is changed.
+    ...(finding.needsStaffing ? { options: simulateCapacity(supply, areaRead.demand, now).options } : {}) };
   const { title, summary } = describe(forecast, finding);
 
   if (!open) {
@@ -298,6 +301,7 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
       { option: "Ask Recruiter to find cleaners for the short days", chosen: plan.state === "acted" || plan.state === "awaiting_owner", why: plan.authorityWords },
       { option: "Wait and check again", chosen: plan.state === "held" || (plan.state === "observed" && !finding.needsStaffing), why: plan.state === "held" ? "The evidence was incomplete." : "No day is short yet." },
       { option: "Tell the Owner only", chosen: plan.state === "observed" && finding.needsStaffing, why: plan.authorityWords },
+      ...(capacity.options ?? []).map((o) => ({ option: `Simulated: ${o.label}`, chosen: false, why: o.clears ? "Would clear every short day. Only the Owner can do this." : `Would leave ${o.shortDaysLeft} short ${o.shortDaysLeft === 1 ? "day" : "days"}.` })),
     ],
     selected: response,
     rationale: `${title}. ${plan.authorityWords}`,

@@ -157,6 +157,9 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ severity: "critical", needsOwner: false, responseState: "acted", reliability: { level: "high" } });
     expect(open[0]!.title).toBe("Not enough cleaner time on Tue, Mar 2");
+    // What would cover it, worked out on a copy: one more cleaner on Tuesday.
+    expect(open[0]!.options[0]).toMatchObject({ kind: "add_one", clears: true });
+    expect(open[0]!.explanation!.alternatives.some((a) => a.option === "Simulated: One more cleaner on the short days" && !a.chosen)).toBe(true);
     expect(open[0]!.handoff).toMatchObject({ to: "recruiter", status: "open", runId: null });
     expect(open[0]!.explanation!.checks.map((c) => [c.name, c.status])).toEqual([
       ["Forecast read", "passed"],

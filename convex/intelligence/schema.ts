@@ -123,6 +123,20 @@ export const intelligenceTables = {
         areas: v.optional(v.array(areaDayValidator)),
         /** Skills short on a day. Absent on rows found before skills were read. */
         skills: v.optional(v.array(skillDayValidator)),
+        /** Ways out, tried on a copy of the forecast (simulate.ts). Never carried out by Selestial. */
+        options: v.optional(
+          v.array(
+            v.object({
+              kind: v.union(v.literal("add_one"), v.literal("add_needed"), v.literal("move_visits")),
+              label: v.string(),
+              clears: v.boolean(),
+              shortDaysLeft: v.number(),
+              shortMinutesLeft: v.number(),
+              cleanersAdded: v.optional(v.number()),
+              moves: v.optional(v.array(v.object({ from: v.string(), to: v.string() }))),
+            }),
+          ),
+        ),
       }),
     ),
     rulesVersion: v.string(),

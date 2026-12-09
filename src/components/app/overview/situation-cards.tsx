@@ -172,6 +172,23 @@ export function SituationCard({ situation }: { situation: Situation }) {
               </table>
             </div>
           ) : null}
+          {situation.options.length ? (
+            <div>
+              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">What would cover it</h4>
+              <ul className="mt-1.5 grid gap-1">
+                {situation.options.map((option) => (
+                  <li key={option.kind}>
+                    <span className="text-strong">{option.label}</span>
+                    <span className="text-muted-foreground">
+                      {option.clears ? ": covers every short day." : `: still ${option.shortDaysLeft} short ${option.shortDaysLeft === 1 ? "day" : "days"}.`}
+                      {option.moves?.length ? ` ${option.moves.map((m) => `${dayLabel(m.from)} to ${dayLabel(m.to)}`).join("; ")}.` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-muted-foreground">Worked out on a copy of the schedule. Selestial doesn&apos;t move visits or hire anyone on its own.</p>
+            </div>
+          ) : null}
           {situation.explanation ? (
             <>
               <div>
