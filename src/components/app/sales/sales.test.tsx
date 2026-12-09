@@ -203,6 +203,50 @@ describe("pipeline record links", () => {
   });
 });
 
+describe("pipeline toolbar", () => {
+  const deal = (id: string, extra: Record<string, unknown>) => ({ _id: id, title: `Deal ${id}`, segment: "residential", stage: "new", milestone: null, milestoneWords: null, customer: "Dana Whitfield", owner: "Pat", nextAction: "Call to qualify", nextActionAt: null, estimateCents: 18000, followUps: "on", source: "Phone", draftId: null, agent: false, nextBy: null, updatedAt: 1, ...extra });
+  const last30 = { quotes: 0, proposalsSent: 0, proposalsAccepted: 0, bookingsConfirmed: 0, bookingsWaiting: 0 };
+  const at = (query: string, role: Role = "manager") => {
+    search = query;
+    try {
+      return render(role, <PipelineScreen />);
+    } finally {
+      search = "";
+    }
+  };
+
+  it("has one row: kinds, then search; every way to add sits behind one Add menu", () => {
+    data = { "pipeline:list": { opportunities: [deal("opp00000001", {}), deal("opp00000002", { segment: "commercial", title: "Northwind Offices" })], last30 } };
+    const html = at("");
+    expect(html).toContain('data-testid="list-toolbar"');
+    expect(html.indexOf('aria-label="Deal kinds"')).toBeLessThan(html.indexOf('type="search"'));
+    expect(html).toContain('aria-label="Add"');
+    expect(html).not.toContain("New deal");
+  });
+
+  it("arrives searched from ?q=, and nothing matching reads differently from an empty board", () => {
+    data = { "pipeline:list": { opportunities: [deal("opp00000001", { title: "Elm Street weekly" }), deal("opp00000002", { title: "Northwind Offices", customer: "Northwind" })], last30 } };
+    const searched = at("q=northwind");
+    expect(searched).toContain('value="northwind"');
+    expect(searched).toContain("Northwind Offices");
+    expect(searched).not.toContain("Elm Street weekly");
+    const none = at("q=zzz");
+    expect(none).toContain("Nothing matches");
+    expect(none).toContain("No matching deals at this stage.");
+    data = { "pipeline:list": { opportunities: [], last30 } };
+    const empty = at("");
+    expect(empty).toContain("No deals yet");
+    expect(empty).not.toContain("Nothing matches");
+  });
+
+  it("matches a deal on its title, customer, owner, source and next step", async () => {
+    const { dealMatches } = await import("./pipeline-screen");
+    const row = { title: "Northwind Offices", customer: "Northwind LLC", owner: "Pat", source: "Referral", nextAction: "Send the walkthrough times" } as never;
+    for (const query of ["northwind", "pat referral", "walkthrough", ""]) expect(dealMatches(row, query), query).toBe(true);
+    expect(dealMatches(row, "elm")).toBe(false);
+  });
+});
+
 describe("recurring plan", () => {
   it("shows schedule and staffing separately, and how a closed day is handled", () => {
     data = {

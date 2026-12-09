@@ -295,6 +295,61 @@ try {
     });
   }
 
+  // ── List toolbars: one row (views, then search, then layout), one Add menu, ?q= kept across views ──────
+  const LISTS = [
+    { name: "Clients", path: "/app/clients", search: "Search clients", q: run, view: "Residential", add: "Add", items: ["Add a client by hand"], hasRows: true },
+    { name: "Cleaners", path: "/app/cleaners", search: "Search cleaners", q: "Robin", add: "Add cleaners", items: ["Add one by hand", "Import from a file"], hasRows: true },
+    { name: "Sales Pipeline", path: "/app/agents/sales/pipeline", search: "Search deals", q: "Sample", view: "Commercial", add: "Add", items: ["A deal by hand", "An inquiry for the Sales agent", "Import open prospects"], hasRows: Boolean(records.deal) },
+    { name: "Quality Cases", path: "/app/agents/quality/cases", search: "Search cases", q: "oven", view: "Closed" },
+    { name: "Retention Recovery", path: "/app/agents/retention/recovery", search: "Search recovery cases", q: "Dana", view: "Closed in the last 90 days" },
+    { name: "Care Requests", path: "/app/agents/customer-care/requests", search: "Search requests", q: "Dana", view: "All closed" },
+    { name: "Agreements › All", path: "/app/agreements/all", search: "Search agreements", q: "Dana", view: "Drafts", add: "New agreement", items: ["Build with Selestial", "Use a template", "Upload an agreement"] },
+    { name: "Revenue › Invoices", path: "/app/finance?tab=invoices", search: "Search invoices", q: "Dana", view: "Overdue" },
+  ];
+  const join = (path, query) => `${BASE}${path}${path.includes("?") ? "&" : "?"}${query}`;
+  for (const list of LISTS) {
+    await report.check(`${list.name}: one toolbar row, ?q= arrives in the search and stays when the view changes`, async () => {
+      const before = errors.length;
+      for (const shape of SHAPES) {
+        await page.setViewportSize({ width: shape.width, height: shape.height });
+        await page.goto(join(list.path, `q=${encodeURIComponent(list.q)}`), { waitUntil: "networkidle" });
+        const toolbar = page.locator('[data-testid="list-toolbar"]').first();
+        await toolbar.waitFor({ timeout: 30000 });
+        const box = page.getByRole("searchbox", { name: list.search });
+        expect((await box.inputValue()) === list.q, `${list.name} at ${shape.width}px: the search box shows "${await box.inputValue()}", not ?q=${list.q}`);
+        const loading = async () => page.locator('main [data-slot="skeleton"], main [aria-busy="true"]').count();
+        const until = Date.now() + 20000;
+        while ((await loading()) > 0 && Date.now() < until) await page.waitForTimeout(250);
+        expect((await loading()) === 0, `${list.name} at ${shape.width}px is still loading after 20 s`);
+        await noSidewaysScroll();
+        await shot(`toolbar-${list.name.toLowerCase().replace(/[^a-z]+/g, "-")}-${shape.width}`);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      if (list.view) {
+        await page.getByRole("tab", { name: list.view }).first().click();
+        await page.waitForTimeout(400);
+        expect((await page.getByRole("searchbox", { name: list.search }).inputValue()) === list.q, `${list.name}: the search was dropped when the view changed`);
+        expect(new URL(page.url()).searchParams.get("q") === list.q, `${list.name}: ?q= left the address when the view changed`);
+      }
+      expect(errors.length === before, `Page errors: ${errors.slice(before).join(" | ")}`);
+    });
+    await report.check(`${list.name}: a search that hides everything says so, differently from an empty list`, async () => {
+      await page.goto(join(list.path, `q=zz-nothing-${run}`), { waitUntil: "networkidle" });
+      await page.locator('[data-testid="list-toolbar"]').first().waitFor({ timeout: 30000 });
+      const said = page.getByText(/^(Nobody|Nothing) matches$|^No (clients|deals|concern|open|agreements|invoices)/).first();
+      await said.waitFor({ timeout: 20000 });
+      if (list.hasRows) expect(/matches$/.test(await said.innerText()), `${list.name}: expected "Nobody/Nothing matches", got "${await said.innerText()}"`);
+    });
+    if (list.add) {
+      await report.check(`${list.name}: every way to add sits behind one "${list.add}" menu`, async () => {
+        await page.goto(`${BASE}${list.path}`, { waitUntil: "networkidle" });
+        await page.getByRole("button", { name: list.add, exact: true }).first().click();
+        for (const item of list.items) expect(await page.getByRole("menuitem", { name: item }).isVisible(), `${list.name}: the menu is missing "${item}"`);
+        await page.keyboard.press("Escape");
+      });
+    }
+  }
+
   await report.check("Applicants on a phone: no sideways scroll, toolbar fits", async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${BASE}/app/agents/recruiter/applicants`, { waitUntil: "networkidle" });

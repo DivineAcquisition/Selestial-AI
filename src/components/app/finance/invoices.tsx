@@ -1,10 +1,12 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+
+import { ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
 
 import { useCompany } from "@/components/app/company";
-import { FileText, Plus, Search } from "@/components/icons";
+import { FileText, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { moment, usd, type InvoiceStateId } from "@/lib/app/finance";
@@ -13,7 +15,6 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { FinanceNav } from "./finance-screen";
 import { Amount, Empty, StateBadge } from "./kit";
-import { SegmentedControl } from "@/components/ui/selection";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -38,7 +39,7 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
   const { companyId, timezone } = useCompany();
   const filter = (FILTERS.find((f) => f.id === nav.filter)?.id ?? "all") as Filter;
   const data = useQuery(api.finance.invoices, { companyId, filter });
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useListSearch();
   const rows = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return (data?.rows ?? []).filter((row) => !needle || row.customer.toLowerCase().includes(needle) || (row.number ?? "draft").toLowerCase().includes(needle));
@@ -47,24 +48,10 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <SegmentedControl
-          label="Show invoices"
-          hideLabel
-          density="compact"
-          value={filter}
-          options={FILTERS.map((f) => {
-            const count = data?.counts[f.id];
-            return { id: f.id, label: <>{f.label}{count !== undefined ? <span className={f.id === "overdue" && count ? "ml-1.5 text-xs tabular-nums text-destructive-foreground" : "ml-1.5 text-xs tabular-nums text-muted-foreground"}>{count}</span> : null}</> };
-          })}
-          onChange={(id) => nav.set({ filter: id === "all" ? null : id })}
-        />
-        <label className="relative ml-auto w-full sm:w-64">
-          <span className="sr-only">Search invoices</span>
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Customer or invoice number" className="h-9 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:outline-2 focus-visible:outline-brand-500/40" />
-        </label>
-      </div>
+      <ListToolbar
+        views={<ViewTabs label="Show invoices" value={filter} onChange={(id) => nav.set({ filter: id === "all" ? null : id })} views={FILTERS.map((f) => ({ id: f.id, label: f.label, count: data?.counts[f.id] }))} />}
+        search={<ListSearch label="Search invoices" placeholder="Customer or invoice number" value={search} onChange={setSearch} />}
+      />
 
       {data && data.stripe.state !== "active" && data.stripe.state !== "not_available" ? (
         <p className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-sm text-muted-foreground">
@@ -79,12 +66,14 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
               <Skeleton key={i} className="h-12 rounded-lg" />
             ))}
           </div>
+        ) : rows.length === 0 && search.trim() ? (
+          <NoMatches inline detail={`No ${filter === "all" ? "" : `${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} `}invoice matches "${search.trim()}". Search covers the customer and the invoice number.`} onClear={() => setSearch("")} />
         ) : rows.length === 0 ? (
           <Empty
             icon={FileText}
-            title={search ? "No invoices match" : "No invoices here"}
-            body={search ? "Try another name or number." : EMPTY_WORDS[filter]}
-            action={filter === "all" && !search ? (
+            title={filter === "all" ? "No invoices yet" : "No invoices here"}
+            body={EMPTY_WORDS[filter]}
+            action={filter === "all" ? (
               <Button onClick={nav.newInvoice}>
                 <Plus aria-hidden />
                 New invoice

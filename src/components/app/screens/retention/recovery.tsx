@@ -8,12 +8,12 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
+import { AddMenu, ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStableQuery } from "@/lib/app/stable-query";
@@ -21,7 +21,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { CaseDrawer } from "./drawer";
-import { CaseCardView, Empty, useCaseParam } from "./shared";
+import { CaseCardView, Empty, useCaseParam, type CaseCard } from "./shared";
 import { Checkbox, customerOption, SearchableSelect, Select } from "@/components/ui/selection";
 
 function NewCase({ open, onClose, onOpened }: { open: boolean; onClose: () => void; onOpened: (id: string) => void }) {
@@ -80,54 +80,65 @@ function NewCase({ open, onClose, onOpened }: { open: boolean; onClose: () => vo
   );
 }
 
+/** What the search box looks through on a case: the customer, the property, what happened and the kind of case. */
+export function recoveryMatches(card: Pick<CaseCard, "customer" | "property" | "happened" | "kindWords">, query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = [card.customer, card.property, card.happened, card.kindWords].filter(Boolean).join(" ").toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
 export function RetentionRecoveryScreen() {
   const { companyId, timezone } = useCompany();
   const now = useNow();
   const { openId, open, close } = useCaseParam();
   const [adding, setAdding] = useState(false);
+  const [view, setView] = useState<"open" | "closed">("open");
+  const [query, setQuery] = useListSearch();
   const cases = useStableQuery(api.retentionAgent.cases, now ? { companyId, asOf: now, view: "recovery" } : "skip");
   const closed = useStableQuery(api.retentionAgent.cases, now ? { companyId, asOf: now, view: "closed" } : "skip");
-  const done = (closed ?? []).filter((card) => card.kind === "recovery" || card.kind === "follow_through");
+  const done = closed ? closed.filter((card) => card.kind === "recovery" || card.kind === "follow_through") : undefined;
+  const list = view === "open" ? cases : done;
+  const shown = (list ?? []).filter((card) => recoveryMatches(card, query));
   return (
     <>
       <PageHeader
         title="Recovery"
         lead="Every concern has a responsible person or agent, a next step, a deadline and a completion condition. A correction that was carried out is not a recovered relationship until the customer says so."
-        actions={
-          <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-            <Plus aria-hidden />
-            Open a case
-          </Button>
-        }
+        actions={<AddMenu actions={[{ label: "Open a case", onSelect: () => setAdding(true) }]} />}
       />
-      <div className="grid gap-5">
-        <Panel title={`Open · ${cases?.length ?? 0}`}>
-          {!cases ? (
-            <Skeleton className="h-40 rounded-xl" />
-          ) : cases.length ? (
-            <div className="grid gap-3">
-              {cases.map((card) => (
-                <CaseCardView key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} checkInAt={card.checkInAt} />
-              ))}
-            </div>
-          ) : (
-            <Empty title="No concern is open" body="A case opens when a customer describes an issue in their feedback, texts about a problem, or a person records one here. It is always linked to the service it is about." action={<Button size="sm" variant="outline" onClick={() => setAdding(true)}>Open a case</Button>} />
-          )}
-        </Panel>
-        <Panel title={`Closed in the last 90 days · ${done.length}`}>
-          {!closed ? (
-            <Skeleton className="h-24 rounded-xl" />
-          ) : done.length ? (
-            <div className="grid gap-3">
-              {done.map((card) => (
-                <CaseCardView key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} />
-              ))}
-            </div>
-          ) : (
-            <Empty title="Nothing has closed yet" body="Each closed case keeps its outcome as it actually was: confirmed by the customer, completed without their answer, or unknown." />
-          )}
-        </Panel>
-      </div>
+      <ListToolbar
+        className="mb-4"
+        views={
+          <ViewTabs
+            label="Recovery cases"
+            value={view}
+            onChange={setView}
+            views={[
+              { id: "open", label: "Open", count: cases?.length },
+              { id: "closed", label: "Closed in the last 90 days", count: done?.length },
+            ]}
+          />
+        }
+        search={<ListSearch label="Search recovery cases" placeholder="Search customer, property or what happened" value={query} onChange={setQuery} />}
+      />
+      <section aria-label={view === "open" ? "Open cases" : "Closed in the last 90 days"}>
+        {!list ? (
+          <Skeleton className="h-40 rounded-xl" />
+        ) : shown.length ? (
+          <div className="grid gap-3">
+            {shown.map((card) => (
+              <CaseCardView key={card.caseId} card={card} now={now} timezone={timezone} onOpen={open} checkInAt={view === "open" ? card.checkInAt : undefined} />
+            ))}
+          </div>
+        ) : list.length ? (
+          <NoMatches detail={`No ${view === "open" ? "open" : "recently closed"} case matches "${query.trim()}".`} onClear={() => setQuery("")} />
+        ) : view === "open" ? (
+          <Empty title="No concern is open" body="A case opens when a customer describes an issue in their feedback, texts about a problem, or a person records one here. It is always linked to the service it is about." action={<Button size="sm" variant="outline" onClick={() => setAdding(true)}>Open a case</Button>} />
+        ) : (
+          <Empty title="Nothing has closed yet" body="Each closed case keeps its outcome as it actually was: confirmed by the customer, completed without their answer, or unknown." />
+        )}
+      </section>
       <NewCase open={adding} onClose={() => setAdding(false)} onOpened={open} />
       <CaseDrawer id={openId} onClose={close} />
     </>

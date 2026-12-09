@@ -113,14 +113,21 @@ export function NewInquiryButton({ onCreated }: { onCreated: (id: string) => voi
         <Plus aria-hidden />
         Add an inquiry
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Add an inquiry" description="For a request that reached you outside Selestial. Texts to your business number and form submissions are filed automatically.">
-        <InquiryForm
-          onDone={(id) => {
-            setOpen(false);
-            onCreated(id);
-          }}
-        />
-      </Modal>
+      <NewInquiryDialog open={open} onClose={() => setOpen(false)} onCreated={onCreated} />
     </>
+  );
+}
+
+/** The same form, for a page that opens it from its own "Add" menu. */
+export function NewInquiryDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
+  return (
+    <Modal open={open} onClose={onClose} title="Add an inquiry" description="For a request that reached you outside Selestial. Texts to your business number and form submissions are filed automatically.">
+      <InquiryForm
+        onDone={(id) => {
+          onClose();
+          onCreated(id);
+        }}
+      />
+    </Modal>
   );
 }

@@ -21,7 +21,7 @@ vi.mock("convex/react", () => ({
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agreements/all", useRouter: () => ({ push: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams("") }));
 
 const { AgreementsOverview } = await import("@/components/app/agreements/overview");
-const { AgreementsLayout } = await import("@/components/app/agreements/layout");
+const { AgreementsLayout, AGREEMENT_STARTS } = await import("@/components/app/agreements/layout");
 const { DocumentView } = await import("@/components/app/agreements/document");
 const { AgreementRow, ReadinessBadge, WorkflowBadge } = await import("@/components/app/agreements/shared");
 const { AgreementsForRecord } = await import("@/components/app/agreements/record");
@@ -51,14 +51,17 @@ describe("the Agreements workspace", () => {
     expect(AGREEMENT_TABS.map((t) => t.label)).toEqual(["Overview", "All Agreements", "Templates", "Awaiting Signatures", "Renewals & Changes", "Archive"]);
     data["companyAgreements:catalog"] = { capabilities: ["view", "draft"] };
     const html = as("office", <AgreementsLayout>x</AgreementsLayout>);
-    for (const label of ["Build with Selestial", "Use a Template", "Upload Agreement", "Overview", "All Agreements", "Templates", "Awaiting Signatures", "Renewals &amp; Changes", "Archive"]) expect(html, label).toContain(label);
+    // The three ways to start sit behind one "New agreement" menu; its items render when it opens.
+    expect(html).toContain('aria-label="New agreement"');
+    expect(AGREEMENT_STARTS.map((start) => start.label)).toEqual(["Build with Selestial", "Use a template", "Upload an agreement"]);
+    expect(AGREEMENT_STARTS.map((start) => start.href)).toContain("/app/agreements/new?mode=upload");
+    for (const label of ["Overview", "All Agreements", "Templates", "Awaiting Signatures", "Renewals &amp; Changes", "Archive"]) expect(html, label).toContain(label);
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain("/app/agreements/new?mode=upload");
   });
 
   it("hides the ways to start from a role that cannot draft", () => {
     data["companyAgreements:catalog"] = { capabilities: ["view"] };
-    expect(as("office", <AgreementsLayout>x</AgreementsLayout>)).not.toContain("Build with Selestial");
+    expect(as("office", <AgreementsLayout>x</AgreementsLayout>)).not.toContain("New agreement");
   });
 
   it("shows a useful empty state, and says plainly that signing is not connected", () => {

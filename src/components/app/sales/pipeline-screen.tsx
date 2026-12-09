@@ -5,15 +5,17 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/app/agentic/empty";
+import { AddMenu, ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { useCompany } from "@/components/app/company";
 import { OpportunityRecord } from "@/components/app/screens/sales-agent/drawer";
+import { ImportProspectsDialog } from "@/components/app/screens/sales-agent/import-prospects";
+import { NewInquiryDialog } from "@/components/app/screens/sales-agent/new-inquiry";
 import { useNow } from "@/components/app/use-now";
 import { FormError, messageOf } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { PageHeader } from "@/components/app/shell";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
-import { Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
@@ -40,10 +42,23 @@ function due(at: number | null) {
 }
 
 type Deal = FunctionReturnType<typeof api.pipeline.list>["opportunities"][number];
+type Kind = "all" | keyof typeof SEGMENTS;
+
+/** What the search box looks through on a deal: its title, customer, owner, source and next step. */
+export function dealMatches(deal: Pick<Deal, "title" | "customer" | "owner" | "source" | "nextAction">, query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = [deal.title, deal.customer, deal.owner, deal.source, deal.nextAction].filter(Boolean).join(" ").toLowerCase();
+  return words.every((word) => text.includes(word));
+}
 
 export function PipelineScreen() {
-  const { companyId } = useCompany();
+  const { companyId, role } = useCompany();
   const now = useNow();
+  const [query, setQuery] = useListSearch();
+  const [kind, setKind] = useState<Kind>("all");
+  const [inquiring, setInquiring] = useState(false);
+  const [importing, setImporting] = useState(false);
   // `?open=<deal>` opens it beside the board; `?opp=`, the other Sales pages' name for it, is read too.
   const { openId, open, close } = useOpenRecord({ legacy: "opp" });
   const data = useQuery(api.pipeline.list, { companyId });
@@ -68,6 +83,9 @@ export function PipelineScreen() {
   };
   if (data === undefined) return <Skeleton className="h-[60vh] rounded-2xl" />;
   const stats = data.last30;
+  const ofKind = kind === "all" ? data.opportunities : data.opportunities.filter((row) => row.segment === kind);
+  const shown = ofKind.filter((row) => dealMatches(row, query));
+  const hidden = data.opportunities.length > 0 && shown.length === 0;
   return (
     <div className="min-w-0">
       {reasons.element}
@@ -75,9 +93,13 @@ export function PipelineScreen() {
         title="Pipeline"
         lead="Every deal, where it is, who has it, and what happens next. Reminders go to your team; nothing is sent to customers on its own."
         actions={
-          <Button onClick={() => setAdding((v) => !v)}>
-            <Plus aria-hidden className="size-4" /> New deal
-          </Button>
+          <AddMenu
+            actions={[
+              { label: "A deal by hand", onSelect: () => setAdding(true) },
+              { label: "An inquiry for the Sales agent", onSelect: () => setInquiring(true) },
+              role !== "office" && { label: "Import open prospects", onSelect: () => setImporting(true) },
+            ]}
+          />
         }
       />
       <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -118,14 +140,42 @@ export function PipelineScreen() {
             <span className="font-medium text-strong">Source</span>
             <input className={fieldClass()} value={form.source} placeholder="Phone, website, referral" onChange={(e) => setForm({ ...form, source: e.target.value })} />
           </label>
-          <div className="self-end">
+          <div className="flex gap-2 self-end">
             <Button type="submit" disabled={form.title.trim().length < 2}>
               Add
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+              Cancel
             </Button>
           </div>
         </form>
       ) : null}
       <FormError message={error} />
+      <NewInquiryDialog open={inquiring} onClose={() => setInquiring(false)} onCreated={open} />
+      <ImportProspectsDialog open={importing} onClose={() => setImporting(false)} />
+      <ListToolbar
+        className="mb-3"
+        views={
+          <ViewTabs<Kind>
+            label="Deal kinds"
+            value={kind}
+            onChange={setKind}
+            views={[{ id: "all", label: "All deals", count: data.opportunities.length }, ...(Object.entries(SEGMENTS) as [keyof typeof SEGMENTS, string][]).map(([id, label]) => ({ id, label, count: data.opportunities.filter((row) => row.segment === id).length }))]}
+          />
+        }
+        search={<ListSearch label="Search deals" placeholder="Search deal, customer, owner or source" value={query} onChange={setQuery} />}
+      />
+      {data.opportunities.length === 0 ? <EmptyState className="mb-3" title="No deals yet" detail="A deal lands here when the Sales agent files an inquiry from a text, a call or your booking form, or when you add one from Add." /> : null}
+      {hidden ? (
+        <NoMatches
+          detail={query.trim() ? `No ${kind === "all" ? "" : `${SEGMENTS[kind].toLowerCase()} `}deal matches "${query.trim()}". Search covers the deal, customer, owner, source and next step.` : `No ${SEGMENTS[kind as keyof typeof SEGMENTS].toLowerCase()} deals on the board.`}
+          onClear={() => {
+            setQuery("");
+            setKind("all");
+          }}
+          inline
+        />
+      ) : null}
       <RecordSplit
         openId={openId}
         label="Deal"
@@ -134,7 +184,7 @@ export function PipelineScreen() {
         list={
           <div className={cn("grid gap-3 overflow-x-auto pb-2", openId ? "grid-flow-col auto-cols-[minmax(16rem,1fr)]" : "lg:grid-cols-[repeat(5,minmax(16rem,1fr))]")}>
             {STAGES.map((stage) => {
-              const rows = data.opportunities.filter((o) => o.stage === stage.id);
+              const rows = shown.filter((o) => o.stage === stage.id);
               return (
                 <section
                   key={stage.id}
@@ -235,7 +285,7 @@ export function PipelineScreen() {
                       </article>
                     );
                   })}
-                  {rows.length === 0 ? <p className="px-1 py-3 text-xs text-muted-foreground">Nothing here.</p> : null}
+                  {rows.length === 0 ? <p className="px-1 py-3 text-xs text-muted-foreground">{query.trim() || kind !== "all" ? "No matching deals at this stage." : "Nothing here."}</p> : null}
                 </section>
               );
             })}

@@ -121,9 +121,16 @@ export function ImportProspectsButton() {
         <Upload aria-hidden />
         Import prospects
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Import open prospects" description="For people you were already talking to before Sales. Review the rows before anything is added.">
-        <ImportForm onDone={() => setOpen(false)} />
-      </Modal>
+      <ImportProspectsDialog open={open} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+/** The import, for a page that opens it from its own "Add" menu. Office staff are not offered it: the server refuses them. */
+export function ImportProspectsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Modal open={open} onClose={onClose} title="Import open prospects" description="For people you were already talking to before Sales. Review the rows before anything is added.">
+      <ImportForm onDone={onClose} />
+    </Modal>
   );
 }

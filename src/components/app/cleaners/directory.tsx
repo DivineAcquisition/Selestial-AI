@@ -9,14 +9,15 @@ import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 
-import { AskAbout } from "@/components/app/agentic";
+import { AskAbout, EmptyState } from "@/components/app/agentic";
+import { AddMenu, LayoutToggle, ListSearch, ListToolbar, NoMatches } from "@/components/app/agentic/list-toolbar";
 import { canManage, useCompany } from "@/components/app/company";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { useDetail } from "@/components/app/detail-panel";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Building2, CalendarIcon, Check, ChevronDown, ClipboardList, Clock, FunnelIcon, LayoutGrid, MessageSquareText, Plus, Search, Sparkles, TableIcon, TriangleAlert, Upload, Users, X } from "@/components/icons";
+import { Building2, CalendarIcon, Check, ChevronDown, ClipboardList, Clock, FunnelIcon, MessageSquareText, Plus, Sparkles, TriangleAlert, Upload, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -460,18 +461,17 @@ export function CleanersScreen() {
             </Button>
             {manager ? (
               <>
-                <Button variant="outline" size="sm" render={<Link href={`${CLEANERS_PATH}/import`} />}>
-                  <Upload aria-hidden />
-                  Import cleaners
-                </Button>
                 <Button variant="outline" size="sm" disabled={!data} onClick={() => setInviting(true)}>
                   <MessageSquareText aria-hidden />
                   Invite to portal
                 </Button>
-                <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-                  <Plus aria-hidden />
-                  Add cleaner
-                </Button>
+                <AddMenu
+                  label="Add cleaners"
+                  actions={[
+                    { label: "Add one by hand", onSelect: () => setAdding(true) },
+                    { label: "Import from a file", href: `${CLEANERS_PATH}/import` },
+                  ]}
+                />
               </>
             ) : null}
           </>
@@ -514,43 +514,24 @@ export function CleanersScreen() {
                       {rows.length === data.rows.length ? plural(rows.length, "person", "people") : `${rows.length} of ${data.rows.length}`}
                     </span>
                   </h2>
-                  <div role="group" aria-label="View" className="inline-flex rounded-lg border border-border bg-card p-0.5">
-                    {(["cards", "table"] as const).map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        aria-pressed={view === option}
-                        onClick={() => update({ view: option === "cards" ? undefined : "table" })}
-                        className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500", view === option ? "bg-brand-500/10 text-brand-300" : "text-muted-foreground hover:text-strong")}
-                      >
-                        {option === "cards" ? <LayoutGrid className="size-4" aria-hidden /> : <TableIcon className="size-4" aria-hidden />}
-                        {option === "cards" ? "Cards" : "Table"}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="relative min-w-0 flex-1 basis-64">
-                    <span className="sr-only">Search cleaners</span>
-                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <input
-                      type="search"
-                      value={state.q ?? ""}
-                      onChange={(event) => update({ q: event.target.value || undefined })}
-                      placeholder="Search by name, skill, area, crew or subcontractor"
-                      className="h-10 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30 sm:h-9"
-                    />
-                  </label>
-                  <Button variant="outline" size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-                    <FunnelIcon aria-hidden />
-                    Filters{filterCount ? ` · ${filterCount}` : ""}
-                  </Button>
-                  <Button variant="outline" size="sm" aria-expanded={availOpen} onClick={() => setAvailOpen(!availOpen)}>
-                    <CalendarIcon aria-hidden />
-                    Free at a time
-                  </Button>
-                </div>
+                <ListToolbar
+                  search={<ListSearch label="Search cleaners" placeholder="Search by name, skill, area, crew or subcontractor" value={state.q ?? ""} onChange={(q) => update({ q: q || undefined })} className="sm:max-w-80" />}
+                  filters={
+                    <>
+                      <Button variant="outline" size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+                        <FunnelIcon aria-hidden />
+                        Filters{filterCount ? ` · ${filterCount}` : ""}
+                      </Button>
+                      <Button variant="outline" size="sm" aria-expanded={availOpen} onClick={() => setAvailOpen(!availOpen)}>
+                        <CalendarIcon aria-hidden />
+                        Free at a time
+                      </Button>
+                    </>
+                  }
+                  layout={<LayoutToggle label="Show cleaners as" value={view} options={[{ id: "cards", label: "Cards" }, { id: "table", label: "Table" }]} onChange={(option) => update({ view: option === "cards" ? undefined : "table" })} />}
+                />
 
                 {filtersOpen ? (
                   <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-4 xl:grid-cols-8">
@@ -582,10 +563,11 @@ export function CleanersScreen() {
 
                 {avail && free === undefined ? <Skeleton className="h-10 rounded-xl" /> : null}
                 {rows.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
-                    <p className="font-semibold text-strong">{avail ? "Nobody is free then" : "Nobody matches"}</p>
-                    <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{avail ? "No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." : "Try fewer filters, or search for part of a name."}</p>
-                  </div>
+                  avail ? (
+                    <EmptyState title="Nobody is free then" detail="No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." />
+                  ) : (
+                    <NoMatches who="nobody" detail="Try fewer filters, or search for part of a name." onClear={() => update({ q: undefined, focus: undefined, ...Object.fromEntries(chips.map((chip) => [chip.key, undefined])) })} />
+                  )
                 ) : view === "cards" ? (
                   <ul className={cn("grid gap-3", record.openId ? "@6xl/main:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4")}>
                     {rows.map((row) => (

@@ -1,20 +1,25 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery } from "convex/react";
 
 import { AskAbout } from "@/components/app/agentic";
+import { AddMenu } from "@/components/app/agentic/list-toolbar";
 import { useCompany } from "@/components/app/company";
 import { PageHeader, PageTabs } from "@/components/app/layout";
-import { Sparkles } from "@/components/icons";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { AGREEMENT_TABS, AGREEMENTS_ROOT } from "@/lib/app/agreements";
 
 import { api } from "../../../../convex/_generated/api";
 
+/** The three ways to start an agreement, in the header's one "New agreement" menu. */
+export const AGREEMENT_STARTS = [
+  { label: "Build with Selestial", href: `${AGREEMENTS_ROOT}/new?mode=selestial` },
+  { label: "Use a template", href: `${AGREEMENTS_ROOT}/new?mode=template` },
+  { label: "Upload an agreement", href: `${AGREEMENTS_ROOT}/new?mode=upload` },
+] as const;
+
 /**
- * Every Agreements page sits inside this: the three ways to start, and the workspace's own navigation.
+ * Every Agreements page sits inside this: the three ways to start (one "New agreement" menu), and the workspace's own navigation.
  * A single agreement or template opens in the same frame so the way back is always the library.
  */
 export function AgreementsLayout({ children }: { children: React.ReactNode }) {
@@ -32,15 +37,7 @@ export function AgreementsLayout({ children }: { children: React.ReactNode }) {
           canDraft ? (
             <>
               <AskAbout prompt="Help me prepare an agreement for a client. Don't send it." />
-              <Link href={`${AGREEMENTS_ROOT}/new?mode=template`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                Use a Template
-              </Link>
-              <Link href={`${AGREEMENTS_ROOT}/new?mode=upload`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                Upload Agreement
-              </Link>
-              <Link href={`${AGREEMENTS_ROOT}/new?mode=selestial`} className={buttonVariants({ variant: "primary", size: "sm" })}>
-                <Sparkles aria-hidden /> Build with Selestial
-              </Link>
+              <AddMenu label="New agreement" actions={[...AGREEMENT_STARTS]} />
             </>
           ) : null
         }

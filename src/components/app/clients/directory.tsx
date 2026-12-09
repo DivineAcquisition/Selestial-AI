@@ -6,6 +6,7 @@
  * the address, and coming back from a profile returns to the same place on the page.
  */
 import { AskAbout } from "@/components/app/agentic";
+import { AddMenu, ListToolbar, NoMatches, ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { MIGRATION_PATH } from "@/components/app/migration/entry";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
@@ -93,9 +94,12 @@ export function ClientsScreen() {
               { label: "Agreement only", href: "/app/agreements/new?mode=selestial" },
             ]}
           />
-          <Button variant="primary" onClick={() => setAdding(true)}>
-            <Plus aria-hidden /> Add client
-          </Button>
+          <AddMenu
+            actions={[
+              { label: "Add a client by hand", onSelect: () => setAdding(true) },
+              { label: "Bring clients from another tool or a spreadsheet", href: MIGRATION_PATH },
+            ]}
+          />
           </>
         }
       />
@@ -112,28 +116,31 @@ export function ClientsScreen() {
         list={
           <section aria-label="Client directory" className="rounded-2xl border border-border bg-card">
             <div className="grid gap-3 border-b border-border p-3 sm:p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <SearchBox value={state.q ?? ""} onChange={(q) => update({ q: q || undefined })} />
-                <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
-                  <FunnelIcon aria-hidden /> Filters{filtersOn ? ` (${filtersOn})` : ""}
-                </Button>
-                <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <span className="sr-only sm:not-sr-only">Sort</span>
-                  <Select value={state.sort ?? "name"} onValueChange={(next) => update({ sort: (next ?? "") === "name" ? undefined : next ?? "" })} options={SORTS.map((s) => ({ value: s.id, label: s.label }))} className="min-h-9 w-auto py-1.5" disabled={Boolean(state.q)} aria-label="Sort" />
-                </label>
-              </div>
-              <nav aria-label="Views" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5">
-                {VIEWS.map((v) => {
-                  const count = overview?.counts[v.id as keyof Overview["counts"]];
-                  const on = top === v.id && view !== "prospects" && view !== "archived";
-                  return (
-                    <button key={v.id} type="button" aria-pressed={on} title={v.detail} onClick={() => update({ view: v.id === "all" ? undefined : v.id, attention: undefined })} className={cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50", on ? "bg-brand-500/10 text-brand-300" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
-                      {v.label}
-                      {count !== undefined ? <span className="tabular-nums text-xs opacity-80">{count > (overview?.cap ?? 999) ? `${overview?.cap}+` : count}</span> : null}
-                    </button>
-                  );
-                })}
-              </nav>
+              <ListToolbar
+                views={
+                  <ViewTabs
+                    label="Client views"
+                    value={view === "prospects" || view === "archived" ? ("" as string) : top}
+                    onChange={(id) => update({ view: id === "all" ? undefined : id, attention: undefined })}
+                    views={VIEWS.map((v) => {
+                      const count = overview?.counts[v.id as keyof Overview["counts"]];
+                      return { id: v.id as string, label: v.label, hint: v.detail, count: count === undefined ? undefined : count > (overview?.cap ?? 999) ? `${overview?.cap}+` : count };
+                    })}
+                  />
+                }
+                search={<SearchBox value={state.q ?? ""} onChange={(q) => update({ q: q || undefined })} />}
+                filters={
+                  <>
+                    <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
+                      <FunnelIcon aria-hidden /> Filters{filtersOn ? ` (${filtersOn})` : ""}
+                    </Button>
+                    <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                      <span className="sr-only">Sort</span>
+                      <Select value={state.sort ?? "name"} onValueChange={(next) => update({ sort: (next ?? "") === "name" ? undefined : next ?? "" })} options={SORTS.map((s) => ({ value: s.id, label: s.label }))} className="min-h-9 w-auto py-1.5" disabled={Boolean(state.q)} aria-label="Sort" />
+                    </label>
+                  </>
+                }
+              />
               {residential ? (
                 <div role="group" aria-label="Residential clients" className="flex flex-wrap items-center gap-1.5">
                   {RESIDENTIAL_VIEWS.map((v) => {
@@ -150,7 +157,7 @@ export function ClientsScreen() {
               ) : null}
               <ActiveFilters state={state} view={view} overview={overview} onClear={(next) => update(next)} />
             </div>
-            <DirectoryTable key={`${view}|${state.q ?? ""}|${state.rel ?? ""}|${state.owner ?? ""}|${state.attention ?? ""}|${state.sort ?? ""}`} state={state} view={view} canManage={overview?.canManage ?? false} owners={overview?.owners ?? []} onQuickView={record.open} openId={record.openId} onBook={(customerId, propertyId) => setBooking({ customerId, propertyId })} onAdd={() => setAdding(true)} />
+            <DirectoryTable key={`${view}|${state.q ?? ""}|${state.rel ?? ""}|${state.owner ?? ""}|${state.attention ?? ""}|${state.sort ?? ""}`} state={state} view={view} canManage={overview?.canManage ?? false} owners={overview?.owners ?? []} onQuickView={record.open} openId={record.openId} onBook={(customerId, propertyId) => setBooking({ customerId, propertyId })} onAdd={() => setAdding(true)} onClear={() => update({ q: undefined, owner: undefined, attention: undefined, rel: undefined })} />
           </section>
         }
       />
@@ -220,9 +227,9 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
     return () => clearTimeout(timer);
   }, [text, value, onChange]);
   return (
-    <div className="relative min-w-[14rem] flex-1">
+    <div className="relative w-full sm:w-auto sm:min-w-48 sm:max-w-80 sm:flex-1">
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <input type="search" aria-label="Search clients" placeholder="Search name, contact, phone, email, address" value={text} onChange={(event) => setText(event.target.value)} className="block min-h-10 w-full rounded-lg border border-border bg-background py-2 pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
+      <input type="search" aria-label="Search clients" placeholder="Search name, contact, phone, email, address" value={text} onChange={(event) => setText(event.target.value)} className="block h-9 w-full rounded-lg border border-border bg-background py-2 pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
     </div>
   );
 }
@@ -300,7 +307,7 @@ function FiltersDrawer({ open, onClose, state, view, overview, onApply }: { open
   );
 }
 
-function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, onBook, onAdd }: { state: DirectoryState; view: DirectoryView; canManage: boolean; owners: Overview["owners"]; onQuickView: (customerId: string) => void; openId: string | null; onBook: (customerId: string, propertyId?: string) => void; onAdd: () => void }) {
+function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, onBook, onAdd, onClear }: { state: DirectoryState; view: DirectoryView; canManage: boolean; owners: Overview["owners"]; onQuickView: (customerId: string) => void; openId: string | null; onBook: (customerId: string, propertyId?: string) => void; onAdd: () => void; onClear: () => void }) {
   const { companyId, timezone } = useCompany();
   const args = {
     companyId,
@@ -335,7 +342,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
     return (
       <div className="p-4">
         {filtered ? (
-          <EmptyState title="No clients match">Try fewer words or clear a filter. Search covers names, contacts, emails, phones and addresses.</EmptyState>
+          <NoMatches who="nobody" detail="Try fewer words or clear a filter. Search covers names, contacts, emails, phones and addresses." onClear={onClear} />
         ) : view === "prospects" ? (
           <EmptyState title="No prospects">A lead from Google, or a client you add as a prospect, waits here until a visit is booked.</EmptyState>
         ) : view === "archived" ? (

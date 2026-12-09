@@ -19,16 +19,21 @@ type Sample = { now: number; overview: unknown; list: unknown; followUps: unknow
 const sample = JSON.parse(readFileSync(path.resolve(__dirname, "../../../../../tests/fixtures/careScreens.json"), "utf8")) as Sample;
 let detail: unknown = sample.details.reschedule;
 let search = "";
+let list: unknown = sample.list;
+let listArgs: Record<string, unknown> | null = null;
 
 const answers = (): Record<string, unknown> => ({
   "clientCare:overview": sample.overview,
-  "clientCare:list": sample.list,
+  "clientCare:list": list,
   "clientCare:followUps": sample.followUps,
   "clientCare:setup": sample.setup,
   "clientCare:detail": detail,
 });
 vi.mock("convex/react", () => ({
-  useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : answers()[getFunctionName(ref)]),
+  useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => {
+    if (getFunctionName(ref) === "clientCare:list") listArgs = args as Record<string, unknown>;
+    return args === "skip" ? undefined : answers()[getFunctionName(ref)];
+  },
   useMutation: () => async () => undefined,
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/customer-care", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
@@ -124,6 +129,40 @@ describe("Care screens", () => {
         expect(page, query).toContain("@3xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]");
       }
     } finally {
+      search = "";
+    }
+  });
+
+  it("Requests have one toolbar: status views, then search, then type and urgency; ?q= arrives searched and stays with the view", () => {
+    try {
+      search = "q=Lee&status=waiting_owner";
+      const page = html(<CareRequestsScreen />);
+      expect(page).toContain('data-testid="list-toolbar"');
+      expect(page.indexOf('role="tablist"')).toBeLessThan(page.indexOf('type="search"'));
+      expect(page.indexOf('type="search"')).toBeLessThan(page.indexOf('aria-label="Urgency"'));
+      expect(page).toContain('value="Lee"');
+      expect(listArgs).toMatchObject({ search: "Lee", status: "waiting_owner" });
+      // A finer status from a link gets its own tab, so the link still shows where it points.
+      search = "status=resolved";
+      expect(text(html(<CareRequestsScreen />))).toContain("Resolved");
+    } finally {
+      search = "";
+    }
+  });
+
+  it("says nothing matches when a search hides every request, and something different when there are none", () => {
+    try {
+      list = { ...(sample.list as object), rows: [] };
+      search = "q=zzz";
+      const hidden = text(html(<CareRequestsScreen />));
+      expect(hidden).toContain("Nothing matches");
+      expect(hidden).toContain("Clear the search and filters");
+      search = "";
+      const none = text(html(<CareRequestsScreen />));
+      expect(none).toContain("No open requests");
+      expect(none).not.toContain("Nothing matches");
+    } finally {
+      list = sample.list;
       search = "";
     }
   });

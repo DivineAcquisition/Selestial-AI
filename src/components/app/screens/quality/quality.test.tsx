@@ -46,7 +46,7 @@ vi.mock("@/components/app/use-now", () => ({ useNow: () => NOW }));
 
 const { QualityOverviewScreen } = await import("./overview");
 const { QualityReviewsScreen, ReviewBody } = await import("./reviews");
-const { QualityCasesScreen } = await import("./cases");
+const { QualityCasesScreen, caseMatches } = await import("./cases");
 const { QualityCorrectionsScreen } = await import("./corrections");
 const { QualityStandardsScreen } = await import("./standards");
 const { QualityInsightsScreen } = await import("./insights");
@@ -117,6 +117,34 @@ describe("Quality's screens", () => {
     } finally {
       search = "";
     }
+  });
+
+  it("cases have one toolbar: stages, then search, then urgency; ?q= arrives searched; nothing matching reads differently from none", () => {
+    try {
+      const page = html(<QualityCasesScreen />);
+      expect(page).toContain('data-testid="list-toolbar"');
+      expect(page.indexOf('role="tablist"')).toBeLessThan(page.indexOf('type="search"'));
+      expect(page.indexOf('type="search"')).toBeLessThan(page.indexOf('aria-label="Urgency"'));
+      expect(page).toContain('aria-selected="true"');
+      search = "q=oven";
+      const searched = html(<QualityCasesScreen />);
+      expect(searched).toContain('value="oven"');
+      expect(searched).toContain("Dana Whitfield: oven");
+      expect(searched).not.toContain("Dana Whitfield: shower");
+      search = "q=nobody-here";
+      const none = html(<QualityCasesScreen />);
+      expect(none).toContain("Nothing matches");
+      expect(none).toContain("Clear the search and filters");
+      expect(none).not.toContain("No open cases");
+    } finally {
+      search = "";
+    }
+  });
+
+  it("matches a case on its customer, service and what happened", () => {
+    const card = { title: "Shower left wet", happened: "Glass streaked", owner: { id: "m1", name: "Pat" }, job: { service: "Deep clean", customer: { id: "c1", name: "Dana Whitfield" }, property: { id: "p1", name: "12 Elm St", city: "Austin" } } } as never;
+    for (const query of ["dana", "deep clean", "streaked", "austin pat", ""]) expect(caseMatches(card, query), query).toBe(true);
+    expect(caseMatches(card, "oven")).toBe(false);
   });
 
   it("a case opens on its summary with findings marked as suggested until a person reviews them", () => {

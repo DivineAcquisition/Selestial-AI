@@ -8,9 +8,10 @@
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { EmptyState } from "@/components/app/agentic/empty";
+import { ListSearch, ListToolbar, NoMatches, useListSearch, ViewTabs } from "@/components/app/agentic/list-toolbar";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { useCompany } from "@/components/app/company";
-import { TextInput } from "@/components/app/form";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,7 +19,6 @@ import { Select } from "@/components/ui/selection";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../../convex/_generated/api";
-import { Empty } from "../quality/shared";
 import { CARE_LEAD } from "./overview";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { RequestWorkspaceBody } from "./request-workspace";
@@ -36,6 +36,8 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "resolved", label: "Resolved" },
   { value: "closed_no_action", label: "Closed without action" },
 ];
+/** The views most people want, as tabs. A finer status from a link (`?status=resolved`) gets its own tab. */
+const MAIN_VIEWS: StatusFilter[] = ["open", "waiting_owner", "waiting_customer", "waiting_team", "closed"];
 
 export function CareRequestsScreen() {
   const { companyId, timezone } = useCompany();
@@ -47,30 +49,24 @@ export function CareRequestsScreen() {
   const [status, setStatus] = useState<StatusFilter>(STATUS_OPTIONS.some((o) => o.value === initial) ? initial : "open");
   const [category, setCategory] = useState<string | null>(null);
   const [urgency, setUrgency] = useState<"normal" | "high" | "urgent" | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useListSearch();
+  const views = STATUS_OPTIONS.filter((o) => MAIN_VIEWS.includes(o.value) || o.value === status).map((o) => ({ id: o.value, label: o.label }));
+  const filtered = Boolean(search.trim() || category || urgency);
   const list = useStableQuery(api.clientCare.list, { companyId, status, ...(category ? { category: category as never } : {}), ...(urgency ? { urgency } : {}), ...(search.trim() ? { search: search.trim() } : {}) });
   return (
     <>
       <PageHeader title="Requests" lead={CARE_LEAD} />
       <div className="grid gap-4">
-        <div className="grid gap-3 rounded-2xl border border-border bg-card p-3.5 sm:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
-          <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-            Search
-            <TextInput type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Client, contact, property or words" aria-label="Search requests" />
-          </label>
-          <div className="grid gap-1 text-xs font-medium text-muted-foreground">
-            <span id="care-status">Status</span>
-            <Select aria-labelledby="care-status" value={status} onValueChange={(value) => setStatus((value ?? "open") as StatusFilter)} options={STATUS_OPTIONS} />
-          </div>
-          <div className="grid gap-1 text-xs font-medium text-muted-foreground">
-            <span id="care-type">Type</span>
-            <Select aria-labelledby="care-type" value={category} onValueChange={setCategory} emptyLabel="Every type" placeholder="Every type" options={(list?.categories ?? []).map((c) => ({ value: c.id, label: c.words }))} />
-          </div>
-          <div className="grid gap-1 text-xs font-medium text-muted-foreground">
-            <span id="care-urgency">Urgency</span>
-            <Select aria-labelledby="care-urgency" value={urgency} onValueChange={(value) => setUrgency(value as typeof urgency)} emptyLabel="Any" placeholder="Any" options={[{ value: "urgent", label: "Urgent" }, { value: "high", label: "Soon" }, { value: "normal", label: "Normal" }]} />
-          </div>
-        </div>
+        <ListToolbar
+          views={<ViewTabs label="Request status" value={status} onChange={setStatus} views={views} />}
+          search={<ListSearch label="Search requests" placeholder="Client, contact, property or words" value={search} onChange={setSearch} />}
+          filters={
+            <>
+              <Select aria-label="Type" value={category} onValueChange={setCategory} emptyLabel="Every type" placeholder="Every type" options={(list?.categories ?? []).map((c) => ({ value: c.id, label: c.words }))} className="min-h-9 w-auto py-1.5" />
+              <Select aria-label="Urgency" value={urgency} onValueChange={(value) => setUrgency(value as typeof urgency)} emptyLabel="Any urgency" placeholder="Any urgency" options={[{ value: "urgent", label: "Urgent" }, { value: "high", label: "Soon" }, { value: "normal", label: "Normal" }]} className="min-h-9 w-auto py-1.5" />
+            </>
+          }
+        />
         <RecordSplit
           wide
           openId={openId}
@@ -92,7 +88,18 @@ export function CareRequestsScreen() {
                 ))}
               </div>
             ) : (
-              <Empty title={search || category || urgency ? "No request matches" : status === "open" ? "No open requests" : "Nothing here yet"} body={search || category || urgency ? "Change the search or the filters to see more." : "A request is opened when a client texts the company's number or emails the Care & Retention inbox. Every message also stays in the shared Inbox."} />
+              filtered ? (
+                <NoMatches
+                  detail={`No request in "${STATUS_OPTIONS.find((o) => o.value === status)?.label.toLowerCase()}" matches the search and filters.`}
+                  onClear={() => {
+                    setSearch("");
+                    setCategory(null);
+                    setUrgency(null);
+                  }}
+                />
+              ) : (
+                <EmptyState title={status === "open" ? "No open requests" : `No requests in "${STATUS_OPTIONS.find((o) => o.value === status)?.label.toLowerCase()}"`} detail="A request is opened when a client texts the company's number or emails the Care & Retention inbox. Every message also stays in the shared Inbox." />
+              )
             )
           }
         />
