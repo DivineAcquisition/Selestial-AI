@@ -281,6 +281,11 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("agentRuntimeCompany", "The company's kill switch for agent actions."),
   del("agentDailyUsage", "Daily counts of agent runs, sends and cost."),
   del("agentMemories", "What agents remember about the company and its customers, applicants and cleaners, and the Owner's notes."),
+  // The intelligence layer (convex/intelligence/schema.ts).
+  del("situations", "Situations found across the business (such as not enough cleaner time), with the forecast behind them."),
+  del("agentHandoffs", "Task contracts from one agent to another: objective, facts, allowed actions, budget and outcome."),
+  del("experimentObservations", "How this company's capacity checks compared under a shadow experiment's thresholds: counts only."),
+  del("decisionRecords", "How each response was decided: evidence and its source, alternatives, checks and reliability."),
   // Agent chat (convex/agents/chat/schema.ts).
   del("agentThreads", "Agent chats and each agent's feed."),
   del("agentThreadMessages", "Messages in agent chats and feed posts, with attached pictures."),

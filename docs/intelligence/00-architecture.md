@@ -1,0 +1,178 @@
+# Intelligence layer
+
+`convex/intelligence/` is the shared intelligence layer every agent can use. It is built on the agent runtime
+(`convex/agents/`, see `docs/agents/runtime.md`) and on the platform's existing model routing (`convex/lib/ai/`),
+and does not duplicate either one.
+
+The runtime owns how an agent runs: its run loop, the permission gate, approvals, memory, each agent's tools and the
+triggers that start runs. This layer owns what connects the agents: business situations, task contracts between
+agents, decision records, routing runs to a reasoning level, and the check before a run may continue. It calls the
+runtime's exports and never edits its files or tables.
+
+## Status
+
+| Capability | State |
+|---|---|
+| Situational awareness: demand against capacity | **Built and tested.** Runs every 3 hours, with no model. Company-wide and per service area. |
+| Task contracts between agents (`agentHandoffs`) | **Built and tested.** Dispatch hands staffing work to Recruiter. |
+| Decision records (`decisionRecords`) | **Built and tested** for capacity decisions. |
+| Step-by-step checks inside a decision | **Built** for capacity: each step records passed, missing information, requires approval, blocked or execution failed. |
+| Reliability judged from evidence | **Built** for capacity: a read that was cut short, holds only, or a shortfall far ahead lowers it. |
+| Compute router: four levels (`router.ts`) | **Built and tested. Not wired yet:** the runtime calls it once its one-line change in `loop.ts` lands. |
+| Pre-run check `mayRun` | **Built and tested. Not wired yet.** It reads the plan and the local credit balance. It does not charge credits. |
+| Business Context Engine (`context.ts`) | **Built and tested.** Company Chat uses it for open situations. For runtime runs it is exported as `agentContext`; it is not wired in until the runtime adds it to its prompt. |
+| Best-of-N selection (`bestOfN.ts`) | **Built and tested** with the runtime's mock provider. One task is registered (`applicant_reply`). **Not wired:** no live flow calls it yet. |
+| Bounded simulation | Planned |
+| Continuous improvement (`improvement.ts`, `improvementJobs.ts`) | **Built and tested.** Proposals for staff from what people did with agents' proposals and situations, and shadow experiments on the capacity thresholds. Recommends only. |
+| Staff screen (`/staff/intelligence`, `staffOverview`) | **Built and tested.** Counts across companies: situations, live handoffs by lane, decision records by worst step, level and tier, and runtime runs still working. No company's details; model cost for staff admins only. |
+| Owner card on Home (`situation-cards.tsx`) | **Built, with component tests.** Not yet checked in a browser. Recruiter's existing "Urgent requests" list also shows the handoff. |
+
+## Demand exceeds capacity (the first full workflow)
+
+1. **Forecast** (`capacity.ts`, pure). The forecast reads the same supply the booking calendar and Dispatch use
+   (`lib/booking/capacity.ts loadSupply`). It covers each company-local day for the next 14 days:
+   - **available:** minutes the ready team said it can work, less time off;
+   - **committed:** minutes of visits a cleaner has accepted;
+   - **open:** minutes of crew places nobody has accepted yet, plus customers' booking holds;
+   - **short:** committed plus open, beyond available.
+
+   Per service area (`forecastAreas`), for each area with unaccepted visits: the free time (available less
+   accepted) of the ready cleaners who serve it, against its unaccepted visits. An area can be short on a day the
+   team's total fits. Two limits are stated in the reliability reasons and the decision's assumptions:
+   - customers' booking holds carry no address, so they count only company-wide;
+   - a cleaner who serves several areas counts in each, so an area can be shorter than shown.
+
+   The area read takes the nearest 300 scheduled visits. If there are more, the finding's reliability drops to medium.
+2. **Judge.** A short day within 3 days is **critical**, and any other short day is a **warning**. Two or more days
+   at 90% of available time or more, with none short, is **watch**. The rules carry a version
+   (`CAPACITY_RULES_VERSION`).
+3. **One situation per company.** A pass that runs again refreshes the same situation, and it resolves when the days
+   fit again. After the Owner dismisses one, the same or a milder shortfall stays quiet for 7 days.
+4. **Governed response.** It is decided on the server from the Owner's level for "Ask Recruiter for an urgent hire"
+   (`dispatch.request_urgent_hire`):
+   - **Act, or Act and notify me:** a `staffing_need` contract goes to Recruiter. On Act and notify me, the usual
+     `dispatch.reported` notice is also sent.
+   - **Ask me first:** the decision sits on the situation's card on Home, under Needs your attention. Nothing goes
+     to Recruiter until the Owner presses "Ask Recruiter to find cleaners" (`intelligence/api:decide`, which only the
+     Owner may call). No separate task is opened: Home's decision list can't carry this decision out.
+   - **Off, paused, or not on the plan:** the Owner is told, and nothing is handed off.
+   - **Evidence not reliable enough** (a read that was cut short): held until a complete read.
+5. **Contract.** The contract names:
+   - the objective, and the facts it carries;
+   - the catalog actions Recruiter may use: `recruiter.urgent_outreach`, `recruiter.send_invitation`,
+     `recruiter.follow_up`, each still at its own level;
+   - the expected output, how it is verified, and a smaller budget (8 steps, $0.25, 5 minutes);
+   - its depth: at most 2 deep, and a dedup key.
+
+   If Dispatch's own per-visit check has already opened a Recruiter staffing gap for one of the short days, the
+   contract attaches to that task instead of opening a second one. Where the Owner turned Recruiter's runtime on, the
+   contract starts one run through `enqueueAgentRun`, with the contract's actions as its `allowedActions`. The
+   runtime's gate refuses any other action in that run.
+6. **Decision record.** Every response writes one, holding:
+   - evidence, each item tagged verified, Owner preference, observation or assumption, with its source;
+   - constraints and assumptions;
+   - the alternatives considered, what was chosen and why;
+   - the checks, the reliability, and the compute used (level 3, deterministic tier, cost 0).
+
+Nothing in this workflow opens a hiring role, sets pay or sends a message. Those stay with the Owner and with
+Recruiter's own levels.
+
+## Business context
+
+`resolveAgentContext(ctx, companyId, agent)` returns typed items. Each one gives:
+- **section:** company, owner_confirmed, situations, services, team, hiring or decisions;
+- **kind:** verified, Owner preference or observation;
+- **source:** the table, and the record where there is one;
+- **asOf**, and whether it is **stale:** a situation after 6 hours, a decision after 7 days.
+
+It also returns what is **missing**, the sections **withheld** from that agent, and how many items were **cut** to
+stay within the budget (6,000 characters by default).
+
+- **Access by lane.** `SECTION_ACCESS` lists which sections each agent may read. For example, Recruiter gets no
+  prices and Marketing gets no team, hiring or situations. Pay, costs and margins are in no section.
+- **Never an assumption.** An AI-generated statement is never passed on as context.
+- **Records can't pose as instructions.** Text people typed is clipped to one line, with angle brackets removed.
+  Nothing a customer, applicant or cleaner wrote is included.
+- **Uses:**
+  - **Runtime runs:** `agentContext()` renders the items as prompt text, for the runtime to add to its system
+    prompt.
+  - **Company Chat:** `situationLines()` adds open situations to Chat's role-aware business summary
+    (`convex/chatRuns.ts`), so the Owner can ask what is going on.
+
+## Compute router
+
+| Level | When | Tier, from `lib/ai/routing.ts` | Limits |
+|---|---|---|---|
+| 1 Rapid | `application.received` | economical | 4 steps, $0.05, 2 min |
+| 2 Operational | sweeps and most events | balanced | 8 steps, $0.15, 5 min |
+| 3 Strategic | handoffs; care, retention and no-show events | balanced | 10 steps, $0.30, 6 min |
+| 4 Deep | explicitly asked for, and only where deeper answers are on | advanced | 12 steps, $0.50, 8 min |
+
+- The level comes from what started the run, never from a model's view of its own confidence.
+- A model is switched only when the runtime's provider serves it and `AGENT_LLM_MODEL` is not pinned.
+- Moving up a tier mid-task still needs one of the objective signals in `lib/ai/routing.ts`.
+- No level's limits exceed the runtime's defaults.
+
+## Continuous improvement
+
+It learns only from what people already did with agents' work, and it only recommends. A review runs every 6 hours.
+
+- **Signals.** It reads the last 30 days of decided proposals: approved, changed, skipped or left to expire.
+  - It also reads the reason code picked from the fixed list, and whether an approved proposal could be carried out.
+  - It reads how Owners closed situations.
+  - It keeps the agent, the action, the outcome and the reason's label from the list. Nothing else is kept: not
+    the proposal's words, not a note a person typed, not a reason an agent wrote, and no customer's details.
+- **Proposals** (`improvementProposals`). A pattern becomes a proposal when it clears all three bars: 10 decisions
+  or more, at 2 companies or more, over a threshold:
+  - skipped 50% of the time or more;
+  - changed 40% or more;
+  - left to expire 40% or more;
+  - approved but couldn't be carried out 20% or more;
+  - situations dismissed by the Owner 40% or more.
+
+  A later review refreshes the same row. A staff admin accepts or rejects it, and that decision stands. An open
+  proposal clears when its pattern goes away, but never on a capped read. Accepting one changes nothing by itself.
+- **Shadow experiments** (`experiments`, `experimentObservations`). A staff admin proposes other capacity
+  thresholds (near capacity, critical within). Another admin approves it; the proposer may approve only when there is
+  no other active admin. While it runs:
+  - each capacity pass for a company in its sample also judges the same forecast with the variant;
+  - it counts how the two judgements compare, and never acts on the variant's;
+  - the sample is at most 20% of companies, chosen by a stable hash, with at most 3 experiments active.
+
+  The review suspends an experiment when the variant raises situations the live rules don't on more than a quarter
+  of 50 or more checks. An experiment ends after 28 days. Stopping one needs no rollback, because nothing it judged
+  was acted on. Adopting a variant is a reviewed code change with a new `CAPACITY_RULES_VERSION`.
+- Staff see both on `/staff/intelligence`. A company's own tally is in its data export and goes with its deletion.
+
+## Best-of-N selection
+
+`bestOfN(provider, spec)` works like this:
+1. It asks for up to N candidates (at most 5), each from its own angle, with no tools.
+2. It drops any candidate that fails a deterministic check, a refusal, a cut-off answer or a provider error.
+3. It scores the rest against a written rubric in code. A model never grades itself.
+4. It selects the highest score, with ties going to the earlier candidate.
+5. It escalates to a person when nothing passes, or when the best is under `minScore`.
+
+Spending is bounded:
+- A call starts only when its estimate fits `maxCostMicros`. The estimate is the prompt plus the full answer
+  allowance.
+- A candidate at `acceptAt` ends the asking, so a good first draft costs one call.
+- Two provider failures in a row end it.
+
+Every candidate's checks, scores and cost come back for a decision record.
+
+It runs only for tasks registered in `BEST_OF_N_TASKS`, where it pays off: the answer is short, a person reads it,
+and code can check it. `applicant_reply` is the first. It keeps out:
+- promises of a job, pay or hours;
+- placeholders and links;
+- anything over the length limit.
+
+It returns text only. What happens to the text stays with the caller's gate and levels. No live flow calls it yet:
+Recruiter's drafting belongs to the agent runtime, which can adopt it.
+
+## Not built yet
+
+- **Capacity by skill.** Areas are split out; skills are not. Dispatch's per-visit check still catches a visit
+  nobody with the skill can take.
+- **Credit charging.** `mayRun` is a pre-check on Selestial's copy of the balance. Runtime runs are not yet charged
+  through a rate card.

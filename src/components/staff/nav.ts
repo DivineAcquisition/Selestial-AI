@@ -16,6 +16,7 @@ import {
   Mail,
   MessageSquareText,
   MessagesSquare,
+  Lightbulb,
   Rocket,
   ShieldCheck,
   Target,
@@ -105,6 +106,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     items: [
       { href: "/staff/keys", label: "Key health", hint: "Whether each provider key on this backend works", icon: Lock, keywords: "keys credentials api secrets env environment variables health stripe resend telnyx" },
       { href: "/staff/ai", label: "AI models", hint: "Which model each task runs on", icon: Brain, keywords: "llm claude model routing" },
+      { href: "/staff/intelligence", label: "Intelligence", hint: "Situations, handoffs and decisions across companies", icon: Lightbulb, keywords: "situations capacity handoffs decisions agents runtime runs" },
       { href: "/staff/people", label: "Staff", hint: "Who is staff, roles and capabilities", icon: Users, keywords: "people team roles permissions capabilities" },
     ],
   },
