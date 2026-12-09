@@ -9,7 +9,7 @@
  * UTM parameters from the page's query string are passed to the embed as metadata, so attribution reaches the
  * booking the same way iClosed did it.
  */
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { CAL_COM } from "@/lib/campaign/ai-team";
@@ -46,6 +46,8 @@ type Props = {
   /** Shown over the reserved space while loading, and instead of it on failure. */
   renderStatus: (state: CalWidgetState, retry: () => void) => React.ReactNode;
   timeoutMs?: number;
+  /** Tracking parameters to pass to the embed (extracted internally when not provided). */
+  trackingParams?: Record<string, string>;
 };
 
 let scriptLoading: Promise<void> | null = null;
@@ -93,7 +95,24 @@ function useTrackingParams(): Record<string, string> {
   return params;
 }
 
-export function CalWidget({
+/** Wrapper that extracts tracking params and passes them to CalWidgetInner. */
+function CalWidgetWithParams(props: Props) {
+  const tracking = useTrackingParams();
+  return <CalWidgetInner {...props} trackingParams={{ ...tracking, ...props.trackingParams }} />;
+}
+
+/** The main CalWidget component, exported with Suspense boundary for useSearchParams. */
+export function CalWidget(props: Props) {
+  return (
+    <Suspense fallback={<CalWidgetInner {...props} trackingParams={props.trackingParams ?? {}} />}>
+      <CalWidgetWithParams {...props} />
+    </Suspense>
+  );
+}
+
+type InnerProps = Props & { trackingParams: Record<string, string> };
+
+function CalWidgetInner({
   username = CAL_COM.username,
   eventSlug = CAL_COM.eventSlug,
   height = CAL_COM.height,
@@ -102,11 +121,12 @@ export function CalWidget({
   onBookingSuccess,
   renderStatus,
   timeoutMs = 25_000,
-}: Props) {
+  trackingParams,
+}: InnerProps) {
   const container = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<CalWidgetState>("loading");
-  const tracking = useTrackingParams();
+  const tracking = trackingParams;
   const report = useRef({ onState, onBookingSuccess });
   useEffect(() => {
     report.current = { onState, onBookingSuccess };
