@@ -15,7 +15,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { cardFactsOf, getPlatformCustomerCard, listPlatformCards, searchPlatformCustomers, stripeConfig, type CardFacts } from "../finance/stripe";
+import { cardFactsOf, getPlatformCustomerCard, listPlatformCards, listPlatformSubscriptionCards, searchPlatformCustomers, stripeConfig, type CardFacts } from "../finance/stripe";
 import { accountFor, billingState } from "./access";
 import type { AutumnEnv } from "./autumn";
 import { customerHintOfCustomer } from "./lock";
@@ -74,17 +74,24 @@ export async function cardProblem(ctx: QueryCtx | MutationCtx, companyId: Id<"co
 export type CardRead = { kind: "unknown" } | { kind: "known"; card: StoredCard | null; stripeCustomerId: string | null };
 
 /**
- * Reads the company's card from Stripe. The Stripe customer is the one already found and checked, or one
- * whose metadata names this company's Autumn customer exactly. Anything Stripe can't answer is "unknown",
+ * Reads the company's card from Stripe. The Stripe customer is the one Autumn's record names, the one already
+ * found and checked, or one whose metadata names this company's Autumn customer exactly. Anything Stripe can't answer is "unknown",
  * so the copy already stored is kept; only a clear answer (a card, or no customer or card at all) is "known".
  */
-export async function readCard(target: { env: AutumnEnv; customerId: string; stripeCustomerId: string | null }, now: number): Promise<CardRead> {
+export async function readCard(target: { env: AutumnEnv; customerId: string; stripeCustomerId: string | null; autumnStripeId?: string | null }, now: number): Promise<CardRead> {
   if (!cardReadable(target.env)) return { kind: "unknown" };
   let customer: { id: string; invoice_settings?: { default_payment_method?: unknown } | null } | null = null;
-  if (target.stripeCustomerId) {
-    const answer = await getPlatformCustomerCard(target.stripeCustomerId);
+  // Autumn's own record of the company names its Stripe customer (stripe_id). That is the authority, read server
+  // to server: Autumn doesn't always put the company's id in the customer's metadata, so a metadata search
+  // alone can miss a card that is really there.
+  const named = target.autumnStripeId && /^cus_\w+$/.test(target.autumnStripeId) ? target.autumnStripeId : null;
+  for (const id of [...new Set([target.stripeCustomerId, named].filter((row): row is string => !!row))]) {
+    const answer = await getPlatformCustomerCard(id);
     if (answer.kind === "unavailable") return { kind: "unknown" };
-    if (answer.kind === "ok" && !answer.data.deleted && customerHintOfCustomer(answer.data) === target.customerId) customer = answer.data;
+    if (answer.kind === "ok" && !answer.data.deleted && (id === named || customerHintOfCustomer(answer.data) === target.customerId)) {
+      customer = answer.data;
+      break;
+    }
   }
   if (!customer) {
     const found = await searchPlatformCustomers(target.customerId);
@@ -103,6 +110,16 @@ export async function readCard(target: { env: AutumnEnv; customerId: string; str
     const list = await listPlatformCards(customer.id);
     if (list.kind !== "ok") return { kind: "unknown" };
     facts = cardFactsOf(list.data.data?.[0]);
+  }
+  // A card given at checkout can be set on the subscription only, not on the customer: that card is charged too.
+  if (!facts) {
+    const subs = await listPlatformSubscriptionCards(customer.id);
+    if (subs.kind !== "ok") return { kind: "unknown" };
+    const live = (subs.data.data ?? []).filter((sub) => !["canceled", "incomplete_expired"].includes(String(sub.status)));
+    for (const sub of live) {
+      facts = cardFactsOf(sub.default_payment_method);
+      if (facts) break;
+    }
   }
   return { kind: "known", card: facts ? { ...facts, checkedAt: now } : null, stripeCustomerId: customer.id };
 }

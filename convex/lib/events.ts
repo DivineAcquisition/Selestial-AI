@@ -109,6 +109,7 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("billingDunning"), id: v.id("billingDunning") }),
   v.object({ table: v.literal("aiExecutions"), id: v.id("aiExecutions") }),
   v.object({ table: v.literal("billingIntents"), id: v.id("billingIntents") }),
+  v.object({ table: v.literal("billingCardSetups"), id: v.id("billingCardSetups") }),
   v.object({ table: v.literal("messagingCharges"), id: v.id("messagingCharges") }),
   v.object({ table: v.literal("messagingTopUps"), id: v.id("messagingTopUps") }),
   v.object({ table: v.literal("messagingAttention"), id: v.id("messagingAttention") }),

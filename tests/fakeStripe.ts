@@ -29,6 +29,8 @@ export type PlatformSub = {
   anchor: number;
   cancelAtPeriodEnd: boolean;
   schedule: string | null;
+  /** A card set on the subscription itself (a payment method id), as Checkout can leave it. */
+  defaultPaymentMethod?: string | null;
   trialEnd: number | null;
   discounts: { id: string; coupon: string }[];
   metadata: Record<string, string>;
@@ -55,6 +57,8 @@ export function fakeStripe() {
       /** Saved cards (payment methods), newest last, as `GET /v1/payment_methods` lists them. */
       cards: new Map<string, { id: string; customer: string; card: { brand: string; last4: string; exp_month: number; exp_year: number; fingerprint: string } }>(),
       subscriptions: new Map<string, PlatformSub>(),
+      /** SetupIntents for changing the card on file (convex/billingCardUpdate.ts). */
+      setupIntents: new Map<string, { id: string; customer: string; status: "requires_payment_method" | "succeeded"; client_secret: string; payment_method: string | null; metadata: Record<string, string> }>(),
       coupons: new Map<string, { id: string; percent_off: number; duration: string; duration_in_months: number | null; applies_to: { products: string[] }; max_redemptions: number; metadata: Record<string, string> }>(),
     },
     /** New refunds start in this state. */
@@ -81,7 +85,7 @@ export function fakeStripe() {
     };
   }
 
-  function subBody(sub: PlatformSub) {
+  function subBody(sub: PlatformSub, expandCard = false) {
     return {
       id: sub.id,
       object: "subscription",
@@ -94,6 +98,7 @@ export function fakeStripe() {
       trial_end: sub.trialEnd,
       schedule: sub.schedule,
       metadata: sub.metadata,
+      default_payment_method: sub.defaultPaymentMethod ? (expandCard && state.platform.cards.get(sub.defaultPaymentMethod) ? cardBody(state.platform.cards.get(sub.defaultPaymentMethod)!) : sub.defaultPaymentMethod) : null,
       // Newer API versions keep the period on the item; the code reads either.
       items: { data: [{ id: `si_${sub.id}`, quantity: 1, current_period_end: sub.currentPeriodEnd, price: { id: `price_${sub.product}`, unit_amount: sub.cents, currency: "usd", product: sub.product, recurring: { interval: sub.interval, interval_count: 1, usage_type: "licensed" } } }] },
       discounts: sub.discounts.map((row) => ({ id: row.id, object: "discount", coupon: { id: row.coupon }, source: { coupon: row.coupon } })),
@@ -126,7 +131,8 @@ export function fakeStripe() {
       return { status: 200, body: { object: "list", data: rows.map(cardBody) } };
     }
     if (method === "GET" && path === "/v1/subscriptions") {
-      return { status: 200, body: { data: [...p.subscriptions.values()].filter((sub) => sub.customer === form.get("customer")).map(subBody) } };
+      const expandCard = [...form.entries()].some(([key, value]) => key.startsWith("expand") && value === "data.default_payment_method");
+      return { status: 200, body: { data: [...p.subscriptions.values()].filter((sub) => sub.customer === form.get("customer")).map((sub) => subBody(sub, expandCard)) } };
     }
     if ((match = path.match(/^\/v1\/subscriptions\/(sub_\w+)$/))) {
       const sub = p.subscriptions.get(match[1]);
@@ -140,8 +146,40 @@ export function fakeStripe() {
           sub.discounts = [{ id: next("di"), coupon }];
         }
         for (const [key, value] of form) if (key.startsWith("metadata[")) sub.metadata[key.slice(9, -1)] = value;
+        const card = form.get("default_payment_method");
+        if (card) sub.defaultPaymentMethod = card;
       }
       return { status: 200, body: subBody(sub) };
+    }
+    if (method === "POST" && (match = path.match(/^\/v1\/customers\/(cus_\w+)$/))) {
+      const customer = p.customers.get(match[1]);
+      if (!customer) return { status: 404, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      const card = form.get("invoice_settings[default_payment_method]");
+      if (card) {
+        if (p.cards.get(card)?.customer !== customer.id) return { status: 400, body: { error: { code: "resource_missing", message: "No such PaymentMethod" } } };
+        customer.defaultPaymentMethod = card;
+      }
+      return { status: 200, body: { id: customer.id, object: "customer" } };
+    }
+    if (method === "POST" && path === "/v1/setup_intents") {
+      const customer = form.get("customer") ?? "";
+      if (!p.customers.has(customer)) return { status: 400, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      const id = next("seti");
+      const metadata: Record<string, string> = {};
+      for (const [key, value] of form) if (key.startsWith("metadata[")) metadata[key.slice(9, -1)] = value;
+      const row = { id, customer, status: "requires_payment_method" as const, client_secret: `${id}_secret_x`, payment_method: null, metadata };
+      p.setupIntents.set(id, row);
+      return { status: 200, body: { ...row, object: "setup_intent" } };
+    }
+    if (method === "GET" && (match = path.match(/^\/v1\/setup_intents\/(seti_\w+)$/))) {
+      const row = p.setupIntents.get(match[1]);
+      return row ? { status: 200, body: { ...row, object: "setup_intent" } } : { status: 404, body: { error: { code: "resource_missing", message: "No such setupintent" } } };
+    }
+    if (method === "POST" && (match = path.match(/^\/v1\/invoices\/(in_\w+)\/pay$/))) {
+      const invoice = state.invoices.get(match[1]);
+      if (!invoice) return { status: 404, body: { error: { code: "resource_missing", message: "No such invoice" } } };
+      if (invoice.status === "open") invoice.status = "paid";
+      return { status: 200, body: { ...invoice, object: "invoice" } };
     }
     if (method === "POST" && path === "/v1/coupons") {
       const id = next("coupon");
@@ -285,6 +323,14 @@ export function fakeStripe() {
       const id = next("pm");
       state.platform.cards.set(id, { id, customer: customerId, card: { brand: card.brand ?? "visa", last4: card.last4, exp_month: card.expMonth, exp_year: card.expYear, fingerprint: "fp_secret" } });
       if (asDefault) state.platform.customers.get(customerId)!.defaultPaymentMethod = id;
+      return id;
+    },
+    /** The Owner filled in Stripe's card form and Stripe accepted it: the card is attached, the SetupIntent succeeded. */
+    completeSetup(setupIntentId: string, card: { brand?: string; last4: string; expMonth: number; expYear: number }) {
+      const row = state.platform.setupIntents.get(setupIntentId)!;
+      const id = next("pm");
+      state.platform.cards.set(id, { id, customer: row.customer, card: { brand: card.brand ?? "visa", last4: card.last4, exp_month: card.expMonth, exp_year: card.expYear, fingerprint: "fp_secret" } });
+      Object.assign(row, { status: "succeeded", payment_method: id });
       return id;
     },
     intentsFor(paymentId: string) {

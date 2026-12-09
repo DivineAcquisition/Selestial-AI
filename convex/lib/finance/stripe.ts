@@ -171,6 +171,7 @@ export type RawPlatformSubscription = {
   billing_cycle_anchor?: number;
   trial_end?: number | null;
   schedule?: string | { id: string } | null;
+  default_payment_method?: string | { id: string } | null;
   discount?: { id: string; coupon?: { id: string } } | null;
   discounts?: (string | { id: string; coupon?: { id: string } | null; source?: { coupon?: string | { id: string } | null } | null })[];
   items?: {
@@ -206,6 +207,11 @@ export function listPlatformCards(customerId: string) {
   return call<{ data: unknown[] }>("GET", "/v1/payment_methods", { customer: customerId, type: "card", limit: 1 });
 }
 
+/** The customer's subscriptions with their own default card filled in, for a card set on the subscription only. */
+export function listPlatformSubscriptionCards(customerId: string) {
+  return call<{ data: { id: string; status: string; default_payment_method?: unknown }[] }>("GET", "/v1/subscriptions", { customer: customerId, status: "all", limit: 10, expand: ["data.default_payment_method"] });
+}
+
 export type CardFacts = { brand: string; last4: string; expMonth: number; expYear: number };
 
 /**
@@ -223,6 +229,51 @@ export function cardFactsOf(method: unknown): CardFacts | null {
   const expYear = Number(card.exp_year);
   if (!/^\d{4}$/.test(last4) || !Number.isInteger(expMonth) || expMonth < 1 || expMonth > 12 || !Number.isInteger(expYear) || expYear < 2000 || expYear > 2200) return null;
   return { brand: brand || "card", last4, expMonth, expYear };
+}
+
+// ── The card on file, changed in Selestial's own embedded form (convex/billingCardUpdate.ts) ───────
+
+export type RawSetupIntent = {
+  id: string;
+  status: "requires_payment_method" | "requires_confirmation" | "requires_action" | "processing" | "canceled" | "succeeded";
+  client_secret?: string | null;
+  customer?: string | { id: string } | null;
+  payment_method?: string | { id: string } | null;
+  metadata?: Record<string, string> | null;
+  last_setup_error?: { message?: string | null } | null;
+};
+
+/**
+ * A SetupIntent on Selestial's own account that saves a card to the company's Stripe customer for later
+ * charges (plans, top-ups, texting fees). Its client secret goes to the Owner's browser, where Stripe's own
+ * Payment Element collects the card with the publishable key: the card number never touches Selestial.
+ */
+export function createPlatformSetupIntent(input: { customerId: string; setupId: string; companyId: string }) {
+  return call<RawSetupIntent>(
+    "POST",
+    "/v1/setup_intents",
+    { customer: input.customerId, usage: "off_session", payment_method_types: ["card"], metadata: { selestial_card_setup: input.setupId, selestial_company: input.companyId } },
+    { idempotencyKey: `card-setup:${input.setupId}` },
+  );
+}
+
+export function getPlatformSetupIntent(setupIntentId: string) {
+  return call<RawSetupIntent>("GET", `/v1/setup_intents/${encodeURIComponent(setupIntentId)}`, {});
+}
+
+/** Makes a saved card the one the customer's invoices are charged to. */
+export function setPlatformDefaultCard(customerId: string, paymentMethodId: string) {
+  return call<{ id: string }>("POST", `/v1/customers/${encodeURIComponent(customerId)}`, { invoice_settings: { default_payment_method: paymentMethodId } });
+}
+
+/** A subscription that names its own card would keep charging that one: it is moved to the new card too. */
+export function setPlatformSubscriptionCard(subscriptionId: string, paymentMethodId: string) {
+  return call<{ id: string }>("POST", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, { default_payment_method: paymentMethodId });
+}
+
+/** Pays an unpaid plan invoice with the card just saved. Keyed so a retry is one payment. */
+export function payPlatformInvoice(invoiceId: string, paymentMethodId: string, idempotencyKey: string) {
+  return call<RawPlatformInvoice>("POST", `/v1/invoices/${encodeURIComponent(invoiceId)}/pay`, { payment_method: paymentMethodId }, { idempotencyKey });
 }
 
 export function listPlatformSubscriptions(customerId: string) {

@@ -4,9 +4,10 @@ import { ReferEarnCard } from "@/components/partners/refer-earn";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AiFeatures } from "@/components/app/billing/ai-features";
+import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
 import { CancelFlowDialog, usd } from "@/components/app/billing/cancel-flow";
 import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/components/app/billing/early-offer";
 import { ImpactTab } from "@/components/app/billing/impact";
@@ -350,11 +351,33 @@ function Billing({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billi
   const { busy, error, run } = useRun();
   const invoices = data.account?.invoices ?? [];
   const card = data.account?.card ?? null;
-  const updateCard = () => void run(async () => onIntent(await portal({ companyId, purpose: "payment_method" })));
+  // Back from a card that needed a redirect to verify: the form reopens and checks the card with Stripe.
+  const [resume] = useState(() => (typeof window === "undefined" ? null : (new URLSearchParams(window.location.search).get(CARD_SETUP_PARAM) as Id<"billingCardSetups"> | null)));
+  const [cardOpen, setCardOpen] = useState(resume !== null);
+  // The card is changed right here, in Stripe's own form. The hosted page is only for when that form can't be used.
+  const updateCard = () => setCardOpen(true);
+  const hostedCard = useCallback(() => {
+    setCardOpen(false);
+    void run(async () => onIntent(await portal({ companyId, purpose: "payment_method" })));
+  }, [companyId, onIntent, portal, run]);
+  const closeCard = () => {
+    setCardOpen(false);
+    if (resume) {
+      const url = new URL(window.location.href);
+      for (const key of [CARD_SETUP_PARAM, "setup_intent", "setup_intent_client_secret", "redirect_status"]) url.searchParams.delete(key);
+      window.history.replaceState(null, "", url.toString());
+    }
+  };
   return (
     <Panel title="Billing">
-      {card ? <CardOnFile card={card} busy={busy} onUpdate={updateCard} /> : null}
-      <p className="text-sm text-muted-foreground">Update your card, billing contact and receipts in the secure billing portal.</p>
+      {cardOpen ? (
+        <div className="mb-3">
+          <CardForm companyId={companyId} resume={resume} onClose={closeCard} onFallback={hostedCard} />
+        </div>
+      ) : card ? (
+        <CardOnFile card={card} busy={busy} onUpdate={updateCard} />
+      ) : null}
+      <p className="text-sm text-muted-foreground">Billing contact and receipts are in the secure billing portal.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" loading={busy} disabled={!data.account} onClick={() => void run(async () => onIntent(await portal({ companyId, purpose: "portal" })))}>
           Open billing portal

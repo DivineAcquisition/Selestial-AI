@@ -37,7 +37,7 @@ export async function syncAccount(ctx: ActionCtx, companyId: Id<"companies">): P
   // The card on file, from Stripe. Best effort: when Stripe can't say, the card already stored is kept and the sync still counts.
   let read: CardRead = { kind: "unknown" };
   try {
-    read = await readCard({ env: target.env, customerId: target.customerId, stripeCustomerId: target.stripeCustomerId }, Date.now());
+    read = await readCard({ env: target.env, customerId: target.customerId, stripeCustomerId: target.stripeCustomerId, autumnStripeId: typeof answer.data.stripe_id === "string" ? answer.data.stripe_id : null }, Date.now());
   } catch {
     read = { kind: "unknown" };
   }
