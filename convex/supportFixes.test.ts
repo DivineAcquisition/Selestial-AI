@@ -175,7 +175,7 @@ describe("Help & Support fixes", () => {
     const row = await t.run(async (ctx) => (await ctx.db.query("permissions").collect()).find((p) => p.action === "dispatch.send_reminder"));
     expect(row?.level).toBe("execute");
     // What the Permissions page refuses, a fix refuses too.
-    expect(await owner.query(api.supportFixes.preview, { companyId, target: { kind: "change_level", action: "retention.refund_above_limit", level: "execute" } })).toMatchObject({ state: "nothing", words: expect.stringContaining("can't be set above") });
+    expect(await owner.query(api.supportFixes.preview, { companyId, target: { kind: "change_level", action: "recruiter.send_offer", level: "execute" } })).toMatchObject({ state: "nothing", words: expect.stringContaining("can't be set above") });
     expect(await owner.query(api.supportFixes.preview, { companyId, target: { kind: "change_level", action: "person.pay_run", level: "execute" } })).toMatchObject({ state: "gone" });
   });
 

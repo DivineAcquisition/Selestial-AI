@@ -1,6 +1,7 @@
 /**
  * What each agent may do, action by action (brief, sections 7 and 11 to 14). The catalog is code: an
- * owner chooses a level per action, and cannot invent an action or lift one past its ceiling.
+ * owner chooses a level per action, and cannot invent an action. Nearly every action may be raised as far as Act (the
+ * Owner's decision of December 9, 2026; see `ceiling`); what no agent may ever do is PERSON_ONLY, which is not an action.
  * Permission to send a reminder does not grant permission to discount a service.
  */
 import { literals, type Agent } from "./statuses";
@@ -19,7 +20,11 @@ export type ActionDef = {
   label: string;
   /** The level the brief names as the default once the company trusts this action. */
   standard: Level;
-  /** The most an owner may grant. "propose" means a person approves every time. */
+  /**
+   * The most an owner may grant. Act for every action (the Owner's decision of December 9, 2026), except sending a
+   * hiring offer and moving a candidate forward, which follow a person's hiring decision, and an out-of-band
+   * discount, which no agent carries out: those stay on "propose", meaning a person approves every time.
+   */
   ceiling: Level;
   /** A customer, cleaner or applicant sees the result. These start on Propose in every new company. */
   outsider: boolean;
@@ -51,16 +56,16 @@ export const ACTIONS: readonly ActionDef[] = [
   action("dispatch.declare_no_show", "dispatch", "Declare a no-show once the contact steps have run", "propose", { outsider: false }),
   action("dispatch.request_urgent_hire", "dispatch", "Ask Recruiter for an urgent hire", "execute", { outsider: false }),
   action("dispatch.send_reminder", "dispatch", "Send reminders and confirmations", "execute"),
-  action("dispatch.act_on_cleaner_reply", "dispatch", "Act on a cleaner's text: running late, can't come, or declining an offer", "execute_and_report", { ceiling: "execute_and_report" }),
+  action("dispatch.act_on_cleaner_reply", "dispatch", "Act on a cleaner's text: running late, can't come, or declining an offer", "execute_and_report"),
   action("dispatch.notify_running_late", "dispatch", "Tell a customer a visit is running late", "execute_and_report"),
   action("dispatch.close_visit", "dispatch", "Close a visit on clean evidence", "execute_and_report", { outsider: false }),
   action("dispatch.reassign_confirmed_visit", "dispatch", "Reassign a confirmed visit", "propose"),
   action("dispatch.availability_check_in", "dispatch", "Ask cleaners to confirm their availability, and check in with cleaners who have had no work", "execute"),
   // Jobber (docs/integrations/jobber/phase-4.md). Off until the Owner turns each one on; a change to Jobber is
   // offered only once its mutation is verified (convex/lib/jobber/writes.ts), and never runs without reporting.
-  action("dispatch.jobber_assign_visit", "dispatch", "Assign team members to a visit in Jobber", "propose", { ceiling: "execute_and_report", initial: "off" }),
-  action("dispatch.jobber_reschedule_visit", "dispatch", "Move a visit to a new time in Jobber", "propose", { ceiling: "execute_and_report", initial: "off" }),
-  action("dispatch.override_time_between_jobs", "dispatch", "Override the time-between-jobs rule", "propose", { ceiling: "propose", outsider: false }),
+  action("dispatch.jobber_assign_visit", "dispatch", "Assign team members to a visit in Jobber", "propose", { initial: "off" }),
+  action("dispatch.jobber_reschedule_visit", "dispatch", "Move a visit to a new time in Jobber", "propose", { initial: "off" }),
+  action("dispatch.override_time_between_jobs", "dispatch", "Override the time-between-jobs rule", "propose", { outsider: false }),
 
   action("sales.reply_and_quote", "sales", "Reply, collect details and send a quote from the rules", "execute"),
   action("sales.follow_up", "sales", "Send follow-up messages", "execute"),
@@ -74,11 +79,11 @@ export const ACTIONS: readonly ActionDef[] = [
   action("retention.offer_recurring_plan", "retention", "Offer a recurring plan at the standard price", "execute"),
   action("retention.recover_payment", "retention", "Payment recovery messages and retries", "execute", { money: true }),
   action("retention.remedy_within_limit", "retention", "Re-clean or credit inside the limit", "execute_and_report", { money: true }),
-  action("retention.refund_above_limit", "retention", "Refund or compensation above the limit", "propose", { ceiling: "propose", money: true }),
+  action("retention.refund_above_limit", "retention", "Refund or compensation above the limit", "propose", { money: true }),
   action("retention.cancel_on_request", "retention", "Cancel on the customer's request", "execute"),
   action("retention.send_case_message", "retention", "Write to a customer about an open concern: acknowledge it, ask a question, explain the scope, or ask whether a correction worked", "execute_and_report"),
   action("retention.apply_plan_change", "retention", "Carry out a customer's own request to skip, pause or resume their recurring service", "execute_and_report"),
-  action("retention.reactivation_offer", "retention", "Send a return offer to an eligible former customer", "propose", { ceiling: "execute_and_report" }),
+  action("retention.reactivation_offer", "retention", "Send a return offer to an eligible former customer", "propose"),
   action("retention.hand_off", "retention", "Hand work on a case to Dispatch, Sales, Quality or Revenue", "execute", { outsider: false }),
   action("retention.draft_review_reply", "retention", "Draft replies to Google reviews (a person approves before anything is posted)", "execute", { outsider: false }),
 
@@ -89,9 +94,9 @@ export const ACTIONS: readonly ActionDef[] = [
   action("quality.remind_outstanding", "quality", "Remind the person responsible about a quality request they have not answered", "execute_and_report"),
   action("quality.open_case", "quality", "Open a quality case from a review, a report, a conversation or a confirmed pattern", "execute", { outsider: false }),
   action("quality.prepare_correction", "quality", "Prepare a correction's scope and acceptance criteria and hand it to Retention to arrange with the customer", "execute_and_report", { outsider: false }),
-  action("quality.customer_clarification", "quality", "Prepare a focused question for a customer and hand it to Retention, which owns the conversation", "propose", { ceiling: "execute_and_report" }),
+  action("quality.customer_clarification", "quality", "Prepare a focused question for a customer and hand it to Retention, which owns the conversation", "propose"),
   action("quality.verify_correction", "quality", "Verify a correction visit's record against the acceptance criteria", "execute", { outsider: false }),
-  action("quality.propose_improvement", "quality", "Propose a change to a checklist, booking question, scope wording, training or inspection frequency (a person decides)", "execute", { ceiling: "execute", outsider: false }),
+  action("quality.propose_improvement", "quality", "Propose a change to a checklist, booking question, scope wording, training or inspection frequency (a person decides)", "execute", { outsider: false }),
 
   // Care (convex/lib/clientCare). Every change it makes is carried out by the function that owns it
   // (Dispatch's move, Retention's plan change, the visit's cancellation), checked again when it runs.
@@ -101,13 +106,13 @@ export const ACTIONS: readonly ActionDef[] = [
   action("care.complaint_intake", "customer-care", "Acknowledge a complaint and open or link the Quality and Retention cases (no findings, refunds or promises)", "execute", { initial: "execute" }),
   action("care.send_update", "customer-care", "Send a promised update about a request that is still being worked", "execute"),
   action("care.update_preferences", "customer-care", "Record a client's preference for one visit, a property or every future visit", "execute_and_report"),
-  action("care.update_access", "customer-care", "Replace a property's access instructions with what the client sent", "execute_and_report", { ceiling: "execute_and_report" }),
+  action("care.update_access", "customer-care", "Replace a property's access instructions with what the client sent", "execute_and_report"),
   action("care.reschedule_visit", "customer-care", "Move one visit to a time Dispatch can cover, inside the change notice", "execute_and_report"),
   action("care.skip_visit", "customer-care", "Skip a recurring visit, or cancel a one-time visit, inside the change notice", "execute_and_report"),
   action("care.change_plan", "customer-care", "Pause or end a recurring service at the client's request", "execute_and_report"),
   // It raises what the client pays, so the Owner always hears about it.
-  action("care.add_extra", "customer-care", "Add a published extra to an upcoming visit at its current price, once the client accepts it", "execute_and_report", { ceiling: "execute_and_report" }),
-  action("care.apply_fee", "customer-care", "Apply a late-change fee the client's agreement or Care's Playbook sets", "propose", { ceiling: "propose", money: true }),
+  action("care.add_extra", "customer-care", "Add a published extra to an upcoming visit at its current price, once the client accepts it", "execute_and_report"),
+  action("care.apply_fee", "customer-care", "Apply a late-change fee the client's agreement or Care's Playbook sets", "propose", { money: true }),
   action("care.hand_off", "customer-care", "Hand a request to Sales, Dispatch, Quality, Retention or Revenue", "execute", { outsider: false }),
 
   // Marketing (convex/lib/marketing). None of these reaches anyone outside the company. Approving a campaign,
@@ -123,12 +128,11 @@ export const ACTIONS: readonly ActionDef[] = [
   // Prospector (convex/lib/prospector; docs/prospector/01-decisions.md). Research and contact finding reach no one
   // outside the company. Every email to a business is an outsider action and starts on Ask me first; the Owner's
   // Prospector confirmation is what may raise first emails, follow-ups and answers to "Act and notify me" (decision 7).
-  // Cold email never runs without reporting: its ceiling is Act and notify me.
   action("prospector.research_accounts", "prospector", "Find and research commercial businesses in your service area for the industries you chose (uses credits within your Prospector limit)", "execute", { outsider: false }),
   action("prospector.find_contacts", "prospector", "Identify who buys cleaning at a suitable business, and find and verify their work email (uses credits within your Prospector limit)", "execute", { outsider: false }),
-  action("prospector.send_outreach", "prospector", "Send a first email to a new commercial contact from your outreach inbox", "execute_and_report", { ceiling: "execute_and_report" }),
-  action("prospector.send_follow_up", "prospector", "Send up to the follow-ups your strategy allows when a first email gets no reply", "execute_and_report", { ceiling: "execute_and_report" }),
-  action("prospector.reply_and_qualify", "prospector", "Answer a prospect's basic question from approved company knowledge and ask what Sales needs to know", "execute_and_report", { ceiling: "execute_and_report" }),
+  action("prospector.send_outreach", "prospector", "Send a first email to a new commercial contact from your outreach inbox", "execute_and_report"),
+  action("prospector.send_follow_up", "prospector", "Send up to the follow-ups your strategy allows when a first email gets no reply", "execute_and_report"),
+  action("prospector.reply_and_qualify", "prospector", "Answer a prospect's basic question from approved company knowledge and ask what Sales needs to know", "execute_and_report"),
   action("prospector.hand_off", "prospector", "Hand qualified interest to Sales with its full context; Sales then owns the conversation", "execute", { outsider: false }),
 
   action("recruiter.acknowledge_and_collect", "recruiter", "Acknowledge, answer questions, request missing details", "execute"),
@@ -143,7 +147,7 @@ export const ACTIONS: readonly ActionDef[] = [
   action("recruiter.answer_questions", "recruiter", "Answer an applicant's routine question from the role's approved details and the Hiring FAQ", "execute"),
   action("recruiter.send_offer", "recruiter", "Send a hiring offer on terms the Owner approved", "propose", { ceiling: "propose" }),
   action("recruiter.onboarding_reminder", "recruiter", "Send onboarding links and remind new cleaners about unfinished steps", "execute"),
-  action("recruiter.urgent_outreach", "recruiter", "Contact existing applicants about an urgent staffing need", "propose", { ceiling: "propose" }),
+  action("recruiter.urgent_outreach", "recruiter", "Contact existing applicants about an urgent staffing need", "propose"),
 ];
 
 /** These need a person at any setting. They are not permissions, so nothing can switch them on. */

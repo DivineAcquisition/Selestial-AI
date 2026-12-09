@@ -52,7 +52,9 @@ describe("permissions per action", () => {
     expect(await level("sales.discount_in_band")).toMatchObject({ kind: "unavailable" });
     expect(await refusal(as.mutation(api.permissions.set, { companyId, action: "sales.discount_in_band", level: "propose" }))).toContain("never discounts");
 
-    expect(await refusal(as.mutation(api.permissions.set, { companyId, action: "retention.refund_above_limit", level: "execute" }))).toContain("can't be set above Ask me first");
+    expect(await refusal(as.mutation(api.permissions.set, { companyId, action: "recruiter.send_offer", level: "execute" }))).toContain("can't be set above Ask me first");
+    // The Owner may raise anything else as far as Act; money still needs their limits first.
+    expect(await refusal(as.mutation(api.permissions.set, { companyId, action: "retention.refund_above_limit", level: "execute" }))).toContain("Set a limit per action and per day");
     expect(await refusal(as.mutation(api.permissions.set, { companyId, action: "person.pay_run", level: "execute" }))).toContain("always needs a person");
     expect(await refusal(as.mutation(api.permissions.set, { companyId, action: "dispatch.fire_cleaner", level: "execute" }))).toContain("not an action");
     expect(await level("person.pay_run")).toEqual({ kind: "person_only" });
