@@ -54,8 +54,9 @@ never typed into chat. The staff page shows only whether each key is set.
 **Claude through OpenRouter** (`convex/lib/ai/claude.ts`, December 10, 2026). Every feature that calls Claude
 (Company Chat, Recruiter, Sales, Dispatch, Customer Care, Retention, Quality, Marketing, Inbox, Knowledge, setup,
 prospect briefs, growth, services research) builds its client with `claudeClient()` and its key with `claudeKey()`.
-`CLAUDE_PROVIDER` picks the route (`openrouter` or `anthropic`); unset, OpenRouter is used whenever
-`OPENROUTER_API_KEY` is set, else Anthropic. On OpenRouter the SDK talks to OpenRouter's Anthropic-compatible
+`CLAUDE_PROVIDER` picks the route (`anthropic` or `openrouter`); unset, Anthropic is used when `ANTHROPIC_API_KEY`
+is set, else OpenRouter. On the Anthropic route with `OPENROUTER_API_KEY` also set, a request Anthropic can't answer now
+(408, 429, 5xx, 529, or no connection) is sent once more through OpenRouter; a refusal or a bad request never is. On OpenRouter the SDK talks to OpenRouter's Anthropic-compatible
 Messages endpoint (`https://openrouter.ai/api/v1/messages`) with the key as a bearer token. Model ids are sent in
 OpenRouter's form (`anthropic/claude-sonnet-5.5`); Anthropic's beta headers and the server-side `fallbacks` field are
 left out; usage is recorded under the registry's ids so costs keep their known rates. The agent runtime has its own

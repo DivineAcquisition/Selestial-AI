@@ -14,14 +14,15 @@ afterEach(() => {
 });
 
 describe("Claude's route", () => {
-  it("prefers OpenRouter when its key is set, unless Anthropic is named", () => {
+  it("puts Anthropic first, and uses OpenRouter when only its key is set or it is named", () => {
     expect(claudeRoute({})).toBeNull();
     expect(claudeRoute({ ANTHROPIC_API_KEY: "a" })).toBe("anthropic");
     expect(claudeRoute({ OPENROUTER_API_KEY: "o" })).toBe("openrouter");
-    expect(claudeRoute({ OPENROUTER_API_KEY: "o", ANTHROPIC_API_KEY: "a" })).toBe("openrouter");
-    expect(claudeRoute({ OPENROUTER_API_KEY: "o", ANTHROPIC_API_KEY: "a", CLAUDE_PROVIDER: "anthropic" })).toBe("anthropic");
+    expect(claudeRoute({ OPENROUTER_API_KEY: "o", ANTHROPIC_API_KEY: "a" })).toBe("anthropic");
+    expect(claudeRoute({ OPENROUTER_API_KEY: "o", ANTHROPIC_API_KEY: "a", CLAUDE_PROVIDER: "openrouter" })).toBe("openrouter");
     expect(claudeRoute({ OPENROUTER_API_KEY: "o", CLAUDE_PROVIDER: "anthropic" })).toBeNull();
-    expect(claudeKey({ OPENROUTER_API_KEY: " o ", ANTHROPIC_API_KEY: "a" })).toBe("o");
+    expect(claudeKey({ OPENROUTER_API_KEY: " o ", ANTHROPIC_API_KEY: "a" })).toBe("a");
+    expect(claudeKey({ OPENROUTER_API_KEY: " o " })).toBe("o");
   });
 
   it("counts Claude as configured with only the OpenRouter key", () => {
@@ -65,5 +66,35 @@ describe("Claude's route", () => {
     }) as typeof fetch });
     await client.messages.create({ model: "claude-haiku-5-5", max_tokens: 5, messages: [{ role: "user", content: "hi" }] });
     expect(seen[0]).toBe("https://api.anthropic.com/v1/messages");
+  });
+
+  it("sends a request Anthropic can't answer now through OpenRouter, but never a refusal or a bad request", async () => {
+    process.env.ANTHROPIC_API_KEY = "a-key";
+    process.env.OPENROUTER_API_KEY = "or-key";
+    const seen: { url: string; auth: string | null; key: string | null; model: unknown }[] = [];
+    let anthropicStatus = 529;
+    const ok = (model: string) => new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model, content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
+    const base: typeof fetch = async (input, init) => {
+      const headers = new Headers(init?.headers);
+      seen.push({ url: String(input), auth: headers.get("authorization"), key: headers.get("x-api-key"), model: JSON.parse(String(init?.body)).model });
+      if (String(input).startsWith("https://openrouter.ai/")) return ok("anthropic/claude-haiku-5.5");
+      return anthropicStatus === 200 ? ok("claude-haiku-5-5") : new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), { status: anthropicStatus, headers: { "content-type": "application/json" } });
+    };
+    const client = claudeClient({ apiKey: claudeKey()!, maxRetries: 0, fetch: base });
+    const ask = () => client.messages.create({ model: "claude-haiku-5-5", max_tokens: 5, messages: [{ role: "user", content: "hi" }] });
+
+    await expect(ask()).resolves.toMatchObject({ content: [{ text: "ok" }] });
+    expect(seen.map((row) => row.url)).toEqual(["https://api.anthropic.com/v1/messages", "https://openrouter.ai/api/v1/messages"]);
+    expect(seen[1]).toMatchObject({ auth: "Bearer or-key", key: null, model: "anthropic/claude-haiku-5.5" });
+
+    seen.length = 0;
+    anthropicStatus = 400;
+    await expect(ask()).rejects.toThrow();
+    expect(seen.map((row) => row.url)).toEqual(["https://api.anthropic.com/v1/messages"]);
+
+    seen.length = 0;
+    anthropicStatus = 200;
+    await ask();
+    expect(seen).toHaveLength(1);
   });
 });

@@ -14,8 +14,8 @@ export function claudeRoute(env: Env = process.env): ClaudeRoute | null {
   const openrouter = Boolean(env.OPENROUTER_API_KEY?.trim());
   if (named === "anthropic") return anthropic ? "anthropic" : null;
   if (named === "openrouter") return openrouter ? "openrouter" : null;
-  if (openrouter) return "openrouter";
   if (anthropic) return "anthropic";
+  if (openrouter) return "openrouter";
   return null;
 }
 

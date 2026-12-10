@@ -2,7 +2,7 @@
  * The model behind Company Chat, chosen by the deployment's settings:
  *  - CHAT_MODEL=mock: a scripted model for tests (no network, no key).
  *  - CHAT_MODEL=off, or no Claude key (OPENROUTER_API_KEY or ANTHROPIC_API_KEY): no model. Chat says so; it never writes a canned answer.
- *  - otherwise: Claude (claude.ts), through OpenRouter when its key is set (lib/ai/claude.ts).
+ *  - otherwise: Claude (claude.ts): Anthropic first, OpenRouter when only its key is set or Anthropic is down (lib/ai/claude.ts).
  *
  * A model only ever returns text and tool calls. It writes nothing: tools do, after their own checks.
  */

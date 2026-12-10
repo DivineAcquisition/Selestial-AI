@@ -1,4 +1,5 @@
 /** Picks the runtime's provider from the deployment's settings (see provider.ts for the variables). */
+import { anthropicWithStandIn } from "../../../lib/ai/claude";
 import { knownModel, REGISTRY } from "../../../lib/ai/registry";
 import type { LLMProvider } from "../provider";
 import { anthropicProvider } from "./anthropic";
@@ -32,7 +33,9 @@ export function agentProvider(env: Record<string, string | undefined> = process.
     const apiKey = (env.AGENT_LLM_API_KEY ?? env.ANTHROPIC_API_KEY)?.trim();
     if (!apiKey) return { ok: false, why: "No model key is set for the agent runtime." };
     const model = env.AGENT_LLM_MODEL?.trim() || entry.model;
-    return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model) }) };
+    // OpenRouter answers a step Anthropic can't answer now, when its key is set (lib/ai/claude.ts).
+    const standIn = env.OPENROUTER_API_KEY?.trim();
+    return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model), ...(standIn ? { fetch: anthropicWithStandIn(standIn) } : {}) }) };
   }
   if (name === "openrouter") {
     const apiKey = (env.AGENT_LLM_API_KEY ?? env.OPENROUTER_API_KEY)?.trim();
