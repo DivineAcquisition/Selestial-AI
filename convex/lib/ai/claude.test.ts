@@ -54,6 +54,7 @@ describe("Claude's route", () => {
     expect(seen[0].headers.get("anthropic-beta")).toBeNull();
     expect(seen[0].body).toMatchObject({ model: "anthropic/claude-haiku-5.5", max_tokens: 10 });
     expect(seen[0].body.fallbacks).toBeUndefined();
+    expect(seen[0].body.provider).toEqual({ data_collection: "deny" });
     expect(meter.calls[0]).toMatchObject({ model: "claude-haiku-5-5", inputTokens: 12, outputTokens: 3, ok: true });
   });
 
@@ -71,12 +72,12 @@ describe("Claude's route", () => {
   it("sends a request Anthropic can't answer now through OpenRouter, but never a refusal or a bad request", async () => {
     process.env.ANTHROPIC_API_KEY = "a-key";
     process.env.OPENROUTER_API_KEY = "or-key";
-    const seen: { url: string; auth: string | null; key: string | null; model: unknown }[] = [];
+    const seen: { url: string; auth: string | null; key: string | null; model: unknown; provider?: unknown }[] = [];
     let anthropicStatus = 529;
     const ok = (model: string) => new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model, content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
     const base: typeof fetch = async (input, init) => {
       const headers = new Headers(init?.headers);
-      seen.push({ url: String(input), auth: headers.get("authorization"), key: headers.get("x-api-key"), model: JSON.parse(String(init?.body)).model });
+      seen.push({ url: String(input), auth: headers.get("authorization"), key: headers.get("x-api-key"), model: JSON.parse(String(init?.body)).model, provider: JSON.parse(String(init?.body)).provider });
       if (String(input).startsWith("https://openrouter.ai/")) return ok("anthropic/claude-haiku-5.5");
       return anthropicStatus === 200 ? ok("claude-haiku-5-5") : new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), { status: anthropicStatus, headers: { "content-type": "application/json" } });
     };
@@ -85,7 +86,8 @@ describe("Claude's route", () => {
 
     await expect(ask()).resolves.toMatchObject({ content: [{ text: "ok" }] });
     expect(seen.map((row) => row.url)).toEqual(["https://api.anthropic.com/v1/messages", "https://openrouter.ai/api/v1/messages"]);
-    expect(seen[1]).toMatchObject({ auth: "Bearer or-key", key: null, model: "anthropic/claude-haiku-5.5" });
+    expect(seen[1]).toMatchObject({ auth: "Bearer or-key", key: null, model: "anthropic/claude-haiku-5.5", provider: { data_collection: "deny" } });
+    expect(seen[0].provider).toBeUndefined();
 
     seen.length = 0;
     anthropicStatus = 400;
