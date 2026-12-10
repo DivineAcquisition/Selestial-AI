@@ -5,8 +5,9 @@
  *   CLAUDE_PROVIDER  "anthropic" | "openrouter". Unset: Anthropic when ANTHROPIC_API_KEY is set, else OpenRouter.
  *
  * Anthropic first, OpenRouter as the stand-in (the Owner's decision of December 10, 2026): on the Anthropic route, when
- * OPENROUTER_API_KEY is also set, a request Anthropic can't answer now (rate limited, overloaded, down, unreachable) is
- * sent once more through OpenRouter. A refusal or a bad request is never sent elsewhere.
+ * OPENROUTER_API_KEY is also set, a request Anthropic can't answer now (rate limited, overloaded, down, unreachable, or
+ * refusing the account: a key it rejects, no credit left) is sent once more through OpenRouter. A refusal or a bad
+ * request is never sent elsewhere.
  *
  * On OpenRouter the SDK talks to OpenRouter's Anthropic-compatible Messages endpoint (https://openrouter.ai/api/v1/messages),
  * so each feature's own requests, tools, images and streaming stay as they are. On the way out:
@@ -84,7 +85,14 @@ export function anthropicWithStandIn(openRouterKey: string, inner?: typeof fetch
       if (init?.signal?.aborted) throw error;
       return viaOpenRouter();
     }
-    if (!STAND_IN_STATUSES.has(response.status)) return response;
+    // Anthropic refusing this account (a key it doesn't accept, no credit left) is Anthropic unable to serve, not a
+    // problem with the request: OpenRouter answers instead. Any other 400 is the request's own and is returned.
+    let accountProblem = response.status === 401 || response.status === 402 || response.status === 403;
+    if (response.status === 400) {
+      const text = await response.clone().text().catch(() => "");
+      accountProblem = /credit balance|billing|purchase credits/i.test(text);
+    }
+    if (!STAND_IN_STATUSES.has(response.status) && !accountProblem) return response;
     // Anthropic's error body is not read: let its connection go before asking OpenRouter.
     void response.body?.cancel().catch(() => undefined);
     return viaOpenRouter();

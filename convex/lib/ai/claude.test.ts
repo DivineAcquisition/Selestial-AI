@@ -99,4 +99,28 @@ describe("Claude's route", () => {
     await ask();
     expect(seen).toHaveLength(1);
   });
+
+  it("asks OpenRouter when Anthropic refuses the account (bad key, no credit), not when the request itself is bad", async () => {
+    process.env.ANTHROPIC_API_KEY = "a-key";
+    process.env.OPENROUTER_API_KEY = "or-key";
+    const hosts: string[] = [];
+    let anthropic: { status: number; message: string } = { status: 401, message: "invalid x-api-key" };
+    const base: typeof fetch = async (input) => {
+      hosts.push(new URL(String(input)).host);
+      if (String(input).startsWith("https://openrouter.ai/")) return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "anthropic/claude-haiku-5.5", content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: anthropic.message } }), { status: anthropic.status, headers: { "content-type": "application/json" } });
+    };
+    const client = claudeClient({ apiKey: claudeKey()!, maxRetries: 0, fetch: base });
+    const ask = () => client.messages.create({ model: "claude-haiku-5-5", max_tokens: 5, messages: [{ role: "user", content: "hi" }] });
+    await expect(ask()).resolves.toMatchObject({ content: [{ text: "ok" }] });
+    expect(hosts).toEqual(["api.anthropic.com", "openrouter.ai"]);
+    hosts.length = 0;
+    anthropic = { status: 400, message: "Your credit balance is too low to access the Anthropic API." };
+    await expect(ask()).resolves.toMatchObject({ content: [{ text: "ok" }] });
+    expect(hosts).toEqual(["api.anthropic.com", "openrouter.ai"]);
+    hosts.length = 0;
+    anthropic = { status: 400, message: "messages: at least one message is required" };
+    await expect(ask()).rejects.toThrow();
+    expect(hosts).toEqual(["api.anthropic.com"]);
+  });
 });
