@@ -19,12 +19,13 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { accountFor, agentMayAct, billingState } from "../lib/billing/access";
+import { accountFor, agentMayAct, billingState, pricing } from "../lib/billing/access";
+import { environment } from "../lib/environment";
 import { agentProviderName } from "../lib/ai/claudeRoute";
 import { tierModel, type Tier } from "../lib/ai/routing";
 import type { Agent } from "../lib/statuses";
 
-export const ROUTER_VERSION = "router-2026-12-09";
+export const ROUTER_VERSION = "router-2026-12-10";
 export const LEVELS = [1, 2, 3, 4] as const;
 export type Level = (typeof LEVELS)[number];
 
@@ -51,13 +52,25 @@ const STRATEGIC_EVENTS = new Set(["care_request.opened", "care_request.needs_att
 /** Events that only need a read and a short answer. */
 const RAPID_EVENTS = new Set(["application.received"]);
 
+/**
+ * What a caller can observe about the work before it starts. Each one is a fact about the task, never a model's opinion:
+ *   routine              a read and a short answer (classifying a message, a status)
+ *   follow_up            a standard follow-up on a record already in progress
+ *   conflicting_context  the records the agent will read disagree (two prices, two schedules)
+ *   cross_agent          the work plans across more than one agent's lane
+ *   consequential        money moves, or the schedule or a customer relationship changes
+ */
+export const SIGNALS = ["routine", "follow_up", "conflicting_context", "cross_agent", "consequential"] as const;
+export type Signal = (typeof SIGNALS)[number];
+
 export type RouteInput = {
   agent: Agent;
   trigger: { kind: "event" | "schedule" | "manual" | "resume"; name: string };
-  /** The Owner turned deeper answers on for this company. Without it, level 4 runs as level 3. */
+  /** Deep is allowed for this request: an Owner asked for it themselves (the Owner's decision of December 10, 2026). */
   deepAllowed?: boolean;
   /** Set by a caller that asked for deep work explicitly (an Owner's request for analysis). */
   requestDeep?: boolean;
+  signals?: readonly Signal[];
 };
 
 export type Route = {
@@ -70,13 +83,19 @@ export type Route = {
   version: string;
 };
 
-/** The level for a run, from what started it. Pure. */
+/** The level for a run, from what started it and what the caller could observe about it. Pure. */
 export function levelFor(input: RouteInput): { level: Level; why: string } {
   const { trigger } = input;
-  if (input.requestDeep) return input.deepAllowed ? { level: 4, why: "Deep analysis was asked for." } : { level: 3, why: "Deep analysis was asked for, but deeper answers are off for this company." };
+  const signals = new Set(input.signals ?? []);
+  if (input.requestDeep) return input.deepAllowed ? { level: 4, why: "The Owner asked for deeper analysis." } : { level: 3, why: "Deeper analysis was asked for, but only the Owner can ask for it, so it runs at Strategic instead." };
   if (trigger.name.startsWith("handoff.")) return { level: 3, why: "Work handed over by another agent." };
+  if (signals.has("cross_agent")) return { level: 3, why: "The work plans across more than one agent's lane." };
+  if (signals.has("conflicting_context")) return { level: 3, why: "The records it will read disagree, so it has to weigh them." };
+  if (signals.has("consequential")) return { level: 3, why: "Money, the schedule or a customer relationship is affected." };
   if (trigger.kind === "event" && STRATEGIC_EVENTS.has(trigger.name)) return { level: 3, why: `"${trigger.name}" affects a customer or the schedule.` };
   if (trigger.kind === "event" && RAPID_EVENTS.has(trigger.name)) return { level: 1, why: `"${trigger.name}" needs a read and a short answer.` };
+  if (signals.has("routine")) return { level: 1, why: "A read and a short answer." };
+  if (signals.has("follow_up")) return { level: 2, why: "A standard follow-up." };
   if (trigger.kind === "schedule") return { level: 2, why: "A routine sweep." };
   return { level: 2, why: "Standard agent work." };
 }
@@ -101,6 +120,25 @@ export function routeRun(input: RouteInput, env: Record<string, string | undefin
   return { level, tier, model, limits: LEVEL_LIMITS[level], why: `${LEVEL_WORDS[level]}. ${why}${note}`, version: ROUTER_VERSION };
 }
 
+/** Who asked for the run, as the runtime knows it, and what they asked for. */
+export type Reasoning = { deep?: boolean; requestedBy?: Id<"members">; signals?: readonly Signal[] };
+
+/**
+ * The route for a run being created (agents/runtime/runs.ts enqueueAgentRun). It resolves the one thing `routeRun` can't
+ * know by itself: whether a Deep request came from the company's Owner. A Manager's request, a request from another
+ * company's member, and a request from an event or a schedule all run at Strategic, and the route says why. Nothing here
+ * widens authority: the gate decides every action at the Owner's levels whatever model answers.
+ */
+export async function routeFor(ctx: QueryCtx | MutationCtx, input: { companyId: Id<"companies">; agent: Agent; trigger: RouteInput["trigger"]; reasoning?: Reasoning }, env: Record<string, string | undefined> = process.env): Promise<Route> {
+  const reasoning = input.reasoning ?? {};
+  let deepAllowed = false;
+  if (reasoning.deep && reasoning.requestedBy && input.trigger.kind === "manual") {
+    const member = await ctx.db.get(reasoning.requestedBy);
+    deepAllowed = member !== null && member.companyId === input.companyId && member.role === "owner" && member.status === "active";
+  }
+  return routeRun({ agent: input.agent, trigger: input.trigger, requestDeep: reasoning.deep === true, deepAllowed, signals: reasoning.signals }, env);
+}
+
 /**
  * The runtime's hook: the provider settings for this run. It returns the env to pass to `agentProvider(env)` with the
  * routed model in AGENT_LLM_MODEL, and the route to record. The runtime keeps calling its own factory.
@@ -114,8 +152,12 @@ export type MayRun = { ok: true; checked: "billing" | "unchecked"; why?: string 
 
 /**
  * Whether a run may take its next step, from the company's plan and Selestial's copy of its credit balance. Called by
- * the runtime's checkpoint before every turn. Fails closed on a known empty balance or an ended plan; where billing is
- * not connected on this deployment it says so (`unchecked`) rather than pretending a check happened.
+ * the runtime's checkpoint before every turn, so it is also the last stop before each model call. Fails closed on a
+ * known empty balance or an ended plan.
+ *
+ * Production never runs agent work it cannot meter (the Owner's decision of December 10, 2026): billing not
+ * connected, no rate card, no published `agent_run` price, or no credit balance on file stops the run with the reason.
+ * Any other deployment says so (`unchecked`) and goes ahead, as test work that charges nothing.
  */
 export async function mayRun(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, agent: Agent): Promise<MayRun> {
   const company: Doc<"companies"> | null = await ctx.db.get(companyId);
@@ -123,9 +165,16 @@ export async function mayRun(ctx: QueryCtx | MutationCtx, companyId: Id<"compani
   const plan = await agentMayAct(ctx, company, agent);
   if (!plan.ok) return { ok: false, why: plan.words };
   const state = billingState();
-  if (!state.connected) return { ok: true, checked: "unchecked", why: "Billing is not connected on this deployment, so credits were not checked." };
+  const production = environment() === "production";
+  if (!state.connected) {
+    return production ? { ok: false, why: "Agent work is paused: billing is not connected, so it can't be metered." } : { ok: true, checked: "unchecked", why: "Billing is not connected on this deployment, so credits were not checked." };
+  }
+  if (production) {
+    const price = pricing("agent_run", 1);
+    if (!price.ok) return { ok: false, why: `Agent work is paused: ${price.message}` };
+  }
   const account = await accountFor(ctx, companyId, state.env);
-  if (!account || account.credits === null) return { ok: true, checked: "unchecked", why: "No credit balance is on file yet." };
+  if (!account || account.credits === null) return production ? { ok: false, why: "No credit balance is on file yet, so agent work waits for billing to sync." } : { ok: true, checked: "unchecked", why: "No credit balance is on file yet." };
   if (account.credits.remaining <= 0) return { ok: false, why: "The company has no credits left. Nothing is bought automatically." };
   return { ok: true, checked: "billing" };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import type { Readiness } from "@/components/app/agent-runtime/readiness";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
@@ -20,7 +21,7 @@ type AgentRow = Overview["agents"][number];
 
 export const agentName = (agent: string) => AGENTS.find((a) => a.backendAgent === agent)?.label ?? agent;
 
-function AgentCard({ row, owner }: { row: AgentRow; owner: boolean }) {
+function AgentCard({ row, owner, readiness }: { row: AgentRow; owner: boolean; readiness?: Readiness }) {
   const { companyId } = useCompany();
   const save = useMutation(api.agentRuntime.setAgent);
   const { busy, error, run } = useRun();
@@ -37,6 +38,11 @@ function AgentCard({ row, owner }: { row: AgentRow; owner: boolean }) {
           <p className="text-xs text-muted-foreground">
             {row.tools.length} tools{sends ? `, ${sends} that write to people` : ", none that write to people"} · today: {row.today.runs} runs, {row.today.executed} done, {row.today.proposed} asked, ${row.today.costDollars.toFixed(2)}
           </p>
+          {readiness ? (
+            <p className="mt-1 text-sm text-strong" data-readiness={readiness.status}>
+              {readiness.headline}
+            </p>
+          ) : null}
         </div>
         <Switch checked={row.enabled} disabled={!owner || busy} label={`${agentName(row.agent)} runs as an agent`} onChange={(enabled) => void run(() => save({ companyId, agent: row.agent, enabled }))} />
       </div>
@@ -215,6 +221,7 @@ function Metrics() {
 export function AgentRuntimeSettings() {
   const { companyId, role } = useCompany();
   const overview = useQuery(api.agentRuntime.overview, role === "office" ? "skip" : { companyId });
+  const readiness = useQuery(api.agentReadiness.all, role === "office" ? "skip" : { companyId });
   const kill = useMutation(api.agentRuntime.setKillSwitch);
   const { busy, error, run } = useRun();
   if (role === "office") return null;
@@ -253,7 +260,7 @@ export function AgentRuntimeSettings() {
       <FormError message={error} />
       <ul className="grid gap-3 lg:grid-cols-2">
         {overview.agents.map((row) => (
-          <AgentCard key={row.agent} row={row} owner={owner} />
+          <AgentCard key={row.agent} row={row} owner={owner} readiness={readiness?.find((item) => item.agent === row.agent)} />
         ))}
       </ul>
       <Metrics />

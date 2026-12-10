@@ -14,6 +14,7 @@ import { maskAddress } from "../cleaners/portal";
 import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
 import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
+import { environment } from "../environment";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -631,6 +632,11 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
   };
 }
 
+/** A run that called a model with no charge open. Prospector before release is hidden and staff-only, and is still counted. */
+function unmeteredRun(run: Doc<"agentRuns">): boolean {
+  return run.chargeOpenedAt !== undefined && run.executionId === undefined && run.turns > 0;
+}
+
 const aiBilling: Detector = {
   check: "ai_billing",
   everyMinutes: 10,
@@ -654,6 +660,17 @@ const aiBilling: Detector = {
       .order("desc")
       .take(100);
     out.push(...unbilled.filter((row) => row.updatedAt > now - BILLING_REVIEW_WINDOW).map((row) => ref("aiExecutions", row._id)));
+    // Production agent runs that reached a model with no charge open (convex/intelligence/charging.ts): the router
+    // refuses these before every model call, so any found means a path around it.
+    if (environment() === "production") {
+      for (const status of ["running", "done", "failed", "stopped"] as const) {
+        const runs = await ctx.db
+          .query("agentRuns")
+          .withIndex("by_status_heartbeat", (q) => q.eq("status", status).gt("heartbeatAt", now - BILLING_REVIEW_WINDOW))
+          .take(200);
+        out.push(...runs.filter(unmeteredRun).map((row) => ref("agentRuns", row._id)));
+      }
+    }
     const strangers = await ctx.db
       .query("billingWebhooks")
       .withIndex("by_type_received", (q) => q.eq("type", UNMATCHED_PLAN_FAILURE).gt("receivedAt", now - BILLING_REVIEW_WINDOW))
@@ -671,6 +688,26 @@ const aiBilling: Detector = {
   },
   async evaluate(ctx, source, now) {
     if (source.table === "earlyOffers") return earlyOfferSwitch(ctx, source, now);
+    if (source.table === "agentRuns") {
+      const run = await load(ctx, "agentRuns", source);
+      if (!run || environment() !== "production" || !unmeteredRun(run) || (run.heartbeatAt ?? 0) <= now - BILLING_REVIEW_WINDOW) return null;
+      return {
+        key: `agent_run_unmetered:${run.companyId}`,
+        kind: "agent_run_unmetered",
+        area: "billing",
+        companyId: run.companyId,
+        severity: "high",
+        state: "needs_staff",
+        title: "Agent work ran without a charge",
+        impact: "A production agent run called a model with no credit charge open. The company was not charged; Selestial paid the model cost.",
+        nextAction: "Find how the run got past the router's billing check (intelligence/router.ts mayRun) and close that path. Check that the rate card in force prices agent_run.",
+        diagnostics: `run ${run._id} (${run.agent}, ${run.turns} model turns, ${run.costMicros} µ$, ${run.status})`,
+        source,
+        since: run.startedAt ?? run.createdAt,
+        attempts: 0,
+        plural: (n) => ({ title: `${many(n, "agent run", "agent runs")} ran without a charge`, impact: "Production agent runs called a model with no credit charge open. The company was not charged; Selestial paid the model cost." }),
+      };
+    }
     if (source.table === "billingWebhooks") {
       const event = await load(ctx, "billingWebhooks", source);
       if (!event || event.type !== UNMATCHED_PLAN_FAILURE || event.receivedAt <= now - BILLING_REVIEW_WINDOW) return null;

@@ -93,20 +93,27 @@ describe("credits for agent runtime runs", () => {
     expect(await t.run((ctx) => chargeLapsed(ctx, null))).toBe(false);
   });
 
-  it("runs uncharged and marked unchecked only when billing isn't connected; any other refusal stops the run", async () => {
+  it("outside production, runs unpriced work uncharged as test work; a real refusal still stops the run", async () => {
     const { t, companyId } = await world();
     delete process.env.AUTUMN_SECRET_KEY;
     const unchecked = await t.run((ctx) => openRunCharge(ctx, { runId: RUN, companyId, agent: "recruiter" }));
-    expect(unchecked).toMatchObject({ ok: true, executionId: null, unchecked: true });
+    expect(unchecked).toMatchObject({ ok: true, funding: "test", executionId: null, unchecked: true });
     expect(await reserveRunCharge({} as never, unchecked)).toEqual({ ok: true });
     await t.run((ctx) => settleRunCharge(ctx, null, "done"));
     expect(await t.run((ctx) => ctx.db.query("aiExecutions").collect())).toHaveLength(0);
 
     process.env.AUTUMN_SECRET_KEY = "am_sk_test_fake_key_for_tests";
     process.env.BILLING_RATE_CARD = "2026-12k";
+    // A card with no agent_run price: test work here; production refuses it (funding.test.ts).
     const unpriced = await t.run((ctx) => openRunCharge(ctx, { runId: RUN, companyId, agent: "recruiter" }));
-    expect(unpriced).toMatchObject({ ok: false, block: "not_approved" });
-    expect(await reserveRunCharge({} as never, unpriced)).toMatchObject({ ok: false, block: "not_approved" });
+    expect(unpriced).toMatchObject({ ok: true, funding: "test", executionId: null });
+    // An agent the plan leaves out is a refusal wherever it runs.
+    process.env.BILLING_RATE_CARD = "2026-12r";
+    billing.seed(companyId, { plan: "recruiter" });
+    await t.action(internal.billing.syncCompany, { companyId });
+    const broke = await t.run((ctx) => openRunCharge(ctx, { runId: `${RUN.slice(0, -1)}9` as Id<"agentRuns">, companyId, agent: "dispatch" }));
+    expect(broke).toMatchObject({ ok: false, funding: "blocked" });
+    expect(await reserveRunCharge({} as never, broke)).toMatchObject({ ok: false });
   });
 
   it("keeps every approved card's rates and adds the agent run only on 2026-12r", () => {

@@ -3,10 +3,10 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { company, start } from "../../tests/harness";
+import { addMember, company, start } from "../../tests/harness";
 import type { Id } from "../_generated/dataModel";
 import { REGISTRY } from "../lib/ai/registry";
-import { chooseProvider, LEVEL_LIMITS, mayRun, routeRun } from "./router";
+import { chooseProvider, LEVEL_LIMITS, mayRun, routeFor, routeRun } from "./router";
 
 const ENV = { AGENT_LLM_PROVIDER: "anthropic" };
 
@@ -22,7 +22,7 @@ describe("compute router", () => {
     expect(routeRun({ agent: "sales", trigger: { kind: "schedule", name: "daily:sales" } }, ENV).level).toBe(2);
   });
 
-  it("allows the deep level only where deeper answers are on", () => {
+  it("allows the deep level only where an Owner's own request allows it", () => {
     expect(routeRun({ agent: "sales", trigger: { kind: "manual", name: "owner" }, requestDeep: true }, ENV)).toMatchObject({ level: 3 });
     expect(routeRun({ agent: "sales", trigger: { kind: "manual", name: "owner" }, requestDeep: true, deepAllowed: true }, ENV)).toMatchObject({ level: 4, tier: "advanced", model: REGISTRY.reasoning.primary.model });
   });
@@ -86,5 +86,40 @@ describe("mayRun", () => {
     expect(await t.run((ctx) => mayRun(ctx, companyId, "dispatch"))).toMatchObject({ ok: false, why: expect.stringContaining("no credits") });
     await t.run((ctx) => ctx.db.patch(accountId, account(companyId, 250) as never));
     expect(await t.run((ctx) => mayRun(ctx, companyId, "dispatch"))).toEqual({ ok: true, checked: "billing" });
+  });
+});
+
+describe("routing a run being created", () => {
+  it("chooses the level from observable signals and says why", () => {
+    const at = (signals: Parameters<typeof routeRun>[0]["signals"]) => routeRun({ agent: "sales", trigger: { kind: "manual", name: "chat" }, signals }, ENV);
+    expect(at(["routine"])).toMatchObject({ level: 1 });
+    expect(at(["follow_up"])).toMatchObject({ level: 2 });
+    expect(at(["conflicting_context"]).why).toMatch(/records it will read disagree/);
+    expect(at(["cross_agent"])).toMatchObject({ level: 3 });
+    expect(at(["consequential", "routine"])).toMatchObject({ level: 3 });
+    // Signals never reach Deep on their own.
+    expect(at(["cross_agent", "conflicting_context", "consequential"]).level).toBe(3);
+  });
+
+  it("gives Deep only to the company's own Owner asking in person", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await addMember(t, as, companyId, "manager-a", "manager");
+    const other = await company(t, "owner-b", "Beta Cleaning");
+    const memberOf = (id: Id<"companies">, role: string) => t.run(async (ctx) => (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", id)).collect()).find((row) => row.role === role)!._id);
+    const ownerOf = (id: Id<"companies">) => memberOf(id, "owner");
+    const owner = await ownerOf(companyId);
+    const managerId = await memberOf(companyId, "manager");
+    const outsider = await ownerOf(other.companyId);
+    const route = (requestedBy: Id<"members">, kind: "manual" | "event" = "manual") => t.run((ctx) => routeFor(ctx, { companyId, agent: "sales", trigger: { kind, name: "chat" }, reasoning: { deep: true, requestedBy } }, ENV));
+
+    expect(await route(owner)).toMatchObject({ level: 4, tier: "advanced", model: REGISTRY.reasoning.primary.model, why: expect.stringContaining("The Owner asked for deeper analysis.") });
+    for (const requestedBy of [managerId, outsider]) {
+      expect(await route(requestedBy)).toMatchObject({ level: 3, why: expect.stringContaining("only the Owner can ask") });
+    }
+    // An event never asks for Deep, whoever is named.
+    expect((await route(owner, "event")).level).toBe(3);
+    // Deep keeps the level's bounded budget.
+    expect((await route(owner)).limits).toEqual(LEVEL_LIMITS[4]);
   });
 });

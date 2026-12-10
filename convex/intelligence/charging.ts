@@ -10,21 +10,34 @@
  *
  * The agent runtime calls these (convex/agents/runtime/*): this layer never starts or stops a run itself.
  *
- * When billing is not connected at all (a development deployment), the run goes ahead uncharged and is marked
- * unchecked, as `mayRun` (router.ts) already treats it. Any other refusal (no rate on the card in force, out of
- * credits, an agent budget or approval threshold, not in the plan) stops the run before its first model call.
+ * Every run is funded one way, and says which (`funding`), so nothing runs unmetered by accident:
+ *
+ *   paid      an execution is open: the credit is held before the first model call and charged only if it ends done
+ *   test      a deployment that is not production, where the work has no price (billing not connected, no published
+ *             rate, agent not released): it runs uncharged and the run's model cost is still recorded
+ *   blocked   any refusal; in production that includes "no price", which `mayRun` (router.ts) also refuses before every
+ *             model call (the Owner's decision of December 10, 2026: production never runs unmetered agent work)
+ *
+ * Partial work is never charged: a run that took an action and then failed is released, and its steps and model cost
+ * stay on the run for staff (the same decision). Free setup work is the allowance's (lib/billing/allowance.ts), not a run's.
  */
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { finishExecution, openExecution } from "../lib/billing/executions";
 import { reserveExecution } from "../lib/billing/reserve";
 import type { Block } from "../lib/billing/schema";
+import { environment } from "../lib/environment";
 import type { Agent } from "../lib/statuses";
 
+export type Funding = "paid" | "test" | "blocked";
+
 export type RunCharge =
-  | { ok: true; executionId: Id<"aiExecutions">; credits: number; unchecked: false }
-  | { ok: true; executionId: null; credits: 0; unchecked: true; why: string }
-  | { ok: false; block: Block; message: string };
+  | { ok: true; funding: "paid"; executionId: Id<"aiExecutions">; credits: number; unchecked: false }
+  | { ok: true; funding: "test"; executionId: null; credits: 0; unchecked: true; why: string }
+  | { ok: false; funding: "blocked"; block: Block; message: string };
+
+/** Refusals that mean "this work has no price here", as opposed to "this company may not". */
+const NO_PRICE: ReadonlySet<Block> = new Set(["not_connected", "not_approved", "not_released"]);
 
 export type RunEnd = "done" | "failed" | "stopped";
 
@@ -56,7 +69,7 @@ export async function chargeLapsed(ctx: MutationCtx, executionId: Id<"aiExecutio
 
 export async function openRunCharge(ctx: MutationCtx, input: { runId: Id<"agentRuns">; companyId: Id<"companies">; agent: Agent; memberId?: Id<"members">; attempt?: number }): Promise<RunCharge> {
   const company = await ctx.db.get(input.companyId);
-  if (!company) return { ok: false, block: "plan", message: "The company is gone." };
+  if (!company) return { ok: false, funding: "blocked", block: "plan", message: "The company is gone." };
   const opened = await openExecution(ctx, {
     company,
     key: chargeKey(input.runId, input.attempt),
@@ -69,13 +82,13 @@ export async function openRunCharge(ctx: MutationCtx, input: { runId: Id<"agentR
     source: { table: "agentRuns", id: input.runId },
     link: { label: "Agent", path: `/app/agents/${input.agent}` },
   });
-  if (opened.ok) return { ok: true, executionId: opened.executionId, credits: opened.credits, unchecked: false };
-  if (opened.block === "not_connected") return { ok: true, executionId: null, credits: 0, unchecked: true, why: opened.message };
-  return opened;
+  if (opened.ok) return { ok: true, funding: "paid", executionId: opened.executionId, credits: opened.credits, unchecked: false };
+  if (NO_PRICE.has(opened.block) && environment() !== "production") return { ok: true, funding: "test", executionId: null, credits: 0, unchecked: true, why: `Test work on a deployment that is not production: ${opened.message}` };
+  return { ok: false, funding: "blocked", block: opened.block, message: environment() === "production" && NO_PRICE.has(opened.block) ? `Agent work is paused: ${opened.message}` : opened.message };
 }
 
 /** Holds the credit before the run's first model call. An unchecked run has nothing to hold. */
-export async function reserveRunCharge(ctx: ActionCtx, charge: RunCharge): Promise<{ ok: true } | { ok: false; block: Block; message: string }> {
+export async function reserveRunCharge(ctx: ActionCtx, charge: { ok: true; executionId: Id<"aiExecutions"> | null; credits?: number; unchecked?: boolean } | { ok: false; block: Block; message: string }): Promise<{ ok: true } | { ok: false; block: Block; message: string }> {
   if (!charge.ok) return charge;
   if (charge.executionId === null) return { ok: true };
   return reserveExecution(ctx, charge.executionId);
