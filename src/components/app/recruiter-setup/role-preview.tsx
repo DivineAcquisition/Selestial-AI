@@ -102,7 +102,7 @@ function PartRow({ part, setup, owner, ask }: { part: Part; setup: Setup; owner:
               <Check aria-hidden /> Use this
             </Button>
           ) : null}
-          {meta && !editing && (owner || meta.kind !== "pay") ? (
+          {meta && !editing && (owner || (meta.kind !== "pay" && draft)) ? (
             <Button size="xs" variant="ghost" onClick={begin} aria-label={`${part.state === "missing" ? "Add" : "Edit"} ${part.label.toLowerCase()}`}>
               <PenLine aria-hidden /> {part.state === "missing" ? "Add" : "Edit"}
             </Button>

@@ -16,7 +16,7 @@
  */
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
-import { finishExecution, openExecution } from "../lib/billing/executions";
+import { finishExecution, openExecution, payWithSetupAllowance } from "../lib/billing/executions";
 import { reserveExecution } from "../lib/billing/reserve";
 import type { Block } from "../lib/billing/schema";
 import type { Agent } from "../lib/statuses";
@@ -81,8 +81,12 @@ export async function reserveRunCharge(ctx: ActionCtx, charge: RunCharge): Promi
   return reserveExecution(ctx, charge.executionId);
 }
 
-/** Charges a run that finished its work; releases the hold for any other end. Safe to call more than once. */
-export async function settleRunCharge(ctx: MutationCtx, executionId: Id<"aiExecutions"> | null, end: RunEnd): Promise<void> {
+/**
+ * Charges a run that finished its work; releases the hold for any other end. Safe to call more than once. A finished
+ * run that was setup work only (`setupWork`) is paid by the free initial Recruiter setup while any of it is left.
+ */
+export async function settleRunCharge(ctx: MutationCtx, executionId: Id<"aiExecutions"> | null, end: RunEnd, options: { setupWork?: boolean } = {}): Promise<void> {
   if (executionId === null) return;
+  if (end === "done" && options.setupWork && (await payWithSetupAllowance(ctx, executionId))) return;
   await finishExecution(ctx, executionId, end === "done" ? { completedUnits: 1 } : { ended: end === "stopped" ? "canceled" : "failed" });
 }

@@ -13,9 +13,14 @@
  */
 import { performAction, authorize, type ActionCtx, type AppAction, type Origin } from "../../lib/actions/contract";
 import { CONFIGURATION_ACTIONS } from "../../lib/actions/registry";
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx } from "../../_generated/server";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
+import { MEMORY_TOOLS } from "./memory";
 import { defineTool, type AgentTool, type Display, type Review, type ToolCtx } from "../runtime/tool";
+
+const MEMORY_TOOL_NAMES = new Set(MEMORY_TOOLS.map((tool) => tool.name));
 
 /** The person this call acts for, read now, or why there is none. */
 async function actorOf(ctx: ToolCtx): Promise<{ ok: true; actx: ActionCtx } | { ok: false; why: string }> {
@@ -90,4 +95,22 @@ export function runtimeToolFromAction(action: AppAction, agent: Agent): AgentToo
 /** The configuration tools an agent's runs are offered: the actions that name it. */
 export function configurationToolsFor(agent: Agent): AgentTool[] {
   return CONFIGURATION_ACTIONS.filter((action) => action.agents.includes(agent)).map((action) => runtimeToolFromAction(action, agent));
+}
+
+const SETUP_TOOLS = new Set(CONFIGURATION_ACTIONS.filter((action) => action.domain === "recruiter").map((action) => action.tool));
+
+/**
+ * Whether a finished run was Recruiter setup work only, so the free initial Recruiter setup may pay for it
+ * (lib/billing/allowance.ts): Recruiter's run, asked for by a person, that used at least one setup action and no
+ * other tool besides its own memory. Anything else it did (reading or writing to applicants) makes it ordinary work.
+ */
+export async function isSetupRun(ctx: MutationCtx, run: Doc<"agentRuns">): Promise<boolean> {
+  if (run.agent !== "recruiter" || !run.requestedBy) return false;
+  const steps = await ctx.db
+    .query("agentRunSteps")
+    .withIndex("by_run_index", (q) => q.eq("runId", run._id))
+    .take(500);
+  const tools = steps.filter((step) => step.kind === "tool" && step.tool && step.decision !== "invalid");
+  if (!tools.some((step) => SETUP_TOOLS.has(step.tool!))) return false;
+  return tools.every((step) => SETUP_TOOLS.has(step.tool!) || MEMORY_TOOL_NAMES.has(step.tool!));
 }

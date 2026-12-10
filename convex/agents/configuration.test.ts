@@ -9,9 +9,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, start } from "../../tests/harness";
-import { api } from "../_generated/api";
+import { billing } from "../../tests/setupBilling";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { RECRUITER_SETUP_ALLOWANCE } from "../lib/billing/allowance";
 import { RECRUITER_SETUP_ACTIONS } from "../lib/actions/recruiterSetup";
 import { CONFIGURATION_ACTIONS } from "../lib/actions/registry";
 import { authorize, defineAction } from "../lib/actions/contract";
@@ -143,13 +145,47 @@ describe("configuration from Recruiter's chat", () => {
     expect(again.tool("save_role_draft").why).toMatch(/Read the setup first/);
   });
 
-  it("keeps setup with the Owner: a manager's request in Recruiter chat changes nothing", async () => {
+  it("lets a Manager draft the role and application from Recruiter chat, and keeps live changes with the Owner", async () => {
     const w = await world();
     const manager = await addMember(w.t, w.as, w.companyId, "manager-a", "manager");
-    const { revision } = await workspace(w);
-    resetMockAgentLLM([{ toolCalls: [{ name: "save_role_draft", input: { kind: "residential", revision } }] }, { text: "Only the Owner can." }]);
-    const done = await ask(w, "Start a residential role.", manager);
-    expect(done.tool("save_role_draft")).toMatchObject({ decision: "refused", why: "Only the Owner can do this." });
+    await manager.mutation(api.recruiterSetup.open, { companyId: w.companyId });
+    const { revision } = (await manager.query(api.recruiterSetup.workspace, { companyId: w.companyId })).setup!;
+    resetMockAgentLLM([
+      { toolCalls: [{ name: "save_role_draft", input: { kind: "residential", revision } }] },
+      { toolCalls: [{ name: "set_reminder_timing", input: { maxFollowUps: 0, revision } }] },
+      { toolCalls: [{ name: "save_message_wording", input: { message: "followUp", subject: "Finish applying", body: "Finish here: [Application link]", revision } }] },
+      { toolCalls: [{ name: "publish_application", input: { revision } }] },
+      { text: "Drafted; the rest is the Owner's." },
+    ]);
+    const done = await ask(w, "Start a residential role, stop reminders and publish it.", manager);
+    expect(done.tool("save_role_draft").decision).toBe("executed");
+    expect(done.tool("set_reminder_timing")).toMatchObject({ decision: "refused", why: "Only the Owner can do this." });
+    expect(done.tool("save_message_wording")).toMatchObject({ decision: "refused", why: expect.stringMatching(/go out as soon as they're saved/) });
+    expect(done.tool("publish_application")).toMatchObject({ decision: "refused", why: "Only the Owner can do this." });
+    const managerId = await w.t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.role === "manager")!._id);
+    expect(await w.t.run(async (ctx) => (await ctx.db.query("recruiterSetupChanges").collect())[0])).toMatchObject({ actor: managerId, via: "agent", kind: "role" });
+    expect((await w.as.query(api.hiringNeeds.list, { companyId: w.companyId, status: "draft" })).map((row) => row.title)).toEqual(["Residential Cleaner"]);
+    // Live settings were not touched.
+    expect((await w.t.run((ctx) => ctx.db.get(w.companyId)))!.recruiter?.templates?.followUp).toBeUndefined();
+  });
+
+  it("lets a Manager draft in the workspace's own controls, but not change pay, live wording, timing, an open role or publish", async () => {
+    const w = await world();
+    const manager = await addMember(w.t, w.as, w.companyId, "manager-a", "manager");
+    expect(await manager.mutation(api.recruiterSetup.saveRoleDraft, { companyId: w.companyId, kind: "residential" })).toMatchObject({ ok: true, created: true });
+    expect(await manager.mutation(api.recruiterSetup.editApplication, { companyId: w.companyId, ops: [{ op: "shorten" }] })).toMatchObject({ ok: true });
+    expect(await manager.mutation(api.recruiterSetup.saveMessage, { companyId: w.companyId, key: "invitation", subject: "Apply to [Company name]", body: "Apply here: [Application link]" })).toMatchObject({ ok: true });
+    expect(await manager.mutation(api.recruiterSetup.saveMessage, { companyId: w.companyId, key: "followUp", subject: "Reminder", body: "Finish: [Application link]" })).toMatchObject({ ok: false, why: expect.stringMatching(/Owner sets them/) });
+    expect(await manager.mutation(api.recruiterSetup.saveRoleDraft, { companyId: w.companyId, title: "Lead Cleaner", confirmPublished: true })).toMatchObject({ ok: false, why: expect.stringMatching(/Only the Owner/) });
+    await expect(manager.mutation(api.recruiterSetup.saveTiming, { companyId: w.companyId, maxFollowUps: 0 })).rejects.toThrow();
+    await expect(manager.mutation(api.recruiterSetup.setPay, { companyId: w.companyId, pay: { kind: "hourly", hourlyCents: 2000 } })).rejects.toThrow();
+    await expect(manager.mutation(api.recruiterSetup.publish, { companyId: w.companyId, expectedRevision: 0 })).rejects.toThrow();
+  });
+
+  it("keeps an office member's request from changing setup", async () => {
+    const w = await world();
+    const office = await addMember(w.t, w.as, w.companyId, "office-a", "office");
+    await expect(office.mutation(api.recruiterSetup.saveRoleDraft, { companyId: w.companyId, kind: "residential" })).rejects.toThrow();
     expect(await w.as.query(api.hiringNeeds.list, { companyId: w.companyId, status: "draft" })).toHaveLength(0);
   });
 
@@ -217,6 +253,37 @@ describe("configuration from Recruiter's chat", () => {
     expect(await w.t.run(async (ctx) => (await ctx.db.query("hiringNeeds").collect())[0].status)).toBe("draft");
   });
 
+  it("pays for setup work in Recruiter's chat from the same free setup answers, and charges anything else", async () => {
+    const w = await world();
+    billing.seed(w.companyId, { plan: "recruiter" });
+    await w.t.action(internal.billing.syncCompany, { companyId: w.companyId });
+    const runExecution = async (runId: Id<"agentRuns">) => w.t.run(async (ctx) => ctx.db.get((await ctx.db.get(runId))!.executionId!));
+    const allowance = () => w.t.run(async (ctx) => ctx.db.query("billingAllowances").first());
+
+    const { revision } = await workspace(w);
+    resetMockAgentLLM([{ toolCalls: [{ name: "recruiter_setup_state", input: {} }] }, { toolCalls: [{ name: "save_role_draft", input: { kind: "residential", revision } }] }, { text: "Saved." }]);
+    const setupRun = await ask(w, "Start a residential role.");
+    expect(await runExecution(setupRun.run._id)).toMatchObject({ task: "agent_run", state: "completed", allowance: "recruiter_setup", charged: 0, credits: 0 });
+    expect(await allowance()).toMatchObject({ kind: "recruiter_setup", used: 1, cap: RECRUITER_SETUP_ALLOWANCE.answers });
+
+    // A run that does anything else (here, only answers) is ordinary Recruiter work and is charged.
+    resetMockAgentLLM([{ text: "You have no applicants yet." }]);
+    const other = await ask(w, "Who applied today?");
+    expect(await runExecution(other.run._id)).toMatchObject({ state: "completed", charged: 1 });
+    expect((await runExecution(other.run._id))!.allowance).toBeUndefined();
+    expect((await allowance())!.used).toBe(1);
+
+    // Once the shared allowance is used up, setup runs are charged like any Recruiter work.
+    await w.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingAllowances").first())!;
+      await ctx.db.patch(row._id, { used: row.cap });
+    });
+    const next = await workspace(w);
+    resetMockAgentLLM([{ toolCalls: [{ name: "save_role_draft", input: { title: "Home Cleaner", revision: next.revision } }] }, { text: "Saved." }]);
+    const paid = await ask(w, "Rename the role.");
+    expect(await runExecution(paid.run._id)).toMatchObject({ state: "completed", charged: 1 });
+  });
+
   it("authorizes from the action's own declaration, whatever adapter asks", async () => {
     const w = await world();
     const member = await w.t.run(async (ctx) => (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", w.companyId)).first())!);
@@ -226,7 +293,11 @@ describe("configuration from Recruiter's chat", () => {
     expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "controls" } }, save)).toBeNull();
     expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "agent_chat", agent: "sales", agentRunId: runId } }, save)).toMatch(/isn't part of this agent's work/);
     expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "background", agent: "recruiter", agentRunId: runId } }, save)).toMatch(/needs a person's request/);
-    expect(authorize({ company: companyDoc, member, role: "manager", origin: { kind: "controls" } }, save)).toBe("Only the Owner can do this.");
+    const publish = RECRUITER_SETUP_ACTIONS.find((action) => action.tool === "publish_application")!;
+    expect(authorize({ company: companyDoc, member, role: "manager", origin: { kind: "controls" } }, save)).toBeNull();
+    expect(authorize({ company: companyDoc, member, role: "office", origin: { kind: "controls" } }, save)).toBe("Only Owners and Managers can do this.");
+    expect(authorize({ company: companyDoc, member, role: "manager", origin: { kind: "controls" } }, publish)).toBe("Only the Owner can do this.");
+    expect(authorize({ company: companyDoc, member: { ...member, areas: ["operations"] }, role: "manager", origin: { kind: "controls" } }, save)).toMatch(/Recruiting/);
     expect(authorize({ company: { ...companyDoc, plan: undefined }, member, role: "owner", origin: { kind: "controls" } }, save)).toMatch(/plan/);
     expect(mockAgentLLM.seen).toHaveLength(0);
   });

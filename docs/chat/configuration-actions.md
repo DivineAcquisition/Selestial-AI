@@ -68,8 +68,16 @@ Legend: ✅ available · 🟡 partial · ⛔ manual-only (says "do it in the wor
 | Knowledge | Propose company knowledge | ✅ | ✅ draft | — | — |
 | Quality | Job standards | ✅ | — | — | ✅ `configure.ts` |
 
-Inconsistent permissions found: none between UI and Company Chat for Recruiter (both Owner-only for setup). Agent chat
-is open to managers; setup actions are still Owner-only there, enforced per action.
+Who may do what in Recruiter setup, the same in the controls, Company Chat and Recruiter chat (decision 2, below):
+
+| | Owner | Manager (Recruiting access) | Office |
+| --- | --- | --- | --- |
+| Read setup, preview messages | ✅ | ✅ | — |
+| Role draft, application draft, invitation wording | ✅ | ✅ | — |
+| Undo a draft role change | ✅ | ✅ | — |
+| Reminder and interview wording, reminder timing (live at once) | ✅ | — | — |
+| Pay | ✅ | — | — |
+| Publish, change an open role, pause or resume | ✅ | — | — |
 
 ## 3. The shared action contract
 
@@ -129,9 +137,13 @@ What the contract never allows: a generic database write, calling an internal fu
 
 ### Billing
 
-Reading and deterministic setup changes are not separately charged. A Recruiter-chat message is a Recruiter agent run
-and is charged like any run; the free initial Recruiter setup allowance stays exactly as defined
-(`lib/billing/allowance.ts`: the setup conversation only). See open decision 1.
+Reading and deterministic setup changes are not separately charged. A Recruiter-chat message is one Recruiter agent
+run. When that run finishes and every tool it used was a setup action (its own memory aside), and a person asked for
+it, it is paid from the free initial Recruiter setup instead of credits (decision 1): the credit hold is released, the
+`aiExecutions` row is marked `allowance: "recruiter_setup"` with what it would have cost, and one of the same 40 answers
+is used. It is one allowance shared with the setup conversation, not a second one. A run that also did applicant work,
+or that an agent started on its own, is charged as usual, and so is every run once the 40 are used.
+(`agents/tools/configuration.ts` `isSetupRun`, `lib/billing/executions.ts` `payWithSetupAllowance`.)
 
 ## 4. Phases
 
@@ -154,24 +166,41 @@ and is charged like any run; the free initial Recruiter setup allowance stays ex
   re-run and partial completion is recorded step by step. Setup actions are internal and transactional per step.
 - The execution workspace reads only these rows: no simulated progress.
 
-## 5. Open product decisions
+## 5. Product decisions
 
-1. **Free setup allowance in Recruiter chat.** Should setup done in Recruiter's own chat draw on the free initial
-   Recruiter setup allowance (40 answers), or stay charged as ordinary Recruiter runs? Today it is charged.
-2. **Who prepares hiring setup.** The workspace and Chat keep setup Owner-only. Should a Manager with Recruiting access
-   be able to prepare drafts (never publish)?
-3. **Publishing services from Chat (Phase 4).** Owner-only, as in the workspace, and with the same review step, or may
-   the Owner's chat approval replace the separate review screen when nobody else must review?
+Decided by the Owner on December 10, 2026:
+
+1. **Free setup allowance in Recruiter chat: keep the free 40.** Setup done in Recruiter's own chat draws on the same
+   40 free setup answers as the setup conversation. Done (see Billing).
+2. **Managers can draft.** Owners and Managers with Recruiting access prepare the role, the application and the
+   invitation wording, in every channel. Reminder and interview wording and reminder timing take effect for
+   applicants as soon as they are saved, so they stay the Owner's, with pay, publishing, changing an open role and
+   pausing. Done.
+3. **Publishing services from Chat: left to judgment.** The decision for Phase 4:
+   - The Owner's approval of the exact preview in Chat *is* the publish decision. The Owner is not sent to Services ›
+     Changes to approve the same unchanged effect again.
+   - Underneath, the change still goes through the same versioning: a reviewed version is created and published with
+     the existing functions, so history, rollback and the Changes page stay true.
+   - A Manager's chat request submits the change for review as today; the Owner can then approve and publish that
+     exact submitted version from Chat or from the workspace.
+   - The preview states the effect on future bookings, and lists separately whether customers must be told and
+     whether agreements need review. Visits already booked and signed agreements keep their prices; nothing changes
+     them unless a later, separate, supported action does.
+   - Only the Owner publishes, as in the workspace. Template amounts still need the Owner's confirmation first.
 
 ## 6. Tests
 
 `convex/agents/configuration.test.ts`:
 
 - the same action names are offered in Company Chat and Recruiter's chat, and to no other agent;
+- a Manager drafts from Recruiter chat and from the controls, but timing, live wording, an open role, pay and
+  publishing are refused; an office member changes nothing;
+- setup work in Recruiter's chat is paid from the free setup answers, other runs are charged, and setup runs are
+  charged once the 40 are used;
 - Recruiter chat prepares the same role draft the workspace shows, recorded as the person who asked;
 - the same validation as the controls (an ID question is refused with the same words);
 - an edit made after the agent read the setup is never overwritten; a change without a revision is refused;
-- a Manager's request changes nothing; a background run and another company's member are refused;
+- a background run and another company's member are refused;
 - publishing waits for the Owner's approval of the exact preview, then verifies the role is open and the version live;
 - an approval is not carried out after the setup changed or the plan stopped including Recruiter;
 - `authorize` refuses another agent's lane, background origins, a lower role and a missing plan.

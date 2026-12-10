@@ -57,7 +57,7 @@ describe("setup workspace previews", () => {
   });
 
   it("messages show variables by name, a labeled sample, and what is sent when", () => {
-    const html = wrap(<MessagesPreview setup={setupFixture()} ask={noop} />, "setup-messages");
+    const html = wrap(<MessagesPreview setup={setupFixture()} owner ask={noop} />, "setup-messages");
     expect(html).toContain("Jordan Sample");
     expect(html).toContain("Nothing here has been sent");
     expect(html).toContain("Ask me first: nothing is sent until you approve it");

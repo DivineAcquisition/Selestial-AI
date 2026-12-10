@@ -6,8 +6,10 @@ a signed-in browser against a running Convex deployment, and the model path has 
 mock (`CHAT_MODEL=mock`), never the live Claude API.
 
 Route: `/app/agents/recruiter/setup`. Entry: the Recruiter overview's primary button, "Set up with Recruiter" for
-a company with no roles and "Talk to Recruiter" otherwise. Owner only (roles, pay, publishing and permissions
-are the Owner's everywhere in Recruiter).
+a company with no roles and "Talk to Recruiter" otherwise. Owners and Managers with Recruiting access prepare the
+role and application drafts, invitation wording included (the Owner's decision of December 10, 2026). Pay,
+publishing, changing an open role, reminder and interview wording, reminder timing and permissions stay the Owner's.
+The same rules apply from Company Chat and Recruiter's own chat (docs/chat/configuration-actions.md).
 
 ## What it is, and what it is not
 

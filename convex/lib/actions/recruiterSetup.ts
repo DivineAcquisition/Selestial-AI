@@ -31,7 +31,13 @@ const REVISION: Field = {
   description: "The setup's revision from recruiter_setup_state (or from your last change). Required in Recruiter's chat: if the setup changed since, nothing is changed.",
 };
 
-const COMMON = { domain: "recruiter" as const, minimumRole: "owner" as const, entitlement: "recruiter" as const, area: "recruiting" as const, agents: ["recruiter"] as const, companyChat: true, connections: [] as const, idempotency: "request_and_input" as const };
+/**
+ * Who may do what (the Owner's decision of December 10, 2026): Owners and Managers with Recruiting access prepare
+ * drafts (the role, the application, and the invitation, which is part of the application draft). What takes effect
+ * at once for applicants (reminder and interview wording, reminder timing), publishing and changing an open role
+ * stay the Owner's. Pay is never set here.
+ */
+const COMMON = { domain: "recruiter" as const, minimumRole: "manager" as const, entitlement: "recruiter" as const, area: "recruiting" as const, agents: ["recruiter"] as const, companyChat: true, connections: [] as const, idempotency: "request_and_input" as const };
 
 /** The setup workspace this request works on: the setup conversation's own, or this person's. */
 export async function setupFor(ctx: ActionCtx): Promise<Doc<"recruiterSetups">> {
@@ -73,6 +79,11 @@ export async function stale(ctx: ActionCtx, setup: Doc<"recruiterSetups">, asked
         : null;
   if (mine && mine.toRev === now && mine.fromRev !== undefined && mine.fromRev >= (asked as number)) return null;
   return STALE_SETUP;
+}
+
+/** Reminder and interview wording are live settings the moment they are saved; the invitation is part of the draft. */
+export function liveWordingRefusal(key: string, role: string): string | null {
+  return key !== "invitation" && role !== "owner" ? "Reminder and interview wording go out as soon as they're saved, so the Owner sets them. The invitation is part of the application draft, so you can prepare it." : null;
 }
 
 const refused = (why: string, extra: Partial<Extract<ActionResult, { ok: false }>> = {}): ActionResult => ({ ok: false, why, ...extra });
@@ -263,7 +274,7 @@ export const SAVE_WORDING = defineAction({
   tool: "save_message_wording",
   label: "Preparing follow-up messages",
   description:
-    "Set the words of one recruiting message: the application invitation, the unfinished-application reminder, or the interview invitation. Write subject and body in the Owner's tone. Refer to variables by their names in square brackets: [Applicant first name], [Role], [Company name], [Application link]. The application link must be included. Never promise an interview, a job or pay. Nothing is sent: this is wording only. To go back to Recruiter's standard wording, set reset.",
+    "Set the words of one recruiting message: the application invitation (part of the application draft; Owners and Managers), the unfinished-application reminder, or the interview invitation. Write subject and body in the Owner's tone. Refer to variables by their names in square brackets: [Applicant first name], [Role], [Company name], [Application link]. The application link must be included. Never promise an interview, a job or pay. Reminder and interview wording apply to Recruiter's messages as soon as they're saved, so only the Owner changes them. Nothing is sent: this is wording only. To go back to Recruiter's standard wording, set reset.",
   input: { type: "object", properties: { message: { type: "string", enum: ["invitation", "followUp", "interviewInvite"] }, subject: TEXT("The subject.", 160), body: TEXT("The message.", 3000), reset: { type: "boolean", optional: true }, revision: REVISION } },
   risk: "draft",
   approval: "none",
@@ -273,6 +284,8 @@ export const SAVE_WORDING = defineAction({
     const setup = await setupFor(ctx);
     const late = await stale(ctx, setup, args.revision);
     if (late) return refused(late, { conflict: true });
+    const live = liveWordingRefusal(String(args.message), ctx.role);
+    if (live) return refused(live);
     const reset = args.reset === true;
     if (!reset && (!args.subject || !args.body)) return refused("Give both the subject and the message, or set reset.");
     const result = await saveTemplate(asSetup(ctx), setup, args.message as "invitation" | "followUp" | "interviewInvite", reset ? null : { subject: String(args.subject), body: String(args.body) }, viaOf(ctx));
@@ -286,8 +299,9 @@ export const SET_TIMING = defineAction({
   id: "recruiter.setup.set_timing",
   tool: "set_reminder_timing",
   label: "Updating follow-up timing",
-  description: "Set when reminders go out and how many. followUpHours are the hours after the invitation for each reminder, at most five. maxFollowUps may be 0 to send none. Does not change whether Recruiter may send by itself.",
+  description: "Only the Owner. Set when reminders go out and how many. followUpHours are the hours after the invitation for each reminder, at most five. maxFollowUps may be 0 to send none. Does not change whether Recruiter may send by itself.",
   input: { type: "object", properties: { followUpHours: { type: "array", optional: true, maxItems: 5, items: { type: "number", integer: true, min: 1, max: 720 } }, maxFollowUps: { type: "number", optional: true, integer: true, min: 0, max: 5 }, revision: REVISION } },
+  minimumRole: "owner",
   risk: "draft",
   approval: "none",
   catalogAction: "recruiter.prepare_setup",
@@ -333,6 +347,7 @@ export const PUBLISH_APPLICATION = defineAction({
   description:
     "Publish the role's application and open the role for applicants. This is consequential: the Owner approves the exact preview first. Nothing is emailed by publishing. Gmail and texting are not needed. Do not call this unless the Owner clearly asked to publish.",
   input: { type: "object", properties: { revision: REVISION } },
+  minimumRole: "owner",
   risk: "live",
   approval: "exact_preview",
   catalogAction: "recruiter.publish_application",
@@ -386,6 +401,7 @@ export const UPDATE_OPEN_ROLE = defineAction({
   description:
     "Change a role that is already open for applicants (title, location, availability, responsibilities, openings, experience, equipment). The Owner approves the exact change and its effect first. Applicants already in progress keep the application version they started on; nothing is emailed. Use save_role_draft instead while the role is still a draft.",
   input: { type: "object", properties: { title: TEXT("The role title.", 120), location: TEXT("Location.", 200), requiredAvailability: TEXT("Availability.", 1000), responsibilities: TEXT("Responsibilities.", 4000), experience: TEXT("Experience.", 1000), equipment: TEXT("Equipment.", 1000), openings: { type: "number", optional: true, integer: true, min: 1, max: 500 }, revision: REVISION } },
+  minimumRole: "owner",
   risk: "live",
   approval: "exact_preview",
   catalogAction: "recruiter.publish_application",

@@ -20,12 +20,19 @@ import { actionDef } from "./lib/permissionCatalog";
 import { businessSettingsOf } from "./lib/settings/business";
 import { fieldsFor, sectionsFor } from "./lib/recruiter/form";
 import { criteriaConflicts, conflictWords, LEVEL_NAMES, payWords, ROLE_KIND_KEYS, ROLE_KINDS, roleParts, VARIABLES } from "./lib/recruiter/setup";
+import { liveWordingRefusal as wordingIsLive } from "./lib/actions/recruiterSetup";
 import { activeOf, ensureSetup, messagePreviews, publicLink, publishSetup, readiness, saveApplication, savePreferences, saveRole, saveTemplate, setRoleOpen, undoChange, workspaceRevision, type SetupCtx } from "./lib/recruiter/setupWork";
 import { recruiterSettings } from "./lib/recruiter/settings";
 import { literals } from "./lib/statuses";
 
 /** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
-const { companyQuery, ownerMutation } = areaBuilders("recruiting");
+const { companyQuery, managerMutation, ownerMutation } = areaBuilders("recruiting");
+
+/**
+ * Who does what here (the Owner's decision of December 10, 2026): Owners and Managers with Recruiting access prepare
+ * the drafts (the role and the application, invitation wording included, which is part of the application draft).
+ * Pay, publishing, pausing, and Recruiter's live reminder and interview wording and timing stay the Owner's.
+ */
 
 const asSetup = (ctx: MemberAccess): SetupCtx => ctx as unknown as SetupCtx;
 const VIA = { via: "controls" as const };
@@ -124,7 +131,7 @@ export const workspace = companyQuery({
 });
 
 /** Opens this member's workspace, or finds it. Opening it twice makes one. */
-export const open = ownerMutation({
+export const open = managerMutation({
   args: { needId: v.optional(v.id("hiringNeeds")) },
   handler: async (ctx, args) => {
     assertRecruiter(ctx.company);
@@ -160,12 +167,14 @@ const roleArgs = {
  * Saves the role: an answer from a card, a field edited in the preview, or an accepted suggestion. It is a
  * draft until published. `baseRev` is the revision the screen was showing; a newer edit is never overwritten.
  */
-export const saveRoleDraft = ownerMutation({
+export const saveRoleDraft = managerMutation({
   args: { ...roleArgs, baseRev: v.optional(v.number()), confirmPublished: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     assertRecruiter(ctx.company);
     const setup = await ensureSetup(asSetup(ctx));
     const { baseRev, confirmPublished, ...input } = args;
+    // Changing a role that is already open is the Owner's; a Manager prepares drafts.
+    if (confirmPublished && ctx.role !== "owner") return { ok: false as const, why: "Only the Owner changes a role that is open for applicants.", conflict: false };
     const result = await saveRole(asSetup(ctx), setup, input, VIA, { baseRev, published: confirmPublished });
     if (!result.ok) return { ok: false as const, why: result.why, conflict: result.conflict === true };
     return { ok: true as const, needId: result.need._id, rev: result.need.rev ?? 0, summary: result.summary, impact: result.impact, created: result.created };
@@ -188,7 +197,7 @@ export const setPay = ownerMutation({
   },
 });
 
-export const editApplication = ownerMutation({
+export const editApplication = managerMutation({
   args: {
     expectedRevision: v.optional(v.number()),
     ops: v.array(
@@ -211,10 +220,12 @@ export const editApplication = ownerMutation({
   },
 });
 
-export const saveMessage = ownerMutation({
+export const saveMessage = managerMutation({
   args: { key: literals(["invitation", "followUp", "interviewInvite"] as const), subject: v.optional(v.string()), body: v.optional(v.string()), reset: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     assertRecruiter(ctx.company);
+    const live = wordingIsLive(args.key, ctx.role);
+    if (live) return { ok: false as const, why: live };
     const setup = await ensureSetup(asSetup(ctx));
     const words = args.reset ? null : { subject: args.subject ?? "", body: args.body ?? "" };
     const result = await saveTemplate(asSetup(ctx), setup, args.key, words, VIA);
@@ -241,7 +252,7 @@ export const publish = ownerMutation({
   },
 });
 
-export const undo = ownerMutation({
+export const undo = managerMutation({
   args: { changeId: v.id("recruiterSetupChanges") },
   handler: async (ctx, args) => {
     assertRecruiter(ctx.company);

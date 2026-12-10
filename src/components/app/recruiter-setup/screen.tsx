@@ -70,7 +70,7 @@ function PreviewTabs({ setup, owner, ask, tab, setTab, updated }: { setup: Setup
         <div className="mx-auto max-w-2xl">
           {tab === "role" ? <RolePreview setup={setup} owner={owner} ask={ask} /> : null}
           {tab === "application" ? <ApplicationPreview setup={setup} ask={ask} goTab={setTab} /> : null}
-          {tab === "messages" ? <MessagesPreview setup={setup} ask={ask} /> : null}
+          {tab === "messages" ? <MessagesPreview setup={setup} owner={owner} ask={ask} /> : null}
           {tab === "controls" ? <ControlsPreview setup={setup} owner={owner} /> : null}
           {tab === "brief" ? <BriefPreview setup={setup} owner={owner} goTab={setTab} ask={ask} /> : null}
         </div>

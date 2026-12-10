@@ -265,11 +265,15 @@ describe("Recruiter setup workspace", () => {
     expect(controls.find((c) => c.fixedRequirementDecline)).toMatchObject({ action: "recruiter.decline_fixed_requirement", level: "propose" });
   });
 
-  it("is the Owner's: managers and office members can't use it, other companies can't see it, and the plan gates it", async () => {
+  it("Managers draft, the Owner publishes; office members can't use it, other companies can't see it, and the plan gates it", async () => {
     const w = await owner();
     await filledRole(w);
+    // A Manager prepares drafts in their own workspace (the Owner's decision of December 10, 2026); publishing stays the Owner's.
     const manager = await addMember(w.t, w.as, w.companyId, "manager-a", "manager");
-    await refusal(manager.mutation(api.recruiterSetup.saveRoleDraft, { companyId: w.companyId, title: "x" }));
+    expect(await manager.mutation(api.recruiterSetup.saveRoleDraft, { companyId: w.companyId, kind: "commercial" })).toMatchObject({ ok: true, created: true });
+    await refusal(manager.mutation(api.recruiterSetup.publish, { companyId: w.companyId, expectedRevision: 0 }));
+    const office = await addMember(w.t, w.as, w.companyId, "office-a", "office");
+    await refusal(office.mutation(api.recruiterSetup.saveRoleDraft, { companyId: w.companyId, title: "x" }));
     const beta = await company(w.t, "owner-b", "Beta Cleaning");
     await w.t.run(async (ctx) => ctx.db.patch(beta.companyId, { plan: "recruiter" }));
     const other = { ...w, as: beta.as, companyId: beta.companyId };

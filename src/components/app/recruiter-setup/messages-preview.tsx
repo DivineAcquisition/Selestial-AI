@@ -142,11 +142,13 @@ function Timing({ setup }: { setup: Setup }) {
   );
 }
 
-export function MessagesPreview({ setup, ask }: { setup: Setup; ask: (text: string) => void }) {
+export function MessagesPreview({ setup, owner, ask }: { setup: Setup; owner: boolean; ask: (text: string) => void }) {
   const [which, setWhich] = useState<Preview["key"]>("invitation");
   const [editing, setEditing] = useState(false);
   const message = setup.messages.previews.find((row) => row.key === which) ?? setup.messages.previews[0];
   const permission = permissionWords(setup, message.permissionAction);
+  // The invitation is part of the application draft; reminder and interview wording take effect at once, so they are the Owner's.
+  const mayEdit = owner || message.key === "invitation";
   return (
     <section aria-labelledby="messages-title" className="grid gap-3">
       <header className="flex flex-wrap items-start gap-2">
@@ -171,14 +173,18 @@ export function MessagesPreview({ setup, ask }: { setup: Setup; ask: (text: stri
             <p className="text-xs text-muted-foreground">Subject</p>
             <p className="text-sm font-semibold text-strong">{message.subject}</p>
             <p className="mt-3 whitespace-pre-line text-sm text-foreground">{message.body}</p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button size="xs" variant="outline" onClick={() => setEditing(true)}>
-                <PenLine aria-hidden /> Edit wording
-              </Button>
-              <Button size="xs" variant="ghost" onClick={() => ask(`Revise the ${message.title.toLowerCase()}: `)}>
-                <Sparkles aria-hidden /> Ask Recruiter to revise
-              </Button>
-            </div>
+            {mayEdit ? (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <Button size="xs" variant="outline" onClick={() => setEditing(true)}>
+                  <PenLine aria-hidden /> Edit wording
+                </Button>
+                <Button size="xs" variant="ghost" onClick={() => ask(`Revise the ${message.title.toLowerCase()}: `)}>
+                  <Sparkles aria-hidden /> Ask Recruiter to revise
+                </Button>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">This message goes out as soon as its wording is saved, so the Owner changes it.</p>
+            )}
           </>
         )}
       </article>
@@ -192,7 +198,7 @@ export function MessagesPreview({ setup, ask }: { setup: Setup; ask: (text: stri
           <span className={permission.level === "off" ? "text-warning-foreground" : ""}>{permission.words}</span>
         </Row>
       </dl>
-      {which === "followUp" ? <Timing setup={setup} /> : null}
+      {which === "followUp" && owner ? <Timing setup={setup} /> : null}
     </section>
   );
 }

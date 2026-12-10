@@ -7,9 +7,12 @@
  * setup workspace (lib/chat/recruiterSetupTools.ts) without spending Selestial Credits. It is bounded on every
  * side, so it can never become unlimited free generation:
  *
- *   - only the Recruiter setup conversation (chat origin "recruiter_setup"), never Company Chat or any agent's
- *     own work;
- *   - only the standard model (task chat_response_standard); a higher-cost model is billed as usual;
+ *   - only setup work: an answer in the Recruiter setup conversation (chat origin "recruiter_setup"), or a run in
+ *     Recruiter's own chat that a person asked for and whose every tool call was a setup action (the Owner's
+ *     decision of December 10, 2026; agents/tools/configuration.ts isSetupRun). Never Company Chat's other work,
+ *     and never work an agent started on its own. Both draw on the same cap: it is one allowance, not two;
+ *   - only the standard model (task chat_response_standard) or one agent run (task agent_run); a higher-cost model
+ *     is billed as usual;
  *   - only with a verified plan that includes Recruiter, read from Autumn's record (no plan, no allowance);
  *   - a fixed number of answers per company, for the life of the company and the billing environment, counted
  *     in the same mutation that opens the work (Convex mutations are serializable, so two requests can never
@@ -44,7 +47,7 @@ async function rowFor(ctx: Pick<MutationCtx, "db">, companyId: Id<"companies">, 
 
 /** Whether the free Recruiter setup allowance can pay for this work; takes one unit when it can. */
 export async function takeRecruiterSetupAllowance(ctx: MutationCtx, input: { company: Doc<"companies">; env: AutumnEnv; task: string; now: number }): Promise<AllowanceUse> {
-  if (input.task !== "chat_response_standard") return { ok: false, reason: "not_applicable" };
+  if (input.task !== "chat_response_standard" && input.task !== "agent_run") return { ok: false, reason: "not_applicable" };
   // A verified plan that includes Recruiter, from Autumn's record. Before the first sync there is none, so nothing is free.
   if (!verifiedPlan(input.company) || !agentVerdict(input.company, "recruiter").ok) return { ok: false, reason: "not_applicable" };
   const row = await rowFor(ctx, input.company._id, input.env, "recruiter_setup");
