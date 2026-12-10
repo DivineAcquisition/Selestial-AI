@@ -43,6 +43,7 @@ describe("Staff › Tracking", () => {
       recruiterFirstPurchases: 3,
       platformFirstPurchases: 1,
       activatedRecruiterCustomers: 2,
+      withFirstApplicant: 1,
       unattributed: 1,
       byFirstTouch: [
         { label: "fb / paid_social / selestial_recruiter_39", companies: 3, cents: { usd: 10700 } },
