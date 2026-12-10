@@ -12,7 +12,7 @@
  *
  * The level is decided from what started the run, never from a model's view of itself, and never widens authority:
  * the gate decides every action at the Owner's level whatever model answers. A model is switched only when the
- * runtime's own adapter can serve it (today: Anthropic) and the deployment did not pin one (AGENT_LLM_MODEL).
+ * runtime's own adapter can serve it (Anthropic, or OpenRouter under its own ids) and the deployment did not pin one (AGENT_LLM_MODEL).
  *
  * `mayRun` is the pre-run check the runtime calls at its checkpoint. It reads Selestial's own copy of the billing
  * record; it does not reserve or charge credits (that still happens only through lib/billing/executions.ts).
@@ -20,6 +20,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { accountFor, agentMayAct, billingState } from "../lib/billing/access";
+import { agentProviderName } from "../agents/runtime/providers";
 import { tierModel, type Tier } from "../lib/ai/routing";
 import type { Agent } from "../lib/statuses";
 
@@ -88,11 +89,13 @@ export function routeRun(input: RouteInput, env: Record<string, string | undefin
   const { level, why } = levelFor(input);
   const tier = LEVEL_TIER[level];
   const entry = tierModel(tier);
-  const provider = (env.AGENT_LLM_PROVIDER ?? "anthropic").trim().toLowerCase();
-  const pinned = Boolean(env.AGENT_LLM_MODEL?.trim());
+  const provider = agentProviderName(env);
+  const pinned = Boolean(env.AGENT_LLM_MODEL?.trim() || (provider === "openrouter" && env.OPENROUTER_AGENT_MODEL?.trim()));
   let model: string | null = null;
   let note = "";
   if (pinned) note = " The deployment pins its model, so it is kept.";
+  // OpenRouter serves the registry's Anthropic models under its own ids (providers/openrouter.ts), so the level's model still applies.
+  else if (provider === "openrouter" && entry.provider === "anthropic") model = entry.model;
   else if (provider !== entry.provider) note = ` The runtime's provider is ${provider}, so its own model is kept.`;
   else model = entry.model;
   return { level, tier, model, limits: LEVEL_LIMITS[level], why: `${LEVEL_WORDS[level]}. ${why}${note}`, version: ROUTER_VERSION };

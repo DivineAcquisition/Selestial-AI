@@ -225,7 +225,7 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
                 {free
                   ? `No card, no charge. Your free credits reset ${day(credits?.nextResetAt ?? sub?.periodEnd)}; when they run out, upgrade to keep Recruiter working.`
                   : trialEndsAt && !sub?.endsAt
-                    ? `Your free trial ends ${day(trialEndsAt)}. ${name.name} is ${money(name.monthlyCents)} a month from then, charged to your card, unless you cancel before.`
+                    ? `Your free trial ends ${day(trialEndsAt)}. ${name.name} is ${money(name.monthlyCents)} a month from then, charged to your card, unless you cancel before.${account?.cardCheck?.status === "passed" ? " Your card was checked with a $1.00 hold that was released straight away." : ""}`
                     : sub?.endsAt
                       ? `Ends ${day(sub.endsAt)} and won't renew.`
                       : `Renews ${day(sub?.periodEnd)}.`}
@@ -575,7 +575,7 @@ function Comparison({ catalog, current, canBuy, trialDays, free }: { catalog: Da
                     </Button>
                     <p className="text-center text-xs text-muted-foreground">
                       {plan.id === "operate" && trialDays
-                        ? `Card required. Nothing is charged today: ${plan.name} is ${money(plan.monthlyCents)} a month from day ${trialDays + 1}, unless you cancel before then in Plan & Usage.`
+                        ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(plan.monthlyCents)} a month from day ${trialDays + 1}, unless you cancel before then in Plan & Usage.`
                         : upgrading && !free
                           ? "You’ll see what is due today, prorated, and the new monthly price before you pay."
                           : "You’ll see the exact charge before you pay."}
@@ -680,7 +680,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             </p>
           ) : null}
           <EarlyOfferConfirmNote early={intent.offer === "early"} offer={offer} />
-          {intent.trialDays ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">Free for {intent.trialDays} days. Your card is saved on the next page and charged when the trial ends, unless you cancel before then in Plan &amp; Usage.</p> : null}
+          {intent.trialDays ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">Free for {intent.trialDays} days. Your card is saved on the next page and charged when the trial ends, unless you cancel before then in Plan &amp; Usage. To check the card, we place a $1.00 hold and release it right away; you are not charged for it. If the card is declined, the trial stops.</p> : null}
           <p className="text-strong">
             Charged now: {money(preview.dueNowCents)} {preview.currency.toUpperCase()}
           </p>

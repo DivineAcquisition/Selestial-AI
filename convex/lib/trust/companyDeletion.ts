@@ -154,6 +154,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("billingAllowances", "How much of the free initial Recruiter setup the company used: Selestial's own billing record, and what keeps the allowance to once per company. No personal data."),
   keep("billingIntents", "Purchases the company started with Selestial. The short-lived payment address is removed.", { personal: ["url", "problem"] }),
   del("billingCardSetups", "Times the Owner changed the card on file in Selestial's page. The card itself is kept by Stripe, never by Selestial; these are not needed once the company is gone."),
+  del("billingCardChecks", "The $1.00 holds that checked the trial's card, each released at once. Stripe keeps its own record; these are not needed once the company is gone."),
   keep("recruiterIntros", "The booked-demo introductory Recruiter month: when it was reserved, paid and ended. Selestial's own billing record, and what keeps it to once per company. No personal data.", { personal: ["switchProblem", "releaseReason"] }),
   del("demoBookings", "The company's own Selestial demo bookings (who booked, when, and what they wanted to cover). Selestial's sales record of a person, not needed once the company is gone."),
   keep("retentionOffers", "Retention discounts the company accepted on its Selestial plan, and the invoices they applied to: Selestial's own billing record, and what keeps an offer to once in 12 months.", { personal: ["problem"] }),

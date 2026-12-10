@@ -95,9 +95,10 @@ customer's or applicant's message can never plant one.
 
 | Variable | Meaning |
 |---|---|
-| `AGENT_LLM_PROVIDER` | `anthropic` (default), `mock` (tests), or `off` |
-| `AGENT_LLM_API_KEY` | API key; falls back to `ANTHROPIC_API_KEY` |
-| `AGENT_LLM_MODEL` | model id; falls back to the platform's chat model |
+| `AGENT_LLM_PROVIDER` | `anthropic`, `openrouter`, `mock` (tests), or `off`. Unset: `openrouter` when `OPENROUTER_API_KEY` is set, else `anthropic` |
+| `AGENT_LLM_API_KEY` | API key; falls back to `ANTHROPIC_API_KEY` (or `OPENROUTER_API_KEY` on OpenRouter) |
+| `AGENT_LLM_MODEL` | model id; falls back to the platform's chat model. On OpenRouter a registry id (`claude-sonnet-5-5`) is sent as OpenRouter's (`anthropic/claude-sonnet-5.5`) |
+| `OPENROUTER_AGENT_MODEL` | on OpenRouter only: pins one model (any OpenRouter id) for every run |
 | `AGENT_RUNTIME_PAUSED` | `on` stops every runtime action everywhere |
 | `AGENT_RUNTIME_PROSPECTOR` | `on` offers Prospector's runtime before Prospector is released |
 

@@ -667,3 +667,52 @@ export function parseEvent(body: string): StripeEvent | null {
 export function searchPaymentIntents(accountId: string, paymentId: string) {
   return call<{ data: RawPaymentIntent[] }>("GET", "/v1/payment_intents/search", { query: `metadata['selestial_payment']:'${paymentId.replace(/[^\w]/g, "")}'`, limit: 5 }, { account: accountId });
 }
+
+// ── The $1.00 card check at the start of the Operate trial (convex/billingCardCheck.ts) ────────────
+
+export type RawCardCheckIntent = {
+  id: string;
+  status: "requires_payment_method" | "requires_confirmation" | "requires_action" | "processing" | "requires_capture" | "canceled" | "succeeded";
+  amount?: number;
+  customer?: string | { id: string } | null;
+  metadata?: Record<string, string> | null;
+  last_payment_error?: { code?: string | null; decline_code?: string | null; message?: string | null } | null;
+};
+
+/**
+ * A hold on the trial's saved card, on Selestial's own account: authorized off-session and never captured, so the
+ * Owner is never charged for it. Keyed by the check, so a retry after a lost answer is the same hold, not a second one.
+ */
+export function authorizePlatformCard(input: { customerId: string; paymentMethodId: string; methodType: string; checkId: string; companyId: string; cents: number }) {
+  return call<RawCardCheckIntent>(
+    "POST",
+    "/v1/payment_intents",
+    {
+      amount: input.cents,
+      currency: "usd",
+      customer: input.customerId,
+      payment_method: input.paymentMethodId,
+      payment_method_types: [input.methodType],
+      capture_method: "manual",
+      confirm: "true",
+      off_session: "true",
+      description: "Selestial card check: a $1.00 hold, released right away. You are not charged.",
+      metadata: { selestial_card_check: input.checkId, selestial_company: input.companyId },
+    },
+    { idempotencyKey: `card-check:${input.checkId}` },
+  );
+}
+
+export function getPlatformPaymentIntent(paymentIntentId: string) {
+  return call<RawCardCheckIntent>("GET", `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}`, {});
+}
+
+/** Releases the card check's hold: an uncaptured payment that is cancelled never reaches the Owner's statement as a charge. */
+export function releasePlatformHold(paymentIntentId: string, checkId: string) {
+  return call<RawCardCheckIntent>("POST", `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}/cancel`, { cancellation_reason: "abandoned" }, { idempotencyKey: `card-check-release:${checkId}` });
+}
+
+/** Gives the dollar back if a card check was ever captured. Keyed, so it is refunded once. */
+export function refundPlatformCheck(paymentIntentId: string, checkId: string) {
+  return call<{ id: string; status: string }>("POST", "/v1/refunds", { payment_intent: paymentIntentId, metadata: { selestial_card_check: checkId } }, { idempotencyKey: `card-check-refund:${checkId}` });
+}

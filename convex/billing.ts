@@ -20,6 +20,7 @@ import { eligibility, offerFor, onAccountSynced, releasePlace, reservePlace } fr
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { operateTrial } from "./lib/billing/trial";
+import { latestCardCheck, openTrialCardCheck } from "./billingCardCheck";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
 import { entitlementsOf } from "./lib/billing/entitlements";
@@ -284,6 +285,8 @@ export const storeAccount = internalMutation({
     if (projection.subscription.pastDue) await notify(ctx, account, "past_due", "The last payment for this plan did not go through. Update the payment method in Plan & usage to keep the plan.");
     await usageAlerts(ctx, account);
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
+    // The trial's card gets a $1.00 hold, released at once; a declined card ends the trial (convex/billingCardCheck.ts).
+    if (billingState().connected) await openTrialCardCheck(ctx, { companyId: args.companyId, env: args.env, projection, stripeCustomerId: account.stripeCustomerId ?? null, now });
     if (billingState().connected) await subscriptionNotices(ctx, args.companyId, args.env, before, projection, now);
     // The early-user offer: a place is claimed only here, once Autumn shows the $199 plan paid and active.
     if (billingState().connected) {
@@ -1053,6 +1056,8 @@ export const planAndUsage = ownerQuery({
             syncProblem: account.syncProblem ?? null,
             // Owner-only, like everything here: the card's brand, last four digits and expiry, and nothing else.
             card: { status: cardStatus(account.card, now), details: account.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null },
+            /** The trial's $1.00 card check (convex/billingCardCheck.ts), if one was made. */
+            cardCheck: await latestCardCheck(ctx, ctx.companyId, state.env),
           }
         : null,
       usage: [...usage.values()].sort((a, b) => b.credits - a.credits),
