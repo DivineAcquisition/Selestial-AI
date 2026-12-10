@@ -281,6 +281,10 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     expect(await s.as.query(api.cleaners.list, { companyId: s.companyId, status: "onboarding" })).toEqual([expect.objectContaining({ name: "Maria Lopez", serviceAreas: ["78701"] })]);
     expect((await s.as.query(api.jobs.get, { companyId: s.companyId, jobId })).assignments).toEqual([]);
 
+    // The common contract record: Recruiter to workforce onboarding, held by people, carried out by the onboarding handoff.
+    const contract = async () => (await s.t.run((ctx) => ctx.db.query("agentHandoffs").collect())).filter((h) => h.kind === "worker_onboarding");
+    expect(await contract()).toHaveLength(1);
+    expect((await contract())[0]).toMatchObject({ from: "recruiter", to: "dispatch", status: "open", holder: "owner", capabilities: [], specialized: { table: "onboardingHandoffs", id: handoff.handoffId } });
     // Requirements are recorded one by one, by a named person. The handoff cannot be closed early, and only the Owner closes it.
     const manager = await s.manager();
     expect(await refusal(s.as.mutation(api.onboarding.complete, { companyId: s.companyId, handoffId: handoff.handoffId }))).toContain("Still outstanding: working agreement, phone and details");
@@ -294,6 +298,7 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
     expect(await refusal(manager.mutation(api.onboarding.complete, { companyId: s.companyId, handoffId: handoff.handoffId }))).toBe("Not allowed.");
     await s.as.mutation(api.onboarding.complete, { companyId: s.companyId, handoffId: handoff.handoffId });
     expect(await s.detail(applicationId)).toMatchObject({ stage: "closed", closure: { reason: "hired" } });
+    expect((await contract())[0]).toMatchObject({ status: "done", closingEvidence: { kind: "onboarding_completed" } });
     // Even now the worker is not ready. That is a person's own act on the worker's record.
     const [done] = await s.as.query(api.onboarding.queue, { companyId: s.companyId, status: "complete" });
     expect(done).toMatchObject({ workerStatus: "onboarding", dispatchReady: false });

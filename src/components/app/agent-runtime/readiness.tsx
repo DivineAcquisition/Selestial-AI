@@ -78,7 +78,7 @@ export function ReadinessView({ readiness, className }: { readiness: Readiness; 
         ) : null}
       </div>
       <button type="button" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)} className="mt-3 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-strong">
-        What's checked
+        What&apos;s checked
         <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
       </button>
       {open ? (

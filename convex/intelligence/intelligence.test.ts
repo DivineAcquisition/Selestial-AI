@@ -200,6 +200,24 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     const { open, recent } = await s.situations();
     expect(open).toHaveLength(0);
     expect(recent[0]).toMatchObject({ status: "resolved", handoff: { status: "done" } });
+    // The handoff closed with its evidence, and the staffing outcome is verified by the forecast, as an association.
+    const [handoff] = await s.handoffs();
+    expect(handoff).toMatchObject({ holder: "owner", closingEvidence: { kind: "forecast_clear" }, deadlineAt: expect.any(Number), evidenceAsOf: expect.any(Number) });
+    expect(handoff!.related).toEqual([{ table: "situations", id: handoff!.situationId }]);
+    const outcomes = await s.t.run((ctx) => ctx.db.query("outcomeRecords").collect());
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]).toMatchObject({ workflow: "staffing_request", agent: "dispatch", state: "verified", outcome: { kind: "forecast_clear", attribution: "associated" } });
+    expect(outcomes[0]!.history.map((h) => h.state)).toEqual(["owner_needed", "verified"]);
+  });
+
+  it("with Recruiter switched off, the Owner holds the staffing work and the outcome says what to do", async () => {
+    const s = await setup(6);
+    await s.observe();
+    const [handoff] = await s.handoffs();
+    expect(handoff).toMatchObject({ status: "open", holder: "owner" });
+    const [row] = await s.t.run((ctx) => ctx.db.query("outcomeRecords").collect());
+    expect(row).toMatchObject({ state: "owner_needed", open: true, handoffId: handoff!._id });
+    expect(row!.summary).toContain("Recruiter isn't switched on");
   });
 
   it("at Ask me first: hands nothing to Recruiter until the Owner decides, and only the Owner may", async () => {
@@ -323,7 +341,10 @@ describe("demand exceeds capacity (end to end, real Convex functions)", () => {
     // The runtime's gate holds the run to the contract's actions.
     expect(runs[0]!.allowedActions).toEqual(["recruiter.urgent_outreach", "recruiter.send_invitation", "recruiter.follow_up"]);
     const [handoff] = await s.handoffs();
-    expect(handoff).toMatchObject({ status: "accepted", runId: runs[0]!._id });
+    expect(handoff).toMatchObject({ status: "accepted", runId: runs[0]!._id, holder: "agent" });
+    const [row] = await s.t.run((ctx) => ctx.db.query("outcomeRecords").collect());
+    expect(row).toMatchObject({ workflow: "staffing_request", state: "awaiting_evidence", action: { kind: "handoff_accepted" } });
+    expect(row!.summary).toBe("Recruiter accepted Dispatch's staffing request. We're waiting for the short days' visits to be accepted.");
     await s.observe();
     expect(await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).toHaveLength(1);
   });
@@ -370,6 +391,16 @@ describe("task contracts", () => {
       parentId = opened.handoff._id;
     }
     await expect(t.run((ctx) => openHandoff(ctx, contract(companyId, { parentId })))).rejects.toThrow(/at most/);
+  });
+
+  it("refuses to hand the same kind of work back to an agent already in the chain", async () => {
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const first = await t.run((ctx) => openHandoff(ctx, contract(companyId, { kind: "loop" })));
+    await expect(t.run((ctx) => openHandoff(ctx, contract(companyId, { kind: "loop", from: "recruiter", to: "dispatch", capabilities: ["dispatch.request_urgent_hire"], parentId: first.handoff._id })))).rejects.toThrow(/can't come back/);
+    // Other work for the same agent is fine.
+    const other = await t.run((ctx) => openHandoff(ctx, contract(companyId, { kind: "other", from: "recruiter", to: "dispatch", capabilities: ["dispatch.request_urgent_hire"], parentId: first.handoff._id })));
+    expect(other.handoff.depth).toBe(1);
   });
 
   it("returns the open contract for the same dedup key instead of opening a second", async () => {

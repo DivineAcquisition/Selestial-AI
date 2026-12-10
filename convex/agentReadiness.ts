@@ -3,7 +3,6 @@
  * The agent pages, Settings, onboarding and Selestial Support (through a support session, as the Owner sees it) all
  * read these, so a blocker reads the same everywhere. Owners and Managers: it names plan, credits and permissions.
  */
-import { v } from "convex/values";
 
 import { managerQuery } from "./lib/builders";
 import { agentValidator, AGENTS } from "./lib/statuses";

@@ -43,6 +43,19 @@ export const reliabilityValidator = v.object({ level: literals(RELIABILITY), rea
 export const RESPONSE_STATES = ["acted", "awaiting_owner", "observed", "held", "declined"] as const;
 export type ResponseState = (typeof RESPONSE_STATES)[number];
 
+/**
+ * Verified outcome tracking (outcomes.ts). An action an agent took (or proposed) and what it was for are kept apart:
+ * the action's evidence is what Selestial or a provider recorded doing; the outcome's evidence is a record someone
+ * else made happen (a form submitted, a booking confirmed). A model never marks its own objective achieved.
+ */
+export const OUTCOME_WORKFLOWS = ["applicant_follow_up", "interview_coordination", "staffing_request", "quote_follow_up", "customer_issue", "retention_outreach"] as const;
+export type OutcomeWorkflow = (typeof OUTCOME_WORKFLOWS)[number];
+export const OUTCOME_STATES = ["proposed", "authorized", "attempted", "completed", "awaiting_evidence", "verified", "not_achieved", "unverifiable", "owner_needed"] as const;
+export type OutcomeState = (typeof OUTCOME_STATES)[number];
+/** `direct`: the outcome came through what the action carried (a reply, the invitation's own booking link). `associated`: it happened afterwards and may have other causes, so it is never counted as caused. */
+export const ATTRIBUTIONS = ["direct", "associated"] as const;
+const outcomeRefValidator = v.object({ table: v.string(), id: v.string() });
+
 export const HANDOFF_STATUSES = ["open", "accepted", "done", "failed", "cancelled"] as const;
 export type HandoffStatus = (typeof HANDOFF_STATUSES)[number];
 
@@ -178,6 +191,22 @@ export const intelligenceTables = {
     dedupKey: v.string(),
     status: literals(HANDOFF_STATUSES),
     outcome: v.optional(v.string()),
+    /** The records the work is about, e.g. the situation or the customer. Absent on contracts opened before 2026-12-10. */
+    related: v.optional(v.array(v.object({ table: v.string(), id: v.string() }))),
+    /** When the facts in `context` were read. The receiver reads its own records again before acting. */
+    evidenceAsOf: v.optional(v.number()),
+    /** When the work is due: the receiver's task's due time. */
+    deadlineAt: v.optional(v.number()),
+    /** Who holds the work now: the receiving agent's run, or the Owner when the receiver is not switched on. */
+    holder: v.optional(v.union(v.literal("agent"), v.literal("owner"))),
+    /**
+     * The specialized workflow that carries the work out, when the contract records an existing handoff
+     * (contracts.ts): onboarding, a Care hand-off, a Retention case. That workflow keeps its own records, tasks and
+     * permissions; the contract is the common account of who has what, by when, and how it ended.
+     */
+    specialized: v.optional(v.object({ table: v.string(), id: v.string() })),
+    /** What closed it: the evidence of completion, or why it was escalated. */
+    closingEvidence: v.optional(v.object({ kind: v.string(), words: v.string(), ref: v.optional(v.object({ table: v.string(), id: v.string() })) })),
     createdAt: v.number(),
     closedAt: v.optional(v.number()),
   })
@@ -288,4 +317,38 @@ export const intelligenceTables = {
   })
     .index("by_company_experiment", ["companyId", "experimentId"])
     .index("by_experiment", ["experimentId"]),
+
+  /** One tracked action and its outcome (outcomes.ts). One open row per company, workflow and key. */
+  outcomeRecords: defineTable({
+    companyId: v.id("companies"),
+    workflow: literals(OUTCOME_WORKFLOWS),
+    agent: agentValidator,
+    /** What the outcome is about, e.g. "application:<id>" or "customer:<id>". */
+    key: v.string(),
+    state: literals(OUTCOME_STATES),
+    /** True while the row can still change; false once verified, not achieved or unverifiable. */
+    open: v.boolean(),
+    /** The person or record the owner knows it by, captured when it opened. */
+    about: v.string(),
+    /** The latest action and its evidence. Repeated actions on the same key add to `attempts`. */
+    action: v.object({ kind: v.string(), ref: outcomeRefValidator, at: v.number() }),
+    attempts: v.number(),
+    outcome: v.optional(v.object({ kind: v.string(), ref: v.optional(outcomeRefValidator), at: v.number(), attribution: literals(ATTRIBUTIONS) })),
+    /** What the owner reads, in a sentence or two. */
+    summary: v.string(),
+    /** When Selestial stops waiting for outcome evidence. */
+    windowEndsAt: v.number(),
+    handoffId: v.optional(v.id("agentHandoffs")),
+    situationId: v.optional(v.id("situations")),
+    history: v.array(v.object({ state: literals(OUTCOME_STATES), at: v.number(), words: v.string() })),
+    rulesVersion: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    closedAt: v.optional(v.number()),
+  })
+    .index("by_company_workflow_key_open", ["companyId", "workflow", "key", "open"])
+    .index("by_company_updated", ["companyId", "updatedAt"])
+    .index("by_company_agent_updated", ["companyId", "agent", "updatedAt"])
+    .index("by_company_handoff", ["companyId", "handoffId"])
+    .index("by_open_window", ["open", "windowEndsAt"]),
 };

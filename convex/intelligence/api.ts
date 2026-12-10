@@ -19,6 +19,7 @@ import { CAPACITY_RULES_VERSION, HORIZON_DAYS, LIVE_RULES } from "./capacity";
 import { EXPERIMENT_LIMITS, IMPROVEMENT_RULES, IMPROVEMENT_RULES_VERSION } from "./improvement";
 import { review as reviewImprovement, tallyOf } from "./improvementJobs";
 import type { CheckStatus, ExperimentStatus } from "./schema";
+import { closeLapsed } from "./outcomes";
 import { decideSituation, observeCapacity } from "./situations";
 
 const { companyQuery, ownerMutation } = areaBuilders("operations");
@@ -47,6 +48,16 @@ export const sweep = internalMutation({
     for (const companyId of companies) await ctx.scheduler.runAfter(0, internal.intelligence.api.observe, { companyId });
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.intelligence.api.sweep, { cursor: page.continueCursor });
     return companies.size;
+  },
+});
+
+/** Outcome records whose window ended with no evidence (outcomes.ts). Hourly; a full page schedules another. */
+export const closeOutcomes = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const closed = await closeLapsed(ctx, Date.now(), PAGE);
+    if (closed === PAGE) await ctx.scheduler.runAfter(0, internal.intelligence.api.closeOutcomes, {});
+    return closed;
   },
 });
 

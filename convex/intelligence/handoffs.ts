@@ -10,7 +10,12 @@
  *   4. opens a task in the receiver's lane (lib/taskState.ts), so the receiver's existing screens show it;
  *   5. where the Owner turned the agent runtime on for the receiver, starts a run through the runtime's own
  *      `enqueueAgentRun` with the contract's budget and its actions as the run's `allowedActions`: the runtime's gate
- *      refuses anything outside the contract, and still decides every action inside it at the Owner's level.
+ *      refuses anything outside the contract, and still decides every action inside it at the Owner's level;
+ *   6. where the receiver is not switched on, the Owner holds the work (`holder: "owner"`): its task is in the
+ *      receiver's lane for them to act on, and its outcome record says so, so nothing waits silently in a queue.
+ *
+ * A contract is refused when it would hand work back to an agent already in its chain for the same kind of work
+ * (A → B → A), so two agents can't pass one need back and forth.
  *
  * Nothing here sends a message, opens a hiring role or spends money.
  */
@@ -22,6 +27,8 @@ import { recordEvent } from "../lib/events";
 import { actionDef } from "../lib/permissionCatalog";
 import type { Agent } from "../lib/statuses";
 import { liveTaskByKey, openTask } from "../lib/taskState";
+import { recordAction } from "./outcomes";
+import type { OutcomeWorkflow } from "./schema";
 
 export const MAX_HANDOFF_DEPTH = 2;
 const MINUTE = 60_000;
@@ -41,6 +48,12 @@ export type Contract = {
   dedupKey: string;
   situationId?: Id<"situations">;
   parentId?: Id<"agentHandoffs">;
+  /** The records the work is about. The situation, when there is one, is added. */
+  related?: { table: string; id: string }[];
+  /** When the facts in `context` were read. Defaults to now. */
+  evidenceAsOf?: number;
+  /** The outcome workflow this contract's work is tracked under (outcomes.ts), with what the owner knows it by. */
+  tracked?: { workflow: OutcomeWorkflow; key: string; about: string };
   budget?: Partial<typeof HANDOFF_BUDGET>;
   /** The receiver's task. `key` keeps it to one live task (lib/taskState.ts liveTaskByKey). */
   task: { key: string; title: string; nextAction: string; completionCondition: string; dueAt: number };
@@ -65,6 +78,12 @@ export async function checkContract(ctx: MutationCtx, contract: Contract): Promi
     const parent = await ctx.db.get(contract.parentId);
     if (!parent || parent.companyId !== contract.companyId) throw new ContractError("The handoff this continues was not found.");
     depth = parent.depth + 1;
+    // Walk the chain: handing the same kind of work back to an agent that already passed it on is a loop.
+    let node: Doc<"agentHandoffs"> | null = parent;
+    for (let hops = 0; node && hops <= MAX_HANDOFF_DEPTH + 1; hops++) {
+      if (node.from === contract.to && node.kind === contract.kind) throw new ContractError(`${contract.to} already handed this ${contract.kind} work on; it can't come back to it.`);
+      node = node.parentId ? await ctx.db.get(node.parentId) : null;
+    }
   }
   if (depth > MAX_HANDOFF_DEPTH) throw new ContractError(`Handoffs may go at most ${MAX_HANDOFF_DEPTH} deep.`);
   return depth;
@@ -118,6 +137,9 @@ export async function openHandoff(ctx: MutationCtx, contract: Contract): Promise
     taskId,
     dedupKey,
     status: "open",
+    related: [...(contract.situationId ? [{ table: "situations", id: contract.situationId as string }] : []), ...(contract.related ?? [])].slice(0, 10),
+    evidenceAsOf: contract.evidenceAsOf ?? now,
+    deadlineAt: contract.task.dueAt,
     createdAt: now,
   });
 
@@ -133,7 +155,22 @@ export async function openHandoff(ctx: MutationCtx, contract: Contract): Promise
     // The runtime's gate refuses any action outside the contract, whatever its level (reads are always allowed).
     allowedActions: contract.capabilities,
   });
-  if (queued) await ctx.db.patch(handoffId, { runId: queued.runId, status: "accepted" });
+  if (queued) await ctx.db.patch(handoffId, { runId: queued.runId, status: "accepted", holder: "agent" });
+  else await ctx.db.patch(handoffId, { holder: "owner" });
+  if (contract.tracked) {
+    await recordAction(ctx, {
+      companyId: contract.companyId,
+      workflow: contract.tracked.workflow,
+      key: contract.tracked.key,
+      about: contract.tracked.about,
+      agent: contract.from,
+      state: queued ? "awaiting_evidence" : "owner_needed",
+      kind: queued ? "handoff_accepted" : "receiver_off",
+      ref: { table: "agentHandoffs", id: handoffId },
+      handoffId,
+      ...(contract.situationId ? { situationId: contract.situationId } : {}),
+    });
+  }
 
   await recordEvent(ctx, {
     companyId: contract.companyId,
@@ -160,9 +197,9 @@ function runGoal(contract: Contract, taskId: Id<"tasks">): string {
   ].join("\n\n");
 }
 
-/** Closes a contract with its outcome. Only a contract still open or accepted changes. */
-export async function closeHandoff(ctx: MutationCtx, handoff: Doc<"agentHandoffs">, status: "done" | "failed" | "cancelled", outcome: string, actor: Actor): Promise<void> {
+/** Closes a contract with its outcome and the evidence behind it. Only a contract still open or accepted changes. */
+export async function closeHandoff(ctx: MutationCtx, handoff: Doc<"agentHandoffs">, status: "done" | "failed" | "cancelled", outcome: string, actor: Actor, evidence?: { kind: string; ref?: { table: string; id: string } }): Promise<void> {
   if (handoff.status !== "open" && handoff.status !== "accepted") return;
-  await ctx.db.patch(handoff._id, { status, outcome: outcome.slice(0, 500), closedAt: Date.now() });
+  await ctx.db.patch(handoff._id, { status, outcome: outcome.slice(0, 500), closedAt: Date.now(), closingEvidence: { kind: evidence?.kind ?? status, words: outcome.slice(0, 300), ...(evidence?.ref ? { ref: evidence.ref } : {}) } });
   if (handoff.taskId) await recordEvent(ctx, { companyId: handoff.companyId, type: `intelligence.handoff_${status}`, actor, subject: { table: "tasks", id: handoff.taskId }, data: { kind: handoff.kind, to: handoff.to } });
 }

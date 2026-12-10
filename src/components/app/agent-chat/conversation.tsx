@@ -277,7 +277,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
               <Spinner className="size-5" />
             </div>
           ) : empty ? (
-            <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={(text) => void onSend(text, [], true)} />
+            <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={(text) => void onSend(text, [], true, false)} />
           ) : (
             <div className="grid gap-6 py-6">
               {feed ? <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">What {name} did or asked on its own. Write below to start a chat about it.</p> : null}

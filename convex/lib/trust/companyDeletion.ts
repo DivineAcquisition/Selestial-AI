@@ -287,6 +287,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("agentHandoffs", "Task contracts from one agent to another: objective, facts, allowed actions, budget and outcome."),
   del("experimentObservations", "How this company's capacity checks compared under a shadow experiment's thresholds: counts only."),
   del("decisionRecords", "How each response was decided: evidence and its source, alternatives, checks and reliability."),
+  del("outcomeRecords", "What each tracked agent action came to: the action, its evidence and whether its outcome was verified."),
   // Agent chat (convex/agents/chat/schema.ts).
   del("agentThreads", "Agent chats and each agent's feed."),
   del("agentThreadMessages", "Messages in agent chats and feed posts, with attached pictures."),

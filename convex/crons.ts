@@ -64,6 +64,9 @@ crons.interval("intelligence checks demand against capacity", { hours: 3 }, inte
 // Continuous improvement: what people did with agents' work becomes proposals for staff, and shadow experiments are
 // tallied and stopped when a guardrail trips (convex/intelligence/improvementJobs.ts). Recommends only.
 crons.interval("intelligence reviews what people did with agents' work", { hours: 6 }, internal.intelligence.api.review, {});
+// Verified outcomes: an action whose window ended with no evidence closes as not achieved, in plain words
+// (convex/intelligence/outcomes.ts). Reads and writes only outcome records.
+crons.interval("intelligence closes outcome windows", { hours: 1 }, internal.intelligence.api.closeOutcomes, {});
 
 // Company Chat: a response whose worker stopped reporting is closed honestly instead of spinning forever.
 crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.chatRuns.sweep, {});

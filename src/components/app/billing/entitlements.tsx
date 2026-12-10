@@ -8,6 +8,7 @@
  *
  * While the answer is loading nothing is shown as available, so a locked agent never flashes open.
  */
+import { OutcomesCard } from "@/components/app/agent-runtime/outcomes";
 import { ReadinessCard, type Readiness } from "@/components/app/agent-runtime/readiness";
 import { Lock } from "@phosphor-icons/react";
 import { useQuery } from "convex/react";
@@ -142,8 +143,9 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
     if (access && !isLocked(access) && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
       return (
         <>
-          <div className="px-4 pt-4 sm:px-6">
+          <div className="grid gap-3 px-4 pt-4 sm:px-6">
             <ReadinessCard agent={agent as Readiness["agent"]} />
+            <OutcomesCard agent={agent as Readiness["agent"]} />
           </div>
           {children}
         </>

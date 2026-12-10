@@ -267,6 +267,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "situations", index: "by_company_status_seen" },
   { table: "agentHandoffs", index: "by_company_dedup" },
   { table: "decisionRecords", index: "by_company_agent_created" },
+  { table: "outcomeRecords", index: "by_company_updated" },
   // How the company's own capacity checks compared under a shadow experiment's thresholds: counts only.
   { table: "experimentObservations", index: "by_company_experiment" },
   { table: "agentMemories", index: "by_company_scope", omit: ["embedding"], why: "Numbers computed from the memory's own text, which is exported." },
