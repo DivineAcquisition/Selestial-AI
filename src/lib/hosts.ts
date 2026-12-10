@@ -163,8 +163,8 @@ export function roleOfPath(pathname: string): PathRole {
   if (path === "/api/address") return "shared";
   // Published tutorial videos, posters and captions: the docs host plays the same files the workspace does.
   if (under(path, "/tutorials")) return "shared";
-  // Google's and QuickBooks' return after an Owner allows access, passed straight through to the backend (next.config.ts).
-  if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
+  // OAuth returns (Google, QuickBooks, HighLevel) after an Owner allows access, passed straight through to the backend (next.config.ts).
+  if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback" || path === "/oauth/highlevel/callback") return "shared";
   // Selestial Partners: the program, the portal and partners' referral links.
   if (under(path, PARTNERS_PATH) || under(path, REFERRAL_LINK_PATH)) return "partners";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its

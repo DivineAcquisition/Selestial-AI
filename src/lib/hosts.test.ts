@@ -361,7 +361,7 @@ describe("the founding host", () => {
     expect(at("/signup")).toEqual(goesTo("https://app.example.test/signup"));
     expect(at("/staff/operations")).toEqual(goesTo("https://admin.example.test/staff/operations"));
     expect(at("/terms", "", "POST")).toEqual(missing);
-    for (const path of ["/oauth/google/callback", "/oauth/quickbooks/callback"]) expect(at(path)).toEqual(missing);
+    for (const path of ["/oauth/google/callback", "/oauth/quickbooks/callback", "/oauth/highlevel/callback"]) expect(at(path)).toEqual(missing);
   });
 
   it("is reached from the main site only for its campaign pages; Founding Access only at its own address", () => {
