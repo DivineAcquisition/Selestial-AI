@@ -13,6 +13,7 @@ import type { MessageBody } from "./mail";
 import type { Classification, Source } from "./schema";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
+import { claudeKey } from "../ai/claude";
 
 export interface HiringModel {
   name: string;
@@ -59,7 +60,7 @@ const mock: HiringModel = {
 export function hiringModel(meter?: UsageMeter): HiringModel {
   const choice = modelChoice("RECRUITER_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  const key = claudeKey();
   if (choice === "claude" && key) return claudeModel(key, { fetch: meter?.fetch });
   return rulesModel;
 }

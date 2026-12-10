@@ -98,7 +98,8 @@ Don't set up HighLevel billing meters: Selestial records each send once on its o
 
 ## 4. Build › Advanced Settings
 
-**Redirect URL:** `https://<your-convex-deployment>.convex.site/oauth/highlevel/callback` (see blocker 3).
+**Redirect URL:** `https://app.selestial.io/oauth/crm/callback` (or `https://<your-convex-deployment>.convex.site/oauth/crm/callback`; see blocker 3).
+When using Selestial's domain, set `HIGHLEVEL_REDIRECT_URI` on the Convex deployment to the same address.
 
 **Scopes.** Least privilege; each scope must be justified at review (guideline 6.1). These match `HL_SCOPES` in `convex/lib/highlevel/client.ts`.
 

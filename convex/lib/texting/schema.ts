@@ -202,3 +202,9 @@ export const textingTables = {
     receivedAt: v.number(),
   }).index("by_event", ["eventId"]),
 };
+
+/**
+ * How long a number search's results are offered. Numbers are bought by others all day, so a list from earlier
+ * than this is not shown or accepted: the owner searches again and chooses from what is available now.
+ */
+export const SEARCH_FRESH_FOR = 30 * 60 * 1000;

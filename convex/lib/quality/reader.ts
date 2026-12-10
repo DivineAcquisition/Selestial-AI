@@ -12,7 +12,6 @@
  * The Claude reader follows the same request pattern as the other readers in this codebase and has NOT been
  * verified against the live API from this work (no key was available).
  */
-import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY, type ModelEntry } from "../ai/registry";
 import { escalationSignal, routeFor, routeLabel, tierModel, type PolicyId, type Signal, type Tier } from "../ai/routing";
@@ -20,6 +19,7 @@ import { roughTokens, TaskBudget } from "../ai/taskBudget";
 import type { QualitySource } from "./schema";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 export type ReaderInput = {
   /** One line per piece of evidence, each with the id the reader must cite. */
@@ -98,7 +98,7 @@ export function readerPrompt(input: ReaderInput): string {
 const MAX_OUTPUT = 4000;
 
 function claudeAttempt(apiKey: string, entry: ModelEntry, meter?: UsageMeter): (input: ReaderInput) => Promise<Attempt> {
-  const client = new Anthropic({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch });
   return async (input) => {
     try {
       const response = await client.beta.messages.create({
@@ -190,7 +190,7 @@ function claude(apiKey: string, meter?: UsageMeter): QualityReader {
 export function qualityReader(meter?: UsageMeter): QualityReader | null {
   const choice = modelChoice("QUALITY_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  const key = claudeKey();
   return choice === "claude" && key ? claude(key, meter) : null;
 }
 

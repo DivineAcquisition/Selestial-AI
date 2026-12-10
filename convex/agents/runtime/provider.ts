@@ -4,7 +4,7 @@
  * ever returns text and tool calls; it writes nothing. Tools do, after the gate (gate.ts).
  *
  * Chosen by deployment settings (providers/index.ts):
- *   AGENT_LLM_PROVIDER  "anthropic" (default) | "mock" | "off"
+ *   AGENT_LLM_PROVIDER  "anthropic" | "openrouter" | "mock" | "off"; unset: Anthropic when its key is set, else OpenRouter (which also stands in when Anthropic is down)
  *   AGENT_LLM_MODEL     the provider's model id; defaults to the registry's chat model
  *   AGENT_LLM_API_KEY   the provider's key; falls back to the provider's usual key (ANTHROPIC_API_KEY)
  *

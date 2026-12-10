@@ -12,12 +12,13 @@
  * show only when an Owner connects a real account (docs/marketing/01-handoff.md).
  */
 import { internalAction } from "./_generated/server";
+import { claudeKey } from "./lib/ai/claude";
 import { activeRateCard, priceOf } from "./lib/billing/rateCards";
 import { adsVersion } from "./lib/google/ads";
 import { checkApp, MetaError, metaApp, metaAppSettings, metaRedirectUri } from "./lib/marketing/meta";
 
 type Check = { ok: true; detail: string } | { ok: false; detail: string };
-const SECRETS = ["ANTHROPIC_API_KEY", "META_MARKETING_APP_ID", "META_MARKETING_APP_SECRET", "META_APP_ID", "META_APP_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MAILBOX_TOKEN_KEY"] as const;
+const SECRETS = ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "META_MARKETING_APP_ID", "META_MARKETING_APP_SECRET", "META_APP_ID", "META_APP_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MAILBOX_TOKEN_KEY"] as const;
 const VALUES = ["BILLING_RATE_CARD", "MARKETING_MODEL", "META_MARKETING_GRAPH_VERSION", "GOOGLE_ADS_API_VERSION", "CONVEX_SITE_URL", "APP_ORIGIN"] as const;
 
 export const run = internalAction({
@@ -35,8 +36,8 @@ export const run = internalAction({
         ? { ok: false, detail: `Rate card ${card.version} has no rate for campaign drafts. Set BILLING_RATE_CARD to 2026-12a.` }
         : env("MARKETING_MODEL")?.toLowerCase() !== "claude"
           ? { ok: false, detail: `Drafts are priced at ${priceOf(card, "campaign_generation", 1)} credits, but MARKETING_MODEL isn't "claude", so no writer runs.` }
-          : !env("ANTHROPIC_API_KEY")
-            ? { ok: false, detail: "MARKETING_MODEL is claude, but ANTHROPIC_API_KEY is missing." }
+          : !claudeKey()
+            ? { ok: false, detail: "MARKETING_MODEL is claude, but neither OPENROUTER_API_KEY nor ANTHROPIC_API_KEY is set." }
             : { ok: true, detail: `Drafts run on the writer and cost ${priceOf(card, "campaign_generation", 1)} credits (rate card ${card.version}).` };
 
     const app = metaApp();

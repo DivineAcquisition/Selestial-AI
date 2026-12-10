@@ -30,6 +30,7 @@ import { staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, userError } from "./lib/errors";
 import { appOrigin } from "./lib/invitations";
 import { cleanUserAgent, deliveryState, eventSourceUrl, hashedEmail, hashedExternalId, metaConfig, RETRY_DELAYS_MS, sendEvents, SEND_WINDOW_MS, validFbc, validFbp, type ServerEvent } from "./lib/meta/capi";
+import { isPresenterDemo } from "./lib/presenter/identity";
 
 const MINUTE = 60_000;
 const STUCK_MS = 10 * MINUTE;
@@ -52,6 +53,8 @@ export type QueueInput = {
  * can't disagree. Returns the row's event id and whether this call made it.
  */
 export async function queueMetaEvent(ctx: MutationCtx, input: QueueInput): Promise<{ eventId: string; created: boolean; status: Doc<"metaEvents">["status"] }> {
+  // The presenter demo is not a customer. Nothing that happens there is sent, and no row is kept for it.
+  if (isPresenterDemo()) return { eventId: input.eventId, created: false, status: "suppressed_consent" };
   const existing = await ctx.db
     .query("metaEvents")
     .withIndex("by_event_id", (q) => q.eq("eventId", input.eventId))

@@ -171,6 +171,7 @@ function ReportPanel({ report }: { report: FunctionReturnType<typeof api.acquisi
           <Fact label="First-payment revenue (without tax)" value={totals(report.firstPaymentRevenue)} ok={null} />
           <Fact label="Recruiter / full platform" value={`${report.recruiterFirstPurchases} / ${report.platformFirstPurchases}`} ok={null} />
           <Fact label="Activated Recruiter customers" value={String(report.activatedRecruiterCustomers)} ok={null} />
+          <Fact label="With a first applicant" value={String(report.withFirstApplicant)} ok={null} />
           <Fact label="Recruiter → platform upgrades" value={`${report.other.upgrade.count} · ${totals(report.other.upgrade.cents)}`} ok={null} />
           <Fact label="Refunds" value={`${report.other.refund.count} · ${totals(report.other.refund.cents)}`} ok={null} />
           <Fact label="Cancellations" value={String(report.other.cancellation.count)} ok={null} />

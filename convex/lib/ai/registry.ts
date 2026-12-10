@@ -10,6 +10,7 @@
  * Rates are USD per million tokens from the provider's published list on the verification date, used
  * only for estimates. A null rate is unknown and shown as unknown, never as zero.
  */
+import { claudeRoute } from "./claudeRoute";
 
 export const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "elevenlabs"] as const;
 export type Provider = (typeof PROVIDERS)[number];
@@ -305,6 +306,8 @@ function optionalEntry(capability: Capability, label: string, model: { provider:
 }
 
 export function providerConfigured(provider: Provider): boolean {
+  // Claude counts as configured when it can be reached either way: Anthropic's key or OpenRouter's (lib/ai/claude.ts).
+  if (provider === "anthropic") return claudeRoute() !== null;
   return Boolean(process.env[PROVIDER_KEYS[provider]]?.trim());
 }
 

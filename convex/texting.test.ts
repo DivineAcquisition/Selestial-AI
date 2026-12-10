@@ -237,12 +237,17 @@ describe("Set up business texting", () => {
     expect(await refusal(submit(as, companyId))).toContain("can't be bought any more");
     expect((await t.run(async (ctx) => ctx.db.get(requestId)))?.status).toBe("needs_you");
 
-    // The owner chooses another; it goes back through Selestial review; the brand and campaign are not filed again.
+    // The earlier search is out of date by now: its numbers aren't accepted, and the owner searches again.
     available = true;
-    await as.mutation(api.textingSetup.chooseNumber, { companyId, revision: await revision(as, companyId), searchId, phoneNumber: OTHER });
+    expect(await refusal(as.mutation(api.textingSetup.chooseNumber, { companyId, revision: await revision(as, companyId), searchId, phoneNumber: OTHER }))).toContain("Search again");
+    const fresh = await as.mutation(api.texting.searchNumbersFor, { companyId, areaCode: "512" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await as.mutation(api.textingSetup.chooseNumber, { companyId, revision: await revision(as, companyId), searchId: fresh, phoneNumber: OTHER });
     expect(await as.query(api.textingSetup.view, { companyId })).toMatchObject({ numberOnly: true, numberTaken: false, issues: { number: [] } });
+    // Only the number changed after the carriers approved: it's bought at once, with no second Selestial review, and
+    // the brand and campaign are not filed again.
     await submit(as, companyId);
-    await admin.mutation(api.texting.approve, { requestId });
+    expect(await t.run(async (ctx) => ctx.db.get(requestId))).toMatchObject({ status: "approved", phoneNumber: OTHER });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const after = await t.run(async (ctx) => ctx.db.get(requestId));
     expect(after).toMatchObject({ status: "active", phoneNumber: OTHER });

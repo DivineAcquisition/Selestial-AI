@@ -7,6 +7,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { nativeClaudeId } from "../../../lib/ai/claude";
 import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
 
 type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"]; fetch?: typeof fetch };
@@ -70,7 +71,7 @@ export function anthropicProvider(options: Options): LLMProvider {
         const toolCalls = message.content.flatMap((block) => (block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : []));
         const stop = message.stop_reason === "refusal" ? "refusal" : message.stop_reason === "max_tokens" ? "max_tokens" : toolCalls.length > 0 ? "tool_use" : "end";
         const usage = message.usage;
-        return { stop, text, toolCalls, usage: { inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens }, model: message.model };
+        return { stop, text, toolCalls, usage: { inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens }, model: nativeClaudeId(message.model) };
       } catch (error) {
         if (error instanceof Anthropic.APIUserAbortError) throw new ProviderError("Stopped.", false);
         if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ProviderError("The model provider refused the key.", false);

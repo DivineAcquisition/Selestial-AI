@@ -18,7 +18,7 @@ rather than through a demo. Paid plans and their prices are unchanged.
 - **Leaving:** a free plan has no billing cycle, so a cancel is sent as `cancel_immediately` (Autumn refuses
   `cancel_end_of_cycle` on a free plan; seen in production on December 9, 2026).
 - **Switch:** `RECRUITER_FREE=on` in Convex (the app) and in Vercel (the landing page's "Start free" note). Off by
-  default. Turn it on only after `recruiter_free` is in Autumn's catalog (catalog `2026-12-10.1`, pushed with the
+  default. **On in production since December 10, 2026** (Convex and Vercel), after `recruiter_free` was created in Autumn. Turn it on only after `recruiter_free` is in Autumn's catalog (catalog `2026-12-10.1`, pushed with the
   process in 09-catalog-process.md).
 - `SELESTIAL_RECRUITER_FREE_CREDITS` overrides the allowance for the sandbox catalog only.
 
@@ -33,7 +33,18 @@ rather than through a demo. Paid plans and their prices are unchanged.
   combined with the $199 early-user price.
 - **While it runs:** Autumn reports the subscription as `trialing` with `trial_ends_at`; the app treats it as the plan
   and stores `subscription.trialEndsAt`. Plan & Usage says when the trial ends and what is charged then.
-- **Switch:** `OPERATE_TRIAL=on` in Convex. Off by default.
+- **Switch:** `OPERATE_TRIAL=on` in Convex. Off by default. **On in production since December 10, 2026.**
+- **The $1.00 card check** (`convex/billingCardCheck.ts`, the Owner's decision of December 10, 2026): once a sync shows the
+  trial running and Stripe names the customer, a $1.00 hold is placed off-session on the trial's card on Selestial's own
+  Stripe account (manual capture, keyed `card-check:<check>`) and released at once. Nothing is captured, so nothing is
+  charged; the bank may show it as pending for a few days.
+  - Approved: released; the trial goes on (`passed`). Plan & Usage says the card was checked.
+  - Declined (Stripe 402): the trial is ended in Autumn at once (`cancel_immediately`), the Owner gets a notice on Plan &
+    Usage, and the trial counts as used: they start Operate with a working card and pay from that day.
+  - The bank wants 3-D Secure: the hold is dropped and the trial kept (`needs_authentication`).
+  - A bank account, or no saved method: `skipped`. Stripe unreachable: retried with the same key, then `unverified`.
+  - Runs only where the card can be read (a Stripe key in Autumn's mode). `TRIAL_CARD_CHECK=off` turns it off; on by default.
+  - A $1.00 hold proves the card is real and open with at least $1.00 available, not that $299 will be there on day 15.
 
 ## Scheduled agent work needs a plan
 

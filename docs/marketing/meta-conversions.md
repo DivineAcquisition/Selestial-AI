@@ -12,16 +12,21 @@ November 4, 2026). The facts this design relies on are in `convex/lib/meta/capi.
 | Event | Where it fires | Channel | When exactly | Uniqueness (event id) |
 |---|---|---|---|---|
 | `PageView` | Public marketing pages on the consent allow-list | Pixel (browser) | Once per page path per page load. A re-render or a query-string change does not count. | Browser only. Meta deduplication is not needed. |
-| `ViewContent` | `/recruiter` (product `recruiter`), `/founding` and the access host (product `platform`) | Pixel (browser) | Once per page load | Browser only |
-| `CompleteRegistration` | `companies.create` | Conversions API (server) | A new company is created by its Owner, for that person's first company only | `registration_<companyId>` |
+| `ViewContent` | `/recruiter`, the recruiter offer (product `recruiter`). The home page, `/founding`, `/ai-team` and `/book-a-call` send the same event for product `platform`. | Pixel (browser) | Once per page load, after an advertising choice | Browser only |
+| `CompleteRegistration` | `companies.create`, or `acquisition.confirmRegistration` if the email was not verified yet | Conversions API (server) | A new company is created by its Owner **and that owner's email is verified**, for that person's first company only | `registration_<companyId>` |
 | `InitiateCheckout` | `billing.intentAnswered` | Conversions API (server) | Autumn returned a real payment page for a plan purchase, and the company has not paid before | `checkout_<billingIntentId>` |
-| `Purchase` | `/webhooks/stripe-billing` → `acquisition.invoicePaid` | Conversions API (server) | The company's first successful, non-zero plan payment, verified as described below | `purchase_<revenueEventId>` |
+| `StartTrial` | `billing.storeAccount` | Conversions API (server) | Autumn's record shows a card-required trial still running. Not the payment page, not a $0 invoice. No price is sent. | `trial_<companyId>` |
+| `FirstApplicantReceived` | Hiring inbox, the public application form's submit, and a live API application | Conversions API (server) | The company's first genuine application. A form that was only started, an inquiry, a duplicate, a name the company typed in and never submitted, and an application from a member of the company do not count. Nothing about the applicant is sent. | `applicant_<companyId>` |
+| `Subscribe` | `/webhooks/stripe-billing` → `acquisition.invoicePaid` | Conversions API (server) | The company's first successful, non-zero recurring plan payment, verified as described below. This is the revenue conversion to optimize a paid-acquisition campaign toward. | `subscribe_<revenueEventId>` |
+| `Purchase` | the same verified first payment | Conversions API (server) | The same payment as Subscribe, with its value, for revenue attribution. Not a renewal, not an upgrade, not a top-up. | `purchase_<revenueEventId>` |
+| `PlanUpgraded` | the same webhook, when the invoice is an upgrade | Conversions API (server) | A verified payment that moved a Recruiter company onto the full platform. Expansion, not a new customer. | `upgrade_<revenueEventId>` |
 | RecruiterActivated | event log: `hiring_need.public_apply_on` | Internal only, never sent to Meta | First time a company whose plan includes Recruiter opens a role for applications | `acquisitionJourneys.recruiterActivatedAt` |
 
-**Why sign-up, checkout and purchase are server-only.** All three happen inside the signed-in workspace
-(app.selestial.io). The workspace never runs third-party trackers, and that rule predates this work.
+**Why sign-up, trial, the first applicant, checkout and payment are server-only.** They happen inside the
+signed-in workspace (app.selestial.io) or from a webhook, and the workspace never runs third-party trackers.
 Because no browser copy exists for these events, Meta has nothing to deduplicate. Each event id is still
-fixed when its row is made, so a browser copy could be added later without double counting.
+fixed when its row is made, so a browser copy could be added later without double counting. `PageView` and
+`ViewContent` are the browser events: they measure traffic and that the recruiter offer was seen.
 
 **Purchase is never sent for:**
 
@@ -35,8 +40,11 @@ fixed when its row is made, so a browser copy could be added later without doubl
 
 **Uniqueness.**
 
-- **Registration:** one per sign-in identity. A second company made by the same person does not count. People who join through an invitation never count.
-- **Purchase:** one per company, ever. A company that cancels and comes back is not a new customer. Neither is a company that moves from Recruiter to the full platform.
+- **Registration:** one per sign-in identity, and only after the email is verified. A second company made by the same person does not count. People who join through an invitation never count.
+- **StartTrial:** one per company. Cancelling the trial and starting another does not count again.
+- **FirstApplicantReceived:** one per company. Later applications are not more events.
+- **Subscribe and Purchase:** one per company, ever, and they are the same first payment. A company that cancels and comes back is not a new customer. A renewal is not sent. A move from Recruiter to the full platform is `PlanUpgraded`, not another Subscribe or Purchase.
+- **PlanUpgraded:** one per verified upgrade invoice.
 
 ## How a first payment is verified
 
@@ -71,9 +79,9 @@ sent.
 
 `revenueEvents.kind` takes these values:
 
-- `first_payment`: the only kind sent to Meta.
-- `renewal`
-- `upgrade`: a Recruiter company moving to the full platform. This is expansion of a customer already acquired.
+- `first_payment`: sent as `Subscribe` and `Purchase`.
+- `renewal`: kept here, not sent. A renewal is not a new customer.
+- `upgrade`: a Recruiter company moving to the full platform. Sent as `PlanUpgraded`, not as another purchase.
 - `plan_change`
 - `credit_purchase`
 - `messaging_purchase`
@@ -132,7 +140,7 @@ Every server event carries:
 - `external_id`: SHA-256 of `selestial:company:<id>`;
 - `fbp` and `fbc`: Meta's own browser cookies, or `fbc` built from a real `fbclid` (`fb.1.<first seen ms>.<fbclid>`). They are never invented, never hashed, and present only under an advertising choice;
 - `client_user_agent`: from the Owner's own browser at sign-up or checkout. It is never the webhook sender's;
-- for a purchase only: `value`, `currency`, and `content_ids` naming the product (`recruiter` or `platform`).
+- for Subscribe, Purchase and PlanUpgraded: `value`, `currency`, and `content_ids` naming the product (`recruiter` or `platform`). StartTrial and FirstApplicantReceived name the product and send no price.
 
 No IP address is sent, because the Convex mutation never sees the browser's.
 
@@ -242,8 +250,11 @@ Variables on `stoic-gazelle-731`. It is never typed into chat, code, docs or log
 6. **Stripe** (Selestial's account, the `/webhooks/stripe-billing` endpoint): make sure `invoice.paid` and
    `charge.refunded` are among its events. They already drive unpaid-plan handling and refunds.
 
-**Campaign event.** Optimize the Sales campaign for **Purchase**. It fires only for a company's first
-successful subscription payment.
+**Campaign events.** For a paid subscription, optimize for **Subscribe**. It fires only for a company's first
+successful subscription payment, and **Purchase** on that same payment carries the value for attribution.
+For the card-required Operate trial, optimize for **StartTrial**. **FirstApplicantReceived** measures that
+the product produced a real applicant. **PlanUpgraded** is expansion revenue, not a new customer. Do not
+optimize an acquisition campaign for it, or for renewals, which are not sent.
 
 ## Testing
 
@@ -254,8 +265,11 @@ production dataset, and never make live charges.
 **Automated (`convex/acquisition.test.ts`, `convex/lib/attribution/model.test.ts`,
 `src/lib/meta/pixel.test.ts`):**
 
-- one registration per new Owner;
+- one registration per new Owner, and none until the email is verified;
 - no registration for a second company or an invited member;
+- StartTrial only when Autumn shows the trial running, never from the payment page or a $0 invoice, and once;
+- FirstApplicantReceived only for a genuine application, once, with nothing about the applicant;
+- Subscribe and Purchase together on the first paid subscription, and PlanUpgraded on a verified upgrade;
 - consent suppression, and a later "no" wins;
 - InitiateCheckout only when a payment page opens;
 - an abandoned checkout is not a purchase;
@@ -286,5 +300,7 @@ production dataset, and never make live charges.
 2. Check that Test Events shows `PageView` and `ViewContent`.
 3. Sign up and confirm `CompleteRegistration` (server).
 4. Open checkout and confirm `InitiateCheckout`.
-5. Pay with Stripe's test card `4242 4242 4242 4242` and confirm `Purchase` with value 29 or 39 USD.
-6. Retry with advertising declined and confirm nothing reaches Test Events. Staff › Tracking shows "Suppressed: consent".
+5. Pay with Stripe's test card `4242 4242 4242 4242` and confirm `Subscribe` and `Purchase` with value 29 or 39 USD.
+6. Start the Operate trial (card collected, nothing charged) and confirm `StartTrial` with no value. A $0 invoice is not a `Purchase`.
+7. Receive one real application and confirm `FirstApplicantReceived` once. A second application adds nothing.
+8. Retry with advertising declined and confirm nothing reaches Test Events. Staff › Tracking shows "Suppressed: consent".

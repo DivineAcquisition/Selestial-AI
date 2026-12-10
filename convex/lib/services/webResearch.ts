@@ -12,15 +12,16 @@ import { resolve } from "../ai/registry";
 import type { FoundPage } from "./research";
 import { RESEARCH_RULES } from "./research";
 import type { UsageMeter } from "../ai/meter";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 export class ResearchError extends Error {}
 
 export async function searchAndWrite(input: { question: string; geography: string; service: string | null }, meter?: UsageMeter): Promise<{ text: string; pages: FoundPage[]; usage: { inputTokens: number; outputTokens: number }; model: string }> {
   const resolved = resolve("chat");
   if (!resolved.ready) throw new ResearchError("Web research isn't available right now: no AI model is connected.");
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const apiKey = claudeKey();
   if (!apiKey) throw new ResearchError("Web research isn't available right now.");
-  const client = new Anthropic({ apiKey, timeout: 180_000, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 180_000, maxRetries: 2, fetch: meter?.fetch });
   const user = [`Question: ${input.question}`, `Where: ${input.geography || "not given"}`, input.service ? `The company's service in question:\n${input.service}` : null].filter(Boolean).join("\n\n");
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: user }];
   const pages = new Map<string, FoundPage>();
