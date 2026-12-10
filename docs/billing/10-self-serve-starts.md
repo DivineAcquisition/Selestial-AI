@@ -18,7 +18,7 @@ rather than through a demo. Paid plans and their prices are unchanged.
 - **Leaving:** a free plan has no billing cycle, so a cancel is sent as `cancel_immediately` (Autumn refuses
   `cancel_end_of_cycle` on a free plan; seen in production on December 9, 2026).
 - **Switch:** `RECRUITER_FREE=on` in Convex (the app) and in Vercel (the landing page's "Start free" note). Off by
-  default. Turn it on only after `recruiter_free` is in Autumn's catalog (catalog `2026-12-10.1`, pushed with the
+  default. **On in production Convex since December 10, 2026**, after `recruiter_free` was created in Autumn. Turn it on only after `recruiter_free` is in Autumn's catalog (catalog `2026-12-10.1`, pushed with the
   process in 09-catalog-process.md).
 - `SELESTIAL_RECRUITER_FREE_CREDITS` overrides the allowance for the sandbox catalog only.
 
@@ -33,7 +33,7 @@ rather than through a demo. Paid plans and their prices are unchanged.
   combined with the $199 early-user price.
 - **While it runs:** Autumn reports the subscription as `trialing` with `trial_ends_at`; the app treats it as the plan
   and stores `subscription.trialEndsAt`. Plan & Usage says when the trial ends and what is charged then.
-- **Switch:** `OPERATE_TRIAL=on` in Convex. Off by default.
+- **Switch:** `OPERATE_TRIAL=on` in Convex. Off by default. **On in production since December 10, 2026.**
 
 ## Scheduled agent work needs a plan
 

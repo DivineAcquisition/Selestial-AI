@@ -41,6 +41,14 @@ names it. Then remove it from `catalog.plan.ts`.
 
 ## Last run
 
+December 10, 2026, against live Autumn (catalog `2026-12-10.1`), with the Owner's go-ahead. The drift check listed one
+addition, `recruiter_free`, and nothing blocking. `atmn push --safe --yes` (create-only: no updates, no deletions)
+created it: group `selestial`, no price, `agent_recruiter`, 150 `selestial_credits` a month. The drift check then
+reported no changes. `atmn` is installed with `npm i --no-save atmn@2.0.360`, and Node needs `NODE_USE_ENV_PROXY=1`
+behind a proxy.
+
+### Earlier
+
 December 8, 2026, against live Autumn with the approved values (catalog `2026-12-08.1`). No blocking problems:
 no deletions and no in-place price edits. Nothing was pushed.
 
