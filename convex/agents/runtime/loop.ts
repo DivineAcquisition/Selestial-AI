@@ -21,6 +21,7 @@ import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./pro
 import { agentContext } from "../../intelligence/context";
 import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
 import { mayRun } from "../../intelligence/router";
+import { envWith } from "../../lib/ai/claudeRoute";
 import { agentProvider } from "./providers";
 import { systemPrompt } from "./prompt";
 import { specsFor, toolsFor } from "./registry";
@@ -300,7 +301,7 @@ export const run = internalAction({
     if (!started) return;
     const messages: LLMMessage[] = started.messages;
     // The model the router chose for this run's level, unless the deployment pins its own (router.ts).
-    const choice = agentProvider(started.model ? { ...process.env, AGENT_LLM_MODEL: started.model } : process.env);
+    const choice = agentProvider(started.model ? envWith(process.env, { AGENT_LLM_MODEL: started.model }) : process.env);
     if (!choice.ok) {
       await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words: choice.why } });
       return;

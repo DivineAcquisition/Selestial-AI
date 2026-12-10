@@ -7,6 +7,17 @@ export type ClaudeRoute = "anthropic" | "openrouter";
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * `base` with `overrides` laid over it, read through rather than copied. Convex's `process.env` lists no keys, so
+ * `{ ...process.env, X: "y" }` is an object holding only X: every key in it vanished, and the agent runtime said
+ * "No model key is set" on a deployment with both keys set (December 10, 2026). Never spread `process.env`.
+ */
+export function envWith(base: Env, overrides: Env): Env {
+  return new Proxy(overrides, {
+    get: (target, key) => (typeof key === "string" && Object.prototype.hasOwnProperty.call(target, key) ? target[key] : typeof key === "string" ? base[key] : undefined),
+  });
+}
+
 /** OpenRouter's keys start "sk-or-": one pasted into an Anthropic setting is still OpenRouter's, and Anthropic would refuse it. */
 export function isOpenRouterKey(key: string | undefined): boolean {
   return Boolean(key?.trim().startsWith("sk-or-"));

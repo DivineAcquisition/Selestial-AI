@@ -7,7 +7,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { REGISTRY } from "../../lib/ai/registry";
-import { routeRun } from "../../intelligence/router";
+import { chooseProvider, routeRun } from "../../intelligence/router";
+import { envWith } from "../../lib/ai/claudeRoute";
 import { agentProvider, agentProviderName } from "./providers";
 import { openRouterModelId } from "./providers/openrouter";
 
@@ -99,5 +100,21 @@ describe("the agent runtime on OpenRouter", () => {
     await choice.provider.chat({ system: "s", maxTokens: 10, tools: [], messages: [{ role: "user", text: "hi" }] });
     expect(sent[0].url).toContain("api.anthropic.com");
     expect(sent[0].model).toBe("claude-sonnet-5-5");
+  });
+});
+
+describe("the run's model laid over the deployment's settings", () => {
+  // Convex's process.env reads by name but lists no keys, so a spread of it is empty (December 10, 2026).
+  const unlisted = (values: Record<string, string>) =>
+    new Proxy({} as Record<string, string | undefined>, { get: (_, key) => (typeof key === "string" ? values[key] : undefined), ownKeys: () => [] });
+
+  it("keeps the keys of an env that lists none", () => {
+    const env = unlisted({ ANTHROPIC_API_KEY: "sk-ant-x" });
+    expect({ ...env }.ANTHROPIC_API_KEY).toBeUndefined();
+    const choice = agentProvider(envWith(env, { AGENT_LLM_MODEL: "claude-haiku-5-5" }));
+    expect(choice.ok && choice.provider).toMatchObject({ name: "anthropic", model: "claude-haiku-5-5" });
+    const routed = chooseProvider(env, { agent: "recruiter", trigger: { kind: "manual", name: "chat" } });
+    expect(routed.env.ANTHROPIC_API_KEY).toBe("sk-ant-x");
+    expect(agentProvider(routed.env).ok).toBe(true);
   });
 });
