@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
 import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
@@ -72,6 +73,17 @@ export function SituationCard({ situation }: { situation: Situation }) {
           <p className="mt-0.5 text-sm text-muted-foreground">{situation.summary}</p>
           <p className="mt-2 text-sm text-strong">{situation.response}</p>
           {situation.needsOwner && role !== "owner" ? <p className="mt-1 text-xs text-muted-foreground">The Owner decides this.</p> : null}
+          {situation.findings ? (
+            <ul className="mt-2 grid gap-1 text-sm">
+              {situation.findings.items.slice(0, 3).map((item) => (
+                <li key={`${item.source.table}:${item.source.id}`} className="text-muted-foreground">
+                  <span className="font-medium text-strong">{item.label}</span>: {item.fact}
+                </li>
+              ))}
+              {situation.findings.count > 3 ? <li className="text-xs text-muted-foreground">And {situation.findings.count - 3} more.</li> : null}
+            </ul>
+          ) : null}
+          {situation.findings?.dataState === "partial" ? <p className="mt-1 text-xs text-muted-foreground">Not everything could be read: {situation.findings.missing.join(" ")}</p> : null}
         </div>
         <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
           {situation.needsOwner && role === "owner" ? (
@@ -82,6 +94,18 @@ export function SituationCard({ situation }: { situation: Situation }) {
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => decide({ companyId, situationId: situation.situationId, decision: "dismiss" }))}>
                 Dismiss
               </Button>
+            </>
+          ) : null}
+          {situation.findings ? (
+            <>
+              <Button size="sm" variant="outline" asChild>
+                <Link href={situation.findings.href}>Open</Link>
+              </Button>
+              {role === "owner" ? (
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => decide({ companyId, situationId: situation.situationId, decision: "dismiss" }))}>
+                  Dismiss
+                </Button>
+              ) : null}
             </>
           ) : null}
           <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>

@@ -19,7 +19,8 @@ import { v } from "convex/values";
 
 import { agentValidator, literals } from "../lib/statuses";
 
-export const SITUATION_KINDS = ["capacity_shortfall"] as const;
+/** capacity_shortfall is found by the forecast (situations.ts); the rest by the shared detectors (detectors.ts). */
+export const SITUATION_KINDS = ["capacity_shortfall", "inquiry_waiting", "quote_follow_up_due", "onboarding_blocks_staffing", "visit_uncovered", "repeat_quality_issues", "complaint_before_visit", "booking_pattern_stopped"] as const;
 export const PROPOSAL_KINDS = ["often_skipped", "often_changed", "often_expires", "fails_when_carried_out", "situations_dismissed"] as const;
 export const PROPOSAL_STATUSES = ["open", "accepted", "rejected", "cleared"] as const;
 export const EXPERIMENT_STATUSES = ["proposed", "running", "suspended", "stopped"] as const;
@@ -109,7 +110,7 @@ const skillDayValidator = v.object({
 export const intelligenceTables = {
   situations: defineTable({
     companyId: v.id("companies"),
-    kind: v.literal("capacity_shortfall"),
+    kind: literals(SITUATION_KINDS),
     /** One open row per company and key. */
     key: v.string(),
     status: literals(SITUATION_STATUSES),
@@ -150,6 +151,19 @@ export const intelligenceTables = {
             }),
           ),
         ),
+      }),
+    ),
+    /**
+     * A detector's grouped finding (detectors.ts): how many records show it, up to ten of them with the fact each
+     * shows, and whether every record needed could be read (`partial` says what could not).
+     */
+    findings: v.optional(
+      v.object({
+        count: v.number(),
+        items: v.array(v.object({ label: v.string(), fact: v.string(), source: v.object({ table: v.string(), id: v.string() }), asOf: v.number() })),
+        dataState: v.union(v.literal("confirmed"), v.literal("partial")),
+        missing: v.array(v.string()),
+        href: v.string(),
       }),
     ),
     rulesVersion: v.string(),

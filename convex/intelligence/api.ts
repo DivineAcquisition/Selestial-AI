@@ -19,6 +19,7 @@ import { CAPACITY_RULES_VERSION, HORIZON_DAYS, LIVE_RULES } from "./capacity";
 import { EXPERIMENT_LIMITS, IMPROVEMENT_RULES, IMPROVEMENT_RULES_VERSION } from "./improvement";
 import { review as reviewImprovement, tallyOf } from "./improvementJobs";
 import type { CheckStatus, ExperimentStatus } from "./schema";
+import { detectSituations } from "./detectors";
 import { closeLapsed } from "./outcomes";
 import { decideSituation, observeCapacity } from "./situations";
 
@@ -49,6 +50,22 @@ export const sweep = internalMutation({
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.intelligence.api.sweep, { cursor: page.continueCursor });
     return companies.size;
   },
+});
+
+/** The shared detectors (detectors.ts), over every company a page at a time. Every two hours. */
+export const detectSweep = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("companies").paginate({ numItems: PAGE, cursor: args.cursor ?? null });
+    for (const company of page.page) if (company.deletedAt === undefined && company.closingAt === undefined) await ctx.scheduler.runAfter(0, internal.intelligence.api.detect, { companyId: company._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.intelligence.api.detectSweep, { cursor: page.continueCursor });
+    return page.page.length;
+  },
+});
+
+export const detect = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => detectSituations(ctx, args.companyId),
 });
 
 /** Outcome records whose window ended with no evidence (outcomes.ts). Hourly; a full page schedules another. */
@@ -97,7 +114,9 @@ export const situations = companyQuery({
         title: row.title,
         summary: row.summary,
         response: row.response,
-        needsOwner: row.status === "open" && row.responseState === "awaiting_owner",
+        // Only the capacity shortfall asks the Owner to commit another agent's work; a detector's situation points to its lane.
+        needsOwner: row.kind === "capacity_shortfall" && row.status === "open" && row.responseState === "awaiting_owner",
+        findings: row.findings ?? null,
         responseState: row.responseState,
         reliability: row.reliability,
         days: row.capacity?.days ?? [],

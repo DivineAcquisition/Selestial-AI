@@ -26,6 +26,7 @@ import { recordEvent, type Actor } from "../lib/events";
 import { setTaskState } from "../lib/taskState";
 import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastAreas, forecastCapacity, forecastSkills, HORIZON_DAYS, judgeCapacity, staffingDays, type AreaDemand, type CapacityFinding, type Forecast } from "./capacity";
 import { ContractError, closeHandoff, openHandoff, type Opened } from "./handoffs";
+import { dismissDetected } from "./detectors";
 import { recordOutcome } from "./outcomes";
 import { shadowCapacity } from "./improvementJobs";
 import { simulateCapacity } from "./simulate";
@@ -417,6 +418,14 @@ async function resolve(ctx: MutationCtx, situation: Doc<"situations">, now: numb
 export async function decideSituation(ctx: MutationCtx, member: Doc<"members">, situationId: Id<"situations">, decision: "send" | "dismiss"): Promise<{ state: ResponseState | "dismissed" }> {
   const situation = await ctx.db.get(situationId);
   if (!situation || situation.companyId !== member.companyId) notFound();
+  // A detector's situation (detectors.ts) asks nothing of another agent: it can only be dismissed.
+  if (situation.kind !== "capacity_shortfall") {
+    if (decision === "dismiss" && situation.status === "open") {
+      await dismissDetected(ctx, member, situation);
+      return { state: "dismissed" };
+    }
+    return { state: situation.status === "dismissed" ? "dismissed" : situation.responseState };
+  }
   if (situation.status !== "open" || situation.responseState !== "awaiting_owner") return { state: situation.status === "dismissed" ? "dismissed" : situation.responseState };
   const actor: Actor = { kind: "member", memberId: member._id };
   const now = Date.now();
