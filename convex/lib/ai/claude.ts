@@ -12,7 +12,8 @@
  * so each feature's own requests, tools, images and streaming stay as they are. On the way out:
  *   - the model id becomes OpenRouter's ("claude-sonnet-5-5" → "anthropic/claude-sonnet-5.5");
  *   - Anthropic-only extras are left out: beta headers, and the `fallbacks` field of Anthropic's server-side fallback;
- *   - the key goes as a bearer token, never as Anthropic's x-api-key.
+ *   - the key goes as a bearer token, never as Anthropic's x-api-key;
+ *   - the request asks for hosts that do not collect data (`provider.data_collection: "deny"`).
  * Usage records read the answer's model back as the registry's id (lib/ai/meter.ts), so costs keep their known rates.
  */
 import Anthropic from "@anthropic-ai/sdk";
@@ -47,6 +48,9 @@ export function openRouterMessagesFetch(inner?: typeof fetch): typeof fetch {
         const json = JSON.parse(body) as Record<string, unknown>;
         if (typeof json.model === "string") json.model = openRouterModelId(json.model);
         delete json.fallbacks;
+        // Only hosts that do not keep or train on the data, as every other OpenRouter request here asks (docs/ai/00-architecture.md).
+        const provider = json.provider && typeof json.provider === "object" ? (json.provider as Record<string, unknown>) : {};
+        json.provider = { ...provider, data_collection: "deny" };
         body = JSON.stringify(json);
       } catch {
         // Not JSON: sent as it is.
@@ -81,6 +85,8 @@ export function anthropicWithStandIn(openRouterKey: string, inner?: typeof fetch
       return viaOpenRouter();
     }
     if (!STAND_IN_STATUSES.has(response.status)) return response;
+    // Anthropic's error body is not read: let its connection go before asking OpenRouter.
+    void response.body?.cancel().catch(() => undefined);
     return viaOpenRouter();
   };
 }
